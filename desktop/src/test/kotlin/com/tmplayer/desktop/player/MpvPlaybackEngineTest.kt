@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReference
 class MpvPlaybackEngineTest {
 
     @Test
-    fun configureInitialOptionsSetsCacheHysteresisShaderCacheDirectRenderAndKeepOpen() {
+    fun configureInitialOptionsSetsCacheHysteresisShaderCacheDirectRenderAndIdle() {
         val tempCache = Files.createTempDirectory("mpv-shader-cache").toFile()
         try {
             val shaderDir = File(tempCache, MpvPlaybackEngine.SHADER_CACHE_DIR_NAME)
@@ -35,7 +35,8 @@ class MpvPlaybackEngineTest {
             assertEquals(OpenPrefs.HWDEC_AUTO, options["hwdec"])
             assertEquals("yes", options["hwdec-software-fallback"])
             assertEquals("yes", options["vd-lavc-dr"])
-            assertEquals("yes", options["keep-open"])
+            assertEquals("yes", options["idle"])
+            assertEquals("no", options["keep-open"])
             assertEquals("yes", options["cache"])
             assertEquals("30", options["cache-secs"])
             assertEquals("30", options["demuxer-readahead-secs"])

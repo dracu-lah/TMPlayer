@@ -334,6 +334,7 @@ fun main(args: Array<String>) {
             val quitNow = {
                 // Saving is a courtesy; a failure there must never keep the app from closing.
                 val _ = runCatching { WindowMemory.save(windowState) }
+                val _ = runCatching { com.tmplayer.desktop.player.MpvNatives.releasePool() }
                 // Should taking the window down hang (a native player that will not let go), the
                 // process still ends.
                 Thread {
@@ -644,6 +645,7 @@ fun main(args: Array<String>) {
     }
     // TDLib's, libmpv's and D-Bus's threads are not daemons; with the window gone, nothing is left
     // that should keep the process alive.
+    val _ = runCatching { com.tmplayer.desktop.player.MpvNatives.releasePool() }
     AppExit.now()
 }
 

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.Player
@@ -301,6 +302,7 @@ object WarmPlayerPool {
         val looperToken: LooperToken,
         val spec: Spec,
         val stamp: AccountStamp,
+        val statusHolder: AtomicBoolean,
         var targetUri: Uri? = null,
         var targetItem: Media3Item? = null,
         var remoteFileId: Int = 0,
@@ -407,6 +409,15 @@ object WarmPlayerPool {
         }
         stale?.let(::destroyEntry)
         val entry = reused ?: build()
+        var mismatchedPreload: PreloadSlot? = null
+        synchronized(lock) {
+            val slot = preloadSlot
+            if (slot != null && (slot.stamp != nowStamp || slot.looperToken !== entry.looperToken)) {
+                preloadSlot = null
+                mismatchedPreload = slot
+            }
+        }
+        mismatchedPreload?.let { releasePreloadSlot(it, cancelUnplayedDownload = true) }
         entry.accountStamp = nowStamp
         entry.binding.codecPrewarmActive = false
         entry.binding.attach(host)
@@ -452,15 +463,23 @@ object WarmPlayerPool {
         }
         val uri = localUri ?: tdFileUri(next.fileId, streamType(next.mimeType, next.fileName))
         val stamp = Accounts.stamp
-        synchronized(lock) {
+        val existingToInvalidate = synchronized(lock) {
             val existing = preloadSlot
             if (existing != null && existing.spec == entry.spec && existing.stamp == stamp && existing.targetUri == uri) {
                 if (existing.codecPrewarm != policy.codecPrewarm) {
                     existing.codecPrewarm = policy.codecPrewarm
-                    val _ = runCatching { existing.manager.invalidate() }
+                    existing.statusHolder.set(policy.codecPrewarm)
+                    existing.manager
+                } else {
+                    return
                 }
-                return
+            } else {
+                null
             }
+        }
+        if (existingToInvalidate != null) {
+            val _ = runCatching { existingToInvalidate.invalidate() }
+            return
         }
         clearPreloadSlot(cancelUnplayedDownload = true)
         val slot = runCatching {
@@ -497,6 +516,7 @@ object WarmPlayerPool {
                 looperToken = entry.looperToken,
                 spec = entry.spec,
                 stamp = stamp,
+                statusHolder = statusHolder,
                 targetUri = uri,
                 targetItem = item,
                 remoteFileId = if (localUri == null && !next.onDevice) next.fileId else 0,
@@ -518,7 +538,8 @@ object WarmPlayerPool {
 
     /**
      * Attaches a preloaded [MediaSource] from [DefaultPreloadManager] when [sourceUri] matches the
-     * preloaded next episode for the open profile; otherwise sets [mediaItem] directly.
+     * preloaded next episode for the open profile; otherwise sets [mediaItem] directly and releases
+     * any unconsumed preload slot.
      */
     fun setMediaItemOrPreloaded(
         entry: Entry,
@@ -526,29 +547,32 @@ object WarmPlayerPool {
         sourceUri: Uri,
         resumeMs: Long,
     ) {
-        if (resumeMs <= 0L) {
-            val matched = synchronized(lock) {
-                val slot = preloadSlot
-                if (slot != null && slot.stamp == Accounts.stamp && slot.spec.clientToken === entry.spec.clientToken && slot.targetUri == sourceUri) {
-                    preloadSlot = null
-                    slot
-                } else {
-                    null
-                }
-            }
-            if (matched != null) {
-                val keyItem = matched.targetItem
-                val preloaded = keyItem?.let { runCatching { matched.manager.getMediaSource(it) }.getOrNull() }
+        val taken = synchronized(lock) {
+            val slot = preloadSlot
+            preloadSlot = null
+            slot
+        }
+        if (taken != null) {
+            val usable = resumeMs <= 0L &&
+                taken.stamp == Accounts.stamp &&
+                taken.spec.clientToken === entry.spec.clientToken &&
+                taken.looperToken === entry.looperToken &&
+                taken.targetUri == sourceUri
+            if (usable) {
+                val keyItem = taken.targetItem
+                val preloaded = keyItem?.let { runCatching { taken.manager.getMediaSource(it) }.getOrNull() }
                 if (preloaded != null && runCatching { preloaded.canUpdateMediaItem(mediaItem) }.getOrDefault(false)) {
                     val applied = runCatching {
                         preloaded.updateMediaItem(mediaItem)
                         entry.player.setMediaSource(preloaded)
                     }.isSuccess
-                    releasePreloadSlot(matched, cancelUnplayedDownload = false)
+                    releasePreloadSlot(taken, cancelUnplayedDownload = false)
                     if (applied) return
                 } else {
-                    releasePreloadSlot(matched, cancelUnplayedDownload = false)
+                    releasePreloadSlot(taken, cancelUnplayedDownload = false)
                 }
+            } else {
+                releasePreloadSlot(taken, cancelUnplayedDownload = taken.targetUri != sourceUri)
             }
         }
         entry.player.setMediaItem(mediaItem)
@@ -556,10 +580,20 @@ object WarmPlayerPool {
 
     /**
      * Returns [entry] cleanly to the pool when [reusable] and [canPool] hold; otherwise stops and
-     * releases its [ExoPlayer] immediately.
+     * releases its [ExoPlayer] immediately. Clears any active [DefaultPreloadManager] unless
+     * [keepPreloadForHandover] is true for an immediate episode handover.
      */
-    fun returnOrRelease(context: Context, entry: Entry, reusable: Boolean) {
-        detachListenersAndBinding(entry)
+    fun returnOrRelease(
+        context: Context,
+        entry: Entry,
+        reusable: Boolean,
+        keepPreloadForHandover: Boolean = false,
+    ) {
+        entry.binding.codecPrewarmActive = false
+        entry.binding.detach()
+        if (!keepPreloadForHandover) {
+            clearPreloadSlot(cancelUnplayedDownload = true)
+        }
         val keep = reusable &&
             canPool(context) &&
             !entry.player.isReleased &&
@@ -608,10 +642,34 @@ object WarmPlayerPool {
         slot?.let { releasePreloadSlot(it, cancelUnplayedDownload) }
     }
 
+    private fun clearPreloadSlotForToken(token: LooperToken, cancelUnplayedDownload: Boolean) {
+        val slot = synchronized(lock) {
+            val old = preloadSlot
+            if (old != null && old.looperToken === token) {
+                preloadSlot = null
+                old
+            } else {
+                null
+            }
+        }
+        slot?.let { releasePreloadSlot(it, cancelUnplayedDownload) }
+    }
+
+    private fun runOnMainThread(action: () -> Unit) {
+        val mainLooper = Looper.getMainLooper()
+        if (mainLooper == null || Looper.myLooper() == mainLooper) {
+            action()
+        } else {
+            Handler(mainLooper).post(action)
+        }
+    }
+
     private fun releasePreloadSlot(slot: PreloadSlot, cancelUnplayedDownload: Boolean) {
-        val _ = runCatching { slot.manager.reset() }
-        val _ = runCatching { slot.manager.release() }
-        val _ = runCatching { slot.looperToken.provider.releaseLooper() }
+        runOnMainThread {
+            val _ = runCatching { slot.manager.reset() }
+            val _ = runCatching { slot.manager.release() }
+            val _ = runCatching { slot.looperToken.provider.releaseLooper() }
+        }
         val fileId = slot.remoteFileId
         if (cancelUnplayedDownload && fileId > 0 && !OfflineDownloads.isDownloading(fileId) && !WatchCache.isPlaying(fileId)) {
             val owner = slot.stamp
@@ -624,6 +682,8 @@ object WarmPlayerPool {
     }
 
     private fun detachListenersAndBinding(entry: Entry) {
+        entry.binding.codecPrewarmActive = false
+        entry.binding.detach()
         entry.attachedPlayerListener?.let { listener ->
             val _ = runCatching { entry.player.removeListener(listener) }
         }
@@ -632,8 +692,6 @@ object WarmPlayerPool {
             val _ = runCatching { entry.player.removeAnalyticsListener(listener) }
         }
         entry.attachedAnalyticsListener = null
-        entry.binding.codecPrewarmActive = false
-        entry.binding.detach()
     }
 
     internal fun prepareEntryForStorage(entry: Entry) {
@@ -650,13 +708,18 @@ object WarmPlayerPool {
     }
 
     private fun destroyEntry(entry: Entry) {
-        detachListenersAndBinding(entry)
-        val exo = entry.player
-        if (!exo.isReleased) {
-            val _ = runCatching { exo.stop() }
-            val _ = runCatching { exo.clearMediaItems() }
-            val _ = runCatching { exo.clearVideoSurface() }
-            val _ = runCatching { exo.release() }
+        entry.binding.codecPrewarmActive = false
+        entry.binding.detach()
+        clearPreloadSlotForToken(entry.looperToken, cancelUnplayedDownload = true)
+        runOnMainThread {
+            detachListenersAndBinding(entry)
+            val exo = entry.player
+            if (!exo.isReleased) {
+                val _ = runCatching { exo.stop() }
+                val _ = runCatching { exo.clearMediaItems() }
+                val _ = runCatching { exo.clearVideoSurface() }
+                val _ = runCatching { exo.release() }
+            }
         }
     }
 

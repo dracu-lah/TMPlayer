@@ -212,6 +212,7 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
             |        @Suppress("UNUSED_PARAMETER") context: Context,
             |        entry: Entry,
             |        @Suppress("UNUSED_PARAMETER") reusable: Boolean,
+            |        @Suppress("UNUSED_PARAMETER") keepPreloadForHandover: Boolean = false,
             |    ) {
             |        entry.binding.detach()
             |        if (!entry.player.isReleased) {

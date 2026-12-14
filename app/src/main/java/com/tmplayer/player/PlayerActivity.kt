@@ -6979,7 +6979,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val _ = runCatching { exo.removeAnalyticsListener(exoAnalyticsListener) }
         if (warm != null && warm.player === exo) {
             val reusable = returnToPool && !stereoPipeline && decodersSwitched.isEmpty()
-            WarmPlayerPool.returnOrRelease(this, warm, reusable = reusable)
+            WarmPlayerPool.returnOrRelease(
+                this,
+                warm,
+                reusable = reusable,
+                keepPreloadForHandover = reusable && handingOver,
+            )
         } else if (!exo.isReleased) {
             val _ = runCatching { exo.stop() }
             val _ = runCatching { exo.release() }

@@ -94,6 +94,12 @@ class WarmPlayerPoolTest {
         val listeners = LinkedHashSet<Player.Listener>()
         val analyticsListeners = LinkedHashSet<AnalyticsListener>()
 
+        private fun verifyMainThread() {
+            check(android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                "ExoPlayer called off main thread: ${Thread.currentThread().name}"
+            }
+        }
+
         val player: ExoPlayer = Proxy.newProxyInstance(
             ExoPlayer::class.java.classLoader,
             arrayOf(ExoPlayer::class.java),
@@ -101,50 +107,61 @@ class WarmPlayerPoolTest {
             when (method.name) {
                 "isReleased" -> released
                 "stop" -> {
+                    verifyMainThread()
                     stopCount++
                     Unit
                 }
                 "release" -> {
+                    verifyMainThread()
                     released = true
                     releaseCount++
                     Unit
                 }
                 "clearMediaItems" -> {
+                    verifyMainThread()
                     clearMediaItemsCount++
                     Unit
                 }
                 "clearVideoSurface" -> {
+                    verifyMainThread()
                     clearVideoSurfaceCount++
                     Unit
                 }
                 "setPlayWhenReady" -> {
+                    verifyMainThread()
                     playWhenReady = args[0] as Boolean
                     Unit
                 }
                 "getPlayWhenReady" -> playWhenReady
                 "setVideoEffects" -> {
+                    verifyMainThread()
                     @Suppress("UNCHECKED_CAST")
                     videoEffects = args[0] as? List<Effect>
                     Unit
                 }
                 "setPreloadConfiguration" -> {
+                    verifyMainThread()
                     preloadConfig = args[0] as ExoPlayer.PreloadConfiguration
                     Unit
                 }
                 "getPreloadConfiguration" -> preloadConfig
                 "addListener" -> {
+                    verifyMainThread()
                     listeners += args[0] as Player.Listener
                     Unit
                 }
                 "removeListener" -> {
+                    verifyMainThread()
                     listeners -= args[0] as Player.Listener
                     Unit
                 }
                 "addAnalyticsListener" -> {
+                    verifyMainThread()
                     analyticsListeners += args[0] as AnalyticsListener
                     Unit
                 }
                 "removeAnalyticsListener" -> {
+                    verifyMainThread()
                     analyticsListeners -= args[0] as AnalyticsListener
                     Unit
                 }
@@ -531,5 +548,110 @@ class WarmPlayerPoolTest {
         )
         assertEquals(C.TIME_UNSET, state.preloadConfig.targetPreloadDurationUs)
         assertFalse(entry.binding.codecPrewarmActive)
+    }
+
+    @Test
+    fun offMainThreadProfileSwitchDispatchesExoPlayerReleaseToMainLooper() {
+        configureDeviceMemory(memoryClassMb = 384, lowRam = false, totalGb = 6L)
+        val accountsDir = File(tempDir, "accounts-bg").apply { mkdirs() }
+        val book = Accounts.book ?: Accounts.open(accountsDir)
+        val spec = testSpec()
+        lateinit var state: FakeExoState
+        WarmPlayerPool.prewarmIfIdle(app, spec) {
+            makeEntry(spec).also { state = it.second }.first
+        }
+        assertTrue(WarmPlayerPool.hasWarmPlayer)
+
+        val nextFolder = "prof-bg-${System.nanoTime()}"
+        val nextId = "id-$nextFolder"
+        val previousId = book.active.id
+        var emptyImmediatelyOnBgThread = false
+        try {
+            val bg = Thread {
+                book.update { current ->
+                    current.copy(
+                        profiles = current.profiles + Profile(id = nextId, folder = nextFolder),
+                        activeId = nextId,
+                    )
+                }
+                emptyImmediatelyOnBgThread = !WarmPlayerPool.hasWarmPlayer
+            }
+            bg.start()
+            bg.join(5_000)
+            assertTrue("pool reference must clear synchronously on background switch", emptyImmediatelyOnBgThread)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue("ExoPlayer release must execute on main looper without throwing", state.released)
+            assertEquals(1, state.releaseCount)
+        } finally {
+            book.update { current ->
+                current.copy(
+                    profiles = current.profiles.filterNot { it.id == nextId },
+                    activeId = previousId,
+                )
+            }
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun nonHandoverReturnAndPreloadUpgradeCleanUpPreloadSlotAndLooperRefcount() {
+        configureDeviceMemory(memoryClassMb = 512, lowRam = false, totalGb = 8L)
+        val spec = testSpec(codecPrewarmCapable = true)
+        val realMediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app)
+        val state = FakeExoState()
+        val entry = WarmPlayerPool.Entry(
+            player = state.player,
+            spec = spec,
+            binding = WarmPlayerPool.Binding(),
+            trackSelector = DefaultTrackSelector(app),
+            loadGate = AheadFirstLoadControl(
+                delegate = DefaultLoadControl.Builder().build(),
+                playbackUs = 1_000_000L,
+                rebufferUs = 4_000_000L,
+                ceilingBytes = 32L * 1024 * 1024,
+                initialPlaybackUs = 250_000L,
+            ),
+            decoderGate = DecoderGate(),
+            mediaSourceFactory = realMediaSourceFactory,
+            renderersFactory = RenderersFactory { _, _, _, _, _ -> emptyArray() },
+            looperToken = WarmPlayerPool.newLooperToken(),
+        )
+        val localFile = File(tempDir, "ep2.mkv").apply { writeBytes(ByteArray(16)) }
+        val localUri = Uri.fromFile(localFile)
+
+        // Start with unknown dimensions (demuxer-only preload: statusHolder == false).
+        WarmPlayerPool.updateNextEpisodePreload(
+            context = app,
+            entry = entry,
+            next = mediaItemWithDims(0, 0),
+            localUri = localUri,
+            preloadMediaSource = true,
+        )
+        val refField = androidx.media3.exoplayer.PlaybackLooperProvider::class.java.getDeclaredField("referenceCount").apply {
+            isAccessible = true
+        }
+        val slotField = WarmPlayerPool::class.java.getDeclaredField("preloadSlot").apply {
+            isAccessible = true
+        }
+        assertEquals(1, refField.getInt(entry.looperToken.provider))
+        val slotBefore = slotField.get(WarmPlayerPool)!!
+        val holderField = slotBefore.javaClass.getDeclaredField("statusHolder").apply { isAccessible = true }
+        assertFalse((holderField.get(slotBefore) as java.util.concurrent.atomic.AtomicBoolean).get())
+
+        // Same URI updated once 1080p dimensions arrive: statusHolder flips to true in place!
+        WarmPlayerPool.updateNextEpisodePreload(
+            context = app,
+            entry = entry,
+            next = mediaItemWithDims(1920, 1080),
+            localUri = localUri,
+            preloadMediaSource = true,
+        )
+        assertTrue((holderField.get(slotBefore) as java.util.concurrent.atomic.AtomicBoolean).get())
+
+        // Non-handover return (user exited PlayerActivity) clears preloadSlot and drops PlaybackLooperProvider refcount to 0.
+        WarmPlayerPool.returnOrRelease(app, entry, reusable = true, keepPreloadForHandover = false)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertNull(slotField.get(WarmPlayerPool))
+        assertEquals(0, refField.getInt(entry.looperToken.provider))
     }
 }

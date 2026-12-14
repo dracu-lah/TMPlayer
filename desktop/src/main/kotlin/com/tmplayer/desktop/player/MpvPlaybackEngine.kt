@@ -1386,7 +1386,7 @@ class MpvPlaybackEngine internal constructor(
         resetNativeForReuse(
             object : MpvResetOps {
                 override fun stopPlayback() {
-                    onEdt { player.stopPlayback() }
+                    onEdtSync { player.stopPlayback() }
                 }
                 override fun command(vararg args: String): Boolean = runCatching { h.command(*args) }.getOrDefault(false)
                 override fun setString(name: String, value: String): Boolean = runCatching { h.setPropertyString(name, value) }.getOrDefault(false)
@@ -1441,6 +1441,15 @@ class MpvPlaybackEngine internal constructor(
         if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater { if (!closed) block() }
     }
 
+    private fun onEdtSync(block: () -> Unit) {
+        if (closed) return
+        if (SwingUtilities.isEventDispatchThread()) {
+            block()
+        } else {
+            val _ = runCatching { SwingUtilities.invokeAndWait { if (!closed) block() } }
+        }
+    }
+
     internal interface MpvResetOps {
         fun stopPlayback()
         fun command(vararg args: String): Boolean
@@ -1463,7 +1472,8 @@ class MpvPlaybackEngine internal constructor(
         /**
          * Configures initial libmpv options for fast start, 30 s read-ahead with 10 s demuxer
          * hysteresis, persistent GPU shader caching inside TMPlayer's cache dir, direct rendering
-         * (`vd-lavc-dr=yes`), and `keep-open=yes` so one warmed handle serves multiple videos.
+         * (`vd-lavc-dr=yes`), and `idle=yes` (`keep-open=no`) so one warmed handle stays alive
+         * across opens while still emitting `MPV_EVENT_END_FILE` at EOF.
          */
         fun configureInitialOptions(
             setOption: (String, String) -> Unit,
@@ -1477,7 +1487,8 @@ class MpvPlaybackEngine internal constructor(
             // than leaving a frozen picture (mpv's default is a count; "yes" is any failure).
             setOption("hwdec-software-fallback", "yes")
             setOption("vd-lavc-dr", "yes")
-            setOption("keep-open", "yes")
+            setOption("idle", "yes")
+            setOption("keep-open", "no")
             setOption("audio-channels", "auto-safe")
             // Subtitles come with the file and are drawn by libass inside the frame.
             setOption("sub-auto", "no")
