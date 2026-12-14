@@ -54,6 +54,24 @@ object RoomOnDisk {
     }
 
     /**
+     * True when [freeBytes] alone already fits [sizeBytes] plus [CacheShelf.HEADROOM_BYTES]
+     * without touching TDLib or evicting the watch cache (which [WatchCache.claim] cleans up in the
+     * background after open). An unknown or invalid [sizeBytes] (`<= 0`) never skips the cache
+     * check.
+     */
+    internal fun hasRoomWithoutEviction(
+        freeBytes: Long,
+        sizeBytes: Long,
+        partialBytes: Long = 0L,
+        alreadyCached: Boolean = false,
+    ): Boolean {
+        if (alreadyCached) return true
+        if (sizeBytes <= 0L || freeBytes < CacheShelf.HEADROOM_BYTES) return false
+        val remaining = (sizeBytes - partialBytes.coerceAtLeast(0L)).coerceAtLeast(0L)
+        return freeBytes - CacheShelf.HEADROOM_BYTES >= remaining
+    }
+
+    /**
      * Measures the disk and asks [CacheShelf] what to do about [item].
      *
      * @param alreadyCached the whole video is already here, so nothing has to be fetched and
@@ -68,8 +86,33 @@ object RoomOnDisk {
         alreadyCached: Boolean,
         partialBytes: Long,
     ): Decision = withContext(Dispatchers.IO) {
-        val settings = SettingsStore(context)
-        val free = DiskSpace.read(context).freeBytes
+        decide(
+            item = item,
+            alreadyCached = alreadyCached,
+            partialBytes = partialBytes,
+            readFreeBytes = { DiskSpace.read(context).freeBytes },
+            loadSettings = { SettingsStore(context) },
+            resolveFileId = { record -> Td.currentFileId(record.chatId, record.messageId, record.fileId) },
+            downloadedBytes = { fileId -> Td.localDownloadedBytes(fileId) },
+        )
+    }
+
+    internal suspend fun decide(
+        item: MediaItem,
+        alreadyCached: Boolean,
+        partialBytes: Long,
+        readFreeBytes: () -> Long,
+        loadSettings: () -> SettingsStore,
+        resolveFileId: suspend (ResumeRecord) -> Int,
+        downloadedBytes: suspend (Int) -> Long,
+        measureKept: (suspend (SettingsStore) -> Long)? = null,
+    ): Decision = coroutineScope {
+        if (alreadyCached) return@coroutineScope Decision(CacheShelf.Plan.Proceed, emptyMap())
+        val free = readFreeBytes()
+        if (hasRoomWithoutEviction(free, item.sizeBytes, partialBytes, alreadyCached = false)) {
+            return@coroutineScope Decision(CacheShelf.Plan.Proceed, emptyMap())
+        }
+        val settings = loadSettings()
 
         // Every cached video, not just the most recent. A record whose file is no longer on the
         // disk holds nothing, so it is dropped rather than offered as room that never comes back.
@@ -80,10 +123,8 @@ object RoomOnDisk {
         val owned = cachedRecords
             .map { record ->
                 async {
-                    val fileId = runCatching {
-                        Td.currentFileId(record.chatId, record.messageId, record.fileId)
-                    }.getOrDefault(record.fileId)
-                    val bytes = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+                    val fileId = runCatching { resolveFileId(record) }.getOrDefault(record.fileId)
+                    val bytes = runCatching { downloadedBytes(fileId) }.getOrDefault(0L)
                     if (bytes <= 0) null else CacheShelf.Held(fileId, bytes, record.updatedAt) to record
                 }
             }
@@ -100,7 +141,7 @@ object RoomOnDisk {
             targetFileId = item.fileId,
             targetSizeBytes = item.sizeBytes,
             targetPartialBytes = partialBytes,
-            alreadyCached = alreadyCached,
+            alreadyCached = false,
             cached = held,
             freeBytes = free,
             lowStorage = lowStorage,
@@ -109,7 +150,7 @@ object RoomOnDisk {
         // The viewer's own downloads only ever feed the figure a refusal quotes, so they are
         // measured only when the answer is a refusal. Measuring them walks every download and can
         // ask Telegram about each message, which on a weak TV stick held up every press of Play.
-        val answer = quoteKept(plan) { keptBytes(settings) }
+        val answer = quoteKept(plan) { (measureKept ?: ::keptBytes)(settings) }
         Decision(answer, owned.associate { it.first.fileId to it.second })
     }
 

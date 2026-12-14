@@ -40,6 +40,7 @@ import org.openani.mediamp.features.Screenshots
 import org.openani.mediamp.mpv.MPVHandle
 import org.openani.mediamp.mpv.MpvMediampPlayer
 import org.openani.mediamp.source.MediaData
+import org.openani.mediamp.source.UriMediaData
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 import kotlin.math.roundToInt
@@ -155,6 +156,13 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
     @Volatile
     private var boost = false
 
+    /** Two-tier `cache-pause-wait`: starts at 0.25 s (0.1 s local) per file, then steps up to 1.0 s once playback starts. */
+    @Volatile
+    private var cacheWaitSteppedUp = false
+
+    @Volatile
+    private var openStartAtMs = 0L
+
     init {
         MpvNatives.prepare()
         player = MpvMediampPlayer(Unit, SupervisorJob() + Dispatchers.Default, configureOptions = { h ->
@@ -171,13 +179,13 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             // A read ahead worth the name. mpv's cache is "auto", which means on for a network
             // stream only, and a Telegram stream reaches it as a plain seekable input, so it read
             // about a second ahead and every dip in the line showed. Thirty seconds, in memory
-            // sized by the machine's, with a little kept behind for a jump back, and a stall
-            // waits only a second of cache before it plays on.
+            // sized by the machine's, with a little kept behind for a jump back. Startup waits
+            // 0.25 s (0.1 s local) for the first frame and steps up to 1 s once playing.
             h.option("cache", "yes")
             h.option("demuxer-readahead-secs", "30")
             h.option("demuxer-max-bytes", "${demuxerMaxMiB()}MiB")
             h.option("demuxer-max-back-bytes", "${BACK_CACHE_MIB}MiB")
-            h.option("cache-pause-wait", "1")
+            h.option("cache-pause-wait", CACHE_PAUSE_WAIT_INITIAL_SEC.toString())
         })
         watch()
     }
@@ -195,6 +203,9 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             // once the picture stops, so a paused position is exact.
             var lastAt = 0L
             player.currentPositionMillis.collect { ms ->
+                if (!cacheWaitSteppedUp && _state.value.opened && !player.state.value.isBuffering && seekTarget == null && ms > 0 && ms != openStartAtMs) {
+                    stepUpCachePauseWait(handle)
+                }
                 if (seekTarget != null) return@collect
                 val now = System.currentTimeMillis()
                 if (now - lastAt < POSITION_EVERY_MS) return@collect
@@ -271,6 +282,11 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         // A video opened with 3D on, or the next file at another size, gets its shader here.
         if (stereo.on || stereoApplied != null) applyStereo()
         if (!pictureLogged) logPicture(h)
+        if (!cacheWaitSteppedUp && pausedForCache == false && seeking != true && !player.state.value.isBuffering &&
+            ((h.int("estimated-frame-number") ?: 0) > 0 || h.bool("vo-configured") == true || (h.double("time-pos") ?: -1.0) >= 0.0)
+        ) {
+            stepUpCachePauseWait(h)
+        }
         if (tracksDirty || tick % TRACK_POLL_EVERY == 0) {
             tracksDirty = false
             _tracks.value = readTracks(h)
@@ -500,6 +516,9 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         }
         // mpv keeps a loop across files as well, and the last video's is no use to this one.
         setAbLoop(null)
+        openStartAtMs = startAtMs
+        cacheWaitSteppedUp = false
+        val _ = runCatching { h.setPropertyDouble("cache-pause-wait", cachePauseWaitFor(data is UriMediaData)) }
         try {
             withContext(Dispatchers.IO) {
                 player.setMediaData(data, playWhenReady = true, startPositionMillis = startAtMs)
@@ -1148,12 +1167,25 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         val _ = runCatching { stereoShaderFile?.delete() }
     }
 
+    private fun stepUpCachePauseWait(h: MPVHandle) {
+        if (cacheWaitSteppedUp) return
+        cacheWaitSteppedUp = true
+        val _ = runCatching { h.setPropertyDouble("cache-pause-wait", CACHE_PAUSE_WAIT_STEADY_SEC) }
+    }
+
     private fun onEdt(block: () -> Unit) {
         if (closed) return
         if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater { if (!closed) block() }
     }
 
-    private companion object {
+    internal companion object {
+        const val CACHE_PAUSE_WAIT_LOCAL_SEC = 0.1
+        const val CACHE_PAUSE_WAIT_INITIAL_SEC = 0.25
+        const val CACHE_PAUSE_WAIT_STEADY_SEC = 1.0
+
+        fun cachePauseWaitFor(local: Boolean): Double =
+            if (local) CACHE_PAUSE_WAIT_LOCAL_SEC else CACHE_PAUSE_WAIT_INITIAL_SEC
+
         const val TAG = "MpvPlaybackEngine"
         const val POLL_MS = 250L
         const val TRACK_POLL_EVERY = 8

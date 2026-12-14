@@ -33,6 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -716,50 +718,32 @@ class TelegramPlayerMedia(
     /**
      * Makes room on the cache's drive before a stream starts (B8): the least recently played
      * cached videos go if that is what it takes, and a video that cannot fit even then is refused
-     * here, with a sentence, rather than by TDLib halfway through.
+     * here, with a sentence, rather than by TDLib halfway through. When free space already fits
+     * the video plus [CacheShelf.HEADROOM_BYTES], returns immediately with zero TDLib calls.
      */
     private suspend fun ensureRoom() {
         if (cache == null || item.chatId == 0L) return
         val settings = DesktopServices.settings
-        val fileId = runCatching { Td.currentFileId(item.chatId, item.messageId, item.fileId) }.getOrDefault(item.fileId)
-        if (runCatching { Td.localFileAvailability(fileId) }.getOrNull() == LocalFileAvailability.Complete) return
-        val records = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
-        val byId = mutableMapOf<Int, ResumeRecord>()
-        val held = records.map { record ->
-            val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
-            byId[id] = record
-            CacheShelf.Held(id, runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L), record.updatedAt)
-        }
-        val disk = DesktopPaths.disk()
-        // A download the viewer keeps needs room for all of it whatever the mode; a stream in Low
-        // storage mode needs room for its window.
-        val kept = runCatching { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
-        val lowStorage = !kept && runCatching { settings.lowStorageModeNow() }.getOrDefault(false)
-        val decision = RoomOnDisk.decide(
-            sizeBytes = item.sizeBytes,
-            partialBytes = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L),
-            cached = held,
-            spared = ActiveStreams.openIds() + OfflineDownloads.active.value.keys + fileId,
-            freeBytes = disk.freeBytes,
-            totalBytes = disk.totalBytes,
-            lowStorage = lowStorage,
-            streaming = !kept,
+        val targetSize = (joinedItem ?: item).sizeBytes
+        ensureRoomFor(
+            sizeBytes = targetSize,
+            readDisk = DesktopPaths::disk,
+            resolveTargetFileId = { Td.currentFileId(item.chatId, item.messageId, item.fileId) },
+            isComplete = { id -> Td.localFileAvailability(id) == LocalFileAvailability.Complete },
+            targetDownloadedBytes = { id -> Td.localDownloadedBytes(id) },
+            cachedRecords = { settings.cachedVideosNow() },
+            resolveCachedFileId = { record -> Td.currentFileId(record.chatId, record.messageId, record.fileId) },
+            cachedDownloadedBytes = { id -> Td.localDownloadedBytes(id) },
+            isKeptDownload = { settings.isKeptDownload(item.chatId, item.messageId) },
+            isLowStorageMode = { settings.lowStorageModeNow() },
+            enableLowStorageMode = { settings.setLowStorageMode(true) },
+            askLowStorage = { LowStorageQuestion.ask(item) },
+            sparedIds = { fileId -> ActiveStreams.openIds() + OfflineDownloads.active.value.keys + fileId },
+            deleteFile = { id -> Td.deleteFile(id) },
+            forgetCached = { record -> settings.forgetCachedVideo(record.chatId, record.messageId) },
+            filesDir = DesktopPaths.filesDir,
+            fallbackFileId = item.fileId,
         )
-        when (decision) {
-            RoomOnDisk.Decision.Proceed -> Unit
-            is RoomOnDisk.Decision.Evict -> decision.fileIds.forEach { id ->
-                val _ = runCatching { Td.deleteFile(id) }
-                byId[id]?.let { val _ = runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
-            }
-            is RoomOnDisk.Decision.NotEnoughSpace -> {
-                // Asked every time the video would fit in Low storage mode; "Not now" is the refusal.
-                if (decision.fitsInLowStorage && LowStorageQuestion.ask(item)) {
-                    val _ = runCatching { settings.setLowStorageMode(true) }
-                    return ensureRoom()
-                }
-                throw com.tmplayer.desktop.NotEnoughRoom(RoomOnDisk.refusal(decision.shortBytes, DesktopPaths.filesDir))
-            }
-        }
     }
 
     override suspend fun tdlibVersion(): String? = runCatching {
@@ -772,11 +756,118 @@ class TelegramPlayerMedia(
         openedFromDisk = null
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "TelegramPlayerMedia"
 
         /** Android's player asks for the whole film at the same priority. */
         const val WHOLE_FILE_PRIORITY = 32
+
+        fun hasRoomWithoutEviction(freeBytes: Long, sizeBytes: Long): Boolean =
+            sizeBytes > 0L && freeBytes >= CacheShelf.HEADROOM_BYTES && freeBytes - CacheShelf.HEADROOM_BYTES >= sizeBytes
+
+        suspend fun ensureRoomFor(
+            sizeBytes: Long,
+            readDisk: () -> com.tmplayer.data.DiskInfo,
+            resolveTargetFileId: suspend () -> Int,
+            isComplete: suspend (Int) -> Boolean,
+            targetDownloadedBytes: suspend (Int) -> Long,
+            cachedRecords: suspend () -> List<ResumeRecord>,
+            resolveCachedFileId: suspend (ResumeRecord) -> Int,
+            cachedDownloadedBytes: suspend (Int) -> Long,
+            isKeptDownload: suspend () -> Boolean,
+            isLowStorageMode: suspend () -> Boolean,
+            enableLowStorageMode: suspend () -> Unit,
+            askLowStorage: suspend () -> Boolean,
+            sparedIds: (Int) -> Set<Int>,
+            deleteFile: suspend (Int) -> Unit,
+            forgetCached: suspend (ResumeRecord) -> Unit,
+            filesDir: File,
+            fallbackFileId: Int,
+        ) {
+            val disk = readDisk()
+            if (hasRoomWithoutEviction(disk.freeBytes, sizeBytes)) return
+            val decisionOutcome = coroutineScope {
+                val targetDeferred = async {
+                    val fileId = runCatching { resolveTargetFileId() }.getOrDefault(fallbackFileId)
+                    val complete = runCatching { isComplete(fileId) }.getOrDefault(false)
+                    val partial = if (complete) 0L else runCatching { targetDownloadedBytes(fileId) }.getOrDefault(0L)
+                    Triple(fileId, complete, partial)
+                }
+                val recordsDeferred = async { runCatching { cachedRecords() }.getOrDefault(emptyList()) }
+                val keptDeferred = async { runCatching { isKeptDownload() }.getOrDefault(false) }
+                val lowStorageDeferred = async { runCatching { isLowStorageMode() }.getOrDefault(false) }
+
+                val (fileId, complete, partialBytes) = targetDeferred.await()
+                if (complete) return@coroutineScope null
+
+                val records = recordsDeferred.await()
+                val resolved = records.map { record ->
+                    async {
+                        val id = runCatching { resolveCachedFileId(record) }.getOrDefault(record.fileId)
+                        val bytes = runCatching { cachedDownloadedBytes(id) }.getOrDefault(0L)
+                        record to CacheShelf.Held(id, bytes, record.updatedAt)
+                    }
+                }.awaitAll()
+                val byId = HashMap<Int, ResumeRecord>(resolved.size)
+                val held = ArrayList<CacheShelf.Held>(resolved.size)
+                for ((record, h) in resolved) {
+                    byId[h.fileId] = record
+                    held += h
+                }
+                val kept = keptDeferred.await()
+                val lowStorage = !kept && lowStorageDeferred.await()
+                val decision = RoomOnDisk.decide(
+                    sizeBytes = sizeBytes,
+                    partialBytes = partialBytes,
+                    cached = held,
+                    spared = sparedIds(fileId),
+                    freeBytes = disk.freeBytes,
+                    totalBytes = disk.totalBytes,
+                    lowStorage = lowStorage,
+                    streaming = !kept,
+                )
+                decision to byId
+            } ?: return
+
+            val (decision, byId) = decisionOutcome
+            when (decision) {
+                RoomOnDisk.Decision.Proceed -> Unit
+                is RoomOnDisk.Decision.Evict -> coroutineScope {
+                    decision.fileIds.map { id ->
+                        async {
+                            val _ = runCatching { deleteFile(id) }
+                            byId[id]?.let { val _ = runCatching { forgetCached(it) } }
+                        }
+                    }.awaitAll()
+                }
+                is RoomOnDisk.Decision.NotEnoughSpace -> {
+                    // Asked every time the video would fit in Low storage mode; "Not now" is the refusal.
+                    if (decision.fitsInLowStorage && askLowStorage()) {
+                        val _ = runCatching { enableLowStorageMode() }
+                        return ensureRoomFor(
+                            sizeBytes = sizeBytes,
+                            readDisk = readDisk,
+                            resolveTargetFileId = resolveTargetFileId,
+                            isComplete = isComplete,
+                            targetDownloadedBytes = targetDownloadedBytes,
+                            cachedRecords = cachedRecords,
+                            resolveCachedFileId = resolveCachedFileId,
+                            cachedDownloadedBytes = cachedDownloadedBytes,
+                            isKeptDownload = isKeptDownload,
+                            isLowStorageMode = isLowStorageMode,
+                            enableLowStorageMode = enableLowStorageMode,
+                            askLowStorage = askLowStorage,
+                            sparedIds = sparedIds,
+                            deleteFile = deleteFile,
+                            forgetCached = forgetCached,
+                            filesDir = filesDir,
+                            fallbackFileId = fallbackFileId,
+                        )
+                    }
+                    throw com.tmplayer.desktop.NotEnoughRoom(RoomOnDisk.refusal(decision.shortBytes, filesDir))
+                }
+            }
+        }
     }
 }
 

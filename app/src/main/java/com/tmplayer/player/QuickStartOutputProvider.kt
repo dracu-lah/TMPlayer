@@ -22,8 +22,9 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
  * size and still fills while it plays, so only the start is earlier.
  *
  * A bitstream (passthrough), offload and tunnelling keep the platform's rule: the receiver or the
- * DSP needs its own run-in. A television keeps it too, where the full buffer at a start is what a
- * stick whose decoder barely keeps up rides on.
+ * DSP needs its own run-in. A low-end device (such as a 1 GB TV stick) keeps it too, where the
+ * full buffer at a start is what a decoder that barely keeps up rides on, while modern TVs, phones
+ * and tablets start early.
  */
 @UnstableApi
 class QuickStartOutputProvider(output: AudioOutputProvider) : ForwardingAudioOutputProvider(output) {
@@ -79,7 +80,7 @@ class QuickStartOutputProvider(output: AudioOutputProvider) : ForwardingAudioOut
             return frames.toInt().coerceAtLeast(1)
         }
 
-        fun of(output: AudioOutputProvider, isTv: Boolean): AudioOutputProvider =
-            if (isTv) output else QuickStartOutputProvider(output)
+        fun of(output: AudioOutputProvider, lowEnd: Boolean): AudioOutputProvider =
+            if (lowEnd) output else QuickStartOutputProvider(output)
     }
 }
