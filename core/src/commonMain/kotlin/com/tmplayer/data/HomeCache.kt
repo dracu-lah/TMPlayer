@@ -150,7 +150,10 @@ object HomeCache {
             PerfLog.note("home snapshot not saved: unchanged")
             return
         }
-        val encoded = runCatching { encodeBinary(snapshot) }.getOrNull() ?: return
+        val encoded = runCatching { encodeBinary(snapshot) }.getOrElse {
+            PerfLog.note("home snapshot not saved: ${if (it === CacheTooBig) "over the file's limits" else it::class.simpleName}")
+            return
+        }
         synchronized(this) {
             if (!snapshot.stamp.isCurrent) {
                 PerfLog.note("home snapshot not saved: stale profile ${snapshot.stamp.folder ?: "main"}")
@@ -256,6 +259,9 @@ object HomeCache {
 
     private object CorruptBinaryCache : RuntimeException("corrupt home cache")
 
+    /** A snapshot past what [decodeBinary] reads back: not written, as a file it would refuse. */
+    private object CacheTooBig : RuntimeException("home cache over its limits")
+
     private fun fnv1a32(bytes: ByteArray, from: Int, to: Int): Int {
         var h = -0x7ee3623b
         for (i in from until to) {
@@ -315,16 +321,16 @@ object HomeCache {
         out.writeLong(snapshot.savedAt)
 
         // MediaItem pool
-        out.writeInt(poolList.size)
+        out.writeCount(poolList.size, MAX_POOL_ITEMS)
         for (item in poolList) {
             out.writeMediaItem(item, depth = 0)
         }
 
         // loaded: Map<Long, List<MediaItem>>
-        out.writeInt(snapshot.loaded.size)
+        out.writeCount(snapshot.loaded.size, MAX_LIST_ITEMS)
         for ((chatId, items) in snapshot.loaded) {
             out.writeLong(chatId)
-            out.writeInt(items.size)
+            out.writeCount(items.size, MAX_LIST_ITEMS)
             for (item in items) out.writeInt(intern(item))
         }
 
@@ -334,37 +340,38 @@ object HomeCache {
             out.writeByte(0)
         } else {
             out.writeByte(1)
-            out.writeInt(recent.size)
+            out.writeCount(recent.size, MAX_LIST_ITEMS)
             for (item in recent) out.writeInt(intern(item))
         }
 
         // partial: Set<Long>
-        out.writeInt(snapshot.partial.size)
+        out.writeCount(snapshot.partial.size, MAX_LIST_ITEMS)
         for (chatId in snapshot.partial) out.writeLong(chatId)
 
         // art: Map<String, MediaItem>
-        out.writeInt(snapshot.art.size)
+        out.writeCount(snapshot.art.size, MAX_LIST_ITEMS)
         for ((key, item) in snapshot.art) {
             out.writeString(key)
             out.writeInt(intern(item))
         }
 
         // chats: List<ChatSummary>
-        out.writeInt(snapshot.chats.size)
+        out.writeCount(snapshot.chats.size, MAX_LIST_ITEMS)
         for (chat in snapshot.chats) {
             out.writeLong(chat.id)
             out.writeString(chat.title)
-            out.writeString(chat.kind.name)
+            out.writeString(chat.kind.name, 64)
             out.writeBoolean(chat.isPinned)
         }
 
         // rows: List<HomeRow>
-        out.writeInt(snapshot.rows.size)
+        out.writeCount(snapshot.rows.size, MAX_BUILT_ROWS)
         for (row in snapshot.rows) {
             out.writeHomeRow(row, ::intern)
         }
 
         val bytes = out.toByteArray()
+        if (bytes.size > MAX_CACHE_BYTES) throw CacheTooBig
         val checksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
         ByteBuffer.wrap(bytes).putInt(5, checksum)
         return bytes
@@ -505,23 +512,29 @@ object HomeCache {
             stream.write(scratch, 0, 8)
         }
 
-        fun writeBytes(bytes: ByteArray?) {
+        /** A count the reader takes up to [max]; more would make the whole file unreadable. */
+        fun writeCount(n: Int, max: Int) {
+            if (n > max) throw CacheTooBig
+            writeInt(n)
+        }
+
+        fun writeBytes(bytes: ByteArray?, max: Int) {
             if (bytes == null) {
                 writeInt(-1)
                 return
             }
-            writeInt(bytes.size)
+            writeCount(bytes.size, max)
             if (bytes.isNotEmpty()) stream.write(bytes, 0, bytes.size)
         }
 
-        fun writeString(value: String) {
+        fun writeString(value: String, max: Int = MAX_STRING_BYTES) {
             val encoded = value.encodeToByteArray()
-            writeInt(encoded.size)
+            writeCount(encoded.size, max)
             if (encoded.isNotEmpty()) stream.write(encoded, 0, encoded.size)
         }
 
-        fun writeNullableString(value: String?) {
-            if (value == null) writeInt(-1) else writeString(value)
+        fun writeNullableString(value: String?, max: Int = MAX_STRING_BYTES) {
+            if (value == null) writeInt(-1) else writeString(value, max)
         }
 
         fun writeMediaItem(item: MediaItem, depth: Int) {
@@ -531,33 +544,33 @@ object HomeCache {
             writeString(item.title)
             writeLong(item.sizeBytes)
             writeInt(item.durationSec)
-            writeString(item.mimeType)
+            writeString(item.mimeType, 256)
             writeInt(item.thumbnailFileId)
-            writeBytes(item.miniThumbnail)
+            writeBytes(item.miniThumbnail, MAX_MINI_BYTES)
             writeInt(item.date)
             writeString(item.fileName)
-            writeString(item.locality.name)
+            writeString(item.locality.name, 64)
             writeBoolean(item.canBeSaved)
             writeString(item.caption)
             writeInt(item.width)
             writeInt(item.height)
             writeInt(item.topicId)
-            writeString(item.extra?.name.orEmpty())
+            writeString(item.extra?.name.orEmpty(), 64)
             writeLong(item.albumId)
             writeInt(item.startSec)
             writeInt(item.albumPhotoFileId)
             writeBoolean(item.hasCover)
-            writeString(item.thumbnailKey)
+            writeString(item.thumbnailKey, 512)
             if (depth >= MAX_ITEM_DEPTH) {
                 writeInt(0)
                 writeInt(0)
                 writeInt(0)
             } else {
-                writeInt(item.versions.size)
+                writeCount(item.versions.size, MAX_LIST_ITEMS)
                 for (v in item.versions) writeMediaItem(v, depth + 1)
-                writeInt(item.parts.size)
+                writeCount(item.parts.size, MAX_LIST_ITEMS)
                 for (p in item.parts) writeMediaItem(p, depth + 1)
-                writeInt(item.pieces.size)
+                writeCount(item.pieces.size, MAX_LIST_ITEMS)
                 for (p in item.pieces) writeMediaItem(p, depth + 1)
             }
         }
@@ -574,7 +587,7 @@ object HomeCache {
             writeLong(r.durationMs)
             writeLong(r.updatedAt)
             writeNullableString(r.localPath)
-            writeNullableString(r.state?.encode())
+            writeNullableString(r.state?.encode(), 2_048)
             writeNullableString(r.fileName)
             writeNullableString(r.caption)
         }
@@ -588,7 +601,7 @@ object HomeCache {
             writeString(r.chatTitle)
             writeLong(r.sizeBytes)
             writeInt(r.durationSec)
-            writeString(r.mimeType)
+            writeString(r.mimeType, 256)
             writeLong(r.addedAt)
             writeString(r.series)
         }
@@ -604,22 +617,22 @@ object HomeCache {
                     val s = entry.series
                     writeString(s.key)
                     writeString(s.title)
-                    writeInt(s.seasons.size)
+                    writeCount(s.seasons.size, MAX_LIST_ITEMS)
                     for (season in s.seasons) {
                         writeInt(season.number)
-                        writeInt(season.episodes.size)
+                        writeCount(season.episodes.size, MAX_LIST_ITEMS)
                         for (ep in season.episodes) {
                             writeInt(intern(ep.item))
                             writeInt(ep.season)
                             writeInt(ep.episode)
                             writeInt(ep.part)
-                            writeInt(ep.copies.size)
+                            writeCount(ep.copies.size, MAX_LIST_ITEMS)
                             for (c in ep.copies) writeInt(intern(c))
-                            writeInt(ep.alsoIn.size)
+                            writeCount(ep.alsoIn.size, MAX_LIST_ITEMS)
                             for (a in ep.alsoIn) writeInt(intern(a))
                         }
                     }
-                    writeInt(s.packs.size)
+                    writeCount(s.packs.size, MAX_LIST_ITEMS)
                     for (pack in s.packs) {
                         writeInt(intern(pack.item))
                         writeInt(pack.season)
@@ -640,9 +653,9 @@ object HomeCache {
                 is HomeRow.Continue -> {
                     writeByte(ROW_CONTINUE)
                     writeBoolean(row.onPhone)
-                    writeInt(row.records.size)
+                    writeCount(row.records.size, MAX_LIST_ITEMS)
                     for (r in row.records) writeResumeRecord(r)
-                    writeInt(row.more.size)
+                    writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (r in row.more) writeResumeRecord(r)
                 }
                 is HomeRow.Chat -> {
@@ -652,16 +665,16 @@ object HomeCache {
                     writeBoolean(row.loaded)
                     writeBoolean(row.complete)
                     writeInt(row.fetched)
-                    writeInt(row.entries.size)
+                    writeCount(row.entries.size, MAX_LIST_ITEMS)
                     for (e in row.entries) writeShelfEntry(e, intern)
-                    writeInt(row.more.size)
+                    writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (m in row.more) writeInt(intern(m))
                 }
                 is HomeRow.WatchLater -> {
                     writeByte(ROW_WATCH_LATER)
-                    writeInt(row.records.size)
+                    writeCount(row.records.size, MAX_LIST_ITEMS)
                     for (r in row.records) writeWatchLaterRecord(r)
-                    writeInt(row.more.size)
+                    writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (r in row.more) writeWatchLaterRecord(r)
                 }
                 is HomeRow.Listed -> {
@@ -669,12 +682,12 @@ object HomeCache {
                     writeString(row.listId)
                     writeString(row.name)
                     writeInt(row.count)
-                    writeInt(row.records.size)
+                    writeCount(row.records.size, MAX_LIST_ITEMS)
                     for (r in row.records) writeWatchLaterRecord(r)
                 }
                 is HomeRow.NewEpisodes -> {
                     writeByte(ROW_NEW_EPISODES)
-                    writeInt(row.episodes.size)
+                    writeCount(row.episodes.size, MAX_LIST_ITEMS)
                     for (ep in row.episodes) {
                         writeInt(intern(ep.item))
                         writeString(ep.show)
@@ -687,9 +700,9 @@ object HomeCache {
                     writeBoolean(row.starredOnly)
                     writeBoolean(row.asRow)
                     writeBoolean(row.noneChosen)
-                    writeInt(row.chatIds.size)
+                    writeCount(row.chatIds.size, MAX_LIST_ITEMS)
                     for (id in row.chatIds) writeLong(id)
-                    writeInt(row.entries.size)
+                    writeCount(row.entries.size, MAX_LIST_ITEMS)
                     for (e in row.entries) writeShelfEntry(e, intern)
                 }
             }

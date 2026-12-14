@@ -703,7 +703,8 @@ class HomeViewModel(
                     viewModelScope.launch {
                         combine(com.tmplayer.data.ChatGate.loaded, com.tmplayer.data.AddedChats.loaded) { kids, added -> kids && added }
                             .first { it }
-                        if (lastRows.isEmpty()) seedCachedRows(snapshot.rows)
+                        // Another profile opened meanwhile: these rows are not its own (HX88).
+                        if (owner == com.tmplayer.data.Accounts.stamp && lastRows.isEmpty()) seedCachedRows(snapshot.rows)
                     }
                 }
             }
@@ -1707,8 +1708,8 @@ fun rememberHomeRows(
                 preserveOrder = preserveOrder,
                 holdUnansweredChats = !wholePicking,
                 canKeepChatRow = ::canKeepChat,
-                isRecentEntryAllowed = { entry -> HomeLiveMerge.entryMatches(entry, ::recentItemAllowed) },
-                isChatEntryAllowed = { entry -> HomeLiveMerge.entryMatches(entry, ::chatItemAllowed) },
+                recentItemAllowed = ::recentItemAllowed,
+                chatItemAllowed = ::chatItemAllowed,
                 holdHeroDwell = dwellLeft > 0L,
                 retainHeroPicks = layout.carousel && !manualRefresh && !correctionsChanged,
             )
@@ -1749,8 +1750,8 @@ fun rememberHomeRows(
                     preserveOrder = true,
                     holdUnansweredChats = !wholePicking,
                     canKeepChatRow = ::canKeepChat,
-                    isRecentEntryAllowed = { entry -> HomeLiveMerge.entryMatches(entry, ::recentItemAllowed) },
-                    isChatEntryAllowed = { entry -> HomeLiveMerge.entryMatches(entry, ::chatItemAllowed) },
+                    recentItemAllowed = ::recentItemAllowed,
+                    chatItemAllowed = ::chatItemAllowed,
                     holdHeroDwell = false,
                     retainHeroPicks = layout.carousel,
                 )
@@ -1943,13 +1944,14 @@ internal object HomeLiveMerge {
         val heroDeferred: Boolean,
     )
 
-    fun entryMatches(entry: com.tmplayer.data.ShelfEntry, itemAllowed: (MediaItem) -> Boolean): Boolean =
-        when (entry) {
-            is com.tmplayer.data.ShelfEntry.File -> itemAllowed(entry.item)
-            is com.tmplayer.data.ShelfEntry.Show -> entry.series.seasons.any { season ->
-                season.episodes.any { ep -> itemAllowed(ep.item) || ep.copies.any(itemAllowed) }
-            }
-        }
+    /** [entries] with every file [itemAllowed] refuses taken out: the same list when none is. */
+    private fun keptEntries(
+        entries: List<com.tmplayer.data.ShelfEntry>,
+        itemAllowed: (MediaItem) -> Boolean,
+    ): List<com.tmplayer.data.ShelfEntry> {
+        val kept = entries.mapNotNull { filterEntry(it, itemAllowed) }
+        return if (kept == entries) entries else kept
+    }
 
     private fun filterEntry(
         entry: com.tmplayer.data.ShelfEntry,
@@ -1962,14 +1964,15 @@ internal object HomeLiveMerge {
             val seasons = s.seasons.mapNotNull { season ->
                 val eps = season.episodes.mapNotNull { ep ->
                     val copies = ep.copies.filter(itemAllowed)
+                    val alsoIn = ep.alsoIn.filter(itemAllowed)
                     if (copies.isEmpty()) {
                         changed = true
                         null
-                    } else if (copies.size == ep.copies.size) {
+                    } else if (copies.size == ep.copies.size && alsoIn.size == ep.alsoIn.size) {
                         ep
                     } else {
                         changed = true
-                        ep.copy(item = copies.first(), copies = copies, alsoIn = ep.alsoIn.filter(itemAllowed))
+                        ep.copy(item = if (ep.item in copies) ep.item else copies.first(), copies = copies, alsoIn = alsoIn)
                     }
                 }
                 if (eps.isEmpty()) {
@@ -2129,12 +2132,11 @@ internal object HomeLiveMerge {
     private fun retainDisplacedHeroEntries(
         nextEntries: List<com.tmplayer.data.ShelfEntry>,
         prevEntries: List<com.tmplayer.data.ShelfEntry>,
-        isAllowed: (com.tmplayer.data.ShelfEntry) -> Boolean,
     ): List<com.tmplayer.data.ShelfEntry> {
         if (prevEntries.isEmpty() || nextEntries.isEmpty()) return nextEntries
         val candidateCap = com.tmplayer.data.HomeFeatured.CANDIDATES - com.tmplayer.data.HomeFeatured.LIMIT
         val prevHero = com.tmplayer.data.HomeFeatured.pick(prevEntries, com.tmplayer.data.HomeFeatured.LIMIT)
-            .filter { com.tmplayer.data.HomeFeatured.eligible(it) && isAllowed(it.entry) }
+            .filter { com.tmplayer.data.HomeFeatured.eligible(it) }
         if (prevHero.isEmpty()) return nextEntries
         val nextKeys = nextEntries.mapTo(HashSet()) { it.key }
         val nextFeaturedKeys = com.tmplayer.data.HomeFeatured.pick(nextEntries, candidateCap).mapTo(HashSet()) { it.key }
@@ -2150,8 +2152,8 @@ internal object HomeLiveMerge {
         preserveOrder: Boolean = true,
         holdUnansweredChats: Boolean = false,
         canKeepChatRow: (Long) -> Boolean = { true },
-        isRecentEntryAllowed: (com.tmplayer.data.ShelfEntry) -> Boolean = { true },
-        isChatEntryAllowed: (com.tmplayer.data.ShelfEntry) -> Boolean = { true },
+        recentItemAllowed: (MediaItem) -> Boolean = { true },
+        chatItemAllowed: (MediaItem) -> Boolean = { true },
         holdHeroDwell: Boolean = false,
         retainHeroPicks: Boolean = true,
     ): MergeOutcome {
@@ -2166,9 +2168,9 @@ internal object HomeLiveMerge {
                 is HomeRow.Chat -> {
                     if (prevRow is HomeRow.Chat) {
                         if (!nextRow.loaded && nextRow.entries.isEmpty() && prevRow.loaded) {
-                            val validEntries = prevRow.entries.filter(isChatEntryAllowed)
+                            val validEntries = keptEntries(prevRow.entries, chatItemAllowed)
                             if (validEntries.isNotEmpty()) {
-                                val updated = if (validEntries.size == prevRow.entries.size && prevRow.title == nextRow.title) {
+                                val updated = if (validEntries === prevRow.entries && prevRow.title == nextRow.title) {
                                     prevRow
                                 } else {
                                     prevRow.copy(title = nextRow.title, entries = validEntries)
@@ -2190,9 +2192,9 @@ internal object HomeLiveMerge {
                 }
                 is HomeRow.Recent -> {
                     if (prevRow is HomeRow.Recent && prevRow.loaded && prevRow.entries.isNotEmpty() && !nextRow.noneChosen) {
-                        val validPrevEntries = prevRow.entries.filter(isRecentEntryAllowed)
+                        val validPrevEntries = keptEntries(prevRow.entries, recentItemAllowed)
                         if (!nextRow.loaded && nextRow.entries.isEmpty() && validPrevEntries.isNotEmpty()) {
-                            if (validPrevEntries.size == prevRow.entries.size && prevRow.asRow == nextRow.asRow) {
+                            if (validPrevEntries === prevRow.entries && prevRow.asRow == nextRow.asRow) {
                                 prevRow
                             } else {
                                 prevRow.copy(entries = validPrevEntries, asRow = nextRow.asRow)
@@ -2200,7 +2202,7 @@ internal object HomeLiveMerge {
                         } else if (
                             nextRow.loaded &&
                             holdHeroDwell &&
-                            validPrevEntries.size == prevRow.entries.size &&
+                            validPrevEntries === prevRow.entries &&
                             prevRow.asRow == nextRow.asRow
                         ) {
                             val stabilized = stabilizeEntries(nextRow.entries, prevRow.entries)
@@ -2213,7 +2215,7 @@ internal object HomeLiveMerge {
                             }
                         } else if (nextRow.loaded) {
                             val withHero = if (retainHeroPicks) {
-                                retainDisplacedHeroEntries(nextRow.entries, validPrevEntries, isRecentEntryAllowed)
+                                retainDisplacedHeroEntries(nextRow.entries, validPrevEntries)
                             } else {
                                 nextRow.entries
                             }
@@ -2235,9 +2237,9 @@ internal object HomeLiveMerge {
         if (holdUnansweredChats) {
             for (prevRow in previous) {
                 if (prevRow is HomeRow.Chat && prevRow.key !in mergedByKey && prevRow.loaded && canKeepChatRow(prevRow.chatId)) {
-                    val validEntries = prevRow.entries.filter(isChatEntryAllowed)
+                    val validEntries = keptEntries(prevRow.entries, chatItemAllowed)
                     if (validEntries.isNotEmpty()) {
-                        mergedByKey[prevRow.key] = if (validEntries.size == prevRow.entries.size) {
+                        mergedByKey[prevRow.key] = if (validEntries === prevRow.entries) {
                             prevRow
                         } else {
                             prevRow.copy(entries = validEntries)

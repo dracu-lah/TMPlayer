@@ -260,4 +260,15 @@ class HomeCacheTest {
         kotlinx.coroutines.runBlocking { book.purgeKeys("k8m3n1") }
         assertFalse(secondFile.exists())
     }
+
+    @Test
+    fun aSnapshotPastTheReadersLimitsIsNotWrittenAndTheLastGoodFileStays() {
+        HomeCache.save(HomeCache.Snapshot(mapOf(7L to listOf(item(7L, 1L))), null, emptySet(), emptyMap(), 1L))
+        val good = base.readBytes()
+        val huge = item(7L, 2L).copy(caption = "x".repeat(70_000))
+        HomeCache.save(HomeCache.Snapshot(mapOf(7L to listOf(item(7L, 1L), huge)), null, emptySet(), emptyMap(), 2L))
+        assertTrue("a file the reader would refuse is never written", good.contentEquals(base.readBytes()))
+        HomeCache.clearMemoryForTest()
+        assertEquals(listOf(1L), HomeCache.load()?.loaded?.get(7L)?.map { it.messageId })
+    }
 }

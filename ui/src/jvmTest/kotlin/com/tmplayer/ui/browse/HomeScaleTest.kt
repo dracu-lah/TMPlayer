@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
@@ -14,6 +15,7 @@ import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.KidsLock
+import com.tmplayer.data.Profile
 import com.tmplayer.data.ShelfEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -284,6 +286,42 @@ class HomeScaleTest {
         val shown = chatIdsOn(again.lastRows)
         assertTrue("the allowed chat's row is drawn", kept in shown)
         assertEquals(setOf(kept), shown)
+    }
+
+    /** A switch to another profile before the lock is read: the first profile's saved rows never reach its Home. */
+    @Test
+    fun `cached rows of one profile are never drawn after a switch to another`() = runTest(dispatcher, timeout = 5.minutes) {
+        val account = SyntheticAccount(backgroundScope, { testScheduler.currentTime })
+        saveBuiltHome(account)
+        ChatGate.unreadForTest()
+        val again = HomeViewModel(account.homeSource, work = dispatcher, disk = dispatcher, cached = true, connected = MutableStateFlow(true), clock = { testScheduler.currentTime })
+        assertTrue(again.lastRows.isEmpty())
+        val book = Accounts.open(kotlin.io.path.createTempDirectory("accounts").toFile())
+        val first = book.list.value.activeId
+        try {
+            book.update { it.copy(profiles = it.profiles + Profile("w33-other", "w33-other"), activeId = "w33-other") }
+            ChatGate.set(null)
+            advanceTimeBy(1)
+            assertTrue("the other profile's rows stay off this Home", again.lastRows.isEmpty())
+        } finally {
+            book.update { it.copy(activeId = first) }
+        }
+    }
+
+    /** A show's "also in" file from a chat the kids lock hides goes too, even when every copy stays. */
+    @Test
+    fun `cached show entries drop also-in files from hidden chats`() {
+        fun video(chat: Long, message: Long) = com.tmplayer.data.MediaItem(
+            chatId = chat, messageId = message, fileId = 0, title = "Show S01E0$message", sizeBytes = 900_000_000L,
+            durationSec = 1_800, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 0, fileName = "Show.mp4",
+        )
+        val ep = com.tmplayer.data.SeriesEpisode(video(1L, 2L), 1, 2, alsoIn = listOf(video(9L, 1L)))
+        val show = ShelfEntry.Show(com.tmplayer.data.Series("show", "Show", listOf(com.tmplayer.data.SeriesSeason(1, listOf(ep)))))
+        val rows = listOf(HomeRow.Recent(listOf(show), loaded = true, chatIds = listOf(1L)))
+        val kept = HomeLiveMerge.filterCachedRows(rows, allowedChats = setOf(1L), addedChats = null, minBytes = null, maxBytes = null)
+        val keptEp = ((kept.single() as HomeRow.Recent).entries.single() as ShelfEntry.Show).series.seasons.single().episodes.single()
+        assertEquals(ep.item, keptEp.item)
+        assertTrue("the hidden chat's file is gone", keptEp.alsoIn.isEmpty())
     }
 
     /** A chat removed from TMPlayer since the rows were saved is not drawn from them. */
