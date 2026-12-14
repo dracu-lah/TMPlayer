@@ -116,6 +116,33 @@ test('cancel drops pending trailing seeks', () => {
     assert.deepEqual(fired, [[0, 10]])
 })
 
+test('synchronous cancel inside onSeek does not re-arm a timer', () => {
+    let activeTimers = 0
+    const fc = fakeClock()
+    const setTimer = (fn: () => void, ms: number) => {
+        activeTimers++
+        return fc.setTimer(() => {
+            activeTimers--
+            fn()
+        }, ms)
+    }
+    const clearTimer = (id: ReturnType<typeof setTimeout> | undefined) => {
+        if (id !== undefined) activeTimers--
+        fc.clearTimer(id)
+    }
+    const throttle = new SeekThrottle(
+        () => {
+            throttle.cancel()
+        },
+        120,
+        fc.clock,
+        setTimer,
+        clearTimer,
+    )
+    throttle.schedule(10)
+    assert.equal(activeTimers, 0)
+})
+
 test('libavload detects WASM SIMD and resolves default vs SIMD wasm URL cleanly', () => {
     assert.equal(newerWasm(), true)
     assert.equal(simdWasm(), true)

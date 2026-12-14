@@ -97,6 +97,7 @@ export class SeekThrottle {
     private lastFiredAt = -Infinity
     private pending: number | null = null
     private timer: ReturnType<typeof setTimeout> | undefined
+    private gen = 0
 
     constructor(
         onSeek: (target: number) => void,
@@ -116,10 +117,11 @@ export class SeekThrottle {
         const now = this.clock()
         const elapsed = now - this.lastFiredAt
         if (this.timer === undefined && elapsed >= this.windowMs) {
+            const gen = this.gen
             this.lastFiredAt = now
             this.pending = null
             this.onSeek(target)
-            this.arm(this.windowMs)
+            if (this.gen === gen) this.arm(this.windowMs)
             return
         }
         this.pending = target
@@ -129,20 +131,22 @@ export class SeekThrottle {
     }
 
     cancel() {
+        this.gen++
         this.cancelTimer(this.timer)
         this.timer = undefined
         this.pending = null
     }
 
     private arm(delayMs: number) {
+        const gen = this.gen
         this.timer = this.scheduleTimer(() => {
             this.timer = undefined
-            if (this.pending === null) return
+            if (this.gen !== gen || this.pending === null) return
             const next = this.pending
             this.pending = null
             this.lastFiredAt = this.clock()
             this.onSeek(next)
-            this.arm(this.windowMs)
+            if (this.gen === gen) this.arm(this.windowMs)
         }, delayMs)
     }
 }

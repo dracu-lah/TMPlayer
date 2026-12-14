@@ -52,7 +52,7 @@ export function wasmUrlFor(variant: Variant, opts?: { simdAvailable?: boolean })
 
 const simdChecked = new Map<Variant, Promise<boolean>>()
 
-/** Checks once whether the optional `.simd.wasm` asset is served beside the default wasm. */
+/** Checks once whether the optional `.simd.wasm` asset is served beside the default wasm; transient errors/5xx retry next open. */
 function hasSimdAsset(variant: Variant): Promise<boolean> {
     let known = simdChecked.get(variant)
     if (!known) {
@@ -60,8 +60,17 @@ function hasSimdAsset(variant: Variant): Promise<boolean> {
         known =
             typeof fetch === 'function'
                 ? fetch(url, { method: 'HEAD' })
-                      .then((res) => res.ok && !(res.headers.get('content-type') ?? '').includes('text/html'))
-                      .catch(() => false)
+                      .then((res) => {
+                          if (res.status >= 500) {
+                              simdChecked.delete(variant)
+                              return false
+                          }
+                          return res.ok && !(res.headers.get('content-type') ?? '').includes('text/html')
+                      })
+                      .catch(() => {
+                          simdChecked.delete(variant)
+                          return false
+                      })
                 : Promise.resolve(false)
         simdChecked.set(variant, known)
     }

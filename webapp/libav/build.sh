@@ -63,12 +63,14 @@ build() { # variant, fragments file
 	# Fails unless the result is the first wasm alone.
 	node "$wasmopt" "$out/libav-$V-$1.mvp.wasm" --mvp-features -o /dev/null
 	# SIMD 128 build for modern browsers that support WebAssembly SIMD (libavload.ts).
+	# Clean unpacked build dirs (keeping downloaded tarballs) so FFmpeg .o/.a objects recompile with -msimd128.
 	"$podman" run --rm -v "$work/libav.js:/src:Z" -w /src "$EMSDK" sh -c "
         set -e
-        rm -f dist/libav-$V-$1.wasm.wasm dist/libav-$V-$1.wasm.js
+        rm -rf build/ffmpeg-9.0 build/emfiberthreads-1.3 build/inst* build-* dist/libav-$V-$1.wasm.wasm dist/libav-$V-$1.wasm.js
         CFLAGS='-msimd128' CXXFLAGS='-msimd128' LDFLAGS='-msimd128' EMCC_CFLAGS='-msimd128' \
             make -j\$(nproc) dist/libav-$V-$1.wasm.js
         cp dist/libav-$V-$1.wasm.wasm dist/libav-$V-$1.simd.wasm
+        rm -rf build/ffmpeg-9.0 build/emfiberthreads-1.3 build/inst* build-*
     "
 	cp "$dist/libav-$V-$1.simd.wasm" "$out/"
 	node "$wasmopt" "$out/libav-$V-$1.simd.wasm" --enable-simd --enable-bulk-memory \
