@@ -18,7 +18,6 @@ import Cards from '../../../components/Cards.astro';
 import Panel from '../../../components/Panel.astro';
 import Card from '../../../components/Card.astro';
 import StarBand from '../../../components/StarBand.astro';
-import GiveBand from '../../../components/GiveBand.astro';
 import DownloadCard from '../../../components/DownloadCard.astro';
 import { langPaths } from '../../../i18n/paths';
 import { text } from '../../../i18n/t';
@@ -85,7 +84,6 @@ const l = (href: string) => link(lang, href);
     <DownloadCard more={{ href: l('/guides/telegram-videos-on-fire-tv/'), label: t('common.step_by_step_guide') }} />
   </Band>
 
-  <GiveBand wave />
 
 </main>
 

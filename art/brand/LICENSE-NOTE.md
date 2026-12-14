@@ -4,6 +4,12 @@ Trademarks belong to their owners. Their marks here only name the way to pay; th
 that either company endorses TMPlayer. Files are kept exactly as received: not recoloured, not
 re-encoded, not compressed.
 
+## Site removal (2026-12-14)
+
+All donation and payment UI (`gpay-mark.png`, `upi-qr.svg`, `bmc-cup-on-yellow.svg`, `/support/`,
+and related dialogs) was removed from `site/`. TMPlayer is distributed free and non-commercial,
+with no purchases or donations.
+
 ## Buy Me a Coffee (`bmc/`)
 
 - Source: the brand kit linked from https://buymeacoffee.com/brand (a Dropbox folder), fetched

@@ -14,3 +14,10 @@ away as soon as it is merged or no longer needed:
 - Check with `git worktree list`, `git branch` and
   `gh api repos/dracu-lah/TMPlayer/branches --jq '.[].name'` that only `main` (and any branch
   kept on purpose) is left.
+
+## Local triage retention
+
+Gitignored triage copies (`issues-logs/`, `issue-images/`, `*digest*.md`) are kept at most 30 days
+and `private/sentry/` exports at most 90 days, matching `/privacy/`. Run
+`scripts/purge-local-copies.sh` (with `--dry-run` to preview); `.claude/hooks/issue-triage.sh` runs
+it automatically at session start.
