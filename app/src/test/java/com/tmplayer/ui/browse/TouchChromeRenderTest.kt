@@ -426,9 +426,12 @@ class TouchChromeRenderTest {
         rule.onNodeWithTag(CHATS_SEARCH_TAG).performClick()
         rule.waitForIdle()
         assertTrue("search opened scoped to chats", search.state.value.chatsFirst)
-        val filterChip = rule.onNodeWithTag("search-filter-chats")
-        filterChip.assertIsDisplayed()
-        assertEquals(true, filterChip.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Selected])
+        // The kind tabs (4f8751dc2) moved the chats scope into the Filters button: it shows as selected, with a Clear chip beside it.
+        val filtersButton = rule.onNodeWithTag("search-filters-button")
+        // The chip row scrolls sideways, so the Filters chip may sit past the edge: it exists and is selected.
+        filtersButton.assertExists()
+        assertEquals(true, filtersButton.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Selected])
+        rule.onNodeWithTag("search-clear-filters").assertIsDisplayed()
     }
 
     @Test
