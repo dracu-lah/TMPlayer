@@ -57,9 +57,11 @@ fun ArtBackdrop(
     source: BackdropSource,
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.Center,
+    onArt: ((BackdropArt?) -> Unit)? = null,
 ) {
     var drawn by remember { mutableIntStateOf(0) }
     val art = rememberBackdropArt(source, drawn)
+    LaunchedEffect(art, onArt) { onArt?.invoke(art) }
 
     Box(modifier.onSizeChanged { drawn = it.width }) {
         // From nothing too, so the first picture fades in rather than popping.

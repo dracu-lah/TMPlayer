@@ -1,14 +1,15 @@
 package com.tmplayer.ui.browse
 
-import com.tmplayer.ui.theme.focusRingOnHighContrast
-import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,10 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -27,28 +30,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.PlayPress
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
+import com.tmplayer.ui.theme.focusRingOnHighContrast
 
 /**
- * Home's one bright action (the first-run card's button): a pill in [Tone.hero], near white on dark and near black on
- * light, [HERO_PILL_HEIGHT] tall and at most [HERO_PILL_MAX] wide. Under the remote or the
- * keyboard, focus swaps the fill to [Tone.focusFill]: no scale and no ring (user, 2026-11-01,
- * the carousel's Play and Details pills read calmer as plain fill swaps than with HX42's scale
- * and ring on top). Only the television's High contrast focus switch (T8) adds the ring.
+ * The one bright primary action pill shared by Home's carousel, empty-state hero cards and title
+ * detail pages (T0.12): filled in [Tone.primaryAction] with [Tone.onPrimaryAction] ink (near-white
+ * `#F2F4F5` on dark and pure black, near-black on light, whatever the accent).
+ *
+ * - [compact]: phone hero size (`160..200.dp` wide, `48.dp` tall, `24.dp` total horizontal side
+ *   room = `12.dp` each side, single-line ellipsis even at 1.3x system font scale).
+ * - [large]: wide desktop/tablet detail stance (`56.dp` tall, `minWidth = 176.dp`).
+ * - [calm]: TV banner rest state (calm tinted fill so [Tone.focusFill] is the sole bright signal
+ *   when focused; ring added only under High contrast focus).
+ * - [onLongClick]: optional long-press action (opening the phone hero quick-actions sheet).
  */
 @Composable
 fun HeroPill(
@@ -57,23 +71,16 @@ fun HeroPill(
     modifier: Modifier = Modifier,
     stretch: Boolean = false,
     focus: FocusRequester? = null,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = TmIcons.Play,
-    /**
-     * For a pill that shares the screen with a remote's focus (the television's banner): unfocused
-     * it is a calm tinted fill, not the bright [Tone.hero], so the bright fill of [Tone.focusFill]
-     * is the only thing on the page that says "the remote is here".
-     */
+    icon: ImageVector? = TmIcons.Play,
     calm: Boolean = false,
-    /**
-     * Compact touch sizing for the phone hero carousel: hugs its label instead of stretching across
-     * the frame, 48 dp tall, always one line.
-     */
     compact: Boolean = false,
-    /** Optional long-press action (e.g. opening the info and quick-actions sheet on the phone hero). */
+    large: Boolean = false,
+    showBusy: Boolean = false,
     onLongClick: (() -> Unit)? = null,
-    /** Spoken action label for TalkBack when [onLongClick] is present. */
     onLongClickLabel: String? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
+    val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
     val play = rememberHaptics()
     val focused by interactions.collectIsFocusVisibleAsState()
@@ -81,9 +88,9 @@ fun HeroPill(
     val fill by animateColorAsState(
         when {
             focused -> Tone.focusFill
-            calm -> Tone.hero.copy(alpha = CALM_TINT).compositeOver(Tone.surfaceHigh)
-            hovered -> Tone.hero.copy(alpha = 0.88f)
-            else -> Tone.hero
+            calm -> Tone.primaryAction.copy(alpha = CALM_TINT).compositeOver(Tone.surfaceHigh)
+            hovered && !tv -> Tone.primaryAction.copy(alpha = 0.88f)
+            else -> Tone.primaryAction
         },
         Motion.standard(Motion.Fast),
         label = "heroPillFill",
@@ -92,7 +99,7 @@ fun HeroPill(
         when {
             focused -> Tone.onFocusFill
             calm -> Tone.text
-            else -> Tone.onHero
+            else -> Tone.onPrimaryAction
         },
         Motion.standard(Motion.Fast),
         label = "heroPillInk",
@@ -100,9 +107,20 @@ fun HeroPill(
     val widthModifier = when {
         stretch -> Modifier.widthIn(max = HERO_PILL_MAX).fillMaxWidth()
         compact -> Modifier.widthIn(min = HERO_COMPACT_MIN, max = HERO_COMPACT_MAX)
+        large -> Modifier.widthIn(min = 176.dp, max = HERO_PILL_MAX)
         else -> Modifier.widthIn(min = 160.dp, max = HERO_PILL_MAX)
     }
-    val indication = if (isTouch()) androidx.compose.foundation.LocalIndication.current else null
+    val minHeight = when {
+        compact || tv -> HERO_COMPACT_HEIGHT
+        large -> HERO_LARGE_HEIGHT
+        else -> HERO_PILL_HEIGHT
+    }
+    val horizontalPad = when {
+        compact -> HERO_COMPACT_SIDE_PAD
+        large -> 26.dp
+        else -> 24.dp
+    }
+    val indication = if (!tv) LocalIndication.current else null
     val clickModifier = if (onLongClick != null) {
         Modifier.combinedClickable(
             interactionSource = interactions,
@@ -120,42 +138,59 @@ fun HeroPill(
             onClick = { play(Haptic.Tap); onClick() },
         )
     }
+    val iconSize = when {
+        compact -> 20.dp
+        large -> 24.dp
+        else -> 22.dp
+    }
+    val textStyle = when {
+        compact -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+        large -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+        else -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+    }
+
     Row(
         modifier
-            .then(widthModifier)
-            .heightIn(min = if (compact) HERO_COMPACT_HEIGHT else HERO_PILL_HEIGHT)
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .pressScale(interactions, Micro.PillPressScale)
+            .then(widthModifier)
+            .heightIn(min = minHeight)
+            .then(if (tv) Modifier else Modifier.pressScale(interactions, Micro.PillPressScale))
             .clip(CircleShape)
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)
             .then(clickModifier)
-            .padding(horizontal = if (compact) 20.dp else 28.dp, vertical = if (compact) 6.dp else 8.dp),
-        horizontalArrangement = Arrangement.Center,
+            .padding(horizontal = horizontalPad, vertical = if (compact) 6.dp else 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = ink,
-                modifier = Modifier.size(if (compact) 22.dp else 26.dp).padding(end = 2.dp),
-            )
+            if (showBusy) {
+                Crossfade(PlayPress.starting, label = "heroPillBusy") { busy ->
+                    if (busy) {
+                        Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = ink, strokeWidth = 2.5.dp, modifier = Modifier.size(iconSize - 2.dp))
+                        }
+                    } else {
+                        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(iconSize))
+                    }
+                }
+            } else {
+                Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(iconSize))
+            }
         }
-        // A control's words stop growing at 1.3 times the font, as the bar's captions do: at twice the font
-        // "Play S01E01" took two lines and the pill grew over the text above it (phone audit, 2026-11-25).
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale.coerceAtMost(HERO_PILL_MAX_SCALE)),
+        val density = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(HERO_PILL_MAX_SCALE)),
         ) {
             Text(
-                label,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                text = label,
+                style = textStyle,
                 color = ink,
-                maxLines = if (compact) 1 else 2,
+                maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(start = if (icon != null) 6.dp else 0.dp),
+                onTextLayout = onTextLayout ?: {},
             )
         }
     }
@@ -164,17 +199,22 @@ fun HeroPill(
 /** The most the pill's words grow with the system font. */
 private const val HERO_PILL_MAX_SCALE = 1.3f
 
-/** As tall as a thumb wants and a remote can find. */
+/** Standard touch height for primary pills. */
 val HERO_PILL_HEIGHT = 52.dp
 
-/** Compact touch height for the phone hero carousel's Play and Resume pill. */
+/** Compact touch height for the phone hero carousel's Play and Resume pill (and TV 48 dp height). */
 val HERO_COMPACT_HEIGHT = 48.dp
 
-private val HERO_COMPACT_MIN = 132.dp
-private val HERO_COMPACT_MAX = 280.dp
+/** Wide-window detail page pill height. */
+val HERO_LARGE_HEIGHT = 56.dp
+
+/** Compact phone hero width bounds: 160 to 200 dp wide, 24 dp total side room (12 dp each side). */
+internal val HERO_COMPACT_MIN = 160.dp
+internal val HERO_COMPACT_MAX = 200.dp
+internal val HERO_COMPACT_SIDE_PAD = 12.dp
 
 /** On a tablet or a phone on its side, a full-width pill would be a bar; this is its widest. */
 private val HERO_PILL_MAX = 420.dp
 
-/** How much of [Tone.hero] tints a calm pill over the raised surface: Play still reads above Details, nowhere near the focus fill. */
+/** How much of [Tone.primaryAction] tints a calm pill over the raised surface. */
 private const val CALM_TINT = 0.2f

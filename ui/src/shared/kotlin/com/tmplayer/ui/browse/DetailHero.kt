@@ -175,11 +175,8 @@ internal fun FactLine(facts: List<Fact>, modifier: Modifier = Modifier, style: T
 }
 
 /**
- * The one bright action on a title page: Play, Resume, "Resume S2 E4". A near-white pill on the
- * dark theme and a near-black one in daylight ([Tone.hero]), 52 dp tall (48 on a television), at
- * most [HeroPillMax] wide. Under the remote, focus swaps the fill to [Tone.focusFill]: no scale
- * and no ring, the same plain fill swap as the Home carousel's own pills (user, 2026-11-01, a
- * scale and a ring on top of an already-swapped fill read as repetitive).
+ * Detail and series page primary action overload forwarding to the unified [HeroPill] in
+ * `HeroPill.kt` ([Tone.primaryAction] / [Tone.onPrimaryAction], [PLAY_PILL_TAG] preserved).
  */
 @Composable
 fun HeroPill(
@@ -188,44 +185,17 @@ fun HeroPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
-    /** A large window's title page: a size up, with a wider stance, as the one thing to press. */
     large: Boolean = false,
 ) {
-    val tv = !isTouch()
-    val interactions = remember { MutableInteractionSource() }
-    val play = rememberHaptics()
-    val focused by interactions.collectIsFocusVisibleAsState()
-    val ink = if (focused) Tone.onFocusFill else Tone.onHero
-    Row(
-        modifier
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .testTag(PLAY_PILL_TAG)
-            .widthIn(max = HeroPillMax)
-            .heightIn(min = if (tv) 48.dp else if (large) 56.dp else 52.dp)
-            .then(if (large) Modifier.widthIn(min = 176.dp) else Modifier)
-            // Under a finger the pill gives a little and springs back, as every button here does.
-            .then(if (tv) Modifier else Modifier.pressScale(interactions, Micro.PillPressScale))
-            .clip(CircleShape)
-            .background(if (focused) Tone.focusFill else Tone.hero)
-            .clickable(interactionSource = interactions, indication = if (tv) null else LocalIndication.current, role = Role.Button, onClick = { play(Haptic.Tap); onClick() })
-            .padding(start = if (large) 24.dp else 20.dp, end = if (large) 30.dp else 24.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-    ) {
-        // A press of Play on its way to the player turns the triangle into a spinner, so the
-        // press answers at once even while the file is still being looked up (PlayPress).
-        androidx.compose.animation.Crossfade(com.tmplayer.ui.components.PlayPress.starting, label = "heroPillBusy") { busy ->
-            if (busy) {
-                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.CircularProgressIndicator(color = ink, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
-                }
-            } else {
-                Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
-            }
-        }
-        // A long label in a long language wraps rather than losing its end.
-        Text(label, style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = ink, maxLines = 2)
-    }
+    HeroPill(
+        label = label,
+        onClick = onClick,
+        modifier = modifier.testTag(PLAY_PILL_TAG),
+        focus = focusRequester,
+        icon = icon,
+        large = large,
+        showBusy = true,
+    )
 }
 
 /**

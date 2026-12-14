@@ -149,6 +149,13 @@ object CardSize {
     const val NAME_LINES_TOUCH = 2
     const val NAME_LINES_TV = 1
 
+    /** Shared 16:9 wide title card proportions (T0.10): logo box bounds and desktop hover scale. */
+    const val WideAspect = 16f / 9f
+    const val WideLogoMaxWidthShare = 0.60f
+    const val WideLogoMaxHeightShare = 0.36f
+    const val WideHoverScale = 1.03f
+    val WideMarkInset = 12.dp
+
     /** [width] at the television's [cover] size; a phone's is [width] as it is. */
     fun covered(width: Dp, touch: Boolean, cover: CoverSize): Dp = if (touch) width else width * cover.factor
 

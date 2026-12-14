@@ -15,6 +15,7 @@ import com.tmplayer.player.SyncDelays
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -758,6 +761,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
     private var nextEpoch = 0L
     private var appliedEpoch = 0L
     private var collector: Job? = null
+    private var themeMigration: CompletableDeferred<Unit>? = null
 
     init {
         startCollector()
@@ -823,9 +827,15 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
         synchronized(lock) {
             collector?.cancel()
             collector = null
+            themeMigration?.complete(Unit)
+            themeMigration = null
             entry = null
             superseded.clear()
         }
+    }
+
+    suspend fun awaitThemeMigration() {
+        synchronized(lock) { themeMigration }?.await()
     }
 
     private fun rememberSuperseded(raw: Preferences) {
@@ -835,13 +845,32 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
     }
 
     private fun startCollector() {
+        val migDone = CompletableDeferred<Unit>()
         val boundStamp = synchronized(lock) {
             collector?.cancel()
+            themeMigration?.complete(Unit)
+            themeMigration = migDone
             Accounts.stamp
         }
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var first = true
             try {
                 store.data.collect { p ->
+                    if (first) {
+                        first = false
+                        if (p[THEME_CHOICE] == null && p.asMap().isNotEmpty()) {
+                            val _ = runCatching {
+                                store.updateData { cur ->
+                                    if (cur[THEME_CHOICE] == null && cur.asMap().isNotEmpty()) {
+                                        cur.toMutablePreferences().apply { this[THEME_CHOICE] = ThemeChoice.System.name }.toPreferences()
+                                    } else {
+                                        cur
+                                    }
+                                }
+                            }
+                        }
+                        migDone.complete(Unit)
+                    }
                     val built = PlayerLaunchPrefs.from(p)
                     synchronized(lock) {
                         val now = Accounts.stamp
@@ -855,9 +884,13 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
+            } finally {
+                migDone.complete(Unit)
             }
         }
-        synchronized(lock) { collector = job }
+        synchronized(lock) {
+            collector = job
+        }
     }
 
     private companion object {
@@ -927,7 +960,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         if (direct) warmLaunch.beginDirectEdit()
         return try {
             val updated = this.updateData { current ->
-                val next = current.toMutablePreferences().apply { transform(this) }.toPreferences()
+                val wasEmpty = current.asMap().isEmpty()
+                val neededImplicitSystem = !wasEmpty && current[THEME_CHOICE] == null
+                val next = current.toMutablePreferences().apply {
+                    if (neededImplicitSystem) this[THEME_CHOICE] = ThemeChoice.System.name
+                    transform(this)
+                }
+                if (wasEmpty && next[THEME_CHOICE] == null && next.asMap().isNotEmpty()) {
+                    next[THEME_CHOICE] = ThemeChoice.Default.name
+                }
+                val saved = next.toPreferences()
                 if (direct) {
                     val now = Accounts.stamp
                     if ((owner == null || owner == now) && Accounts.activeFolder.value == now.folder) {
@@ -935,7 +977,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                         epoch = warmLaunch.allocateEpoch()
                     }
                 }
-                next
+                saved
             }
             val s = editedStamp
             if (s != null && (owner == null || owner == Accounts.stamp)) {
@@ -1140,7 +1182,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val tourSkips = hintStateOf(prefs).count(HintIds.TOUR_SKIPPED)
             prefs.clear()
             if (tourSkips > 0) prefs[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(HintState(), HintIds.TOUR_SKIPPED, tourSkips))
-            theme?.let { prefs[THEME_CHOICE] = it }
+            prefs[THEME_CHOICE] = theme ?: ThemeChoice.Default.name
             pureBlack?.let { prefs[PURE_BLACK] = it }
             accent?.let { prefs[ACCENT] = it }
             dynamic?.let { prefs[DYNAMIC_COLOUR] = it }
@@ -3722,7 +3764,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit {
             val fresh = it[SETUP] == null && it[SIGNED_IN] != true && it[LOW_STORAGE_MODE] == null
             if (fresh) it[LOW_STORAGE_MODE] = true
-            if (fresh && tvDarkByDefault && it[THEME_CHOICE] == null) it[THEME_CHOICE] = ThemeChoice.Dark.name
+            if (fresh && it[THEME_CHOICE] == null) it[THEME_CHOICE] = ThemeChoice.Dark.name
             // A fresh install never had the gear: the hint that says where it went is not for it (WP-103).
             if (fresh) it[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(hintStateOf(it), HintIds.NAV_ACCOUNT_MOVED))
             if (it[SETUP] != SETUP_PENDING) it[SETUP] = SETUP_PENDING
@@ -3884,8 +3926,15 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * A television has no such setting and never reads this: a panel in a dark room is dark, and
      * Android TV has no system-wide light mode to follow.
      */
-    val themeChoice: Flow<ThemeChoice> =
-        read { ThemeChoice.from(it[THEME_CHOICE]) }
+    val themeChoice: Flow<ThemeChoice> = flow {
+        warmLaunch.awaitThemeMigration()
+        emitAll(
+            read {
+                if (it[THEME_CHOICE] == null && it.asMap().isNotEmpty()) ThemeChoice.System
+                else ThemeChoice.from(it[THEME_CHOICE])
+            },
+        )
+    }
 
     suspend fun setThemeChoice(value: ThemeChoice) {
         prefs.edit {
@@ -3912,7 +3961,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
-    /** The accent colour; see [Accent]. Telegram blue until one is picked. */
+    /** The accent colour; see [Accent]. Monochrome until one is picked. */
     val accent: Flow<Accent> = read { Accent.from(it[ACCENT]) }
 
     suspend fun setAccent(value: Accent) {
@@ -3957,7 +4006,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 dynamic = p[DYNAMIC_COLOUR], uiScale = p[UI_SCALE], typeface = p[APP_TYPEFACE], highContrast = p[HIGH_CONTRAST],
                 blur = p[BLUR],
             )
-            listOf(THEME_CHOICE, ACCENT, UI_SCALE, UI_SCALE_TENTATIVE, APP_TYPEFACE).forEach { p.remove(it) }
+            listOf(ACCENT, UI_SCALE, UI_SCALE_TENTATIVE, APP_TYPEFACE).forEach { p.remove(it) }
+            p[THEME_CHOICE] = ThemeChoice.Default.name
             listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR).forEach { p.remove(it) }
             p.remove(ACCENT_CUSTOM)
         }
@@ -3968,7 +4018,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun restoreAppearance(snapshot: AppearanceSnapshot) {
         prefs.edit { p ->
             fun <T> put(key: Preferences.Key<T>, value: T?) { if (value == null) p.remove(key) else p[key] = value }
-            put(THEME_CHOICE, snapshot.theme)
+            put(THEME_CHOICE, snapshot.theme ?: ThemeChoice.Default.name)
             put(PURE_BLACK, snapshot.pureBlack)
             put(ACCENT, snapshot.accent)
             put(ACCENT_CUSTOM, snapshot.customAccent?.let { it.toLong() and 0xFFFFFFFFL })
@@ -4582,6 +4632,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val now = prefs.asMap().mapKeys { it.key.name }
             val written = writes(now)
             for ((name, value) in written) prefs.putRaw(name, value)
+            if (
+                now.isEmpty() &&
+                "theme_choice" !in written &&
+                written.keys.any { it in Backups.SETTINGS || it == "favorite_chats" || it == "recent_searches" || it.startsWith("resume_") }
+            ) {
+                prefs[THEME_CHOICE] = ThemeChoice.System.name
+            }
             // A correction brought back by a restore is the viewer's choice: a removal noted for it
             // (here or in a synced file) must not undo it, so it is stamped as changed now.
             val at = System.currentTimeMillis()

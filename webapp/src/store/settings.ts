@@ -2,9 +2,11 @@
 // theme and look put on the page, and the write that keeps a change.
 import { createSignal } from 'solid-js'
 import type { Sort } from '../tg/types'
+import { DEFAULT_THEME, resolveInitialTheme, type StoredTheme } from '../ui/stored'
 import { write } from './kv'
 
-export type Theme = 'system' | 'dark' | 'light' | 'black'
+export type Theme = StoredTheme
+export { resolveInitialTheme }
 
 export interface Settings {
     theme: Theme
@@ -56,7 +58,7 @@ export const SIZE_DEFAULTS = { sizeMin: 50 * MB, sizeMax: 8 * 1024 * MB, sizeCho
 /** SizeFilter.OLD_DEFAULT_MIN: the default until 2026-11. It was never a choice, so a saved 400 MB reads as "not set". */
 export const OLD_DEFAULT_MIN = 400 * MB
 export const DEFAULTS: Settings = {
-    theme: 'system',
+    theme: DEFAULT_THEME,
     ...SIZE_DEFAULTS,
     sort: 'Newest',
     posters: true,
@@ -86,14 +88,18 @@ export { settings, setSettings }
 /** The theme is also kept in localStorage, so index.html paints the first frame in it. */
 function savedTheme(): Theme {
     try {
-        const t = localStorage.getItem(THEME_KEY)
+        const t = globalThis.localStorage?.getItem(THEME_KEY)
         if (t === 'dark' || t === 'light' || t === 'black' || t === 'system') return t
     } catch {}
+    if (typeof document !== 'undefined' && !document.documentElement.dataset.theme) {
+        document.documentElement.dataset.theme = 'dark'
+    }
     return DEFAULTS.theme
 }
 
 /** Reduce motion and High contrast on the page: `html[data-motion]` is reduce or full, `html[data-contrast]` high or off; Automatic leaves both off the element and the system's own query decides (styles.css). */
 export function applyLook(s: { reduceMotion: Settings['reduceMotion']; contrast: Settings['contrast'] }) {
+    if (typeof document === 'undefined') return
     const root = document.documentElement
     if (s.reduceMotion === 'on') root.dataset.motion = 'reduce'
     else if (s.reduceMotion === 'off') root.dataset.motion = 'full'
@@ -104,17 +110,18 @@ export function applyLook(s: { reduceMotion: Settings['reduceMotion']; contrast:
 }
 
 export function applyTheme(theme: Theme) {
-    const root = document.documentElement
-    if (theme === 'system') delete root.dataset.theme
-    else root.dataset.theme = theme
-    // The browser's own bars take the page's ground: index.html's pair follow the device, a chosen theme pins both.
-    const ground = { dark: '#0c0e10', light: '#f6fafd', black: '#000000' }
-    document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((m) => {
-        m.content = theme === 'system' ? (m.getAttribute('media')?.includes('light') ? ground.light : ground.dark) : ground[theme]
-    })
+    if (typeof document !== 'undefined') {
+        const root = document.documentElement
+        if (theme === 'system') delete root.dataset.theme
+        else root.dataset.theme = theme
+        // The browser's own bars take the page's ground: index.html's pair follow the device, a chosen theme pins both.
+        const ground = { dark: '#0c0e10', light: '#f6fafd', black: '#000000' }
+        document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((m) => {
+            m.content = theme === 'system' ? (m.getAttribute('media')?.includes('light') ? ground.light : ground.dark) : ground[theme]
+        })
+    }
     try {
-        if (theme === 'system') localStorage.removeItem(THEME_KEY)
-        else localStorage.setItem(THEME_KEY, theme)
+        globalThis.localStorage?.setItem(THEME_KEY, theme)
     } catch {}
 }
 

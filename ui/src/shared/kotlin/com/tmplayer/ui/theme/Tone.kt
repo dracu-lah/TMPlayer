@@ -1,5 +1,6 @@
 package com.tmplayer.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme as M3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -114,6 +115,40 @@ object Tone {
     val onHero: Color
         @Composable @ReadOnlyComposable get() =
             M3.colorScheme.background
+
+    /**
+     * Primary action fill (Play, Resume, primary CTA): near-white (`#F2F4F5`, non-glaring even on
+     * pure black) in dark themes and near-black (`#171C1F`) in daylight, whatever the accent, while
+     * preserving neutral roles on Material You wallpaper schemes.
+     */
+    val primaryAction: Color
+        @Composable @ReadOnlyComposable get() =
+            primaryActionOf(M3.colorScheme)
+
+    /** Ink on [primaryAction]: near-black in dark and pure black themes, near-white in daylight. */
+    val onPrimaryAction: Color
+        @Composable @ReadOnlyComposable get() =
+            onPrimaryActionOf(M3.colorScheme, LocalPureBlack.current)
+
+    /** Selected chip, pill or switch fill: near-white on dark, near-black on light, whatever the accent. */
+    val selectedFill: Color
+        @Composable @ReadOnlyComposable get() =
+            selectedFillOf(M3.colorScheme)
+
+    /** Ink on [selectedFill]. */
+    val onSelected: Color
+        @Composable @ReadOnlyComposable get() =
+            onSelectedOf(M3.colorScheme, LocalPureBlack.current)
+
+    fun primaryActionOf(scheme: ColorScheme): Color = scheme.onSurface
+
+    fun onPrimaryActionOf(scheme: ColorScheme, pureBlack: Boolean = false): Color =
+        if (pureBlack) TmSchemes.Dark.background else scheme.background
+
+    fun selectedFillOf(scheme: ColorScheme): Color = scheme.onSurface
+
+    fun onSelectedOf(scheme: ColorScheme, pureBlack: Boolean = false): Color =
+        onPrimaryActionOf(scheme, pureBlack)
 
     /**
      * Hairlines and borders. On a television a border at rest is a faint 1 dp line, half as strong

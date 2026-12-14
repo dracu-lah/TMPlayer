@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.tmplayer.ui.browse.DetailRowSpec
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.CardSize
@@ -129,6 +130,21 @@ fun CardSkeleton(
             TextLineSkeleton(shimmer, part.style, lines = part.lines, fraction = share)
         }
     }
+}
+
+/**
+ * Placeholder for a [WideTitleCard] (T0.10): exact 16:9 [TmShape.Poster] frame at [width] (or
+ * filling the parent's width when [width] is unspecified), matching [WideTitleCard] at every
+ * form factor and font scale because the title mark and chips live inside the 16:9 frame.
+ */
+@Composable
+fun WideCardSkeleton(
+    shimmer: Shimmer,
+    width: Dp = Dp.Unspecified,
+    modifier: Modifier = Modifier,
+) {
+    val sized = if (width.isSpecified) modifier.width(width) else modifier.fillMaxWidth()
+    SkeletonBox(shimmer, sized.aspectRatio(CardSize.WideAspect), TmShape.Poster)
 }
 
 /**

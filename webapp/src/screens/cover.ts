@@ -1,36 +1,58 @@
-// The apps' GeneratedCover colours (ui CoverArt.Pairs and pairIndex), so a card waiting for its
-// poster, or one with none, wears the same dark gradient as on the desktop, chosen by the title
-// alone: every episode of a show shares it, and so does the same video posted in two chats.
+// Designed cover v2 (T0.14): tone-on-tone gradient from NameColour (ui/colour.ts PAIRS and
+// pairIndexOf), one large initial in Manrope ExtraBold anchored to the end edge at low contrast
+// (or null -> play glyph fallback when the name has no letters), and the cleaned title set as a
+// TitleMark at the foot across 16:9, 2:3 and hero sizes.
+import { PAIRS, pairIndexOf } from '../ui/colour.ts'
+import { markPlain, markStep, markText } from '../ui/titleMark.ts'
 
-const PAIRS: [string, string][] = [
-    ['#34397A', '#292D64'],
-    ['#145A5A', '#10494A'],
-    ['#6A2A5E', '#54214B'],
-    ['#7A3524', '#60291C'],
-    ['#245C34', '#1C492A'],
-    ['#1F4A7E', '#183A66'],
-    ['#4A3680', '#3A2A67'],
-    ['#6B5719', '#554514'],
-]
+const FIRST_LETTER = /\p{L}\p{M}*/u
 
-/** Kotlin's String.hashCode, over UTF-16 units as the JVM counts them. */
-function hashCode(s: string): number {
-    let h = 0
-    for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0
-    return h
+export interface CoverSpec {
+    pair: readonly [string, string]
+    background: string
+    /** First letter + combining marks upper-cased, or null when the name has only digits, emoji or symbols. */
+    initial: string | null
+    title: string
+    step: number
+    plain: boolean
 }
 
-/** CoverArt.pairIndex: which pair `title` wears, the same number the apps pick. */
+/** CoverArt.pairIndex: which NameColour pair `title` wears, shared with the native apps. */
 export function pairIndex(title: string): number {
-    let h = hashCode(title.trim().toLowerCase().replace(/\s+/g, ' '))
-    h ^= h >>> 16
-    h = Math.imul(h, 0x45d9f3b)
-    h ^= h >>> 16
-    return ((h % PAIRS.length) + PAIRS.length) % PAIRS.length
+    return pairIndexOf(markText(title ?? ''))
 }
 
-/** The cover as a CSS background: the pair's diagonal with a soft light from the top start corner. */
+/** The tone-on-tone NameColour pair `[lightStop, deepStop]` for `title`. */
+export function coverPair(title: string): readonly [string, string] {
+    return PAIRS[pairIndex(title)]!
+}
+
+/**
+ * The single large initial for `title`: first Unicode letter (with its combining marks), upper
+ * case, or null when `title` has no letters (digits or emoji alone), in which case the cover draws
+ * a play glyph fallback.
+ */
+export function coverInitial(title: string | null | undefined): string | null {
+    const cleaned = markText(title ?? '')
+    const m = FIRST_LETTER.exec(cleaned)
+    return m ? m[0].toUpperCase() : null
+}
+
+/** The cover as a CSS background: tone-on-tone diagonal gradient with a soft top-start light. */
 export function coverBackground(title: string): string {
-    const [start, end] = PAIRS[pairIndex(title)]
-    return `radial-gradient(circle at 15% 10%, rgba(255, 255, 255, .10), transparent 85%), linear-gradient(135deg, ${start}, ${end})`
+    const [start, end] = coverPair(title)
+    return `radial-gradient(circle at 15% 12%, rgba(255, 255, 255, .10), transparent 85%), linear-gradient(135deg, ${start}, ${end})`
+}
+
+/** Complete v2 designed cover description for 16:9 cards, 2:3 posters and hero backdrops. */
+export function coverSpec(title: string): CoverSpec {
+    const cleaned = markText(title ?? '')
+    return {
+        pair: coverPair(title),
+        background: coverBackground(title),
+        initial: coverInitial(title),
+        title: cleaned,
+        step: markStep(cleaned),
+        plain: markPlain(cleaned),
+    }
 }
