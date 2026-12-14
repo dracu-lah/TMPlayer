@@ -30,3 +30,14 @@ internal class SensitiveMark {
         return changed
     }
 }
+
+/**
+ * Fetches a picture of the video and hands it to [use] only while [current] is still shown: a
+ * fetch that lands after the video was hidden (the message read again said 18+) is dropped (LG7).
+ */
+internal suspend fun <T : Any> fetchWhileShown(current: () -> MediaItem, fetch: suspend () -> T?, use: suspend (T) -> Unit) {
+    if (SensitiveGate.hidden(current())) return
+    val picture = fetch() ?: return
+    if (SensitiveGate.hidden(current())) return
+    use(picture)
+}

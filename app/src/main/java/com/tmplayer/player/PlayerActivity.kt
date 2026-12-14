@@ -4717,8 +4717,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val thumbnailId = post?.thumbnailFileId ?: intent.getIntExtra(EXTRA_THUMBNAIL_ID, 0)
         loaderHost?.gated = currentItem()
         if (SensitiveGate.hidden(currentItem())) {
+            artworkFetch?.cancel()
             sessionArtwork = null
             loaderHost?.thumbnail = null
+            // The poster and the backdrop may hold the sharp frame: the minithumbnail again, or nothing.
+            statusPoster?.setImageDrawable(null)
+            statusArt?.setImageDrawable(null)
             showArtwork(mini, 0)
         } else {
             showArtwork(mini, thumbnailId)
@@ -11858,27 +11862,38 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         loaderHost?.gated = currentItem()
         // An 18+ video that is still hidden keeps its sharp frame off the poster and the session.
         if (thumbnailId <= 0 || SensitiveGate.hidden(currentItem())) return
-        itemScope.launch {
-            val frame = runCatching { Thumbnails.full(thumbnailId) }.getOrNull() ?: return@launch
-            // The loader takes the thumbnail only when it is shaped like a frame of the film. A
-            // square or upright one is, as a rule, the channel's logo, and a logo blown up across
-            // the screen is exactly what the loader is not to show.
-            if (frame.height > 0 && frame.width.toFloat() / frame.height >= REAL_FRAME_ASPECT) {
-                loaderHost?.thumbnail = frame
-            }
-            val full = frame.asAndroidBitmap()
-            statusPoster?.setImageBitmap(full)
-            // Where there was a minithumbnail the backdrop keeps it: stretching a real thumbnail
-            // across 1080p is a soft, ugly photograph, while stretching a forty-pixel one is a
-            // blur. Where there was not, a soft backdrop still beats a flat sheet.
-            if (mini == null) statusArt?.setImageBitmap(full)
-            revealArtwork()
-            // The notification's and the lock screen's picture too: an image encode, which a
-            // television leaves until the video is up ([afterOpening]).
-            afterOpening()
-            sessionArtwork = if (tinyHeap) null else withContext(Dispatchers.Default) { artworkOf(full) }
-            refreshSessionMetadata()
+        artworkFetch?.cancel()
+        artworkFetch = itemScope.launch {
+            fetchWhileShown(::currentItem, { runCatching { Thumbnails.full(thumbnailId) }.getOrNull() }) { frame -> useFrame(frame, mini) }
         }
+    }
+
+    /** The sharp frame on its way ([showArtwork]), cancelled when the video is hidden ([applySensitivity]). */
+    private var artworkFetch: Job? = null
+
+    /** Telegram's full thumbnail, fetched while the video is shown: on the loader, the poster and the session. */
+    private suspend fun useFrame(frame: androidx.compose.ui.graphics.ImageBitmap, mini: android.graphics.Bitmap?) {
+        // The loader takes the thumbnail only when it is shaped like a frame of the film. A
+        // square or upright one is, as a rule, the channel's logo, and a logo blown up across
+        // the screen is exactly what the loader is not to show.
+        if (frame.height > 0 && frame.width.toFloat() / frame.height >= REAL_FRAME_ASPECT) {
+            loaderHost?.thumbnail = frame
+        }
+        val full = frame.asAndroidBitmap()
+        statusPoster?.setImageBitmap(full)
+        // Where there was a minithumbnail the backdrop keeps it: stretching a real thumbnail
+        // across 1080p is a soft, ugly photograph, while stretching a forty-pixel one is a
+        // blur. Where there was not, a soft backdrop still beats a flat sheet.
+        if (mini == null) statusArt?.setImageBitmap(full)
+        revealArtwork()
+        // The notification's and the lock screen's picture too: an image encode, which a
+        // television leaves until the video is up ([afterOpening]).
+        afterOpening()
+        val art = if (tinyHeap) null else withContext(Dispatchers.Default) { artworkOf(full) }
+        // Hidden while it waited (the message read again said 18+): the session stays neutral.
+        if (SensitiveGate.hidden(currentItem())) return
+        sessionArtwork = art
+        refreshSessionMetadata()
     }
 
     /**
