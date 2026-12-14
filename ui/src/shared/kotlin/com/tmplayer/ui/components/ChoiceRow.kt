@@ -5,6 +5,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
+import com.tmplayer.ui.theme.headerTextColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.tmplayer.ui.theme.focusRing
@@ -232,6 +233,25 @@ fun SettingsSectionLabel(
         text.uppercase(java.util.Locale.forLanguageTag(Locale.current.toLanguageTag())),
         style = style.copy(fontWeight = FontWeight.Bold, letterSpacing = SECTION_TRACKING),
         color = Tone.muted,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The heading over a card of settings (UI refresh): sentence case, semibold, in the accent where
+ * it reads on the page at 4.5:1 and in the text colour where it does not ([headerTextColor]).
+ * [SettingsSectionLabel] stays for the lists that still use the small capitals.
+ */
+@Composable
+fun SettingsSectionHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleSmall,
+) {
+    Text(
+        text,
+        style = style.copy(fontWeight = FontWeight.SemiBold),
+        color = headerTextColor(Tone.accent, Tone.background, Tone.text),
         modifier = modifier,
     )
 }
