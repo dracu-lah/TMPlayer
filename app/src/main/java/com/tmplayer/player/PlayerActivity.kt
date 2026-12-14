@@ -2396,6 +2396,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // letterbox of system chrome, and so the insets read below are real.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         allowDrawingUnderTheCutout()
+        turnSeamlessly()
         setSystemBarsHidden(true)
 
         settings = SettingsStore(this)
@@ -4140,6 +4141,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) view.post { renderShape() }
         }
+        (view.videoSurfaceView as? android.view.SurfaceView)?.holder?.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) = Unit
+            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
+                view.post(::redrawPausedPipeline)
+            }
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = Unit
+        })
         renderShape()
 
         if (!FormFactor.isTv(this)) {
@@ -4457,6 +4465,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         window.attributes = window.attributes.also { it.layoutInDisplayCutoutMode = mode }
+    }
+
+    /**
+     * Turns the screen without the system's rotation animation. While that animation ran, an
+     * HDR10 picture lost its HDR brightness and the panel ramped down and back up. A seamless
+     * turn keeps the video layer on screen as it is, with only the controls laid out again. The
+     * system still uses its own animation where it cannot turn seamlessly (a window shared with
+     * another app, some upside down turns).
+     */
+    private fun turnSeamlessly() {
+        if (FormFactor.isTv(this) || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        window.attributes = window.attributes.also {
+            it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
+        }
     }
 
     /**
@@ -5436,6 +5458,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         sentShapeBox = box
         runCatching { exo.setVideoEffects(pipelineEffects()) }
             .onFailure { Log.w("TMPlayer", "Picture shape: the effects pipeline refused the change", it) }
+        redrawPausedPipeline()
+    }
+
+    /**
+     * Draws a paused picture again where it passes through the effects pipeline. The pipeline
+     * draws only when a frame comes in, and a paused player sends none, so a turn of the screen
+     * (a new surface size) or a new shape left the paused picture black. Media3's redraw does
+     * nothing in a player without the pipeline, so it never turns the pipeline on.
+     */
+    private fun redrawPausedPipeline() {
+        val exo = player ?: return
+        if (!stereoPipeline || exo.isPlaying) return
+        val _ = runCatching { exo.setVideoEffects(androidx.media3.common.VideoFrameProcessor.REDRAW) }
     }
 
     /** The speed button: every speed to pick from at once, rather than stepping through them. */
