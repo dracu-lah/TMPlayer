@@ -2330,6 +2330,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
+     * The video covers [openingBackdrop] from its first frame on: plain black behind it from then,
+     * so the art's bitmap is not held for the session nor seen around a picture zoomed out.
+     */
+    private fun dropOpeningBackdrop() {
+        if (backdropDropped) return
+        backdropDropped = true
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
+    }
+
+    private var backdropDropped = false
+
+    /**
      * The player's views fade in over [openingBackdrop] in [OPEN_FADE_MS]. Where motion is not
      * allowed (Reduce motion, animations off, a low-end device) they are there at once.
      */
@@ -2375,7 +2387,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         BrightnessCarry.restore(window, savedInstanceState)
         openOnTheTap()
         setContentView(R.layout.activity_player)
-        fadeContentThrough()
+        // A rebuilt player (the process back, a change it does not handle) is no tap: no fade again.
+        if (savedInstanceState == null) fadeContentThrough()
         // The views follow the app's language, not the device's: Arabic mirrors the words and the
         // top bar, on an Android too old for a per-app language as well (see player_controls.xml).
         findViewById<View>(android.R.id.content).layoutDirection = layoutDirectionFor(Translator.messages.rtl)
@@ -6562,6 +6575,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onRenderedFirstFrame() {
             loadGate?.onFirstFrameRendered()
             pictureShown = true
+            dropOpeningBackdrop()
             // Also after every seek: a paused picture's glass blurs the frame it moved to.
             controls?.onFrameShown()
             previewClock.rendered()
@@ -8036,6 +8050,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * bring the app's own task back as they leave.
      */
     override fun finish() {
+        // Once: a second Back while the screen turns back, then the turn landing, closed twice and
+        // could bring the app's task forward twice.
+        if (isFinishing) return
         if (!turningToLeave && turnBackFirst()) return
         loopHandler.removeCallbacks(leaveAfterTurn)
         // Only with the player on screen: one closed out of sight (the X on the mini player, the
