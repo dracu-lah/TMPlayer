@@ -724,13 +724,6 @@ private fun TouchCodePane(
         if (CodeInput.shouldAutoSubmit(code, length, boxed, submitted)) submit()
     }
 
-    // A code that went by text can be filled from that text, with the viewer's say so in a system
-    // prompt, and only in a build with Play Services ([SmsCodeConsent]).
-    SmsCodeConsent(
-        active = state.delivery == CodeDelivery.Sms || state.delivery == CodeDelivery.SmsWord || state.delivery == CodeDelivery.SmsPhrase,
-        onMessage = { message -> code = CodeInput.clean(message, boxed, if (boxed) length else 0) },
-    )
-
     Pane {
         PaneHeader(onBack = onStartOver)
         Text(s.loginCodeTitle, style = MaterialTheme.typography.headlineLarge)

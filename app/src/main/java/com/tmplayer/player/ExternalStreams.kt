@@ -122,7 +122,7 @@ object ExternalStreams {
 
 /**
  * Keeps the process in the foreground while [ExternalStreams] serves a video to another app, as
- * [com.tmplayer.cast.CastKeepAliveService] does for a cast: a media playback service with one
+ * [com.tmplayer.cast.CastKeepAliveService] does for a cast: a data sync service with one
  * notification that says what is happening and has a Stop button. Stops itself when the stream is
  * gone, checked every few seconds, and sees to it that a stream nobody reads after TMPlayer came
  * back is closed. Not exported.
@@ -168,7 +168,7 @@ class ExternalStreamService : Service() {
         PlaybackService.ensureChannel(this)
         return runCatching {
             val note = notification()
-            com.tmplayer.data.ProfileNotifications.foreground(this, NOTIFICATION_ID, note, com.tmplayer.data.ProfileNotifications.Kind.Ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, owner)
+            com.tmplayer.data.ProfileNotifications.foreground(this, NOTIFICATION_ID, note, com.tmplayer.data.ProfileNotifications.Kind.Ongoing, FOREGROUND_TYPE, owner)
         }.onFailure { Log.w(TAG, "Not allowed into the foreground", it) }.isSuccess
     }
 
@@ -189,6 +189,29 @@ class ExternalStreamService : Service() {
         handler.removeCallbacks(check)
         handler.postDelayed(check, CHECK_MS)
         return START_NOT_STICKY
+    }
+
+    /**
+     * Android 15 gives a data sync service six hours a day, then calls this and expects the service
+     * to be gone within seconds, or the system ends the app. The stream closes, the ongoing
+     * notification comes down and a plain line says why (the other app cannot read any more).
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "The system's time for this foreground service is up, stopping (type $fgsType)")
+        handler.removeCallbacks(check)
+        ExternalStreams.close(this)
+        runCatching { stopForegroundRemoving() }
+        runCatching {
+            val note = notificationBuilder(this, PlaybackService.CHANNEL_ID, android.app.NotificationManager.IMPORTANCE_LOW)
+                .setSmallIcon(R.drawable.ic_notify_resume)
+                .setContentTitle(ExternalStreams.title.ifBlank { L.externalStreamingTitle })
+                .setContentText(L.externalStreamTimeout)
+                .setStyle(Notification.BigTextStyle().bigText(L.externalStreamTimeout))
+                .setAutoCancel(true)
+                .build()
+            getSystemService(android.app.NotificationManager::class.java).notify(NOTIFICATION_ID + 1, note)
+        }
+        stopSelf()
     }
 
     private fun notification(): Notification {
@@ -221,6 +244,9 @@ class ExternalStreamService : Service() {
 
     companion object {
         private const val TAG = "ExternalStreamService"
+
+        /** dataSync, not mediaPlayback: the service hands bytes to another app, it plays nothing itself (LG11). */
+        internal const val FOREGROUND_TYPE = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         private const val NOTIFICATION_ID = 0x7A4
         private const val CHECK_MS = 15_000L
         private const val ACTION_STOP = "com.tmplayer.player.EXTERNAL_STOP"

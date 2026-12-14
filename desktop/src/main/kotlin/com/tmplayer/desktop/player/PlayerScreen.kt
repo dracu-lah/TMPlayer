@@ -645,6 +645,9 @@ private class PlayerSession(
     lateinit var tracksState: androidx.compose.runtime.State<List<MediaTrack>>
     val tracks get() = tracksState.value
     lateinit var castStateState: androidx.compose.runtime.State<com.tmplayer.desktop.cast.DesktopCast.State>
+
+    /** Whether Telegram lets this video go to a TV (LG5): false until it has said yes; no Cast button and no cast otherwise. */
+    var handOffAllowed by androidx.compose.runtime.mutableStateOf(false)
     val castState get() = castStateState.value
     lateinit var copies: List<MediaItem>
     lateinit var qualities: List<com.tmplayer.data.TelegramQuality>
@@ -2152,7 +2155,7 @@ private class PlayerSession(
             } else {
                 null
             },
-            castButton = { CastButton(castPresence) },
+            castButton = { if (handOffAllowed) CastButton(castPresence) },
             subtitlesButton = com.tmplayer.cast.CAST_SUBTITLES || activeEngine !is com.tmplayer.desktop.cast.CastPlaybackEngine,
         ) }
     }
@@ -2592,6 +2595,24 @@ private fun PlayerSession.Gather() {
         }
     }
     val maySaveNow by rememberUpdatedState(maySave)
+    // Fails closed (LG5): a video from Telegram goes to a TV only when its chat lets it be saved; a
+    // cast already running ends and the video plays here.
+    LaunchedEffect(current.item.id, current.item.chatId, current.item.messageId) {
+        handOffAllowed = false
+        val allowed = if (!current.fromTelegram) {
+            true
+        } else {
+            current.item.canBeSaved && try {
+                com.tmplayer.data.Td.maySave(current.item.chatId, current.item.messageId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+        }
+        handOffAllowed = allowed
+        if (!allowed && engine.cast != null) playHere()
+    }
     frameSource = remember(current.item.id, scrubPictures) {
         if (!scrubPictures) {
             null

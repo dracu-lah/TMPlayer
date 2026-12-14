@@ -77,12 +77,7 @@ class App : Application() {
         com.tmplayer.data.PerfLog.processStart
         Updates.configureForAndroid(this)
         Updates.enabled = BuildConfig.UPDATE_CHECK
-        // The Google Play build is updated by Play, which tells the app (StoreUpdates, Play's In-App
-        // Updates): the update surfaces show though nothing is fetched from the release feed.
-        if (BuildConfig.STORE_UPDATES) {
-            com.tmplayer.data.Store.updates = com.tmplayer.data.createStoreUpdates(this)
-            Updates.viaStore = com.tmplayer.data.Store.updates.active
-        }
+        // The Google Play build is updated by the Play Store itself: no in-app prompt, no feed check.
         // The Supporter record the removed purchase cached on this device (T10b) is deleted, if it is there.
         backgroundScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val _ = runCatching {

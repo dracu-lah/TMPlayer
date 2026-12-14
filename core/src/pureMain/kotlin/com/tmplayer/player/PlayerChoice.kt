@@ -161,6 +161,9 @@ object ExternalPlay {
 
         /** Another app cannot take this video (a video in several pieces that is not all here). */
         CannotHand,
+
+        /** Telegram does not let this video leave TMPlayer (its chat restricts saving), or has not said yet. */
+        Protected,
     }
 
     sealed interface Plan {
@@ -178,7 +181,8 @@ object ExternalPlay {
      * it here: a default that is not installed asks again rather than failing. [forceAsk] is the
      * viewer's own "Open in another app", which always shows the chooser. [needsStream] is a video
      * that is not all on disk, which only an app that takes an address can play; [cannotHand] a
-     * video no other app could read at all.
+     * video no other app could read at all; [protectedVideo] one Telegram does not let out of TMPlayer
+     * (checked before anything else, so no choice, default or chooser can hand it out).
      */
     fun plan(
         choice: PlayerChoice,
@@ -188,7 +192,9 @@ object ExternalPlay {
         forceAsk: Boolean = false,
         needsStream: Boolean = false,
         cannotHand: Boolean = false,
+        protectedVideo: Boolean = false,
     ): Plan {
+        if (protectedVideo) return Plan.BuiltIn(BuiltInWhy.Protected)
         if (kidsLocked) return Plan.BuiltIn(BuiltInWhy.KidsLock)
         if (casting) return Plan.BuiltIn(BuiltInWhy.Casting)
         if (choice == PlayerChoice.TmPlayer && !forceAsk) return Plan.BuiltIn(BuiltInWhy.Chosen)

@@ -136,6 +136,8 @@ object ExternalPlayRouter {
         // The common case, a viewer who never changed it: no package query, no cost.
         if (choice == PlayerChoice.TmPlayer && !forceAsk) return false
 
+        // Fails closed: a video Telegram does not mark as savable, or has not answered for, stays here.
+        val handOffAllowed = Td.maySave(item.chatId, item.messageId)
         val readiness = readiness(settings, item)
         val installed = InstalledPlayers.find(context)
         val plan = ExternalPlay.plan(
@@ -146,6 +148,7 @@ object ExternalPlayRouter {
             forceAsk = forceAsk,
             needsStream = !readiness.complete,
             cannotHand = item.isJoined && !readiness.complete,
+            protectedVideo = !handOffAllowed,
         )
         return when (plan) {
             is ExternalPlay.Plan.BuiltIn -> {
@@ -172,6 +175,7 @@ object ExternalPlayRouter {
             ExternalPlay.BuiltInWhy.Casting -> L.externalCasting
             ExternalPlay.BuiltInWhy.NoApps -> L.externalNoApps
             ExternalPlay.BuiltInWhy.CannotHand -> L.externalCannotHand
+            ExternalPlay.BuiltInWhy.Protected -> L.externalProtected
             ExternalPlay.BuiltInWhy.Chosen -> return
         }
         showMessage(context, text)

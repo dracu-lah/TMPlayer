@@ -8,8 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * What a store's update says beyond the shared [UpdateState]: how the update is delivered and how
- * much it matters. Google Play's in-app updates are the one source ([PlayStoreUpdates], in the
- * Play build only).
+ * much it matters. No build has a real source any more (Play In-App Updates were dropped, LG2); [NoStoreUpdates] is the only one.
  *
  * [versionCode] is the store's own number (Play reports no name; [ReleaseVersion.fromAndroidCode]
  * turns it into the version the viewer reads). [immediate] is Play's blocking flow, used only when
@@ -28,9 +27,8 @@ data class StoreOffer(
  * Updates delivered by the store the app was installed from, driving the same "update waiting" dot,
  * pill and dialog as the GitHub updater does ([Updates] holds the state, [Updates.viaStore]).
  *
- * Only the Google Play build has a real one ([createStoreUpdates] in `src/play`); every other
- * build gets [NoStoreUpdates], which does nothing, so the open source builds carry no Google code
- * and keep their own behaviour (GitHub updates itself, F-Droid is updated by F-Droid).
+ * Every build gets [NoStoreUpdates], which does nothing, so no build carries Google update code
+ * and each keeps its own behaviour (GitHub updates itself, F-Droid is updated by F-Droid).
  */
 interface StoreUpdates {
     /** Whether this build takes its updates from a store through the app. */

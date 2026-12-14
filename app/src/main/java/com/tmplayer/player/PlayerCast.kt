@@ -183,7 +183,7 @@ class PlayerCast(
         fun takeBack(positionMs: Long)
 
         /** The video's bytes and file name, or null before they are known. */
-        fun source(): Pair<CastSource, String>?
+        suspend fun source(): Pair<CastSource, String>?
 
         fun title(): String
         fun subtitleLine(): String

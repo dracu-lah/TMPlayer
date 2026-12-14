@@ -40,7 +40,7 @@ class DownloadFinisher(
     private val completePath: suspend (Int) -> String? = { Td.localFilePath(it) },
     private val isPlaying: (Int) -> Boolean = WatchCache::isPlaying,
     private val maySave: suspend (chatId: Long, messageId: Long) -> Boolean = { chat, message ->
-        Td.maySave(chat, message)
+        Td.mayKeepDownload(chat, message)
     },
     private val pollMs: Long = POLL_MS,
     private val tree: () -> TreeTarget? = { null },

@@ -59,9 +59,8 @@ val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBool
 // REQUEST_INSTALL_PACKAGES without a declared core use. So in this build UPDATE_CHECK is false (no
 // release feed check, no APK download, no installer session), the release manifest drops the
 // permission (src/play/AndroidManifest.xml), and the update dot, pill and dialog are driven by
-// Play's In-App Updates instead: BuildConfig.STORE_UPDATES, the library behind StoreUpdates
-// (src/play and src/playlib), which no other build has. Off, which is every other build, nothing
-// changes.
+// the Play Store's own updates (no in-app update prompt, no Play update library). Off, which is
+// every other build, nothing changes.
 val playBuild: Boolean = (findProperty("tmPlay") as String?)?.trim()?.toBoolean() ?: false
 
 // libVLC as a second engine (PR2), with the system player and mpv beside it: off in every build
@@ -240,10 +239,9 @@ android {
 
         // The update check and the APK install that follows it, off in the F-Droid build (see
         // fdroidBuild above): F-Droid is what updates that build. Off in the Play build too (see
-        // playBuild above): Play updates that one, and tells the app through STORE_UPDATES.
+        // playBuild above): Play updates that one on its own.
         buildConfigField("boolean", "UPDATE_CHECK", "${!fdroidBuild && !playBuild}")
-        // Google Play's In-App Updates drive the update dot, pill and dialog (StoreUpdates). Only
-        // the Play build has the library; the preview build below turns UPDATE_CHECK off alone.
+        // True in the Play build only (it carries the reviewer demo); no in-app update library.
         buildConfigField("boolean", "STORE_UPDATES", "$playBuild")
 
         // libVLC is in this build (see vlcBuild above); whether it loads on the device is
@@ -407,16 +405,8 @@ android {
     // Casting (CP73): Google's Cast framework behind CastBuild in the regular build, a stand-in
     // with no Google code in the F-Droid one. Every build type of one build gets the same side.
     sourceSets.getByName("main").kotlin.directories += if (fdroidBuild) "src/nocast/java" else "src/cast/java"
-    // Play's In-App Updates (T10a): the library behind StoreUpdates in the Play build, a stand-in
-    // that offers nothing in every other. The implementation (src/playlib) is also compiled into
-    // the unit tests of any build, against the library as a test dependency, so the fake
-    // AppUpdateManager tests run without -PtmPlay; the shipped code of the other builds has none.
+    // The Play build's own classes (reviewer demo entry, SelfInstaller stand-in); the other builds get src/noplay.
     sourceSets.getByName("main").kotlin.directories += if (playBuild) "src/play/java" else "src/noplay/java"
-    if (playBuild) {
-        sourceSets.getByName("main").kotlin.directories += "src/playlib/java"
-    } else {
-        sourceSets.getByName("test").kotlin.directories += "src/playlib/java"
-    }
     // The VLC engine (PR2): libVLC behind VlcRuntime in a build with it, a stand-in without.
     sourceSets.getByName("main").kotlin.directories += if (vlcBuild) "src/vlc/java" else "src/novlc/java"
 
@@ -574,28 +564,6 @@ dependencies {
         val catalog = project.extensions.getByType<VersionCatalogsExtension>().named("libs")
         implementation(catalog.findLibrary("play-services-cast-framework").get())
         implementation(libs.androidx.mediarouter)
-        // SMS User Consent for the sign in code (ui/auth/SmsCodeConsent.kt in src/cast): no SMS
-        // permission, the viewer allows each message in a system prompt.
-        implementation(catalog.findLibrary("play-services-auth-api-phone").get())
-    }
-
-    // Play's In-App Updates, only in the Google Play build (-PtmPlay=true, see playBuild): looked up
-    // by name like the Cast library, so a recipe that deletes a catalog line still has a script that
-    // compiles. The tests of every build get them too (FakeAppUpdateManager is inside app-update),
-    // which no shipped file does.
-    run {
-        val catalog = project.extensions.getByType<VersionCatalogsExtension>().named("libs")
-        val update = catalog.findLibrary("play-app-update")
-        val updateKtx = catalog.findLibrary("play-app-update-ktx")
-        if (update.isPresent && updateKtx.isPresent) {
-            if (playBuild) {
-                implementation(update.get())
-                implementation(updateKtx.get())
-            } else {
-                testImplementation(update.get())
-                testImplementation(updateKtx.get())
-            }
-        }
     }
 
     // libVLC (PR2), only with -PtmVlc=true: see vlcBuild. Looked up by name, as the Cast library

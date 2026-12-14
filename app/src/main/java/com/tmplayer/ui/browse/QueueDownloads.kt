@@ -358,6 +358,11 @@ internal fun withBlockedLine(context: Context, message: String): String =
  * this app runs on. The grant is read-only and lasts as long as the other app's task.
  */
 internal suspend fun shareVideo(context: Context, item: MediaItem, send: Boolean) {
+    // A chat that restricts saving never hands a video to another app, a download of it or not (fails closed).
+    if (!item.canBeSaved || !Td.maySave(item.chatId, item.messageId)) {
+        com.tmplayer.ui.components.showMessage(context, L.detailProtected, ToastKind.Warning, byPress = true)
+        return
+    }
     val path = LocalDownloads.shareablePath(SettingsStore(context), item.chatId, item.messageId, item.fileId)
     if (path.isNullOrBlank()) {
         // Not a state the menu should be able to reach, since these two entries only appear for a
