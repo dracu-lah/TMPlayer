@@ -1,22 +1,27 @@
 package com.tmplayer.data
 
+import android.os.Build
 import java.io.File
 import java.util.zip.ZipFile
 
 /**
- * The baseline profile a downloaded update carries for Android 12 and later, as dex metadata
- * (`assets/updates/base.dm`, packed by the app's build from AGP's own `.dm`), which [SelfInstaller]
- * writes into its session beside the APK so Android compiles the app as it installs it (HX73).
- * Without it a sideloaded update runs uncompiled until the idle job gets to it, which on a TV that
- * is never idle can be days, and an uncompiled Home took three times the CPU on the Mi TV.
+ * The baseline profile a downloaded update carries for Android 9 and later, as dex metadata
+ * (`assets/updates/base.dm` for API 31+, `assets/updates/base-28.dm` for API 28 to 30, packed by
+ * the app's build from AGP's own `.dm`), which [SelfInstaller] writes into its session beside the
+ * APK so Android compiles the app as it installs it (HX73). Without it a sideloaded update runs
+ * uncompiled until the idle job gets to it, which on a TV that is never idle can be days, and an
+ * uncompiled Home took three times the CPU on the Mi TV.
  *
  * The APK is outside data: an entry that is missing, empty, absurdly large or not a zip of its
  * own gives null, and the update installs as it always did.
  */
 object UpdateDexMetadata {
 
-    /** Where the build puts it inside the APK. */
+    /** Where the build puts the Android 12+ (API 31+) profile inside the APK. */
     const val ENTRY = "assets/updates/base.dm"
+
+    /** Where the build puts the Android 9 to 11 (API 28 to 30) profile inside the APK. */
+    const val ENTRY_28 = "assets/updates/base-28.dm"
 
     /** The name it takes in the session: the APK's own name with `.dm`, as Android pairs them. */
     const val SESSION_NAME = "base.dm"
@@ -24,11 +29,22 @@ object UpdateDexMetadata {
     /** Far over the 25 KB it is; anything larger is not ours. */
     const val MAX_BYTES = 4L * 1024 * 1024
 
-    /** The dex metadata in [apk], or null when there is none to use. */
-    fun of(apk: File): ByteArray? = runCatching {
+    /** Candidate asset paths in priority order for [sdkInt]; empty below Android 9 (API 28). */
+    fun entriesFor(sdkInt: Int): List<String> = when {
+        sdkInt >= 31 || sdkInt == 0 -> listOf(ENTRY)
+        sdkInt in 29..30 -> listOf("assets/updates/base-$sdkInt.dm", ENTRY_28)
+        sdkInt == 28 -> listOf(ENTRY_28)
+        else -> emptyList()
+    }
+
+    /** The dex metadata in [apk] for [sdkInt], or null when there is none to use. */
+    fun of(apk: File, sdkInt: Int = Build.VERSION.SDK_INT): ByteArray? = runCatching {
+        val candidates = entriesFor(sdkInt)
+        if (candidates.isEmpty()) return null
         ZipFile(apk).use { zip ->
-            val entry = zip.getEntry(ENTRY) ?: return null
-            if (entry.isDirectory) return null
+            val entry = candidates.firstNotNullOfOrNull { name ->
+                zip.getEntry(name)?.takeUnless { it.isDirectory }
+            } ?: return null
             // The size a zip states is not trusted: the read stops past the cap either way.
             if (entry.size > MAX_BYTES) return null
             val bytes = zip.getInputStream(entry).use { input ->

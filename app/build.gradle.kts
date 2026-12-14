@@ -154,6 +154,9 @@ android {
     // separate: 36, which Google Play has required for new apps and updates since 2026-08-31.
     compileSdk = 37
 
+    // Pack cold-start classes from src/main/baselineProfiles/startup-prof.txt into primary classes.dex.
+    experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
+
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -537,6 +540,7 @@ dependencies {
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -637,12 +641,14 @@ dependencies {
 }
 
 /**
- * The baseline profile as dex metadata for Android 12 and later (`assets/updates/base.dm`), which
- * the in-app updater writes beside the APK into its install session so Android compiles the app
- * as it installs it (HX73). Taken from what AGP's compile<Variant>ArtProfile already makes for
- * `adb install` (one `.dm` per profile format, mapped by API level), so it is the profile of this
- * very APK's dex. A sideloaded install is otherwise compiled only by the idle job, which a TV that
- * is never idle seldom runs, and an uncompiled Home cost three times the CPU on the Mi TV.
+ * The baseline profile as dex metadata for Android 9 and later (`assets/updates/base.dm` for
+ * API 31+, `assets/updates/base-28.dm` for API 28 to 30, and per-level files when AGP emits a
+ * distinct one), which the in-app updater writes beside the APK into its install session so
+ * Android compiles the app as it installs it (HX73). Taken from what AGP's
+ * compile<Variant>ArtProfile already makes for `adb install` (one `.dm` per profile format,
+ * mapped by API level), so it is the profile of this very APK's dex. A sideloaded install is
+ * otherwise compiled only by the idle job, which a TV that is never idle seldom runs, and an
+ * uncompiled Home cost three times the CPU on the Mi TV.
  */
 abstract class UpdateDexMetadata : DefaultTask() {
     @get:InputFiles
@@ -658,9 +664,24 @@ abstract class UpdateDexMetadata : DefaultTask() {
         val map = profiles.asFileTree.matching { include("**/dex-metadata-map.properties") }.files.firstOrNull() ?: return
         val levels = Properties().apply { map.inputStream().use { load(it) } }
         // The format Android 12 (API 31) reads; its entry also covers every later level.
-        val entry = levels.getProperty("31") ?: return
-        val dm = File(map.parentFile, entry).takeIf { it.isFile } ?: return
-        dm.copyTo(File(out, "updates/base.dm"), overwrite = true)
+        levels.getProperty("31")
+            ?.let { File(map.parentFile, it) }
+            ?.takeIf { it.isFile }
+            ?.copyTo(File(out, "updates/base.dm"), overwrite = true)
+        // Android 9 to 11 (API 28 to 30): pack API 28 once and only write 29 or 30 separately
+        // when AGP maps that level to a different .dm file.
+        val entry28 = levels.getProperty("28")
+        entry28
+            ?.let { File(map.parentFile, it) }
+            ?.takeIf { it.isFile }
+            ?.copyTo(File(out, "updates/base-28.dm"), overwrite = true)
+        for (api in listOf(29, 30)) {
+            val entry = levels.getProperty(api.toString()) ?: continue
+            if (entry == entry28) continue
+            File(map.parentFile, entry)
+                .takeIf { it.isFile }
+                ?.copyTo(File(out, "updates/base-$api.dm"), overwrite = true)
+        }
     }
 }
 

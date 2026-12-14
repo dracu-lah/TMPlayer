@@ -15,6 +15,8 @@ kotlin = "2.5.0"
 coreKtx = "1.19.1"
 # The launch splash (minSdk 21): the branded icon on the window colour, Android 6 to 17 alike.
 coreSplashscreen = "1.2.0"
+# Compiles the baseline profile on sideloaded APKs and Android 7 to 11 TVs. Pure AndroidX.
+profileinstaller = "1.4.1"
 activityCompose = "1.13.0"
 # Held (2026-12-05): the last BOM on Compose 1.12 (ui 1.12.1, material3 1.4.0); 2026.11.01 and on
 # bring Compose 1.13 and material3 1.5, whose AARs declare minSdk 24, and minSdk stays 23 (Android 6).
@@ -130,6 +132,7 @@ desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs_nio",
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }

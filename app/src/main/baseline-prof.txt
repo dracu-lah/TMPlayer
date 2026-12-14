@@ -23,10 +23,11 @@ HSPLcom/tmplayer/ui/player/**;->**(**)**
 # a process, still interpreted, and 1.6 s of the second, compiled by then (F7).
 HSPLandroidx/media3/extractor/**;->**(**)**
 HSPLandroidx/media3/datasource/**;->**(**)**
-HSPLandroidx/media3/exoplayer/source/**;->**(**)**
-HSPLandroidx/media3/exoplayer/upstream/**;->**(**)**
+HSPLandroidx/media3/exoplayer/**;->**(**)**
 HSPLandroidx/media3/common/util/Util;->**(**)**
 HSPLcom/google/common/math/LongMath;->**(**)**
+# TDLib coroutine client and DTOs used from launch through every chat and playback call.
+HSPLdev/g000sha256/tdl/**;->**(**)**
 # The classes themselves, loaded at start rather than on first touch.
 Lcom/tmplayer/ui/browse/**;
 Lcom/tmplayer/ui/components/**;

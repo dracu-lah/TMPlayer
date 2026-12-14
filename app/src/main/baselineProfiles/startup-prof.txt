@@ -1,0 +1,19 @@
+# Cold-start classes packed into primary classes.dex by R8 DEX startup optimization.
+#
+# R8's startup profile parser takes exact class descriptors (no wildcards). Kept narrow to the
+# launch path from Application.onCreate through the first Home frame so classes.dex stays small.
+Lcom/tmplayer/App;
+Lcom/tmplayer/MainActivity;
+Lcom/tmplayer/ui/browse/HomePaneKt;
+Lcom/tmplayer/data/HomeRow;
+Lcom/tmplayer/data/HomeRow$Continue;
+Lcom/tmplayer/data/HomeRow$Chat;
+Lcom/tmplayer/data/HomeRow$WatchLater;
+Lcom/tmplayer/data/HomeRow$Listed;
+Lcom/tmplayer/data/HomeRow$NewEpisodes;
+Lcom/tmplayer/data/HomeRow$Recent;
+Lcom/tmplayer/data/HomeRows;
+Lcom/tmplayer/data/Td;
+Lcom/tmplayer/data/TdSession;
+Lcom/tmplayer/data/MediaName;
+Lcom/tmplayer/data/ParsedName;

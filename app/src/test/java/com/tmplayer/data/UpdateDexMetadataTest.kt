@@ -35,6 +35,8 @@ class UpdateDexMetadataTest {
     }
 
     private val dm = zip(mapOf("primary.prof" to ByteArray(64) { it.toByte() }, "primary.profm" to ByteArray(16)))
+    private val dm28 = zip(mapOf("primary.prof" to ByteArray(48) { (it + 1).toByte() }))
+    private val dm30 = zip(mapOf("primary.prof" to ByteArray(56) { (it + 2).toByte() }))
 
     private fun apk(entries: Map<String, ByteArray>): File = dir.newFile().apply { writeBytes(zip(entries)) }
 
@@ -42,6 +44,37 @@ class UpdateDexMetadataTest {
     fun `the profile the build packed is read out whole`() {
         val file = apk(mapOf("classes.dex" to ByteArray(10), UpdateDexMetadata.ENTRY to dm))
         assertArrayEquals(dm, UpdateDexMetadata.of(file))
+        assertArrayEquals(dm, UpdateDexMetadata.of(file, sdkInt = 31))
+        assertArrayEquals(dm, UpdateDexMetadata.of(file, sdkInt = 35))
+    }
+
+    @Test
+    fun `API 28 to 30 read the Android 9 to 11 profile and pre-28 gets none`() {
+        val shared = apk(
+            mapOf(
+                "classes.dex" to ByteArray(10),
+                UpdateDexMetadata.ENTRY to dm,
+                UpdateDexMetadata.ENTRY_28 to dm28,
+            ),
+        )
+        assertArrayEquals(dm28, UpdateDexMetadata.of(shared, sdkInt = 28))
+        assertArrayEquals(dm28, UpdateDexMetadata.of(shared, sdkInt = 29))
+        assertArrayEquals(dm28, UpdateDexMetadata.of(shared, sdkInt = 30))
+        assertArrayEquals(dm, UpdateDexMetadata.of(shared, sdkInt = 31))
+        assertNull(UpdateDexMetadata.of(shared, sdkInt = 27))
+        assertNull(UpdateDexMetadata.of(shared, sdkInt = 23))
+
+        val perLevel = apk(
+            mapOf(
+                UpdateDexMetadata.ENTRY to dm,
+                UpdateDexMetadata.ENTRY_28 to dm28,
+                "assets/updates/base-30.dm" to dm30,
+            ),
+        )
+        assertArrayEquals(dm28, UpdateDexMetadata.of(perLevel, sdkInt = 28))
+        assertArrayEquals(dm28, UpdateDexMetadata.of(perLevel, sdkInt = 29))
+        assertArrayEquals(dm30, UpdateDexMetadata.of(perLevel, sdkInt = 30))
+        assertArrayEquals(dm, UpdateDexMetadata.of(perLevel, sdkInt = 31))
     }
 
     @Test
