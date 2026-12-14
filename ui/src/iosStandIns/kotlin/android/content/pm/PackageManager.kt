@@ -31,7 +31,7 @@ class PackageManager private constructor() {
     }
 }
 
-class ResolveInfo
+class ResolveInfo(val activityInfo: ActivityInfo? = null)
 
 class PackageInfo(val packageName: String) {
     val versionName: String? get() = platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String
@@ -61,8 +61,12 @@ class ServiceInfo {
     }
 }
 
-/** An activity's manifest attributes; only the orientation constants are read. */
-class ActivityInfo {
+/** An activity's manifest attributes; orientation constants and picker route fields. */
+class ActivityInfo(
+    val packageName: String = "",
+    val name: String = "",
+    val applicationInfo: ApplicationInfo? = null,
+) {
     companion object {
         const val SCREEN_ORIENTATION_UNSPECIFIED = -1
         const val SCREEN_ORIENTATION_LANDSCAPE = 0
@@ -91,6 +95,9 @@ class ApplicationInfo internal constructor() {
     /** The app's icon resource, Android's; iOS has no resource ids for it (0, none). */
     val icon: Int get() = 0
 
+    /** Package flags, Android's; none set on iOS. */
+    val flags: Int get() = 0
+
     fun loadLabel(pm: PackageManager): CharSequence =
         (platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleDisplayName") as? String)
             ?: (platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleName") as? String)
@@ -98,5 +105,7 @@ class ApplicationInfo internal constructor() {
 
     companion object {
         internal val Shared = ApplicationInfo()
+        const val FLAG_SYSTEM = 1 shl 0
+        const val FLAG_UPDATED_SYSTEM_APP = 1 shl 7
     }
 }

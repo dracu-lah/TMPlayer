@@ -58,3 +58,10 @@ class Resources private constructor() {
         internal val Shared = Resources()
     }
 }
+
+/** Android's styled attribute bag; returns the caller's fallback values on iOS. */
+class TypedArray internal constructor() {
+    fun getDimensionPixelSize(index: Int, defValue: Int): Int = defValue
+
+    fun recycle() = Unit
+}

@@ -530,6 +530,10 @@ class Path() {
         fillType = src.fillType
     }
 
+    internal constructor(src: org.jetbrains.skia.Path) : this() {
+        builder.addPath(src)
+    }
+
     /** The path as Skia draws it, made again only after a change. */
     internal val skia: org.jetbrains.skia.Path
         get() = built ?: builder.snapshot().also {
@@ -538,6 +542,8 @@ class Path() {
         }
 
     enum class Direction { CW, CCW }
+
+    enum class Op { DIFFERENCE, INTERSECT, UNION, XOR, REVERSE_DIFFERENCE }
 
     enum class FillType { WINDING, EVEN_ODD, INVERSE_WINDING, INVERSE_EVEN_ODD }
 
@@ -606,7 +612,28 @@ class Path() {
 
     fun offset(dx: Float, dy: Float) = change { offset(dx, dy) }
 
+    fun op(path: Path, op: Op): Boolean {
+        val skiaOp = when (op) {
+            Op.DIFFERENCE -> org.jetbrains.skia.PathOp.DIFFERENCE
+            Op.INTERSECT -> org.jetbrains.skia.PathOp.INTERSECT
+            Op.UNION -> org.jetbrains.skia.PathOp.UNION
+            Op.XOR -> org.jetbrains.skia.PathOp.XOR
+            Op.REVERSE_DIFFERENCE -> org.jetbrains.skia.PathOp.REVERSE_DIFFERENCE
+        }
+        val combined = org.jetbrains.skia.Path.makeCombining(skia, path.skia, skiaOp) ?: return false
+        change {
+            reset()
+            addPath(combined)
+        }
+        return true
+    }
+
     private fun dirOf(dir: Direction) = if (dir == Direction.CW) PathDirection.CLOCKWISE else PathDirection.COUNTER_CLOCKWISE
+}
+
+/** Android's Region: only [Op] is named, for legacy [Canvas.clipPath] calls. */
+class Region {
+    enum class Op { DIFFERENCE, INTERSECT, UNION, XOR, REVERSE_DIFFERENCE, REPLACE }
 }
 
 /** Where a View draws, Android's, over a Skia canvas. */
@@ -670,6 +697,17 @@ class Canvas(internal val skia: org.jetbrains.skia.Canvas) {
 
     fun clipPath(path: Path): Boolean {
         skia.clipPath(path.skia, true)
+        return true
+    }
+
+    fun clipPath(path: Path, op: Region.Op): Boolean {
+        val mode = if (op == Region.Op.DIFFERENCE) org.jetbrains.skia.ClipMode.DIFFERENCE else org.jetbrains.skia.ClipMode.INTERSECT
+        skia.clipPath(path.skia, mode, true)
+        return true
+    }
+
+    fun clipOutPath(path: Path): Boolean {
+        skia.clipPath(path.skia, org.jetbrains.skia.ClipMode.DIFFERENCE, true)
         return true
     }
 

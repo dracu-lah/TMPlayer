@@ -215,6 +215,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
             "UpdateDexMetadata",
             // The version line's facts (Build.*), with an iOS twin in AndroidSystemOnIos.kt (WP-104).
             "VersionFacts",
+            // Storage size formatting through Android's Formatter; iOS twin in AndroidSystemOnIos.kt.
+            "AndroidSizeText",
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
     }
     // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).
@@ -348,6 +350,7 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "AudioSpeedPath", "SeekFigureView",
             // The engine chip's popover (Auto, HW, SW), which replaced the engine sheet (2026-12-12).
             "EnginePopover",
+            "BareText",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }

@@ -40,7 +40,7 @@ abstract class ViewGroup(context: Context?, attrs: AttributeSet?, defStyleAttr: 
     fun addView(child: View) = addView(child, -1)
 
     fun addView(child: View, index: Int) {
-        val params = child.layoutParams ?: generateDefaultLayoutParams()
+        val params = if (child.hasLayoutParams) child.layoutParams else generateDefaultLayoutParams()
         addView(child, index, params)
     }
 
@@ -109,7 +109,7 @@ abstract class ViewGroup(context: Context?, attrs: AttributeSet?, defStyleAttr: 
     // Measuring children
 
     protected fun measureChild(child: View, parentWidthMeasureSpec: Int, parentHeightMeasureSpec: Int) {
-        val lp = child.layoutParams ?: generateDefaultLayoutParams()
+        val lp = if (child.hasLayoutParams) child.layoutParams else generateDefaultLayoutParams()
         child.measure(
             getChildMeasureSpec(parentWidthMeasureSpec, paddingLeft + paddingRight, lp.width),
             getChildMeasureSpec(parentHeightMeasureSpec, paddingTop + paddingBottom, lp.height),
