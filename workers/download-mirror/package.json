@@ -1,0 +1,8 @@
+{
+  "name": "tmplayer-download-mirror",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/mirror.test.ts"
+  }
+}

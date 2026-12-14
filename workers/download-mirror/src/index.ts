@@ -21,7 +21,10 @@ interface Env {
 // 2026-11-02). The KV key 'hits' is frozen: it holds the total up to that day, and /stats adds the
 // object's count on top.
 export class HitCounter {
-  constructor(private state: DurableObjectState) {}
+  private state: DurableObjectState
+  constructor(state: DurableObjectState) {
+    this.state = state
+  }
   async fetch(request: Request): Promise<Response> {
     const n = (await this.state.storage.get<number>('n')) ?? 0
     if (new URL(request.url).pathname === '/hit') {
@@ -37,8 +40,8 @@ function counter(env: Env): DurableObjectStub {
 }
 
 const REPO = 'dracu-lah/TMPlayer'
-const PATH =
-  /^\/download\/(v\d+\.\d+\.\d+(?:-beta\.\d+)?)\/(TMPlayer-[A-Za-z0-9._-]+\.(?:apk|msi|dmg|AppImage|tar\.xz|ipk|wgt))$/
+export const PATH =
+  /^\/download\/((?:apple-)?v\d+\.\d+(?:\.\d+)?(?:-\d+|-beta\.\d+)?)\/(TMPlayer-[A-Za-z0-9._-]+\.(?:apk|msi|dmg|ipa|AppImage|tar\.xz|ipk|wgt))$/
 const COUNTER_KEY = 'hits'
 // Part of the cache key of the subrequest to github.com. Bump it to abandon everything cached so
 // far (a cached bad answer cannot be purged from here). 2 on 2026-11-08: the 1.28.4 AppImage had
@@ -64,22 +67,27 @@ async function stats(env: Env): Promise<Response> {
 // calls an hour are not used up; when GitHub fails, the answer is a 503 and the page keeps what it has.
 const APP_FILE = /^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$/i
 const TOTAL_TTL = 900
+const PER_PAGE = 100
+const MAX_RELEASE_PAGES = 10
 
-async function githubDownloads(): Promise<number | null> {
+export async function githubDownloads(fetcher: typeof fetch = fetch): Promise<number | null> {
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'tmplayer-download-mirror' },
-      signal: AbortSignal.timeout(8000),
-    })
-    if (!res.ok) return null
-    const list = (await res.json()) as { draft?: boolean; assets?: { name?: string; download_count?: number }[] }[]
-    if (!Array.isArray(list)) return null
     let total = 0
-    for (const r of list) {
-      if (r.draft) continue
-      for (const a of r.assets ?? []) {
-        if (typeof a.name === 'string' && APP_FILE.test(a.name)) total += Number(a.download_count) || 0
+    for (let page = 1; page <= MAX_RELEASE_PAGES; page++) {
+      const res = await fetcher(`https://api.github.com/repos/${REPO}/releases?per_page=${PER_PAGE}&page=${page}`, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'tmplayer-download-mirror' },
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!res.ok) return null
+      const list = (await res.json()) as { draft?: boolean; assets?: { name?: string; download_count?: number }[] }[]
+      if (!Array.isArray(list)) return null
+      for (const r of list) {
+        if (r.draft) continue
+        for (const a of r.assets ?? []) {
+          if (typeof a.name === 'string' && APP_FILE.test(a.name)) total += Number(a.download_count) || 0
+        }
       }
+      if (list.length < PER_PAGE) break
     }
     return total
   } catch {

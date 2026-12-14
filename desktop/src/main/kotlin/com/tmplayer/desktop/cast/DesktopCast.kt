@@ -51,6 +51,18 @@ object DesktopCast {
     val state: StateFlow<State> = _state.asStateFlow()
     private var watching: Job? = null
 
+    init {
+        // A switch, sign out or remove ends a cast (HX88): the video on the TV is the last profile's.
+        com.tmplayer.data.Accounts.onSwitch { disconnectForSwitch() }
+    }
+
+    internal fun disconnectForSwitch() {
+        watching?.cancel()
+        val receiver = (_state.value as? State.Connected)?.receiver
+        _state.value = State.Idle
+        if (receiver != null) scope.launch { val _ = runCatching { receiver.stopReceiver() } }
+    }
+
     fun connect(device: CastTarget) {
         (state.value as? State.Connected)?.let { if (it.device.id == device.id) return else it.receiver.stopReceiver() }
         watching?.cancel()

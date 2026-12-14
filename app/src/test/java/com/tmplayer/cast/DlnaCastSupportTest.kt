@@ -83,6 +83,7 @@ class DlnaCastSupportTest {
         platform: Platform = Platform(),
         withVolume: Boolean = true,
         sleep: (Long) -> Unit = { Thread.sleep(it) },
+        switches: kotlinx.coroutines.flow.Flow<Any?> = kotlinx.coroutines.flow.emptyFlow(),
     ): DlnaCastSupport {
         val s = DlnaCastSupport(
             platform,
@@ -92,6 +93,7 @@ class DlnaCastSupportTest {
             },
             rendererFor = { DlnaRenderer(it, script, sleep = sleep) },
             dispatcher = Dispatchers.Unconfined,
+            switches = switches,
         )
         made += s
         s.startDiscovery()
@@ -263,6 +265,24 @@ class DlnaCastSupportTest {
         s.stopMedia()
         assertTrue(s.session.value is CastSessionState.Connected)
         assertNull(platform.keptFor)
+    }
+
+    @Test
+    fun `switching profiles ends the DLNA cast session`() {
+        val platform = Platform()
+        val script = Script()
+        val switches = kotlinx.coroutines.flow.MutableSharedFlow<Any?>(extraBufferCapacity = 1)
+        val s = support(script, platform, switches = switches)
+        s.connect(id)
+        s.load(load()) { }
+        assertTrue(s.session.value is CastSessionState.Connected)
+        assertNotNull(platform.keptFor)
+
+        switches.tryEmit("p2")
+        assertTrue(s.session.value is CastSessionState.Idle)
+        assertNull(platform.keptFor)
+        assertNull(s.serverAccess)
+        assertTrue("expected Stop on TV", "Stop" in script.calls)
     }
 
     @Test

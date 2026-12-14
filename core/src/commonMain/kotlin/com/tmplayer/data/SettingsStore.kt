@@ -4076,7 +4076,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Drops one row from Downloads, once its file has actually been deleted. */
-    suspend fun forgetDownload(chatId: Long, messageId: Long) {
+    suspend fun forgetDownload(chatId: Long, messageId: Long, owner: AccountStamp? = null) = owned(owner) {
         prefs.edit { it.remove(downloadKey(chatId, messageId)) }
     }
 

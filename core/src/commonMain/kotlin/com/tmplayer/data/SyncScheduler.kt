@@ -66,6 +66,7 @@ class SyncScheduler(
 
     private var pending: Job? = null
     private var held: Why? = null
+    private var generation = 0L
 
     /** How many runs [job] has been given: for tests and logs. */
     var runs: Int = 0
@@ -73,15 +74,22 @@ class SyncScheduler(
 
     /** Asks for a sync. A newer ask replaces one still waiting. */
     fun ask(why: Why) {
-        pending?.cancel()
-        held = null
-        pending = scope.launch {
+        val (previous, token) = synchronized(this) {
+            val prev = pending
+            held = null
+            generation++
+            prev to generation
+        }
+        previous?.cancel()
+        val launched = scope.launch {
             val viewerAsked = why == Why.TurnedOn || why == Why.Manual
             delay(why.settleMs)
             // Time passed: the clock and the app's state may have changed, so look again.
             while (true) {
                 if (lowEnd && !foreground() && !viewerAsked) {
-                    held = why
+                    synchronized(this@SyncScheduler) {
+                        if (generation == token) held = why
+                    }
                     return@launch
                 }
                 // The few-minutes gap, and the back off of a failure (looked at after every wait,
@@ -90,9 +98,9 @@ class SyncScheduler(
                 if (more <= 0L) break
                 delay(more)
             }
-            val self = coroutineContext[Job]
             // Only the wait is cancelled by a newer ask: a sync under way finishes.
             withContext(NonCancellable) {
+                if (synchronized(this@SyncScheduler) { generation != token }) return@withContext
                 runs++
                 // A run that was cancelled (a switch) did not run: its pause does not start.
                 val ran = try {
@@ -103,10 +111,21 @@ class SyncScheduler(
                     true
                 }
                 if (ran) onRan(clock())
-                // Did not go through: tried again by itself at the time given, unless a newer ask already waits.
-                if (ran && pending === self && holdLeft(Why.Retry) > 0L) ask(Why.Retry)
+                // Did not go through: tried again by itself at the time given, unless a newer ask or reset happened.
+                if (ran && synchronized(this@SyncScheduler) { generation == token } && holdLeft(Why.Retry) > 0L) {
+                    if (synchronized(this@SyncScheduler) { generation == token }) ask(Why.Retry)
+                }
             }
         }
+        val stale = synchronized(this) {
+            if (generation == token) {
+                pending = launched
+                false
+            } else {
+                true
+            }
+        }
+        if (stale) launched.cancel()
     }
 
     /** How long the back off after a failed run still holds a run for [why]; never throws. */
@@ -126,14 +145,24 @@ class SyncScheduler(
      * at the time [holdUntil] gives, unless a run already waits or runs here.
      */
     fun retryLater() {
-        if (pending?.isActive == true) return
+        if (synchronized(this) { pending?.isActive == true }) return
         ask(Why.Retry)
     }
 
     /** The app came back to the front: a run held in the background goes on. */
     fun foregrounded() {
-        val why = held ?: return
+        val why = synchronized(this) { held.also { held = null } } ?: return
         ask(why)
+    }
+
+    /** Drops any waiting or held run, for a profile switch (HX88): what waited was the last profile's. */
+    fun reset() {
+        val prev = synchronized(this) {
+            generation++
+            held = null
+            pending.also { pending = null }
+        }
+        prev?.cancel()
     }
 
     /** How much of the pause after the last write a run for [why] still has to wait. */

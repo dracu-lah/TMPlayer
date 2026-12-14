@@ -22,9 +22,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 
@@ -51,11 +53,19 @@ class DlnaCastSupport(
     private val discovery: (DlnaDiscovery.Listener) -> DlnaDiscovery = { DlnaDiscovery(it, live = true, manual = { store?.locations().orEmpty() }) },
     private val rendererFor: (DlnaDevice) -> DlnaRenderer = { DlnaRenderer(it, clock = { SystemClock.elapsedRealtime() }, watchFetches = true) },
     dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    switches: Flow<Any?> = com.tmplayer.data.Accounts.activeFolder.drop(1),
 ) : CastSupport {
 
     override val available: Boolean = true
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher + JobFailures.handler(TAG))
+
+    init {
+        // A switch, sign out or remove ends a cast (HX88): the video on the TV is the last profile's.
+        scope.launch {
+            switches.collect { val _ = runCatching { endSession() } }
+        }
+    }
 
     private val _devices = MutableStateFlow<List<CastDeviceInfo>>(emptyList())
     override val devices: StateFlow<List<CastDeviceInfo>> = _devices.asStateFlow()

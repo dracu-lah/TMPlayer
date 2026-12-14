@@ -7,6 +7,9 @@ import android.os.SystemClock
 import android.util.Log
 import com.tmplayer.cast.Cast
 import com.tmplayer.cast.CastSessionState
+import com.tmplayer.data.AccountOwner
+import com.tmplayer.data.AccountStamp
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.DiskSpace
 import com.tmplayer.data.LocalDownloads
@@ -68,6 +71,7 @@ object ExternalPlayRouter {
         val app: ExternalApp,
         val at: Long,
         val durationMs: Long,
+        val owner: AccountStamp = Accounts.stamp,
         var stopped: Boolean = false,
         var reportedMs: Long? = null,
     )
@@ -227,6 +231,7 @@ object ExternalPlayRouter {
         viaDefault: Boolean,
         fallback: Boolean,
     ) {
+        val owner = Accounts.stamp
         val prepared = runCatching { prepare(context, settings, item, app) }
             .onFailure { Log.w(TAG, "Could not prepare ${app.packageName}", it) }
             .getOrNull()
@@ -236,7 +241,7 @@ object ExternalPlayRouter {
             if (fallback) playHere(item, chatTitle)
             return
         }
-        val record = Sent(item, chatTitle, app, SystemClock.elapsedRealtime(), item.durationSec * 1000L)
+        val record = Sent(item, chatTitle, app, SystemClock.elapsedRealtime(), item.durationSec * 1000L, owner = owner)
         sent = record
         val started = runCatching {
             val start = launcher
@@ -331,8 +336,8 @@ object ExternalPlayRouter {
         val position = ExternalPlay.positionFrom(listOf(vlc, mx), record.durationMs)
         record.reportedMs = position
         if (position != null) {
-            scope.launch {
-                val _ = runCatching { settings.saveResumePosition(record.item.chatId, record.item.messageId, position, record.durationMs) }
+            scope.launch(AccountOwner(record.owner)) {
+                val _ = runCatching { settings.saveResumePosition(record.item.chatId, record.item.messageId, position, record.durationMs, owner = record.owner) }
             }
         }
     }
@@ -347,6 +352,10 @@ object ExternalPlayRouter {
         if (!record.stopped) return
         sent = null
         ExternalStreams.markReturned()
+        if (record.owner != Accounts.stamp) {
+            ExternalStreams.close(context)
+            return
+        }
         val away = SystemClock.elapsedRealtime() - record.at
         if (ExternalPlay.closedTooFast(away, record.reportedMs)) {
             ExternalStreams.close(context)

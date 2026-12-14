@@ -10089,7 +10089,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = bookmarkStore
         val chat = chatId
         val message = messageId
-        App.backgroundScope.launch { val _ = runCatching { store.add(chat, message, positionMs, note) } }
+        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.add(chat, message, positionMs, note) } })
         val at = Translator.messages.formatter.clock(positionMs)
         showGestureFeedback(if (FormFactor.isTv(this) && note.isEmpty()) L.playerBookmarkSavedTv(at) else L.playerBookmarkSaved(at))
     }
@@ -10101,11 +10101,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         add = ::addBookmark,
         rename = { mark, note ->
             val store = bookmarkStore
-            App.backgroundScope.launch { val _ = runCatching { store.rename(mark.chatId, mark.messageId, mark.id, note) } }
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.rename(mark.chatId, mark.messageId, mark.id, note) } })
         },
         delete = { mark ->
             val store = bookmarkStore
-            App.backgroundScope.launch { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } })
             showGestureFeedback(L.playerBookmarkDeleted)
         },
         jump = { mark ->

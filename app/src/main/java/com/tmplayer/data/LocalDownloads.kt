@@ -110,6 +110,7 @@ object LocalDownloads {
      * @return whether the record went.
      */
     suspend fun delete(settings: SettingsStore, record: ResumeRecord): Boolean = withContext(Dispatchers.IO) {
+        val owner = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
         val path = record.localPath ?: return@withContext false
         val video = LocalVideo.of(null, path)
         when (video) {
@@ -122,7 +123,7 @@ object LocalDownloads {
             is LocalVideo.InTree -> if (video.exists() && !video.delete()) return@withContext false
             null -> Unit
         }
-        runCatching { settings.forgetDownload(record.chatId, record.messageId) }.isSuccess
+        runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
     }
 
     /**
@@ -135,6 +136,7 @@ object LocalDownloads {
     suspend fun deleteAnyKind(settings: SettingsStore, record: ResumeRecord): Boolean {
         if (record.localPath != null) return delete(settings, record)
         return withContext(Dispatchers.IO) {
+            val owner = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
             val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
                 .getOrDefault(record.fileId)
             // After the lookup, which suspends (HX88): never another profile's file of that id. A
@@ -142,7 +144,7 @@ object LocalDownloads {
             if (runCatching { OwnedSessions.ensure() }.isFailure) return@withContext false
             val _ = runCatching { Td.deleteFile(fileId) }
             if (runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return@withContext false
-            runCatching { settings.forgetDownload(record.chatId, record.messageId) }.isSuccess
+            runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
         }
     }
 

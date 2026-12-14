@@ -815,7 +815,7 @@ private class PlayerSession(
         val known = it.durationSec.takeIf { d -> d > 0 } ?: (durationMs / 1000).toInt().coerceAtLeast(0)
         val record = WatchedRecord.of(it.copy(durationSec = known), m.chatTitle, System.currentTimeMillis(), manual)
         val versions = if (::copies.isInitialized) copies else emptyList()
-        playerScope.launch {
+        playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val _ = runCatching {
                 // The episode as a whole: its other versions show watched too.
                 store.markWatched(record, copies = versions)
@@ -853,7 +853,7 @@ private class PlayerSession(
             fileName = it.fileName,
             caption = it.caption,
         )
-        playerScope.launch {
+        playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val _ = runCatching {
                 if (forget) settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner)
                 else settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner)
@@ -1249,13 +1249,13 @@ private class PlayerSession(
             val chat = item.chatId
             val message = item.messageId
             val versions = if (::copies.isInitialized) copies else emptyList()
-            playerScope.launch { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } }
+            playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } }
             showFlash(Flash.Kind.Text, L.playerMarkedUnwatched)
         } else {
             markedHere.add(key)
             val chat = item.chatId
             val message = item.messageId
-            recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message) }
+            recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message, owner = accountOwner) }
             showFlash(Flash.Kind.Text, L.playerMarkedWatched)
         }
     }
@@ -1271,13 +1271,13 @@ private class PlayerSession(
         val key = SettingsStore.progressKey(target.chatId, target.messageId)
         val chatTitle = current.chatTitle
         val versions = CopyHandoff.copiesOf(target)
-        playerScope.launch {
+        playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val _ = runCatching {
                 if (key in watchedKeys) {
                     store.markUnwatched(target.chatId, target.messageId, copies = versions)
                 } else {
                     store.markWatched(WatchedRecord.of(target, chatTitle, System.currentTimeMillis(), manual = true), copies = versions)
-                    settings.clearResumePosition(target.chatId, target.messageId)
+                    settings.clearResumePosition(target.chatId, target.messageId, owner = accountOwner)
                 }
             }
         }
@@ -1288,7 +1288,7 @@ private class PlayerSession(
         engine.play()
         resumedFrom = null
         // A short watch from here leaves a saved place alone, so starting over forgets it.
-        playerScope.launch { val _ = runCatching { settings.clearResumePosition(current.item.chatId, current.item.messageId) } }
+        playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { settings.clearResumePosition(current.item.chatId, current.item.messageId, owner = accountOwner) } }
         showFlash(Flash.Kind.Text, L.playerFromStart)
     }
 
@@ -1387,7 +1387,7 @@ private class PlayerSession(
         val editing = prompt.editing
         val chat = editing?.chatId ?: prompt.chatId
         val message = editing?.messageId ?: prompt.messageId
-        playerScope.launch {
+        playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val _ = runCatching {
                 if (editing != null) store.rename(chat, message, editing.id, note)
                 else store.add(chat, message, prompt.positionMs, note)
@@ -1398,7 +1398,7 @@ private class PlayerSession(
 
     fun deleteBookmark(mark: Bookmark) {
         val store = bookmarks ?: return
-        playerScope.launch { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
+        playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } }
         showFlash(Flash.Kind.Text, L.playerBookmarkDeleted)
     }
 
@@ -2756,7 +2756,7 @@ private fun PlayerSession.Opening() {
         // page opens the video at its moment, once.
         val start = reopenAt ?: BookmarkJump.take(item.chatId, item.messageId) ?: if (ignoreSavedPosition) {
             // Start over forgets the old place: a short watch from here leaves a saved one alone.
-            val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+            val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner) }
             0L
         } else runCatching {
             // Resume across devices, when on: the other devices' places in first, briefly.
@@ -2978,7 +2978,7 @@ private fun PlayerSession.Ending() {
             return@LaunchedEffect
         }
         recordWatched(current, status.durationMs, manual = false)
-        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, owner = accountOwner) }
         val next = episodes.next
         val autoplays = next != null && autoplayNext && !nextUpDismissed
         if (sleepAtTheEnd) {
@@ -3064,7 +3064,7 @@ private fun PlayerSession.Ending() {
     LaunchedEffect(earlyCredits && nextUpVisible && nextUpSeconds <= 0) {
         if (!(earlyCredits && nextUpVisible && nextUpSeconds <= 0) || next == null) return@LaunchedEffect
         recordWatched(current, status.durationMs, manual = false)
-        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, owner = accountOwner) }
         if (StillWatching.askBeforeAutoplay(autoplayedInARow)) {
             askStillWatching(s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT), next, ended = true)
         } else {

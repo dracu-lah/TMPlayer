@@ -28,6 +28,25 @@ updates:
       # 0.19 breaks the decoder tests (DecoderChoiceTest, PcmOnlyOutputProviderTest); look before bumping.
       - dependency-name: "io.github.anilbeesetti:nextlib-media3ext"
         versions: [">=0.19"]
+      # minSdk 23 floor (Android 6): these newer lines declare minSdk 24 (gradle/libs.versions.toml).
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: [">=2026.10.00"]
+      - dependency-name: "androidx.media3:*"
+        versions: [">=1.12.0"]
+      - dependency-name: "androidx.biometric:biometric"
+        versions: [">=1.2.0"]
+      - dependency-name: "androidx.datastore:*"
+        versions: [">=1.3.0"]
+      - dependency-name: "androidx.mediarouter:mediarouter"
+        versions: [">=1.9.0"]
+      # mediamp 0.5.x reflects on Skiko 0.150 internals dropped in Compose MP 1.13 / Skiko 0.156,
+      # and mediamp 0.5.3+ rebuilds the Windows DLLs (needs a new GPL source archive before bumping).
+      - dependency-name: "org.jetbrains.compose*"
+        versions: [">=1.13.0"]
+      - dependency-name: "org.jetbrains.skiko:*"
+        versions: [">=0.151.0"]
+      - dependency-name: "org.openani.mediamp:*"
+        versions: [">=0.5.3"]
 
   - package-ecosystem: npm
     directory: /webapp
