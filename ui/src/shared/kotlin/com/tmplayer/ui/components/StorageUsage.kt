@@ -107,7 +107,7 @@ fun StorageUsage(
     below: @Composable ColumnScope.() -> Unit = {},
 ) {
     val s = LocalStrings.current
-    val rows = remember(sections) { FreeUpReview.shown(sections) }
+    val rows = remember(sections) { ordered(sections) }
     val empty = measured && figures.app <= 0
     val donut = when {
         landscape -> 144.dp
@@ -148,6 +148,12 @@ fun StorageUsage(
         below()
     }
 }
+
+/** The parts worth listing, the biggest first; Downloads, which is never ticked for the viewer, last. */
+internal fun ordered(sections: List<FreeUpReview.Section>): List<FreeUpReview.Section> =
+    FreeUpReview.shown(sections).sortedWith(
+        compareBy<FreeUpReview.Section> { it.group == FreeUpReview.Group.Downloads }.thenByDescending { it.bytes },
+    )
 
 /** The widest the content stands on a tablet, a pane or the desktop. */
 private val ContentMax = 560.dp
@@ -398,13 +404,35 @@ private fun PartRow(
     ) {
         TickCircle(hue, state)
         Spacer(Modifier.width(16.dp))
+        val stacked = LocalDensity.current.fontScale >= 1.5f
+        val figures: @Composable (Alignment.Horizontal) -> Unit = { align ->
+            Column(horizontalAlignment = align) {
+                Text(
+                    size,
+                    // A size reads "1.77 GB" in every language, not "GB 1.77" inside a right to left line.
+                    style = MaterialTheme.typography.bodyMedium.merge(Tabular).copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                    color = ink,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("usage-size"),
+                )
+                if (percent != null) {
+                    Text(
+                        if (percent.underOne) s.storageUsageShareUnderOne else f.percent(percent.percent / 100.0),
+                        style = MaterialTheme.typography.bodySmall.merge(Tabular),
+                        color = quiet,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("usage-percent"),
+                    )
+                }
+            }
+        }
         Column(Modifier.weight(1f)) {
+            // The name wraps at word boundaries; at a large font the figures drop under it so it keeps the full width.
             Text(
                 storagePartName(part),
                 style = MaterialTheme.typography.bodyLarge,
                 color = ink,
-                // One line, two once the font is large: the size at the end never gives way, the name does.
-                maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (locked) {
@@ -420,25 +448,11 @@ private fun PartRow(
                     maxLines = 2,
                 )
             }
+            if (stacked) figures(Alignment.Start)
         }
-        Spacer(Modifier.width(12.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                size,
-                style = MaterialTheme.typography.bodyMedium.merge(Tabular),
-                color = ink,
-                maxLines = 1,
-                modifier = Modifier.testTag("usage-size"),
-            )
-            if (percent != null) {
-                Text(
-                    if (percent.underOne) s.storageUsageShareUnderOne else f.percent(percent.percent / 100.0),
-                    style = MaterialTheme.typography.bodySmall.merge(Tabular),
-                    color = quiet,
-                    maxLines = 1,
-                    modifier = Modifier.testTag("usage-percent"),
-                )
-            }
+        if (!stacked) {
+            Spacer(Modifier.width(12.dp))
+            figures(Alignment.End)
         }
     }
 }

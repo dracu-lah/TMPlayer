@@ -64,7 +64,11 @@ internal fun StorageRing(
     style: RingStyle = RingStyle.Small,
 ) {
     val s = LocalStrings.current
-    val allowed = rememberStorageMotion()
+    // The big donut answers to the television too (no sweep there); the small Downloads ring keeps its old rule.
+    val big = style.width != null
+    val storageMotion = rememberStorageMotion()
+    val lessMotion = rememberLessMotion()
+    val allowed = if (big) storageMotion else !lessMotion
     val target = remember(figures, appOnly) {
         if (appOnly) StorageChart.appSlices(figures) else StorageChart.slices(figures)
     }

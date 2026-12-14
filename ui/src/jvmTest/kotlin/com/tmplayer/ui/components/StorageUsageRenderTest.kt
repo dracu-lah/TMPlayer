@@ -108,11 +108,10 @@ class StorageUsageRenderTest {
         Motion.television = size.form == StorageForm.Tv
         compose.setContent {
             val base = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(base.density, font),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
+            CompositionLocalProvider(LocalDensity provides Density(base.density, font)) {
                 TmMaterialTheme(dark = dark) {
+                  // Inside the theme, which sets the direction from the app's language.
+                  CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     var picked by remember { mutableStateOf(picks ?: FreeUpReview.initial(sections)) }
                     Box(Modifier.size(size.width, size.height).background(Tone.background).testTag("stage")) {
                         Column(Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)) {
@@ -130,6 +129,7 @@ class StorageUsageRenderTest {
                             )
                         }
                     }
+                  }
                 }
             }
         }
@@ -187,6 +187,14 @@ class StorageUsageRenderTest {
     }
 
     @Test
+    fun `rows run largest first`() {
+        assertEquals(
+            listOf(Group.Recent, Group.Unfinished, Group.Pictures, Group.Unmatched, Group.Downloads),
+            ordered(sections).map { it.group },
+        )
+    }
+
+    @Test
     fun `right to left keeps the donut centred and the rows whole`() {
         for (size in sizes.filter { !it.landscape }) {
             show(size, rtl = true)
@@ -194,6 +202,10 @@ class StorageUsageRenderTest {
             val stage = compose.onNodeWithTag("stage").getBoundsInRoot()
             val donut = compose.onNodeWithTag("usage-donut").getBoundsInRoot()
             assertEquals((stage.left + stage.right).value, (donut.left + donut.right).value, 1f)
+            // The tick circle (first thing in a row) now sits at the right edge, the sizes at the left.
+            val row = compose.onAllNodesWithTag("usage-row")[0].getBoundsInRoot()
+            val sizeText = compose.onAllNodesWithTag("usage-size", useUnmergedTree = true)[0].getBoundsInRoot()
+            assertTrue("sizes at the start edge in RTL", sizeText.left - row.left < row.right - sizeText.right)
             shot("${size.name}-rtl")
         }
     }
@@ -273,8 +285,8 @@ class StorageUsageRenderTest {
             ),
         )
         show(sizes[0], sections = locked)
-        compose.onAllNodesWithTag("usage-row")[0].assertIsNotEnabled()
-        compose.onAllNodesWithTag("usage-row")[1].assertIsEnabled()
+        compose.onAllNodesWithTag("usage-row")[1].assertIsNotEnabled()
+        compose.onAllNodesWithTag("usage-row")[0].assertIsEnabled()
         shot("locked")
     }
 
