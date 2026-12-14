@@ -144,7 +144,11 @@ class PhoneBarLayoutTest {
         val pill = rule.onNodeWithTag(BAR_PILL_TAG).fetchSemanticsNode().boundsInRoot
         val wide = slots.map { it.width }
         val high = slots.map { it.height }
-        assertTrue("slots of one width: $wide", wide.all { abs(it - wide.first()) < 1.5f })
+        // The bar is icon-only but for the chosen tab (Home here, the first), which opens into icon and caption (T3.58):
+        // the other three are one width and the chosen one is at least as wide.
+        val idle = wide.drop(1)
+        assertTrue("idle slots of one width: $wide", idle.all { abs(it - idle.first()) < 1.5f })
+        assertTrue("the chosen slot is the widest: $wide", wide.first() >= idle.first() - 1.5f)
         assertTrue("slots of one height: $high", high.all { abs(it - high.first()) < 1.5f })
         assertTrue("each a 48 dp target at the least: $wide x $high", wide.all { it >= 48f * density - 1f } && high.all { it >= 48f * density - 1f })
         // Evenly spread: the gap between neighbours is one gap, whichever way the bar runs.
@@ -152,9 +156,11 @@ class PhoneBarLayoutTest {
         val gaps = slots.zipWithNext { a, b -> if (vertical) b.top - a.bottom else b.left - a.right }
         assertTrue("one gap between slots: $gaps", gaps.all { abs(it - gaps.first()) < 1.5f })
         assertTrue("every slot inside the pill", slots.all { it.left >= pill.left - 1f && it.right <= pill.right + 1f && it.top >= pill.top - 1f && it.bottom <= pill.bottom + 1f })
-        // One caption size for all four, or none (icons only) for all four: never one shrunk alone.
+        // One caption size, the chosen tab's, or none (icons only): never one shrunk alone.
         val sizes = captionSizes()
-        assertTrue("all four captions or none: $sizes", sizes.size == 4 || sizes.isEmpty())
+        // The rail (vertical) keeps a caption under every icon; the horizontal bar shows the chosen tab's only.
+        val captions = if (vertical) 4 else 1
+        assertTrue("$captions captions or none: $sizes", sizes.size == captions || sizes.isEmpty())
         assertTrue("one caption size: $sizes", sizes.all { it == sizes.first() })
         // Search is in the pill.
         val search = rule.onNode(androidx.compose.ui.test.hasContentDescription(L.commonSearch)).fetchSemanticsNode().boundsInRoot
@@ -178,7 +184,7 @@ class PhoneBarLayoutTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-night-xhdpi")
-    fun `at 1_3 times the font, all four drop together or none`() {
+    fun `at 1_3 times the font, the captions drop together or none`() {
         show(fontScale = 1.3f)
         checkEven("bar-360-font1.3.png")
     }
@@ -396,7 +402,10 @@ class PhoneBarLayoutTest {
         val pill = androidx.compose.ui.geometry.Rect(inner.left - pad, inner.top, inner.right + pad, inner.bottom)
         val slots = labels().map { rule.onNode(hasContentDescription(it, substring = true)).fetchSemanticsNode().boundsInRoot }
         val wide = slots.map { it.width }
-        assertTrue("equal slot widths: $wide", wide.all { abs(it - wide.first()) < 1.5f })
+        // Icon-only but for the chosen tab (Home, the first), which opens into icon and caption (T3.58).
+        val idle = wide.drop(1)
+        assertTrue("idle slots of one width: $wide", idle.all { abs(it - idle.first()) < 1.5f })
+        assertTrue("the chosen slot is the widest: $wide", wide.first() >= idle.first() - 1.5f)
         assertTrue("48 dp targets: $wide", wide.all { it >= 48f * density - 1f } && slots.all { it.height >= 48f * density - 1f })
         // Symmetric ends: the room from the pill's start to the first slot is the last slot's to its end.
         val start = slots.first().left - pill.left
@@ -409,9 +418,10 @@ class PhoneBarLayoutTest {
         assertTrue("pill $share of the window", share <= 0.85f + 0.003f && pill.width <= 520f * density + 1f)
         assertTrue("pill within the margins", pill.width <= window.width - 2 * BAR_SIDE_MARGIN.value * density + 1f)
         assertTrue("the highlight is 48 to 52 dp high: ${slots.first().height / density}", slots.first().height in 48f * density - 1f..52f * density + 1f)
-        // The usual phone is about 80 percent of the window; a narrow one or a long word takes what it has.
+        // The usual phone is about two thirds of the window now that three of the four tabs are icon-only (T3.58);
+        // a narrow one or a long word takes what it has.
         if (language == Languages.ENGLISH && window.width / density >= 390f && fontScale <= 1.3f) {
-            assertTrue("pill about 80 percent: $share", share in 0.70f..0.85f + 0.003f)
+            assertTrue("pill about two thirds: $share", share in 0.60f..0.85f + 0.003f)
         }
         // Highlight room: the button is the same distance from the pill's top and bottom as from its ends.
         val top = slots.first().top - pill.top
@@ -440,9 +450,9 @@ class PhoneBarLayoutTest {
                 sizes += layout.layoutInput.style.fontSize.value
             }
         }
-        assertTrue("all four captions or none: $sizes", sizes.size == 4 || sizes.isEmpty())
+        assertTrue("the chosen tab's caption or none: $sizes", sizes.size == 1 || sizes.isEmpty())
         assertTrue("one caption size: $sizes", sizes.all { it == sizes.first() })
-        if (language == Languages.ENGLISH) assertEquals("English shows its captions at $name", 4, sizes.size)
+        if (language == Languages.ENGLISH) assertEquals("English shows the chosen tab's caption at $name", 1, sizes.size)
         picture(name)
     }
 
