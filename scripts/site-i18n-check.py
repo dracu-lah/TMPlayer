@@ -69,6 +69,21 @@ UNUSED_OK |= {"ld.yes_windows_10_and_cb16", "desktop.no_iphone", "js.os_note_ios
 # them from en.json and every catalog at the next sync, then these lines.
 UNUSED_OK |= {"home.a_star_takes_one_click", "home.if_it_earned_its_place",
               "home.report_a_problem"}
+# Support/donation UI removed from the site (LG17, 2026-12-14). The non-English catalogs still
+# hold these keys until the user's next translation sync.
+UNUSED_OK |= {"common.sponsor", "home.bmc_close", "home.buy_me_a_coffee", "home.github_discussions",
+              "home.pay_by_upi", "home.sponsor_on_github", "home.support_tmplayer",
+              "home.upi_any_amount", "home.upi_copy_id", "home.upi_id_label",
+              "home.upi_open_app", "home.upi_scan", "ld.yes_it_is_free_a7e9"}
+UNUSED_OK |= {f"sponsor.{k}" for k in (
+    "already", "body", "coffee_alt", "continue", "decline_later", "decline_later_days",
+    "decline_undo", "download_retry", "download_started", "give_again", "maybe_later",
+    "medal_since", "never", "one_time", "place_card", "return_no", "return_no_note",
+    "return_title", "return_yes", "skip", "slider_label", "slider_rupees", "slider_suggested",
+    "slider_value", "slider_value_suggested", "slider_zero", "sponsor_amount", "sponsor_bmc",
+    "sponsor_bmc_note", "sponsor_button", "thanks_done", "thanks_free", "thanks_headline",
+    "thanks_note", "thanks_write", "title",
+)}
 # Keys of the English-only pages that read their text from en.json (the one-app comparisons under
 # /alternatives/). They do not count towards a language's share, as in site/src/i18n/t.ts.
 # sponsor.* (the support sheet, 2026-12-07) is English first: 38 strings at once would take every

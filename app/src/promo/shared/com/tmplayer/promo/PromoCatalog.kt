@@ -11,17 +11,15 @@ import java.net.URLDecoder
 /**
  * The demo library the screenshot fixtures share: the Android promo build (`app/src/promo/`) and
  * the desktop's promo render test both compile this file, so a phone, a television and a computer
- * show the same chats, files and posters.
+ * show the same chats, files and frames.
  *
- * Every title and person is invented for the fixture, so a shot can be published as it is. The
- * pictures are Unsplash photos chosen for each title's mood (credited in docs/promo-art/CREDITS.md),
- * which scripts/promo-art.py cuts into the posters, backdrops and episode thumbnails. Some titles have no art
- * on purpose: the app's generated cover stands in, as it does for a real file without a picture. The chats, file
- * names, sizes and versions are made up, and the names are plain, as a person names their own videos: a
- * title with its year, a show's episode code, an episode after a dash, a course numbered by lesson, a
- * clip named by hand. No group tag, source or codec word, so no store picture reads like a release.
+ * Every title and file name is a personal or sample video (family trips, lectures, talks, outdoor
+ * walks, weekend clips), with no years, resolution or codec tags, episode codes, or release names,
+ * so a shot can be published as it is. The placeholder frames are Unsplash photos (credited in
+ * docs/promo-art/CREDITS.md). Some videos have no picture on purpose: the app's generated cover
+ * stands in, as it does for a real file without a thumbnail.
  *
- * Pictures are asked for by resource name ("promo_quiet_orbit_poster"); each fixture answers from
+ * Pictures are asked for by resource name ("promo_quiet_orbit_backdrop"); each fixture answers from
  * `app/src/promo/res/drawable-nodpi/`.
  */
 object PromoCatalog {
@@ -45,10 +43,10 @@ object PromoCatalog {
     class Chat(val id: Long, val title: String, val avatar: String?, val kind: ChatKind)
 
     val chats = listOf(
-        Chat(CINEMA, "Open Videos", "promo_saltwater_lanterns_backdrop", ChatKind.Channel),
-        Chat(ANIME, "Animation Club", "promo_paper_kingdoms_backdrop", ChatKind.Group),
-        Chat(STUDY, "Study Hub", "demo_tutorial", ChatKind.Channel),
-        Chat(NATURE, "Nature Videos", "demo_forest", ChatKind.Channel),
+        Chat(CINEMA, "Family Trips", "promo_saltwater_lanterns_backdrop", ChatKind.Group),
+        Chat(ANIME, "Glider Club", "promo_paper_kingdoms_backdrop", ChatKind.Group),
+        Chat(STUDY, "Study Lectures", "demo_tutorial", ChatKind.Channel),
+        Chat(NATURE, "Outdoor Walks", "demo_forest", ChatKind.Channel),
         Chat(CLIPS, "Weekend Clips", "demo_workshop", ChatKind.Group),
         Chat(FAMILY, "Family Archive", "demo_birthday", ChatKind.Group),
     )
@@ -56,10 +54,10 @@ object PromoCatalog {
     fun chatTitle(id: Long): String = chats.first { it.id == id }.title
 
     // ----------------------------------------------------------------------------------------
-    // Films.
+    // Personal videos.
 
-    /** One file as a chat posted it. */
-    class Copy(val fileName: String, val sizeMb: Long, val width: Int, val height: Int)
+    /** One file as a chat posted it. Width and height stay 0 so store shots carry no resolution badge. */
+    class Copy(val fileName: String, val sizeMb: Long, val width: Int = 0, val height: Int = 0)
 
     class Film(
         val slug: String,
@@ -72,57 +70,55 @@ object PromoCatalog {
         /** Left empty in this fixture: a rating tag in a public picture reads as an age claim about a title. */
         val certification: String,
         val overview: String,
-        /** The copies posted, the best first; a second copy folds into one poster with a pick. */
+        /** The single posted file for this clip. */
         val copies: List<Copy>,
-        /** False for a title the fixture has no art for, which then shows the generated cover. */
+        /** False for a video the fixture has no frame for, which then shows the generated cover. */
         val art: Boolean = true,
     ) {
         val poster get() = "promo_${slug}_poster"
         val backdrop get() = "promo_${slug}_backdrop"
     }
 
-    private fun hd(file: String, mb: Long) = Copy(file, mb, 1920, 1080)
-    private fun uhd(file: String, mb: Long) = Copy(file, mb, 3840, 2160)
-    private fun sd(file: String, mb: Long) = Copy(file, mb, 1280, 720)
+    private fun clip(file: String, mb: Long) = Copy(file, mb)
 
     val films = listOf(
         Film(
-            "quiet_orbit", "The Quiet Orbit", 2024, 9101, listOf("Ilse Marrow"), 7_560, listOf("Science Fiction", "Drama"), "",
-            "Alone on a research station at the end of its mission, a botanist keeps a small greenhouse alive and starts to hear from a crew that should not exist.",
-            listOf(uhd("The Quiet Orbit (2024) 2160p.mkv", 6_980), hd("The Quiet Orbit (2024) 1080p.mkv", 2_460)),
+            "quiet_orbit", "Trip to the coast", 0, 9101, emptyList(), 1_620, emptyList(), "",
+            "A weekend drive down the coastal highway, stopping at the overlook and the lighthouse before sunset.",
+            listOf(clip("Trip to the coast.mp4", 240)),
         ),
         Film(
-            "saltwater_lanterns", "Saltwater Lanterns", 2023, 9102, listOf("Anjali Varma"), 7_080, listOf("Drama", "Family"), "",
-            "On the night of the lantern festival, two estranged sisters share one canoe across the backwaters and one long conversation they have put off for years.",
-            listOf(hd("Saltwater Lanterns (2023) 1080p.mkv", 2_140), sd("Saltwater Lanterns (2023) 720p.mkv", 1_090)),
+            "saltwater_lanterns", "Birthday dinner", 0, 9102, emptyList(), 1_140, emptyList(), "",
+            "Family dinner by the backwaters with lanterns along the dock and everyone singing after dessert.",
+            listOf(clip("Birthday dinner.mp4", 185)),
         ),
         Film(
-            "monsoon_express", "Monsoon Express", 2022, 9103, listOf("Rohan Kale"), 8_460, listOf("Thriller", "Action"), "",
-            "A night train is cut off by a landslide in the middle of the monsoon, and a ticket inspector has until dawn to find out who on board is not who they claim.",
-            listOf(hd("Monsoon Express (2022) 1080p.mkv", 2_610)),
+            "monsoon_express", "Garden in spring", 0, 9103, emptyList(), 780, emptyList(), "",
+            "Morning walk through the backyard garden after the first rain of the season.",
+            listOf(clip("Garden in spring.mp4", 130)),
         ),
         Film(
-            "paper_kingdoms", "Paper Kingdoms", 2021, 9104, listOf("Mei Takara", "Owen Hale"), 5_640, listOf("Animation", "Family", "Adventure"), "",
-            "A girl who folds paper animals finds a way into a city made entirely of origami, where a small paper fox needs her help before the rain arrives.",
-            listOf(hd("Paper Kingdoms (2021) 1080p.mkv", 1_720)),
+            "paper_kingdoms", "Paper crafts", 0, 9104, emptyList(), 920, emptyList(), "",
+            "Step by step folding session from the weekend craft table with the kids.",
+            listOf(clip("Paper crafts.mp4", 148)),
         ),
         Film(
-            "kestrel_point", "Last Light at Kestrel Point", 2020, 9105, listOf("Fiona Gale"), 6_540, listOf("Mystery", "Drama"), "",
-            "When the keeper of a remote lighthouse goes missing in the fog, his daughter returns to the headland and finds the logbook stops three nights early.",
-            listOf(hd("Last Light at Kestrel Point (2020) 1080p.mkv", 1_980)),
+            "kestrel_point", "Harbour walk", 0, 9105, emptyList(), 1_050, emptyList(), "",
+            "Early fog lifting over the harbour headland on a Sunday morning walk.",
+            listOf(clip("Harbour walk.mp4", 164)),
             art = false,
         ),
         Film(
-            "neon_tiffin", "Neon Tiffin", 2024, 9106, listOf("Kabir Sethi"), 6_720, listOf("Comedy"), "",
-            "A delivery rider mixes up two tiffin orders on the busiest night of the year, and spends the rest of it putting right a chain of lunches across the city.",
-            listOf(sd("Neon Tiffin (2024) 720p.mp4", 1_160)),
+            "neon_tiffin", "Street food night", 0, 9106, emptyList(), 840, emptyList(), "",
+            "Evening walk through the night market sampling dosas, chaat and filter coffee.",
+            listOf(clip("Street food night.mp4", 118)),
             art = false,
         ),
     )
 
     fun film(slug: String): Film = films.first { it.slug == slug }
 
-    /** The film's frame for a Telegram thumbnail: its backdrop, as a channel's would be a still. */
+    /** The clip's frame for a Telegram thumbnail. */
     fun filmItems(pictures: Pictures, chatId: Long, list: List<Film>, firstId: Long, newest: Int, posterThumbnails: Boolean = false): List<MediaItem> {
         var id = firstId
         var date = newest
@@ -135,9 +131,9 @@ object PromoCatalog {
                     title = copy.fileName,
                     sizeBytes = copy.sizeMb * 1024 * 1024,
                     durationSec = film.durationSec,
-                    mimeType = if (copy.fileName.endsWith(".mp4")) "video/mp4" else "video/x-matroska",
+                    mimeType = "video/mp4",
                     thumbnailFileId = 0,
-                    miniThumbnail = if (film.art) pictures.bytes(if (posterThumbnails) film.poster else film.backdrop) else null,
+                    miniThumbnail = if (film.art) pictures.bytes(film.backdrop) else null,
                     date = date--,
                     fileName = copy.fileName,
                     width = copy.width,
@@ -148,7 +144,7 @@ object PromoCatalog {
     }
 
     // ----------------------------------------------------------------------------------------
-    // Shows.
+    // Grouped clip sets.
 
     class Episode(val number: Int, val name: String, val durationSec: Int, val sizeMb: Long, val overview: String)
 
@@ -156,7 +152,7 @@ object PromoCatalog {
         val slug: String,
         val title: String,
         val year: Int,
-        /** TMDB's id, or AniList's for the anime. */
+        /** Fixture id. */
         val id: Int,
         val anime: Boolean,
         val genres: List<String>,
@@ -164,7 +160,7 @@ object PromoCatalog {
         val certification: String,
         val overview: String,
         val episodes: List<Episode>,
-        /** The file name each episode was posted under. */
+        /** The file name each clip was posted under. */
         val fileName: (Episode) -> String,
         val art: Boolean = true,
     ) {
@@ -174,52 +170,51 @@ object PromoCatalog {
     }
 
     val harbourLines = Show(
-        "harbour_lines", "Harbour Lines", 2024, 9201, anime = false,
-        genres = listOf("Drama"), creators = listOf("Tessa Morrow"), certification = "",
-        overview = "A young dock worker and an ageing ship captain are thrown together when the port they both depend on is sold, and the whole harbour picks a side.",
+        "harbour_lines", "Harbour Walks", 0, 9201, anime = false,
+        genres = emptyList(), creators = emptyList(), certification = "",
+        overview = "Short recordings from four days spent around the old harbour and fish market.",
         episodes = listOf(
-            Episode(1, "First Shift", 2_880, 1_420, "Nadia starts at the port the morning the sale is announced."),
-            Episode(2, "Night Office", 2_760, 1_380, "A late meeting in the harbour office ends with a promise nobody can keep."),
-            Episode(3, "Rough Water", 2_940, 1_460, "Captain Hale takes the old boat out against orders, and Nadia goes with him."),
-            Episode(4, "Market Day", 2_820, 1_400, "The whole town turns up at the fish market, and so do the new owners."),
+            Episode(1, "Morning at the dock", 680, 112, "Boats unloading the early catch along the stone quay."),
+            Episode(2, "Evening talk", 740, 124, "Recorded Q&A with the harbour master at the community hall."),
+            Episode(3, "Boat ride", 810, 136, "Crossing the bay on the ferry as the wind picks up."),
+            Episode(4, "Market visit", 690, 118, "Walking through the morning stalls at the weekend market."),
         ),
-        fileName = { "Harbour Lines S01E${two(it.number)}.mkv" },
+        fileName = { "Harbour walk - ${it.name}.mp4" },
     )
 
     val skybound = Show(
-        "skybound_academy", "Skybound Academy", 2025, 9301, anime = true,
-        genres = listOf("Animation", "Adventure", "Fantasy"), creators = emptyList(), certification = "",
-        overview = "A first-year student arrives at a school built on islands that float above the clouds, where every lesson is flown and the glider races decide who stays.",
+        "skybound_academy", "Glider Club", 0, 9301, anime = false,
+        genres = emptyList(), creators = emptyList(), certification = "",
+        overview = "Weekend flights and workshop talks recorded by members of the local glider club.",
         episodes = listOf(
-            Episode(1, "Above the Clouds", 1_440, 342, ""),
-            Episode(2, "The Glider Race", 1_440, 338, ""),
-            Episode(3, "The Floating Library", 1_440, 351, ""),
-            Episode(4, "Sunset on the Edge", 1_440, 344, ""),
+            Episode(1, "First flight", 840, 142, ""),
+            Episode(2, "Race day", 910, 154, ""),
+            Episode(3, "Club workshop", 780, 131, ""),
+            Episode(4, "Sunset ridge", 720, 122, ""),
         ),
-        fileName = { "Skybound Academy - ${two(it.number)} 1080p.mkv" },
+        fileName = { "Glider club - ${it.name}.mp4" },
     )
 
     val wildCoasts = Show(
-        "wild_coasts", "Wild Coasts", 2023, 9401, anime = false,
-        genres = listOf("Documentary"), creators = listOf("Ruth Ashdown"), certification = "",
-        overview = "A year on the edges of the world's oceans, from seabird cliffs in the north to mangrove forests and the warm reefs of the tropics.",
+        "wild_coasts", "Coastal Walks", 0, 9401, anime = false,
+        genres = emptyList(), creators = emptyList(), certification = "",
+        overview = "Trail recordings along northern cliffs, mangroves and calm coves.",
         episodes = listOf(
-            Episode(1, "Cliffs", 3_180, 2_840, "Puffins return to the northern cliffs to raise their young above a cold sea."),
-            Episode(2, "Mangroves", 3_120, 2_790, "At low tide the mangroves become a nursery for half the coast."),
-            Episode(3, "Warm Water", 3_240, 2_910, "Dolphins and turtles follow the currents along a tropical shore."),
+            Episode(1, "Seabird cliffs", 960, 168, "Trail walk along the northern cliffs looking over the sea."),
+            Episode(2, "Mangrove path", 890, 152, "Boardwalk through the mangroves at low tide."),
+            Episode(3, "Reef swim", 920, 160, "Snorkelling clip from the sheltered bay."),
         ),
-        fileName = { "Wild Coasts S01E${two(it.number)} 2160p.mkv" },
+        fileName = { "Coastal walk - ${it.name}.mp4" },
         art = false,
     )
 
     val shows = listOf(harbourLines, skybound, wildCoasts)
 
-    /** Every episode of [show], newest first, posted from [newest] down. */
+    /** Every clip in [show], newest first, posted from [newest] down. */
     fun episodeItems(pictures: Pictures, chatId: Long, show: Show, firstId: Long, newest: Int): List<MediaItem> {
         var id = firstId
         return show.episodes.reversed().mapIndexed { index, e ->
             val name = show.fileName(e)
-            val uhd = "2160p" in name
             MediaItem(
                 chatId = chatId,
                 messageId = id++,
@@ -227,13 +222,13 @@ object PromoCatalog {
                 title = name,
                 sizeBytes = e.sizeMb * 1024 * 1024,
                 durationSec = e.durationSec,
-                mimeType = "video/x-matroska",
+                mimeType = "video/mp4",
                 thumbnailFileId = 0,
                 miniThumbnail = if (show.art) pictures.bytes(show.still(e)) else null,
                 date = newest - index,
                 fileName = name,
-                width = if (uhd) 3840 else 1920,
-                height = if (uhd) 2160 else 1080,
+                width = 0,
+                height = 0,
             )
         }
     }
@@ -272,8 +267,8 @@ object PromoCatalog {
             miniThumbnail = picture?.let(pictures::bytes),
             date = date,
             fileName = name,
-            width = 1920,
-            height = 1080,
+            width = 0,
+            height = 0,
         )
         val run = lessons.reversed().mapIndexed { index, l ->
             item(lessonFile(l), null, l.durationSec, l.sizeMb, newest - index)
@@ -282,21 +277,21 @@ object PromoCatalog {
     }
 
     /**
-     * Two videos people post themselves, a concert filmed from the crowd and a day of a road trip,
-     * sent as files without a thumbnail, so they show the generated cover.
+     * Two personal videos people share themselves, a concert filmed from the crowd and a day of a
+     * road trip, sent as files without a thumbnail, so they show the generated cover.
      */
     fun clipItems(pictures: Pictures, chatId: Long, firstId: Long, newest: Int): List<MediaItem> = listOf(
         MediaItem(
-            chatId = chatId, messageId = firstId, fileId = 0, title = "Live at the Old Fort, full set",
-            sizeBytes = 1_310L * 1024 * 1024, durationSec = 4_380, mimeType = "video/mp4", thumbnailFileId = 0,
+            chatId = chatId, messageId = firstId, fileId = 0, title = "Concert from the crowd",
+            sizeBytes = 310L * 1024 * 1024, durationSec = 1_380, mimeType = "video/mp4", thumbnailFileId = 0,
             miniThumbnail = null, date = newest,
-            fileName = "old-fort-live-full-set-1080p.mp4", caption = "Live at the Old Fort, full set", width = 1920, height = 1080,
+            fileName = "Concert from the crowd.mp4", caption = "Concert from the crowd", width = 0, height = 0,
         ),
         MediaItem(
-            chatId = chatId, messageId = firstId + 1, fileId = 0, title = "Ladakh on Two Wheels, day 3",
-            sizeBytes = 2_270L * 1024 * 1024, durationSec = 1_962, mimeType = "video/mp4", thumbnailFileId = 0,
+            chatId = chatId, messageId = firstId + 1, fileId = 0, title = "Mountain ride, day 3",
+            sizeBytes = 270L * 1024 * 1024, durationSec = 1_162, mimeType = "video/mp4", thumbnailFileId = 0,
             miniThumbnail = null, date = newest - 1,
-            fileName = "ladakh-ride-day-3-4k.mp4", caption = "Ladakh on Two Wheels, day 3", width = 3840, height = 2160,
+            fileName = "Mountain ride, day 3.mp4", caption = "Mountain ride, day 3", width = 0, height = 0,
         ),
     )
 
@@ -304,18 +299,13 @@ object PromoCatalog {
     // The library and where the viewer is in it.
 
     /**
-     * Every chat's videos, newest first, and the demo viewer's state over them: a film part way
-     * through, a show and an anime followed
-     * week by week with new episodes since, a course two lessons in, a few titles put aside for
-     * later, and three starred chats.
+     * Every chat's videos, newest first, and the demo viewer's state over them: a trip video part
+     * way through, club and walk clips, a course two lessons in, a few clips put aside for later,
+     * and four starred chats.
      */
     class Library(
         pictures: Pictures,
-        /**
-         * The films posted with their posters as the file's thumbnail, as many film channels post
-         * them, so a wide tile shows the upright poster whole over a soft fill of itself. For the
-         * setup's Performance pictures (CP69), where Lighter pictures drops that fill's blur.
-         */
+        /** Kept for signature compatibility with callers; frames always use the clip's backdrop. */
         posterThumbnails: Boolean = false,
     ) {
         val cinema = filmItems(pictures, CINEMA, films, firstId = 1_000, newest = 9_000, posterThumbnails = posterThumbnails) +
@@ -329,25 +319,22 @@ object PromoCatalog {
         val all: List<MediaItem> get() = byChat.values.flatten()
 
         /**
-         * The chats starred in this demo, which Home gives a row each: films, a show, an anime
-         * and a nature series, each with its own backdrop.
+         * The chats starred in this demo, which Home gives a row each: family trips, glider club,
+         * study lectures and outdoor walks.
          */
         val favourites = setOf(CINEMA, ANIME, STUDY, NATURE)
 
         private fun named(part: String) = all.first { part in it.fileName }
 
-        val quietOrbit = named("Quiet Orbit (2024) 2160p")
-        private val harbour3 = named("Harbour Lines S01E03")
-        private val harbour4 = named("Harbour Lines S01E04")
-        private val sky2 = named("Skybound Academy - 02")
-        private val sky3 = named("Skybound Academy - 03")
-        private val sky4 = named("Skybound Academy - 04")
+        val quietOrbit = named("Trip to the coast")
+        private val harbour3 = named("Boat ride")
+        private val sky2 = named("Race day")
         private val lesson3 = named("Lesson 03")
-        private val ladakh = named("ladakh-ride")
+        private val ladakh = named("Mountain ride")
 
-        /** Watched to the end: the episodes and lessons before the ones in progress. */
+        /** Watched to the end: the clips and lessons before the ones in progress. */
         val finished: Set<String> = listOf(
-            named("Harbour Lines S01E01"), named("Harbour Lines S01E02"), named("Skybound Academy - 01"),
+            named("Morning at the dock"), named("Evening talk"), named("First flight"),
             named("Lesson 01"), named("Lesson 02"), named("Welcome and setup"),
         ).mapTo(HashSet()) { it.id }
 
@@ -372,7 +359,7 @@ object PromoCatalog {
         }
 
         val watchLater: List<com.tmplayer.data.WatchLaterRecord> = listOf(
-            named("Monsoon Express"), named("Wild Coasts S01E01"), named("Paper Kingdoms"), named("Kestrel Point"),
+            named("Garden in spring"), named("Seabird cliffs"), named("Paper crafts"), named("Harbour walk.mp4"),
         ).mapIndexed { index, item ->
             com.tmplayer.data.WatchLaterRecord(
                 chatId = item.chatId, messageId = item.messageId, fileId = item.fileId, title = item.title,
@@ -381,12 +368,8 @@ object PromoCatalog {
             )
         }
 
-        /** Arrived since the viewer last watched these two shows. */
-        val newEpisodes: List<com.tmplayer.data.NewEpisode> = listOf(
-            com.tmplayer.data.NewEpisode(harbour4, harbourLines.title, "S01E04"),
-            com.tmplayer.data.NewEpisode(sky4, skybound.title, "E04"),
-            com.tmplayer.data.NewEpisode(sky3, skybound.title, "E03"),
-        )
+        /** None: personal videos carry no episode codes. */
+        val newEpisodes: List<com.tmplayer.data.NewEpisode> = emptyList()
 
         /** Each Continue and Watch later record's video, for the tiles' pictures. */
         val art: Map<String, MediaItem> = (stopped.map { it.first } + watchLater.mapNotNull { r -> all.firstOrNull { it.chatId == r.chatId && it.messageId == r.messageId } })
@@ -449,10 +432,12 @@ object PromoCatalog {
     private fun names(list: List<String>, job: String? = null) =
         list.joinToString(",") { if (job != null) """{"name":"${esc(it)}","job":"$job"}""" else """{"name":"${esc(it)}"}""" }
 
-    private fun movie(f: Film) = """{"id":${f.tmdbId},"title":"${esc(f.title)}","original_title":"${esc(f.title)}","release_date":"${f.year}-03-14",
-        "overview":"${esc(f.overview)}","poster_path":${path(f.art, f.poster)},"backdrop_path":${path(f.art, f.backdrop)}}"""
+    private fun dateOrEmpty(year: Int, suffix: String) = if (year > 0) "$year$suffix" else ""
 
-    /** A film's page with its extras appended, which is also what a lookup by id reads. */
+    private fun movie(f: Film) = """{"id":${f.tmdbId},"title":"${esc(f.title)}","original_title":"${esc(f.title)}","release_date":"${dateOrEmpty(f.year, "-03-14")}",
+        "overview":"${esc(f.overview)}","poster_path":${path(f.art, f.backdrop)},"backdrop_path":${path(f.art, f.backdrop)}}"""
+
+    /** A clip's page with its extras appended, which is also what a lookup by id reads. */
     private fun movieExtras(f: Film): String {
         val others = films.filter { it !== f }
         return movie(f).dropLast(1) + """,
@@ -464,20 +449,20 @@ object PromoCatalog {
             "similar":{"results":[]}}"""
     }
 
-    private fun tv(s: Show) = """{"id":${s.id},"name":"${esc(s.title)}","original_name":"${esc(s.title)}","first_air_date":"${s.year}-02-01",
-        "overview":"${esc(s.overview)}","poster_path":${path(s.art, s.poster)},"backdrop_path":${path(s.art, s.backdrop)}}"""
+    private fun tv(s: Show) = """{"id":${s.id},"name":"${esc(s.title)}","original_name":"${esc(s.title)}","first_air_date":"${dateOrEmpty(s.year, "-02-01")}",
+        "overview":"${esc(s.overview)}","poster_path":${path(s.art, s.backdrop)},"backdrop_path":${path(s.art, s.backdrop)}}"""
 
     private fun tvExtras(s: Show) = tv(s).dropLast(1) + """,
         "genres":[${names(s.genres)}],"episode_run_time":[${s.episodes.first().durationSec / 60}],"number_of_seasons":1,"vote_average":0,"vote_count":0,
         "status":"Returning Series","created_by":[${names(s.creators)}],
-        "seasons":[{"season_number":1,"episode_count":${s.episodes.size},"air_date":"${s.year}-02-01"}],
+        "seasons":[{"season_number":1,"episode_count":${s.episodes.size},"air_date":"${dateOrEmpty(s.year, "-02-01")}"}],
         "aggregate_credits":{"cast":[]},
         "content_ratings":{"results":[${if (s.certification.isBlank()) "" else """{"iso_3166_1":"US","rating":"${s.certification}"}"""}]},
         "videos":{"results":[]},
         "recommendations":{"results":[]},"similar":{"results":[]}}"""
 
     private fun episode(s: Show, e: Episode) = """{"episode_number":${e.number},"season_number":1,"name":"${esc(e.name)}","overview":"${esc(e.overview)}",
-        "air_date":"${s.year}-02-${two(e.number * 7 - 6)}","runtime":${e.durationSec / 60},"still_path":${path(s.art, s.still(e))}}"""
+        "air_date":"${dateOrEmpty(s.year, "-02-${two(e.number * 7 - 6)}")}","runtime":${e.durationSec / 60},"still_path":${path(s.art, s.still(e))}}"""
 
     /** AniList's search for the anime by its title; anything else finds nothing. */
     private fun anilist(body: String): String {
