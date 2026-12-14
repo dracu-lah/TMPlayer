@@ -2039,10 +2039,12 @@ private fun ContinueArt(text: VideoCardText, modifier: Modifier = Modifier, badg
     val item = rememberRecordItem(text.item.chatId, text.item.messageId, text.item)
     Box(modifier.clip(RoundedCornerShape(Corner.Small)), contentAlignment = Alignment.Center) {
         CompositionLocalProvider(LocalOnlineArt provides true) {
-            OnlineArt(item, Modifier.fillMaxSize()) {
-                MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize()) {
-                    // No title on the cover: the card prints it beside or under the art already.
-                    GeneratedCover(cover, Modifier.fillMaxSize(), compact = true, showTitle = false)
+            com.tmplayer.ui.components.SensitiveShield(item) {
+                OnlineArt(item, Modifier.fillMaxSize()) {
+                    MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize()) {
+                        // No title on the cover: the card prints it beside or under the art already.
+                        GeneratedCover(cover, Modifier.fillMaxSize(), compact = true, showTitle = false)
+                    }
                 }
             }
         }

@@ -835,7 +835,7 @@ internal fun HomePane(
                                     VideoTile(
                                         // The name under the picture, then Telegram's facts; none on the picture.
                                         title = lines.title,
-                                        onClick = { onResume(record) },
+                                        onClick = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) { onResume(record) } },
                                         // The detail panel, as on every other tile here: it already
                                         // offers Resume, Start over and Mark watched for a video with
                                         // a saved place.

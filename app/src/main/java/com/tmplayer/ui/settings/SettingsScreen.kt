@@ -2335,6 +2335,20 @@ fun SettingsScreen(
                             onClick = { pickingKidsChats = true },
                         )
                     }
+                    // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); the
+                    // row keeps its place, disabled with the reason, when the account decides.
+                    item(key = "show_sensitive") {
+                        val showSensitive by settings.showSensitive.collectAsStateWithLifecycle(initialValue = false)
+                        val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
+                        ToggleRow(
+                            title = s.settingsShowSensitive,
+                            subtitle = if (locked) s.settingsShowSensitiveAccount else s.settingsShowSensitiveDetail,
+                            icon = TmIcons.VisibilityOff,
+                            checked = showSensitive && !locked,
+                            enabled = !locked,
+                            onToggle = { scope.launch { settings.setShowSensitive(!showSensitive) } },
+                        )
+                    }
                 }
                 if (appLock.pinSet) {
                     item(key = "remove_pin") {

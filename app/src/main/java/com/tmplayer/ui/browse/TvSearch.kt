@@ -1091,7 +1091,7 @@ private fun PosterCard(
             .returnTile(tileReturn, group.key)
             .onFocusChanged { if (it.isFocused) onFocused() }
             .semantics { contentDescription = title }
-            .holdable(interactionSource = interactions, onClick = onClick, onHold = onHold),
+            .holdable(interactionSource = interactions, onClick = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item, onClick) }, onHold = onHold),
     ) {
         ResultPoster(item, Modifier.fillMaxWidth(), fraction)
         // Files, as the page counts its versions: the same file in two chats is one.
