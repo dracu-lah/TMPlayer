@@ -240,6 +240,73 @@ test('terminateLibav settles pending worker RPC promises and suppresses late onb
     assert.equal(failure.error, null)
 })
 
+test('terminateLibav mid-ff_block_reader_dev_send produces zero unhandled rejections', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+        let rejectSend: ((e: unknown) => void) | null = null
+        let rejectDemux: ((e: unknown) => void) | null = null
+        let inFlightOnRead: unknown
+        const handlers: Record<string, [((v: unknown) => void) | null, ((e: unknown) => void) | null]> = {}
+
+        const fastFile: MediaFile = {
+            key: 'mid-send',
+            chunk: 4096,
+            size: 4096,
+            loaded: 1,
+            received: 4096,
+            pending: 0,
+            waiting: false,
+            wantAhead: false,
+            searched: false,
+            warmUp: () => {},
+            close: () => {},
+            read: async () => new Uint8Array(64),
+        }
+
+        const fakeL = {
+            AVMEDIA_TYPE_VIDEO: 0,
+            AVMEDIA_TYPE_AUDIO: 1,
+            AV_NOPTS_VALUE_LO: 0,
+            AV_NOPTS_VALUE_HI: -0x80000000,
+            onblockread: undefined as ((n: string, pos: number, len: number) => Promise<void>) | undefined,
+            worker: { onmessage: (() => {}) as unknown, onerror: (() => {}) as unknown },
+            handlers,
+            mkblockreaderdev: async () => {},
+            ff_block_reader_dev_send: () =>
+                new Promise<void>((_, rej) => {
+                    rejectSend = rej
+                    handlers['12'] = [() => {}, rejectSend]
+                }),
+            ff_init_demuxer_file: () => {
+                // Fire-and-forget onblockread, matching libav.js's worker bridge without awaiting it directly.
+                inFlightOnRead = fakeL.onblockread?.('in-mid-send', 0, 64)
+                return new Promise<unknown>((_, rej) => {
+                    rejectDemux = rej
+                    handlers['11'] = [() => {}, rejectDemux]
+                })
+            },
+            terminate: () => {},
+        } as unknown as LibAV
+
+        const failure: { error: unknown } = { error: null }
+        const headerPromise = readHeader(fakeL, fastFile, 'AVI', 4, failure)
+        // Let fastFile.read() finish so onRead is suspended inside await L.ff_block_reader_dev_send(...).
+        await new Promise((r) => setTimeout(r, 10))
+        assert.ok(rejectSend !== null, 'ff_block_reader_dev_send should be pending')
+
+        terminateLibav(fakeL)
+        await assert.rejects(headerPromise, /libav terminated/)
+        await Promise.resolve(inFlightOnRead)
+        await new Promise((r) => setTimeout(r, 15))
+        assert.deepEqual(unhandled, [])
+        assert.equal(failure.error, null)
+    } finally {
+        process.off('unhandledRejection', onUnhandled)
+    }
+})
+
 test('truncated AVI (cut.avi) drains through libav.js to EOF with monotonic timestamps including flushed B-frame', async () => {
     const base = fileURLToPath(new URL('../../public/libav', import.meta.url))
     const mod = await import(`${base}/libav-6.10.9.0-tmplayer.mjs`)

@@ -1370,8 +1370,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     private fun retryWithFfmpegExtractor(reason: String): Boolean {
         if (ffmpegExtractorRetried || sideEngine != null || castUp()) return false
-        val available = runCatching { io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary.isAvailable() }.getOrDefault(false)
-        if (!available) return false
+        if (!com.tmplayer.player.demux.FfmpegDemuxNative.available()) return false
         val exo = player ?: return false
         val currentUri = exo.currentMediaItem?.localConfiguration?.uri ?: return false
         if (currentUri.fragment == FFMPEG_FIRST_URI_FRAGMENT) return false

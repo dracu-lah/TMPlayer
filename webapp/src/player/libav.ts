@@ -234,7 +234,12 @@ export async function readHeader(L: LibAV, file: MediaFile, container: string, d
             }
         }
         if (L.onblockread !== onRead) return
-        await L.ff_block_reader_dev_send(n, pos, data)
+        try {
+            await L.ff_block_reader_dev_send(n, pos, data)
+        } catch (e) {
+            if (L.onblockread !== onRead) return
+            throw e
+        }
     }
     L.onblockread = onRead
     await L.mkblockreaderdev(name, file.size)
