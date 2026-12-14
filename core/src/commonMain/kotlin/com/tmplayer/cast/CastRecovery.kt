@@ -48,6 +48,8 @@ class CastRecovery(
     private val lastReconnect = AtomicLong(NEVER)
 
     companion object {
+        /** Per-attempt read ceiling for cast sources, below [BUDGET_MS] so recovery reconnects before HTTP sockets starve. */
+        const val ATTEMPT_TIMEOUT_MS = 10_000L
         const val BUDGET_MS = 20_000L
         const val FIRST_BACKOFF_MS = 500L
         const val MAX_BACKOFF_MS = 4_000L

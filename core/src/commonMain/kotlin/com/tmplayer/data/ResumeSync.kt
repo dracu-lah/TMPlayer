@@ -957,7 +957,7 @@ object ResumeSync {
             if (message != null && isLegacy(message)) return message
         }
         return waited { td.searchChatMessages(chatId, null, ResumeSyncDoc.TAG, null, 0, 0, SEARCH_LIMIT, null) }
-            .valueOrNull?.messages?.firstOrNull { it != null && isLegacy(it) }
+            .valueOrNull?.messages?.firstOrNull { isLegacy(it) }
     }
 
     private fun isLegacy(message: Message): Boolean =

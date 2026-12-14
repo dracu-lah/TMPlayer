@@ -179,6 +179,17 @@ class CastRecoveryTest {
     }
 
     @Test
+    fun attemptTimeoutFitsInsideRecoveryBudget() {
+        assertEquals(10_000L, CastRecovery.ATTEMPT_TIMEOUT_MS)
+        assertTrue(CastRecovery.ATTEMPT_TIMEOUT_MS < CastRecovery.BUDGET_MS)
+        val source = StallingSource(stallAt = 20_000, failures = 1, failMs = CastRecovery.ATTEMPT_TIMEOUT_MS)
+        assertArrayEquals(bytes, readAll(RecoveringCastSource(source, recovery())))
+        assertEquals(1, source.failed)
+        assertEquals(1, reconnects)
+        assertTrue("recovered within budget at $now", now < CastRecovery.BUDGET_MS)
+    }
+
+    @Test
     fun theServerHandsOverTheWholeRangeAcrossAStall() {
         val server = CastServer(java.net.InetAddress.getLoopbackAddress()).apply { start() }
         try {

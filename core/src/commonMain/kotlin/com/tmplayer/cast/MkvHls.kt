@@ -376,7 +376,7 @@ class MkvHls internal constructor(
         }
 
         private fun emit(f: MkvFrame) {
-            var dts = presentation.poll()
+            var dts = presentation.poll() ?: toTs(f.timeNs)
             if (lastDts != Long.MIN_VALUE && dts <= lastDts) dts = lastDts + 1
             lastDts = dts
             close(dts)

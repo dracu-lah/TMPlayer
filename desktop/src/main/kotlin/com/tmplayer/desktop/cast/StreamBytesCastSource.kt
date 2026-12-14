@@ -1,6 +1,7 @@
 package com.tmplayer.desktop.cast
 
 import com.tmplayer.cast.CastReader
+import com.tmplayer.cast.CastRecovery
 import com.tmplayer.cast.CastSource
 import com.tmplayer.cast.FileCastSource
 import com.tmplayer.desktop.player.StreamBytes
@@ -57,7 +58,7 @@ class StreamBytesCastSource(private val bytes: StreamBytes) : CastSource {
 
     companion object {
         private const val SHORT_READ_RETRIES = 3
-        private const val READ_TIMEOUT_MS = 70_000L
+        private const val READ_TIMEOUT_MS = CastRecovery.ATTEMPT_TIMEOUT_MS
 
         /** The bytes behind what [com.tmplayer.desktop.player.PlayerMedia.open] gave, or null for a kind it cannot read. */
         fun of(data: MediaData): CastSource? = when (data) {

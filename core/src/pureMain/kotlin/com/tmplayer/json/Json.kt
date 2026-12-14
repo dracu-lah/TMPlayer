@@ -19,6 +19,19 @@ import kotlinx.serialization.json.JsonPrimitive
 /** What org.json throws for text that does not parse, or a get of something that is not there. */
 class JSONException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private val pretty2 = Json { prettyPrint = true; prettyPrintIndent = "  " }
+
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private val pretty4 = Json { prettyPrint = true; prettyPrintIndent = "    " }
+
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private fun prettyJson(indent: Int): Json = when (val spaces = indent.coerceAtLeast(1)) {
+    2 -> pretty2
+    4 -> pretty4
+    else -> Json { prettyPrint = true; prettyPrintIndent = " ".repeat(spaces) }
+}
+
 private fun fromElement(element: JsonElement): Any = when (element) {
     is JsonNull -> JSONObject.NULL
     is KxObject -> JSONObject(element)
@@ -162,10 +175,8 @@ class JSONObject() {
     override fun toString(): String = toElement().toString()
 
     /** Laid out over lines, as org.json's toString(indent) writes a backup file. */
-    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     fun toString(indent: Int): String =
-        Json { prettyPrint = true; prettyPrintIndent = " ".repeat(indent.coerceAtLeast(1)) }
-            .encodeToString(KxObject.serializer(), toElement())
+        prettyJson(indent).encodeToString(KxObject.serializer(), toElement())
 
     override fun equals(other: Any?): Boolean = other is JSONObject && other.toElement() == toElement()
     override fun hashCode(): Int = toElement().hashCode()

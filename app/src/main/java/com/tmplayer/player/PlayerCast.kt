@@ -31,6 +31,7 @@ import com.tmplayer.cast.CastLoadRequest
 import com.tmplayer.cast.CastPhase
 import com.tmplayer.cast.CastPlan
 import com.tmplayer.cast.CastReader
+import com.tmplayer.cast.CastRecovery
 import com.tmplayer.cast.CastRefusal
 import com.tmplayer.cast.CastRoute
 import com.tmplayer.cast.CastServer
@@ -64,7 +65,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 
 /**
  * A video file's bytes for the cast server, read through the player's own Media3 data sources
@@ -80,18 +85,66 @@ class DataSourceCastSource(
     private val factory: DataSource.Factory,
     private val uri: Uri,
     override val length: Long,
+    private val readTimeoutMs: Long = CastRecovery.ATTEMPT_TIMEOUT_MS,
 ) : CastSource {
 
     override fun open(position: Long): CastReader {
         val source = factory.createDataSource()
-        source.open(DataSpec.Builder().setUri(uri).setPosition(position).build())
+        try {
+            timed { source.open(DataSpec.Builder().setUri(uri).setPosition(position).build()) }
+        } catch (e: Throwable) {
+            val _ = runCatching { source.close() }
+            throw e
+        }
         return object : CastReader {
             override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                val n = source.read(buffer, offset, length)
+                val n = timed { source.read(buffer, offset, length) }
                 return if (n == C.RESULT_END_OF_INPUT) -1 else n
             }
 
             override fun close() = source.close()
+        }
+    }
+
+    private fun <T> timed(block: () -> T): T {
+        if (readTimeoutMs <= 0L) return block()
+        val caller = Thread.currentThread()
+        val guard = Any()
+        var done = false
+        var timedOut = false
+        val timer = watchdog.schedule({
+            synchronized(guard) {
+                if (!done) {
+                    timedOut = true
+                    caller.interrupt()
+                }
+            }
+        }, readTimeoutMs, TimeUnit.MILLISECONDS)
+        try {
+            return block()
+        } catch (e: InterruptedIOException) {
+            val byTimeout = synchronized(guard) {
+                done = true
+                timedOut
+            }
+            if (byTimeout) {
+                Thread.interrupted()
+                throw IOException("Cast read timed out after ${readTimeoutMs}ms", e)
+            }
+            throw e
+        } finally {
+            timer.cancel(false)
+            val clearInterrupt = synchronized(guard) {
+                done = true
+                timedOut
+            }
+            if (clearInterrupt) Thread.interrupted()
+        }
+    }
+
+    private companion object {
+        val watchdog: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "cast-read-timeout").apply { isDaemon = true }
         }
     }
 }

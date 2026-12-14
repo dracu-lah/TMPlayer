@@ -410,7 +410,7 @@ class AlbumMemo(
             known[key] = Entry(said, now())
             val oldest = known.keys.iterator()
             while (known.size > capacity && oldest.hasNext()) {
-                oldest.next()
+                val _ = oldest.next()
                 oldest.remove()
             }
         }

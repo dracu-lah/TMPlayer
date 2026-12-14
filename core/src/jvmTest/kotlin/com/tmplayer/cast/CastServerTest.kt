@@ -245,4 +245,12 @@ class CastServerTest {
         assertEquals(wifi.address, LanAddress.pick(listOf(vpn, docker, wifi), InetAddress.getByName("192.168.1.55")))
         assertEquals(wifi.address, LanAddress.pick(listOf(docker, wifi), null))
     }
+
+    @Test
+    fun `formats ipv4 and ipv6 hosts and refuses a null client address`() {
+        assertEquals("127.0.0.1", CastServer.formatHost(InetAddress.getByName("127.0.0.1")))
+        assertEquals("[0:0:0:0:0:0:0:1]", CastServer.formatHost(InetAddress.getByName("::1")))
+        assertTrue(!server.isClientAllowed(null))
+        assertTrue(server.isClientAllowed(loopback))
+    }
 }

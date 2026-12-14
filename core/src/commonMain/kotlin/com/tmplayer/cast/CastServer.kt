@@ -94,7 +94,7 @@ class CastServer(
             isDaemon = true
             start()
         }
-        Logger.i(TAG, "Serving on ${bind.hostAddress}:${socket.localPort}")
+        Logger.i(TAG, "Serving on ${formatHost(bind)}:${socket.localPort}")
     }
 
     /** Closes the listener and every open connection; the resources are forgotten. */
@@ -128,10 +128,11 @@ class CastServer(
         streamsPerResource.remove(name)?.forEach { val _ = runCatching { it.close() } }
     }
 
-    fun urlFor(name: String): String {
-        val host = bind.hostAddress.let { if (':' in it) "[$it]" else it }
-        return "http://$host:$boundPort/$token/$name"
-    }
+    fun urlFor(name: String): String =
+        "http://${formatHost(bind)}:$boundPort/$token/$name"
+
+    internal fun isClientAllowed(address: InetAddress?): Boolean =
+        address != null && allowed(address)
 
     private fun acceptLoop(socket: ServerSocket) {
         while (!socket.isClosed) {
@@ -141,8 +142,9 @@ class CastServer(
                 if (!socket.isClosed) Logger.w(TAG, "Accept failed", e)
                 break
             }
-            if (!allowed(client.inetAddress)) {
-                Logger.w(TAG, "Refused ${client.inetAddress.hostAddress}")
+            val addr = client.inetAddress
+            if (!isClientAllowed(addr)) {
+                Logger.w(TAG, "Refused ${addr?.hostAddress ?: "unknown"}")
                 refuse(client)
                 continue
             }
@@ -191,7 +193,7 @@ class CastServer(
                 val request = HttpRequest.read(input) ?: break
                 served.incrementAndGet()
                 lastActivityMs = clock()
-                val _ = onRequest?.let { hear -> runCatching { hear(socket.inetAddress, describe(request)) } }
+                val _ = onRequest?.let { hear -> socket.inetAddress?.let { addr -> runCatching { hear(addr, describe(request)) } } }
                 val keepOpen = respond(socket, request, output)
                 output.flush()
                 if (!keepOpen || request.wantsClose) break
@@ -394,6 +396,11 @@ class CastServer(
             val bytes = ByteArray(18)
             random.nextBytes(bytes)
             return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        }
+
+        internal fun formatHost(address: InetAddress): String {
+            val raw = address.hostAddress ?: address.hostName.orEmpty()
+            return if (':' in raw) "[$raw]" else raw
         }
 
         /** Private, link local, unique local or loopback: anything a receiver on the Wi-Fi can be. */

@@ -672,7 +672,7 @@ object MediaName {
             number = first,
             at = listOfNotNull(season?.range?.first, number?.range?.first).min(),
             // "Ep 1~4", "Ep 1 to 4", "Ep 1, 2, 3": the codes after the first, where the name has them.
-            last = if (first == null || number == null) null else rangeAfter(text, number.range.last + 1, last ?: first) ?: last,
+            last = if (first == null) null else rangeAfter(text, number.range.last + 1, last ?: first) ?: last,
         )
     }
 

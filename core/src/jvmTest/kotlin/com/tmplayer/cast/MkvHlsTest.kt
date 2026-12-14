@@ -314,4 +314,14 @@ class MkvHlsTest {
         assertFalse(master, "SUBTITLES" in master)
         assertNull(h.resolve("s3.m3u8"))
     }
+
+    @Test
+    fun `video segments write cleanly for short single-cluster streams`() {
+        val source = BytesCastSource(TinyMkv.file(clusters = 1, subtitles = emptyList()))
+        val probe = MediaProbe.of(source, "video.mkv")
+        val h = MkvHls.prepare(source, probe, listOf(HlsAudio(2, false)), 2, targetNs = 3_500_000_000L)
+        assertEquals(1, h.segments.size)
+        val seg = bytes { h.writeVideoSegment(0, it) }
+        assertTrue("segment has fMP4 bytes", seg.isNotEmpty())
+    }
 }

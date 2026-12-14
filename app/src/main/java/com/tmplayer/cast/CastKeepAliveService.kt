@@ -11,7 +11,6 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
@@ -209,8 +208,10 @@ class CastKeepAliveService : Service() {
         runCatching {
             if (wifiLock?.isHeld != true) {
                 val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                // Android 10+ ignores WIFI_MODE_FULL_LOW_LATENCY when the screen turns off, dropping
+                // background cast streams. WIFI_MODE_FULL_HIGH_PERF stays active with the screen off.
                 @Suppress("DEPRECATION")
-                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                val mode = WifiManager.WIFI_MODE_FULL_HIGH_PERF
                 wifiLock = wifi.createWifiLock(mode, "tmplayer-cast").apply {
                     setReferenceCounted(false)
                     acquire()
