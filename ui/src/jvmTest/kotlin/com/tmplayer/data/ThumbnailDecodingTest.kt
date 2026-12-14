@@ -98,6 +98,58 @@ class ThumbnailDecodingTest {
     }
 
     @Test
+    fun `grayscale PNG decodes and downscales cleanly into N32`() {
+        val gray = java.awt.image.BufferedImage(800, 400, java.awt.image.BufferedImage.TYPE_BYTE_GRAY)
+        val g = gray.createGraphics()
+        g.color = java.awt.Color(200, 200, 200)
+        g.fillRect(0, 0, 800, 400)
+        g.dispose()
+        val file = File(dir, "gray-800x400.png")
+        javax.imageio.ImageIO.write(gray, "png", file)
+        val bitmap = decodeImageFile(file.path, maxWidth = 200)
+        assertNotNull(bitmap)
+        assertEquals(200, bitmap!!.width)
+        assertEquals(100, bitmap.height)
+    }
+
+    @Test
+    fun `EXIF rotated JPEG preserves orientation when downsampled`() {
+        val base = writePicture(800, 400, EncodedImageFormat.JPEG).readBytes()
+        // Insert an APP1 EXIF segment with Orientation = 6 (90 deg CW) right after SOI (FF D8).
+        val app1 = byteArrayOf(
+            0xFF.toByte(), 0xE1.toByte(), 0x00, 0x22,
+            0x45, 0x78, 0x69, 0x66, 0x00, 0x00,
+            0x4D, 0x4D, 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,
+            0x00, 0x01,
+            0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+        )
+        val rotated = ByteArray(base.size + app1.size)
+        base.copyInto(rotated, 0, 0, 2)
+        app1.copyInto(rotated, 2)
+        base.copyInto(rotated, 2 + app1.size, 2)
+        val file = File(dir, "rotated.jpg").apply { writeBytes(rotated) }
+        val bitmap = decodeImageFile(file.path, maxWidth = 200)
+        assertNotNull(bitmap)
+        assertEquals(200, bitmap!!.width)
+        assertEquals(400, bitmap.height)
+    }
+
+    @Test
+    fun `online cache separates small tile width from larger hero width`() = kotlinx.coroutines.runBlocking {
+        Thumbnails.trim(everything = true)
+        val file = writePicture(1200, 600, EncodedImageFormat.JPEG)
+        val url = "https://example.test/poster-width-key.jpg"
+        val small = Thumbnails.online(url, wanted = 300) { file }
+        val large = Thumbnails.online(url, wanted = 900) { file }
+        assertNotNull(small)
+        assertNotNull(large)
+        assertEquals(300, small!!.width)
+        assertEquals(900, large!!.width)
+        Thumbnails.trim(everything = true)
+    }
+
+    @Test
     fun `corrupt, empty and missing files return null without throwing`() {
         val inputs = listOf(
             ByteArray(0),

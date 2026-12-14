@@ -9,6 +9,7 @@ import org.jetbrains.skia.Codec
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Data
+import org.jetbrains.skia.EncodedOrigin
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.Rect
@@ -59,6 +60,9 @@ internal fun decodeImageFile(
 internal fun decodeScaled(bytes: ByteArray, maxWidth: Int, alpha: Boolean = false): ImageBitmap? = runCatching {
     Data.makeFromBytes(bytes).use { data ->
         Codec.makeFromData(data).use { codec ->
+            if (codec.encodedOrigin != EncodedOrigin.TOP_LEFT) {
+                return decodeOriented(bytes, maxWidth, alpha)
+            }
             val srcW = codec.width
             val srcH = codec.height
             if (srcW <= 0 || srcH <= 0) return null
@@ -69,68 +73,87 @@ internal fun decodeScaled(bytes: ByteArray, maxWidth: Int, alpha: Boolean = fals
             } else {
                 srcH
             }
-            val decoded = decodeWithCodec(codec, targetW, targetH, srcW, srcH) ?: return null
+            val alphaType = if (alpha && !codec.imageInfo.isOpaque) ColorAlphaType.PREMUL else ColorAlphaType.OPAQUE
+            val decoded = decodeWithCodec(codec, targetW, targetH, srcW, srcH, alphaType) ?: return null
             if (decoded.width <= targetW) {
                 decoded.setImmutable()
                 return decoded.asComposeImageBitmap()
             }
-            val targetInfo = ImageInfo(
-                targetW,
-                targetH,
-                decoded.colorType,
-                if (alpha) decoded.alphaType else ColorAlphaType.OPAQUE,
-            )
-            val target = Bitmap()
             try {
-                if (!target.allocPixels(targetInfo)) {
-                    target.close()
-                    return null
-                }
                 decoded.setImmutable()
-                Canvas(target).use { canvas ->
-                    Image.makeFromBitmap(decoded).use { img ->
-                        canvas.drawImageRect(
-                            img,
-                            Rect.makeWH(decoded.width.toFloat(), decoded.height.toFloat()),
-                            Rect.makeWH(targetW.toFloat(), targetH.toFloat()),
-                            SamplingMode.LINEAR,
-                            null,
-                            true,
-                        )
-                    }
-                }
+                Image.makeFromBitmap(decoded).use { img -> scaleImage(img, targetW, targetH, alphaType) }
             } finally {
                 decoded.close()
             }
-            target.setImmutable()
-            target.asComposeImageBitmap()
         }
     }
 }.getOrNull()
 
-private fun decodeWithCodec(codec: Codec, targetW: Int, targetH: Int, srcW: Int, srcH: Int): Bitmap? {
+/**
+ * Fallback for EXIF-rotated images: [Image.makeFromEncoded] applies [EncodedOrigin] automatically,
+ * and we scale down to [maxWidth] if the oriented image is wider.
+ */
+private fun decodeOriented(bytes: ByteArray, maxWidth: Int, alpha: Boolean): ImageBitmap? =
+    Image.makeFromEncoded(bytes).use { img ->
+        val srcW = img.width
+        val srcH = img.height
+        if (srcW <= 0 || srcH <= 0) return null
+        if (maxWidth <= 0 || srcW <= maxWidth) return img.toComposeImageBitmap()
+        val targetH = ((srcH.toLong() * maxWidth + srcW / 2) / srcW).toInt().coerceAtLeast(1)
+        val alphaType = if (alpha && !img.isOpaque) ColorAlphaType.PREMUL else ColorAlphaType.OPAQUE
+        scaleImage(img, maxWidth, targetH, alphaType)
+    }
+
+private fun scaleImage(img: Image, targetW: Int, targetH: Int, alphaType: ColorAlphaType): ImageBitmap? {
+    val target = Bitmap()
+    if (!target.allocPixels(ImageInfo.makeN32(targetW, targetH, alphaType))) {
+        target.close()
+        return null
+    }
+    try {
+        Canvas(target).use { canvas ->
+            canvas.drawImageRect(
+                img,
+                Rect.makeWH(img.width.toFloat(), img.height.toFloat()),
+                Rect.makeWH(targetW.toFloat(), targetH.toFloat()),
+                SamplingMode.LINEAR,
+                null,
+                true,
+            )
+        }
+    } catch (t: Throwable) {
+        target.close()
+        throw t
+    }
+    target.setImmutable()
+    return target.asComposeImageBitmap()
+}
+
+private fun decodeWithCodec(
+    codec: Codec,
+    targetW: Int,
+    targetH: Int,
+    srcW: Int,
+    srcH: Int,
+    alphaType: ColorAlphaType,
+): Bitmap? {
     if (targetW in 1 until srcW) {
-        tryReadScaled(codec, targetW, targetH)?.let { return it }
+        tryReadScaled(codec, targetW, targetH, alphaType)?.let { return it }
         // JPEG codecs decode directly at 1/2, 1/4 or 1/8 DCT steps when exact target size is rejected.
         for (divisor in intArrayOf(8, 4, 2)) {
             val scaledW = (srcW + divisor - 1) / divisor
             val scaledH = (srcH + divisor - 1) / divisor
             if (scaledW in targetW until srcW && scaledH > 0) {
-                tryReadScaled(codec, scaledW, scaledH)?.let { return it }
+                tryReadScaled(codec, scaledW, scaledH, alphaType)?.let { return it }
             }
         }
     }
-    return tryReadScaled(codec, srcW, srcH)
+    return tryReadScaled(codec, srcW, srcH, alphaType)
 }
 
-private fun tryReadScaled(codec: Codec, width: Int, height: Int): Bitmap? {
+private fun tryReadScaled(codec: Codec, width: Int, height: Int, alphaType: ColorAlphaType): Bitmap? {
     val bitmap = Bitmap()
-    val info = if (width == codec.width && height == codec.height) {
-        codec.imageInfo
-    } else {
-        codec.imageInfo.withWidthHeight(width, height)
-    }
-    if (!bitmap.allocPixels(info)) {
+    if (!bitmap.allocPixels(ImageInfo.makeN32(width, height, alphaType))) {
         bitmap.close()
         return null
     }
@@ -166,4 +189,9 @@ internal val artFilter: androidx.compose.ui.graphics.FilterQuality = androidx.co
 
 /** TDLib's file [fileId], downloaded to [path], decoded as [decodeImageFile] does. */
 @Suppress("UNUSED_PARAMETER")
-internal suspend fun decodeTdImage(fileId: Int, path: String, maxWidth: Int): ImageBitmap? = decodeImageFile(path, maxWidth)
+internal suspend fun decodeTdImage(
+    fileId: Int,
+    path: String,
+    maxWidth: Int,
+    softwarePixelsNeeded: Boolean = false,
+): ImageBitmap? = decodeImageFile(path, maxWidth, softwarePixelsNeeded = softwarePixelsNeeded)

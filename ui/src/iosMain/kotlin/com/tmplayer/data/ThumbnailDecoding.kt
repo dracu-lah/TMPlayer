@@ -317,8 +317,13 @@ internal val artFilter: androidx.compose.ui.graphics.FilterQuality = androidx.co
  * TDLib's file [fileId], downloaded to [path], decoded as [decodeImageFile] does. One that is not a
  * picture is said in the log, with its size: a thumbnail id that names a video is worth finding.
  */
-internal suspend fun decodeTdImage(fileId: Int, path: String, maxWidth: Int): ImageBitmap? =
-    decodeImageFile(path, maxWidth).also {
+internal suspend fun decodeTdImage(
+    fileId: Int,
+    path: String,
+    maxWidth: Int,
+    softwarePixelsNeeded: Boolean = false,
+): ImageBitmap? =
+    decodeImageFile(path, maxWidth, softwarePixelsNeeded = softwarePixelsNeeded).also {
         if (it == null) {
             val file = File(path)
             com.tmplayer.platform.Logger.w("Thumbnails", "file $fileId is not a picture: ${file.name.takeLast(48)}, ${file.length() / 1024} KiB")

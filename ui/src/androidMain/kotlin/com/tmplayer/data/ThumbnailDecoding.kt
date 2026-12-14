@@ -134,4 +134,9 @@ internal val artFilter: androidx.compose.ui.graphics.FilterQuality = androidx.co
 
 /** TDLib's file [fileId], downloaded to [path], decoded as [decodeImageFile] does. */
 @Suppress("UNUSED_PARAMETER")
-internal suspend fun decodeTdImage(fileId: Int, path: String, maxWidth: Int): ImageBitmap? = decodeImageFile(path, maxWidth)
+internal suspend fun decodeTdImage(
+    fileId: Int,
+    path: String,
+    maxWidth: Int,
+    softwarePixelsNeeded: Boolean = false,
+): ImageBitmap? = decodeImageFile(path, maxWidth, softwarePixelsNeeded = softwarePixelsNeeded)
