@@ -159,9 +159,11 @@ class HomeBuildAllocationTest {
 
         /**
          * The cold start measured about 81 MB after the caching of 2026-10-23 and 542 MB before it:
-         * a build that reads names afresh again lands well over this.
+         * a build that reads names afresh again lands well over this. The richer name parsing and
+         * Home rows since then measure about 152 MB (2026-12-12) and 160 MB (2026-12-14) alone, more
+         * in the full suite's JVM, so the ceiling sits above that noise and far below 542 MB.
          */
-        const val SEQUENCE_CEILING = 160L * 1024 * 1024
+        const val SEQUENCE_CEILING = 192L * 1024 * 1024
 
         val FILMS = listOf(
             "Aavesham", "Kishkindha Kaandam", "Manjummel Boys", "Premalu", "Bramayugam", "Leo", "Jailer",
