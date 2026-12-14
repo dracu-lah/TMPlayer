@@ -920,26 +920,30 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     private suspend fun DataStore<Preferences>.edit(transform: suspend (MutablePreferences) -> Unit): Preferences {
         val ctx = currentCoroutineContext()
-        val unaddressed = ctx[AccountAddress] == null && ctx[AccountOwner] == null
+        val owner = ctx[AccountOwner]?.stamp
+        val direct = ctx[AccountAddress] == null && (owner == null || owner == Accounts.stamp)
         var editedStamp: AccountStamp? = null
         var epoch = 0L
-        if (unaddressed) warmLaunch.beginDirectEdit()
+        if (direct) warmLaunch.beginDirectEdit()
         return try {
             val updated = this.updateData { current ->
                 val next = current.toMutablePreferences().apply { transform(this) }.toPreferences()
-                if (unaddressed) {
+                if (direct) {
                     val now = Accounts.stamp
-                    if (Accounts.activeFolder.value == now.folder) {
+                    if ((owner == null || owner == now) && Accounts.activeFolder.value == now.folder) {
                         editedStamp = now
                         epoch = warmLaunch.allocateEpoch()
                     }
                 }
                 next
             }
-            editedStamp?.let { s -> warmLaunch.onDirectEdited(s, epoch, updated) }
+            val s = editedStamp
+            if (s != null && (owner == null || owner == Accounts.stamp)) {
+                warmLaunch.onDirectEdited(s, epoch, updated)
+            }
             updated
         } finally {
-            if (unaddressed) warmLaunch.endDirectEdit()
+            if (direct) warmLaunch.endDirectEdit()
         }
     }
 

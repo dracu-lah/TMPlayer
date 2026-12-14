@@ -7,8 +7,12 @@ import com.tmplayer.player.SubtitleSize
 import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.SyncDelays
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -179,5 +183,71 @@ class PlayerLaunchPrefsTest {
         assertEquals(420_000L, store.resumeStartFor(item))
         assertEquals(500L, store.syncDelays(50L, 60L).subtitleMs)
         assertTrue(store.isKeptDownload(50L, 60L))
+    }
+
+    @Test
+    fun accountOwnerScopedEditUpdatesWarmSnapshotEagerlyWhileStaleOwnerDoesNotPoison() = runBlocking {
+        val dir = Files.createTempDirectory("launch-prefs-owner").toFile()
+        val book = Accounts.open(dir)
+        val raw = SettingsStore.openDataStore(File(dir, SettingsStore.FILE_NAME))
+        // Emit only the initial snapshot on `data` and hold subsequent emissions so any update
+        // seen in `launchPrefs` must come from `onDirectEdited` rather than async flow collection.
+        val heldFlowStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                emit(raw.data.first())
+                emptyFlow<Preferences>().collect {}
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                raw.updateData(transform)
+        }
+        val store = SettingsStore(heldFlowStore)
+        val item = sampleItem(chatId = 77L, messageId = 88L)
+        store.setResumeRewindMs(0L)
+        assertEquals(0L, store.playerLaunchPrefs().resumeStartFor(item))
+
+        val activeStamp = Accounts.stamp
+        withContext(AccountOwner(activeStamp)) {
+            store.saveResumePosition(
+                chatId = 77L,
+                messageId = 88L,
+                positionMs = 360_000L,
+                durationMs = 1_800_000L,
+                description = ResumeRecord.encode(
+                    fileId = 55,
+                    title = item.title,
+                    chatTitle = "Shows",
+                    sizeBytes = item.sizeBytes,
+                    durationSec = item.durationSec,
+                    updatedAt = 5_000L,
+                ),
+            )
+        }
+        // Updated eagerly on edit even without `data` flow re-emitting.
+        assertEquals(360_000L, store.launchPrefs?.resumeStartFor(item))
+
+        // Switch to a second profile, then attempt a late write under the old profile's AccountOwner.
+        val secondProfile = Profile(id = "second", folder = "p9z8x7")
+        book.update { it.copy(profiles = it.profiles + secondProfile, activeId = secondProfile.id) }
+        assertEquals(0L, store.playerLaunchPrefs().resumeStartFor(item))
+
+        withContext(AccountOwner(activeStamp)) {
+            store.saveResumePosition(
+                chatId = 77L,
+                messageId = 88L,
+                positionMs = 720_000L,
+                durationMs = 1_800_000L,
+                description = ResumeRecord.encode(
+                    fileId = 55,
+                    title = item.title,
+                    chatTitle = "Shows",
+                    sizeBytes = item.sizeBytes,
+                    durationSec = item.durationSec,
+                    updatedAt = 6_000L,
+                ),
+            )
+        }
+        // Stale owner's write is dropped and never poisons the active profile's warm snapshot.
+        assertEquals(0L, store.launchPrefs?.resumeStartFor(item))
+        assertNull(store.launchPrefs?.resumeRecord(77L, 88L))
     }
 }

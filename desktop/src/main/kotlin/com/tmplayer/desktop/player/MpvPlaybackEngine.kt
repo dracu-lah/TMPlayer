@@ -163,6 +163,9 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
     @Volatile
     private var openStartAtMs = 0L
 
+    @Volatile
+    private var openGen = 0L
+
     init {
         MpvNatives.prepare()
         player = MpvMediampPlayer(Unit, SupervisorJob() + Dispatchers.Default, configureOptions = { h ->
@@ -203,8 +206,9 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
             // once the picture stops, so a paused position is exact.
             var lastAt = 0L
             player.currentPositionMillis.collect { ms ->
+                val gen = openGen
                 if (!cacheWaitSteppedUp && _state.value.opened && !player.state.value.isBuffering && seekTarget == null && ms > 0 && ms != openStartAtMs) {
-                    stepUpCachePauseWait(handle)
+                    stepUpCachePauseWait(handle, gen)
                 }
                 if (seekTarget != null) return@collect
                 val now = System.currentTimeMillis()
@@ -250,6 +254,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
     }
 
     private fun poll(tick: Int) {
+        val gen = openGen
         val h = handle
         val pausedForCache = h.bool("paused-for-cache")
         val seeking = h.bool("seeking")
@@ -282,10 +287,11 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         // A video opened with 3D on, or the next file at another size, gets its shader here.
         if (stereo.on || stereoApplied != null) applyStereo()
         if (!pictureLogged) logPicture(h)
-        if (!cacheWaitSteppedUp && pausedForCache == false && seeking != true && !player.state.value.isBuffering &&
+        if (_state.value.opened && openGen == gen && !cacheWaitSteppedUp &&
+            pausedForCache == false && seeking != true && !player.state.value.isBuffering &&
             ((h.int("estimated-frame-number") ?: 0) > 0 || h.bool("vo-configured") == true || (h.double("time-pos") ?: -1.0) >= 0.0)
         ) {
-            stepUpCachePauseWait(h)
+            stepUpCachePauseWait(h, gen)
         }
         if (tracksDirty || tick % TRACK_POLL_EVERY == 0) {
             tracksDirty = false
@@ -452,6 +458,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
     }
 
     override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) {
+        beginOpenGeneration(startAtMs)
         seekTarget = null
         _state.value = PlaybackStatus(
             positionMs = startAtMs,
@@ -516,9 +523,7 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         }
         // mpv keeps a loop across files as well, and the last video's is no use to this one.
         setAbLoop(null)
-        openStartAtMs = startAtMs
-        cacheWaitSteppedUp = false
-        val _ = runCatching { h.setPropertyDouble("cache-pause-wait", cachePauseWaitFor(data is UriMediaData)) }
+        resetCachePauseWait(h, data is UriMediaData)
         try {
             withContext(Dispatchers.IO) {
                 player.setMediaData(data, playWhenReady = true, startPositionMillis = startAtMs)
@@ -1167,8 +1172,22 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         val _ = runCatching { stereoShaderFile?.delete() }
     }
 
-    private fun stepUpCachePauseWait(h: MPVHandle) {
-        if (cacheWaitSteppedUp) return
+    @Synchronized
+    private fun beginOpenGeneration(startAtMs: Long) {
+        openGen++
+        openStartAtMs = startAtMs
+        cacheWaitSteppedUp = false
+    }
+
+    @Synchronized
+    private fun resetCachePauseWait(h: MPVHandle, local: Boolean) {
+        cacheWaitSteppedUp = false
+        val _ = runCatching { h.setPropertyDouble("cache-pause-wait", cachePauseWaitFor(local)) }
+    }
+
+    @Synchronized
+    private fun stepUpCachePauseWait(h: MPVHandle, expectedGen: Long) {
+        if (cacheWaitSteppedUp || !_state.value.opened || openGen != expectedGen) return
         cacheWaitSteppedUp = true
         val _ = runCatching { h.setPropertyDouble("cache-pause-wait", CACHE_PAUSE_WAIT_STEADY_SEC) }
     }

@@ -2908,7 +2908,9 @@ private fun PlayerSession.Opening() {
         if (shouldPullRemoteResume) {
             launch(com.tmplayer.data.AccountOwner(accountOwner)) {
                 val _ = runCatching { com.tmplayer.data.ResumeSync.pullFor(settings) }
+                if (!com.tmplayer.data.OwnedSessions.mayAct(accountOwner)) return@launch
                 val synced = runCatching { settings.resumeStartFor(TelegramQualities.upload(item)) }.getOrDefault(0L)
+                if (!com.tmplayer.data.OwnedSessions.mayAct(accountOwner)) return@launch
                 val st = engine.state.value
                 if (shouldApplyPulledResume(
                         localSavedMs = localSaved,
