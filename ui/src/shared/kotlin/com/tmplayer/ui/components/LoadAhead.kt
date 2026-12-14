@@ -11,20 +11,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.composed
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
  * Asks for the next page of a list before its end comes into view: [onLoadMore] runs once the
@@ -76,13 +77,42 @@ private fun LoadMoreWhen(key: Any, enabled: Boolean, onLoadMore: () -> Unit, nea
  * whenever it comes back after a page landed. The line stays a control of its own, for a remote
  * or a click, as well.
  */
-fun Modifier.loadWhenShown(onShown: () -> Unit): Modifier = composed {
-    val load by rememberUpdatedState(onShown)
-    var inView by remember { mutableStateOf(false) }
-    LaunchedEffect(inView) { if (inView) load() }
-    onGloballyPositioned { place ->
-        val seen = place.isAttached && place.boundsInWindow().let { it.width > 0f && it.height > 0f }
-        if (seen != inView) inView = seen
+fun Modifier.loadWhenShown(onShown: () -> Unit): Modifier = this then LoadWhenShownElement(onShown)
+
+private data class LoadWhenShownElement(
+    val onShown: () -> Unit,
+) : ModifierNodeElement<LoadWhenShownNode>() {
+    override fun create(): LoadWhenShownNode = LoadWhenShownNode(onShown)
+
+    override fun update(node: LoadWhenShownNode) {
+        node.onShown = onShown
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "loadWhenShown"
+        properties["onShown"] = onShown
+    }
+}
+
+private class LoadWhenShownNode(
+    var onShown: () -> Unit,
+) : Modifier.Node(), GlobalPositionAwareModifierNode {
+    private var inView = false
+    private var pending: Job? = null
+
+    override fun onDetach() {
+        inView = false
+        pending?.cancel()
+        pending = null
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        val seen = coordinates.isAttached && coordinates.boundsInWindow().let { it.width > 0f && it.height > 0f }
+        if (seen != inView) {
+            inView = seen
+            pending?.cancel()
+            pending = if (seen && isAttached) coroutineScope.launch { onShown() } else null
+        }
     }
 }
 

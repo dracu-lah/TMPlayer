@@ -8,15 +8,16 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -496,17 +497,25 @@ internal fun HomePane(
     // On a phone Home shares a pager with Chats and stays composed beside it: only while most of
     // it is on screen does the carousel move on or the status bar take its colours from it.
     var shown by remember { mutableStateOf(true) }
-    BoxWithConstraints(
-        Modifier.fillMaxSize().then(
-            if (touch) {
-                Modifier.onGloballyPositioned { coordinates ->
-                    val width = coordinates.size.width
-                    shown = width > 0 && coordinates.boundsInWindow().width > width / 2f
-                }
-            } else {
-                Modifier
-            },
-        ),
+    val windowSize = LocalWindowInfo.current.containerSize
+    var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val effectiveSize = if (containerSize.width > 0 && containerSize.height > 0) containerSize else windowSize
+    val maxWidth = with(density) { effectiveSize.width.toDp() }
+    val maxHeight = with(density) { effectiveSize.height.toDp() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { if (it.width > 0 && it.height > 0 && it != containerSize) containerSize = it }
+            .then(
+                if (touch) {
+                    Modifier.onGloballyPositioned { coordinates ->
+                        val width = coordinates.size.width
+                        shown = width > 0 && coordinates.boundsInWindow().width > width / 2f
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         // Fixed from the window alone, so it is the same before and after the pages arrive.
         val carouselHeight = if (touch) featuredHeight(maxWidth, maxHeight - under) + under else tvFeaturedHeight(maxHeight)
@@ -1326,13 +1335,20 @@ private fun RowSeeAll(
                         // A whole row of placeholders, as many as the grid fits across and as wide
                         // as its cells, so the next page arrives in the shape it is waiting in
                         // (user, 2026-10-23), rather than one card alone at the start of a line.
-                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val least = if (poster) posterWidth(touch) else wideWidth(touch)
-                            val across = ((maxWidth + gap) / (least + gap)).toInt().coerceAtLeast(1)
-                            val cell = (maxWidth - gap * (across - 1)) / across
-                            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                repeat(across) { PlaceholderTile(cell, touch, poster) }
-                            }
+                        val footDensity = LocalDensity.current
+                        val fallbackWidth = (with(footDensity) { LocalWindowInfo.current.containerSize.width.toDp() } - start - end).coerceAtLeast(0.dp)
+                        var footWidthPx by remember { mutableIntStateOf(0) }
+                        val footWidth = if (footWidthPx > 0) with(footDensity) { footWidthPx.toDp() } else fallbackWidth
+                        val least = if (poster) posterWidth(touch) else wideWidth(touch)
+                        val across = ((footWidth + gap) / (least + gap)).toInt().coerceAtLeast(1)
+                        val cell = if (footWidth > 0.dp) ((footWidth - gap * (across - 1)) / across).coerceAtLeast(0.dp) else least
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { if (it.width > 0 && it.width != footWidthPx) footWidthPx = it.width },
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            repeat(across) { PlaceholderTile(cell, touch, poster) }
                         }
                     }
                 }

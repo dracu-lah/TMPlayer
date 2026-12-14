@@ -53,7 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
@@ -566,7 +568,10 @@ internal fun PhonePageFrame(
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val titleStyle = MaterialTheme.typography.titleLarge
     val pillStyle = MaterialTheme.typography.labelLarge
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val windowWidthPx = LocalWindowInfo.current.containerSize.width
+    var measuredWidthPx by remember { mutableIntStateOf(0) }
+    val widthPx = if (measuredWidthPx > 0) measuredWidthPx else windowWidthPx
+    val maxWidth = with(density) { widthPx.toDp() }
     val chooseChatsLabelled = remember(maxWidth, density, s.browseTabChats, s.pickerChooseChats, titleStyle, pillStyle, onSearch != null) {
         if (!pinned || density.fontScale > 1.15f) {
             false
@@ -580,7 +585,10 @@ internal fun PhonePageFrame(
     Scaffold(
         // Home has no top bar to collapse: the behaviour's limit is never measured there, so it
         // would take every drag for itself and the page would not scroll.
-        modifier = (if (pinned || section.isHome) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection))
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { if (it.width > 0 && it.width != measuredWidthPx) measuredWidthPx = it.width }
+            .then(if (pinned || section.isHome) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection))
             // TalkBack and Switch Access have no pull: the page offers Refresh as an action of its own (WP-40).
             .then(
                 if (refresh == null) {
@@ -714,7 +722,6 @@ internal fun PhonePageFrame(
         }
         }
         }
-    }
     }
 }
 
