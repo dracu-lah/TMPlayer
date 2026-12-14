@@ -325,7 +325,6 @@ object MediaName {
             ?: return tidy.ifEmpty { null }
         return when {
             parsed.isEpisode -> "$title ${parsed.episodeCode}"
-            parsed.year != null -> "$title (${parsed.year})"
             else -> title
         }
     }
@@ -361,8 +360,11 @@ object MediaName {
         }
 
         // "snake (4)", "Download(5)": the counter a browser or a second save adds, not the video's.
-        COPY_COUNTER.find(normalised)?.takeIf { match -> normalised.substring(0, match.range.first).any { it.isLetter() } }
-            ?.let { normalised = normalised.substring(0, it.range.first).trimEnd() }
+        // Never strip a trailing bracketed episode number ("EP(09)", "Episode (12)").
+        COPY_COUNTER.find(normalised)?.takeIf { match ->
+            val before = normalised.substring(0, match.range.first)
+            before.any { it.isLetter() } && !EPISODE_WORD_TAIL.containsMatchIn(before)
+        }?.let { normalised = normalised.substring(0, it.range.first).trimEnd() }
 
         // "1965 - Le Bambole": a collection kept in year order names each video by its year first.
         if (depth < MAX_CODE_DEPTH) {
@@ -425,7 +427,7 @@ object MediaName {
 
         return Read(
             ParsedName(
-                title = withoutLanguageTail(clean(normalised.substring(0, cut))),
+                title = withoutDuplicateYear(withoutLanguageTail(withoutAkaTail(clean(normalised.substring(0, cut)))), year?.value),
                 year = year?.value,
                 season = episode?.season,
                 episode = episode?.number,
@@ -490,6 +492,52 @@ object MediaName {
      * when it is the whole title ("Mal (2011)") or follows an article or a joining word ("Tales of
      * Tam"). They are not [TAGS]: as one of those, "Tam" would end a title wherever it stood.
      */
+    /**
+     * Drops a trailing duplicate of the parsed year ("[MM] Iraivan 2023 2023" -> "Iraivan" 2023),
+     * leaving titles whose year differs ("2012 (2009)", "1917 (2019)") untouched.
+     */
+    private fun withoutDuplicateYear(title: String, year: Int?): String {
+        if (year == null) return title
+        val y = year.toString()
+        val suffix = when {
+            title.endsWith(" ($y)") -> " ($y)"
+            title.endsWith(" $y") -> " $y"
+            else -> return title
+        }
+        return clean(title.removeSuffix(suffix)).ifBlank { title }
+    }
+
+    /**
+     * Splits at a standalone "aka", "a.k.a." or "a k a" ("Godzilla_Minus_One_A_K_A_Gojira_1_0_2023"
+     * -> "Godzilla Minus One") and keeps the head, leaving bare titles like "Aka" untouched.
+     */
+    private fun withoutAkaTail(title: String): String {
+        if (!mayHoldAka(title)) return title
+        val match = AKA_SPLIT.find(title) ?: return title
+        val head = clean(title.substring(0, match.range.first))
+        val tail = title.substring(match.range.last + 1)
+        if (head.none(Char::isLetter) || tail.none(Char::isLetterOrDigit)) return title
+        return head
+    }
+
+    /** Zero-allocation check before running [AKA_SPLIT] on every cold-start title. */
+    private fun mayHoldAka(text: String): Boolean {
+        if (text.length < 5) return false
+        for (i in 1 until text.length - 2) {
+            val c = text[i]
+            if (c != 'a' && c != 'A') continue
+            val next = text[i + 1]
+            if (next == 'k' || next == 'K') {
+                val third = text[i + 2]
+                if (third == 'a' || third == 'A') return true
+            } else if ((next == '.' || next == ' ') && i + 3 < text.length) {
+                val k = text[i + 2]
+                if (k == 'k' || k == 'K') return true
+            }
+        }
+        return false
+    }
+
     private fun withoutLanguageTail(title: String): String {
         var text = title
         repeat(3) {
@@ -631,6 +679,20 @@ object MediaName {
         val seasonFrom: Int? = null,
     )
 
+    /**
+     * Four digits inside brackets after EP ("EP(0106)" -> 1..6) split into two ascending halves,
+     * rejecting four-digit years ("EP(2024)") and out-of-range pairs.
+     */
+    private fun compactBracketRange(digits: String): Pair<Int, Int>? {
+        if (digits.length != 4) return null
+        val whole = digits.toIntOrNull() ?: return null
+        if (whole in MIN_YEAR..2099) return null
+        val start = digits.substring(0, 2).toIntOrNull() ?: return null
+        val end = digits.substring(2, 4).toIntOrNull() ?: return null
+        if (start !in 1..99 || end <= start || end - start > MAX_RANGE_STEPS) return null
+        return start to end
+    }
+
     private fun findEpisodeRange(text: String, pos: Int = 0): MatchResult? =
         EPISODE_RANGE.findAll(text, pos).firstOrNull { match ->
             val start = match.groupValues[1].toIntOrNull() ?: return@firstOrNull false
@@ -695,10 +757,19 @@ object MediaName {
             dayEpisode(text, season)?.let { return it }
             codedEpisode(text, season)?.let { return it }
         }
-        val first = number?.groupValues?.let { groups ->
-            groups.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: groups.getOrNull(2)?.takeIf { it.isNotEmpty() }
+        val bracketRaw = if (range == null && number === word) {
+            word?.groupValues?.let { groups ->
+                groups.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: groups.getOrNull(2)?.takeIf { it.isNotEmpty() }
+            }
+        } else {
+            null
+        }
+        val compactRange = bracketRaw?.let(::compactBracketRange)
+        val first = compactRange?.first ?: number?.groupValues?.let { groups ->
+            (1 until groups.size).firstNotNullOfOrNull { idx -> groups[idx].takeIf { it.isNotEmpty() } }
         }?.toIntOrNull()
-        val last = range?.groupValues?.get(2)?.toIntOrNull()?.takeIf { last -> first != null && last > first && last - first <= MAX_RANGE_STEPS }
+        val last = compactRange?.second
+            ?: range?.groupValues?.get(2)?.toIntOrNull()?.takeIf { last -> first != null && last > first && last - first <= MAX_RANGE_STEPS }
         val sRange = season?.range
         val nRange = number?.range
         val startAt = if (sRange != null && nRange != null) minOf(sRange.first, nRange.first) else (sRange ?: nRange)?.first ?: 0
@@ -1698,9 +1769,14 @@ object MediaName {
      * Long-running shows run to four digits ("Episode 1045", "Ep. 1122"), and "Episode No 9" names one too.
      */
     private val EPISODE_ONLY = Regex(
-        """\b(?:ep(?:isode|isodio|is[\u00F3o]dio|i|s)?(?:\s+no\.?)?\.?[\s-]?(\d{1,4})|cap(?:[\u00EDi]tulo)?\.?[\s-]?(\d{1,3}))\b(?![pPiI]\b)""",
+        """\b(?:ep(?:isode|isodio|is[\u00F3o]dio|i|s)?(?:\s+no\.?)?\.?[\s-]?(?:\(\s*(\d{1,4})\s*\)|\[\s*(\d{1,4})\s*\]|(\d{1,4})\b(?![pPiI]\b))|cap(?:[\u00EDi]tulo)?\.?[\s-]?(\d{1,3})\b(?![pPiI]\b))""",
         RegexOption.IGNORE_CASE,
     )
+
+    private val EPISODE_WORD_TAIL = Regex("""\bep(?:isode|isodio|is[\u00F3o]dio|i|s)?(?:\s+no\.?)?\.?[\s-]?$""", RegexOption.IGNORE_CASE)
+
+    /** Standalone "aka", "a.k.a." or "a k a" splitting an alternate title from the head (T1.11). */
+    private val AKA_SPLIT = Regex("""(?:\s+[\(\[]?\s*|\s*[\(\[]\s*)(?:a\.k\.a\.?|a\s+k\s+a|aka)(?=[\s.,:;\-\)\]]|$)""", RegexOption.IGNORE_CASE)
 
     /** "T3", a Spanish season, read as one only beside an episode word ("T3 Cap 4"), never alone. */
     private val SINGLE_DIGIT_X = Regex("""\d{1,2}x\d""", RegexOption.IGNORE_CASE)

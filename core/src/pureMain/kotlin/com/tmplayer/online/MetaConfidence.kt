@@ -42,24 +42,43 @@ object MetaConfidence {
 
     const val RUNTIME_SLACK_SEC = 5 * 60
 
+    /** A video longer than 2x runtime + 30 min is not that film (T1.19). */
+    const val TOO_LONG_EXTRA_SEC = 30 * 60
+
     /**
      * What [info] rests on for the file read as [name], or null when nothing backs it. [durationSec]
-     * is the file's length (0 when unknown) and [runtimeMin] the provider's (null when not asked
-     * for, or not known).
+     * is the file's length (0 when unknown, or total length for a joined multi-part set) and
+     * [runtimeMin] the provider's (null when not asked for, or not known).
      */
     fun basis(name: ParsedName, info: MetaInfo, durationSec: Int = 0, runtimeMin: Int? = null): MatchBasis? {
         if (info.linked) return MatchBasis.Linked
+        if (info.kind == MetaKind.Film && tooLongForFilm(durationSec, runtimeMin)) return null
         val wanted = name.year
         val year = info.year
         if (wanted != null && year != null) {
             val agrees = abs(wanted - year) <= 1
+            val yearInTitle = info.kind == MetaKind.Show && titleHasYear(info.title, wanted)
             // A later season's year on a show from earlier: the year is the season's.
-            val laterSeason = info.kind == MetaKind.Show && name.isSeries && wanted > year
+            // A season-1 file's year is the premiere year (T1.19), unless the year is part of the
+            // show's own title ("Scam 1992").
+            val laterSeason = info.kind == MetaKind.Show && name.isSeries && name.season != 1 && wanted > year
             if (agrees || laterSeason) return MatchBasis.TitleAndYear
+            if (info.kind == MetaKind.Show && name.season == 1 && !yearInTitle) return null
         }
         if (runtimeAgrees(durationSec, runtimeMin)) return MatchBasis.Runtime
         if (info.kind == MetaKind.Show && name.isSeries) return MatchBasis.ShowCode
         return null
+    }
+
+    /** Whether a video of [durationSec] is too long (> 2x runtime + 30 min) to be a film of [runtimeMin] minutes. */
+    fun tooLongForFilm(durationSec: Int, runtimeMin: Int?): Boolean {
+        if (durationSec <= 0 || runtimeMin == null || runtimeMin <= 0) return false
+        return durationSec.toLong() > runtimeMin.toLong() * 60L * 2L + TOO_LONG_EXTRA_SEC
+    }
+
+    private fun titleHasYear(title: String, year: Int): Boolean {
+        val needle = year.toString()
+        return MetaMatch.normalise(title).split(' ').any { it == needle }
     }
 
     /** Whether a file of [durationSec] seconds is a title of [runtimeMin] minutes. False when either is unknown. */

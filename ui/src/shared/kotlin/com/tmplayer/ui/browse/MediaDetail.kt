@@ -278,10 +278,12 @@ fun MediaDetailPanel(
     // A record's item (opened from Continue watching, say) carries no thumbnail: its picture is
     // looked up, as the card it was opened from did.
     val art = rememberArtItem(item)
-    val source = remember(item.id, art, cover, meta?.wideUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, meta?.wideUrl) }
-    val facts = remember(item) { MediaFacts.of(item) }
     // The picture the viewer chose for this video ("Fix this video"), over any online poster.
     val ownPoster = rememberOwnPosterUrl(item)
+    val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
+    val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
+    val source = remember(item.id, art, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl) }
+    val facts = remember(item) { MediaFacts.of(item) }
     val online = OnlineMetadata.current
     // Collected once here: read behind the conditions below, a collector started and stopped as
     // the poster or the overview came and went.

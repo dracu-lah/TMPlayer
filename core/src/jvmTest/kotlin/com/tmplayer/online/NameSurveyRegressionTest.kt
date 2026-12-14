@@ -72,7 +72,7 @@ class NameSurveyRegressionTest {
 
     @Test
     fun `deterministic matcher upgrades hold with false positive guards`() {
-        assertTrue(MetaMatch.VERSION >= 7)
+        assertTrue(MetaMatch.VERSION >= 8)
 
         // T1.3: dotted acronyms vs undotted titles, and short/camera exclusions.
         assertEquals("A.R.M", MetaQuery.of("A.R.M.2024")?.title)
@@ -110,5 +110,15 @@ class NameSurveyRegressionTest {
         assertFalse(MetaMatch.matchesAlias("Goblin", 2022, "Goblin", 2016, show = false))
         assertNotNull(MetaMatch.withLanguageName("Bigg Boss", "ta"))
         assertNull(MetaMatch.withLanguageName("Bigg Boss Tamil", "ta"))
+
+        // T1.8, T1.9a, T1.11, T1.12, T1.28 regressions.
+        assertEquals(9, MediaName.parse("The Pitt (2025) S01 EP(09).mkv").episode)
+        assertEquals(6, MediaName.parse("Show S01 EP(0106).mkv").lastEpisode)
+        assertNull(MediaName.parse("Show EP(2024).mkv").lastEpisode)
+        assertEquals("Iraivan", MediaName.parse("[MM] Iraivan 2023 2023.mkv").title)
+        assertEquals("Godzilla Minus One", MediaName.parse("Godzilla_Minus_One_A_K_A_Gojira_1_0_2023.mkv").title)
+        assertTrue(MetaMatch.accepts("Rocky 2", 1979, listOf("Rocky II"), 1979))
+        assertTrue(MetaMatch.accepts("Oceans 11", 2001, listOf("Ocean's Eleven"), 2001))
+        assertEquals("Unidentified", MediaName.tileTitle("Unidentified (2006).mkv"))
     }
 }

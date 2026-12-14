@@ -21,9 +21,9 @@ class TileTitleTest {
     )
 
     @Test
-    fun `a release name loses its tags and keeps its year`() {
-        assertEquals("Gladiator II (2024)", SeriesShelf.tileTitle(video("Gladiator.II.2024.1080p.WEB-DL.x265.mkv")))
-        assertEquals("Night Train (2019)", SeriesShelf.tileTitle(video("Night Train (2019) 1080p x265.mkv")))
+    fun `a release name loses its tags and keeps the year for facts`() {
+        assertEquals("Gladiator II", SeriesShelf.tileTitle(video("Gladiator.II.2024.1080p.WEB-DL.x265.mkv")))
+        assertEquals("Night Train", SeriesShelf.tileTitle(video("Night Train (2019) 1080p x265.mkv")))
     }
 
     @Test
@@ -68,7 +68,7 @@ class TileTitleTest {
             mimeType = "video/mp4",
             addedAt = 0,
         )
-        assertEquals("Gladiator II (2024)", SeriesShelf.tileTitle(later.toMediaItem()))
+        assertEquals("Gladiator II", SeriesShelf.tileTitle(later.toMediaItem()))
         val resume = ResumeRecord(
             chatId = 7,
             messageId = 9,
@@ -101,11 +101,11 @@ class TileTitleTest {
     @Test
     fun `a channel handle joined to the name with underscores is cut off, not the whole name`() {
         assertEquals(
-            "Night Train (2022)",
+            "Night Train",
             SeriesShelf.tileTitle(video("@HarbourMob_LinkZz_Night_Train_2022_Tamil_Proper_HQ_HDRip_700MB_x264_AAC.mkv")),
         )
-        assertEquals("Night Train (2022)", SeriesShelf.tileTitle(video("@HEVC_Mob_Night_Train_2022_Tamil_720p.mkv")))
-        assertEquals("Night Train (2024)", SeriesShelf.tileTitle(video("@TG_Clips4u -Night Train (2024) Tamil 720p.mkv")))
+        assertEquals("Night Train", SeriesShelf.tileTitle(video("@HEVC_Mob_Night_Train_2022_Tamil_720p.mkv")))
+        assertEquals("Night Train", SeriesShelf.tileTitle(video("@TG_Clips4u -Night Train (2024) Tamil 720p.mkv")))
         assertEquals(true, SeriesShelf.isFilm(video("@HarbourMob_LinkZz_Night_Train_2022_Tamil_HQ_HDRip.mkv")))
         // A handle with nothing release-like after it stays a handle and nothing more.
         assertEquals("Workshop", SeriesShelf.tileTitle(video("@Creator_Clips_Daily Workshop.mp4")))

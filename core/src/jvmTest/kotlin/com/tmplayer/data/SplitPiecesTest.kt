@@ -161,7 +161,7 @@ class SplitPiecesTest {
         assertEquals(2026, parsed.year)
         assertNull(parsed.part)
         assertNull(LessonSteps.lessonOf(file("$SPIDER.part002")))
-        assertEquals("Night Train (2019)", MediaName.tileTitle("Night.Train.2019.1080p.mkv.003"))
+        assertEquals("Night Train", MediaName.tileTitle("Night.Train.2019.1080p.mkv.003"))
     }
 
     @Test
@@ -179,7 +179,7 @@ class SplitPiecesTest {
         assertEquals("7 parts", SplitPieces.countLabel(video))
         assertNull(SplitPieces.missingLine(video))
         assertTrue(EpisodeCopies.label(video).contains("7 parts"))
-        assertEquals("Spider Man Brand New Day (2026)", SeriesShelf.tileTitle(video))
+        assertEquals("Spider Man Brand New Day", SeriesShelf.tileTitle(video))
     }
 
     @Test

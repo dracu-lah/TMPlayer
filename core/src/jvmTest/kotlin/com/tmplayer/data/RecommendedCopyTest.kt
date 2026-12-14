@@ -131,7 +131,7 @@ class RecommendedCopyTest {
     fun aLeadingMarkerIsNotPartOfTheTileTitle() {
         for (lead in listOf("~", "-", ".", "_", "*", "~ ", "~~")) {
             val title = MediaName.tileTitle("${lead}SAW X (2023) 1080p.mkv")
-            assertEquals("lead [$lead]", "SAW X (2023)", title)
+            assertEquals("lead [$lead]", "SAW X", title)
             assertEquals("lead [$lead] plain", "SAW X", MediaName.tileTitle("${lead}SAW X.mkv"))
         }
     }

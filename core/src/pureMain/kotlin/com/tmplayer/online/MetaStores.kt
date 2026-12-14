@@ -20,6 +20,12 @@ interface MetaCacheStore {
     fun putSkipTimes(key: String, segments: List<SkipSegment>)
     fun answer(key: String): MetaResult?
     fun putAnswer(key: String, result: MetaResult)
+
+    /**
+     * An expired incomplete answer still kept on disk (within [MetaKeep.FOUND_TTL_MS]), returned
+     * when offline so the viewer keeps seeing the last known picture until a refresh succeeds.
+     */
+    fun staleAnswer(key: String): MetaResult? = null
     fun extras(key: String): MetaExtras?
     fun putExtras(key: String, value: MetaExtras)
     /** A title's logo answer, the title having none included, or null to ask. */
@@ -59,6 +65,8 @@ object MetaKeep {
     const val DAY_MS = 24L * 60 * 60 * 1000
     const val MAX_TTL_MS = 180 * DAY_MS
     const val FOUND_TTL_MS = 60 * DAY_MS
+    /** An answer whose secondary step (images, find bridge) failed lives 6 h, not 60 days (T1.27). */
+    const val INCOMPLETE_TTL_MS = 6L * 60 * 60 * 1000
     const val MISS_TTL_MS = 7 * DAY_MS
     const val SKIP_FOUND_TTL_MS = 30 * DAY_MS
     const val SKIP_MISS_TTL_MS = 3 * DAY_MS

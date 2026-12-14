@@ -133,7 +133,7 @@ class SameVideoTest {
         val items = entries.map { (it as ShelfEntry.File).item }
         assertEquals(listOf(other.id, film.id, clip.id), items.map { it.id })
         assertEquals(ExtraKind.Extra, items.last().extra)
-        assertEquals("Night Lantern (2022) · Extra", SeriesShelf.tileTitle(items.last()))
+        assertEquals("Night Lantern · Extra", SeriesShelf.tileTitle(items.last()))
     }
 
     @Test
@@ -144,7 +144,7 @@ class SameVideoTest {
         val items = SeriesShelf.arrange(listOf(trailer, film), emptyMap()).map { (it as ShelfEntry.File).item }
         assertEquals(listOf(film.id, trailer.id), items.map { it.id })
         assertEquals(ExtraKind.Trailer, items[1].extra)
-        assertEquals("Night Lantern (2022) · Trailer", SeriesShelf.tileTitle(items[1]))
+        assertEquals("Night Lantern · Trailer", SeriesShelf.tileTitle(items[1]))
         assertNull(SeriesShelf.sameVideoKey(trailer))
     }
 

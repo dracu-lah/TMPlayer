@@ -25,9 +25,16 @@ class MetadataCache(
     private val imageCapBytes: Long = IMAGE_CAP_BYTES,
     /** The matcher's rules the misses are written under; a miss from an older one is asked again. */
     private val matcherVersion: Int = MetaMatch.VERSION,
+    /** Short TTL for answers whose secondary step (images, find bridge) failed (T1.27). */
+    private val incompleteTtlMs: Long = MetaKeep.INCOMPLETE_TTL_MS,
 ) : MetaCacheStore {
     init {
-        require(foundTtlMs in 1..MAX_TTL_MS && missTtlMs in 1..MAX_TTL_MS && imageTtlMs in 1..MAX_TTL_MS) {
+        require(
+            foundTtlMs in 1..MAX_TTL_MS &&
+                missTtlMs in 1..MAX_TTL_MS &&
+                imageTtlMs in 1..MAX_TTL_MS &&
+                incompleteTtlMs in 1..MAX_TTL_MS,
+        ) {
             "a metadata cache TTL may not exceed six months"
         }
     }
@@ -115,14 +122,36 @@ class MetadataCache(
         if (!file.isFile) return null
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val info = json.optJSONObject("info")?.let { MetaInfo.fromJson(it) }
-        val ttl = if (info != null) foundTtlMs else missTtlMs
-        if (now() - json.optLong("saved") > ttl) {
-            file.delete()
+        val age = now() - json.optLong("saved")
+        val ttl = when {
+            info == null -> missTtlMs
+            info.incomplete -> incompleteTtlMs
+            else -> foundTtlMs
+        }
+        if (age > ttl) {
+            // Keep stale incomplete answers on disk (within foundTtlMs) so offline fallback can show them.
+            if (info == null || !info.incomplete || age > foundTtlMs) {
+                file.delete()
+            }
             return null
         }
         // A miss made by older matching rules may match now: absent, so it is asked again (found stays).
         if (info == null && (json.opt("matcher") as? Number)?.toInt() != matcherVersion) return null
         return if (info != null) MetaResult.Found(info) else MetaResult.NoMatch
+    }
+
+    /** An expired incomplete answer still within [foundTtlMs], kept for offline fallback (T1.27). */
+    @Synchronized
+    override fun staleAnswer(key: String): MetaResult? {
+        val file = File(answers, name(key) + ".json")
+        if (!file.isFile) return null
+        val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
+        val info = json.optJSONObject("info")?.let { MetaInfo.fromJson(it) } ?: return null
+        if (now() - json.optLong("saved") > foundTtlMs) {
+            file.delete()
+            return null
+        }
+        return MetaResult.Found(info)
     }
 
     @Synchronized

@@ -809,4 +809,65 @@ class MediaNameTest {
         assertEquals(2024, yearBetween2024Ep.episode)
         assertEquals(2023, yearBetween2024Ep.year)
     }
+
+    @Test
+    fun `T1_8 bracketed EP numbers and compact 4-digit ranges`() {
+        val pitt = parse("The Pitt (2025) S01 EP(09) 1080p.mkv")
+        assertEquals("The Pitt", pitt.title)
+        assertEquals(2025, pitt.year)
+        assertEquals(1, pitt.season)
+        assertEquals(9, pitt.episode)
+        assertNull(pitt.lastEpisode)
+
+        val range = parse("Show S01 EP(0106) 720p.mkv")
+        assertEquals("Show", range.title)
+        assertEquals(1, range.season)
+        assertEquals(1, range.episode)
+        assertEquals(6, range.lastEpisode)
+
+        val yearLike = parse("Show EP(2024) 720p.mkv")
+        assertEquals("Show", yearLike.title)
+        assertEquals(2024, yearLike.episode)
+        assertNull(yearLike.lastEpisode)
+
+        // Unbalanced brackets never throw and do not misparse.
+        assertNull(parse("Show EP(09").episode)
+        assertNull(parse("Show EP(0106").episode)
+        assertNull(parse("Show EP[09)").episode)
+    }
+
+    @Test
+    fun `T1_9a duplicate trailing year is dropped without harming year titles`() {
+        val dup = parse("[MM] Iraivan 2023 2023 1080p.mkv")
+        assertEquals("Iraivan", dup.title)
+        assertEquals(2023, dup.year)
+
+        val diffYear = parse("2012 (2009) 1080p.mkv")
+        assertEquals("2012", diffYear.title)
+        assertEquals(2009, diffYear.year)
+    }
+
+    @Test
+    fun `T1_11 standalone aka and a_k_a split keeps head and leaves bare Aka alone`() {
+        val godzilla = parse("Godzilla_Minus_One_A_K_A_Gojira_1_0_2023.mkv")
+        assertEquals("Godzilla Minus One", godzilla.title)
+        assertEquals(2023, godzilla.year)
+
+        val dotted = parse("Godzilla.Minus.One.A.K.A.Gojira.2023.1080p.mkv")
+        assertEquals("Godzilla Minus One", dotted.title)
+        assertEquals(2023, dotted.year)
+
+        val plainAka = parse("Aka (2023).mkv")
+        assertEquals("Aka", plainAka.title)
+        assertEquals(2023, plainAka.year)
+
+        assertEquals("Aka", parse("Aka.mkv").title)
+    }
+
+    @Test
+    fun `T1_28 unmatched tileTitle strips trailing year into facts while keeping numeric titles`() {
+        assertEquals("Unidentified", MediaName.tileTitle("Unidentified (2006).mkv"))
+        assertEquals("Blade Runner 2049", MediaName.tileTitle("Blade Runner 2049.mkv"))
+        assertEquals("1917", MediaName.tileTitle("1917 (2019).mkv"))
+    }
 }

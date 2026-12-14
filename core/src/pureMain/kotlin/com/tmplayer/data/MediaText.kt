@@ -284,13 +284,39 @@ object MediaText {
         val repeats = buildSet {
             fileName?.let { name ->
                 add(plainWords(name))
+                add(plainWords(stripVideoExtension(name)))
                 add(plainWords(name.substringBeforeLast('.', name)))
             }
             title?.let { add(plainWords(it)) }
         }.filterTo(HashSet()) { it.isNotEmpty() }
-        return text.lineSequence()
-            .filterNot { line -> isFactLine(line) || (line.isNotBlank() && plainWords(line) in repeats) }
-            .joinToString("\n")
+        val knownTitleKey = listOfNotNull(
+            fileName?.takeIf { it.isNotBlank() }?.let { MediaName.parse(it).title },
+            title?.takeIf { it.isNotBlank() },
+        ).mapTo(HashSet()) { plainWords(it) }.apply { remove("") }
+        val fileEpisodeWords = fileName?.takeIf { it.isNotBlank() }?.let { MediaName.episodeName(it.take(RELEASE_LINE_CAP)) }?.let(::plainWords)
+        val out = ArrayList<String>()
+        for (line in text.lineSequence()) {
+            if (isFactLine(line)) continue
+            if (line.isBlank()) {
+                out += ""
+                continue
+            }
+            val words = plainWords(line)
+            val withoutExtWords = plainWords(stripVideoExtension(line))
+            if (words in repeats || withoutExtWords in repeats) continue
+            if (isReleaseNameLine(line, knownTitleKey)) {
+                val ep = MediaName.episodeName(line.trim().take(RELEASE_LINE_CAP))
+                if (ep != null) {
+                    val epWords = plainWords(ep)
+                    if (epWords.isNotEmpty() && epWords !in repeats && epWords != fileEpisodeWords) {
+                        out += ep
+                    }
+                }
+                continue
+            }
+            out += line
+        }
+        return out.joinToString("\n")
             .replace(BLANK_RUN, "\n\n")
             .trim()
             .takeIf { it.any(Char::isLetterOrDigit) }
@@ -298,6 +324,37 @@ object MediaText {
 
     /** Overload for a video as it is listed. */
     fun overviewOf(item: MediaItem): String? = overviewOf(item.caption, item.fileName, item.title)
+
+    private fun stripVideoExtension(text: String): String = text.trim().replace(VIDEO_EXT, "")
+
+    /**
+     * Whether [line] reads as a release file name rather than a human overview: a single dotted
+     * token (or a line carrying release tags like 1080p/WEB-DL/x264) that matches the known title,
+     * carries an episode code, ends in a video extension, or is an unbroken dotted string.
+     */
+    private fun isReleaseNameLine(line: String, knownTitleKeys: Set<String>): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) return false
+        val sample = trimmed.take(RELEASE_LINE_CAP)
+        val hasVideoExt = VIDEO_EXT.containsMatchIn(sample)
+        val hasReleaseTag = RELEASE_LINE_TAGS.containsMatchIn(sample)
+        val dottedToken = sample.none(Char::isWhitespace) && (sample.count { it == '.' || it == '_' } >= 2 || hasVideoExt)
+        if (dottedToken && (trimmed.length > 80 || hasVideoExt || hasReleaseTag)) return true
+        if (!dottedToken && !hasReleaseTag && !hasVideoExt) return false
+        val parsed = MediaName.parse(sample)
+        if (parsed.isEpisode) return true
+        if (hasVideoExt && (parsed.year != null || hasReleaseTag)) return true
+        val parsedKey = plainWords(parsed.title)
+        if (parsedKey.isNotEmpty() && parsedKey in knownTitleKeys) return true
+        return false
+    }
+
+    private const val RELEASE_LINE_CAP = 400
+    private val VIDEO_EXT = Regex("""\.(mkv|mp4|avi|mov|m4v|webm|ts|flv|wmv|mpg|mpeg|m2ts)$""", RegexOption.IGNORE_CASE)
+    private val RELEASE_LINE_TAGS = Regex(
+        """(?<![A-Za-z0-9])(2160p|1080p|720p|480p|360p|4k|uhd|web[-.\s]?dl|web[-.\s]?rip|bluray|blu-ray|bdrip|brrip|hdrip|hdtv|dvdrip|x264|x265|h\.?264|h\.?265|hevc|av1|10bit|8bit|hdr10|ddp5|aac|ac3|eac3|esubs?|msubs?)(?![A-Za-z0-9])""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private fun isFactLine(line: String): Boolean {
         val match = FACT_LINE.find(line) ?: return false

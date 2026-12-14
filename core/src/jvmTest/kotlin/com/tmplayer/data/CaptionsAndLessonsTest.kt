@@ -203,4 +203,46 @@ class CaptionsAndLessonsTest {
         assertEquals(3, show.episodeCount)
         assertEquals(1080, show.episodes.last().episode)
     }
+
+    @Test
+    fun `T1_25 overviewOf drops release-name lines and keeps cleaned episode words or sentences`() {
+        // Caption is the file name with another extension -> null.
+        assertNull(
+            MediaText.overviewOf(
+                caption = "Night.Train.2019.1080p.WEB-DL.mp4",
+                fileName = "Night.Train.2019.1080p.WEB-DL.mkv",
+                title = "Night Train",
+            ),
+        )
+        // Release name + human sentence -> keeps only the sentence.
+        assertEquals(
+            "A detective investigates a cold case.",
+            MediaText.overviewOf(
+                caption = "Night.Train.S01E02.1080p.WEB-DL.x264.mkv\nA detective investigates a cold case.",
+                fileName = "Night.Train.S01E02.720p.mkv",
+                title = "Night Train",
+            ),
+        )
+        // Release name holding episode guest words -> cleaned episode line.
+        assertEquals(
+            "Exclusive Episode 9 Ft Alice and Bob",
+            MediaText.overviewOf(
+                caption = "Indias.Got.Latent.S02E09.Exclusive.Episode.9.Ft.Alice.and.Bob.1080p.WEB-DL.mkv",
+                fileName = "Indias.Got.Latent.S02E09.720p.mkv",
+                title = "Indias Got Latent",
+            ),
+        )
+        // Plain one-line caption and RTL scripts are kept; hashtags and emoji-only return null.
+        assertEquals(
+            "A quiet story about returning home.",
+            MediaText.overviewOf("A quiet story about returning home.", "Home.2024.mkv", "Home"),
+        )
+        assertEquals(
+            "فيلم رائع عن الصداقة",
+            MediaText.overviewOf("فيلم رائع عن الصداقة", "Friends.2024.mkv", "Friends"),
+        )
+        assertNull(MediaText.overviewOf("#movies #2024", "Home.2024.mkv", "Home"))
+        assertNull(MediaText.overviewOf("🎬🔥✨", "Home.2024.mkv", "Home"))
+        assertNull(MediaText.overviewOf("a.".repeat(1000) + "mkv", "Home.2024.mkv", "Home"))
+    }
 }

@@ -610,8 +610,7 @@ object SeriesShelf {
      */
     fun filmTitle(item: MediaItem, corrections: Map<String, VideoCorrection> = VideoCorrections.current): String {
         val name = episodeOf(item, corrections)
-        if (name.title.isBlank()) return item.title
-        return if (name.year != null) "${name.title} (${name.year})" else name.title
+        return name.title.ifBlank { item.title }
     }
 
     /**
