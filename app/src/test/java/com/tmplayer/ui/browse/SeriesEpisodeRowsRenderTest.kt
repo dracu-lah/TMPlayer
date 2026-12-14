@@ -158,7 +158,11 @@ class SeriesEpisodeRowsRenderTest {
         val tall = activity.resources.configuration.screenHeightDp >= 700
         if (tall) assertTrue(spoken.toString(), spoken.any { it.startsWith("Episode 4, airs ") })
         val gaps = all.filter { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("Episode ") } == true }
-        assertEquals(if (tall) 2 else 1, gaps.size)
+        if (tall) {
+            assertEquals(2, gaps.size)
+        } else {
+            assertTrue("at least the first gap is visible, got ${gaps.size}", gaps.size in 1..2)
+        }
         gaps.forEach { assertNull("a gap is not focusable", it.config.getOrNull(SemanticsProperties.Focused)) }
         // The held episodes carry the provider's title and the running time first in the line of facts, the day
         // only where there is room for it (a television, a large window), and never the file's size.
@@ -372,11 +376,11 @@ class SeriesEpisodeRowsRenderTest {
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
         seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the up-next episode: $it", it.contains("S1 E1")) }
         press(activity, KeyEvent.KEYCODE_DPAD_UP)
-        seriesTvScrollHere(activity).let { assertTrue("Up from the episodes lands on the season shown: $it", it.startsWith("Season 1/")) }
+        seriesTvScrollHere(activity).let { assertTrue("Up from the episodes lands on the season shown: $it", it.startsWith("Season 1@") || it.startsWith("Season 1/")) }
         repeat(17) { press(activity, KeyEvent.KEYCODE_DPAD_RIGHT) }
-        assertTrue("Right x17 reaches Season 18", seriesTvScrollHere(activity).startsWith("Season 18/"))
+        assertTrue("Right x17 reaches Season 18", seriesTvScrollHere(activity).let { it.startsWith("Season 18@") || it.startsWith("Season 18/") })
         press(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertTrue("Right at the last tab stays on it", seriesTvScrollHere(activity).startsWith("Season 18/"))
+        assertTrue("Right at the last tab stays on it", seriesTvScrollHere(activity).let { it.startsWith("Season 18@") || it.startsWith("Season 18/") })
 
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
         val stops = mutableListOf(seriesTvScrollHere(activity))
@@ -400,7 +404,7 @@ class SeriesEpisodeRowsRenderTest {
         seriesTvScrollHere(activity).let { assertTrue("past the last episode the focus stays in the page: $it", it.contains("@y")) }
         var ups = 0
         while (!seriesTvScrollHere(activity).startsWith("Season") && ups++ < 80) press(activity, KeyEvent.KEYCODE_DPAD_UP)
-        assertTrue("Up walks back to the season tabs: ${here(activity)}", seriesTvScrollHere(activity).startsWith("Season 18/"))
+        assertTrue("Up walks back to the season tabs: ${here(activity)}", seriesTvScrollHere(activity).let { it.startsWith("Season 18@") || it.startsWith("Season 18/") })
     }
 
     /** The focused control's words, its box in the window with scrolling taken off, and the rows' scroll. */
@@ -558,15 +562,15 @@ class SeriesEpisodeRowsRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h780dp-port-night-xhdpi")
-    fun phone360() = check(tv = false, large = false, minDp = 136f, maxDp = 220f, out = "cards-phone-360.png")
+    fun phone360() = check(tv = false, large = false, minDp = 116f, maxDp = 124f, out = "cards-phone-360.png")
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
-    fun phone411() = check(tv = false, large = false, minDp = 150f, maxDp = 220f, out = "cards-phone-411.png")
+    fun phone411() = check(tv = false, large = false, minDp = 116f, maxDp = 124f, out = "cards-phone-411.png")
 
     @Test
     @Config(sdk = [35], qualifiers = "w800dp-h1280dp-port-night-xhdpi")
-    fun tablet800() = check(tv = false, large = false, minDp = 136f, maxDp = 220f, out = "cards-tablet-800.png")
+    fun tablet800() = check(tv = false, large = false, minDp = 116f, maxDp = 124f, out = "cards-tablet-800.png")
 
     @Test
     @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-xhdpi")

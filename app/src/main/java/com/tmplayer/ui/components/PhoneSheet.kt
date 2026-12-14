@@ -91,5 +91,6 @@ val PhoneSheetHost = SheetHost { onDismiss, fullScreen, content -> PhoneSheetFor
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PhoneSheetForHost(onDismiss: () -> Unit, fullScreen: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    PhoneSheet(onDismissRequest = onDismiss, fullScreen = fullScreen, content = content)
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = fullScreen)
+    PhoneSheet(onDismissRequest = onDismiss, sheetState = state, fullScreen = fullScreen, content = content)
 }

@@ -240,6 +240,9 @@ class DetailSlideUpTest {
                 .config[SemanticsProperties.VerticalScrollAxisRange]
                 .value()
 
+        rule.onNodeWithText("Chapter note 0", substring = true).performClick()
+        rule.waitForIdle()
+
         val sheetNode = rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode()
         val centerX = sheetNode.size.width * 0.5f
         val height = sheetNode.size.height.toFloat()

@@ -125,7 +125,7 @@ class DemoUiFixesTest {
             }
         }
         repeat(30) { Thread.sleep(100); rule.waitForIdle(); rule.mainClock.advanceTimeBy(100) }
-        rule.onAllNodes(hasText(L.detailResumeAt("0:18"))).onFirst().performClick()
+        rule.onAllNodes(hasText(L.commonResume)).onFirst().performClick()
         rule.waitForIdle()
         assertEquals(1, played)
         assertTrue("Resume is not a restart", restarted.isEmpty())

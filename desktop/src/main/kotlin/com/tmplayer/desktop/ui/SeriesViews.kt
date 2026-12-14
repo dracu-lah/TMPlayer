@@ -283,8 +283,10 @@ internal fun SeriesPage(
             },
             contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + com.tmplayer.ui.components.LocalBottomChrome.current),
             modifier = Modifier.fillMaxSize(),
-            seasonPicker = { stops, selected, guide, onSelect ->
-                SeasonDropdown(stops, selected, guide, onSelect, startOpen)
+            seasonPicker = if (startOpen) {
+                { stops, selected, guide, onSelect -> SeasonDropdown(stops, selected, guide, onSelect, startOpen = true) }
+            } else {
+                null
             },
             // Every season the metadata knows, or only the viewer's own: kept for the next show too.
             onlyMine = onlyMine,
