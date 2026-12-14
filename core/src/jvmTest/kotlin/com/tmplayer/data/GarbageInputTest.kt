@@ -255,26 +255,6 @@ class GarbageInputTest {
         assertNoFailures()
     }
 
-    /** The Supporter cache file (T10b): device-local, but cut short or written by anything. Garbage is never a Supporter. */
-    @Test
-    fun supporterRecordNeverThrows() {
-        for (text in texts) {
-            survive("SupporterRecord", text) {
-                val record = SupporterRecord.decode(text)
-                if (record != null) check(SupporterRecord.decode(record.encode()) == record)
-                SupporterCache.status(record, text.length.toLong())
-            }
-            survive("SupporterRecord v1", text) {
-                SupporterRecord.decode("v=1\nowned=$text\nconfirmed=$text")
-            }
-            survive("SupporterRecord gave", text) {
-                val record = SupporterRecord.decode("v=1\nowned=0\nconfirmed=1\ngave=$text\nsince=$text")
-                if (record != null) check(record.sinceMs >= 0)
-            }
-        }
-        assertNoFailures()
-    }
-
     /** iOS's kept log reads TDLib's own log file back (KeptLog): cut short, or written by anything. */
     @Test
     fun keptLogLinesNeverThrow() {
@@ -748,12 +728,6 @@ class GarbageInputTest {
                 HomeOrder.encode(order)
             }
             survive("PieceAlerts.decode", text) { PieceAlerts.decode(text) }
-            survive("SupportReminder.decodeRecent", text) { SupportReminder.decodeRecent(text) }
-            survive("SponsorPrompt.decodePlaces", text) {
-                val places = SponsorPrompt.decodePlaces(text)
-                check(places.values.all { it.shown >= 0 && it.tapped >= 0 && it.reminded >= 0 })
-                SponsorPrompt.encodePlaces(places)
-            }
             survive("BookmarkCodec.decode", text) { BookmarkCodec.decode(1, 2, text) }
             survive("QualityHabit.decode", text) { QualityHabit.decode(text) }
             survive("KeepNextShows.decode", text) { check(KeepNextShows.decode(text).size <= KeepNextShows.MAX_SHOWS) }

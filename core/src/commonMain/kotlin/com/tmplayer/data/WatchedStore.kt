@@ -94,9 +94,9 @@ class WatchedStore(private val store: DataStore<Preferences>) {
         // A mark made here, now, for the profile it was written for: what "Remove after
         // watching" acts on, and nothing else is (HX88).
         if (fresh) noteMarked(setOf(record.key))
-        // The player saw it through to the end: a good moment, and a finished watch for the
-        // support ladder. A manual mark is neither.
-        if (!record.manual) SupportReminder.watchFinished(record.key)
+        // The player saw it through to the end: a good moment for the first use questions
+        // ([FirstUseAsks]). A manual mark is not.
+        if (!record.manual) FirstUseAsks.videoFinished(System.currentTimeMillis())
     }
 
     /**

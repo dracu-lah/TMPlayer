@@ -58,10 +58,7 @@ class FirstUseAsksTest {
     }
 
     @Test
-    fun `one prompt per moment, the sponsor prompt yields to a first use ask`() {
-        assertTrue(FirstUseAsks.sponsorMayShow(askUp = false, askTookMoment = false))
-        assertFalse(FirstUseAsks.sponsorMayShow(askUp = true, askTookMoment = false))
-        assertFalse(FirstUseAsks.sponsorMayShow(askUp = false, askTookMoment = true))
+    fun `one prompt per moment`() {
         FirstUseAsks.reset()
         assertFalse(FirstUseAsks.up)
         FirstUseAsks.notificationsUp(true)
@@ -106,8 +103,8 @@ class FirstUseAsksTest {
         for (text in saved) {
             val (store, data) = openStore("tm-legacy")
             data.edit { p -> legacyKeys.forEach { p[it] = text } }
-            // Launch: the first seen call runs the clean up. No exception, no loop.
-            store.noteSupportFirstSeen(1_000L)
+            // Launch: the clean up runs. No exception, no loop.
+            store.retireOldKeys()
             val after = data.data.first()
             for (key in legacyKeys) assertNull("left behind for ${text.take(20)}", after[key])
             // And the app still opens as before: the setup can finish and nothing is armed.
@@ -123,23 +120,28 @@ class FirstUseAsksTest {
         store.armSetup()
         store.markSetupDone()
         for (key in legacyKeys) assertNull(data.data.first()[key])
-        val armed = store.supportCountersNow().sponsor.armedAt
-        // The sponsor flow's first ask still waits for day 3 of use, as the removed setup page made it.
-        assertTrue(armed >= System.currentTimeMillis() + 2L * 24 * 60 * 60 * 1000)
         store.replaySetup()
         store.markSetupDone()
-        assertEquals(armed, store.supportCountersNow().sponsor.armedAt)
+        for (key in legacyKeys) assertNull(data.data.first()[key])
     }
 
     @Test
-    fun `the first ask of the sponsor ladder holds without the setup page`() {
-        val day = 24L * 60 * 60 * 1000
-        val first = 1_000_000L
-        val armed = SponsorState(firstSeenAt = first, armedAt = SponsorPrompt.firstAskAt(first), watches = 5)
-        // Day 1 and 2: five finished videos are not enough yet.
-        assertFalse(SponsorPrompt.shouldAsk(SponsorPlace.FinishedVideo, first + 2 * day, armed))
-        // Day 3: the ladder's first rung, after a finished video.
-        assertTrue(SponsorPrompt.shouldAsk(SponsorPlace.FinishedVideo, first + 3 * day, armed))
+    fun `the removed donation keys are dropped on launch and the old sponsor card step counts as done`() = runBlocking {
+        val (store, data) = openStore("tm-donation-keys")
+        data.edit { p ->
+            p[stringPreferencesKey("support_places")] = "garbage;;;"
+            p[androidx.datastore.preferences.core.longPreferencesKey("support_first_seen")] = 5L
+            p[androidx.datastore.preferences.core.booleanPreferencesKey("support_supporter")] = true
+            p[androidx.datastore.preferences.core.booleanPreferencesKey("sponsor_reminders")] = true
+            p[stringPreferencesKey("setup")] = "card"
+        }
+        store.retireOldKeys()
+        val after = data.data.first()
+        assertNull(after[stringPreferencesKey("support_places")])
+        assertNull(after[androidx.datastore.preferences.core.longPreferencesKey("support_first_seen")])
+        assertNull(after[androidx.datastore.preferences.core.booleanPreferencesKey("support_supporter")])
+        assertNull(after[androidx.datastore.preferences.core.booleanPreferencesKey("sponsor_reminders")])
+        assertFalse(store.setupPending.first())
     }
 
     @Test

@@ -214,7 +214,6 @@ object Backups {
         "save_mobile_data" to Kind.BOOL,
         "show_remaining_time" to Kind.BOOL,
         "skip_silence" to Kind.BOOL,
-        "sponsor_reminders" to Kind.BOOL,
         "subtitle_bold" to Kind.BOOL,
         "subtitle_box" to Kind.BOOL,
         "subtitle_box_level" to Kind.TEXT,
