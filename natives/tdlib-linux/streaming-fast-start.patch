@@ -1,0 +1,123 @@
+diff --git a/td/telegram/files/FileDownloadManager.cpp b/td/telegram/files/FileDownloadManager.cpp
+index 096f0ab..f2f38e2 100644
+--- a/td/telegram/files/FileDownloadManager.cpp
++++ b/td/telegram/files/FileDownloadManager.cpp
+@@ -52,7 +52,7 @@ void FileDownloadManager::download(QueryId query_id, const FullRemoteFileLocatio
+   bool is_small = size < 20 * 1024;
+   node->downloader_ =
+       create_actor<FileDownloader>("Downloader", remote_location, local, size, std::move(name), encryption_key,
+-                                   is_small, need_search_file, offset, limit, std::move(callback));
++                                   is_small, need_search_file, offset, limit, priority, std::move(callback));
+   DcId dc_id = remote_location.is_web() ? G()->get_webfile_dc_id() : remote_location.get_dc_id();
+   auto &resource_manager = get_download_resource_manager(is_small, dc_id);
+   send_closure(resource_manager, &ResourceManager::register_worker,
+diff --git a/td/telegram/files/FileDownloader.cpp b/td/telegram/files/FileDownloader.cpp
+index 268412c..3184705 100644
+--- a/td/telegram/files/FileDownloader.cpp
++++ b/td/telegram/files/FileDownloader.cpp
+@@ -34,7 +34,8 @@ namespace td {
+ 
+ FileDownloader::FileDownloader(const FullRemoteFileLocation &remote, const LocalFileLocation &local, int64 size,
+                                string name, const FileEncryptionKey &encryption_key, bool is_small,
+-                               bool need_search_file, int64 offset, int64 limit, unique_ptr<Callback> callback)
++                               bool need_search_file, int64 offset, int64 limit, int8 priority,
++                               unique_ptr<Callback> callback)
+     : remote_(remote)
+     , local_(local)
+     , size_(size)
+@@ -45,7 +46,8 @@ FileDownloader::FileDownloader(const FullRemoteFileLocation &remote, const Local
+     , need_search_file_(need_search_file)
+     , ordered_flag_(encryption_key_.is_secret())
+     , offset_(offset)
+-    , limit_(limit) {
++    , limit_(limit)
++    , priority_(priority) {
+   if (!encryption_key.empty()) {
+     CHECK(offset_ == 0);
+   }
+@@ -434,7 +436,20 @@ void FileDownloader::set_resource_manager(ActorShared<ResourceManager> resource_
+   send_closure(resource_manager_, &ResourceManager::update_resources, resource_state_);
+ }
+ 
++void FileDownloader::reset_fast_start() {
++  if (priority_ >= 32) {
++    bool is_premium = G()->get_option_boolean("is_premium") || G()->get_option_integer("session_count") > 1;
++    fast_start_parts_ = is_premium ? 8 : 2;
++    next_delay_ = 0.003;
++  }
++}
++
+ void FileDownloader::update_priority(int8 priority) {
++  auto old_priority = priority_;
++  priority_ = priority;
++  if (old_priority < 32 && priority_ >= 32) {
++    reset_fast_start();
++  }
+   send_closure(resource_manager_, &ResourceManager::update_priority, priority);
+ }
+ 
+@@ -472,6 +487,7 @@ void FileDownloader::update_downloaded_part(int64 offset, int64 limit, int64 max
+         it.second.second.reset();  // cancel_query(it.second.second);
+       }
+     }
++    reset_fast_start();
+   } else {
+     parts_manager_.set_streaming_limit(limit);
+   }
+@@ -551,6 +567,7 @@ void FileDownloader::start_up() {
+        (file_type == FileType::Encrypted && size_ > (1 << 20)))) {
+     delay_dispatcher_ = create_actor<DelayDispatcher>("DelayDispatcher", 0.003, actor_shared(this, 1));
+     next_delay_ = 0.05;
++    reset_fast_start();
+   }
+   resource_state_.set_unit_size(parts_manager_.get_part_size());
+   update_estimated_limit();
+@@ -621,7 +638,10 @@ Status FileDownloader::do_loop() {
+     part_map_[unique_id] = std::make_pair(part, query->cancel_slot_.get_signal_new());
+ 
+     auto callback = actor_shared(this, unique_id);
+-    if (delay_dispatcher_.empty()) {
++    if (delay_dispatcher_.empty() || fast_start_parts_ > 0) {
++      if (fast_start_parts_ > 0) {
++        fast_start_parts_--;
++      }
+       G()->net_query_dispatcher().dispatch_with_callback(std::move(query), std::move(callback));
+     } else {
+       query->debug("sent to DelayDispatcher");
+diff --git a/td/telegram/files/FileDownloader.h b/td/telegram/files/FileDownloader.h
+index 0f0a48c..5ecf033 100644
+--- a/td/telegram/files/FileDownloader.h
++++ b/td/telegram/files/FileDownloader.h
+@@ -46,7 +46,7 @@ class FileDownloader final : public FileLoaderActor {
+ 
+   FileDownloader(const FullRemoteFileLocation &remote, const LocalFileLocation &local, int64 size, string name,
+                  const FileEncryptionKey &encryption_key, bool is_small, bool need_search_file, int64 offset,
+-                 int64 limit, unique_ptr<Callback> callback);
++                 int64 limit, int8 priority, unique_ptr<Callback> callback);
+ 
+   void update_downloaded_part(int64 offset, int64 limit, int64 max_resource_limit);
+ 
+@@ -104,6 +104,10 @@ class FileDownloader final : public FileLoaderActor {
+   OrderedEventsProcessor<std::pair<Part, NetQueryPtr>> ordered_parts_;
+   ActorOwn<DelayDispatcher> delay_dispatcher_;
+   double next_delay_ = 0;
++  int8 priority_ = 0;
++  int32 fast_start_parts_ = 0;
++
++  void reset_fast_start();
+ 
+   uint32 debug_total_parts_ = 0;
+   uint32 debug_bad_part_order_ = 0;
+diff --git a/td/telegram/files/PartsManager.cpp b/td/telegram/files/PartsManager.cpp
+index 183452b..bf6fb00 100644
+--- a/td/telegram/files/PartsManager.cpp
++++ b/td/telegram/files/PartsManager.cpp
+@@ -128,6 +128,8 @@ Status PartsManager::init(int64 size, int64 expected_size, bool is_size_final, s
+       CHECK(is_upload_);
+       return Status::Error("FILE_UPLOAD_RESTART");
+     }
++  } else if (!is_upload_ && size >= (8 << 20)) {
++    part_size_ = MAX_PART_SIZE;
+   } else {
+     part_size_ = 64 << 10;
+     while (part_size_ < MAX_PART_SIZE && calc_part_count(expected_size_, part_size_) > MAX_PART_COUNT) {
