@@ -173,6 +173,12 @@ fun MediaDetailScreen(
     val scroll = rememberScrollState()
     com.tmplayer.ui.components.BindSlideUpAtTop { scroll.value == 0 }
     val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
+    LaunchedEffect(item.id) {
+        if (tv && com.tmplayer.ui.theme.Motion.lowEnd) {
+            kotlinx.coroutines.delay(com.tmplayer.player.StreamWarmup.DETAIL_LOW_END_TV_DELAY_MS)
+        }
+        com.tmplayer.player.StreamWarmup.warmDetail(item, watched)
+    }
     BoxWithConstraints(modifier.fillMaxSize().background(Tone.background)) {
         val wide = maxWidth > maxHeight
         val density = LocalDensity.current

@@ -496,16 +496,18 @@ class ShellState(
 
     private fun openPlayerNow(item: MediaItem, startFromBeginning: Boolean) {
         if (detail != null) detailUnderPlayer = true
-        warmStream(item, fromStart = startFromBeginning)
         if (item.versions.size <= 1) {
+            warmStream(item, fromStart = startFromBeginning)
             nowPlaying = PlayRequest(item, startFromBeginning, chatTitleOf(item.chatId))
             return
         }
         // A film posted more than once plays the copy chosen for the viewer (VideoCopies.pick),
-        // and the player is handed the others for its Copies menu.
+        // and the player is handed the others for its Copies menu. Resolve that copy before
+        // warming so the actual file Play will open is warmed.
         CopyHandoff.offer(item.versions, item.versions.associate { it.chatId to chatTitleOf(it.chatId) }.filterValues { it.isNotBlank() })
         Background.scope.launch {
             val picked = runCatching { settings.copyToPlay(item) }.getOrDefault(item)
+            warmResolvedStream(picked, fromStart = startFromBeginning)
             withContext(Dispatchers.Main) { nowPlaying = PlayRequest(picked, startFromBeginning, chatTitleOf(picked.chatId)) }
         }
     }
@@ -513,15 +515,41 @@ class ShellState(
     /**
      * Starts the head and the index of [item]'s stream coming the moment it is asked for
      * ([com.tmplayer.player.StreamWarmup]), unless it plays from the Downloads folder. Also the
-     * call for a card under the pointer for a moment, or the details pane's Play. A video with a
-     * saved place is warmed there too, unless it is to start over ([fromStart]).
+     * call for a card under the pointer for a moment, or the details pane's open and Play. A
+     * multi-copy film resolves `copyToPlay` first so the actual copy Play will open is warmed.
      */
     fun warmStream(item: MediaItem, fromStart: Boolean = false) {
-        if (item.isJoined || item.fileId <= 0) return
+        if (!item.isJoined && item.parts.size <= 1 && item.fileId <= 0) return
         Background.scope.launch {
-            if (com.tmplayer.desktop.DownloadIndex.fileFor(settings, item.chatId, item.messageId) == null) {
-                com.tmplayer.player.StreamWarmup.warm(item, if (fromStart) null else ({ settings.resumeStartFor(item) }))
+            val picked = if (item.versions.size > 1) runCatching { settings.copyToPlay(item) }.getOrDefault(item) else item
+            warmResolvedStream(picked, fromStart)
+        }
+    }
+
+    private suspend fun warmResolvedStream(item: MediaItem, fromStart: Boolean) {
+        if (item.isJoined) {
+            val playable = com.tmplayer.data.SplitPieces.playablePieces(item.pieces)
+            if (playable.isEmpty()) return
+            val remotePieces = playable.filter { piece ->
+                com.tmplayer.desktop.DownloadIndex.fileFor(settings, piece.chatId, piece.messageId) == null
             }
+            if (remotePieces.isEmpty()) return
+            com.tmplayer.player.StreamWarmup.warmPieces(
+                first = playable.first().takeIf { it in remotePieces },
+                last = playable.last().takeIf { it.fileId != playable.first().fileId && it in remotePieces },
+                archive = com.tmplayer.data.Archives.opensAsContainer(item.fileName) ||
+                    com.tmplayer.data.Archives.opensAsContainer(playable.first().fileName),
+                canBeSaved = item.canBeSaved,
+            )
+            return
+        }
+        val first = if (item.parts.size > 1) item.parts.first() else item
+        if (first.fileId <= 0) return
+        if (com.tmplayer.desktop.DownloadIndex.fileFor(settings, first.chatId, first.messageId) == null) {
+            com.tmplayer.player.StreamWarmup.warm(
+                item,
+                if (fromStart || item.parts.size > 1) null else ({ settings.resumeStartFor(item) }),
+            )
         }
     }
 

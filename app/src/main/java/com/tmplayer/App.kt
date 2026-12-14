@@ -144,17 +144,56 @@ class App : Application() {
         // and thumbnail, and on the TV sticks and boxes the pictures stopped arriving (1.28.0).
         // Pressing Play still warms its own video at once ([MainActivity]'s playNow).
         val focusWarms = !com.tmplayer.data.FormFactor.isTv(this)
+        com.tmplayer.player.HotSliceCache.lowEnd = { com.tmplayer.data.LowEndProbe.isLowEnd(this@App) }
+        com.tmplayer.player.StreamWarmup.unmetered = {
+            !NetworkMonitor.metered.value && NetworkMonitor.canTryInternet()
+        }
+        suspend fun warmAndroidItem(item: com.tmplayer.data.MediaItem, resumeHintMs: Long? = null) {
+            val store = SettingsStore(this@App)
+            val picked = if (item.versions.size > 1) runCatching { store.copyToPlay(item) }.getOrDefault(item) else item
+            if (picked.locality == com.tmplayer.data.MediaItem.Locality.Downloaded) return
+            if (picked.isJoined) {
+                val playable = com.tmplayer.data.SplitPieces.playablePieces(picked.pieces)
+                if (playable.isEmpty()) return
+                val remote = playable.filter { piece ->
+                    val rec = runCatching { store.downloadRecord(piece.chatId, piece.messageId) }.getOrNull()
+                    com.tmplayer.data.LocalDownloads.presentVideo(rec) == null
+                }
+                if (remote.isEmpty()) return
+                com.tmplayer.player.StreamWarmup.warmPieces(
+                    first = playable.first().takeIf { it in remote },
+                    last = playable.last().takeIf { it.fileId != playable.first().fileId && it in remote },
+                    archive = com.tmplayer.data.Archives.opensAsContainer(picked.fileName) ||
+                        com.tmplayer.data.Archives.opensAsContainer(playable.first().fileName),
+                    canBeSaved = picked.canBeSaved,
+                )
+                return
+            }
+            val first = if (picked.parts.size > 1) picked.parts.first() else picked
+            if (first.fileId <= 0) return
+            val rec = runCatching { store.downloadRecord(first.chatId, first.messageId) }.getOrNull()
+            if (com.tmplayer.data.LocalDownloads.presentVideo(rec) != null) return
+            val local = runCatching { com.tmplayer.data.Td.localFileAvailability(first.fileId) }.getOrNull()
+            if (local == com.tmplayer.data.LocalFileAvailability.Complete) return
+            com.tmplayer.player.StreamWarmup.warm(
+                picked,
+                if (picked.parts.size > 1) {
+                    null
+                } else {
+                    {
+                        resumeHintMs?.takeIf { it > 0L && picked.id == item.id } ?: store.resumeStartFor(picked)
+                    }
+                },
+            )
+        }
+        com.tmplayer.player.StreamWarmup.detailWarmer = { item, watched ->
+            warmAndroidItem(item, watched?.positionMs)
+        }
         // The cards then leave out their focus watcher and timer altogether (warmUpOnIntent).
         com.tmplayer.data.PlaybackWarmup.onIntent = focusWarms
         com.tmplayer.data.PlaybackWarmup.warmer = com.tmplayer.data.PlaybackWarmup.Warmer { item ->
-            if (!focusWarms || item.isJoined || item.fileId <= 0 || item.locality == com.tmplayer.data.MediaItem.Locality.Downloaded) return@Warmer
-            backgroundScope.launch {
-                val local = runCatching { com.tmplayer.data.Td.localFileAvailability(item.fileId) }.getOrNull()
-                // From its saved place, if it has one: where Continue watching opens it.
-                if (local != com.tmplayer.data.LocalFileAvailability.Complete) {
-                    com.tmplayer.player.StreamWarmup.warm(item) { SettingsStore(this@App).resumeStartFor(item) }
-                }
-            }
+            if (!focusWarms || item.locality == com.tmplayer.data.MediaItem.Locality.Downloaded) return@Warmer
+            backgroundScope.launch { warmAndroidItem(item) }
         }
         // The stream warm-up stays out of "Save mobile data" on a metered line, whatever asks for
         // it, and in Low storage mode brings the head and the index only

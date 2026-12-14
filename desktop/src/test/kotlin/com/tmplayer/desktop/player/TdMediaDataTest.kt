@@ -278,6 +278,34 @@ class TdMediaDataTest {
     }
 
     @Test
+    fun `64 KiB small-read buffer coalesces tiny demuxer probe reads and intra-block seeks`() {
+        var underlyingReads = 0
+        val base = growing()
+        val counting = object : StreamBytes by base {
+            override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                underlyingReads++
+                return base.read(position, buffer, offset, length)
+            }
+        }
+        val input = StreamInput(counting, Job())
+        // 1,024 sequential 32-byte reads (= 32 KiB) must hit the underlying channel only once.
+        val out = ByteArray(32 * 1024)
+        for (i in 0 until 1024) {
+            assertEquals(32, input.read(out, i * 32, 32))
+        }
+        assertArrayEquals(expected(0, 32 * 1024), out)
+        assertEquals(1, underlyingReads)
+
+        // Seeking backward and forward inside the buffered 64 KiB block also hits 0 extra underlying reads.
+        input.seekTo(12_345L)
+        val probe = ByteArray(64)
+        assertEquals(64, input.read(probe, 0, 64))
+        assertArrayEquals(expected(12_345L, 64), probe)
+        assertEquals(1, underlyingReads)
+        input.close()
+    }
+
+    @Test
     fun `media data closes its bytes once however often it is closed`() {
         var closes = 0
         val data = TdMediaData(growing(), "test/source.mkv") { closes++ }

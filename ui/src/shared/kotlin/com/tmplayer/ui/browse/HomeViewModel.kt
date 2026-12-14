@@ -1597,6 +1597,11 @@ fun rememberHomeRows(
         }
     }
     PrefetchHomeArt(rows, model)
+    val liveForWarmup by model.live.collectAsState()
+    val warmDcsReady = model.rowsSettled && liveForWarmup && rows.isNotEmpty()
+    LaunchedEffect(warmDcsReady, rows) {
+        if (warmDcsReady) com.tmplayer.player.StreamWarmup.warmMediaDcs(rows)
+    }
     // For a device pass: the first frame drawn with rows in it, once a process.
     val hasRows = rows.isNotEmpty()
     LaunchedEffect(hasRows) {

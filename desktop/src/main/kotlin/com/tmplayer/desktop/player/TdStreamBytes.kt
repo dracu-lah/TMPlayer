@@ -47,9 +47,18 @@ class TdStreamBytes(private val td: TdlClient, val fileId: Int) : StreamBytes {
 
     override suspend fun askAgain(position: Long) = window.askAgainFrom(position)
 
-    /** See [StreamBytes.readOnDisk]: TDLib is asked only what it has, never for a download. */
+    /** See [StreamBytes.readOnDisk]: serves [HotSliceCache] in 0 ms, else TDLib's disk bytes without a download. */
     override suspend fun readOnDisk(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         if (position >= size) return -1
+        val hot = com.tmplayer.player.HotSliceCache.read(
+            com.tmplayer.data.Accounts.stamp,
+            fileId,
+            position,
+            buffer,
+            offset,
+            minOf(length.toLong(), size - position).toInt(),
+        )
+        if (hot > 0) return hot
         val file = td.getFile(fileId).valueOrNull ?: return 0
         val run = if (file.local.isDownloadingCompleted) {
             size - position

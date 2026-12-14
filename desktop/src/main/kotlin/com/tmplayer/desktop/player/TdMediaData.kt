@@ -203,6 +203,14 @@ class StreamInput(
     var gaveUpOnTelegram = false
         private set
 
+    /**
+     * 64 KiB read-ahead buffer for small (< 4 KiB) FFmpeg/mpv demuxer probe and Cues/moov reads,
+     * serving consecutive or nearby seeks within the block from memory without hitting JNI or NIO.
+     */
+    private val ahead = ByteArray(AHEAD_BYTES)
+    private var aheadAt = -1L
+    private var aheadLength = 0
+
     override val position: Long get() = pos
     override val size: Long get() = bytes.size
     override val bytesRemaining: Long get() = (bytes.size - pos).coerceAtLeast(0)
@@ -216,8 +224,41 @@ class StreamInput(
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (closed) throw ReadStopped("the input was closed")
         if (length == 0) return 0
+        val at = pos
+        if (at >= bytes.size) return -1
+
+        if (aheadAt >= 0 && at >= aheadAt && at < aheadAt + aheadLength) {
+            val from = (at - aheadAt).toInt()
+            val count = minOf(length.toLong(), (aheadLength - from).toLong(), bytes.size - at).toInt()
+            if (count > 0) {
+                System.arraycopy(ahead, from, buffer, offset, count)
+                pos = at + count
+                StreamReads.delivered.addAndGet(count.toLong())
+                return count
+            }
+        }
+
+        if (length < SMALL_READ_BYTES) {
+            val filled = readThrough(at, ahead, 0, AHEAD_BYTES)
+            if (filled <= 0) return -1
+            aheadAt = at
+            aheadLength = filled
+            val count = minOf(length, filled)
+            System.arraycopy(ahead, 0, buffer, offset, count)
+            pos = at + count
+            StreamReads.delivered.addAndGet(count.toLong())
+            return count
+        }
+
+        val read = readThrough(at, buffer, offset, length)
+        if (read <= 0) return -1
+        pos = at + read
+        StreamReads.delivered.addAndGet(read.toLong())
+        return read
+    }
+
+    private fun readThrough(at: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         repeat(SHORT_READ_RETRIES) {
-            val at = pos
             if (at >= bytes.size) return -1
 
             // Fast path: no coroutine and no TDLib round trip, which is nearly every read.
@@ -236,22 +277,21 @@ class StreamInput(
             }
             val wanted = minOf(length.toLong(), available, bytes.size - at).toInt()
             try {
-                val read = bytes.read(at, buffer, offset, wanted)
-                pos = at + read
-                if (read > 0) StreamReads.delivered.addAndGet(read.toLong())
-                return read
+                return bytes.read(at, buffer, offset, wanted)
             } catch (e: EOFException) {
                 // The file on disk was shorter than TDLib said: the window was dropped, so the
                 // next turn asks TDLib afresh instead of ending the stream for mpv.
                 Logger.w(TAG, "Short read at $at, asking again", e)
             }
         }
-        throw IOException("Could not read at $pos")
+        throw IOException("Could not read at $at")
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        aheadAt = -1L
+        aheadLength = 0
         inputJob.cancel()
         onClosed(this)
     }
@@ -288,6 +328,10 @@ class StreamInput(
 
         /** A little above [com.tmplayer.player.TdByteWindow.STALL_TIMEOUT_MS], which decides first. */
         const val READ_TIMEOUT_MS = 70_000L
+
+        /** How much a small read buffers ahead from the source, and what counts as small. */
+        const val AHEAD_BYTES = 64 * 1024
+        const val SMALL_READ_BYTES = 4 * 1024
 
         private const val SHORT_READ_RETRIES = 3
     }

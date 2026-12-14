@@ -432,9 +432,14 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             DetailRequest(copy, state.chatTitleOf(copy.chatId).ifBlank { request.chatTitle }, request.outsideChat, request.selectThis, request.onClosed),
         )
         LaunchedEffect(item.id) {
-            if (item.versions.size <= 1) return@LaunchedEffect
-            val pick = runCatching { state.settings.copyToPlay(item) }.getOrNull() ?: return@LaunchedEffect
-            if (pick.id != item.id) turnTo(pick)
+            if (item.versions.size > 1) {
+                val pick = runCatching { state.settings.copyToPlay(item) }.getOrNull()
+                if (pick != null && pick.id != item.id) {
+                    turnTo(pick)
+                    return@LaunchedEffect
+                }
+            }
+            state.warmStream(item)
         }
         // Keyed by the video, so "More like this" opening another starts it at the top, and the
         // one Back comes down to starts afresh, its focus on the poster it was left by.
