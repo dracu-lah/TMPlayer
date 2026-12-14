@@ -175,11 +175,22 @@ private val SIDE = 16.dp
 /** A desktop window can be wide; past this the rows read as a table nobody can follow across. */
 private val PICKER_MAX_WIDTH = 640.dp
 
-/** The countries Telegram accepts numbers from, loaded once per pane. Empty until TDLib answers. */
+/**
+ * The countries Telegram accepts numbers from. Taken from the prefetch ([CountryPrefetch]) when it
+ * has them or is still getting them, so there is one `getCountries`; asked for here only when no
+ * prefetch could deliver. Empty until TDLib answers.
+ */
 @Composable
 fun rememberSignInCountries(): List<Country> {
-    val countries by androidx.compose.runtime.produceState(emptyList<Country>()) {
-        value = runCatching { PhoneCountries.from(com.tmplayer.data.Td.countries()) }.getOrDefault(emptyList())
+    val countries by androidx.compose.runtime.produceState(CountryPrefetch.state.value.countries) {
+        if (value.isEmpty()) {
+            CountryPrefetch.start()
+            CountryPrefetch.awaitFinished()
+            value = CountryPrefetch.state.value.countries
+        }
+        if (value.isEmpty()) {
+            value = runCatching { PhoneCountries.from(com.tmplayer.data.Td.countries()) }.getOrDefault(emptyList())
+        }
     }
     return countries
 }

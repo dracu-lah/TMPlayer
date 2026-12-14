@@ -915,6 +915,8 @@ private fun PaneHeader(onBack: () -> Unit) {
 @Composable
 private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRefresh: () -> Unit) {
     val s = LocalStrings.current
+    val deviceContext = LocalContext.current
+    StartCountryPrefetch { DeviceCountry.code(deviceContext) }
     if (isTouch()) BackHandler(onBack = onUsePhone)
 
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = link) {
