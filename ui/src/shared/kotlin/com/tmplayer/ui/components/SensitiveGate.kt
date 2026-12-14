@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.AccountSensitive
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SensitivePolicy
 import com.tmplayer.data.SettingsStore
@@ -40,7 +41,10 @@ import com.tmplayer.data.Thumbnails
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -55,25 +59,45 @@ object SensitiveGate {
     private var account by mutableStateOf(AccountSensitive.BLURRED)
     private val revealed = mutableStateListOf<String>()
 
-    /** Keeps the two inputs current for the life of the app: the profile's setting and the account's own option. */
-    suspend fun follow(settings: SettingsStore) {
-        combine(settings.showSensitive, Td.accountSensitive) { show, option -> show to option }
+    /** The open profile's folder: a reveal belongs to it, so another profile never inherits one. */
+    private var profile by mutableStateOf<String?>(null)
+
+    /**
+     * Keeps the inputs current for the life of the app: the open profile's blur setting (the stores
+     * show each profile its own), Telegram's own option, and which profile is open. A switch
+     * forgets every reveal and closes the setting until the new profile's answer arrives.
+     */
+    suspend fun follow(settings: SettingsStore) = follow(settings.showSensitive, Td.accountSensitive, Accounts.activeFolder)
+
+    internal suspend fun follow(shows: Flow<Boolean>, accounts: Flow<AccountSensitive>, folders: Flow<String?>) = coroutineScope {
+        launch {
+            folders.collect { folder ->
+                if (folder != profile) {
+                    profile = folder
+                    revealed.clear()
+                    showSetting = false
+                }
+            }
+        }
+        combine(shows, accounts) { show, option -> show to option }
             .collect { (show, option) ->
                 showSetting = show
                 account = option
             }
     }
 
+    private fun key(item: MediaItem) = "${profile.orEmpty()}|${item.id}"
+
     /** Whether [item]'s picture must be drawn blurred right now. Reads snapshot state, so a screen redraws on a reveal. */
     fun hidden(item: MediaItem): Boolean =
-        !SensitivePolicy.reveal(item, showSetting, account) && item.id !in revealed
+        !SensitivePolicy.reveal(item, showSetting, account) && key(item) !in revealed
 
     /** True when Telegram's account settings decide 18+ for this viewer, so the app's own switch has nothing to say (the setting row is then shown disabled). */
     val accountLocked: Boolean get() = SensitivePolicy.controlledByAccount(account)
 
     /** Shows [item]'s picture until the app restarts. */
     fun reveal(item: MediaItem) {
-        if (item.id !in revealed) revealed.add(item.id)
+        if (key(item) !in revealed) revealed.add(key(item))
     }
 
     /**
@@ -88,6 +112,7 @@ object SensitiveGate {
     fun reset() {
         showSetting = false
         account = AccountSensitive.BLURRED
+        profile = null
         revealed.clear()
     }
 

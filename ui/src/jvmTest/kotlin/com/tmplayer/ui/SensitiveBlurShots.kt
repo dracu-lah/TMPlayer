@@ -25,6 +25,7 @@ import com.tmplayer.ui.components.SensitiveGate
 import com.tmplayer.ui.components.SensitiveShield
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -177,5 +178,27 @@ class SensitiveBlurShots {
         assertEquals(0, opened)
         SensitiveGate.openOrReveal(sensitive) { opened++ }
         assertEquals(1, opened)
+    }
+
+    @Test
+    fun aRevealInOneProfileIsNotARevealInAnother() = kotlinx.coroutines.test.runTest {
+        val shows = kotlinx.coroutines.flow.MutableStateFlow(true)
+        val accounts = kotlinx.coroutines.flow.MutableStateFlow(AccountSensitive(ignores = true, canIgnore = true))
+        val folders = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { SensitiveGate.follow(shows, accounts, folders) }
+        val sensitive = item(sensitive = true)
+        // Setting and account both on: not hidden. Turn the setting off to test reveals alone.
+        shows.value = false
+        assertTrue(SensitiveGate.hidden(sensitive))
+        SensitiveGate.reveal(sensitive)
+        assertEquals(false, SensitiveGate.hidden(sensitive))
+        // Switch to profile B: the reveal is gone and the setting is closed until B answers.
+        folders.value = "p4k2q9"
+        assertTrue(SensitiveGate.hidden(sensitive))
+        shows.value = true
+        assertEquals(false, SensitiveGate.hidden(sensitive))
+        shows.value = false
+        assertTrue(SensitiveGate.hidden(sensitive))
+        job.cancel()
     }
 }
