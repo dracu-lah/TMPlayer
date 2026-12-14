@@ -47,10 +47,12 @@ export interface Ask {
     anime?: boolean
     /** The video's container length in minutes (`d=`), for verifying a yearless film against TMDB's runtime. */
     durationMin?: number | null
+    /** The file's explicit season number when known (season 1's year must match the premiere year, T1.19). */
+    season?: number | null
 }
 
 /** MetaMatch.VERSION: part of a cached miss's key, so a miss made by older rules is asked again. Bump together. */
-export const MATCHER_VERSION = 7
+export const MATCHER_VERSION = 8
 
 /** MetaMatch.DICE_THRESHOLD and MediaName.MIN_FOLDED_LETTERS. */
 export const DICE_THRESHOLD = 0.88
@@ -76,8 +78,12 @@ const GENERIC_HEAD_OPENERS = new Set(['part', 'chapter', 'episode', 'ep', 'seaso
 const NUMBER_WORDS: Record<string, string> = {
     one: '1', two: '2', three: '3', four: '4', five: '5',
     six: '6', seven: '7', eight: '8', nine: '9', ten: '10',
+    eleven: '11', twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15',
+    sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20',
     ii: '2', iii: '3', iv: '4', v: '5', vi: '6',
     vii: '7', viii: '8', ix: '9', x: '10',
+    xi: '11', xii: '12', xiii: '13', xiv: '14', xv: '15',
+    xvi: '16', xvii: '17', xviii: '18', xix: '19', xx: '20',
 }
 
 export const LANGUAGE_NAMES: Record<string, string> = {
@@ -133,9 +139,14 @@ export function sameInitials(a: string, b: string, backed = false): boolean {
     return fa !== normalise(a) || fb !== normalise(b)
 }
 
-/** MetaMatch.squash: `normalise` with the spaces gone too (apostrophes, hyphens, initials, glued numbers); U+02BC is a letter to Unicode, so it goes first. */
+/** MetaMatch.squash: `normalise` with the spaces gone and standalone number words / roman numerals (`one..twenty`, `ii..xx`) folded to digits. */
 export function squash(title: string): string {
-    return normalise(title.replaceAll('\u02BC', '')).replaceAll(' ', '')
+    const norm = normalise(title.replaceAll('\u02BC', ''))
+    if (!norm) return ''
+    return norm
+        .split(' ')
+        .map((w) => NUMBER_WORDS[w] ?? w)
+        .join('')
 }
 
 /** MetaMatch.sameSquashed: the same words once squashed, 7 letters and digits at least (6 when the year agrees). */
@@ -451,6 +462,15 @@ export function best(ask: Ask, candidates: Candidate[], show: boolean, runtimeBa
 /** MetaConfidence.RUNTIME_SHARE (5%) and RUNTIME_SLACK_SEC (5 minutes). */
 export const RUNTIME_SHARE = 0.05
 export const RUNTIME_SLACK_SEC = 5 * 60
+/** MetaConfidence.TOO_LONG_EXTRA_SEC (30 minutes): over 2x runtime + 30 min is not that film (T1.19). */
+export const TOO_LONG_EXTRA_MIN = 30
+
+/** MetaConfidence.tooLongForFilm: whether `durationMin` is over 2x `runtimeMin` + 30 min. */
+export function tooLongForFilm(durationMin: number | null | undefined, runtimeMin: number | null | undefined): boolean {
+    if (!durationMin || !Number.isFinite(durationMin) || durationMin <= 0) return false
+    if (!runtimeMin || !Number.isFinite(runtimeMin) || runtimeMin <= 0) return false
+    return durationMin > runtimeMin * 2 + TOO_LONG_EXTRA_MIN
+}
 
 /** MetaConfidence.runtimeAgrees: whether a file of `durationMin` minutes matches a title of `runtimeMin` minutes. */
 export function runtimeAgrees(durationMin: number | null | undefined, runtimeMin: number | null | undefined): boolean {
@@ -464,14 +484,16 @@ export function runtimeAgrees(durationMin: number | null | undefined, runtimeMin
 
 /**
  * Whether a match may stand for the video, on top of `accepts` (MetaConfidence.basis): the year
- * agrees, a later season's year on a show, a container length agreeing with the runtime when
- * neither side contradicts on year, or a show for a file that names its episode.
+ * agrees, a later season's year on a show (never season 1, whose year is the premiere year), a
+ * container length agreeing with the runtime when neither side contradicts on year, or a show for
+ * a file that names its episode. Films over 2x runtime + 30 min are rejected.
  */
 export function trusted(ask: Ask, found: { kind: 'film' | 'show'; year: number | null; runtime?: number | null }): boolean {
     if (ask.picked) return true
+    if (found.kind === 'film' && tooLongForFilm(ask.durationMin, found.runtime)) return false
     if (ask.year !== null && found.year !== null) {
         const agrees = Math.abs(ask.year - found.year) <= 1
-        const laterSeason = found.kind === 'show' && ask.series && ask.year > found.year
+        const laterSeason = found.kind === 'show' && ask.series && ask.season !== 1 && ask.year > found.year
         return agrees || laterSeason
     }
     if (runtimeAgrees(ask.durationMin, found.runtime)) return true

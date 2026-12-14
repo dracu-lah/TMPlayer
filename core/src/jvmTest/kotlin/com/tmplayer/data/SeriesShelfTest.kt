@@ -387,7 +387,7 @@ class SeriesShelfTest {
         assertEquals(2, tiles.size)
         val film = tiles.first()
         assertEquals(listOf(large.id, small.id), film.versions.map { it.id })
-        assertEquals("Night Train (2019)", SeriesShelf.filmTitle(film))
+        assertEquals("Night Train", SeriesShelf.filmTitle(film))
         assertTrue(tiles[1].versions.isEmpty())
     }
 

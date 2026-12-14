@@ -68,6 +68,11 @@ data class MetaQuery(
      * yearless film query against TMDB's runtime ([MetaConfidence.runtimeAgrees]).
      */
     val durationSec: Int = 0,
+    /**
+     * Whether [season] came directly from the file name or caption (false when defaulted to 1
+     * for a bare "Episode N" so match-time fallbacks like "Mirzapur 3 Episode 1" can tell).
+     */
+    val seasonExplicit: Boolean = true,
 ) {
     internal data class ResolveContext(
         val fileName: String,
@@ -184,10 +189,34 @@ data class MetaQuery(
         private val SXXEXX = Regex("""\bS\d{1,2}\s?E\d{1,4}\b|\b\d{1,2}x\d{2,3}\b""", RegexOption.IGNORE_CASE)
 
         /**
+         * The unique season a chat or group's other files name for a show when [episode] fits that
+         * season (or when only one season is named in the group), or null when ambiguous (two
+         * seasons both cover [episode], or none is named).
+         */
+        fun inferSeason(episode: Int, siblings: Iterable<com.tmplayer.data.ParsedName>): Int? {
+            val bySeason = HashMap<Int, MutableList<Int>>()
+            for (s in siblings) {
+                val sea = s.season ?: continue
+                if (sea <= 0) continue
+                val list = bySeason.getOrPut(sea) { ArrayList() }
+                s.episode?.let { list += it }
+            }
+            if (bySeason.isEmpty()) return null
+            if (bySeason.size == 1) return bySeason.keys.first()
+            val matching = bySeason.entries.filter { (_, eps) ->
+                eps.isNotEmpty() && episode in (eps.minOrNull() ?: 1)..(eps.maxOrNull() ?: 0)
+            }
+            return if (matching.size == 1) matching.first().key else null
+        }
+
+        /**
          * The question for a video, or null when there is nothing worth asking: a name with no
          * title left once the release tags are gone, or one too short to match safely.
+         *
+         * When [inferredSeason] is given (from the group's other files via [inferSeason]) and the
+         * file itself names an episode with no season, it is used instead of assuming season 1.
          */
-        fun of(fileName: String, caption: String? = null): MetaQuery? {
+        fun of(fileName: String, caption: String? = null, inferredSeason: Int? = null): MetaQuery? {
             val forced = FORCED.find(fileName)?.groupValues?.get(1)?.toIntOrNull()
                 ?: caption?.let { FORCED.find(it) }?.groupValues?.get(1)?.toIntOrNull()
             val name = fileName.replace(FORCED, " ")
@@ -200,10 +229,13 @@ data class MetaQuery(
             if (forced == null && !link.any && !meaningful(title, parsed.year, parsed.isSeries)) return null
             val anime = parsed.season == null && parsed.episode != null &&
                 (FANSUB_GROUP.containsMatchIn(name) || DASH_EPISODE.containsMatchIn(name)) && !SXXEXX.containsMatchIn(name)
+            val resolvedSeason = parsed.season
+                ?: inferredSeason?.takeIf { parsed.episode != null && it > 0 }
+                ?: if (parsed.episode != null) 1 else null
             return MetaQuery(
                 title = title,
                 year = parsed.year,
-                season = parsed.season ?: if (parsed.episode != null) 1 else null,
+                season = resolvedSeason,
                 episode = parsed.episode,
                 anime = anime,
                 tmdbId = forced ?: link.tmdbId,
@@ -214,6 +246,7 @@ data class MetaQuery(
                 imdbId = link.imdbId.takeIf { forced == null && link.tmdbId == null },
                 fromLink = forced == null && link.any,
                 guests = if (parsed.episode != null) MediaName.guests(name) else emptyList(),
+                seasonExplicit = parsed.season != null || (inferredSeason != null && inferredSeason > 0),
             ).apply {
                 resolveContext = ResolveContext(fileName = fileName, caption = caption.orEmpty())
             }
@@ -326,6 +359,12 @@ data class MetaInfo(
     val linked: Boolean = false,
     /** TMDB's `original_language` of the title (ISO 639-1), for the logo languages to ask; empty when unknown or from another provider. */
     val originalLanguage: String = "",
+    /**
+     * True when a secondary step (localized images, TMDB find bridge) failed while building this
+     * answer: kept in the cache for [MetaKeep.INCOMPLETE_TTL_MS] (6 h) rather than 60 days, while
+     * staying available offline until re-asked.
+     */
+    val incomplete: Boolean = false,
 ) {
     /** The best picture for a 16:9 tile: the episode's own still, the show's backdrop, its poster. */
     val wideUrl: String? get() = episode?.stillUrl ?: backdropUrl
@@ -343,6 +382,7 @@ data class MetaInfo(
         .apply { if (aliases.isNotEmpty()) put("aliases", com.tmplayer.json.JSONArray(aliases)) }
         .apply { if (linked) put("linked", true) }
         .apply { if (originalLanguage.isNotEmpty()) put("original", originalLanguage) }
+        .apply { if (incomplete) put("incomplete", true) }
         .apply {
             episode?.let {
                 put(
@@ -367,6 +407,7 @@ data class MetaInfo(
                 language = json.optString("language", "en"),
                 linked = json.optBoolean("linked", false),
                 originalLanguage = json.optString("original").lowercase().takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } }.orEmpty(),
+                incomplete = json.optBoolean("incomplete", false),
                 aliases = json.optJSONArray("aliases")?.let { list -> (0 until minOf(list.length(), 16)).map { list.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
                 episode = json.optJSONObject("episode")?.let {
                     MetaEpisode(
@@ -408,7 +449,7 @@ object MetaMatch {
      * again, a found answer stays. Bump it with every change to what [accepts] or the name parsing
      * lets through, and `MATCHER_VERSION` in `webapp/tmdb/match.ts` with it.
      */
-    const val VERSION = 7
+    const val VERSION = 8
 
     /** Sorensen-Dice bigram similarity threshold when a year, episode code or runtime backs the match. */
     const val DICE_THRESHOLD = 0.88
@@ -437,8 +478,12 @@ object MetaMatch {
     private val NUMBER_WORDS = mapOf(
         "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5",
         "six" to "6", "seven" to "7", "eight" to "8", "nine" to "9", "ten" to "10",
+        "eleven" to "11", "twelve" to "12", "thirteen" to "13", "fourteen" to "14", "fifteen" to "15",
+        "sixteen" to "16", "seventeen" to "17", "eighteen" to "18", "nineteen" to "19", "twenty" to "20",
         "ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6",
         "vii" to "7", "viii" to "8", "ix" to "9", "x" to "10",
+        "xi" to "11", "xii" to "12", "xiii" to "13", "xiv" to "14", "xv" to "15",
+        "xvi" to "16", "xvii" to "17", "xviii" to "18", "xix" to "19", "xx" to "20",
     )
 
     val LANGUAGE_NAMES = mapOf(
@@ -503,11 +548,17 @@ object MetaMatch {
     }
 
     /**
-     * [normalise] with the spaces gone too, so an apostrophe, a hyphen, dotted initials or a glued
-     * number ("Indias", "Spiderman", "KGF", "Stree2") read as the provider's spelling. U+02BC, the
-     * modifier apostrophe, is a letter to Unicode, so it goes here as well.
+     * [normalise] with the spaces gone too, and standalone number words (`one`..`twenty`) and
+     * roman numerals (`ii`..`xx`, never lone `i`) folded to digits, so an apostrophe, a hyphen,
+     * dotted initials, glued numbers or sequel numerals ("Indias", "Spiderman", "KGF", "Stree2",
+     * "Rocky II", "Ocean's Eleven") read as the provider's spelling. U+02BC, the modifier
+     * apostrophe, is a letter to Unicode, so it goes here as well.
      */
-    fun squash(title: String): String = normalise(title.replace("\u02BC", "")).replace(" ", "")
+    fun squash(title: String): String {
+        val norm = normalise(title.replace("\u02BC", ""))
+        if (norm.isEmpty()) return ""
+        return norm.split(' ').joinToString("") { NUMBER_WORDS[it] ?: it }
+    }
 
     /**
      * The same words once squashed. Short titles collide too easily ("Bat Man" and "Batman"), so

@@ -99,7 +99,7 @@ class OnlineMetadataTest {
         assertEquals("A giant rabbit has had enough.", info.overview)
         assertEquals("https://image.tmdb.org/t/p/w342/bbb.jpg", info.posterUrl)
         assertEquals("https://image.tmdb.org/t/p/w780/bbb-wide.jpg", info.backdropUrl)
-        val sent = http.requests.single().url
+        val sent = http.requests.first().url
         assertTrue(sent, "query=Big+Buck+Bunny" in sent && "year=2008" in sent && "language=en-US" in sent)
         assertTrue("the key travels as api_key", "api_key=build-key" in sent)
     }
@@ -128,7 +128,7 @@ class OnlineMetadataTest {
         http.on("search/movie") { bunnySearch }
         val token = "eyJ" + "a".repeat(60)
         metadata(key = token).lookup(query("Big Buck Bunny (2008).mp4"))
-        val sent = http.requests.single()
+        val sent = http.requests.first()
         assertFalse(token in sent.url)
         assertEquals("Bearer $token", sent.headers["Authorization"])
     }
@@ -701,9 +701,8 @@ class OnlineMetadataTest {
         assertEquals("Le Fabuleux Destin d'Amélie Poulain", info.title)
         assertEquals("the overview the English search gave, with no third call", "At a tiny Parisian café...", info.overview)
         assertEquals("en-US", info.language)
-        // No Arabic poster: the best English or wordless one, not the badge or the banner,
-        // and not the French one TMDB itself would name.
-        assertEquals("https://image.tmdb.org/t/p/w342/en-top.jpg", info.posterUrl)
+        // T1.22: textless poster beats English and original-language posters, ignoring badges and banners.
+        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", info.posterUrl)
         val localized = http.requests.single { "movie/194" in it.url }.url
         assertTrue(localized, "append_to_response=images" in localized && "include_image_language=ar,en,null,fr" in localized)
         assertEquals(0, http.count("movie/194?language=en-US"))
@@ -731,11 +730,13 @@ class OnlineMetadataTest {
     }
 
     @Test
-    fun englishAsksOnceWithNoPosterCall() = runBlocking {
+    fun englishAlsoAsksImagesForTextlessFirstArt() = runBlocking {
         http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=en-US") { amelieLocalizedAr }
         val info = (metadata(lang = "en").lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
-        assertEquals("https://image.tmdb.org/t/p/w342/en-top.jpg", info.posterUrl)
-        assertEquals(1, http.requests.size)
+        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", info.posterUrl)
+        val localized = http.requests.single { "movie/194" in it.url }.url
+        assertTrue(localized, "append_to_response=images" in localized && "include_image_language=en,null,fr" in localized)
     }
 
     @Test
@@ -1208,6 +1209,80 @@ class OnlineMetadataTest {
         assertTrue(receivedPayloads[0].contains("Harbour Notes"))
         assertFalse(receivedPayloads[0].contains("@HarbourOfficial"))
         assertFalse(receivedPayloads[0].contains("98765"))
+    }
+
+    @Test
+    fun t19ShowWithYearInTitleRetriesOnceOnMissWhileLaterSeasonYearStaysIntact() = runBlocking {
+        http.on("query=Scam&") { """{"results":[]}""" }
+        http.on("query=Scam+1992") {
+            """{"results":[{"id":9201,"name":"Scam 1992: The Harshad Mehta Story","original_name":"Scam 1992","first_air_date":"2020-10-09","poster_path":"/scam.jpg"}]}"""
+        }
+        val scam = (metadata().lookup(query("Scam.1992.S01E01.1080p.mkv")) as MetaResult.Found).info
+        assertEquals("9201", scam.id)
+
+        // Loki 2023 S02E01 matches on the primary search and never issues a "Loki 2023" search.
+        http.on("query=Loki&first_air_date_year=2023") { """{"results":[]}""" }
+        http.on("query=Loki&") {
+            """{"results":[{"id":84958,"name":"Loki","original_name":"Loki","first_air_date":"2021-06-09","poster_path":"/loki.jpg"}]}"""
+        }
+        val loki = (metadata().lookup(query("Loki.2023.S02E01.1080p.mkv")) as MetaResult.Found).info
+        assertEquals("84958", loki.id)
+        assertEquals(0, http.count("query=Loki+2023"))
+    }
+
+    @Test
+    fun t117SeasonNumberInTitleRetriesBaseShowWhenShowHasEnoughSeasons() = runBlocking {
+        http.on("query=Mirzapur+3") { """{"results":[]}""" }
+        http.on("query=Mirzapur&") {
+            """{"results":[{"id":84105,"name":"Mirzapur","original_name":"Mirzapur","first_air_date":"2018-11-16","poster_path":"/m.jpg"}]}"""
+        }
+        http.on("tv/84105?language=en-US&include_video_language=") {
+            """{"id":84105,"number_of_seasons":3,"seasons":[{"season_number":1,"episode_count":9},{"season_number":2,"episode_count":10},{"season_number":3,"episode_count":10}]}"""
+        }
+        http.on("tv/84105/season/3/episode/1") {
+            """{"name":"Tetua","overview":"Season 3 opener.","still_path":"/s3e1.jpg"}"""
+        }
+        val mirzapur = (metadata().lookup(query("Mirzapur 3 Episode 1.mkv")) as MetaResult.Found).info
+        assertEquals("84105", mirzapur.id)
+        assertEquals(3, mirzapur.episode?.season)
+        assertEquals(1, mirzapur.episode?.number)
+        assertEquals("Tetua", mirzapur.episode?.name)
+
+        // Ben 10 matches directly as "Ben 10" and stays S1E4.
+        http.on("query=Ben+10") {
+            """{"results":[{"id":4686,"name":"Ben 10","original_name":"Ben 10","first_air_date":"2005-12-27","poster_path":"/b10.jpg"}]}"""
+        }
+        http.on("tv/4686/season/1/episode/4") {
+            """{"name":"Permanent Retirement","overview":"","still_path":"/b10s1e4.jpg"}"""
+        }
+        val ben10 = (metadata().lookup(query("Ben 10 Episode 4.mkv")) as MetaResult.Found).info
+        assertEquals(1, ben10.episode?.season)
+        assertEquals(4, ben10.episode?.number)
+
+        // Parse time never splits "Stree 2".
+        assertEquals("Stree 2", com.tmplayer.data.MediaName.parse("Stree 2 2024.mkv").title)
+    }
+
+    @Test
+    fun t129MetaQueryUsesGroupInferredSeasonWhenUnique() {
+        val s2Siblings = listOf(
+            com.tmplayer.data.MediaName.parse("Indias.Got.Latent.S02E01.mkv"),
+            com.tmplayer.data.MediaName.parse("Indias.Got.Latent.S02E10.mkv"),
+        )
+        val inferred = MetaQuery.inferSeason(9, s2Siblings)
+        assertEquals(2, inferred)
+        val q = MetaQuery.of("Indias Got Latent Episode 9.mkv", inferredSeason = inferred)!!
+        assertEquals(2, q.season)
+        assertEquals(9, q.episode)
+
+        // Two seasons both covering episode 9 -> ambiguous -> stays season 1.
+        val ambiguous = s2Siblings + listOf(
+            com.tmplayer.data.MediaName.parse("Indias.Got.Latent.S01E01.mkv"),
+            com.tmplayer.data.MediaName.parse("Indias.Got.Latent.S01E10.mkv"),
+        )
+        assertNull(MetaQuery.inferSeason(9, ambiguous))
+        val fallback = MetaQuery.of("Indias Got Latent Episode 9.mkv", inferredSeason = MetaQuery.inferSeason(9, ambiguous))!!
+        assertEquals(1, fallback.season)
     }
 
     private companion object {

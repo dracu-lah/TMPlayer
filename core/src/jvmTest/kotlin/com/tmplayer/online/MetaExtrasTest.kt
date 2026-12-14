@@ -602,4 +602,41 @@ class MetaExtrasTest {
         assertNull(unconf.logo(MetaInfo(MetaProvider.Tmdb, "100", MetaKind.Film, "No Logo Two", 2024)))
         assertEquals("second title skips /tmdb/fanart while paused", 1, unconfHttp.count("web.tmplayer.org/tmdb/fanart"))
     }
+
+    @Test
+    fun metaRulesArtRanksTextlessFirstThenVoteCountBeforeAverageAndRejectsBadShapes() {
+        // Textless (null / xx) beats a higher-voted English poster.
+        val posters = listOf(
+            MetaPoster("/en.jpg", "en", aspect = 0.667, width = 2000, voteAverage = 9.8, voteCount = 50),
+            MetaPoster("/textless.jpg", null, aspect = 0.667, width = 1000, voteAverage = 5.0, voteCount = 1),
+            MetaPoster("/xx.jpg", "xx", aspect = 0.667, width = 1200, voteAverage = 6.0, voteCount = 5),
+        )
+        assertEquals("/xx.jpg", MetaRules.art(posters, "en-US", "fr", MetaRules.ArtKind.Poster)?.path)
+
+        // 1 vote at 10.0 loses to 40 votes at 6.0; averages under 3 votes ignored on vote-count tie.
+        val voted = listOf(
+            MetaPoster("/one.jpg", null, aspect = 0.667, width = 2000, voteAverage = 10.0, voteCount = 1),
+            MetaPoster("/forty.jpg", null, aspect = 0.667, width = 1000, voteAverage = 6.0, voteCount = 40),
+        )
+        assertEquals("/forty.jpg", MetaRules.poster(voted, "en-US", "en")?.path)
+
+        val underThree = listOf(
+            MetaPoster("/small.jpg", null, aspect = 0.667, width = 1000, voteAverage = 10.0, voteCount = 2),
+            MetaPoster("/wider.jpg", null, aspect = 0.667, width = 2000, voteAverage = 2.0, voteCount = 2),
+        )
+        assertEquals("/wider.jpg", MetaRules.poster(underThree, "en-US", "en")?.path)
+
+        // Backdrops reject banner shapes and 150px thumbnails; empty and 500-entry lists work cleanly.
+        val badBackdrops = listOf(
+            MetaPoster("/banner.jpg", null, aspect = 3.5, width = 1920, voteAverage = 9.0, voteCount = 10),
+            MetaPoster("/tiny.jpg", null, aspect = 1.778, width = 150, voteAverage = 9.0, voteCount = 10),
+        )
+        assertNull(MetaRules.backdrop(badBackdrops, "en-US", "en"))
+        assertNull(MetaRules.backdrop(emptyList(), "en-US", "en"))
+
+        val large = (1..500).map { i ->
+            MetaPoster("/b$i.jpg", if (i == 350) null else "en", aspect = 1.778, width = 1280, voteAverage = 7.0, voteCount = i)
+        }
+        assertEquals("/b350.jpg", MetaRules.backdrop(large, "en-US", "en")?.path)
+    }
 }

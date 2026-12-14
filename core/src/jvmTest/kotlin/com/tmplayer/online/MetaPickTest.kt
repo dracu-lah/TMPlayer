@@ -1,6 +1,7 @@
 package com.tmplayer.online
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -280,5 +281,38 @@ class MetaPickTest {
             candidate("suffixed", "Harbour Notes Tamil", 2022, "ta"),
         )
         assertEquals("plain", MetaPick.best(of("Harbour Notes Tamil 2022 1080p.mkv"), films, show = false)?.id)
+    }
+
+    @Test
+    fun romanNumeralsAndNumberWordsMatchInSquashedFormOnly() {
+        assertTrue(MetaMatch.accepts("Rocky 2", 1979, listOf("Rocky II"), 1979))
+        assertTrue(MetaMatch.accepts("Oceans 11", 2001, listOf("Ocean's Eleven"), 2001))
+        assertTrue(MetaMatch.accepts("Fast 12", 2026, listOf("Fast XII"), 2026))
+        // Normalised form is unchanged; lone "i" and embedded digits ("Se7en") stay untouched.
+        assertEquals("one piece", MetaMatch.normalise("One Piece"))
+        assertEquals("iamlegend", MetaMatch.squash("I Am Legend"))
+        assertEquals("se7en", MetaMatch.squash("Se7en"))
+        assertFalse(MetaMatch.accepts("1 Am Legend", 2007, listOf("I Am Legend"), 2007))
+        assertFalse(MetaMatch.accepts("Seven", 1995, listOf("Se7en"), 1995))
+    }
+
+    @Test
+    fun tooLongFilmAndSeasonOnePremiereYearRules() {
+        val film = MetaInfo(MetaProvider.Tmdb, "10", MetaKind.Film, "Short Film", year = 2022)
+        val parsedFilm = com.tmplayer.data.ParsedName(title = "Short Film", year = 2022)
+        // 90 min runtime -> 2 * 90 + 30 = 210 min (12600 s). 211 min is rejected; 200 min stays accepted.
+        assertTrue(MetaConfidence.tooLongForFilm(211 * 60, 90))
+        assertFalse(MetaConfidence.tooLongForFilm(200 * 60, 90))
+        assertNull(MetaConfidence.basis(parsedFilm, film, durationSec = 211 * 60, runtimeMin = 90))
+        assertEquals(MatchBasis.TitleAndYear, MetaConfidence.basis(parsedFilm, film, durationSec = 200 * 60, runtimeMin = 90))
+
+        // Season 1 file year must agree with premiere year; season 2 later year still passes.
+        val show = MetaInfo(MetaProvider.Tmdb, "20", MetaKind.Show, "Loki", year = 2021)
+        val s1Wrong = com.tmplayer.data.ParsedName(title = "Loki", year = 2024, season = 1, episode = 1)
+        val s1Right = com.tmplayer.data.ParsedName(title = "Loki", year = 2021, season = 1, episode = 1)
+        val s2Later = com.tmplayer.data.ParsedName(title = "Loki", year = 2023, season = 2, episode = 1)
+        assertNull(MetaConfidence.basis(s1Wrong, show))
+        assertEquals(MatchBasis.TitleAndYear, MetaConfidence.basis(s1Right, show))
+        assertEquals(MatchBasis.TitleAndYear, MetaConfidence.basis(s2Later, show))
     }
 }

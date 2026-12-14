@@ -1122,7 +1122,7 @@ fun SeriesPanel(
     TrailerHost(trailers)
     val target = next ?: series.episodes.first()
     val art = next?.item ?: target.item
-    val (cover, source) = rememberSeriesArt(art, series.title, meta?.backdropUrl)
+    val (cover, source) = rememberSeriesArt(art, series.title, meta)
     val allowParallax = androidx.compose.runtime.rememberUpdatedState(
         rememberMotionAllowed() && !tv && !com.tmplayer.ui.theme.LocalFocusStyle.current.tv && !com.tmplayer.ui.theme.Motion.television,
     )
@@ -1818,9 +1818,12 @@ private fun showPageActions(
 
 /** The show's cover drawn from [art], under its own [title], and the page's backdrop over it. */
 @Composable
-private fun rememberSeriesArt(art: MediaItem, title: String, backdropUrl: String?): Pair<com.tmplayer.ui.components.Cover, BackdropSource> {
+private fun rememberSeriesArt(art: MediaItem, title: String, meta: com.tmplayer.online.MetaInfo?): Pair<com.tmplayer.ui.components.Cover, BackdropSource> {
     val cover = remember(art.chatId, art.messageId, title) { CoverArt.of(art).copy(title = title, number = null) }
-    val source = remember(art.id, cover, backdropUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, backdropUrl) }
+    val ownPoster = rememberOwnPosterUrl(art)
+    val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
+    val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
+    val source = remember(art.id, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl) }
     return cover to source
 }
 

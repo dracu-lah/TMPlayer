@@ -382,36 +382,78 @@ object MetaRules {
     /** Smaller than this and a logo is soft at the carousel's size. */
     const val LOGO_MIN_WIDTH = 200
 
-    fun poster(posters: List<MetaPoster>, uiLanguage: String, original: String?): MetaPoster? {
+    /** Kind of TMDB art ranked by [art]: 2:3 posters or 16:9 backdrops. */
+    enum class ArtKind { Poster, Backdrop }
+
+    /**
+     * One art choice for every language (T1.22): textless (`null`/`xx`) first, then UI language,
+     * then English, then the title's [original] language. Within each tier, community vote count
+     * comes before vote average (averages under [ART_MIN_VOTES] votes are ignored), and widest
+     * wins a tie. Rejects wrong shapes (banners/squares for posters, tall/banner for backdrops)
+     * and thumbnails narrower than the kind's minimum width.
+     */
+    fun art(
+        items: List<MetaPoster>,
+        uiLanguage: String,
+        original: String?,
+        kind: ArtKind = ArtKind.Poster,
+    ): MetaPoster? {
         val ui = uiLanguage.substringBefore('-').lowercase()
         val first = original?.substringBefore('-')?.lowercase()?.takeIf { it.isNotBlank() }
+        val aspectRange = if (kind == ArtKind.Poster) POSTER_ASPECT else BACKDROP_ASPECT
+        val minWidth = if (kind == ArtKind.Poster) POSTER_MIN_WIDTH else BACKDROP_MIN_WIDTH
         fun tier(p: MetaPoster): Int? {
             val lang = p.language?.lowercase()?.takeIf { it.isNotBlank() && it != "xx" }
             return when {
-                lang != null && lang == ui -> 0
-                lang == null || lang == "en" -> 1
-                lang == first -> 2
+                lang == null -> 0
+                lang == ui -> 1
+                lang == "en" -> 2
+                lang == first -> 3
                 else -> null
             }
         }
-        return posters
-            .filter { it.path.startsWith("/") && it.aspect in POSTER_ASPECT && it.width >= POSTER_MIN_WIDTH }
-            .mapNotNull { p -> tier(p)?.let { it to p } }
-            .sortedWith(
-                compareBy<Pair<Int, MetaPoster>> { it.first }
-                    .thenByDescending { it.second.voteAverage }
-                    .thenByDescending { it.second.voteCount }
-                    .thenByDescending { it.second.width },
-            )
-            .firstOrNull()
-            ?.second
+        var bestTier = Int.MAX_VALUE
+        var best: MetaPoster? = null
+        for (p in items) {
+            if (!p.path.startsWith("/") || p.aspect.isNaN() || p.aspect !in aspectRange || p.width < minWidth) continue
+            val t = tier(p) ?: continue
+            if (best == null || isBetterArt(t, p, bestTier, best)) {
+                bestTier = t
+                best = p
+            }
+        }
+        return best
     }
+
+    private fun isBetterArt(t: Int, a: MetaPoster, bestTier: Int, b: MetaPoster): Boolean {
+        if (t != bestTier) return t < bestTier
+        if (a.voteCount != b.voteCount) return a.voteCount > b.voteCount
+        val avgA = if (a.voteCount >= ART_MIN_VOTES && !a.voteAverage.isNaN()) a.voteAverage else 0.0
+        val avgB = if (b.voteCount >= ART_MIN_VOTES && !b.voteAverage.isNaN()) b.voteAverage else 0.0
+        if (avgA != avgB) return avgA > avgB
+        return a.width > b.width
+    }
+
+    fun poster(posters: List<MetaPoster>, uiLanguage: String, original: String?): MetaPoster? =
+        art(posters, uiLanguage, original, ArtKind.Poster)
+
+    fun backdrop(backdrops: List<MetaPoster>, uiLanguage: String, original: String?): MetaPoster? =
+        art(backdrops, uiLanguage, original, ArtKind.Backdrop)
+
+    /** Averages with fewer votes than this are ignored when ranking art. */
+    const val ART_MIN_VOTES = 3
 
     /** Width over height a poster may have: 2:3 is 0.667, and TMDB takes 0.6 to 0.75 or so. */
     private val POSTER_ASPECT = 0.6..0.76
 
     /** Narrower than this and a poster is a thumbnail, softer than the tile it fills. */
     private const val POSTER_MIN_WIDTH = 300
+
+    /** Width over height a backdrop may have: 16:9 is 1.778, rejecting squares and wide banners. */
+    private val BACKDROP_ASPECT = 1.5..2.0
+
+    /** Narrower than this and a backdrop is too small to fill a hero. */
+    private const val BACKDROP_MIN_WIDTH = 500
 
     /**
      * "More like this", narrowed to what the viewer can play: each of [similar] that one of

@@ -52,4 +52,27 @@ class MetaMissVersionTest {
             assertNull(body, cache.answer("k"))
         }
     }
+
+    @Test
+    fun incompleteAnswerExpiresAfterSixHoursWhileKeptAsStaleFallbackAndCompleteStaysSixtyDays() {
+        val d = dir()
+        var clock = 1_000_000L
+        val cache = MetadataCache(d, now = { clock })
+        val complete = found()
+        val incomplete = MetaResult.Found(complete.info.copy(incomplete = true))
+
+        cache.putAnswer("complete", complete)
+        cache.putAnswer("incomplete", incomplete)
+
+        // After 5 h both are still fresh.
+        clock += 5L * 60 * 60 * 1000
+        assertEquals(complete, cache.answer("complete"))
+        assertEquals(incomplete, cache.answer("incomplete"))
+
+        // After 6 h + 1 ms, incomplete is expired from answer() so it re-asks, but staleAnswer() still serves it offline.
+        clock += 1L * 60 * 60 * 1000 + 1
+        assertEquals(complete, cache.answer("complete"))
+        assertNull(cache.answer("incomplete"))
+        assertEquals(incomplete, cache.staleAnswer("incomplete"))
+    }
 }

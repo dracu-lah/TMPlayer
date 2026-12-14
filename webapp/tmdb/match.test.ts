@@ -14,6 +14,8 @@ import {
     score,
     sorensenDice,
     spellingKey,
+    squash,
+    tooLongForFilm,
     trusted,
     undottedAcronym,
     withLanguageName,
@@ -223,4 +225,26 @@ test('T1.14 and T1.16: matchesAlias and language-named shows', () => {
 
     const films = [cand('plain', 'Harbour Notes', 2022, 'ta'), cand('suffixed', 'Harbour Notes Tamil', 2022, 'ta')]
     assert.equal(best(ask('Harbour Notes', 2022, { languages: ['ta'] }), films, false)?.id, 'plain')
+})
+
+test('T1.12: roman numerals ii..xx and number words one..twenty fold in squash only', () => {
+    assert.ok(accepts('Rocky 2', 1979, ['Rocky II'], 1979, false))
+    assert.ok(accepts('Oceans 11', 2001, ["Ocean's Eleven"], 2001, false))
+    assert.ok(accepts('Fast 12', 2026, ['Fast XII'], 2026, false))
+    assert.equal(normalise('One Piece'), 'one piece')
+    assert.equal(squash('I Am Legend'), 'iamlegend')
+    assert.equal(squash('Se7en'), 'se7en')
+    assert.ok(!accepts('1 Am Legend', 2007, ['I Am Legend'], 2007, false))
+    assert.ok(!accepts('Seven', 1995, ['Se7en'], 1995, false))
+})
+
+test('T1.19: too-long film rule and season-1 premiere year check', () => {
+    assert.ok(tooLongForFilm(211, 90))
+    assert.ok(!tooLongForFilm(200, 90))
+    assert.ok(!trusted(ask('Short Film', 2022, { durationMin: 211 }), { kind: 'film', year: 2022, runtime: 90 }))
+    assert.ok(trusted(ask('Short Film', 2022, { durationMin: 200 }), { kind: 'film', year: 2022, runtime: 90 }))
+
+    assert.ok(!trusted(ask('Loki', 2024, { kind: 'show', series: true, season: 1 }), { kind: 'show', year: 2021 }))
+    assert.ok(trusted(ask('Loki', 2021, { kind: 'show', series: true, season: 1 }), { kind: 'show', year: 2021 }))
+    assert.ok(trusted(ask('Loki', 2023, { kind: 'show', series: true, season: 2 }), { kind: 'show', year: 2021 }))
 })
