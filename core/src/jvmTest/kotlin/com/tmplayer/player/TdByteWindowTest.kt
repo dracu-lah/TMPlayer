@@ -77,7 +77,29 @@ class TdByteWindowTest {
 
         @Synchronized
         fun seedOnDisk(offset: Long, length: Long) {
-            onDiskRanges.add(StreamIndex.Range(offset, minOf(fileSize, offset + length)))
+            val end = minOf(fileSize, offset + length)
+            if (end <= offset) return
+            onDiskRanges.add(StreamIndex.Range(offset, end))
+            onDiskRanges.sortBy { it.start }
+            val merged = ArrayList<StreamIndex.Range>(onDiskRanges.size)
+            for (r in onDiskRanges) {
+                val last = merged.lastOrNull()
+                if (last != null && r.start <= last.end) {
+                    merged[merged.lastIndex] = StreamIndex.Range(last.start, maxOf(last.end, r.end))
+                } else {
+                    merged.add(r)
+                }
+            }
+            onDiskRanges.clear()
+            onDiskRanges.addAll(merged)
+        }
+
+        fun deliverMore(fileId: Int, offset: Long, totalFromOffset: Long) {
+            seedOnDisk(offset, totalFromOffset)
+            activeOffset = offset
+            activePrefix = prefixAt(offset)
+            active = false
+            updates.tryEmit(UpdateFile(snapshot(fileId)))
         }
 
         @Synchronized
@@ -321,5 +343,140 @@ class TdByteWindowTest {
         }
         assertFalse(TdByteWindow.hasWarmSessionForTest(88))
         assertFalse(TdByteWindow.isWarmChannelOpenForTest(88))
+    }
+
+    @Test
+    fun `background probeJob restores TDLib cursor to mainAt upon completion without cancelling itself`() = runBlocking {
+        val totalSize = 64L * 1024 * 1024
+        val tailOffset = 60L * 1024 * 1024
+        val disk = File(dir, "probe-job-complete.avi")
+        RandomAccessFile(disk, "rw").use { raf ->
+            raf.setLength(totalSize)
+            raf.seek(0L)
+            raf.write(ByteArray(128 * 1024) { 0x44 })
+            raf.seek(tailOffset)
+            raf.write(ByteArray(512 * 1024) { 0x55 })
+        }
+        // Deliver 96 KiB initially so probeAt returns early and leaves ph.probeJob waiting for 512 KiB.
+        val calls = FakeWindowCalls(diskFile = disk, fileSize = totalSize, probeDeliverBytes = 96L * 1024)
+        calls.seedOnDisk(0L, 128L * 1024)
+        calls.activeOffset = 0L
+        calls.activePrefix = 128L * 1024
+        calls.active = true
+
+        val window = TdByteWindow(calls, Any())
+        window.watch(61)
+        window.lookUp()
+
+        val buf = ByteArray(12 * 1024)
+        window.read(0L, buf, 0, buf.size) // mainAt = 12,288
+        assertTrue(window.awaitBytesAt(tailOffset) >= 96L * 1024)
+        assertEquals(1, calls.downloads.size)
+
+        // Now deliver the full 512 KiB probe while the reader has not yet read back at mainAt:
+        // probeJob itself must complete putBackOnSession and call downloadFile(offset = 12,288, limit = 0).
+        calls.deliverMore(fileId = 61, offset = tailOffset, totalFromOffset = 512L * 1024)
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (calls.downloads.size < 2 && System.currentTimeMillis() < deadline) delay(10L)
+        assertEquals("probeJob must invoke downloadFile back at mainAt", 2, calls.downloads.size)
+        assertEquals(12L * 1024, calls.downloads[1].offset)
+        assertEquals(0L, calls.downloads[1].limit)
+        window.close()
+    }
+
+    @Test
+    fun `protected media never persists disk index even when warm-up is disallowed or skipped`() = runBlocking {
+        val totalSize = 64L * 1024 * 1024
+        val cuesInSeg = 60L * 1024 * 1024 - 24L
+        val cuesAbs = 24L + cuesInSeg
+        val cues = buildSmallCues()
+        fun ebml(id: IntArray, body: ByteArray): ByteArray = ByteArrayOutputStream().apply {
+            id.forEach(::write)
+            write(0x80 or body.size)
+            write(body)
+        }.toByteArray()
+        val ebmlHeader = ebml(intArrayOf(0x1A, 0x45, 0xDF, 0xA3), byteArrayOf(0x42, 0x82.toByte(), 0x84.toByte(), 0x77, 0x65, 0x62, 0x6D))
+        val segHeader = byteArrayOf(
+            0x18, 0x53, 0x80.toByte(), 0x67,
+            0x01, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+        )
+        val cuesPosBytes = ByteArray(4) { i -> (cuesInSeg shr (8 * (3 - i))).toByte() }
+        val seekEntry = ebml(
+            intArrayOf(0x4D, 0xBB),
+            ebml(intArrayOf(0x53, 0xAB), byteArrayOf(0x1C, 0x53, 0xBB.toByte(), 0x6B)) +
+                ebml(intArrayOf(0x53, 0xAC), cuesPosBytes),
+        )
+        val seekHead = ebml(intArrayOf(0x11, 0x4D, 0x9B, 0x74), seekEntry)
+        val headBytes = ebmlHeader + segHeader + seekHead + ByteArray(8192)
+
+        val disk = File(dir, "protected.mkv")
+        RandomAccessFile(disk, "rw").use { raf ->
+            raf.setLength(totalSize)
+            raf.seek(0L)
+            raf.write(headBytes)
+            raf.seek(cuesAbs)
+            raf.write(cues)
+        }
+
+        // 1) StreamWarmup.allowed is FALSE (e.g. Save Mobile Data), and a !canBeSaved item is passed.
+        StreamWarmup.allowed = { false }
+        val protectedItem = com.tmplayer.data.MediaItem(
+            chatId = 1L,
+            messageId = 90L,
+            fileId = 90,
+            title = "Protected.mkv",
+            sizeBytes = totalSize,
+            durationSec = 60,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 0,
+            miniThumbnail = null,
+            date = 1,
+            fileName = "Protected.mkv",
+            canBeSaved = false,
+        )
+        StreamWarmup.warm(protectedItem)
+
+        fun freshCalls() = FakeWindowCalls(diskFile = disk, fileSize = totalSize).apply {
+            seedOnDisk(0L, 64L * 1024)
+            activeOffset = 0L
+            activePrefix = 64L * 1024
+            active = true
+        }
+
+        val w1 = TdByteWindow(freshCalls(), Any())
+        w1.watch(90)
+        w1.lookUp()
+        w1.read(0L, ByteArray(4096), 0, 4096)
+        w1.awaitBytesAt(cuesAbs)
+        w1.close()
+        org.junit.Assert.assertNull(
+            "protected item must never persist .idx even when warm-up was disallowed",
+            StreamIndex.loadCached("AQADwindowUnique90", totalSize),
+        )
+
+        // 2) Completely cold unwarmed open with unknown protection (fileId 91) also fails closed (no .idx).
+        val w2 = TdByteWindow(freshCalls(), Any())
+        w2.watch(91)
+        w2.lookUp()
+        w2.read(0L, ByteArray(4096), 0, 4096)
+        w2.awaitBytesAt(cuesAbs)
+        w2.close()
+        org.junit.Assert.assertNull(
+            "cold open with unknown canBeSaved must not guess savable",
+            StreamIndex.loadCached("AQADwindowUnique91", totalSize),
+        )
+
+        // 3) Savable item (canBeSaved = true) noted even while warm-up is disallowed DOES persist .idx on probe.
+        StreamWarmup.warm(protectedItem.copy(messageId = 92L, fileId = 92, canBeSaved = true))
+        val w3 = TdByteWindow(freshCalls(), Any())
+        w3.watch(92)
+        w3.lookUp()
+        w3.read(0L, ByteArray(4096), 0, 4096)
+        w3.awaitBytesAt(cuesAbs)
+        w3.close()
+        assertNotNull(
+            "known savable item persists .idx on cold probe",
+            StreamIndex.loadCached("AQADwindowUnique92", totalSize),
+        )
     }
 }

@@ -221,7 +221,13 @@ class TdByteWindow internal constructor(
         var deleting = false
 
         var handle: FileChannel? = null
+
+        @kotlin.concurrent.Volatile
         var localPath: String? = null
+
+        @kotlin.concurrent.Volatile
+        var explicitCanBeSaved: Boolean? = null
+
         var expiryJob: Job? = null
 
         val updates: Job = scope.launch {
@@ -341,12 +347,12 @@ class TdByteWindow internal constructor(
             }
         }
 
-        fun claimProbePutBack(): Boolean = synchronized(putBackGuard) {
+        fun claimProbePutBack(cancelProbeJob: Boolean = true): Boolean = synchronized(putBackGuard) {
             if (!probeCursorPinned) return@synchronized false
             probeCursorPinned = false
             val running = probeJob
             probeJob = null
-            running?.cancel()
+            if (cancelProbeJob) running?.cancel()
             true
         }
 
@@ -356,12 +362,14 @@ class TdByteWindow internal constructor(
 
     /**
      * Points this at [fileId] and takes or creates the [FileSession] keeping the window current.
+     * [canBeSaved] propagates Telegram's content protection flag when known by the caller.
      */
-    fun watch(fileId: Int) {
+    fun watch(fileId: Int, canBeSaved: Boolean? = null) {
         shut = false
         val stamp = Accounts.stamp
         owner = stamp
         this.fileId = fileId
+        StreamWarmup.noteFileProtection(stamp, fileId, canBeSaved)
         playhead?.let(::letGo)
         playhead = takePlayhead(stamp, fileId)
         lowStorage = LowStorageStreams.isRolling(fileId)
@@ -372,6 +380,7 @@ class TdByteWindow internal constructor(
             parkOrDestroy(prev)
         }
         val (active, reclaimed) = acquireSession(stamp, clientIdentity, calls, fileId)
+        if (canBeSaved != null) active.explicitCanBeSaved = canBeSaved
         session = active
         reclaimedWarmSession = reclaimed && active.size > 0L
         if (active.size > 0L) lastKnownSize = active.size
@@ -960,12 +969,12 @@ class TdByteWindow internal constructor(
                 if (ph.probe != finalProbe) return@launch
                 if (whole < 0) {
                     Logger.i(TAG, "File $fileId: the probe at $target did not finish; its reads wait the ordinary way")
-                    val _ = ph.claimProbePutBack()
+                    val _ = ph.claimProbePutBack(cancelProbeJob = false)
                     return@launch
                 }
                 val landed = onDiskAt(s, target)
                 cacheProbedIndex(s, target, landed, exactIndexLen)
-                if (ph.claimProbePutBack()) putBackOnSession(s, ph)
+                if (ph.claimProbePutBack(cancelProbeJob = false)) putBackOnSession(s, ph)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -975,15 +984,22 @@ class TdByteWindow internal constructor(
         return run
     }
 
-    /** Retains a probed `Cues`/`moov` slice in [HotSliceCache] and persists its compact cue table. */
+    /** Retains a probed `Cues`/`moov` slice in [HotSliceCache] and persists its compact cue table when savable. */
     private suspend fun cacheProbedIndex(s: FileSession, target: Long, availableRun: Long, exactIndexLen: Long?) {
         if (exactIndexLen == null || availableRun <= 0L) return
         val toCache = minOf(availableRun, exactIndexLen, StreamIndex.MAX_CUES_BYTES).toInt()
         if (toCache <= 0) return
         val indexBytes = readDiskSlice(s, target, toCache) ?: return
         HotSliceCache.put(s.owner, s.fileId, target, indexBytes)
-        val uid = s.uniqueId
-        if (uid != null && !StreamWarmup.isProtected(s.owner, s.fileId) && StreamIndex.loadCached(uid, s.size, s.owner) == null) {
+        val uid = s.uniqueId ?: return
+        val mayPersist = StreamWarmup.mayPersistIndex(s.owner, s.fileId, s.explicitCanBeSaved)
+        if (!mayPersist) {
+            if (s.explicitCanBeSaved == false || StreamWarmup.isProtected(s.owner, s.fileId)) {
+                StreamIndex.forgetCached(uid, s.owner)
+            }
+            return
+        }
+        if (StreamIndex.loadCached(uid, s.size, s.owner) == null) {
             val headBytes = readHeadBytes(s, StreamWarmup.HEAD_BYTES.toInt()) ?: return
             val range = StreamIndex.Range(target, target + indexBytes.size)
             StreamIndex.extractEntry(headBytes, indexBytes, range, s.size)?.let { entry ->

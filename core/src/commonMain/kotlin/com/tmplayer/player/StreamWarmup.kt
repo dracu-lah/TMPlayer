@@ -115,6 +115,7 @@ object StreamWarmup {
     private val jobs = LinkedHashMap<Int, Job>()
     private val claimedAt = LinkedHashMap<ScopedFile, Long>()
     private val protectedFiles = LinkedHashSet<ScopedFile>()
+    private val savableFiles = LinkedHashSet<ScopedFile>()
     private val warmedDcs = HashSet<Int>()
     private var warmedDcsOwner: AccountStamp = Accounts.stamp
     private var dcWarmJob: Job? = null
@@ -135,6 +136,7 @@ object StreamWarmup {
             warmedAt.clear()
             claimedAt.clear()
             protectedFiles.clear()
+            savableFiles.clear()
             warmedDcs.clear()
             warmedDcsOwner = Accounts.stamp
         }
@@ -142,10 +144,62 @@ object StreamWarmup {
     }
 
     /**
+     * Records [item]'s `canBeSaved` flag (including any quality, split piece, or part file ids)
+     * under the active profile regardless of whether network warm-up is currently allowed, so
+     * [TdByteWindow] and bare-`fileId` warm-ups never persist `.idx` files for protected media.
+     */
+    fun noteItemProtection(item: MediaItem, parentCanBeSaved: Boolean = true) {
+        val owner = Accounts.stamp
+        if (!OwnedSessions.mayAct(owner)) return
+        val savable = parentCanBeSaved && item.canBeSaved
+        noteFileProtection(owner, item.fileId, savable)
+        noteFileProtection(owner, item.uploadFileId, savable)
+        for (q in item.qualities) noteFileProtection(owner, q.fileId, savable)
+        for (piece in item.pieces) noteFileProtection(owner, piece.fileId, savable && piece.canBeSaved)
+        for (part in item.parts) noteFileProtection(owner, part.fileId, savable && part.canBeSaved)
+    }
+
+    internal fun noteFileProtection(owner: AccountStamp, fileId: Int, canBeSaved: Boolean?) {
+        if (fileId <= 0 || canBeSaved == null || !OwnedSessions.mayAct(owner)) return
+        val scoped = ScopedFile(owner, fileId)
+        synchronized(this) {
+            if (!canBeSaved) {
+                savableFiles.remove(scoped)
+                protectedFiles.remove(scoped)
+                protectedFiles.add(scoped)
+                while (protectedFiles.size > 256) {
+                    val eldest = protectedFiles.firstOrNull() ?: break
+                    protectedFiles.remove(eldest)
+                }
+            } else if (scoped !in protectedFiles) {
+                savableFiles.remove(scoped)
+                savableFiles.add(scoped)
+                while (savableFiles.size > 256) {
+                    val eldest = savableFiles.firstOrNull() ?: break
+                    savableFiles.remove(eldest)
+                }
+            }
+        }
+    }
+
+    /**
+     * Fail-closed check for whether a container index of [fileId] under [owner] may be persisted to
+     * disk: false whenever marked `!canBeSaved` or when protection status is unknown (`null`).
+     */
+    internal fun mayPersistIndex(owner: AccountStamp, fileId: Int, explicitCanBeSaved: Boolean? = null): Boolean {
+        if (fileId <= 0 || explicitCanBeSaved == false) return false
+        val scoped = ScopedFile(owner, fileId)
+        return synchronized(this) {
+            if (scoped in protectedFiles) false else (explicitCanBeSaved == true || scoped in savableFiles)
+        }
+    }
+
+    /**
      * Warms [item]'s stream: single videos, multi-part films (`CD1`), split byte pieces (piece 0
      * head + last piece tail), and ZIP/RAR containers (head + tail).
      */
     fun warm(item: MediaItem, startAt: (suspend () -> Long)? = null) {
+        noteItemProtection(item)
         if (!isAllowed()) return
         if (item.pieces.isNotEmpty()) {
             val playable = SplitPieces.playablePieces(item.pieces)
@@ -164,7 +218,7 @@ object StreamWarmup {
                 durationMs = first.durationSec * 1000L,
                 startAt = null,
                 mode = Mode.Video,
-                canBeSaved = first.canBeSaved,
+                canBeSaved = item.canBeSaved && first.canBeSaved,
             )
             return
         }
@@ -199,6 +253,8 @@ object StreamWarmup {
         archive: Boolean,
         canBeSaved: Boolean = true,
     ) {
+        if (first != null) noteItemProtection(first, parentCanBeSaved = canBeSaved)
+        if (last != null) noteItemProtection(last, parentCanBeSaved = canBeSaved)
         if (!isAllowed()) return
         if (first != null && first.fileId > 0) {
             val mode = when {
@@ -232,6 +288,7 @@ object StreamWarmup {
      * resolved before any bytes are fetched.
      */
     suspend fun warmDetail(item: MediaItem, watched: WatchPoint? = null) {
+        noteItemProtection(item)
         if (!isAllowed()) return
         val hook = detailWarmer
         if (hook != null) {
@@ -256,7 +313,7 @@ object StreamWarmup {
         durationMs: Long = 0L,
         startAt: (suspend () -> Long)? = null,
     ) {
-        enqueue(fileId, sizeBytes, durationMs, startAt, Mode.Video, canBeSaved = true)
+        enqueue(fileId, sizeBytes, durationMs, startAt, Mode.Video, canBeSaved = null)
     }
 
     private fun enqueue(
@@ -265,21 +322,16 @@ object StreamWarmup {
         durationMs: Long,
         startAt: (suspend () -> Long)?,
         mode: Mode,
-        canBeSaved: Boolean,
+        canBeSaved: Boolean?,
     ) {
-        if (fileId <= 0 || !isAllowed()) return
+        if (fileId <= 0) return
         val owner = Accounts.stamp
         if (!OwnedSessions.mayAct(owner)) return
+        noteFileProtection(owner, fileId, canBeSaved)
+        if (!isAllowed()) return
         val now = System.currentTimeMillis()
         val scoped = ScopedFile(owner, fileId)
         synchronized(this) {
-            if (!canBeSaved) {
-                protectedFiles.add(scoped)
-                while (protectedFiles.size > 128) {
-                    val eldest = protectedFiles.firstOrNull() ?: break
-                    protectedFiles.remove(eldest)
-                }
-            }
             if (fileId in claimed || jobs[fileId]?.isActive == true) return
             if ((warmedAt[scoped] ?: 0L) > now - FRESH_MS) return
             warmedAt[scoped] = now
@@ -302,14 +354,15 @@ object StreamWarmup {
      * and cancelled immediately on profile switch.
      */
     fun warmMediaDcs(rows: List<HomeRow>, delayMs: Long = DC_WARM_DELAY_MS) {
-        if (!mayWarmDcsNow()) return
         val candidates = collectHomeCandidates(rows)
-        if (candidates.isEmpty()) return
+        for (item in candidates) noteItemProtection(item)
+        if (!mayWarmDcsNow() || candidates.isEmpty()) return
         warmMediaDcsForItems(candidates, delayMs)
     }
 
     /** Pre-handshakes unseen media datacenters for [items]; see [warmMediaDcs]. */
     fun warmMediaDcsForItems(items: Collection<MediaItem>, delayMs: Long = DC_WARM_DELAY_MS) {
+        for (item in items) noteItemProtection(item)
         if (items.isEmpty() || !mayWarmDcsNow()) return
         val owner = Accounts.stamp
         if (!OwnedSessions.mayAct(owner)) return
@@ -473,7 +526,7 @@ object StreamWarmup {
         durationMs: Long,
         startAt: (suspend () -> Long)?,
         mode: Mode,
-        canBeSaved: Boolean,
+        canBeSaved: Boolean?,
     ) {
         val started = System.currentTimeMillis()
         val calls = openCalls(owner) ?: return
@@ -530,7 +583,12 @@ object StreamWarmup {
                 Mode.Video -> Unit
             }
 
-            val uniqueId = file.remote.uniqueId.takeIf { canBeSaved && HomeThumbs.validKey(it) }
+            val rawUniqueId = file.remote.uniqueId.takeIf(HomeThumbs::validKey)
+            val allowPersist = mayPersistIndex(owner, fileId, canBeSaved)
+            if (!allowPersist && isProtected(owner, fileId) && rawUniqueId != null) {
+                StreamIndex.forgetCached(rawUniqueId, owner)
+            }
+            val uniqueId = rawUniqueId.takeIf { allowPersist }
             var persisted = StreamIndex.loadCached(uniqueId, size, owner)
             persisted?.indexRange?.let { LowStorageStreams.knowIndex(fileId, it.start, size) }
 

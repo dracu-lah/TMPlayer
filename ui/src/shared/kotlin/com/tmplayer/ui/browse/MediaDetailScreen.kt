@@ -174,6 +174,7 @@ fun MediaDetailScreen(
     com.tmplayer.ui.components.BindSlideUpAtTop { scroll.value == 0 }
     val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
     LaunchedEffect(item.id) {
+        com.tmplayer.player.StreamWarmup.noteItemProtection(item)
         if (tv && com.tmplayer.ui.theme.Motion.lowEnd) {
             kotlinx.coroutines.delay(com.tmplayer.player.StreamWarmup.DETAIL_LOW_END_TV_DELAY_MS)
         }

@@ -15,7 +15,11 @@ import java.nio.file.StandardOpenOption
  * is missed while it is in flight) and learns the size. The download is asked for where the first
  * read lands, not at byte 0: a resumed video's first request goes to where it resumes.
  */
-class TdStreamBytes(private val td: TdlClient, val fileId: Int) : StreamBytes {
+class TdStreamBytes(
+    private val td: TdlClient,
+    val fileId: Int,
+    private val canBeSaved: Boolean? = null,
+) : StreamBytes {
 
     private val window = TdByteWindow(td)
 
@@ -31,7 +35,7 @@ class TdStreamBytes(private val td: TdlClient, val fileId: Int) : StreamBytes {
      * decides where the download starts ([TdByteWindow.awaitBytesAt]).
      */
     suspend fun start(from: Long? = null) {
-        window.watch(fileId)
+        window.watch(fileId, canBeSaved)
         size = window.lookUp()
         // A finished file needs nothing from TDLib, not even a download request, which would only
         // re-enter its scheduler for bytes that are already sitting on disk.

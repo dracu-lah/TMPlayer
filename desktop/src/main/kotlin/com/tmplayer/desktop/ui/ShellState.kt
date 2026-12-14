@@ -519,6 +519,7 @@ class ShellState(
      * multi-copy film resolves `copyToPlay` first so the actual copy Play will open is warmed.
      */
     fun warmStream(item: MediaItem, fromStart: Boolean = false) {
+        com.tmplayer.player.StreamWarmup.noteItemProtection(item)
         if (!item.isJoined && item.parts.size <= 1 && item.fileId <= 0) return
         Background.scope.launch {
             val picked = if (item.versions.size > 1) runCatching { settings.copyToPlay(item) }.getOrDefault(item) else item
@@ -527,6 +528,7 @@ class ShellState(
     }
 
     private suspend fun warmResolvedStream(item: MediaItem, fromStart: Boolean) {
+        com.tmplayer.player.StreamWarmup.noteItemProtection(item)
         if (item.isJoined) {
             val playable = com.tmplayer.data.SplitPieces.playablePieces(item.pieces)
             if (playable.isEmpty()) return

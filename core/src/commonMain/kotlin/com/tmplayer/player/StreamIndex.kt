@@ -727,6 +727,16 @@ object StreamIndex {
         }
     }
 
+    /** Deletes any persisted index for [uniqueId] under [stamp], e.g. when a chat turns content protection on. */
+    fun forgetCached(uniqueId: String?, stamp: AccountStamp = Accounts.stamp) {
+        if (!HomeThumbs.validKey(uniqueId)) return
+        val id = uniqueId ?: return
+        synchronized(cacheLock) { memoryEntries.remove(MemoryKey(stamp, id)) }
+        val base = baseDir() ?: return
+        val file = File(folderOf(base, stamp.folder), indexFileName(id))
+        val _ = runCatching { file.delete() }
+    }
+
     /** Purges persisted indices for [folder] (null for the adopted profile). */
     fun clearCached(folder: String?) {
         clearMemoryCache()

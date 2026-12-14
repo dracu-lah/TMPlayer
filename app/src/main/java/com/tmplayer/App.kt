@@ -149,8 +149,10 @@ class App : Application() {
             !NetworkMonitor.metered.value && NetworkMonitor.canTryInternet()
         }
         suspend fun warmAndroidItem(item: com.tmplayer.data.MediaItem, resumeHintMs: Long? = null) {
+            com.tmplayer.player.StreamWarmup.noteItemProtection(item)
             val store = SettingsStore(this@App)
             val picked = if (item.versions.size > 1) runCatching { store.copyToPlay(item) }.getOrDefault(item) else item
+            com.tmplayer.player.StreamWarmup.noteItemProtection(picked)
             if (picked.locality == com.tmplayer.data.MediaItem.Locality.Downloaded) return
             if (picked.isJoined) {
                 val playable = com.tmplayer.data.SplitPieces.playablePieces(picked.pieces)
