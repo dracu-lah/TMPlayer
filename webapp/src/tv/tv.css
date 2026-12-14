@@ -423,7 +423,7 @@ html[data-form=tv] .signin {
 }
 /* The brand as the app's TV sign in sets it (BrandLockup, BrandSize.Medium): a 44 dp mark, the name in 26 beside it. */
 html[data-form=tv] .signin-brand { gap: calc(var(--dp) * 14); margin-bottom: calc(var(--dp) * 12); }
-html[data-form=tv] .signin-mark, html[data-form=tv] .signin-brand .signin-mark { width: calc(var(--dp) * 44); height: calc(var(--dp) * 44); border-radius: calc(var(--dp) * 10); }
+html[data-form=tv] .signin-mark, html[data-form=tv] .signin-brand .signin-mark { width: calc(var(--dp) * 44); height: calc(var(--dp) * 44); }
 html[data-form=tv] .signin-word { font-size: calc(var(--dp) * 26); line-height: calc(var(--dp) * 32); }
 html[data-form=tv] .signin h1 { font-size: calc(var(--dp) * 28); line-height: calc(var(--dp) * 36); }
 html[data-form=tv] .signin .steps { padding-left: calc(var(--dp) * 20); gap: calc(var(--dp) * 4); }

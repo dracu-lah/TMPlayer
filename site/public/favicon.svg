@@ -1,17 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-labelledby="tmplayer-favicon-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="108" height="108" role="img" aria-labelledby="tmplayer-favicon-title">
   <title id="tmplayer-favicon-title">TMPlayer</title>
   <!--
-    The launcher icon's mark, scaled up inside the tile. A browser tab never masks the artwork, so
-    the safe circle the adaptive icon has to respect would only waste pixels at 16 by 16, where
-    every one of them is needed for the play triangle to read at all.
+    Micro-optical favicon variant (Balanced preset: translate(41, 38) scale(0.92)), with slightly
+    bolder scrubber and dot proportions so 16x16 and 32x32 browser tabs stay sharp and uncrowded.
   -->
-  <rect x="0" y="0" width="108" height="108" rx="22" ry="22" fill="#1E1E28"/>
-  <g transform="translate(-18.9 -18.9) scale(1.35)">
-    <path fill="#3A3A46" d="M36,33 H72 A5,5 0 0 1 77,38 V60 A5,5 0 0 1 72,65 H36 A5,5 0 0 1 31,60 V38 A5,5 0 0 1 36,33 Z"/>
-    <path fill="#0E0E12" d="M36,34.5 H72 A3.5,3.5 0 0 1 75.5,38 V60 A3.5,3.5 0 0 1 72,63.5 H36 A3.5,3.5 0 0 1 32.5,60 V38 A3.5,3.5 0 0 1 36,34.5 Z"/>
-    <path fill="#EDEDF2" d="M48,40.5 L65,49 L48,57.5 Z"/>
-    <path fill="#2AABEE" d="M36.5,70 H55.5 A2.5,2.5 0 0 1 55.5,75 H36.5 A2.5,2.5 0 0 1 36.5,70 Z"/>
-    <path fill="#3A3A46" d="M66.5,70 H71.5 A2.5,2.5 0 0 1 71.5,75 H66.5 A2.5,2.5 0 0 1 66.5,70 Z"/>
-    <circle cx="62" cy="72.5" r="5.5" fill="#EDEDF2"/>
-  </g>
+  <defs>
+    <linearGradient id="tmplayer-fav-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B4256"/>
+      <stop offset="100%" stop-color="#2A3040"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tmplayer-fav-bg)" d="M512,0 C830,0 926,16 968,58 C1008,98 1024,194 1024,512 C1024,830 1008,926 968,968 C926,1008 830,1024 512,1024 C194,1024 98,1008 58,968 C16,926 0,830 0,512 C0,194 16,98 58,58 C98,16 194,0 512,0 Z"/>
+  <path fill="#0E1016" d="M512.04,109.76 C773.32,109.76 852.44,122.64 881.88,152.08 C905.8,176 905.8,244.08 905.8,407.84 C905.8,571.6 905.8,639.68 881.88,663.6 C852.44,693.04 773.32,705.92 512.04,705.92 C250.76,705.92 171.64,693.04 142.2,663.6 C118.28,639.68 118.28,571.6 118.28,407.84 C118.28,244.08 118.28,176 142.2,152.08 C171.64,122.64 250.76,109.76 512.04,109.76 Z"/>
+  <path fill="#FFFFFF" d="M652.46,422.76 C646.38,445.87 617.64,462.19 560.16,494.85 C504.6,526.41 476.82,542.2 454.43,535.85 C445.17,533.23 436.74,528.25 429.94,521.39 C413.49,504.79 413.49,472.6 413.49,408.21 C413.49,343.82 413.49,311.63 429.94,295.03 C436.74,288.17 445.17,283.18 454.43,280.56 C476.82,274.22 504.6,290 560.16,321.57 C617.64,354.22 646.38,370.55 652.46,393.65 C654.97,403.19 654.97,413.22 652.46,422.76 Z"/>
+  <path fill="#FFFFFF" fill-opacity="0.26" d="M626.12,807.12 H850.6 A29.44,29.44 0 0 1 850.6,866 H626.12 A29.44,29.44 0 0 1 626.12,807.12 Z"/>
+  <path fill="#38B6FF" d="M173.48,807.12 H626.12 A29.44,29.44 0 0 1 626.12,866 H173.48 A29.44,29.44 0 0 1 173.48,807.12 Z"/>
+  <path fill="#FFFFFF" d="M532.28,836.56 A93.84,93.84 0 1 1 719.96,836.56 A93.84,93.84 0 1 1 532.28,836.56 Z"/>
 </svg>
