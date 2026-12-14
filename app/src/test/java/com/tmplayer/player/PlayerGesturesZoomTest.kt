@@ -50,6 +50,7 @@ class PlayerGesturesZoomTest {
     private var scrubs = 0
 
     private lateinit var gestures: PlayerGestures
+    private lateinit var window: android.view.Window
 
     // The hand's side: which fingers are down, and where.
     private val fingers = linkedMapOf<Int, Pair<Float, Float>>()
@@ -59,6 +60,7 @@ class PlayerGesturesZoomTest {
     @Before
     fun setUp() {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
+        window = activity.window
         gestures = PlayerGestures(
             context = activity,
             window = activity.window,
@@ -601,6 +603,69 @@ class PlayerGesturesZoomTest {
         liftBoth()
         assertEquals("the pinch is not a level drag", count, levels.size)
         assertEquals(PictureZoom.FLOOR, zoom.scale, 0.0001f)
+    }
+
+    // ---- a pinch never changes the brightness ---------------------------------------------
+    //
+    // Bug report (2026-12-15): pinching far in sometimes changed the picture's brightness, and it
+    // stayed changed. A finger of a pinch that went down in the brightness strip started a level
+    // drag, measured from where the other finger went down, and the window kept that override.
+
+    private fun brightnessUntouched(what: String) {
+        assertEquals("$what: the window keeps the system's brightness", -1f, window.attributes.screenBrightness, 0f)
+        assertTrue("$what: no brightness level shown", levels.none { it.third })
+    }
+
+    @Test
+    fun `lifting the strip finger of a zoomed pinch leaves the brightness alone`() {
+        zoomInToAbout300()
+        // An upright pinch: the first finger in the left strip, the second straight below it.
+        down(0, 200f, 150f)
+        down(1, 240f, 700f)
+        move(20, path(0, 200f, 150f, 200f, 60f), path(1, 240f, 700f, 240f, 1000f))
+        up(0)
+        move(10, path(1, 240f, 1000f, 260f, 980f))
+        up(1)
+        brightnessUntouched("finger left down")
+    }
+
+    @Test
+    fun `two fingers moving together in the strip of a zoomed picture pan and never set brightness`() {
+        zoomInToAbout300()
+        down(0, 150f, 800f)
+        down(1, 400f, 820f)
+        move(20, path(0, 150f, 800f, 150f, 400f), path(1, 400f, 820f, 400f, 420f))
+        liftBoth()
+        brightnessUntouched("zoomed two finger drag")
+        assertTrue("the two fingers moved the picture", pans.isNotEmpty())
+    }
+
+    @Test
+    fun `two fingers moving together at 100 per cent never set brightness or volume`() {
+        down(0, 200f, 800f)
+        down(1, 500f, 820f)
+        move(20, path(0, 200f, 800f, 200f, 300f), path(1, 500f, 820f, 500f, 320f))
+        liftBoth()
+        brightnessUntouched("two finger drag")
+        down(0, 2200f, 800f)
+        down(1, 1900f, 820f)
+        move(20, path(0, 2200f, 800f, 2200f, 300f), path(1, 1900f, 820f, 1900f, 320f))
+        liftBoth()
+        assertTrue("no volume level either", levels.isEmpty())
+    }
+
+    @Test
+    fun `pinching in and out many times from the strip never changes the brightness`() {
+        repeat(4) {
+            down(0, 150f, 300f)
+            down(1, 700f, 800f)
+            move(25, path(0, 150f, 300f, 60f, 80f), path(1, 700f, 800f, 1100f, 1050f))
+            up(0)
+            move(8, path(1, 1100f, 1050f, 1100f, 700f))
+            up(1)
+        }
+        assertTrue("the pinches zoomed in", zoom.scale > 1.5f)
+        brightnessUntouched("repeated pinches")
     }
 
     // ---- the end of a touch ------------------------------------------------------------------

@@ -2370,6 +2370,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // lurch the viewer sees. Almost every video is landscape, so landscape is what the loader
         // opens in, and a portrait clip turns once, later.
         applyOrientation()
+        // One refresh rate through every turn: the switch at a turn was the flash the viewer saw.
+        SteadyRefreshRate.hold(this)
+        BrightnessCarry.restore(window, savedInstanceState)
         openOnTheTap()
         setContentView(R.layout.activity_player)
         fadeContentThrough()
@@ -5008,6 +5011,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The viewer's choice where it is honoured, otherwise the device's own way ([ScreenOrientation.Follow]). */
     private fun effectiveOrientation(): ScreenOrientation =
         if (orientationHonoured()) orientation else ScreenOrientation.Follow
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        BrightnessCarry.save(window, outState)
+    }
 
     /** The rotate button comes and goes with the window: a fold, a split screen, a resize. */
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -9648,6 +9656,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             hideSkipPill()
             undoChip?.hide()
         }
+        if (isInPictureInPictureMode) SteadyRefreshRate.release(window) else SteadyRefreshRate.hold(this)
         subtitleView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         subtitleTwin?.visibility = subtitleView.visibility
         downloadChip.visibility = View.GONE

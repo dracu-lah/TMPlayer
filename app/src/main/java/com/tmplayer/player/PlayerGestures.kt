@@ -290,7 +290,7 @@ class PlayerGestures(
                 // it is back at 100 per cent. Brightness and volume do not wait: an up or down drag
                 // that starts in the left or right strip still sets them, so zooming in never costs
                 // the viewer the two controls they use most. Anything else in the strip pans.
-                if (dragKind == DRAG_NONE && zoomed() && startsInLevelStrip(from)) {
+                if (dragKind == DRAG_NONE && zoomed() && !twoFingers && startsInLevelStrip(from)) {
                     val travelX = event.x - from.x
                     val travelY = event.y - from.y
                     val drag = GestureTuning.classify(travelX / density, travelY / density)
@@ -309,8 +309,11 @@ class PlayerGestures(
                     onPan(-distanceX, -distanceY)
                     return true
                 }
-                // The finger left down after a pinch is still the pinch's, never a volume drag.
-                if (pinched) return false
+                // Two fingers are a pinch, or the start of one, never a level drag or a scrub: the
+                // detector measures from the first finger's down to whichever finger leads, so the
+                // window kept a brightness nobody asked for (2026-12-15). The finger left down
+                // after a pinch is still the pinch's too.
+                if (pinched || twoFingers) return false
                 if (dragKind == DRAG_NONE && !begin(from, event)) return false
 
                 // Measured from where the finger went down rather than summed step by step, so a
@@ -345,6 +348,9 @@ class PlayerGestures(
 
     /** True from a pinch's start to the end of the touch it was part of. */
     private var pinched = false
+
+    /** True from a second finger's landing to the end of the touch, whether or not a pinch began. */
+    private var twoFingers = false
 
     /** True while the pinch under way drives the free zoom. */
     private var zooming = false
@@ -423,6 +429,7 @@ class PlayerGestures(
             if (finished) onChrome = false
             return false
         }
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) twoFingers = true
         trackHold(event)
         pinch.onTouchEvent(event)
         detector.onTouchEvent(event)
@@ -438,6 +445,7 @@ class PlayerGestures(
             dragKind = DRAG_NONE
             scaling = false
             pinched = false
+            twoFingers = false
             endZoom()
         }
         return false
@@ -499,6 +507,7 @@ class PlayerGestures(
         dragKind = DRAG_NONE
         scaling = false
         pinched = false
+        twoFingers = false
         endZoom()
         onChrome = false
         palm = false
