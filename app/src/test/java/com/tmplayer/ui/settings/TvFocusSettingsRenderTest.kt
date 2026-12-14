@@ -201,6 +201,8 @@ class TvFocusSettingsRenderTest {
         assertTrue("$what: the focused row is filled ($fillColour)", focused.any { colourOnTopEdge(frame, it.boundsInWindow, fillColour) })
         // The ring is drawn only when the viewer asked for High contrast focus; in daylight the ring colour is the fill's own.
         if (high) {
+            // The ring is drawn on the focused row's own fill (the ink on it), so it is the fill it must stand out from.
+            if (ringColour != fillColour) assertTrue("$what: the ring stands out from the fill by 3:1", com.tmplayer.ui.theme.FocusContrast.againstSurface(ringColour, fillColour) >= com.tmplayer.ui.theme.FocusContrast.Minimum)
             assertTrue("$what: the focused row draws the ring ($ringColour)", focused.any { colourOnTopEdge(frame, it.boundsInWindow, ringColour) })
         } else if (ringColour != fillColour) {
             assertTrue("$what: the focused row is the fill alone, no ring ($ringColour)", focused.none { colourOnTopEdge(frame, it.boundsInWindow, ringColour) })

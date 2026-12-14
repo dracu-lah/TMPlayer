@@ -400,6 +400,8 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     LaunchedEffect(state) { state.settings.detailFirst.collect { state.detailFirst = it } }
     // New videos in the starred chats and the other checks, for as long as the app runs.
     DesktopChecks(state)
+    // Keys the removed support flow left in this profile's settings are dropped, once per profile shell.
+    LaunchedEffect(state) { val _ = runCatching { state.settings.retireOldKeys() } }
     // "Only my folders" is retired, and the folders themselves moved into Add chats (HX29): the
     // old switch is read once and dropped, and nothing is hidden because of it.
     LaunchedEffect(Unit) { val _ = runCatching { state.settings.takeOnlyFolders() } }

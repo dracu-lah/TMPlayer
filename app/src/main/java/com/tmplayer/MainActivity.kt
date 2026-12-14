@@ -1056,8 +1056,8 @@ private fun Root() {
             newVideoOffer = true
         }
     }
-    // Keys the removed support flow left in the settings are dropped, once per launch.
-    LaunchedEffect(Unit) { val _ = runCatching { settings.retireOldKeys() } }
+    // Keys the removed support flow left in the settings are dropped, once per launch and for each profile that becomes active.
+    LaunchedEffect(activeProfileFolder) { val _ = runCatching { settings.retireOldKeys() } }
     // Finished videos are counted here, in the process, so a watch counts even while a screen is
     // being rebuilt behind the player.
     // The notification permission is asked in context, once ([com.tmplayer.data.FirstUseAsks]): at the first

@@ -145,6 +145,23 @@ class FirstUseAsksTest {
     }
 
     @Test
+    fun `retiring the donation keys cleans each profile's own store, twice is harmless, and other keys stay`() = runBlocking {
+        val keep = stringPreferencesKey("theme_choice")
+        for (name in listOf("tm-retire-a", "tm-retire-b")) {
+            val (store, data) = openStore(name)
+            data.edit {
+                it[stringPreferencesKey("support_places")] = "x"
+                it[keep] = "dark"
+            }
+            store.retireOldKeys()
+            store.retireOldKeys()
+            val after = data.data.first()
+            assertNull(after[stringPreferencesKey("support_places")])
+            assertEquals("dark", after[keep])
+        }
+    }
+
+    @Test
     fun `the TV home screen answer is remembered, Yes turns it on and Not now leaves it off`() = runBlocking {
         val (no, _) = openStore("tm-wn-no")
         assertFalse(no.watchNextAsked.first())
