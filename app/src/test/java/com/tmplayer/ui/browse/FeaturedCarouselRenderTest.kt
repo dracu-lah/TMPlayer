@@ -31,7 +31,9 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -623,5 +625,65 @@ class FeaturedCarouselRenderTest {
         rule.onNodeWithTag(HERO_PLAY_TAG).performClick()
         rule.waitForIdle()
         assertEquals("dot tap scrolled to slide 2", slides[2].item.title, played.last())
+    }
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `tapping the page body opens detail and tapping Play plays (T3_4)`() {
+        FormFactor.override(false)
+        Motion.reduced = false
+        val slides = HomeFeatured.pick(SeriesShelf.arrange(listOf(video("Night.Train.2019.1080p.WEB-DL.mkv"))))
+        val played = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    FeaturedCarousel(
+                        picks = slides,
+                        height = 480.dp,
+                        under = 24.dp,
+                        start = 16.dp,
+                        end = 16.dp,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        chatTitle = { "Film Club" },
+                        active = false,
+                        onPlay = { item, _ -> played += item.title },
+                        onDetails = { pick -> opened += pick.item.title },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag(HERO_PLAY_TAG).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(slides[0].item.title), played)
+        assertTrue("Play did not also open detail", opened.isEmpty())
+        // A tap on the picture, well above the words and Play.
+        rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * 0.15f)) }
+        rule.waitForIdle()
+        assertEquals(listOf(slides[0].item.title), opened)
+        assertEquals("the body tap did not play", 1, played.size)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `on a television the page body is not a click target, only Play is`() {
+        FormFactor.override(true)
+        Motion.reduced = false
+        val slides = HomeFeatured.pick(SeriesShelf.arrange(listOf(video("Night.Train.2019.1080p.WEB-DL.mkv"))))
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    FeaturedCarousel(
+                        picks = slides, height = 480.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        chatTitle = { "Film Club" }, active = false, onPlay = { _, _ -> }, onDetails = {},
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val clickable = rule.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes()
+        assertTrue("only Play and the dots click on a television", clickable.none { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open details" })
+        FormFactor.override(false)
     }
 }

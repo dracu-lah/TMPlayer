@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,33 +87,34 @@ internal fun ListPage(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                     .padding(top = if (touch) 64.dp else Tv.SafeV),
             ) { list, cards, _ ->
-                val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-                // The cards a Page or Channel key can land on (WP-12), by their lazy item key.
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                // The rows a Page or Channel key can land on (WP-12), by their lazy item key.
                 val pageTiles = com.tmplayer.ui.components.rememberPageTiles()
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Adaptive(if (touch) 160.dp else 240.dp),
+                // Space-saving rows (a small 16:9 picture, two lines of name, one of facts, More): a long list reads at a glance.
+                androidx.compose.foundation.lazy.LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = sides.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
                         end = sides.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
                         bottom = if (touch) 24.dp else Tv.SafeV,
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(if (touch) 10.dp else 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 20.dp),
-                    modifier = Modifier.fillMaxWidth().weight(1f).dropStaleArrowRepeats().pageKeys(gridState, pageTiles).testTag(LIST_GRID_TAG),
+                    verticalArrangement = Arrangement.spacedBy(if (touch) 2.dp else 4.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).dropStaleArrowRepeats().pageKeys(listState, pageTiles).testTag(LIST_GRID_TAG),
                 ) {
                     items(cards, key = { it.key }) { card ->
                         val tile = card.tile
                         LaunchedEffect(tile.key) { onArtWanted(tile) }
                         val item = art[tile.key] ?: remember(tile) { tile.toMediaItem() }
-                        MediaCard(
+                        VideoListRow(
                             item = item,
-                            watched = null,
                             // A show is named as the show, its episode's picture on it.
-                            title = tile.title.takeIf { tile.isShow },
+                            title = tile.title.takeIf { tile.isShow } ?: rememberVideoName(item),
+                            detail = "",
+                            chatTitle = tile.chatTitle,
+                            fraction = 0f,
+                            finished = false,
                             onClick = { onOpen(tile) },
-                            onLongClick = { menu = list to card },
-                            dense = touch,
+                            onHold = { menu = list to card },
                             modifier = Modifier.pageTile(pageTiles, card.key),
                         )
                     }

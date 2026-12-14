@@ -2,6 +2,11 @@ package com.tmplayer.ui.browse
 
 import com.tmplayer.ui.theme.focusScale
 import com.tmplayer.ui.theme.focusEdge
+import com.tmplayer.ui.components.COMPACT_THUMB_LARGE
+import com.tmplayer.ui.components.COMPACT_THUMB_TOUCH
+import com.tmplayer.ui.components.DurationBadge
+import com.tmplayer.ui.components.RowMoreButton
+import com.tmplayer.ui.components.compactRowMeta
 import com.tmplayer.ui.components.keepTopInSight
 import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.LocalBackdrop
@@ -2899,13 +2904,15 @@ internal fun TileCaption(
 }
 
 /**
- * A History video (Continue watching, Watch later, Watched) as a list row: the same frame, poster
- * and type as the chat list's rows.
+ * A History video (Continue watching, Watch later, Watched, a list's video) as a list row, the
+ * space-saving one: a small 16:9 thumbnail with its length on the foot, the name on up to two
+ * lines, one line of facts and, at the end, More ([onMore]) for the actions the row's hold menu
+ * has. No raw file name, no format chips, no tall picture.
  *
- * [fraction] lays the progress line on the poster's foot while a video is part way through;
- * [finished] puts the watched tick in the poster's corner instead. [detail] is what the tab says
- * about the video (where it stopped, when it was watched, how long it is), and [chatTitle] the
- * chat it came from, on a line of its own so neither one cuts the other short.
+ * [fraction] lays the progress line on the thumbnail's foot while a video is part way through;
+ * [finished] puts the watched tick in its corner instead. [detail] is what the tab says about
+ * the video (where it stopped, when it was watched), and [chatTitle] the chat it came from: one
+ * line, so neither one cuts the other short.
  */
 @Composable
 internal fun VideoListRow(
@@ -2918,41 +2925,44 @@ internal fun VideoListRow(
     onClick: () -> Unit,
     onHold: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The row's menu from its More button; null while a selection is on, where the tick has that corner. */
+    onMore: (() -> Unit)? = onHold,
 ) {
     val touch = isTouch()
     // MediaArt draws the line from a watch point, so the fraction is handed over as one.
     val watched = if (!finished && fraction > 0f) WatchPoint(positionMs = (fraction * 10_000).toLong(), durationMs = 10_000) else null
+    val s = LocalStrings.current
+    val length = remember(item.durationSec, s) { if (item.durationSec > 0) s.formatter.duration(item.durationSec.toLong()) else "" }
     ListRow(
         onClick = onClick,
         onFocused = {},
         modifier = modifier,
         onLongClick = onHold,
-        art = { artModifier ->
-            MediaArt(item, watched, artModifier, compact = touch, finished = finished, poster = true, thumb = true)
+        onMore = onMore,
+        art = { frame ->
+            Box(frame) {
+                MediaArt(item, watched, Modifier.fillMaxSize(), compact = true, finished = finished, poster = false, thumb = true)
+                DurationBadge(
+                    length,
+                    Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = if (watched != null) 8.dp else 4.dp),
+                )
+            }
         },
     ) {
         Text(
             title,
-            style = if (touch) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             color = Tone.text,
-            maxLines = if (touch) 2 else 3,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        if (detail.isNotBlank()) {
+        // Accent while there is a place to go back to, as a show's row marks its progress.
+        val facts = compactRowMeta(chatTitle, detail)
+        if (facts.isNotEmpty()) {
             Text(
-                detail,
+                facts,
                 style = MaterialTheme.typography.labelMedium,
-                // Accent while there is a place to go back to, as a show's row marks its progress.
                 color = if (watched != null) Tone.accent else Tone.muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (chatTitle.isNotBlank()) {
-            Text(
-                chatTitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = Tone.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2961,30 +2971,30 @@ internal fun VideoListRow(
 }
 
 /**
- * A list row's poster on its own, for a row drawn somewhere else (a download's card): the same
- * small 2:3 picture as [VideoListRow], with the progress line when [fraction] is above nothing.
- * No "Downloaded" or "Cached" corner: the page it sits on already says which the video is.
+ * A video's 16:9 thumbnail on its own, for a row drawn somewhere else (a download's row): the
+ * same picture and length badge as [VideoListRow], with the progress line when [fraction] is above
+ * nothing. No "Downloaded" or "Cached" corner: the page it sits on already says which the video is.
  */
 @Composable
-internal fun VideoPosterThumb(item: MediaItem, fraction: Float, modifier: Modifier = Modifier) {
+internal fun VideoRowThumb(item: MediaItem, fraction: Float, modifier: Modifier = Modifier) {
     val touch = isTouch()
+    val s = LocalStrings.current
     val watched = if (fraction > 0f) WatchPoint(positionMs = (fraction * 10_000).toLong(), durationMs = 10_000) else null
-    MediaArt(
-        item.copy(onDevice = false),
-        watched,
+    val length = remember(item.durationSec, s) { if (item.durationSec > 0) s.formatter.duration(item.durationSec.toLong()) else "" }
+    Box(
         modifier
-            .width(if (touch) TOUCH_ROW_POSTER_WIDTH else ROW_POSTER_WIDTH)
-            .aspectRatio(2f / 3f)
+            .width(if (touch) COMPACT_THUMB_TOUCH else COMPACT_THUMB_LARGE)
+            .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(Corner.Small)),
-        compact = touch,
-        poster = true,
-        thumb = true,
-    )
+    ) {
+        MediaArt(item.copy(onDevice = false), watched, Modifier.fillMaxSize(), compact = true, poster = false, thumb = true)
+        DurationBadge(length, Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = if (watched != null) 8.dp else 4.dp))
+    }
 }
 
 /**
- * The frame of a row in a chat's list: a small 2:3 [art] at the start and [text] taking the rest of
- * the width. No card behind a row on either: on a television the row the remote is on fills and
+ * The frame of a row in a list: a small 16:9 [art] at the start, [text] taking the rest of the
+ * width and, with [onMore], the More button at the end. No card behind a row on either: on a television the row the remote is on fills and
  * takes the focus edge, the others are the poster and its words on the page's own background.
  */
 @Composable
@@ -2994,6 +3004,7 @@ private fun ListRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     selected: Boolean? = null,
+    onMore: (() -> Unit)? = null,
     art: @Composable (Modifier) -> Unit,
     text: @Composable ColumnScope.() -> Unit,
 ) {
@@ -3024,8 +3035,8 @@ private fun ListRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val posterFrame = Modifier
-                .width(if (touch) TOUCH_ROW_POSTER_WIDTH else ROW_POSTER_WIDTH)
-                .aspectRatio(2f / 3f)
+                .width(if (touch) COMPACT_THUMB_TOUCH else COMPACT_THUMB_LARGE)
+                .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(Corner.Small))
             if (!touch && onLongClick != null) {
                 // The tip is a popup of the poster's box, so the row's own spacing is left as it was (WP-14).
@@ -3036,7 +3047,8 @@ private fun ListRow(
             } else {
                 art(posterFrame)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), content = text)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp), content = text)
+            if (onMore != null) RowMoreButton(onMore)
         }
     }
 
@@ -3375,8 +3387,6 @@ internal fun tinyPosterFact(copies: Int, size: String, year: String?): String? =
 /** No overscan to clear on a phone, so the margin is only what keeps art off the bezel. */
 internal val TOUCH_EDGE = 16.dp
 
-private val ROW_POSTER_WIDTH = 72.dp
-private val TOUCH_ROW_POSTER_WIDTH = 56.dp
 
 /**
  * How much of a list row the art takes on a phone, where a width in dp cannot work: the same row

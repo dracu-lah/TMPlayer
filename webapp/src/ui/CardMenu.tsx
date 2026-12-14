@@ -91,8 +91,8 @@ export function cardMenu(item: VideoItem, history = false, versions = 1, shown: 
 }
 
 /** The video's own menu, opened from another menu's More options line (HX108). */
-export function openVideoMenu(item: VideoItem) {
-    setTarget({ item, history: false, versions: 1, shown: item.name })
+export function openVideoMenu(item: VideoItem, history = false) {
+    setTarget({ item, history, versions: 1, shown: item.name })
 }
 
 /**

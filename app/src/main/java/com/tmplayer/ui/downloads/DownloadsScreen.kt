@@ -44,7 +44,8 @@ import com.tmplayer.ui.browse.TouchFilterChip
 import com.tmplayer.ui.browse.TouchPage
 import com.tmplayer.ui.browse.TouchPageSpec
 import com.tmplayer.ui.browse.toTop
-import com.tmplayer.ui.browse.VideoPosterThumb
+import com.tmplayer.ui.browse.VideoRowThumb
+import com.tmplayer.ui.components.compactRowMeta
 import com.tmplayer.ui.components.PageHeader
 import com.tmplayer.ui.components.rememberMoved
 import com.tmplayer.ui.components.FloatingBarIcon
@@ -1974,16 +1975,16 @@ private fun IconOnlyAction(
 }
 
 /**
- * A finished video: what it is, what it costs, and what is worth doing with it.
+ * A finished video as a space-saving row: a small 16:9 thumbnail with its length on the foot, the
+ * name on up to two lines, one line of facts (the chat and the size, or what is wrong with the
+ * file) and the one More button at its end. Every action the card once carried as buttons
+ * (Watch or Resume, Keep, Share, Save to folder, Save to gallery, Download again, Delete) is in
+ * that menu, which a hold on the row and a remote's OK on More also open.
  *
- * On a phone or a tablet the card is the play button, as History's are, and Share, Save to folder
- * and Delete sit behind the one More button at its end (user, 2026-10-22: the row of four buttons
- * under every card was most of what made the page read as clutter). A hold starts a selection, for
- * the same three on several at once. A television keeps its named buttons under the card: a
- * remote has no hold and a menu behind a button is a step further from the sofa.
- *
- * While a selection is on, the whole card is one target that ticks and unticks, which is how a
- * phone's list of anything behaves and keeps small buttons out of a tick target.
+ * A tap plays a whole download; a part loaded or missing one opens the menu, where Resume or
+ * Download again are first. While a selection is on, the row is one target that ticks and unticks.
+ * The row's picture and words are one focus stop on a television and More the next (Right), so
+ * the remote never has to step from a focused parent onto a button inside it.
  */
 @Composable
 internal fun DownloadCard(
@@ -2006,201 +2007,124 @@ internal fun DownloadCard(
     /** Keep, for an auto-saved video: turns it into a download. Null for a download. */
     onKeep: (() -> Unit)? = null,
 ) {
-    val touch = isTouch()
-    // The phone's card plays on a tap and keeps the rest behind More: a whole download only.
-    val tapToPlay = touch && !picking && !row.missing && !row.partial
     var menuOpen by remember { mutableStateOf(false) }
+    // Focus never falls to nothing: a dismissed menu hands it back to More, and a delete first moves
+    // it to the next row (the previous one at the end) before the row goes.
+    val moreFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
+    androidx.compose.runtime.LaunchedEffect(pendingDelete) {
+        val delete = pendingDelete ?: return@LaunchedEffect
+        pendingDelete = null
+        runCatching { moreFocus.requestFocus() }
+        if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
+        delete()
+    }
     val s = LocalStrings.current
-    val details = listOfNotNull(
+    val playsOnTap = !row.missing && !row.partial
+    val facts = compactRowMeta(
         // A video playing left behind says so, in the one word the page's note explains (R2), first so a
         // large font that cuts the line short cuts the chat's name and not the tag.
         if (row.cached) s.downloadsAutoSaved else null,
-        // A part-loaded video says both figures: "710 MB" alone reads as the size of the video,
-        // while "710 MB of 1.4 GB" says what is on the disk and what would finish it.
-        if (row.partial && row.totalBytes > row.bytes) {
-            s.commonOfTotal(done = s.formatter.bytes(row.bytes), total = s.formatter.bytes(row.totalBytes))
-        } else {
-            s.formatter.bytes(row.bytes).takeIf { row.bytes > 0 }
-        },
-        s.formatter.duration(row.durationSec.toLong()).ifBlank { null },
-        row.chatTitle.ifBlank { null },
-        // A part-loaded file still occupies its bytes, and that is the row a viewer looking for
-        // space is most likely to want gone.
         // A download that stopped part way says so, and what it holds here (user, 2026-10-18).
         if (row.partial) (if (row.cached) s.downloadsPartCached else s.downloadsUnfinishedOnDevice(size = s.formatter.bytes(row.bytes))) else null,
         if (row.missing) s.downloadsFileMissing else null,
-    ).joinToString(DOT)
+        // A part-loaded video says both figures: what is on the disk and what would finish it.
+        if (row.partial && row.totalBytes > row.bytes) {
+            s.commonOfTotal(done = s.formatter.bytes(row.bytes), total = s.formatter.bytes(row.totalBytes))
+        } else if (!row.partial) {
+            s.formatter.bytes(row.bytes).takeIf { row.bytes > 0 }
+        } else {
+            null
+        },
+        row.chatTitle,
+    )
 
-    // The clean name the rest of the app uses for it, with the file's own name on a quiet line of
-    // its own under it, which tells two copies of one film apart. Only the words on screen change.
+    // The clean name the rest of the app uses for it; the file's own name is not a line of its own.
     val item = remember(row.record) { row.record.toMediaItem() }
     val name = com.tmplayer.ui.browse.rememberVideoName(item)
-    val fileName = remember(item, name) { com.tmplayer.ui.browse.fileNameLine(item, name) }
+
+    val menu = buildList {
+        if (!playsOnTap && !row.missing) add(RowMenuEntry(if (row.partial) s.commonResume else s.navWatch, TmIcons.Play, onPlay))
+        if (row.missing && onDownloadAgain != null) add(RowMenuEntry(s.downloadsDownloadAgain, TmIcons.Download, onDownloadAgain))
+        if (!row.missing) {
+            if (onKeep != null) add(RowMenuEntry(s.downloadsKeep, TmIcons.Download, onKeep))
+            if (onShare != null) add(RowMenuEntry(s.commonShare, TmIcons.Share, onShare))
+            if (onSaveToFolder != null) add(RowMenuEntry(s.downloadsSaveToFolder, TmIcons.Folder, onSaveToFolder))
+            if (onSaveToGallery != null) add(RowMenuEntry(s.downloadsSaveToGallery, TmIcons.Image, onSaveToGallery))
+        }
+        if (onDelete != null) add(RowMenuEntry(if (row.missing) s.commonRemove else s.commonDelete, TmIcons.Delete, onDelete, danger = true))
+    }
 
     val pickTick = com.tmplayer.ui.components.rememberToggleTick()
-    RowCard(
-        accent = if (checked) MaterialTheme.colorScheme.primary else null,
-        onClick = when {
-            picking -> ({ pickTick(!checked); onToggle() })
-            tapToPlay -> onPlay
-            // A television's auto-saved or part loaded card has its buttons; a tap does nothing here.
-            else -> null
-        },
-        onHold = onHold,
-    ) {
+    val interactions = remember { MutableInteractionSource() }
+    val onRow: () -> Unit = when {
+        picking -> ({ pickTick(!checked); onToggle() })
+        playsOnTap -> onPlay
+        else -> ({ menuOpen = true })
+    }
+    RowCard(accent = if (checked) MaterialTheme.colorScheme.primary else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (picking) {
                 Checkbox(checked = checked, onCheckedChange = { pickTick(!checked); onToggle() })
                 Spacer(Modifier.width(8.dp))
             }
-            run {
-                // The small poster History's rows and a chat's rows wear, on the phone, the
-                // television and the desktop alike, so a download reads as the same kind of thing:
-                // the picture, or the generated cover until there is one.
-                VideoPosterThumb(
+            Row(
+                Modifier
+                    .weight(1f)
+                    .tvFocusRing(interactions, RoundedCornerShape(Corner.Medium))
+                    .clip(RoundedCornerShape(Corner.Medium))
+                    .combinedClickable(
+                        interactionSource = interactions,
+                        indication = LocalIndication.current,
+                        onClick = onRow,
+                        onLongClick = onHold,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VideoRowThumb(
                     item = item,
                     fraction = if (row.partial && row.totalBytes > 0) (row.bytes.toFloat() / row.totalBytes).coerceIn(0f, 1f) else 0f,
                 )
-                Spacer(Modifier.width(14.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (fileName != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        fileName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        maxLines = 1,
-                        // The end of a file name is its extension and release tags; the middle is
-                        // what goes when it does not fit.
-                        overflow = TextOverflow.MiddleEllipsis,
-                    )
-                }
-                if (details.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        details,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // The picture and the sound the file declares, where known (the one slot for format badges).
-                val formats = com.tmplayer.ui.components.rememberFormatTags(item)
-                if (formats.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    com.tmplayer.ui.components.FormatBadgeRow(formats)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (facts.isNotEmpty()) {
+                        Text(
+                            facts,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
-            // A whole download on a phone: More, with Share, Save to folder and Delete behind it
-            // (and Keep first, on an auto-saved video).
-            if (tapToPlay) {
+            // Hidden while picking: a menu inside something the viewer is tapping to select is a mistake waiting to be made.
+            if (!picking && menu.isNotEmpty()) {
                 Box {
-                    com.tmplayer.ui.components.IconTip(s.commonMoreOptions) {
-                        PressIconButton(onClick = { menuOpen = true }) {
-                            Icon(TmIcons.MoreVert, contentDescription = s.commonMoreOptions, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    com.tmplayer.ui.components.TmDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        if (onKeep != null) {
+                    com.tmplayer.ui.components.RowMoreButton(onClick = { menuOpen = true }, modifier = Modifier.focusRequester(moreFocus))
+                    com.tmplayer.ui.components.TmDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false; runCatching { moreFocus.requestFocus() } }) {
+                        menu.forEach { entry ->
+                            val tint = if (entry.danger) MaterialTheme.colorScheme.error else Color.Unspecified
                             androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(s.downloadsKeep) },
-                                leadingIcon = { Icon(TmIcons.Download, contentDescription = null) },
+                                text = { Text(entry.label, color = tint) },
+                                leadingIcon = { Icon(entry.icon, contentDescription = null, tint = tint) },
                                 onClick = {
                                     menuOpen = false
-                                    onKeep()
+                                    if (entry.danger) pendingDelete = entry.action else entry.action()
                                 },
                             )
                         }
-                        if (onShare != null) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(s.commonShare) },
-                                leadingIcon = { Icon(TmIcons.Share, contentDescription = null) },
-                                onClick = {
-                                    menuOpen = false
-                                    onShare()
-                                },
-                            )
-                        }
-                        if (onSaveToFolder != null) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(s.downloadsSaveToFolder) },
-                                leadingIcon = { Icon(TmIcons.Folder, contentDescription = null) },
-                                onClick = {
-                                    menuOpen = false
-                                    onSaveToFolder()
-                                },
-                            )
-                        }
-                        if (onSaveToGallery != null) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(s.downloadsSaveToGallery) },
-                                leadingIcon = { Icon(TmIcons.Image, contentDescription = null) },
-                                onClick = {
-                                    menuOpen = false
-                                    onSaveToGallery()
-                                },
-                            )
-                        }
-                        if (onDelete != null) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(s.commonDelete, color = MaterialTheme.colorScheme.error) },
-                                leadingIcon = { Icon(TmIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = {
-                                    menuOpen = false
-                                    onDelete()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        // Hidden while picking: a Delete button inside something the viewer is tapping to select
-        // is a mistake waiting to be made. A phone's whole download has its More instead.
-        if (!picking && !tapToPlay) {
-            CardActions {
-                when {
-                    // Something took the file. The record is all that is left to deal with.
-                    row.missing -> {
-                        onDownloadAgain?.let { PrimaryAction(s.downloadsDownloadAgain, TmIcons.Download, it) }
-                        SecondaryAction(s.commonRemove, TmIcons.Delete, onDelete ?: {}, danger = true)
-                    }
-                    row.cached -> {
-                        // A phone's card plays on a tap; a television's needs the button.
-                        PrimaryAction(s.navWatch, TmIcons.Play, onPlay)
-                        // What an auto-saved video wants is keeping (R2); deleting it is the icon.
-                        if (onKeep != null) SecondaryAction(s.downloadsKeep, TmIcons.Download, onKeep)
-                        if (onDelete != null) IconOnlyAction(s.commonDelete, TmIcons.Delete, onDelete, danger = true)
-                    }
-                    row.partial -> {
-                        PrimaryAction(s.commonResume, TmIcons.Refresh, onPlay)
-                        if (onDelete != null) IconOnlyAction(s.commonDelete, TmIcons.Delete, onDelete, danger = true)
-                    }
-                    else -> {
-                        PrimaryAction(s.navWatch, TmIcons.Play, onPlay)
-                        // With Save to folder beside it there is no room for two words on a
-                        // phone: both "Watch" and "Share" were cut to a letter. Share goes to an icon.
-                        if (onSaveToFolder != null) {
-                            if (onShare != null) IconOnlyAction(s.commonShare, TmIcons.Share, onShare)
-                            IconOnlyAction(s.downloadsSaveToFolder, TmIcons.Folder, onSaveToFolder)
-                        } else if (onShare != null) {
-                            SecondaryAction(s.commonShare, TmIcons.Share, onShare)
-                        }
-                        if (onDelete != null) IconOnlyAction(s.commonDelete, TmIcons.Delete, onDelete, danger = true)
                     }
                 }
             }
         }
     }
 }
+
+/** One line of a row's More menu. */
+private class RowMenuEntry(val label: String, val icon: ImageVector, val action: () -> Unit, val danger: Boolean = false)
 
 /**
  * A video still coming down, or waiting to, at the top of the list where the viewer went looking.

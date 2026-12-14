@@ -33,6 +33,7 @@ import com.tmplayer.data.VideoCorrections
 import com.tmplayer.i18n.Messages
 import com.tmplayer.ui.components.GeneratedCover
 import com.tmplayer.ui.components.MediaArt
+import com.tmplayer.ui.components.ParallaxArt
 import com.tmplayer.ui.components.TileBadge
 import com.tmplayer.ui.components.TileBadgeInset
 import com.tmplayer.ui.components.rememberCover
@@ -56,11 +57,8 @@ fun ContinueCardArt(record: ResumeRecord, item: MediaItem, modifier: Modifier = 
     val downloaded = offline.offline && key in offline.downloadedKeys
     val cover = rememberCover(item)
     Box(modifier) {
-        OnlineArt(item, Modifier.fillMaxSize()) {
-            MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey) {
-                GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
-            }
-        }
+        // The picture glides inside the still frame as the card scrolls (sideways in the row, up and down with the page).
+        ParallaxArt(Modifier.fillMaxSize()) { VideoThumbArt(item, cover, Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().progressFootScrim())
         // Offline: the cards that play without a line say so (PL-13). The ones that cannot are
         // dimmed by the tile's own frame, which also sends their press to the page (R4).
@@ -78,6 +76,19 @@ fun ContinueCardArt(record: ResumeRecord, item: MediaItem, modifier: Modifier = 
                 .fillMaxWidth()
                 .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
         )
+    }
+}
+
+/**
+ * A video's wide picture: the provider's art once the title is matched, else Telegram's frame, else
+ * the generated cover with no name on it. The picture of a Continue card and of a list row's thumbnail.
+ */
+@Composable
+fun VideoThumbArt(item: MediaItem, cover: com.tmplayer.ui.components.Cover = rememberCover(item), modifier: Modifier = Modifier) {
+    OnlineArt(item, modifier) {
+        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey) {
+            GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
+        }
     }
 }
 
@@ -118,15 +129,6 @@ fun rememberVideoName(item: MediaItem): String {
     val s = LocalStrings.current
     val renamed = VideoCorrections.state.collectAsState().value[item.id]?.title
     return remember(item, renamed, s) { continueCardTitle(item, s).ifBlank { item.title } }
-}
-
-/**
- * The file's own name, for a quieter line under [rememberVideoName] where telling two copies apart
- * helps (a Downloads row), or null when it would only say the name again.
- */
-fun fileNameLine(item: MediaItem, name: String): String? {
-    val file = item.fileName.ifBlank { item.title }.trim()
-    return file.takeIf { it.isNotEmpty() && !it.equals(name.trim(), ignoreCase = true) }
 }
 
 /** What a continue card says of its video: "S1 E3", "Part 4" or nothing, then the name. */

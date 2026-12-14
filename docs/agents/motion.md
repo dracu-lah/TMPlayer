@@ -41,6 +41,11 @@ per form factor: `design/ux-system/index.html`.
 | `Motion.PillSlide` | `Springs.fastSpatial` | the nav pill, the carousel's dot pill |
 | `Motion.HeroAdvanceMs` | 7 s (first advance 12 s) | the one dwell on phone, television, desktop and web |
 
+  Continue watching cards: the picture glides inside the still frame as the card scrolls, sideways in
+  its row and up or down with the page (`ParallaxArt`, `ui/.../components/CardParallax.kt`; web
+  `ui/cardParallax.ts`). The picture is enlarged by `Motion.Parallax` x 0.3 (1.12) and slides at most
+  the room that leaves; off where motion is not allowed and on a television.
+
   The carousel's active dot is a pill that fills over the dwell (`CarouselDots`); still on a television, when paused or when motion is off.
   The phone Home carousel loops continuously in both directions via virtual page cycles on `Motion.HeroTurn`.
   Web: `--parallax`, `--page-enter`, `--page-exit`, `--hero-turn` (a tween standing in for the spring) and `HERO_ADVANCE_MS`.
