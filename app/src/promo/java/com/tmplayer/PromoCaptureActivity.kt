@@ -525,7 +525,7 @@ private object PromoSearch {
     @Volatile
     var query = "harbor lines"
 
-    /** Open Videos' videos matched as the chat's search would, every file on its own. */
+    /** Family Trips' videos matched as the chat's search would, every file on its own. */
     fun results(): List<MediaItem> = Fuzzy.rank(promoMedia(), query) { it.searchText }
 }
 
@@ -539,7 +539,7 @@ private object PromoGroups {
 
 @Composable
 private fun promoChats(): List<ChatSummary> {
-    // With the groups demo, Shows holds Open Videos and Animation Club and Family the two personal
+    // With the groups demo, Trips holds Family Trips and Glider Club and Family the two personal
     // groups; Study Hub and Nature Videos are in no folder, so starring them gives the "Only my
     // folders" prompt two favourites to count.
     val inFolder: (Long) -> List<Int> = { id ->
@@ -626,21 +626,21 @@ private fun PromoChatsScreen(
 }
 
 /**
- * Telegram's `searchMessages` across every chat, faked over the demo videos: the shows and the
- * clips spread over the demo chats, matched forgivingly against the file name, eight to a page
- * after a short wait, so "Searching every chat", the results and paging can all be captured.
+ * Telegram's `searchMessages` across every chat, faked over the demo videos: the clips spread over
+ * the demo chats, matched forgivingly against the file name, eight to a page after a short wait, so
+ * "Searching every chat", the results and paging can all be captured.
  *
- * Two made-up reposts of Quiet Orbit (2024) in other demo chats, at 1080p and 720p, give the
- * search a card with copies across chats to show. The chat type filter is honoured, and each page
- * names its chats, as Telegram's does.
+ * Two made-up reposts of Trip to the coast in other demo chats give the search a card with copies
+ * across chats to show. The chat type filter is honoured, and each page names its chats, as
+ * Telegram's does.
  */
 @Composable
 private fun promoVideoSearch(): VideoSearchSource {
     val pool = remember {
         val orbit = PromoMeta.library.quietOrbit
         val reposts = listOf(
-            orbit.copy(chatId = PromoCatalog.FAMILY, messageId = 7_001, fileId = 7_001, fileName = "The Quiet Orbit (2024) 1080p.mkv", sizeBytes = orbit.sizeBytes / 3, date = orbit.date - 400, onDevice = false),
-            orbit.copy(chatId = PromoCatalog.CLIPS, messageId = 7_002, fileId = 7_002, fileName = "The Quiet Orbit (2024) 720p.mkv", sizeBytes = orbit.sizeBytes / 6, date = orbit.date - 900, onDevice = false),
+            orbit.copy(chatId = PromoCatalog.FAMILY, messageId = 7_001, fileId = 7_001, fileName = "Trip to the coast, short cut.mp4", sizeBytes = orbit.sizeBytes / 3, date = orbit.date - 400, onDevice = false),
+            orbit.copy(chatId = PromoCatalog.CLIPS, messageId = 7_002, fileId = 7_002, fileName = "Trip to the coast, phone copy.mp4", sizeBytes = orbit.sizeBytes / 6, date = orbit.date - 900, onDevice = false),
         ).map { it.copy(title = it.fileName) }
         PromoMeta.library.all + reposts
     }
@@ -653,7 +653,7 @@ private fun promoHome(variant: String?): DemoHomeData? {
     return demoHome(PromoMeta.library, PromoCatalog.CINEMA, loading = variant == "loading", empty = variant == "empty")
 }
 
-/** The phone's chat listing over the demo's Open Videos chat, in the variant `--es variant` names. */
+/** The phone's chat listing over the demo's Family Trips chat, in the variant `--es variant` names. */
 @Composable
 private fun PhoneMediaScreen(variant: String, onBack: () -> Unit = {}) {
     val media = promoMedia()
@@ -668,7 +668,7 @@ private fun PhoneMediaScreen(variant: String, onBack: () -> Unit = {}) {
     )
 }
 
-/** The Open Videos chat over [items], as the shared chat screens take it. */
+/** The Family Trips chat over [items], as the shared chat screens take it. */
 private fun promoChat(items: List<MediaItem>) = DemoChat(
     title = PromoCatalog.chatTitle(PromoCatalog.CINEMA),
     miniThumbnail = cinemaAvatar(),
@@ -705,7 +705,7 @@ private fun TvMediaScreen(variant: String) {
     )
 }
 
-/** The Open Videos chat: the films, each copy on its own, then Harbour Lines' episodes. */
+/** The Family Trips chat: the personal trip clips and Harbour Walks recordings. */
 private fun promoMedia(): List<MediaItem> = PromoMeta.library.cinema
 
 /**
@@ -739,25 +739,23 @@ private fun promoSeries(variant: String): PromoSeries? {
     )
 }
 
-/** The shows with episodes the demo viewer has not seen yet, for the "New" badge (see [PromoCatalog.Library.newEpisodes]). */
-private val PROMO_FRESH_SHOWS = setOf("harbour lines", "skybound academy")
+/** The clip sets with unseen items, for the "New" badge (see [PromoCatalog.Library.newEpisodes]). */
+private val PROMO_FRESH_SHOWS = setOf("harbour walk", "glider club")
 
-/** `--ez no_new true`: no "New" badge on any show tile, for the store pictures. */
+/** `--ez no_new true`: no "New" badge on any tile, for the store pictures. */
 private object PromoNewBadge {
     @Volatile
     var off = false
 }
 
 /**
- * The demo's three shows together, named in three plain ways: an episode code (Harbour Lines), an
- * episode after a dash (Skybound Academy) and a documentary posted in 4K (Wild Coasts), with the
- * films after them.
+ * The demo's clip sets together, with the personal trip clips after them.
  */
 private fun promoSeriesMedia(): List<MediaItem> = PromoMeta.library.let { it.anime + it.nature + it.cinema }
 
-/** The show `--es variant series-open` opens, by its key; `--es show` sets it. */
+/** The clip set `--es variant series-open` opens, by its key; `--es show` sets it. */
 private object PromoShowOverride {
-    var key = "harbour lines"
+    var key = "harbour walk"
 }
 
 /** Where the demo viewer is: see [PromoCatalog.Library]. */
@@ -765,7 +763,7 @@ private val PROMO_WATCH: SeriesWatch
     get() = demoWatch(PromoMeta.library)
 
 /** What the fixture's recent-search chips say: the kind of thing somebody types into a chat. */
-private val PROMO_RECENT = listOf("quiet orbit", "harbour lines", "lesson 03", "skybound")
+private val PROMO_RECENT = listOf("coast", "harbour", "lesson 03", "glider")
 
 /**
  * The media screen's states, as the view model would publish them, for `--es variant`. Null for
@@ -787,8 +785,8 @@ private fun ComponentActivity.promoWatchNext() {
     val context = applicationContext
     val supported = com.tmplayer.data.DeviceQuirks.remote(context).watchNextSupported
     fun episode(n: Int) = com.tmplayer.data.WatchNext.Video(
-        chatId = 1, messageId = n.toLong(), fileId = n, title = "The Coast S01E0$n",
-        chatTitle = "Nature Videos", sizeBytes = 1_400_000_000, durationSec = 2_634,
+        chatId = 1, messageId = n.toLong(), fileId = n, title = "Coastal walk, part $n",
+        chatTitle = "Outdoor Walks", sizeBytes = 140_000_000, durationSec = 2_634,
     )
     Thread {
         val enabled = runBlocking { SettingsStore(context).watchNextNow() }
@@ -821,10 +819,10 @@ private fun ComponentActivity.promoDownloads() {
 }
 
 /**
- * The demo videos [promoDownloads] keeps, by a part of each file name: two anime episodes and two
+ * The demo videos [promoDownloads] keeps, by a part of each file name: two club clips and two
  * lessons, small enough together to sit inside the emulator's free space as the panel draws it.
  */
-private val PROMO_DOWNLOADS = listOf("Skybound Academy - 04", "Skybound Academy - 03", "Lesson 04", "Lesson 03")
+private val PROMO_DOWNLOADS = listOf("Sunset ridge", "Club workshop", "Lesson 04", "Lesson 03")
 private const val PROMO_DOWNLOAD_IDS = 900_000
 
 /** See `--ez channels true` above. Honours the setting, so it writes nothing while that is off. */
@@ -880,9 +878,9 @@ private fun ComponentActivity.promoChannels() {
 /** A demo frame for a video the library keeps without a picture, for its home screen card. */
 private fun promoChannelFrame(item: MediaItem): String = when {
     item.chatId == PromoCatalog.STUDY -> "demo_tutorial"
-    "Kestrel" in item.fileName -> "promo_harbour_lines_backdrop"
-    "Tiffin" in item.fileName -> "demo_kitchen"
-    "ladakh" in item.fileName -> "demo_forest"
+    "Harbour walk" in item.fileName -> "promo_harbour_lines_backdrop"
+    "Street food" in item.fileName -> "demo_kitchen"
+    "Mountain ride" in item.fileName -> "demo_forest"
     else -> "demo_workshop"
 }
 
@@ -904,7 +902,7 @@ internal fun ComponentActivity.promoLanguage(asked: String?) {
     Translator.select(tag, com.tmplayer.data.AppLocales.system(applicationContext))
 }
 
-/** The Open Videos chat's picture, for the listing's header as the chat list shows it. */
+/** The Family Trips chat's picture, for the listing's header as the chat list shows it. */
 private fun cinemaAvatar(): ByteArray? =
     PromoCatalog.chats.first { it.id == PromoCatalog.CINEMA }.avatar?.let(PromoMeta.pictures::bytes)
 

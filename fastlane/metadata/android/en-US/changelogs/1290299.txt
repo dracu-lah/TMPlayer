@@ -1,0 +1,1 @@
+Search filter chips with suggestions kept per device. Volume boost shows in yellow above 100%. Fixes for sideways and tall videos, low-memory buffering, TV poster loading, and multi-account downloads and cast. Faster app start. HTTPS-only connections.

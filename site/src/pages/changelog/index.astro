@@ -3,7 +3,6 @@
 import Shell from '../../components/changelog/Shell.astro';
 import PageHead from '../../components/PageHead.astro';
 import StarBand from '../../components/StarBand.astro';
-import GiveBand from '../../components/GiveBand.astro';
 import Icon from '../../components/Icon.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import { breadcrumb } from '../../components/breadcrumb';
@@ -66,5 +65,4 @@ const oldest = releases.length ? releases[releases.length - 1].version : 'the fi
     </div>
   </section>
 
-  <GiveBand wave />
 </Shell>

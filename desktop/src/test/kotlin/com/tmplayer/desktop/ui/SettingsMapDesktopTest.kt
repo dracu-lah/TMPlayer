@@ -72,12 +72,12 @@ class SettingsMapDesktopTest {
     }
 
     /** The titles of every settings row drawn by [page], in a window tall enough for all of it. */
-    private fun drawn(page: SettingsCategory?): List<String> {
+    private fun drawn(page: SettingsCategory?, advancedOpen: Boolean = true): List<String> {
         val seen = mutableListOf<String>()
         SettingsSeek.drawn = { seen += it }
         ImageComposeScene(1600, 6000, Density(1f)) {
             TmMaterialTheme(dark = true) {
-                Surface(Modifier.fillMaxSize(), color = Tone.background) { SettingsPage(shell, "2.0.0", initialCategory = page) }
+                Surface(Modifier.fillMaxSize(), color = Tone.background) { SettingsPage(shell, "2.0.0", initialCategory = page, initialAdvancedOpen = advancedOpen) }
             }
         }.use { scene ->
             scene.render(0)

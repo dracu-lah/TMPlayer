@@ -369,7 +369,10 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
     }
     // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).
-    from(rootProject.layout.projectDirectory.dir("app/src/noplay/java"))
+    from(rootProject.layout.projectDirectory.dir("app/src/noplay/java")) {
+        // Android's self-installer (PackageInstaller); iOS has its own no-op SelfInstaller in src/iosMain.
+        exclude("com/tmplayer/data/SelfInstaller.kt")
+    }
     // The build flavour without Google's services, the one iOS matches (no Cast, no SMS consent).
     from(rootProject.layout.projectDirectory.dir("app/src/nocast/java")) {
         // Its CastBuild names Android's cast support; iOS has its own no-cast pieces (src/iosMain).

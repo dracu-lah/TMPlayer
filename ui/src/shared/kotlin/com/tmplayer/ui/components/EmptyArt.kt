@@ -56,7 +56,9 @@ fun EmptyArt(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     size: Dp = EmptyArtDefaults.size(),
-    tone: Color = Tone.accent,
+    tone: Color = Tone.text,
+    disc: Color = Tone.surfaceHigh,
+    outline: Color = Tone.outline,
 ) {
     val still = rememberLessMotion()
     val arrive = remember(icon) { Animatable(if (still) 1f else 0f) }
@@ -95,12 +97,13 @@ fun EmptyArt(
             }
             .drawBehind {
                 val r = this.size.minDimension / 2f
-                drawCircle(tone.copy(alpha = 0.12f), radius = r)
+                drawCircle(disc, radius = r)
+                drawCircle(outline.copy(alpha = 0.45f), radius = r - 0.5.dp.toPx(), style = Stroke(width = 1.dp.toPx()))
                 // The ring that spreads once the glyph is drawn; gone when it has finished.
                 val q = ring.value
                 if (q in 0.001f..0.999f) {
                     drawCircle(
-                        tone.copy(alpha = 0.28f * (1f - q)),
+                        tone.copy(alpha = 0.24f * (1f - q)),
                         radius = r * (1f + 0.3f * q),
                         style = Stroke(width = 1.5.dp.toPx()),
                     )

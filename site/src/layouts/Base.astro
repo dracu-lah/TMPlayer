@@ -11,9 +11,6 @@ import cssUrl from '../styles/styles.css?url';
 import appUrl from '../scripts/app.js?url';
 import KaoNotice from '../components/KaoNotice.astro';
 import GetBar from '../components/GetBar.astro';
-import SupportDialog from '../components/support/SupportDialog.astro';
-import CoffeeDialog from '../components/CoffeeDialog.astro';
-import UpiDialog from '../components/UpiDialog.astro';
 import { buildString, jsStrings, published, text } from '../i18n/t';
 import { pageUrl } from '../i18n/links';
 import { ORIGIN, type PageId } from '../i18n/langs';
@@ -136,18 +133,6 @@ const strings = lang.path ? jsStrings(lang) : {};
     // The Keep Android Open notice, once closed, stays closed without a flash on the next page.
     if (localStorage.getItem('tm-kao-closed')) { document.documentElement.className += ' kao-off'; }
   } catch (e) {}
-  /* The support ladder (app.js, tm-support): sup-ask lets the slim support cards show, decided
-     here so they never pop in and shift the page; sup-quiet is someone who supported or asked not
-     to be asked, and hides the floating card too. Never for a crawler. Storage that throws still
-     gets the quiet card (nothing can be remembered, so nothing escalates). */
-  var cls = '';
-  try {
-    var s = JSON.parse(localStorage.getItem('tm-support') || '{}') || {};
-    if (s.never === true || s.gave === true) { cls = ' sup-quiet'; }
-    else if (!(s.step >= 3) && !(Number(s.until) > Date.now())) { cls = ' sup-ask'; }
-  } catch (e) { cls = ' sup-ask'; }
-  if (/bot|crawl|spider|slurp|preview|lighthouse/i.test(navigator.userAgent || '')) { cls = ''; }
-  document.documentElement.className += cls;
 })();
 </script>
 <slot name="head" />
@@ -157,14 +142,6 @@ const strings = lang.path ? jsStrings(lang) : {};
 {notice && <KaoNotice />}
 <slot />
 {getBar && <GetBar />}
-{/* The support sheet over the page (SupportDialog): opened by app.js only after a press on a
-    download or a slim card's Sponsor, under the shared snooze ladder. The timed popup it replaces
-    stays retired (user, 2026-11-03: it could read as a paid project). */}
-{!notFound && path !== '/support/' && <SupportDialog />}
-{/* Where the support links open the Buy Me a Coffee page, over the site. */}
-<CoffeeDialog />
-{/* And where Pay by UPI opens, on anything that cannot answer a upi:// link. */}
-<UpiDialog />
 {Object.keys(strings).length > 0 && <script type="application/json" id="tm-strings" set:html={json(strings)} is:inline></script>}
 <script is:inline src={appUrl}></script>
 <!--

@@ -246,8 +246,9 @@ class DownloadsTabBarTest {
         rule.onNodeWithText(L.browseTabHistory).assertIsDisplayed()
         rule.onNodeWithText(L.browseTabWatchLater).assertIsDisplayed()
         rule.onNodeWithText(L.navSettings).assertIsDisplayed()
-        // Downloads is only the bar's own caption now: one place for it, not two.
-        assertEquals(1, rule.onAllNodes(hasText(L.navDownloads)).fetchSemanticsNodes().size)
+        // Downloads is icon-only when inactive (T3.58) and absent from the account menu; its TalkBack label carries the count.
+        assertEquals(0, rule.onAllNodes(hasText(L.navDownloads)).fetchSemanticsNodes().size)
+        assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(L.navInProgress(L.navDownloads, "3"))).fetchSemanticsNodes().size)
         shot("gear-card-dark.png")
 
         rule.onNodeWithText(L.navSettings).performClick()
@@ -355,10 +356,10 @@ class DownloadsTabBarTest {
     fun `a tap on Chats reaches Chats while the offline banner shows`() {
         offlineBannerBarShow(1f)
         rule.onNodeWithText(L.stateOffline).assertIsDisplayed()
-        rule.onNodeWithText(L.browseTabChats).assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription(L.browseTabChats).assertIsDisplayed().performClick()
         assertEquals(1, chats)
         // The bar's other buttons answer too: Search is not under the banner either.
-        rule.onNodeWithText(L.commonSearch).performClick()
+        rule.onNodeWithContentDescription(L.commonSearch).performClick()
         assertEquals(1, searched)
     }
 
@@ -367,7 +368,7 @@ class DownloadsTabBarTest {
     fun `the banner stands above the bar, not over it`() {
         offlineBannerBarShow(1f)
         val banner = rule.onNodeWithText(L.commonRetry).getUnclippedBoundsInRoot()
-        val chatsButton = rule.onNodeWithText(L.browseTabChats).getUnclippedBoundsInRoot()
+        val chatsButton = rule.onNodeWithContentDescription(L.browseTabChats).getUnclippedBoundsInRoot()
         assertTrue("Try again ends above the bar's captions: $banner vs $chatsButton", banner.bottom <= chatsButton.top)
     }
 
@@ -375,14 +376,11 @@ class DownloadsTabBarTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `the banner's buttons work`() {
         offlineBannerBarShow(1f)
-        // "Downloads" is on the banner and, since R2, on the bar as a place: the banner's stands above.
-        val words = rule.onAllNodesWithText(L.downloadsTitle)
-        assertEquals(2, words.fetchSemanticsNodes().size)
-        val banners = (0..1).minBy { words[it].fetchSemanticsNode().boundsInRoot.top }
-        words[banners].performClick()
+        // "Downloads" is on the banner as text, and on the bar as an icon-only tab with contentDescription (T3.58).
+        rule.onNodeWithText(L.downloadsTitle).performClick()
         assertEquals(1, downloads)
         // The bar's own button asks for the page too, and is not the banner's.
-        words[1 - banners].performClick()
+        rule.onNodeWithContentDescription(L.navDownloads).performClick()
         assertEquals(2, downloads)
         rule.onNodeWithText(L.commonRetry).assertIsDisplayed()
     }
@@ -404,7 +402,7 @@ class DownloadsTabBarTest {
     fun `without the banner nothing is reserved for it`() {
         offlineBannerBarShow(1f, bannerUp = false)
         rule.onNodeWithText(L.stateOffline).assertDoesNotExist()
-        rule.onNodeWithText(L.browseTabChats).performClick()
+        rule.onNodeWithContentDescription(L.browseTabChats).performClick()
         assertEquals(1, chats)
     }
 }
