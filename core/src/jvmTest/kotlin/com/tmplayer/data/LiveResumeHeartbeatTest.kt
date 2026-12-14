@@ -174,7 +174,7 @@ class LiveResumeHeartbeatTest {
         assertTrue(crashFile.isFile)
 
         // Pause / onStop calls saveResumePosition directly -> flushes immediately and clears crashFile.
-        store.saveResumePosition(ep1.chatId, ep1.messageId, 325_000L, 1_800_000L, describe(ep1, 5_000L))
+        store.saveResumePosition(ep1.chatId, ep1.messageId, 325_000L, 1_800_000L, describe(ep1, 5_000L), nowMs = 5_000L)
         assertEquals(baseUpdates + 1, counting.updates.get())
         assertFalse(crashFile.exists())
         assertEquals(325_000L, store.rawEntries()["resume_${SettingsStore.progressKey(ep1.chatId, ep1.messageId)}"])
@@ -188,6 +188,32 @@ class LiveResumeHeartbeatTest {
         assertEquals(410_000L, store.rawEntries()["resume_${SettingsStore.progressKey(ep1.chatId, ep1.messageId)}"])
         assertEquals(250_000L, store.resumeStartFor(ep2))
         assertEquals(ep2.messageId, LiveResumeHeartbeat.decodeRecord(crashFile.readBytes())?.messageId)
+    }
+
+    @Test
+    fun aLateHeartbeatAfterTheCloseSaveNeverBringsBackAnOlderPlace() = runBlocking {
+        val crashFile = File(dir, LiveResumeHeartbeat.FILE_NAME)
+        val prefs = SettingsStore.openDataStore(File(dir, SettingsStore.FILE_NAME))
+        LiveResumeHeartbeat.bindCrashFile(prefs, crashFile)
+        val store = SettingsStore(prefs)
+        store.setResumeRewindMs(0L)
+        val ep = sampleItem(messageId = 301L)
+        val key = "resume_${SettingsStore.progressKey(ep.chatId, ep.messageId)}"
+
+        store.heartbeatResumePosition(ep.chatId, ep.messageId, 400_000L, 1_800_000L, describe(ep), nowMs = 10_000L)
+        // The player closes at 25 s and its save lands first...
+        store.saveResumePosition(ep.chatId, ep.messageId, 520_000L, 1_800_000L, describe(ep), nowMs = 25_000L)
+        assertFalse(crashFile.exists())
+        // ...then the tick taken at 20 s, still on its way, arrives.
+        assertFalse(store.heartbeatResumePosition(ep.chatId, ep.messageId, 500_000L, 1_800_000L, describe(ep), nowMs = 20_000L))
+        assertFalse("the late tick wrote the crash file again", crashFile.exists())
+        assertNull(LiveResumeHeartbeat.forStore(prefs).overlayFor())
+        assertEquals(520_000L, store.rawEntries()[key])
+        assertEquals(520_000L, store.playerLaunchPrefs().resumePosition(ep.chatId, ep.messageId))
+
+        // A tick taken after the save still counts.
+        store.heartbeatResumePosition(ep.chatId, ep.messageId, 560_000L, 1_800_000L, describe(ep), nowMs = 35_000L)
+        assertEquals(560_000L, LiveResumeHeartbeat.decodeRecord(crashFile.readBytes())?.positionMs)
     }
 
     @Test

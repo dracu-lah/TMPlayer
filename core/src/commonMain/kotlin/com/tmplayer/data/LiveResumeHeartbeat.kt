@@ -40,6 +40,7 @@ object LiveResumeHeartbeat {
     private const val MAGIC_16 = 0x5450 // "TP"
     private const val FORMAT_VERSION = 1
     private const val MAX_TRACKERS = 16
+    private const val MAX_SEALS = 32
 
     /** One 24-byte crash-recovery record. */
     data class Record(
@@ -105,10 +106,18 @@ object LiveResumeHeartbeat {
         return h and 0xFFFF
     }
 
-    internal fun writeCrashFile(baseFile: File, folder: String?, record: Record): Boolean {
+    /**
+     * Held across every write and delete of a crash file, so a heartbeat that checked it is still
+     * wanted cannot write after a save cleared it, and two writes never share the temporary name.
+     */
+    private val fileLock = Any()
+
+    /** Writes [record] for [folder] when [stillWanted], asked under [fileLock]. */
+    internal fun writeCrashFile(baseFile: File, folder: String?, record: Record, stillWanted: () -> Boolean = { true }): Boolean = synchronized(fileLock) {
+        if (!stillWanted()) return@synchronized false
         val target = Accounts.scopedFile(baseFile, folder)
         val bytes = encodeRecord(record)
-        return runCatching {
+        runCatching {
             target.parentFile?.mkdirs()
             val temp = File(target.parentFile, target.name + ".tmp")
             temp.writeBytes(bytes)
@@ -140,9 +149,11 @@ object LiveResumeHeartbeat {
     }
 
     internal fun deleteCrashFile(baseFile: File, folder: String?) {
-        val target = Accounts.scopedFile(baseFile, folder)
-        val _ = runCatching { target.delete() }
-        val _ = runCatching { File(target.parentFile, target.name + ".tmp").delete() }
+        synchronized(fileLock) {
+            val target = Accounts.scopedFile(baseFile, folder)
+            val _ = runCatching { target.delete() }
+            val _ = runCatching { File(target.parentFile, target.name + ".tmp").delete() }
+        }
     }
 
     private val registryLock = Any()
@@ -199,6 +210,36 @@ object LiveResumeHeartbeat {
         private val checkedFolders = HashSet<String?>()
         private val pendingFolds = HashMap<String?, CompletableDeferred<Unit>>()
 
+        /** When each video's place was last saved whole, per folder: a heartbeat stamped no later is late. */
+        private val sealedAt = HashMap<String?, LinkedHashMap<String, Long>>()
+
+        /** When a folder's places were cleared together (history cleared, signed out). */
+        private val folderSealedAt = HashMap<String?, Long>()
+
+        /**
+         * Notes that the place of `(chatId, messageId)` in [folder] was saved or cleared at [at]. A
+         * heartbeat taken at or before it (a tick that was still on its way) is dropped, so it can
+         * never bring back an older place over the one just saved.
+         */
+        fun seal(folder: String?, chatId: Long, messageId: Long, at: Long) {
+            synchronized(lock) {
+                val items = sealedAt.getOrPut(folder) { LinkedHashMap() }
+                val key = SettingsStore.progressKey(chatId, messageId)
+                val before = items.remove(key) ?: Long.MIN_VALUE
+                items[key] = maxOf(before, at)
+                while (items.size > MAX_SEALS) items.remove(items.keys.first())
+            }
+        }
+
+        /** Whether a heartbeat for `(chatId, messageId)` taken at [at] came after its place was last saved. */
+        fun isLate(folder: String?, chatId: Long, messageId: Long, at: Long): Boolean = synchronized(lock) { lateLocked(folder, chatId, messageId, at) }
+
+        private fun lateLocked(folder: String?, chatId: Long, messageId: Long, at: Long): Boolean {
+            val item = sealedAt[folder]?.get(SettingsStore.progressKey(chatId, messageId)) ?: Long.MIN_VALUE
+            val whole = folderSealedAt[folder] ?: Long.MIN_VALUE
+            return at <= maxOf(item, whole)
+        }
+
         @Volatile
         private var lastKnownFolder: String? = Accounts.activeFolder.value
 
@@ -248,23 +289,17 @@ object LiveResumeHeartbeat {
         suspend fun recordHeartbeat(stamp: AccountStamp, overlay: LiveOverlay) {
             val base = synchronized(lock) {
                 if (Accounts.stamp != stamp || Accounts.activeFolder.value != stamp.folder) return
+                if (lateLocked(stamp.folder, overlay.chatId, overlay.messageId, overlay.updatedAt)) return
                 lastKnownFolder = stamp.folder
                 _overlays.value = _overlays.value + (stamp.folder to overlay)
                 crashBaseFile
             }
             if (base != null) {
                 withContext(Dispatchers.IO) {
-                    // Re-check under lock so a clear or profile purge that raced with IO is not undone.
-                    val stillMatches = synchronized(lock) {
-                        val cur = _overlays.value[stamp.folder]
-                        cur != null &&
-                            cur.chatId == overlay.chatId &&
-                            cur.messageId == overlay.messageId &&
-                            cur.positionMs == overlay.positionMs &&
-                            crashBaseFile == base
-                    }
-                    if (stillMatches) {
-                        val _ = writeCrashFile(base, stamp.folder, Record(overlay.chatId, overlay.messageId, overlay.positionMs))
+                    // Checked again under the file lock: a save, a clear or a purge since then has
+                    // already taken this overlay out, and its file must not come back.
+                    val _ = writeCrashFile(base, stamp.folder, Record(overlay.chatId, overlay.messageId, overlay.positionMs)) {
+                        synchronized(lock) { _overlays.value[stamp.folder] === overlay && crashBaseFile == base }
                     }
                 }
             }
@@ -303,8 +338,9 @@ object LiveResumeHeartbeat {
         }
 
         /** Clears any overlay and crash file for [folder] (e.g., `clearWatchHistory`, sign-out). */
-        suspend fun clearFolder(folder: String?) {
+        suspend fun clearFolder(folder: String?, at: Long = System.currentTimeMillis()) {
             val base = synchronized(lock) {
+                folderSealedAt[folder] = maxOf(folderSealedAt[folder] ?: Long.MIN_VALUE, at)
                 _overlays.value = _overlays.value - folder
                 crashBaseFile
             }

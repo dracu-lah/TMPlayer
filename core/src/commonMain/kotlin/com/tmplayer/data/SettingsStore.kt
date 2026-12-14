@@ -4590,6 +4590,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         if (Accounts.activeFolder.value != currentStamp.folder) return false
 
         liveResume.awaitFolded(currentStamp.folder)
+        // A tick taken before this video's place was last saved (the player closed meanwhile).
+        if (liveResume.isLate(currentStamp.folder, chatId, messageId, nowMs)) return false
 
         val previousOverlay = liveResume.overlayFor(currentStamp)
         var flushedOtherItem = false
@@ -4673,6 +4675,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         durationMs: Long = 0L,
         description: String? = null,
         owner: AccountStamp? = null,
+        nowMs: Long = System.currentTimeMillis(),
     ) = saveResumePositionAt(
         chatId = chatId,
         messageId = messageId,
@@ -4680,7 +4683,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         durationMs = durationMs,
         description = description,
         owner = owner,
-        nowMs = System.currentTimeMillis(),
+        nowMs = nowMs,
     )
 
     private suspend fun saveResumePositionAt(
@@ -4696,6 +4699,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         liveResume.awaitFolded(folder)
         val ownerCheck = owner ?: currentCoroutineContext()[AccountOwner]?.stamp
         if (ownerCheck != null && ownerCheck != Accounts.stamp) return@owned
+        liveResume.seal(folder, chatId, messageId, nowMs)
         val liveFallback = liveResume.overlayFor()?.takeIf { it.chatId == chatId && it.messageId == messageId }
         prefs.edit { prefs ->
             writeResumePositionToPrefs(
@@ -5024,6 +5028,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         liveResume.awaitFolded(folder)
         val ownerCheck = owner ?: currentCoroutineContext()[AccountOwner]?.stamp
         if (ownerCheck != null && ownerCheck != Accounts.stamp) return@owned
+        liveResume.seal(folder, chatId, messageId, System.currentTimeMillis())
         var playedItem: MediaItem? = item
         prefs.edit {
             val played = item ?: recordOf(it, chatId, messageId, null)?.toMediaItem()

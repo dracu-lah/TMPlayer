@@ -13003,12 +13003,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             recordFinished()
         }
         val forget = watched || markedWatchedHere
+        // Taken here, in the order the saves were asked for: a tick still on its way when the
+        // player closes is older than the close's save and is dropped ([SettingsStore.heartbeatResumePosition]).
+        val at = System.currentTimeMillis()
         val write = App.backgroundScope.launch {
             val _ = runCatching {
                 when {
                     forget -> store.clearResumePosition(chat, message, here, owner = accountOwner)
-                    heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner)
-                    else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner)
+                    heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at)
+                    else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at)
                 }
             }
         }

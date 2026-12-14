@@ -859,6 +859,8 @@ private class PlayerSession(
             fileName = it.fileName,
             caption = it.caption,
         )
+        // Taken in the order the saves were asked for, so a late tick never undoes a close's save.
+        val at = System.currentTimeMillis()
         playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val flushed = runCatching {
                 when {
@@ -867,9 +869,9 @@ private class PlayerSession(
                         true
                     }
                     heartbeat && !leaving ->
-                        settings.heartbeatResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner)
+                        settings.heartbeatResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner, nowMs = at)
                     else -> {
-                        settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner)
+                        settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner, nowMs = at)
                         true
                     }
                 }
