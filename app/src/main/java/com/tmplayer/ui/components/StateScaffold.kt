@@ -456,11 +456,11 @@ fun BigEmpty(
             Text(
                 message,
                 style = if (touch) {
-                    MaterialTheme.typography.titleMedium
-                } else {
                     MaterialTheme.typography.titleLarge
+                } else {
+                    MaterialTheme.typography.headlineSmall
                 },
-                color = muted,
+                color = Tone.text,
                 textAlign = TextAlign.Center,
                 // A sentence that needs two lines breaks near the middle rather than running the
                 // full width of a television and leaving three words underneath. Wider on a
@@ -477,15 +477,33 @@ fun BigEmpty(
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TmButton(onClick = onAction, modifier = Modifier.focusRequester(focus)) {
-                        if (actionIcon != null) {
-                            Icon(actionIcon, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
+                    if (touch) {
+                        PressButton(
+                            onClick = onAction,
+                            modifier = Modifier.heightIn(min = 48.dp).focusRequester(focus),
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = Tone.primaryAction,
+                                contentColor = Tone.onPrimaryAction,
+                            ),
+                        ) {
+                            if (actionIcon != null) {
+                                Icon(actionIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(actionLabel)
                         }
-                        Text(actionLabel)
+                    } else {
+                        TmButton(onClick = onAction, modifier = Modifier.focusRequester(focus)) {
+                            if (actionIcon != null) {
+                                Icon(actionIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(actionLabel)
+                        }
                     }
                     if (secondLabel != null && onSecondAction != null) {
-                        TmButton(onClick = onSecondAction) { Text(secondLabel) }
+                        TmSecondaryButton(onClick = onSecondAction) { Text(secondLabel) }
                     }
                 }
                 if (!touch && takeFocus) {
@@ -519,8 +537,8 @@ private fun CompactEmptyRow(
         EmptyArt(icon, size = 56.dp)
         Text(
             message,
-            style = MaterialTheme.typography.titleMedium,
-            color = Tone.muted,
+            style = MaterialTheme.typography.titleLarge,
+            color = Tone.text,
             maxLines = 3,
             modifier = Modifier.weight(1f),
         )

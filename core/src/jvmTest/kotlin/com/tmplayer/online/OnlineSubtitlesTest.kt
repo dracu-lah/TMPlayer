@@ -883,4 +883,20 @@ class OnlineSubtitlesTest {
         val many = listOf("ar", "fr", "de", "es", "it", "ja", "ko")
         assertEquals(listOf("ar", "fr", "de", "es", "it"), OnlineSubtitles.languagesFor(null, many))
     }
+
+    @Test
+    fun `picked chip leads languagesFor, defaultQuery formats episode and film, and groupByLanguage orders hash matches first`() {
+        assertEquals(listOf("es", "fr", "ar", "en"), OnlineSubtitles.languagesFor("fr", listOf("ar"), picked = "es"))
+        assertEquals("Night Sky S01E02", OnlineSubtitles.defaultQuery(SubtitleTarget("Night.Sky.S01E02.1080p.mkv", 1000)))
+        assertEquals("Harbour 2020", OnlineSubtitles.defaultQuery(SubtitleTarget("Harbour.2020.1080p.mkv", 1000)))
+        val hits = listOf(
+            SubtitleHit(SubtitleProvider.OpenSubtitles, "1", "es", "rel1", downloads = 50, hashMatch = false),
+            SubtitleHit(SubtitleProvider.OpenSubtitles, "2", "en", "rel2", downloads = 10, hashMatch = false),
+            SubtitleHit(SubtitleProvider.OpenSubtitles, "3", "en", "rel3", downloads = 2, hashMatch = true),
+        )
+        val grouped = OnlineSubtitles.groupByLanguage(hits, order = listOf("en", "es"))
+        assertEquals(listOf("en", "es"), grouped.map { it.first })
+        assertEquals(listOf("3", "2"), grouped[0].second.map { it.id })
+        assertTrue(OnlineWords.hitDetail(hits[2]).contains("Fits this file"))
+    }
 }

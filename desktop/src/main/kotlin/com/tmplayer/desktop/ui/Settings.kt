@@ -215,6 +215,8 @@ fun SettingsPage(
     onInitialTaken: () -> Unit = {},
     /** An About sub page to open on, for the render tests. */
     initialAbout: AboutView? = null,
+    /** Whether the Playback Advanced fold starts open (default closed, opened by search or tests). */
+    initialAdvancedOpen: Boolean = false,
 ) {
     // About TMPlayer (and its notices) open as a page under About and help, beside the list like
     // every other page, rather than in Settings' place.
@@ -287,12 +289,17 @@ fun SettingsPage(
     // What Esc does: back to the list from a page in the narrow layout, nothing otherwise.
     val escape = remember { mutableStateOf<(() -> Unit)?>(null) }
 
+    var playbackAdvancedOpen by rememberSaveable { mutableStateOf(initialAdvancedOpen) }
+
     // A search hit or a "Moved to" line: the page the row is on now, open on it.
     val goToRow: (SettingsRow) -> Unit = { row ->
         SettingsCategory.of(row.group)?.let { category ->
             aboutView = null
             cameFromStep = null
             jumpTo = null
+            if (row.need == SettingsNeed.Advanced || row.id == "software_decoding" || row.id == "engine") {
+                playbackAdvancedOpen = true
+            }
             seek.aim(row, DeviceForm.Desktop, strings)
             openName = category.name
         }
@@ -304,6 +311,8 @@ fun SettingsPage(
         chatList = chatList,
         jumps = jumps,
         cameFromStep = cameFromStep,
+        playbackAdvancedOpen = playbackAdvancedOpen,
+        onTogglePlaybackAdvanced = { playbackAdvancedOpen = !playbackAdvancedOpen },
         onJump = { step ->
             SettingsCategory.holding(step)?.let { target ->
                 aboutView = null
@@ -611,7 +620,18 @@ private fun CategoryList(
         modifier = Modifier.padding(vertical = 8.dp),
     )
     SettingsColumn(Modifier.padding(top = 4.dp)) {
-        settingsCategories.forEach { category ->
+        val grouped = listOf(
+            null to listOf(SettingsCategory.Accounts),
+            s.settingsPlayback to listOf(SettingsCategory.Playback, SettingsCategory.Subtitles),
+            s.settingsGroupLibrary to listOf(SettingsCategory.Storage, SettingsCategory.Appearance, SettingsCategory.Library),
+            s.settingsGroupApp to listOf(SettingsCategory.Privacy, SettingsCategory.Notifications, SettingsCategory.Help, SettingsCategory.About),
+        )
+        val available = settingsCategories.toSet()
+        grouped.forEach { (heading, cats) ->
+            val shown = cats.filter { it in available }
+            if (shown.isEmpty()) return@forEach
+            if (heading != null) Group(heading)
+            shown.forEach { category ->
             val summary = when (category) {
                 SettingsCategory.Accounts -> s.settingsGroupAccountSummary
                 SettingsCategory.Help -> s.settingsGroupHelpSummary
@@ -644,10 +664,12 @@ private fun CategoryList(
                 summary,
                 modifier = Modifier.focusRequester(focus.getValue(category)),
                 icon = category.icon,
-                iconTint = if (caution) Tone.caution else Tone.accent,
+                iconTint = if (caution) Tone.caution else categoryTone(category),
                 onClick = { onOpen(category) },
                 selected = category == selected,
+                detailMaxLines = 1,
             ) { if (selected == null) RowTail(null, RowEnd.Chevron) }
+            }
         }
     }
     // The last thing of the list (user, 2026-11-25): the app's tile and "v1.28.7", centred, with "Update
@@ -665,12 +687,32 @@ private fun CategoryList(
  * Every page's rows, with what the pages share: the shell, the jump targets Setup choices
  * sends the viewer to, and the ways out to the PIN pad, the kids lock's picker and About.
  */
+/** Distinct semantic badge colors for root Settings categories, colorful even in Monochrome theme. */
+@Composable
+internal fun categoryTone(category: SettingsCategory): Color {
+    val dark = com.tmplayer.ui.theme.LocalDarkTheme.current
+    return when (category) {
+        SettingsCategory.Accounts -> if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+        SettingsCategory.Playback -> if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
+        SettingsCategory.Subtitles -> if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+        SettingsCategory.Storage -> if (dark) Color(0xFF34D399) else Color(0xFF059669)
+        SettingsCategory.Appearance -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
+        SettingsCategory.Library -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+        SettingsCategory.Privacy -> if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
+        SettingsCategory.Notifications -> if (dark) Color(0xFFF472B6) else Color(0xFFDB2777)
+        SettingsCategory.Help, SettingsCategory.Troubleshooting, SettingsCategory.SetupChoices -> if (dark) Color(0xFFFACC15) else Color(0xFFCA8A04)
+        SettingsCategory.About -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+    }
+}
+
 internal class SettingsPages(
     val state: ShellState,
     val version: String,
     val chatList: List<com.tmplayer.data.ChatSummary>,
     val jumps: Map<SetupStep, JumpTarget>,
     val cameFromStep: SetupStep?,
+    val playbackAdvancedOpen: Boolean = false,
+    val onTogglePlaybackAdvanced: () -> Unit = {},
     val onJump: (SetupStep) -> Unit,
     val onPin: (DesktopPinFlow) -> Unit,
     val onKidsChats: () -> Unit,
@@ -694,7 +736,7 @@ internal class SettingsPages(
                 MovedToRows(state, category, onMoved)
                 when (category) {
                     SettingsCategory.Appearance -> AppearanceRows(state)
-                    SettingsCategory.Playback -> PlaybackRows(state, jumps)
+                    SettingsCategory.Playback -> PlaybackRows(state, jumps, playbackAdvancedOpen, onTogglePlaybackAdvanced)
                     SettingsCategory.Subtitles -> SubtitlesRows(state)
                     SettingsCategory.Library -> {
                         // Home's rows, then the library's (Raju pass 2, 11.1: two pages became one).

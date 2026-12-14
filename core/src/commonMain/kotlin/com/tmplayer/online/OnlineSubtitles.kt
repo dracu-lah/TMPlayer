@@ -947,18 +947,80 @@ class OnlineSubtitles(
             Translator.messages.formatter.trackLanguage(code) ?: code.ifBlank { L.onlineUnknownLanguage }
 
         /**
-         * The languages to search in, best first: the one the viewer last chose subtitles in, the
-         * Subtitle languages from Settings in their order, the UI language, then English. At most
-         * [MAX_LANGUAGES], two letter codes, never twice.
+         * The languages to search in, best first: the picked chip when one is chosen, the one the
+         * viewer last chose subtitles in, the Subtitle languages from Settings in their order, the
+         * UI language, then English. At most [MAX_LANGUAGES], two letter codes, never twice.
          */
-        fun languagesFor(preferred: String?, settings: List<String> = emptyList()): List<String> =
-            (listOf(preferred) + settings + listOf(Translator.messages.tag, "en"))
+        fun languagesFor(
+            preferred: String?,
+            settings: List<String> = emptyList(),
+            picked: String? = null,
+        ): List<String> =
+            (listOf(picked, preferred) + settings + listOf(Translator.messages.tag, "en"))
                 .mapNotNull(::iso1).distinct().take(MAX_LANGUAGES)
+
+        /**
+         * Builds the prefilled editable query for [target]: parsed show/film title with season and
+         * episode (or year), falling back to the cleaned file name without its extension.
+         */
+        fun defaultQuery(target: SubtitleTarget): String {
+            val parsed = MediaName.parse(target.fileName, target.caption)
+            val title = parsed.title.trim()
+            if (title.isNotEmpty()) {
+                return buildString {
+                    append(title)
+                    val s = parsed.season
+                    val e = parsed.episode
+                    if (s != null && e != null) {
+                        append(" S")
+                        append(s.toString().padStart(2, '0'))
+                        append('E')
+                        append(e.toString().padStart(2, '0'))
+                    } else if (parsed.year != null) {
+                        append(' ')
+                        append(parsed.year)
+                    }
+                }
+            }
+            return target.fileName
+                .substringBeforeLast('.')
+                .replace(Regex("[._]+"), " ")
+                .trim()
+        }
+
+        /**
+         * Groups [hits] by normalized language code, placing languages in [order] first and sorting
+         * hash matches ("Fits this file") ahead of other hits within each group.
+         */
+        fun groupByLanguage(
+            hits: List<SubtitleHit>,
+            order: List<String> = emptyList(),
+        ): List<Pair<String, List<SubtitleHit>>> {
+            if (hits.isEmpty()) return emptyList()
+            val byLang = linkedMapOf<String, MutableList<SubtitleHit>>()
+            hits.forEach { hit ->
+                val code = iso1(hit.language) ?: hit.language.trim().lowercase(Locale.ROOT).ifEmpty { "und" }
+                byLang.getOrPut(code) { mutableListOf() }.add(hit)
+            }
+            val rank = order.mapNotNull(::iso1).distinct().withIndex().associate { it.value to it.index }
+            return byLang.entries
+                .sortedWith(compareBy<Map.Entry<String, MutableList<SubtitleHit>>> { rank[it.key] ?: Int.MAX_VALUE }.thenBy { languageName(it.key) })
+                .map { (code, list) ->
+                    code to list.sortedWith(compareByDescending<SubtitleHit> { it.hashMatch }.thenByDescending { it.downloads })
+                }
+        }
+
+        /** Curated ISO-1 language codes for the "More languages" searchable picker. */
+        val COMMON_LANGUAGES: List<String> = listOf(
+            "en", "es", "fr", "de", "it", "pt", "pt-br", "ru", "ar", "hi", "ml", "ta", "te", "kn",
+            "bn", "ur", "ja", "ko", "zh", "tr", "nl", "pl", "sv", "no", "da", "fi", "el", "he",
+            "id", "ms", "vi", "th", "uk", "cs", "ro", "hu", "bg", "hr", "sr", "sk", "fa",
+        )
 
         private const val MAX_LANGUAGES = 5
 
         /** A track or UI language as OpenSubtitles' two letter code; Portuguese keeps its two kinds. */
-        internal fun iso1(code: String?): String? {
+        fun iso1(code: String?): String? {
             val raw = code?.trim()?.replace('_', '-')?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
             if (raw == "pt-br" || raw == "pob") return "pt-br"
             val base = raw.substringBefore('-')

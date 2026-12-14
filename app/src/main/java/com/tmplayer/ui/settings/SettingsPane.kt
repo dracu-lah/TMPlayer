@@ -267,6 +267,7 @@ internal fun TvSettingsPane(
                     RailItem(
                         label = title(item),
                         icon = icon(item),
+                        iconTint = categoryTone(item),
                         selected = item == open,
                         requester = railFocus.getValue(item),
                         tag = railTag(item),
@@ -481,6 +482,7 @@ private fun FindButton(
 private fun RailItem(
     label: String,
     icon: ImageVector,
+    iconTint: Color,
     selected: Boolean,
     requester: FocusRequester,
     tag: String,
@@ -532,7 +534,15 @@ private fun RailItem(
             .padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (focused) Tone.onFocusFill.copy(alpha = 0.18f) else iconTint.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (focused) Tone.onFocusFill else iconTint, modifier = Modifier.size(18.dp))
+        }
         Spacer(Modifier.width(12.dp))
         // Two lines of a 20 sp line height fit the 48 dp item, so "Appearance and language" wraps instead of ending in
         // an ellipsis (Mi TV, 2026-11-25) and the rail is no wider and no taller for it.

@@ -76,6 +76,8 @@ internal fun BoxScope.OnlineSubtitlesPanel(
     submaker: Boolean = false,
     /** Starts the translation of a "Make <Language>" hit in the background; false when one runs for it already. */
     onTranslate: (SubtitleHit, SubtitleTarget) -> Boolean = { _, _ -> false },
+    /** Preferred track language (e.g. current subtitle track), when known (T3.48). */
+    preferredLanguage: String? = null,
     /** For the render test: a result to show without searching. */
     preset: SearchResult? = null,
 ) {
@@ -92,13 +94,49 @@ internal fun BoxScope.OnlineSubtitlesPanel(
     var busy by remember { mutableStateOf<SubtitleHit?>(null) }
     // Check again asks the gateway even inside the six hours between checks.
     var force by remember { mutableStateOf(false) }
+    val customSearch = !msone && !submaker
+    var query by remember { mutableStateOf("") }
+    var defaultQuery by remember { mutableStateOf("") }
+    var pickedLang by remember { mutableStateOf<String?>(null) }
+    var recentLangs by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showMoreLangs by remember { mutableStateOf(false) }
+    var langFilter by remember { mutableStateOf("") }
 
-    LaunchedEffect(attempt) {
-        if (preset != null && attempt == 0) return@LaunchedEffect
+    LaunchedEffect(attempt, pickedLang) {
+        if (preset != null && attempt == 0 && pickedLang == null) {
+            if (wanted == null) {
+                val t = target()
+                wanted = t
+                if (t != null) {
+                    defaultQuery = OnlineSubtitles.defaultQuery(t)
+                    if (query.isEmpty()) query = defaultQuery
+                }
+            }
+            return@LaunchedEffect
+        }
         result = null
         notice = null
-        val t = target()
-        wanted = t
+        val base = wanted ?: target()?.also {
+            wanted = it
+            defaultQuery = OnlineSubtitles.defaultQuery(it)
+            if (query.isEmpty()) query = defaultQuery
+        }
+        val edited = query.trim()
+        val langs = if (base != null && customSearch) {
+            OnlineSubtitles.languagesFor(preferredLanguage, base.languages, picked = pickedLang)
+        } else {
+            base?.languages ?: emptyList()
+        }
+        val t = if (base != null && customSearch) {
+            base.copy(
+                fileName = edited.ifEmpty { base.fileName },
+                caption = if (edited.isEmpty() || edited == defaultQuery) base.caption else null,
+                hash = if (edited.isEmpty() || edited == defaultQuery) base.hash else null,
+                languages = langs,
+            )
+        } else {
+            base
+        }
         if (msone && force) online.msoneStatus(force = true)
         force = false
         result = when {
@@ -128,6 +166,84 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                 OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 32)
             }
             Spacer(Modifier.height(8.dp))
+            if (customSearch) {
+                val savedChips = remember(wanted, recentLangs, pickedLang, preferredLanguage) {
+                    (listOfNotNull(pickedLang, preferredLanguage) + recentLangs + (wanted?.languages ?: emptyList()) + listOf("en"))
+                        .mapNotNull { OnlineSubtitles.iso1(it) }
+                        .distinct()
+                        .take(5)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text(s.onlineSearchQueryHint, fontSize = 13.sp, maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { attempt++ }) { Text(s.commonSearch) }
+                }
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
+                    items(savedChips.size) { idx ->
+                        val code = savedChips[idx]
+                        val selected = pickedLang == code
+                        androidx.compose.material3.FilterChip(
+                            selected = selected,
+                            onClick = {
+                                pickedLang = if (selected) null else code
+                                showMoreLangs = false
+                            },
+                            label = { Text(OnlineSubtitles.languageName(code), fontSize = 12.sp, maxLines = 1) },
+                        )
+                    }
+                    item {
+                        androidx.compose.material3.AssistChip(
+                            onClick = { showMoreLangs = !showMoreLangs },
+                            label = { Text(s.onlineMoreLanguages, fontSize = 12.sp, maxLines = 1) },
+                        )
+                    }
+                }
+                if (showMoreLangs) {
+                    val pinned = (recentLangs + (wanted?.languages ?: emptyList())).mapNotNull { OnlineSubtitles.iso1(it) }.distinct()
+                    val allCodes = (pinned + OnlineSubtitles.COMMON_LANGUAGES).distinct()
+                    val filter = langFilter.trim().lowercase()
+                    val matching = allCodes.filter { code ->
+                        filter.isEmpty() || code.contains(filter) || OnlineSubtitles.languageName(code).lowercase().contains(filter)
+                    }.take(12)
+                    Spacer(Modifier.height(6.dp))
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x26FFFFFF)).padding(8.dp)) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = langFilter,
+                            onValueChange = { langFilter = it },
+                            singleLine = true,
+                            placeholder = { Text(s.onlineMoreLanguages, fontSize = 12.sp, maxLines = 1) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                            items(matching.size) { idx ->
+                                val code = matching[idx]
+                                androidx.compose.material3.FilterChip(
+                                    selected = pickedLang == code,
+                                    onClick = {
+                                        pickedLang = code
+                                        recentLangs = (listOf(code) + recentLangs).distinct().take(5)
+                                        showMoreLangs = false
+                                        langFilter = ""
+                                    },
+                                    label = { Text(OnlineSubtitles.languageName(code), fontSize = 12.sp, maxLines = 1) },
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             val shown = result
             if (shown == null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,7 +309,22 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                shown.hits.forEach { hit ->
+                val groups = if (customSearch) {
+                    OnlineSubtitles.groupByLanguage(shown.hits, listOfNotNull(pickedLang, preferredLanguage) + (wanted?.languages ?: emptyList()))
+                } else {
+                    listOf("" to shown.hits)
+                }
+                groups.forEach { (langCode, groupHits) ->
+                    if (customSearch && langCode.isNotEmpty()) {
+                        Text(
+                            OnlineSubtitles.languageName(langCode),
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                    groupHits.forEach { hit ->
                     val jobKey = wanted?.let { online.translationKey(it.videoKey, hit) }
                     val job = if (hit.translateTo.isNotEmpty() && jobKey != null) jobs[jobKey] else null
                     if (job != null) {
@@ -258,6 +389,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                             }
                         }
                     }
+                }
                 }
             }
         }
