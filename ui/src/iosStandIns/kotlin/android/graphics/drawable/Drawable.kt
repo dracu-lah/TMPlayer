@@ -153,6 +153,9 @@ class ColorDrawable(color: Int) : Drawable() {
 
 /** A Bitmap drawn into the drawable's bounds, Android's. */
 class BitmapDrawable(val bitmap: android.graphics.Bitmap) : Drawable() {
+    /** Android's density-aware form; iOS draws into the bounds whatever the density. */
+    constructor(res: android.content.res.Resources?, bitmap: android.graphics.Bitmap) : this(bitmap)
+
     override fun draw(canvas: Canvas) {
         if (bitmap.isRecycled || bounds.isEmpty()) return
         canvas.skia.drawImageRect(

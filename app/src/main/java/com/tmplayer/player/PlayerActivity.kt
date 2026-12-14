@@ -2302,6 +2302,61 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val _ = FormFactor.uiModeOverride(newBase)?.let { runCatching { applyOverrideConfiguration(it) } }
     }
 
+    /**
+     * The window the tap opens (T3.36): the title's art behind everything, before the first frame,
+     * so the tap frame already shows the video's picture rather than the system's own open
+     * animation over a black window. The content fades through over it ([fadeContentThrough]).
+     */
+    private fun openOnTheTap() {
+        window.setBackgroundDrawable(openingBackdrop(intent.getByteArrayExtra(EXTRA_MINI_THUMBNAIL)))
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
+    /**
+     * The minithumbnail (in memory, inside the message) blurred across the window at the strength
+     * the status sheet draws it ([ART_ALPHA]), on black; black alone for a video without one.
+     */
+    private fun openingBackdrop(miniBytes: ByteArray?): android.graphics.drawable.Drawable {
+        val black = android.graphics.drawable.ColorDrawable(Color.BLACK)
+        val mini = runCatching { Thumbnails.mini(miniBytes)?.asAndroidBitmap() }.getOrNull() ?: return black
+        val art = android.graphics.drawable.BitmapDrawable(resources, mini)
+        art.setAlpha((ART_ALPHA * 255).toInt())
+        return android.graphics.drawable.LayerDrawable(arrayOf(black, art))
+    }
+
+    /**
+     * The video covers [openingBackdrop] from its first frame on: plain black behind it from then,
+     * so the art's bitmap is not held for the session nor seen around a picture zoomed out.
+     */
+    private fun dropOpeningBackdrop() {
+        if (backdropDropped) return
+        backdropDropped = true
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
+    }
+
+    private var backdropDropped = false
+
+    /**
+     * The player's views fade in over [openingBackdrop] in [OPEN_FADE_MS]. Where motion is not
+     * allowed (Reduce motion, animations off, a low-end device) they are there at once.
+     */
+    private fun fadeContentThrough() {
+        val motion = com.tmplayer.ui.theme.Motion.allowed(
+            appReduced = com.tmplayer.ui.theme.Motion.reduced,
+            systemReduced = !com.tmplayer.ui.theme.systemAnimatorsEnabled(this),
+            lowEnd = com.tmplayer.ui.theme.Motion.lowEnd,
+        )
+        if (!motion) return
+        val content = findViewById<View>(android.R.id.content)
+        content.alpha = 0f
+        content.animate().alpha(1f).setDuration(OPEN_FADE_MS).start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Fragments are not restored. A restored playback fragment comes back before the player is
         // rebuilt, so it would attach with nothing behind it and no transport controls. A clean
@@ -2327,7 +2382,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // lurch the viewer sees. Almost every video is landscape, so landscape is what the loader
         // opens in, and a portrait clip turns once, later.
         applyOrientation()
+        BrightnessCarry.restore(window, savedInstanceState)
+        openOnTheTap()
         setContentView(R.layout.activity_player)
+        // A rebuilt player (the process back, a change it does not handle) is no tap: no fade again.
+        if (savedInstanceState == null) fadeContentThrough()
         // The views follow the app's language, not the device's: Arabic mirrors the words and the
         // top bar, on an Android too old for a per-app language as well (see player_controls.xml).
         findViewById<View>(android.R.id.content).layoutDirection = layoutDirectionFor(Translator.messages.rtl)
@@ -2555,7 +2614,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // "Remember brightness" (WP-27): this video starts where the last one was left. Off by default.
             if (touchPrefs.rememberBrightness && !FormFactor.isTv(this@PlayerActivity)) {
                 val saved = runCatching { settings.playerBrightnessNow() }.getOrDefault(TouchPrefs.BRIGHTNESS_SYSTEM)
-                if (saved >= TouchPrefs.BRIGHTNESS_MIN) {
+                // Only on a window still at the system's level: a level carried across a rebuild
+                // ([BrightnessCarry]) or dragged while the disk was read is newer than the saved one.
+                if (saved >= TouchPrefs.BRIGHTNESS_MIN && window.attributes.screenBrightness < 0f) {
                     window.attributes = window.attributes.also { it.screenBrightness = saved / 100f }
                 }
             }
@@ -2711,6 +2772,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         override fun onCasting(casting: Boolean) {
             reportWatching()
+            steadyRate()
             if (casting) {
                 hideStatus()
                 controls?.hideNow()
@@ -4964,9 +5026,45 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun effectiveOrientation(): ScreenOrientation =
         if (orientationHonoured()) orientation else ScreenOrientation.Follow
 
+    /**
+     * One refresh rate through every turn ([SteadyRefreshRate]): the switch at a turn was the flash
+     * the viewer saw. Held only while this player fills a screen the viewer sees with its own
+     * picture, paused or playing; let go when stopped, in the corner window, in a split screen and
+     * while casting.
+     */
+    private fun steadyRate() {
+        val n = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
+        val hold = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            !inPictureInPicture && !(n && (isInPictureInPictureMode || isInMultiWindowMode)) &&
+            cast?.casting != true
+        if (hold) SteadyRefreshRate.hold(this) else SteadyRefreshRate.release(window)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        steadyRate()
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        steadyRate()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        BrightnessCarry.save(window, outState)
+    }
+
     /** The rotate button comes and goes with the window: a fold, a split screen, a resize. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // A fold or unfold is another panel with other modes: asked again for this one.
+        steadyRate()
+        // A player closing behind its turn back ([turnBackFirst]) closes on it, with nothing redone for the upright window.
+        if (turningToLeave) {
+            if (newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) finish()
+            return
+        }
         if (FormFactor.isTv(this)) return
         // The corner window is a window shared with others: going in and out of it wrote Follow
         // and then the viewer's choice again, which could turn a phone twice on the way out
@@ -6504,6 +6602,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onRenderedFirstFrame() {
             loadGate?.onFirstFrameRendered()
             pictureShown = true
+            dropOpeningBackdrop()
             // Also after every seek: a paused picture's glass blurs the frame it moved to.
             controls?.onFrameShown()
             previewClock.rendered()
@@ -7940,6 +8039,37 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Set once [playEpisode] has written the place and stopped the player: nothing later saves. */
     private var savedForHandOver = false
 
+    /** Set while a closing player waits for the screen to turn back ([turnBackFirst]); a second close goes at once. */
+    private var turningToLeave = false
+
+    private val leaveAfterTurn = Runnable { if (!isFinishing && !isDestroyed) finish() }
+
+    /**
+     * Hands the screen back to the phone's own orientation before the player closes, so Home is
+     * never laid out sideways under it (T3.36, [ScreenOrientation.turnBackBeforeLeaving]). The close
+     * follows the turn ([onConfigurationChanged]) or [ScreenOrientation.TURN_BACK_WAIT_MS], whichever
+     * comes first. False when no turn is due, and the close goes ahead now.
+     */
+    private fun turnBackFirst(): Boolean {
+        if (handingOver || isFinishing || isChangingConfigurations) return false
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
+        val resolver = contentResolver
+        val due = ScreenOrientation.turnBackBeforeLeaving(
+            landscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            honoured = orientationHonoured(),
+            pictureInPicture = inPictureInPicture ||
+                (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInPictureInPictureMode),
+            autoRotate = android.provider.Settings.System.getInt(resolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, 1) != 0,
+            userRotation = android.provider.Settings.System.getInt(resolver, android.provider.Settings.System.USER_ROTATION, 0),
+            smallestWidthDp = resources.configuration.smallestScreenWidthDp,
+        )
+        if (!due) return false
+        turningToLeave = true
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        loopHandler.postDelayed(leaveAfterTurn, ScreenOrientation.TURN_BACK_WAIT_MS)
+        return true
+    }
+
     /**
      * An episode started from the corner window lands in the window's own task, not the app's,
      * and once the window is opened full screen again Back from it went to the launcher rather
@@ -7947,6 +8077,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * bring the app's own task back as they leave.
      */
     override fun finish() {
+        // Once: a second Back while the screen turns back, then the turn landing, closed twice and
+        // could bring the app's task forward twice.
+        if (isFinishing) return
+        if (!turningToLeave && turnBackFirst()) return
+        loopHandler.removeCallbacks(leaveAfterTurn)
         // Only with the player on screen: one closed out of sight (the X on the mini player, the
         // paused notification swiped away) has nothing to bring back, and must not pop the app up.
         val stranded = !handingOver && isTaskRoot && !isChangingConfigurations &&
@@ -9565,6 +9700,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             hideSkipPill()
             undoChip?.hide()
         }
+        steadyRate()
         subtitleView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         subtitleTwin?.visibility = subtitleView.visibility
         downloadChip.visibility = View.GONE
@@ -12711,6 +12847,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     override fun onStop() {
         super.onStop()
+        steadyRate()
         controls?.cancelLiveScrub()
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
@@ -13297,6 +13434,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** The artwork's way in: long enough to read as a fade, short enough not to be a wait. */
         private const val ART_FADE_MS = 320L
+
+        /** The player's views fading through over the art on the way in (T3.36), Material's short fade. */
+        private const val OPEN_FADE_MS = 150L
 
         /**
          * How strongly the backdrop is drawn.

@@ -63,6 +63,30 @@ enum class ScreenOrientation(val requested: Int) {
         fun honoured(tv: Boolean, smallestWidthDp: Int, multiWindow: Boolean, sdk: Int): Boolean =
             !tv && !multiWindow && !(smallestWidthDp >= LARGE_SCREEN_DP && sdk >= ANDROID_16_SDK)
 
+        /**
+         * Whether a closing player first hands the screen back to the phone's own orientation and
+         * waits for the turn (T3.36). Without it Home, which follows the phone, is laid out sideways
+         * under the closing player and turns upright about 400 ms later.
+         *
+         * Only where the turn is known to come: a sideways window the player may turn ([honoured]),
+         * not the corner window, auto rotate off (with it on the phone may really be held sideways,
+         * and Home sideways is right), the phone locked upright ([userRotation] 0 or 2, Android's
+         * `Settings.System.USER_ROTATION`; anything else, garbage included, leaves the screen alone)
+         * and not a large screen, whose own way up is often sideways.
+         */
+        fun turnBackBeforeLeaving(
+            landscapeNow: Boolean,
+            honoured: Boolean,
+            pictureInPicture: Boolean,
+            autoRotate: Boolean,
+            userRotation: Int,
+            smallestWidthDp: Int,
+        ): Boolean = landscapeNow && honoured && !pictureInPicture && !autoRotate &&
+            (userRotation == 0 || userRotation == 2) && smallestWidthDp < LARGE_SCREEN_DP
+
+        /** How long a closing player waits for [turnBackBeforeLeaving]'s turn before it closes anyway. */
+        const val TURN_BACK_WAIT_MS = 450L
+
         /** Smallest width from which Android treats a screen as a large one. */
         const val LARGE_SCREEN_DP = 600
 

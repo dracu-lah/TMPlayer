@@ -91,6 +91,10 @@ open class Activity : ContextWrapper(null) {
         close()
     }
     open fun recreate() = Unit
+
+    /** Android's open and close animations for an activity; the iOS shell has its own, so nothing here. */
+    open fun overridePendingTransition(enterAnim: Int, exitAnim: Int) = Unit
+    open fun overrideActivityTransition(overrideType: Int, enterAnim: Int, exitAnim: Int) = Unit
     open fun moveTaskToBack(nonRoot: Boolean): Boolean = false
     open fun startActivityForResult(intent: Intent, requestCode: Int) = startActivity(intent)
     /** Only notifications are asked on iOS, of iOS; nothing waits on the answer, as upstream's callers do not. */
@@ -138,6 +142,8 @@ open class Activity : ContextWrapper(null) {
     companion object {
         const val RESULT_OK = -1
         const val RESULT_CANCELED = 0
+        const val OVERRIDE_TRANSITION_OPEN = 0
+        const val OVERRIDE_TRANSITION_CLOSE = 1
     }
 }
 
