@@ -2625,6 +2625,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 castButton?.let { com.tmplayer.cast.showCastButton(it, shown, neighbour = findViewById(R.id.control_more)) }
             }
         }
+        // TDLib sends nothing cheap when a chat turns on "restrict saving content" mid cast, so a cast
+        // that is running asks again every minute; a known restriction ends it and plays here.
+        lifecycleScope.launch {
+            while (true) {
+                delay(CAST_RECHECK_MS)
+                if (cast?.casting != true || !hasMessage()) continue
+                if (Td.restrictsSaving(chatId, messageId)) {
+                    handOffAllowed.value = false
+                    if (HandOffGate.mustStopCast(true, false)) cast?.stopCasting()
+                }
+            }
+        }
         subtitleFiles.onCastFile = { file, mime, label -> cast?.addSubtitle(file, mime, label) == true }
         // Remembered per video, so a handover to VLC or MX Player later carries it (ExternalSubtitleFile).
         subtitleFiles.onAttached = { file ->
@@ -2661,7 +2673,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         override suspend fun source(): Pair<com.tmplayer.cast.CastSource, String>? {
             // Asked again here, not read from the button's flag: nothing is handed to a TV unless Telegram says yes now (LG5).
-            val answer = Td.mayHandOff(chatId, messageId)
+            val answer = Td.maySave(chatId, messageId)
             if (!HandOffGate.allowed(savable == false, answer)) throw java.io.IOException(L.castProtected)
             val client = castClient ?: return null
             val joined = joinedSource
@@ -2939,7 +2951,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         handOffAllowed.value = false
         itemScope.launch {
             if (hasMessage()) Td.awaitAuthorizedSession()
-            val allowed = HandOffGate.allowed(savable == false, Td.mayHandOff(chatId, messageId))
+            val allowed = HandOffGate.allowed(savable == false, Td.maySave(chatId, messageId))
             handOffAllowed.value = allowed
             // A session that was running when a protected video came up ends; the video plays here.
             if (HandOffGate.mustStopCast(cast?.casting == true, allowed)) cast?.stopCasting()
@@ -13048,6 +13060,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     companion object {
+        private const val CAST_RECHECK_MS = 60_000L
         private const val EXTRA_FILE_ID = "file_id"
 
         /** `SystemClock.elapsedRealtime()` when Play was pressed, for the start timing log. */

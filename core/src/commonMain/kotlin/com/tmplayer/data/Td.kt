@@ -1830,24 +1830,35 @@ object Td {
     }
 
     /**
-     * Whether the video's chat still allows keeping a copy, asked again at the moment a copy would
-     * be made: a channel can turn "restrict saving content" on after a download was queued. True
-     * when Telegram cannot be reached, because the download was allowed when it was asked for.
+     * Whether Telegram lets this video leave TMPlayer's own player: kept as a copy, exported,
+     * shared, cast or opened in another app. True only when Telegram says its chat lets it be
+     * saved; fails closed, so a message that cannot be looked up, a session that is not up, a
+     * timeout and an error all answer false. A video with no message (a file on the device) is
+     * not Telegram's to restrict, so it answers true. In-app downloads use [mayKeepDownload].
      */
     suspend fun maySave(chatId: Long, messageId: Long): Boolean {
         if (chatId == 0L || messageId == 0L) return true
-        return runCatching { refreshMedia(chatId, messageId) }.getOrNull()?.canBeSaved ?: true
+        return (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item?.canBeSaved ?: false
     }
 
     /**
-     * Whether a video may be handed out of TMPlayer (Cast, DLNA, another app): true only when
-     * Telegram says its chat lets it be saved. Unlike [maySave] this fails closed: a message that
-     * cannot be looked up, or a session that is not up, answers false. A video with no message
-     * (a file on the device) is not Telegram's to restrict, so it answers true.
+     * True only when Telegram answers that the video's chat now restricts saving. Unlike [maySave]
+     * an unanswered question is false here, so a flaky link never ends a cast that was allowed.
      */
-    suspend fun mayHandOff(chatId: Long, messageId: Long): Boolean {
+    suspend fun restrictsSaving(chatId: Long, messageId: Long): Boolean {
+        if (chatId == 0L || messageId == 0L) return false
+        return (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item?.canBeSaved == false
+    }
+
+    /**
+     * Whether a finished in-app download may be moved into Downloads, asked at the last moment: a
+     * channel can turn "restrict saving content" on after a download was queued. True when Telegram
+     * cannot be reached, because the download was allowed when it was asked for and must not be
+     * lost to a dropped connection. Not for sharing or handing out: that is [maySave].
+     */
+    suspend fun mayKeepDownload(chatId: Long, messageId: Long): Boolean {
         if (chatId == 0L || messageId == 0L) return true
-        return (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item?.canBeSaved ?: false
+        return runCatching { refreshMedia(chatId, messageId) }.getOrNull()?.canBeSaved ?: true
     }
 
     /** Verifies both TDLib's flag and the actual file before promising offline playback. */

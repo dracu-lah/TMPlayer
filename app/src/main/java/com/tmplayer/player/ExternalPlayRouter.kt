@@ -137,7 +137,7 @@ object ExternalPlayRouter {
         if (choice == PlayerChoice.TmPlayer && !forceAsk) return false
 
         // Fails closed: a video Telegram does not mark as savable, or has not answered for, stays here.
-        val handOffAllowed = Td.mayHandOff(item.chatId, item.messageId)
+        val handOffAllowed = Td.maySave(item.chatId, item.messageId)
         val readiness = readiness(settings, item)
         val installed = InstalledPlayers.find(context)
         val plan = ExternalPlay.plan(

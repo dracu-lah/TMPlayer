@@ -21,7 +21,7 @@ internal class ExternalPlaybackVerdict(private val tell: (Boolean) -> Unit) {
  * that restricts it, a lookup that failed and a lookup not answered yet all stay local (fail closed).
  */
 internal object HandOffGate {
-    /** [carriedProtected]: the intent already said the chat restricts saving. [lookup]: [com.tmplayer.data.Td.mayHandOff]'s answer, null when not asked yet. */
+    /** [carriedProtected]: the intent already said the chat restricts saving. [lookup]: [com.tmplayer.data.Td.maySave]'s answer, null when not asked yet. */
     fun allowed(carriedProtected: Boolean, lookup: Boolean?): Boolean = !carriedProtected && lookup == true
 
     /** A cast that is running must end, and the video plays here, once the answer is no. */

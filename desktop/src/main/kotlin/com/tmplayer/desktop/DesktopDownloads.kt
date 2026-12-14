@@ -598,7 +598,7 @@ class DesktopDownloadRunner(
         // since the download was queued. The file stays in TDLib's cache, counted there like any
         // played video so the cache rules evict it in their turn, and the row goes, since trying
         // again would only meet the same answer.
-        if (!Td.maySave(request.chatId, request.messageId)) {
+        if (!Td.mayKeepDownload(request.chatId, request.messageId)) {
             Logger.i(TAG, "Not moving ${request.title} into Downloads: its chat does not allow saving")
             withContext(NonCancellable) {
                 val _ = runCatching { settings.rememberCachedVideo(request.item(), request.chatTitle) }

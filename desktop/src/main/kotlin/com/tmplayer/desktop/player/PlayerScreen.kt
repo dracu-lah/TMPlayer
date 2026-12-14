@@ -2603,7 +2603,7 @@ private fun PlayerSession.Gather() {
             true
         } else {
             current.item.canBeSaved && try {
-                com.tmplayer.data.Td.mayHandOff(current.item.chatId, current.item.messageId)
+                com.tmplayer.data.Td.maySave(current.item.chatId, current.item.messageId)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
