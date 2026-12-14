@@ -187,8 +187,9 @@ class HomeScaleTest {
             }
         }
         runCurrent()
-        val snapshot = HomeCache.Snapshot(model.loaded.value, model.recent.value, model.partial.value, model.art.value, 0, model.ownChats.value)
-        val cacheKiB = HomeCache.encode(snapshot).length / 1024
+        val builtForCache = HomeRows.build(emptyList(), d.picked, model.loaded.value, model.recent.value, starred = account.starred, autoFill = true, recentMinStarred = 1)
+        val snapshot = HomeCache.Snapshot(model.loaded.value, model.recent.value, model.partial.value, model.art.value, 0, model.ownChats.value, rows = builtForCache)
+        val cacheKiB = HomeCache.encodeBinary(java.util.Objects.requireNonNull(com.tmplayer.data.HomeCacheRules.capped(snapshot))).size / 1024
         report("account: ${account.mainChats} chats, ${account.archivedChats} archived, ${account.totalVideos} videos, ${account.starred.size} starred; Home picks ${d.picked.size} chats")
         report("home first row ${d.firstAt / 1000.0} s, done ${d.doneAt / 1000.0} s; calls to done $callsAtDone; flood waits to done $floodsAtDone, ${waitedAtDone / 1000} s")
         report("home after an hour: calls ${account.calls} (${account.total()} in all); flood waits ${account.floodHits}, ${account.floodWaitedMs / 1000} s; 429s ${account.tooManyRequests}; most calls in flight ${account.maxInFlight}; stalls shown $stalls")
@@ -214,7 +215,7 @@ class HomeScaleTest {
         assertTrue("starred rows", account.starred.take(5).all { it in model.loaded.value })
     }
 
-    /** A second start draws the rows written to the disk at once, before Telegram answers anything. */
+    /** A second start draws the built rows written to the binary disk cache on frame 1 (0 ms), before any rebuild or Telegram call. */
     @Test
     fun `a second start draws home from the disk at once`() = runTest(dispatcher, timeout = 5.minutes) {
         HomeCache.file = kotlin.io.path.createTempFile("home", ".json").toFile().also { it.deleteOnExit() }
@@ -223,11 +224,21 @@ class HomeScaleTest {
         val first = HomeViewModel(account.homeSource, work = dispatcher, disk = dispatcher, cached = true, connected = MutableStateFlow(true), clock = { testScheduler.currentTime })
         drive(account, first, MutableStateFlow(account.mainList()))
         while (at() < 60_000L) advanceTimeBy(1_000)
-        HomeCache.save(HomeCache.Snapshot(first.loaded.value, first.recent.value, first.partial.value, first.art.value, 0, first.ownChats.value))
+        val prebuilt = HomeRows.build(
+            emptyList(),
+            HomeRows.homeChats(first.ownChats.value, account.starred, first.recent.value),
+            first.loaded.value,
+            first.recent.value,
+            starred = account.starred,
+            autoFill = true,
+            recentMinStarred = 1,
+        )
+        HomeCache.save(HomeCache.Snapshot(first.loaded.value, first.recent.value, first.partial.value, first.art.value, 0, first.ownChats.value, rows = prebuilt))
+        HomeCache.clearMemoryForTest()
         val again = HomeViewModel(account.homeSource, work = dispatcher, disk = dispatcher, cached = true, connected = MutableStateFlow(true), clock = { testScheduler.currentTime })
-        val rows = HomeRows.build(emptyList(), HomeRows.homeChats(again.ownChats.value, account.starred, again.recent.value), again.loaded.value, again.recent.value, starred = account.starred, autoFill = true, recentMinStarred = 1)
-        report("home from the disk: ${rows.size} rows, ${again.ownChats.value.size} chats known, before any call")
-        assertTrue(rows.count { it is HomeRow.Chat && it.loaded } >= 5)
+        assertTrue("frame-1 built rows restored synchronously without running HomeRows.build", again.rowsSettled)
+        assertTrue(again.lastRows.count { it is HomeRow.Chat && it.loaded } >= 5)
+        report("home from binary disk on frame 1: ${again.lastRows.size} built rows, ${again.ownChats.value.size} chats known, before any call or build")
     }
 
     /** Stuck at the start (no connection): a few seconds on Home says so and shows what it has, then fills once the line is back. */
@@ -385,5 +396,111 @@ class HomeScaleTest {
         assertTrue("rows read chats that were not added: ${model.loaded.value.keys - added}", (model.loaded.value.keys - added).isEmpty())
         assertTrue("$searches searches in an hour", searches < 1_500)
         assertTrue("${account.tooManyRequests} 429s in an hour", account.tooManyRequests < 20)
+    }
+
+    @Test
+    fun `quiet in-place live merge preserves row order, avoids skeleton teardown, and protects hero slide mid-dwell`() {
+        fun film(chatId: Long, msgId: Long, title: String, date: Int) = com.tmplayer.data.MediaItem(
+            chatId = chatId,
+            messageId = msgId,
+            fileId = msgId.toInt(),
+            title = title,
+            sizeBytes = 900L * 1024 * 1024,
+            durationSec = 5_400,
+            mimeType = "video/mp4",
+            thumbnailFileId = 0,
+            miniThumbnail = byteArrayOf(1, 2, 3, 4),
+            date = date,
+            fileName = "$title.2024.1080p.mp4",
+        )
+
+        val heroLead = ShelfEntry.File(film(1L, 10L, "Dune Part Two", 1_000))
+        val heroSecond = ShelfEntry.File(film(2L, 20L, "Oppenheimer", 990))
+        val chatAEntry = ShelfEntry.File(film(1L, 11L, "Arrival", 900))
+        val chatBEntry = ShelfEntry.File(film(2L, 21L, "Interstellar", 890))
+
+        val prevRecent = HomeRow.Recent(entries = listOf(heroLead, heroSecond), loaded = true, starredOnly = true, chatIds = listOf(1L, 2L))
+        val prevChatA = HomeRow.Chat(chatId = 1L, title = "Sci-Fi A", entries = listOf(chatAEntry), loaded = true, fetched = 1)
+        val prevChatB = HomeRow.Chat(chatId = 2L, title = "Sci-Fi B", entries = listOf(chatBEntry), loaded = true, fetched = 1)
+        val previous = listOf<HomeRow>(prevRecent, prevChatA, prevChatB)
+
+        // 1. Partial TDLib update arrives mid-dwell: Recent is still loading (loaded=false),
+        //    Chat B bumped ahead of Chat A by unread activity, and Chat A hasn't answered yet.
+        val incomingNew = ShelfEntry.File(film(2L, 22L, "Blade Runner 2049", 1_200))
+        val partialNext = listOf<HomeRow>(
+            HomeRow.Recent(entries = emptyList(), loaded = false, starredOnly = true, chatIds = listOf(2L, 1L)),
+            HomeRow.Chat(chatId = 2L, title = "Sci-Fi B", entries = listOf(incomingNew, chatBEntry), loaded = true, fetched = 2),
+        )
+        val partialMerged = HomeLiveMerge.merge(
+            previous = previous,
+            next = partialNext,
+            preserveOrder = true,
+            holdUnansweredChats = true,
+            holdHeroDwell = true,
+        )
+        // Row order stays [recent, chat-1, chat-2] (no vertical scroll jump), and neither Recent nor Chat A tears down to skeleton!
+        assertEquals(listOf("recent", "chat-1", "chat-2"), partialMerged.rows.map { it.key })
+        assertTrue("Hero Recent row stays identical mid-dwell", partialMerged.rows[0] === prevRecent)
+        assertTrue("Unanswered cached Chat A stays identical", partialMerged.rows[1] === prevChatA)
+        assertEquals(2, (partialMerged.rows[2] as HomeRow.Chat).entries.size)
+        // Existing item in Chat B keeps referential identity (`===`).
+        assertTrue((partialMerged.rows[2] as HomeRow.Chat).entries[1] === chatBEntry)
+
+        // 2. Live Recent row finishes with 10 newer films while the viewer is still mid-dwell on the Hero slide.
+        val tenNewer = (1..10).map { idx ->
+            ShelfEntry.File(film(2L, 100L + idx, "New Release $idx", 2_000 + idx))
+        }
+        val liveNextDuringDwell = listOf<HomeRow>(
+            HomeRow.Recent(entries = tenNewer, loaded = true, starredOnly = true, chatIds = listOf(2L, 1L)),
+            partialMerged.rows[2],
+            prevChatA,
+        )
+        val duringDwell = HomeLiveMerge.merge(
+            previous = partialMerged.rows,
+            next = liveNextDuringDwell,
+            preserveOrder = true,
+            holdHeroDwell = true,
+        )
+        assertTrue("Recent update is marked deferred during active Hero dwell", duringDwell.heroDeferred)
+        assertTrue("Active Hero slide is NOT yanked mid-dwell", duringDwell.rows[0] === prevRecent)
+        assertEquals(listOf("recent", "chat-1", "chat-2"), duringDwell.rows.map { it.key })
+
+        // 3. Once the Hero dwell window completes (`holdHeroDwell = false`), Recent updates smoothly
+        //    while retaining displaced hero-eligible picks so `currentKey` remains in the Hero pool!
+        val afterDwell = HomeLiveMerge.merge(
+            previous = duringDwell.rows,
+            next = liveNextDuringDwell,
+            preserveOrder = true,
+            holdHeroDwell = false,
+            retainHeroPicks = true,
+        )
+        assertEquals(false, afterDwell.heroDeferred)
+        val settledRecent = afterDwell.rows[0] as HomeRow.Recent
+        assertEquals(HomeRows.LIMIT, settledRecent.entries.size)
+        assertTrue("Newest upload leads Recent", settledRecent.entries.first().key == tenNewer.first().key)
+        val featuredKeys = com.tmplayer.data.HomeFeatured.pick(
+            settledRecent.entries,
+            com.tmplayer.data.HomeFeatured.CANDIDATES - com.tmplayer.data.HomeFeatured.LIMIT,
+        ).map { it.key }
+        assertTrue("Active Hero slide key remains in featured pool across turn", heroLead.key in featuredKeys)
+
+        // 4. Explicit Settings row-order change (`preserveOrder = false`) reorders immediately,
+        //    and KidsLock filtering drops disallowed chats immediately even during dwell.
+        val customOrdered = HomeLiveMerge.merge(
+            previous = afterDwell.rows,
+            next = listOf(prevChatB, prevChatA, settledRecent),
+            preserveOrder = false,
+        )
+        assertEquals(listOf("chat-2", "chat-1", "recent"), customOrdered.rows.map { it.key })
+
+        val kidsFiltered = HomeLiveMerge.filterCachedRows(
+            rows = previous,
+            allowedChats = setOf(2L),
+            addedChats = null,
+            minBytes = null,
+            maxBytes = null,
+        )
+        assertEquals(listOf("recent", "chat-2"), kidsFiltered.map { it.key })
+        assertEquals(listOf(heroSecond), (kidsFiltered[0] as HomeRow.Recent).entries)
     }
 }

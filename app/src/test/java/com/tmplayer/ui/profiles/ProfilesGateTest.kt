@@ -18,6 +18,7 @@ import com.tmplayer.ui.theme.TmMaterialTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -501,6 +502,47 @@ class ProfilesGateTest {
         rule.waitUntil(15_000) { k.platform.order.count { it == "wait" } == 2 }
         val order = k.platform.order.toList()
         assertEquals("the retry waits for the resume: $order", listOf("wait", "resume", "wait"), order.take(3))
+    }
+
+    @Test
+    fun `frame-1 LaunchFastPrefs fails safe before first write, gates PIN and multi-profile launches, and scopes openLastChat per profile`() {
+        val ctx = rule.activity
+        ctx.getSharedPreferences("launch", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        com.tmplayer.data.Accounts.resetForTest(null)
+        try {
+            com.tmplayer.LaunchFastPrefs.install(ctx)
+            // Uninitialized install fails safe (`hasLockOnOpen == true`) until DataStore answers once.
+            assertTrue(com.tmplayer.LaunchFastPrefs.hasLockOnOpen(ctx))
+            assertNull("never recorded reads as unknown", com.tmplayer.LaunchFastPrefs.openLastChat(ctx, null))
+
+            // Single unlocked profile with no app lock or kids lock -> unlocked on frame 1 (`false`).
+            com.tmplayer.LaunchFastPrefs.setHasLockOnOpen(ctx, false)
+            assertFalse(com.tmplayer.LaunchFastPrefs.hasLockOnOpen(ctx))
+
+            // Turning on app lock or kids lock immediately restores gating (`true`).
+            com.tmplayer.LaunchFastPrefs.setHasLockOnOpen(ctx, true)
+            assertTrue(com.tmplayer.LaunchFastPrefs.hasLockOnOpen(ctx))
+            com.tmplayer.LaunchFastPrefs.setHasLockOnOpen(ctx, false)
+
+            // Multi-profile launch picker or a locked profile PIN still gates frame 1 even when app lock is off.
+            val k = ProfileKit("Asha", "Ben").also { kit = it }
+            com.tmplayer.data.Accounts.resetForTest(k.book)
+            assertTrue("two profiles require the picker at launch", com.tmplayer.LaunchFastPrefs.hasLockOnOpen(ctx))
+
+            // Per-profile `openLastChat` isolation and purge cleanup.
+            com.tmplayer.LaunchFastPrefs.setOpenLastChat(ctx, null, true)
+            com.tmplayer.LaunchFastPrefs.setOpenLastChat(ctx, "p2", false)
+            assertEquals(true, com.tmplayer.LaunchFastPrefs.openLastChat(ctx, null))
+            assertEquals(false, com.tmplayer.LaunchFastPrefs.openLastChat(ctx, "p2"))
+            com.tmplayer.LaunchFastPrefs.setOpenLastChat(ctx, "p2", true)
+            assertEquals(true, com.tmplayer.LaunchFastPrefs.openLastChat(ctx, "p2"))
+            com.tmplayer.LaunchFastPrefs.clearProfile(ctx, "p2")
+            assertNull(com.tmplayer.LaunchFastPrefs.openLastChat(ctx, "p2"))
+            assertEquals("adopted profile flag stays intact", true, com.tmplayer.LaunchFastPrefs.openLastChat(ctx, null))
+        } finally {
+            com.tmplayer.data.Accounts.resetForTest(null)
+            ctx.getSharedPreferences("launch", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        }
     }
 
     private companion object {

@@ -369,9 +369,47 @@ class HomeViewModel(
     var restored: Boolean = false
         private set
 
-    /** The rows [rememberHomeRows] built last, drawn again at once when Home comes back. */
+    /** The rows [rememberHomeRows] built last (or restored from binary [HomeCache] on frame 1), drawn at once. */
     var lastRows: List<HomeRow> = emptyList()
         internal set
+
+    private val _builtRows = MutableStateFlow<List<HomeRow>>(emptyList())
+
+    /** Current size bounds applied to Home items, kept in sync for frame-1 cached row filtering. */
+    @Volatile internal var currentMinBytes: Long = SizeFilter.homeMin(SizeFilter.DEFAULT_MIN)
+    @Volatile internal var currentMaxBytes: Long = SizeFilter.DEFAULT_MAX
+    @Volatile internal var sizeLimitsRead: Boolean = false
+
+    /** Monotonic [clock] timestamp when the current Hero-driving Recent row settled; -1 before any hero row. */
+    @Volatile internal var heroSettledAtMs: Long = -1L
+    @Volatile internal var heroInitialDwell: Boolean = true
+    @Volatile internal var manualRefreshToken: Long = 0L
+
+    internal fun nowClockMs(): Long = clock()
+
+    internal fun heroDwellRemainingMs(nowMs: Long = clock()): Long {
+        val settledAt = heroSettledAtMs
+        if (settledAt < 0L || !shown) return 0L
+        val window = if (heroInitialDwell) {
+            com.tmplayer.ui.theme.Motion.HeroFirstAdvanceMs
+        } else {
+            com.tmplayer.ui.theme.Motion.HeroAdvanceMs
+        }
+        val elapsed = nowMs - settledAt
+        return if (elapsed in 0 until window) window - elapsed else 0L
+    }
+
+    internal fun noteHeroSettled(initial: Boolean, nowMs: Long = clock()) {
+        heroSettledAtMs = nowMs
+        heroInitialDwell = initial
+    }
+
+    internal fun noteBuiltRows(rows: List<HomeRow>) {
+        lastRows = rows
+        if (_builtRows.value !== rows && _builtRows.value != rows) {
+            _builtRows.value = rows
+        }
+    }
 
     /**
      * True once the rows have been built from an answer about the chats' videos: until then an
@@ -641,7 +679,29 @@ class HomeViewModel(
             freshWallAt = snapshot.savedAt
             snapshot.art.values.forEach(RecordItems::keep)
             restored = true
-            com.tmplayer.data.PerfLog.mark("home rows from cache (${snapshot.loaded.size} chats)", com.tmplayer.data.PerfLog.processStart)
+            if (snapshot.rows.isNotEmpty()) {
+                val allowedNow = com.tmplayer.data.ChatGate.allowed.value
+                val addedNow = if (com.tmplayer.data.AddedChats.loaded.value) com.tmplayer.data.AddedChats.ids.value else null
+                val initialRows = HomeLiveMerge.filterCachedRows(
+                    rows = snapshot.rows,
+                    allowedChats = allowedNow,
+                    addedChats = addedNow,
+                    minBytes = null,
+                    maxBytes = null,
+                )
+                if (initialRows.isNotEmpty()) {
+                    lastRows = initialRows
+                    _builtRows.value = initialRows
+                    if (initialRows.any { it.hasContent() }) rowsSettled = true
+                    if (initialRows.any { it is HomeRow.Recent && it.loaded && it.entries.isNotEmpty() }) {
+                        noteHeroSettled(initial = true)
+                    }
+                }
+            }
+            com.tmplayer.data.PerfLog.mark(
+                "home rows from cache (${snapshot.loaded.size} chats, ${lastRows.size} built rows)",
+                com.tmplayer.data.PerfLog.processStart,
+            )
             // Written moments ago (the desktop builds Home again on every visit): good as it is.
             // Otherwise each row is asked again as Home asks for it ([fill]), within its budget.
             val age = System.currentTimeMillis() - snapshot.savedAt
@@ -658,14 +718,43 @@ class HomeViewModel(
             viewModelScope.launch {
                 val (min, max) = runCatching { sizeLimits() }.getOrDefault(SizeFilter.DEFAULT_MIN to SizeFilter.DEFAULT_MAX)
                 val floor = SizeFilter.homeMin(min)
+                currentMinBytes = floor
+                currentMaxBytes = max
+                sizeLimitsRead = true
                 val keep = { item: MediaItem -> SizeFilter.matches(item.sizeBytes, floor, max) }
                 _loaded.update { com.tmplayer.data.HomeCacheRules.within(it, keep) }
                 _recent.update { com.tmplayer.data.HomeCacheRules.within(it, keep) }
+                if (!firstFresh && lastRows.isNotEmpty()) {
+                    val allowedNow = com.tmplayer.data.ChatGate.allowed.value
+                    val addedNow = if (com.tmplayer.data.AddedChats.loaded.value) com.tmplayer.data.AddedChats.ids.value else null
+                    val filtered = HomeLiveMerge.filterCachedRows(
+                        rows = lastRows,
+                        allowedChats = allowedNow,
+                        addedChats = addedNow,
+                        minBytes = floor,
+                        maxBytes = max,
+                    )
+                    if (filtered !== lastRows) noteBuiltRows(filtered)
+                }
             }
         }
         viewModelScope.launch {
-            combine(_loaded, _recent, _partial, _art, _own) { loaded, recent, partial, art, own ->
-                HomeCache.Snapshot(loaded, recent, partial, art, System.currentTimeMillis(), own, stamp = owner)
+            combine(
+                combine(_loaded, _recent, _partial) { l, r, p -> Triple(l, r, p) },
+                _art,
+                _own,
+                _builtRows,
+            ) { (loaded, recent, partial), art, own, builtRows ->
+                HomeCache.Snapshot(
+                    loaded = loaded,
+                    recent = recent,
+                    partial = partial,
+                    art = art,
+                    savedAt = System.currentTimeMillis(),
+                    chats = own,
+                    stamp = owner,
+                    rows = builtRows,
+                )
             }.collectLatest { snapshot ->
                 // Settled, not mid-refresh: a row at a time arriving should not write ten times.
                 kotlinx.coroutines.delay(if (com.tmplayer.ui.theme.Motion.television) PERSIST_AFTER_TV_MS else PERSIST_AFTER_MS)
@@ -731,6 +820,10 @@ class HomeViewModel(
      */
     fun refreshInPlace(background: Boolean = false) {
         refreshedAt = clock()
+        if (!background) {
+            manualRefreshToken++
+            heroSettledAtMs = -1L
+        }
         // Before Home's chats are known, the rows drawn from the cache; after, only Home's chats.
         val chats = if (filled) order else _loaded.value.keys.toList()
         stale += chats
@@ -1111,6 +1204,11 @@ class HomeViewModel(
         _refreshing.value = false
         refreshedAt = 0L
         freshWallAt = 0L
+        lastRows = emptyList()
+        _builtRows.value = emptyList()
+        rowsSettled = false
+        heroSettledAtMs = -1L
+        heroInitialDwell = true
         if (cached) HomeCache.clear()
         // The shows are asked again past their cache. What they found stays up meanwhile, so the
         // New episodes row does not blink out and back.
@@ -1244,6 +1342,9 @@ class HomeViewModel(
         val (min, max) = runCatching { sizeLimits() }.getOrDefault(SizeFilter.DEFAULT_MIN to SizeFilter.DEFAULT_MAX)
         // Home follows the smallest video shown, as a chat's grid does (2026-12-06); 50 MB by default.
         val floor = SizeFilter.homeMin(min)
+        currentMinBytes = floor
+        currentMaxBytes = max
+        sizeLimitsRead = true
         WholeSeries.floor = floor
         return items.filter { SizeFilter.matches(it.sizeBytes, floor, max) }
     }
@@ -1441,6 +1542,7 @@ fun rememberHomeRows(
     // ([HomeLayout.chosenChats]) rather than Telegram's newest across the whole account, which a
     // viewer with twelve added chats of three thousand would see filtered down to nothing.
     val added by com.tmplayer.data.AddedChats.ids.collectAsState()
+    val kidsAllowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
     val loadedAll by model.loaded.collectAsState()
     val recentAll by model.recent.collectAsState()
     // A chat removed from its menu ("Remove from TMPlayer") takes what was read from it off Home at
@@ -1484,7 +1586,7 @@ fun rememberHomeRows(
     // (1.28.0, Bell Streamer). The last rows stay on screen meanwhile.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val firstBuild = remember { FirstBuild() }
-    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, stalled, layout, added, lists) {
+    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1509,6 +1611,7 @@ fun rememberHomeRows(
                 // The same chats as before keep the list rows were built from, so the check below holds.
                 (homeMemo.home?.takeIf { it == picked } ?: picked) to (if (chosen) chosenChats.map { it.id } else null)
             } }
+            val wholePicking = fromList && (recent != null || !autoPick)
             val home = picking.first.also { picked ->
                 homeMemo.key = key
                 if (picked !== homeMemo.home) {
@@ -1518,7 +1621,7 @@ fun rememberHomeRows(
                     // of Home's chats are asked for their own now, the rest as their rows come on
                     // screen ([HomeViewModel.fill]).
                     // Rows of chats Home no longer picks are let go only once the picking is whole.
-                    model.fill(picked, whole = fromList && (recent != null || !autoPick))
+                    model.fill(picked, whole = wholePicking)
                 }
                 homeMemo.recentFrom = picking.second
             }
@@ -1545,8 +1648,8 @@ fun rememberHomeRows(
             // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
             val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
             val recentIn = if (stalled) recent ?: emptyList() else recent
-            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered)
-            if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs)) return
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed)
+            if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs) && !homeMemo.heroDeferred) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
             // Whether the rows come from last session's saved Home rather than this run's answers:
             // the rebuild the built-rows snapshot (Q2) would save, measured before it is built.
@@ -1565,20 +1668,90 @@ fun rememberHomeRows(
                 HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
             } }
             HomeBuildLog.ended(first, fromSaved, built, asked, began)
+            val preserveOrder = homeMemo.lastLayoutOrder == null || homeMemo.lastLayoutOrder == layout.order
+            val correctionsChanged = homeMemo.lastCorrections != null && homeMemo.lastCorrections != corrections
+            val manualRefresh = homeMemo.lastManualRefreshToken != model.manualRefreshToken
+            val minBytes = if (model.sizeLimitsRead) model.currentMinBytes else null
+            val maxBytes = if (model.sizeLimitsRead) model.currentMaxBytes else null
+            fun itemFitsSize(item: MediaItem): Boolean =
+                if (minBytes == null || maxBytes == null) true else SizeFilter.matches(item.sizeBytes, minBytes, maxBytes)
+            fun recentItemAllowed(item: MediaItem): Boolean =
+                com.tmplayer.data.KidsLock.allows(kidsAllowed, item.chatId) &&
+                    com.tmplayer.data.AddedChats.shows(added, item.chatId) &&
+                    itemFitsSize(item)
+            fun chatItemAllowed(item: MediaItem): Boolean =
+                com.tmplayer.data.KidsLock.allows(kidsAllowed, item.chatId) &&
+                    (com.tmplayer.data.AddedChats.shows(added, item.chatId) || item.chatId in favourites) &&
+                    itemFitsSize(item)
+            fun canKeepChat(chatId: Long): Boolean =
+                layout.starredRows &&
+                    com.tmplayer.data.KidsLock.allows(kidsAllowed, chatId) &&
+                    (com.tmplayer.data.AddedChats.shows(added, chatId) || chatId in favourites) &&
+                    (favourites.isEmpty() || chatId in favourites) &&
+                    loaded[chatId]?.isEmpty() != true
+
+            val nowClock = model.nowClockMs()
+            val dwellLeft = if (layout.carousel && !manualRefresh && !correctionsChanged) model.heroDwellRemainingMs(nowClock) else 0L
+            val mergeOutcome = HomeLiveMerge.merge(
+                previous = value,
+                next = built,
+                preserveOrder = preserveOrder,
+                holdUnansweredChats = !wholePicking,
+                canKeepChatRow = ::canKeepChat,
+                isRecentEntryAllowed = { entry -> HomeLiveMerge.entryMatches(entry, ::recentItemAllowed) },
+                isChatEntryAllowed = { entry -> HomeLiveMerge.entryMatches(entry, ::chatItemAllowed) },
+                holdHeroDwell = dwellLeft > 0L,
+                retainHeroPicks = layout.carousel && !manualRefresh && !correctionsChanged,
+            )
+
             homeMemo.built = inputs
-            model.lastRows = built
-            value = built
-            if (first && built.isNotEmpty()) {
+            homeMemo.lastLayoutOrder = layout.order
+            homeMemo.lastCorrections = corrections
+            homeMemo.lastManualRefreshToken = model.manualRefreshToken
+            homeMemo.heroDeferred = mergeOutcome.heroDeferred
+
+            val prevRecent = value.firstOrNull { it is HomeRow.Recent } as? HomeRow.Recent
+            val nextRecent = mergeOutcome.rows.firstOrNull { it is HomeRow.Recent } as? HomeRow.Recent
+            if (nextRecent != null && nextRecent.loaded && nextRecent.entries.isNotEmpty() && nextRecent !== prevRecent) {
+                model.noteHeroSettled(initial = value.isEmpty(), nowMs = nowClock)
+            }
+
+            model.noteBuiltRows(mergeOutcome.rows)
+            value = mergeOutcome.rows
+            if (first && mergeOutcome.rows.isNotEmpty()) {
                 // For a device pass (`adb logcat -s tm-perf`): how long the first rows took, and how often
                 // Home's inputs changed while they were being built.
                 com.tmplayer.data.PerfLog.mark(
-                    "home first rows built (${built.size} rows, ${built.count { it.hasContent() }} with videos, ${firstBuild.changes} changes while empty)",
+                    "home first rows built (${mergeOutcome.rows.size} rows, ${mergeOutcome.rows.count { it.hasContent() }} with videos, ${firstBuild.changes} changes while empty)",
                     com.tmplayer.data.PerfLog.processStart,
                 )
             }
             // Rows with something in them, or every answer Home waits on in: either way what Home
             // shows now is the answer. Placeholder rows alone are not one.
-            if (built.any { it.hasContent() } || answered) model.rowsSettled = true
+            if (mergeOutcome.rows.any { it.hasContent() } || answered) model.rowsSettled = true
+
+            // If a live Recent update was deferred to avoid yanking the active Hero slide mid-dwell,
+            // apply it once the dwell window finishes (zero ongoing timer once settled).
+            if (mergeOutcome.heroDeferred && dwellLeft > 0L) {
+                delay(dwellLeft)
+                val settledOutcome = HomeLiveMerge.merge(
+                    previous = value,
+                    next = built,
+                    preserveOrder = true,
+                    holdUnansweredChats = !wholePicking,
+                    canKeepChatRow = ::canKeepChat,
+                    isRecentEntryAllowed = { entry -> HomeLiveMerge.entryMatches(entry, ::recentItemAllowed) },
+                    isChatEntryAllowed = { entry -> HomeLiveMerge.entryMatches(entry, ::chatItemAllowed) },
+                    holdHeroDwell = false,
+                    retainHeroPicks = layout.carousel,
+                )
+                homeMemo.heroDeferred = false
+                if (settledOutcome.rows !== value) {
+                    model.noteHeroSettled(initial = false)
+                    model.noteBuiltRows(settledOutcome.rows)
+                    value = settledOutcome.rows
+                }
+            }
         }
         // Nothing on screen yet: a build under way is drawn rather than thrown away when an input
         // changes, and the next one waits for it. Telegram's first seconds change the chat list over
@@ -1719,6 +1892,18 @@ private class HomeChatsMemo {
     /** What the rows on screen were built from. */
     var built: List<Any?>? = null
 
+    /** Previous row-order configuration so live updates preserve row positions unless Settings order changed. */
+    var lastLayoutOrder: List<String>? = null
+
+    /** Last seen corrections map so manual "Fix this video" edits update immediately. */
+    var lastCorrections: Any? = null
+
+    /** Last processed manual refresh token from [HomeViewModel.manualRefreshToken]. */
+    var lastManualRefreshToken: Long = 0L
+
+    /** True while a live Recent row update is waiting out an active Hero carousel dwell window. */
+    var heroDeferred: Boolean = false
+
     /**
      * Whether [then] and [now] are the same inputs, by identity (a flag, a number or the starred set by value):
      * comparing the chat lists item by item would put the main thread's work back.
@@ -1730,6 +1915,375 @@ private class HomeChatsMemo {
             val b = now[i]
             a === b || ((a is Boolean || a is Number || a is Set<*> || a is HomeLayout) && a == b)
         }
+    }
+}
+
+/**
+ * Quiet in-place merger for Home rows:
+ * - Never downgrades an already-drawn `loaded = true` row back to a placeholder (`loaded = false`).
+ * - Preserves established row order across live TDLib chat/message updates so the list never jumps
+ *   under the viewer's scroll position or remote focus.
+ * - Preserves `ShelfEntry` and `HomeRow` object references (`===`) whenever items are unchanged.
+ * - Holds `HomeRow.Recent` steady during an active Hero carousel dwell window and retains active
+ *   Hero-eligible picks across background updates so the active Hero slide is never yanked mid-dwell.
+ */
+internal object HomeLiveMerge {
+
+    data class MergeOutcome(
+        val rows: List<HomeRow>,
+        val heroDeferred: Boolean,
+    )
+
+    fun entryMatches(entry: com.tmplayer.data.ShelfEntry, itemAllowed: (MediaItem) -> Boolean): Boolean =
+        when (entry) {
+            is com.tmplayer.data.ShelfEntry.File -> itemAllowed(entry.item)
+            is com.tmplayer.data.ShelfEntry.Show -> entry.series.seasons.any { season ->
+                season.episodes.any { ep -> itemAllowed(ep.item) || ep.copies.any(itemAllowed) }
+            }
+        }
+
+    private fun filterEntry(
+        entry: com.tmplayer.data.ShelfEntry,
+        itemAllowed: (MediaItem) -> Boolean,
+    ): com.tmplayer.data.ShelfEntry? = when (entry) {
+        is com.tmplayer.data.ShelfEntry.File -> if (itemAllowed(entry.item)) entry else null
+        is com.tmplayer.data.ShelfEntry.Show -> {
+            val s = entry.series
+            var changed = false
+            val seasons = s.seasons.mapNotNull { season ->
+                val eps = season.episodes.mapNotNull { ep ->
+                    val copies = ep.copies.filter(itemAllowed)
+                    if (copies.isEmpty()) {
+                        changed = true
+                        null
+                    } else if (copies.size == ep.copies.size) {
+                        ep
+                    } else {
+                        changed = true
+                        ep.copy(item = copies.first(), copies = copies, alsoIn = ep.alsoIn.filter(itemAllowed))
+                    }
+                }
+                if (eps.isEmpty()) {
+                    changed = true
+                    null
+                } else if (eps == season.episodes) {
+                    season
+                } else {
+                    changed = true
+                    season.copy(episodes = eps)
+                }
+            }
+            val packs = s.packs.filter { itemAllowed(it.item) }
+            if (packs.size != s.packs.size) changed = true
+            if (seasons.isEmpty()) null
+            else if (!changed) entry
+            else com.tmplayer.data.ShelfEntry.Show(s.copy(seasons = seasons, packs = packs))
+        }
+    }
+
+    /** Re-applies safety gates (kids lock, added chats, size limits) to frame-1 cached [rows]. */
+    fun filterCachedRows(
+        rows: List<HomeRow>,
+        allowedChats: Set<Long>?,
+        addedChats: Set<Long>?,
+        minBytes: Long?,
+        maxBytes: Long?,
+    ): List<HomeRow> {
+        if (rows.isEmpty()) return rows
+        if (allowedChats == null && addedChats == null && minBytes == null && maxBytes == null) return rows
+        fun fitsSize(size: Long): Boolean =
+            if (minBytes == null || maxBytes == null) true else SizeFilter.matches(size, minBytes, maxBytes)
+        fun kidsOk(chatId: Long): Boolean = com.tmplayer.data.KidsLock.allows(allowedChats, chatId)
+        fun recentItemOk(item: MediaItem): Boolean =
+            kidsOk(item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, item.chatId) && fitsSize(item.sizeBytes)
+        fun chatItemOk(item: MediaItem): Boolean = kidsOk(item.chatId) && fitsSize(item.sizeBytes)
+
+        var anyChanged = false
+        val filtered = rows.mapNotNull { row ->
+            when (row) {
+                is HomeRow.Continue -> {
+                    val recs = row.records.filter { kidsOk(it.chatId) }
+                    val more = row.more.filter { kidsOk(it.chatId) }
+                    when {
+                        recs.isEmpty() -> {
+                            anyChanged = true
+                            null
+                        }
+                        recs.size == row.records.size && more.size == row.more.size -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(records = recs, more = more)
+                        }
+                    }
+                }
+                is HomeRow.Recent -> {
+                    if (row.noneChosen) {
+                        row
+                    } else {
+                        val entries = row.entries.mapNotNull { filterEntry(it, ::recentItemOk) }
+                        val chatIds = row.chatIds.filter { kidsOk(it) && com.tmplayer.data.AddedChats.shows(addedChats, it) }
+                        when {
+                            row.loaded && entries.isEmpty() -> {
+                                anyChanged = true
+                                null
+                            }
+                            entries == row.entries && chatIds == row.chatIds -> row
+                            else -> {
+                                anyChanged = true
+                                row.copy(entries = entries, chatIds = chatIds)
+                            }
+                        }
+                    }
+                }
+                is HomeRow.Chat -> {
+                    if (!kidsOk(row.chatId)) {
+                        anyChanged = true
+                        null
+                    } else {
+                        val entries = row.entries.mapNotNull { filterEntry(it, ::chatItemOk) }
+                        val more = row.more.filter(::chatItemOk)
+                        when {
+                            row.loaded && entries.isEmpty() -> {
+                                anyChanged = true
+                                null
+                            }
+                            entries == row.entries && more == row.more -> row
+                            else -> {
+                                anyChanged = true
+                                row.copy(entries = entries, more = more)
+                            }
+                        }
+                    }
+                }
+                is HomeRow.WatchLater -> {
+                    val recs = row.records.filter { kidsOk(it.chatId) }
+                    val more = row.more.filter { kidsOk(it.chatId) }
+                    when {
+                        recs.isEmpty() -> {
+                            anyChanged = true
+                            null
+                        }
+                        recs.size == row.records.size && more.size == row.more.size -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(records = recs, more = more)
+                        }
+                    }
+                }
+                is HomeRow.Listed -> {
+                    val recs = row.records.filter { kidsOk(it.chatId) }
+                    when {
+                        recs.isEmpty() -> {
+                            anyChanged = true
+                            null
+                        }
+                        recs.size == row.records.size -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(records = recs)
+                        }
+                    }
+                }
+                is HomeRow.NewEpisodes -> {
+                    val eps = row.episodes.filter { chatItemOk(it.item) }
+                    when {
+                        eps.isEmpty() -> {
+                            anyChanged = true
+                            null
+                        }
+                        eps.size == row.episodes.size -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(episodes = eps)
+                        }
+                    }
+                }
+            }
+        }
+        return if (!anyChanged && filtered.size == rows.size) rows else filtered
+    }
+
+    private fun stabilizeEntries(
+        nextEntries: List<com.tmplayer.data.ShelfEntry>,
+        prevEntries: List<com.tmplayer.data.ShelfEntry>,
+    ): List<com.tmplayer.data.ShelfEntry> {
+        if (prevEntries.isEmpty() || nextEntries.isEmpty()) return nextEntries
+        val prevByKey = prevEntries.associateBy { it.key }
+        val out = nextEntries.map { e ->
+            val prev = prevByKey[e.key]
+            if (prev != null && prev == e) prev else e
+        }
+        return if (out.size == prevEntries.size && out.indices.all { out[it] === prevEntries[it] }) prevEntries else out
+    }
+
+    private fun retainDisplacedHeroEntries(
+        nextEntries: List<com.tmplayer.data.ShelfEntry>,
+        prevEntries: List<com.tmplayer.data.ShelfEntry>,
+        isAllowed: (com.tmplayer.data.ShelfEntry) -> Boolean,
+    ): List<com.tmplayer.data.ShelfEntry> {
+        if (prevEntries.isEmpty() || nextEntries.isEmpty()) return nextEntries
+        val candidateCap = com.tmplayer.data.HomeFeatured.CANDIDATES - com.tmplayer.data.HomeFeatured.LIMIT
+        val prevHero = com.tmplayer.data.HomeFeatured.pick(prevEntries, com.tmplayer.data.HomeFeatured.LIMIT)
+            .filter { com.tmplayer.data.HomeFeatured.eligible(it) && isAllowed(it.entry) }
+        if (prevHero.isEmpty()) return nextEntries
+        val nextKeys = nextEntries.mapTo(HashSet()) { it.key }
+        val nextFeaturedKeys = com.tmplayer.data.HomeFeatured.pick(nextEntries, candidateCap).mapTo(HashSet()) { it.key }
+        val displaced = prevHero.filter { it.key !in nextKeys && it.key !in nextFeaturedKeys }.take(2).map { it.entry }
+        if (displaced.isEmpty()) return nextEntries
+        val room = (HomeRows.LIMIT - displaced.size).coerceAtLeast(1)
+        return nextEntries.take(room) + displaced
+    }
+
+    fun merge(
+        previous: List<HomeRow>,
+        next: List<HomeRow>,
+        preserveOrder: Boolean = true,
+        holdUnansweredChats: Boolean = false,
+        canKeepChatRow: (Long) -> Boolean = { true },
+        isRecentEntryAllowed: (com.tmplayer.data.ShelfEntry) -> Boolean = { true },
+        isChatEntryAllowed: (com.tmplayer.data.ShelfEntry) -> Boolean = { true },
+        holdHeroDwell: Boolean = false,
+        retainHeroPicks: Boolean = true,
+    ): MergeOutcome {
+        if (previous.isEmpty()) return MergeOutcome(next, heroDeferred = false)
+        val prevByKey = previous.associateBy { it.key }
+        val mergedByKey = LinkedHashMap<String, HomeRow>(maxOf(previous.size, next.size) * 2)
+        var heroDeferred = false
+
+        for (nextRow in next) {
+            val prevRow = prevByKey[nextRow.key]
+            val merged: HomeRow = when (nextRow) {
+                is HomeRow.Chat -> {
+                    if (prevRow is HomeRow.Chat) {
+                        if (!nextRow.loaded && nextRow.entries.isEmpty() && prevRow.loaded) {
+                            val validEntries = prevRow.entries.filter(isChatEntryAllowed)
+                            if (validEntries.isNotEmpty()) {
+                                val updated = if (validEntries.size == prevRow.entries.size && prevRow.title == nextRow.title) {
+                                    prevRow
+                                } else {
+                                    prevRow.copy(title = nextRow.title, entries = validEntries)
+                                }
+                                updated
+                            } else {
+                                nextRow
+                            }
+                        } else if (nextRow.loaded && prevRow.loaded) {
+                            val entries = stabilizeEntries(nextRow.entries, prevRow.entries)
+                            val candidate = if (entries === nextRow.entries) nextRow else nextRow.copy(entries = entries)
+                            if (candidate == prevRow) prevRow else candidate
+                        } else {
+                            if (nextRow == prevRow) prevRow else nextRow
+                        }
+                    } else {
+                        nextRow
+                    }
+                }
+                is HomeRow.Recent -> {
+                    if (prevRow is HomeRow.Recent && prevRow.loaded && prevRow.entries.isNotEmpty() && !nextRow.noneChosen) {
+                        val validPrevEntries = prevRow.entries.filter(isRecentEntryAllowed)
+                        if (!nextRow.loaded && nextRow.entries.isEmpty() && validPrevEntries.isNotEmpty()) {
+                            if (validPrevEntries.size == prevRow.entries.size && prevRow.asRow == nextRow.asRow) {
+                                prevRow
+                            } else {
+                                prevRow.copy(entries = validPrevEntries, asRow = nextRow.asRow)
+                            }
+                        } else if (
+                            nextRow.loaded &&
+                            holdHeroDwell &&
+                            validPrevEntries.size == prevRow.entries.size &&
+                            prevRow.asRow == nextRow.asRow
+                        ) {
+                            val stabilized = stabilizeEntries(nextRow.entries, prevRow.entries)
+                            val candidate = if (stabilized === nextRow.entries) nextRow else nextRow.copy(entries = stabilized)
+                            if (candidate == prevRow) {
+                                prevRow
+                            } else {
+                                heroDeferred = true
+                                prevRow
+                            }
+                        } else if (nextRow.loaded) {
+                            val withHero = if (retainHeroPicks) {
+                                retainDisplacedHeroEntries(nextRow.entries, validPrevEntries, isRecentEntryAllowed)
+                            } else {
+                                nextRow.entries
+                            }
+                            val entries = stabilizeEntries(withHero, prevRow.entries)
+                            val candidate = if (entries === nextRow.entries) nextRow else nextRow.copy(entries = entries)
+                            if (candidate == prevRow) prevRow else candidate
+                        } else {
+                            if (nextRow == prevRow) prevRow else nextRow
+                        }
+                    } else {
+                        if (prevRow != null && nextRow == prevRow) prevRow else nextRow
+                    }
+                }
+                else -> if (prevRow != null && nextRow == prevRow) prevRow else nextRow
+            }
+            mergedByKey[merged.key] = merged
+        }
+
+        if (holdUnansweredChats) {
+            for (prevRow in previous) {
+                if (prevRow is HomeRow.Chat && prevRow.key !in mergedByKey && prevRow.loaded && canKeepChatRow(prevRow.chatId)) {
+                    val validEntries = prevRow.entries.filter(isChatEntryAllowed)
+                    if (validEntries.isNotEmpty()) {
+                        mergedByKey[prevRow.key] = if (validEntries.size == prevRow.entries.size) {
+                            prevRow
+                        } else {
+                            prevRow.copy(entries = validEntries)
+                        }
+                    }
+                }
+            }
+        }
+
+        val ordered: List<HomeRow> = if (!preserveOrder) {
+            next.mapNotNull { mergedByKey[it.key] }
+        } else {
+            val result = ArrayList<HomeRow>(mergedByKey.size)
+            val placed = HashSet<String>(mergedByKey.size * 2)
+            for (prevRow in previous) {
+                val kept = mergedByKey[prevRow.key] ?: continue
+                result += kept
+                placed += kept.key
+            }
+            if (placed.size < mergedByKey.size) {
+                for (i in next.indices) {
+                    val key = next[i].key
+                    if (key in placed) continue
+                    val addedRow = mergedByKey[key] ?: continue
+                    // Place right after the nearest preceding row from `next` that is already placed,
+                    // or before the nearest succeeding row from `next` when leading (e.g., Continue/Recent).
+                    var insertAt = -1
+                    for (before in i - 1 downTo 0) {
+                        val anchorIdx = result.indexOfFirst { it.key == next[before].key }
+                        if (anchorIdx >= 0) {
+                            insertAt = anchorIdx + 1
+                            break
+                        }
+                    }
+                    if (insertAt < 0) {
+                        for (after in i + 1 until next.size) {
+                            val anchorIdx = result.indexOfFirst { it.key == next[after].key }
+                            if (anchorIdx >= 0) {
+                                insertAt = anchorIdx
+                                break
+                            }
+                        }
+                    }
+                    if (insertAt in 0..result.size) result.add(insertAt, addedRow) else result.add(addedRow)
+                    placed += key
+                }
+            }
+            result
+        }
+
+        val finalRows = if (ordered.size == previous.size && ordered.indices.all { ordered[it] === previous[it] }) {
+            previous
+        } else {
+            ordered
+        }
+        return MergeOutcome(finalRows, heroDeferred = heroDeferred)
     }
 }
 

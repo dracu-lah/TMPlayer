@@ -254,9 +254,83 @@ internal val ScreenSaver = listSaver<Screen, Any>(
     },
 )
 
-/** The last window ground the shell drew, for the next launch to paint before its first frame (WP-44). */
+/** The last window ground and 1-byte lock/launch flags, read synchronously on frame 1 before DataStore emits. */
 private const val LAUNCH_PREFS = "launch"
 private const val LAUNCH_GROUND = "ground"
+private const val LAUNCH_HAS_LOCK_ON_OPEN = "has_lock_on_open"
+private const val LAUNCH_OPEN_LAST_CHAT_PREFIX = "open_last_chat:"
+
+/**
+ * Synchronous 1-byte launch flags mirrored in [LAUNCH_PREFS] so unlocked sessions with
+ * `openLastChat == false` render cached [HomeRow]s on frame 1 (`0 ms`) without waiting on DataStore,
+ * while locked or uninitialized installs fail safe (`hasLockOnOpen == true`) until DataStore answers.
+ */
+internal object LaunchFastPrefs {
+    private var hooksInstalled = false
+
+    private fun openLastChatKey(folder: String?): String =
+        LAUNCH_OPEN_LAST_CHAT_PREFIX + (folder?.takeIf { it.isNotEmpty() } ?: "main")
+
+    fun install(context: android.content.Context) {
+        val app = context.applicationContext
+        SettingsStore.onLaunchFlagsChanged = { folder, hasLockOnOpen, openLastChat ->
+            val prefs = app.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+            if (hasLockOnOpen != null) editor.putBoolean(LAUNCH_HAS_LOCK_ON_OPEN, hasLockOnOpen)
+            if (openLastChat != null) editor.putBoolean(openLastChatKey(folder), openLastChat)
+            editor.apply()
+        }
+        if (!hooksInstalled) {
+            hooksInstalled = true
+            com.tmplayer.data.Accounts.onPurge { purgedFolder ->
+                clearProfile(app, purgedFolder.ifEmpty { null })
+            }
+        }
+    }
+
+    /**
+     * True when app lock on open, kids lock, an active profile PIN, or the multi-profile launch
+     * picker requires gating before frame-1 cached Home can render, or when never recorded yet.
+     */
+    fun hasLockOnOpen(context: android.content.Context): Boolean {
+        val prefs = context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
+        if (!prefs.contains(LAUNCH_HAS_LOCK_ON_OPEN)) return true
+        if (prefs.getBoolean(LAUNCH_HAS_LOCK_ON_OPEN, true)) return true
+        val active = com.tmplayer.data.Accounts.active
+        if (active.pin != null && !com.tmplayer.data.ProfileUnlock.isUnlocked(active.id)) return true
+        val list = com.tmplayer.data.Accounts.book?.list?.value
+        if (list != null && com.tmplayer.data.ProfilePicker.atLaunch(list)) return true
+        return false
+    }
+
+    fun setHasLockOnOpen(context: android.content.Context, locked: Boolean) {
+        context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(LAUNCH_HAS_LOCK_ON_OPEN, locked)
+            .apply()
+    }
+
+    /** The mirrored "open the last chat" setting of [folder], or null before it was ever recorded. */
+    fun openLastChat(context: android.content.Context, folder: String?): Boolean? {
+        val prefs = context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
+        val key = openLastChatKey(folder)
+        return if (prefs.contains(key)) prefs.getBoolean(key, false) else null
+    }
+
+    fun setOpenLastChat(context: android.content.Context, folder: String?, enabled: Boolean) {
+        context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(openLastChatKey(folder), enabled)
+            .apply()
+    }
+
+    fun clearProfile(context: android.content.Context, folder: String?) {
+        context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .remove(openLastChatKey(folder))
+            .apply()
+    }
+}
 
 private const val SCREEN_CHATS = "chats"
 private const val SCREEN_MEDIA = "media"
@@ -405,6 +479,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         noteRequestedScreen(intent)
+        LaunchFastPrefs.install(this)
         // The retired mini player switch (T12): an old stored value is dropped, never read.
         lifecycleScope.launch { val _ = runCatching { SettingsStore(this@MainActivity).dropRetiredMiniPlayer() } }
         // The window's ground from the theme the viewer chose, before the first frame (WP-44): the launch
@@ -876,6 +951,19 @@ private fun Root() {
     // never flash up over an app that has no PIN.
     val appLock by settings.appLock.collectAsStateWithLifecycle(initialValue = null)
     val appUnlocked by AppLockSession.unlocked.collectAsStateWithLifecycle()
+    val activeProfileFolder by com.tmplayer.data.Accounts.activeFolder.collectAsStateWithLifecycle()
+    val launchHasLock = remember(activeProfileFolder, appUnlocked) { LaunchFastPrefs.hasLockOnOpen(context) }
+    val launchOpenLastChat = remember(activeProfileFolder) { LaunchFastPrefs.openLastChat(context, activeProfileFolder) }
+    LaunchedEffect(appLock) {
+        val lock = appLock ?: return@LaunchedEffect
+        LaunchFastPrefs.setHasLockOnOpen(context, lock.onOpen || lock.kids)
+    }
+    // Mirrored from the store itself, not from [openLastChat]: that one reads false until the store
+    // answers, and writing it would make the next launch skip the jump into the last chat.
+    LaunchedEffect(activeProfileFolder) {
+        val stored = runCatching { settings.openLastChat.first() }.getOrNull() ?: return@LaunchedEffect
+        LaunchFastPrefs.setOpenLastChat(context, activeProfileFolder, stored)
+    }
     // Settings asks once per visit (SettingsUnlock, process wide: a rotation keeps it, a process
     // that died asks again). Leaving Settings for anything but its own pages locks it, and so does
     // the app leaving the screen whatever the lock's options (App.LockOnLeave, SEC-03).
@@ -1515,10 +1603,10 @@ private fun Root() {
     // way back. Remembered state would come back false, the jump would re-arm, and Back out of the
     // chat would drop the viewer straight into it again, leaving the rail and Settings unreachable.
     var autoOpened by rememberSaveable { mutableStateOf(false) }
-    // Whether it is settled yet whether this launch jumps into a chat. Until it is, the chat list
-    // must not be drawn: it would appear fully for a moment and then be replaced, which reads as
-    // a glitch rather than as opening the chat the viewer asked to come back to.
-    var autoOpenDecided by rememberSaveable { mutableStateOf(false) }
+    // Whether it is settled yet whether this launch jumps into a chat. When `openLastChat` is off
+    // (known synchronously on frame 1 from LAUNCH_PREFS), short-circuit immediately so Home renders
+    // on frame 1 without waiting for async DataStore or chat-list emissions.
+    var autoOpenDecided by rememberSaveable { mutableStateOf(launchOpenLastChat == false) }
     // Hoisted out of BrowseScreen: opening a chat replaces that screen entirely, so a tab held
     // down there would be forgotten every time the viewer backed out of a chat.
     //
@@ -1972,11 +2060,23 @@ private fun Root() {
         // loader's ground) so the system splash leaves on it; Home's heavy first frame follows.
         // rememberEarlyHome also holds a press on a card for Telegram (HomeWarmup) and drops it when
         // the sign in leaves it behind; setup, the chats gate and safe mode keep the plain start.
-        val earlyHome = com.tmplayer.ui.browse.rememberEarlyHome(
+        val appLockedNow = appLock?.let { it.onOpen && !appUnlocked } ?: launchHasLock
+        val earlyBlocked = com.tmplayer.data.SafeMode.active || setupPending || gateUp
+        val kidsGateRead by com.tmplayer.data.ChatGate.loaded.collectAsStateWithLifecycle()
+        val earlyHomeHost = com.tmplayer.ui.browse.rememberEarlyHome(
             auth = shownAuth,
-            appLocked = appLock?.let { it.onOpen && !appUnlocked } ?: true,
-            blocked = com.tmplayer.data.SafeMode.active || setupPending || gateUp,
+            appLocked = appLockedNow,
+            blocked = earlyBlocked,
         )
+        val frame1EarlyHome = shownAuth is AuthState.Connecting &&
+            !earlyBlocked &&
+            !appLockedNow &&
+            !(appLock?.kids == true && !kidsGateRead) &&
+            homeViewModel.lastRows.isNotEmpty()
+        val earlyHome = earlyHomeHost || frame1EarlyHome
+        androidx.compose.runtime.SideEffect {
+            if (earlyHome && !earlyHomeHost) com.tmplayer.ui.browse.HomeWarmup.waiting = true
+        }
         var earlyShown by remember { mutableStateOf(false) }
         LaunchedEffect(earlyHome) { if (earlyHome) earlyShown = true }
         val holdForHome = reached && !earlyShown && !setupPending && !gateUp && !(appLock?.onOpen == true && !appUnlocked) && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
@@ -2244,8 +2344,12 @@ private fun Root() {
 
         // Straight back into whatever was being watched last. Not routed through openChat: this
         // is not the viewer picking a chat, and rewriting the record it just read would be noise.
-        LaunchedEffect(chatsLoading, autoOpened) {
+        LaunchedEffect(chatsLoading, autoOpened, openLastChat) {
             if (autoOpened) {
+                autoOpenDecided = true
+                return@LaunchedEffect
+            }
+            if (!openLastChat && launchOpenLastChat == false) {
                 autoOpenDecided = true
                 return@LaunchedEffect
             }
