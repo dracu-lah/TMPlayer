@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.asCoroutineDispatcher
 import com.tmplayer.data.WatchLaterRecord
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.emptyFlow
@@ -404,11 +405,25 @@ class HomeViewModel(
         heroInitialDwell = initial
     }
 
+    /** Draws the rows saved last time, filtered by the kids lock, added chats and size limits read now. */
+    private fun seedCachedRows(saved: List<HomeRow>) {
+        val rows = HomeLiveMerge.filterCachedRows(
+            rows = saved,
+            allowedChats = com.tmplayer.data.ChatGate.allowed.value,
+            addedChats = com.tmplayer.data.AddedChats.ids.value,
+            minBytes = currentMinBytes.takeIf { sizeLimitsRead },
+            maxBytes = currentMaxBytes.takeIf { sizeLimitsRead },
+        )
+        if (rows.isEmpty()) return
+        lastRows = rows
+        _builtRows.value = rows
+        if (rows.any { it.hasContent() }) rowsSettled = true
+        if (rows.any { it is HomeRow.Recent && it.loaded && it.entries.isNotEmpty() }) noteHeroSettled(initial = true)
+    }
+
     internal fun noteBuiltRows(rows: List<HomeRow>) {
         lastRows = rows
-        if (_builtRows.value !== rows && _builtRows.value != rows) {
-            _builtRows.value = rows
-        }
+        _builtRows.value = rows
     }
 
     /**
@@ -680,21 +695,15 @@ class HomeViewModel(
             snapshot.art.values.forEach(RecordItems::keep)
             restored = true
             if (snapshot.rows.isNotEmpty()) {
-                val allowedNow = com.tmplayer.data.ChatGate.allowed.value
-                val addedNow = if (com.tmplayer.data.AddedChats.loaded.value) com.tmplayer.data.AddedChats.ids.value else null
-                val initialRows = HomeLiveMerge.filterCachedRows(
-                    rows = snapshot.rows,
-                    allowedChats = allowedNow,
-                    addedChats = addedNow,
-                    minBytes = null,
-                    maxBytes = null,
-                )
-                if (initialRows.isNotEmpty()) {
-                    lastRows = initialRows
-                    _builtRows.value = initialRows
-                    if (initialRows.any { it.hasContent() }) rowsSettled = true
-                    if (initialRows.any { it is HomeRow.Recent && it.loaded && it.entries.isNotEmpty() }) {
-                        noteHeroSettled(initial = true)
+                // Built under the last run's kids lock and added chats: drawn only once both are read
+                // in this one and the rows are filtered by them, so a cold start fails closed.
+                if (com.tmplayer.data.ChatGate.loaded.value && com.tmplayer.data.AddedChats.loaded.value) {
+                    seedCachedRows(snapshot.rows)
+                } else {
+                    viewModelScope.launch {
+                        combine(com.tmplayer.data.ChatGate.loaded, com.tmplayer.data.AddedChats.loaded) { kids, added -> kids && added }
+                            .first { it }
+                        if (lastRows.isEmpty()) seedCachedRows(snapshot.rows)
                     }
                 }
             }
@@ -1996,7 +2005,8 @@ internal object HomeLiveMerge {
         fun kidsOk(chatId: Long): Boolean = com.tmplayer.data.KidsLock.allows(allowedChats, chatId)
         fun recentItemOk(item: MediaItem): Boolean =
             kidsOk(item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, item.chatId) && fitsSize(item.sizeBytes)
-        fun chatItemOk(item: MediaItem): Boolean = kidsOk(item.chatId) && fitsSize(item.sizeBytes)
+        fun chatItemOk(item: MediaItem): Boolean =
+            kidsOk(item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, item.chatId) && fitsSize(item.sizeBytes)
 
         var anyChanged = false
         val filtered = rows.mapNotNull { row ->
@@ -2036,7 +2046,7 @@ internal object HomeLiveMerge {
                     }
                 }
                 is HomeRow.Chat -> {
-                    if (!kidsOk(row.chatId)) {
+                    if (!kidsOk(row.chatId) || !com.tmplayer.data.AddedChats.shows(addedChats, row.chatId)) {
                         anyChanged = true
                         null
                     } else {

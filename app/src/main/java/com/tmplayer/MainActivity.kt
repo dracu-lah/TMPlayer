@@ -275,10 +275,10 @@ internal object LaunchFastPrefs {
         val app = context.applicationContext
         SettingsStore.onLaunchFlagsChanged = { folder, hasLockOnOpen, openLastChat ->
             val prefs = app.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
-            val editor = prefs.edit()
-            if (hasLockOnOpen != null) editor.putBoolean(LAUNCH_HAS_LOCK_ON_OPEN, hasLockOnOpen)
-            if (openLastChat != null) editor.putBoolean(openLastChatKey(folder), openLastChat)
-            editor.apply()
+            prefs.edit()
+                .putBoolean(LAUNCH_HAS_LOCK_ON_OPEN, hasLockOnOpen)
+                .putBoolean(openLastChatKey(folder), openLastChat)
+                .apply()
         }
         if (!hooksInstalled) {
             hooksInstalled = true
@@ -294,14 +294,15 @@ internal object LaunchFastPrefs {
      */
     fun hasLockOnOpen(context: android.content.Context): Boolean {
         val prefs = context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
-        if (!prefs.contains(LAUNCH_HAS_LOCK_ON_OPEN)) return true
-        if (prefs.getBoolean(LAUNCH_HAS_LOCK_ON_OPEN, true)) return true
-        val active = com.tmplayer.data.Accounts.active
-        if (active.pin != null && !com.tmplayer.data.ProfileUnlock.isUnlocked(active.id)) return true
-        val list = com.tmplayer.data.Accounts.book?.list?.value
-        if (list != null && com.tmplayer.data.ProfilePicker.atLaunch(list)) return true
-        return false
+        // Never recorded, or not a boolean (a damaged file): locked until the store answers.
+        val mirrored = runCatching { prefs.takeIf { it.contains(LAUNCH_HAS_LOCK_ON_OPEN) }?.getBoolean(LAUNCH_HAS_LOCK_ON_OPEN, true) }.getOrNull()
+        return mirrored != false || profileGates(com.tmplayer.data.Accounts.active, com.tmplayer.data.Accounts.book?.list?.value)
     }
+
+    /** Whether the profiles ask first: the open one's PIN not entered yet, or the picker at launch. */
+    fun profileGates(active: com.tmplayer.data.Profile, list: com.tmplayer.data.AccountList?): Boolean =
+        (active.pin != null && !com.tmplayer.data.ProfileUnlock.isUnlocked(active.id)) ||
+            (list != null && com.tmplayer.data.ProfilePicker.atLaunch(list))
 
     fun setHasLockOnOpen(context: android.content.Context, locked: Boolean) {
         context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
@@ -314,7 +315,7 @@ internal object LaunchFastPrefs {
     fun openLastChat(context: android.content.Context, folder: String?): Boolean? {
         val prefs = context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
         val key = openLastChatKey(folder)
-        return if (prefs.contains(key)) prefs.getBoolean(key, false) else null
+        return runCatching { if (prefs.contains(key)) prefs.getBoolean(key, false) else null }.getOrNull()
     }
 
     fun setOpenLastChat(context: android.content.Context, folder: String?, enabled: Boolean) {
@@ -2063,16 +2064,22 @@ private fun Root() {
         val appLockedNow = appLock?.let { it.onOpen && !appUnlocked } ?: launchHasLock
         val earlyBlocked = com.tmplayer.data.SafeMode.active || setupPending || gateUp
         val kidsGateRead by com.tmplayer.data.ChatGate.loaded.collectAsStateWithLifecycle()
+        val addedGateRead by com.tmplayer.data.AddedChats.loaded.collectAsStateWithLifecycle()
         val earlyHomeHost = com.tmplayer.ui.browse.rememberEarlyHome(
             auth = shownAuth,
             appLocked = appLockedNow,
             blocked = earlyBlocked,
         )
-        val frame1EarlyHome = shownAuth is AuthState.Connecting &&
-            !earlyBlocked &&
-            !appLockedNow &&
-            !(appLock?.kids == true && !kidsGateRead) &&
-            homeViewModel.lastRows.isNotEmpty()
+        // The same rule as rememberEarlyHome, without waiting a frame: the rows already in memory
+        // were filtered by the kids lock and added chats read in this run ([HomeViewModel]).
+        val frame1EarlyHome = !earlyBlocked && com.tmplayer.data.EarlyHome.draws(
+            auth = shownAuth,
+            haveRows = homeViewModel.lastRows.isNotEmpty(),
+            safeMode = false,
+            rulesRead = kidsGateRead && addedGateRead,
+            appLocked = appLockedNow,
+            firstFrameDrawn = true,
+        )
         val earlyHome = earlyHomeHost || frame1EarlyHome
         androidx.compose.runtime.SideEffect {
             if (earlyHome && !earlyHomeHost) com.tmplayer.ui.browse.HomeWarmup.waiting = true

@@ -115,6 +115,12 @@ object ChatGate {
         ready.value = true
     }
 
+    /** Back to "not read yet", as at a cold start before the store answers. For tests. */
+    fun unreadForTest() {
+        state.value = null
+        ready.value = false
+    }
+
     /** Waits, briefly, for the stored lock to be read, then answers with it. */
     suspend fun awaitReady(): Set<Long>? {
         if (following && !ready.value) withTimeoutOrNull(READY_WAIT_MS) { ready.first { it } }

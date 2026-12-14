@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -47,7 +48,12 @@ class HomeScaleTest {
 
     private val dispatcher = StandardTestDispatcher()
 
-    @Before fun setUp() = Dispatchers.setMain(dispatcher)
+    @Before fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        // Read, as in the app once its stores answer: until then nothing is drawn from the cache.
+        AddedChats.set(AddedChoice())
+        ChatGate.set(null)
+    }
 
     @After fun tearDown() {
         HomeCache.file = null
@@ -215,12 +221,10 @@ class HomeScaleTest {
         assertTrue("starred rows", account.starred.take(5).all { it in model.loaded.value })
     }
 
-    /** A second start draws the built rows written to the binary disk cache on frame 1 (0 ms), before any rebuild or Telegram call. */
-    @Test
-    fun `a second start draws home from the disk at once`() = runTest(dispatcher, timeout = 5.minutes) {
+    /** Runs one Home to settle and saves it with its built rows, as the last session would have. */
+    private suspend fun kotlinx.coroutines.test.TestScope.saveBuiltHome(account: SyntheticAccount) {
         HomeCache.file = kotlin.io.path.createTempFile("home", ".json").toFile().also { it.deleteOnExit() }
         HomeCache.clear()
-        val account = SyntheticAccount(backgroundScope, { testScheduler.currentTime })
         val first = HomeViewModel(account.homeSource, work = dispatcher, disk = dispatcher, cached = true, connected = MutableStateFlow(true), clock = { testScheduler.currentTime })
         drive(account, first, MutableStateFlow(account.mainList()))
         while (at() < 60_000L) advanceTimeBy(1_000)
@@ -235,10 +239,64 @@ class HomeScaleTest {
         )
         HomeCache.save(HomeCache.Snapshot(first.loaded.value, first.recent.value, first.partial.value, first.art.value, 0, first.ownChats.value, rows = prebuilt))
         HomeCache.clearMemoryForTest()
+    }
+
+    private fun chatIdsOn(rows: List<HomeRow>): Set<Long> = buildSet {
+        for (row in rows) when (row) {
+            is HomeRow.Chat -> add(row.chatId)
+            is HomeRow.Recent -> row.entries.forEach { e ->
+                when (e) {
+                    is ShelfEntry.File -> add(e.item.chatId)
+                    is ShelfEntry.Show -> {
+                        e.series.seasons.forEach { season ->
+                            season.episodes.forEach { ep -> (listOf(ep.item) + ep.copies + ep.alsoIn).forEach { add(it.chatId) } }
+                        }
+                        e.series.packs.forEach { add(it.item.chatId) }
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    /** A second start draws the built rows written to the binary disk cache on frame 1 (0 ms), before any rebuild or Telegram call. */
+    @Test
+    fun `a second start draws home from the disk at once`() = runTest(dispatcher, timeout = 5.minutes) {
+        val account = SyntheticAccount(backgroundScope, { testScheduler.currentTime })
+        saveBuiltHome(account)
         val again = HomeViewModel(account.homeSource, work = dispatcher, disk = dispatcher, cached = true, connected = MutableStateFlow(true), clock = { testScheduler.currentTime })
         assertTrue("frame-1 built rows restored synchronously without running HomeRows.build", again.rowsSettled)
         assertTrue(again.lastRows.count { it is HomeRow.Chat && it.loaded } >= 5)
         report("home from binary disk on frame 1: ${again.lastRows.size} built rows, ${again.ownChats.value.size} chats known, before any call or build")
+    }
+
+    /** Kids lock on, cold start: the saved rows stay off screen until the lock is read, then show only its chats. */
+    @Test
+    fun `cached rows wait for the kids lock on a cold start`() = runTest(dispatcher, timeout = 5.minutes) {
+        val account = SyntheticAccount(backgroundScope, { testScheduler.currentTime })
+        saveBuiltHome(account)
+        val kept = account.starred.first()
+        ChatGate.unreadForTest()
+        val again = HomeViewModel(account.homeSource, work = dispatcher, disk = dispatcher, cached = true, connected = MutableStateFlow(true), clock = { testScheduler.currentTime })
+        assertTrue("nothing drawn from the cache before the lock is read", again.lastRows.isEmpty())
+        ChatGate.set(setOf(kept))
+        advanceTimeBy(1)
+        val shown = chatIdsOn(again.lastRows)
+        assertTrue("the allowed chat's row is drawn", kept in shown)
+        assertEquals(setOf(kept), shown)
+    }
+
+    /** A chat removed from TMPlayer since the rows were saved is not drawn from them. */
+    @Test
+    fun `a chat removed from added chats is not drawn from the cache`() = runTest(dispatcher, timeout = 5.minutes) {
+        val account = SyntheticAccount(backgroundScope, { testScheduler.currentTime })
+        saveBuiltHome(account)
+        val removed = account.starred.first()
+        val still = account.mainList().map { it.id }.filter { it != removed }
+        AddedChats.set(AddedChoice(AddedMode.Picked, still.map { AddedChat(it, "Chat $it") }))
+        val again = HomeViewModel(account.homeSource, work = dispatcher, disk = dispatcher, cached = true, connected = MutableStateFlow(true), clock = { testScheduler.currentTime })
+        assertTrue(again.lastRows.isNotEmpty())
+        assertFalse("the removed chat is nowhere on Home", removed in chatIdsOn(again.lastRows))
     }
 
     /** Stuck at the start (no connection): a few seconds on Home says so and shows what it has, then fills once the line is back. */
