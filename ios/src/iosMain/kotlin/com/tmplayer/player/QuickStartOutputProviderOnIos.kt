@@ -12,6 +12,6 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 class QuickStartOutputProvider(output: AudioOutputProvider) : ForwardingAudioOutputProvider(output) {
     companion object {
         @Suppress("UNUSED_PARAMETER")
-        fun of(output: AudioOutputProvider, isTv: Boolean): AudioOutputProvider = output
+        fun of(output: AudioOutputProvider, lowEnd: Boolean): AudioOutputProvider = output
     }
 }

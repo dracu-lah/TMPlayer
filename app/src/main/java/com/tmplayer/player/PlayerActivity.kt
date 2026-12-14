@@ -1332,20 +1332,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /**
      * Completed once this video's first frame is up, or its opening has failed: the lookups that
-     * only feed the menus and the end of the video wait for it on a television ([afterOpening]).
+     * only feed the menus and the end of the video wait for it ([afterOpening]).
      */
     private var openedGate = CompletableDeferred<Unit>()
 
     /**
-     * On a television, waits until the picture is up (at most [OPENING_GATE_MS]) before the work
-     * that is not needed for it: the episode and copy searches, the skip times, the storyboard and
-     * the session's artwork. On a 1 GB stick with four small cores each of them is a TDLib search,
-     * a network lookup or an image encode competing with the stream, the demuxer and the decoder
-     * for the same CPU while the viewer waits. Elsewhere it returns at once, as before.
+     * Waits until the picture is ready (at most [OPENING_GATE_MS], or [OPENING_GATE_LOW_END_MS] on
+     * a low-end stick) before the background work that is not needed for it: the episode and copy
+     * searches, the skip times, the storyboard and the session's artwork, so TDLib and the CPU keep
+     * the opening path clear until playback reaches [STAGE_READY].
      */
     private suspend fun afterOpening() {
-        if (!FormFactor.isTv(this)) return
-        withTimeoutOrNull(OPENING_GATE_MS) { openedGate.await() }
+        val capMs = if (com.tmplayer.data.LowEndProbe.isLowEnd(this)) OPENING_GATE_LOW_END_MS else OPENING_GATE_MS
+        withTimeoutOrNull(capMs) { openedGate.await() }
     }
 
     /** Whether this video already said its sound cannot play here ([soundUnplayable]). */
@@ -2195,6 +2194,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var downloadedFraction = 0f
     private var downloadComplete = false
 
+    /** True when the opening bytes are already local or warmed on disk, unlocking the 100 ms initial buffer tier. */
+    private var initialBufferWarm = false
+
     /** Whether the corner chip is wanted while the cache fills: up only while the data ahead runs short ([LoadingChip]). */
     private var cacheChipWanted = true
 
@@ -2797,6 +2799,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * runs in [itemScope], which a change of video cancels.
      */
     private fun openItem() {
+        initialBufferWarm = false
+        loadGate?.resetForNewItem()
         if (fileId <= 0) {
             showError(L.playerNothingToPlay, retryable = false)
             return
@@ -2809,9 +2813,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusMeta?.text = chatTitle.ifBlank { mediaSubtitle }
         statusMeta?.visibility =
             if (statusMeta?.text.isNullOrBlank()) View.GONE else View.VISIBLE
-        // The setting as the end of this video will find it ([endLeadsOn]).
-        itemScope.launch { autoplayNext = runCatching { settings.autoplayNextNow() }.getOrDefault(true) }
-        itemScope.launch { keepRepeat = runCatching { settings.keepRepeatNow() }.getOrDefault(false) }
+        // The setting as the end of this video will find it ([endLeadsOn]), from the warm snapshot when ready.
+        val warmStart = settings.launchPrefs
+        if (warmStart != null) {
+            autoplayNext = warmStart.autoplayNext
+            keepRepeat = warmStart.keepRepeat
+        } else {
+            itemScope.launch {
+                val launch = runCatching { settings.playerLaunchPrefs() }.getOrNull()
+                autoplayNext = launch?.autoplayNext ?: true
+                keepRepeat = launch?.keepRepeat ?: false
+            }
+        }
         if (hasMessage()) {
             itemScope.launch {
                 onWatchedList = runCatching { watchedStore.isWatched(chatId, messageId) }.getOrDefault(false)
@@ -2904,35 +2917,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         itemScope.launch {
             val session = Td.awaitAuthorizedSession()
             markStart("session ready", STAGE_SESSION)
-            // The settings the player is built with, read side by side and alongside the file's
-            // own decisions below, rather than one after another once those are made: each is a
-            // read of the store, and fifteen in a row came before the first request.
-            val resumedRead = async {
-                // A video with a saved position goes back to the speed and the tracks it was
-                // playing with there, over the series' speed and languages. See [ResumeState].
-                if (hasMessage()) runCatching { settings.resumeRecord(chatId, messageId)?.state }.getOrNull() else null
-            }
-            val tracksRead = async { runCatching { settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice()) }
-            val trackPrefsRead = async { runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences()) }
-            val downmixRead = async { runCatching { settings.downmixChoiceNow() }.getOrNull() }
-            val boostRead = async { runCatching { settings.volumeBoostNow() }.getOrDefault(false) }
-            val warnRead = async { runCatching { settings.volumeWarningNow() }.getOrDefault(true) }
-            val warnSeenRead = async { runCatching { settings.hintSeenNow(HintIds.VOLUME_WARNING) }.getOrDefault(true) }
-            val scanRead = async { runCatching { settings.scanThenJumpNow() }.getOrDefault(false) }
-            val nightRead = async { runCatching { settings.nightModeNow() }.getOrDefault(false) }
-            val evenRead = async { runCatching { settings.evenVolumeNow() }.getOrDefault(true) }
-            val playerVolumeRead = async { runCatching { settings.playerVolumeNow() }.getOrDefault(PlayerVolume.FULL) }
-            val silenceRead = async { runCatching { settings.skipSilenceNow() }.getOrDefault(false) }
-            val decoderRead = async { runCatching { settings.videoDecoderNow() }.getOrDefault(com.tmplayer.data.VideoDecoder.Automatic) }
-            val tunnelRead = async { runCatching { settings.tunneledModeNow() }.getOrDefault(com.tmplayer.player.TunneledMode.Auto) }
-            val toneRead = async { runCatching { settings.pictureToneMappingNow() }.getOrDefault(ToneMapChoice.Auto) }
-            val rangeRead = async { runCatching { settings.pictureRangeNow() }.getOrDefault(RangeChoice.Auto) }
-            val passthroughRead = async { runCatching { settings.audioPassthroughNow() }.getOrDefault(true) }
-            val statsRead = async { runCatching { settings.playbackStatsNow() }.getOrDefault(false) }
-            val styleRead = async { runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()) }
-            // Only a video from a message has somewhere to keep an offset; a file opened from
-            // elsewhere starts in sync and forgets any change on the way out.
-            val delaysRead = async { if (hasMessage()) runCatching { settings.syncDelays(chatId, messageId) }.getOrDefault(SyncDelays()) else null }
+            // Warm launch prefs populate before first open so one snapshot serves every player
+            // launch setting without 21+ sequential DataStore suspensions (falling back to a single
+            // prefs.data.first() read here if still cold).
+            val warmCheck = async { runCatching { settings.playerLaunchPrefs() }.getOrNull() }
             // A video cut into byte pieces plays as the one file it was, joined: none of its
             // pieces is a video on its own, whatever the download index or the cache holds of one.
             // A RAR, a 7z or a ZIP volume handed over (a link, Continue watching): what it is and
@@ -2950,9 +2938,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             downloadedVideo = downloaded
             if (joined) {
                 // Decided for every piece in [prepareJoined].
+                initialBufferWarm = joinedAllLocal
             } else if (downloaded != null) {
                 downloadComplete = true
                 downloadedFraction = 1f
+                initialBufferWarm = true
                 if (fileSizeBytes <= 0) fileSizeBytes = downloaded.length() ?: 0L
             } else {
                 // An id carried in from a stored row, a channel or a notification may name another
@@ -2993,18 +2983,39 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                         settings.resumeStartFor(currentItem())
                     }
                 }
+                if (availability == LocalFileAvailability.Complete) {
+                    downloadComplete = true
+                    initialBufferWarm = true
+                } else if (availability == LocalFileAvailability.Partial && resumeMs <= 0L) {
+                    val warmedPrefix = runCatching {
+                        session.client.getFileDownloadedPrefixSize(fileId, 0).valueOrNull?.size ?: 0L
+                    }.getOrDefault(0L)
+                    val headNeeded = if (fileSizeBytes > 0) minOf(WARMED_HEAD_BYTES, fileSizeBytes) else WARMED_HEAD_BYTES
+                    initialBufferWarm = warmedPrefix >= headNeeded
+                }
                 holdFile(fileId)
                 claimTheWatchCache()
                 val streamsLow = boundTheStream(availability)
                 // Fetching the whole film first is exactly what Low storage mode is there to avoid.
                 val downloadFirst = !streamsLow && runCatching { settings.downloadBeforePlayingNow() }
                     .getOrDefault(false)
-                if (downloadFirst && !fetchWholeFilm()) return@launch
+                if (downloadFirst) {
+                    if (!fetchWholeFilm()) return@launch
+                    initialBufferWarm = true
+                }
             }
-            val resumed = resumedRead.await()
+            val launch = settings.launchPrefs ?: warmCheck.await()
+            // A video with a saved position goes back to the speed and the tracks it was playing
+            // with there, over the series' speed and languages. See [ResumeState].
+            val resumed = if (hasMessage()) {
+                runCatching { (launch?.resumeRecord(chatId, messageId) ?: settings.resumeRecord(chatId, messageId))?.state }.getOrNull()
+            } else {
+                null
+            }
             // Its own speed, else the series' or course's, else the chat's or topic's: [SpeedMemory].
-            playbackSpeed = runCatching { settings.openingSpeed(resumed?.speed, speedScopes) }
-                .getOrDefault(resumed?.speed?.let(PlaybackSpeed::sanitise) ?: PlaybackSpeed.DEFAULT)
+            playbackSpeed = runCatching {
+                launch?.openingSpeed(resumed?.speed, speedScopes) ?: settings.openingSpeed(resumed?.speed, speedScopes)
+            }.getOrDefault(resumed?.speed?.let(PlaybackSpeed::sanitise) ?: PlaybackSpeed.DEFAULT)
             speedSwap.opened(playbackSpeed)
             controls?.showSpeed(playbackSpeed)
             resumeTracks = resumed
@@ -3014,43 +3025,47 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Read before the player is built, because the track selector is configured once and
             // a preference applied after the first frame means the first line of dialogue is in
             // the wrong language.
-            tracks = tracksRead.await()
-            val trackPrefs = trackPrefsRead.await()
+            tracks = runCatching { launch?.trackChoice(seriesKey) ?: settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice())
+            val trackPrefs = launch?.trackPreferences ?: runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences())
             trackPrefsNow = trackPrefs
             trackPlan = TrackRules.plan(resumed, tracks, trackPrefs, Translator.messages.tag)
             resetSuggestions(trackPlan, trackPrefs)
             settingsSubtitlesPending = trackPlan.subtitleSource == TrackSource.Settings &&
                 (trackPlan.subtitles is SubtitlePlan.On || trackPlan.subtitles is SubtitlePlan.IfForeignAudio)
-            downmixChoice = downmixRead.await()
-            boostStoredOn = boostRead.await()
+            downmixChoice = if (launch != null) launch.downmixChoice else runCatching { settings.downmixChoiceNow() }.getOrNull()
+            boostStoredOn = launch?.volumeBoost ?: runCatching { settings.volumeBoostNow() }.getOrDefault(false)
             boostPercent = if (boostStoredOn) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF
             feedback?.let { fb ->
-                fb.volumeWarningEnabled = warnRead.await()
-                volumeWarningSeen = warnSeenRead.await()
+                fb.volumeWarningEnabled = launch?.volumeWarning ?: runCatching { settings.volumeWarningNow() }.getOrDefault(true)
+                volumeWarningSeen = launch?.volumeWarningSeen ?: runCatching { settings.hintSeenNow(HintIds.VOLUME_WARNING) }.getOrDefault(true)
                 // Where the video starts is not a crossing: a boost kept on from before does not warn again.
                 fb.volumeLevelStart(volumeLevelNow())
             }
-            scanThenJump = scanRead.await()
-            nightModeOn = nightRead.await()
-            evenVolumeOn = evenRead.await()
-            playerVolumePercent = playerVolumeRead.await()
-            skipSilence = silenceRead.await()
-            videoDecoder = decoderRead.await()
-            tunneledMode = tunnelRead.await()
-            pictureTone = toneRead.await()
-            pictureRange = rangeRead.await()
-            audioPassthrough = AudioPolicy.passthroughAllowed(passthroughRead.await(), FormFactor.isTv(this@PlayerActivity))
-            statsOn = statsRead.await()
-            subtitleStyle = styleRead.await()
+            scanThenJump = launch?.scanThenJump ?: runCatching { settings.scanThenJumpNow() }.getOrDefault(false)
+            nightModeOn = launch?.nightMode ?: runCatching { settings.nightModeNow() }.getOrDefault(false)
+            evenVolumeOn = launch?.evenVolume ?: runCatching { settings.evenVolumeNow() }.getOrDefault(true)
+            playerVolumePercent = launch?.playerVolume ?: runCatching { settings.playerVolumeNow() }.getOrDefault(PlayerVolume.FULL)
+            skipSilence = launch?.skipSilence ?: runCatching { settings.skipSilenceNow() }.getOrDefault(false)
+            videoDecoder = launch?.videoDecoder ?: runCatching { settings.videoDecoderNow() }.getOrDefault(com.tmplayer.data.VideoDecoder.Automatic)
+            tunneledMode = launch?.tunneledMode ?: runCatching { settings.tunneledModeNow() }.getOrDefault(com.tmplayer.player.TunneledMode.Auto)
+            pictureTone = launch?.pictureToneMapping ?: runCatching { settings.pictureToneMappingNow() }.getOrDefault(ToneMapChoice.Auto)
+            pictureRange = launch?.pictureRange ?: runCatching { settings.pictureRangeNow() }.getOrDefault(RangeChoice.Auto)
+            val passthroughPref = launch?.audioPassthrough ?: runCatching { settings.audioPassthroughNow() }.getOrDefault(true)
+            audioPassthrough = AudioPolicy.passthroughAllowed(passthroughPref, FormFactor.isTv(this@PlayerActivity))
+            statsOn = launch?.playbackStats ?: runCatching { settings.playbackStatsNow() }.getOrDefault(false)
+            subtitleStyle = launch?.subtitleStyle ?: runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle())
             // A look this video has of its own (WP-29) takes the place of the shared one.
             if (hasMessage()) {
-                runCatching { settings.videoSubtitleStyle(chatId, messageId) }.getOrNull()?.let {
-                    subtitleStyle = it
+                val ownStyle = if (launch != null) launch.videoSubtitleStyle(chatId, messageId) else runCatching { settings.videoSubtitleStyle(chatId, messageId) }.getOrNull()
+                if (ownStyle != null) {
+                    subtitleStyle = ownStyle
                     styleThisVideo = true
                 }
             }
             applySubtitleStyle()
-            delaysRead.await()?.let { syncDelays = it }
+            if (hasMessage()) {
+                syncDelays = runCatching { launch?.syncDelays(chatId, messageId) ?: settings.syncDelays(chatId, messageId) }.getOrDefault(SyncDelays())
+            }
             applySubtitleDelay()
             // The saved position, given a moment more if it is still being read: set before
             // prepare(), the first request goes to where the video resumes, not to byte 0 and
@@ -3059,7 +3074,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (!session.isCurrent()) return@launch
             // The engine's inputs (PR2): nothing is read, and ExoPlayer plays, unless VLC can run here.
             engineInput = runCatching { readEngineInput() }.getOrNull()
-            remedies.memoryLoaded(runCatching { settings.remedyMemoryNow(RemedyFacts.today()) }.getOrDefault(com.tmplayer.data.RemedyMemory.Empty))
+            remedies.memoryLoaded(runCatching { launch?.remedyMemory(RemedyFacts.today()) ?: settings.remedyMemoryNow(RemedyFacts.today()) }.getOrDefault(com.tmplayer.data.RemedyMemory.Empty))
             markStart("file and settings decided", STAGE_DECIDED)
             languageCodes?.join()
             startPlayback(session.client)
@@ -5561,10 +5576,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     // player back on the processor ([AudioSpeedPath]).
                     .setEnableAudioOutputPlaybackParameters(trackSpeed)
                     .setAudioProcessors(processors)
-                    // Passthrough off (A2, or Settings): the output takes PCM only. Off a TV a
-                    // PCM track starts as soon as a little sound is in, see [QuickStartOutputProvider].
+                    // Passthrough off (A2, or Settings): the output takes PCM only. Unless this is
+                    // a low-end 1 GB stick, a PCM track starts as soon as 100 ms of sound is in,
+                    // see [QuickStartOutputProvider].
                     .setAudioOutputProvider(
-                        PcmOnlyOutputProvider.of(QuickStartOutputProvider.of(output, FormFactor.isTv(context)), policy.passthroughOff),
+                        PcmOnlyOutputProvider.of(
+                            QuickStartOutputProvider.of(output, lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(context)),
+                            policy.passthroughOff,
+                        ),
                     )
                     .build()
                 return if (trackSpeed) SpeedCheckedAudioSink(sink) else sink
@@ -5661,8 +5680,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // fine. There the back buffer is cut to a few seconds: a longer jump back reads the bytes
         // off the disk, where the stream already put them.
         val backBufferMs = if (bufferBytes <= com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW) LOW_RAM_BACK_BUFFER_MS else BACK_BUFFER_MS
+        val initialPlaybackMs = AheadFirstLoadControl.initialPlaybackMs(
+            isTv = FormFactor.isTv(this),
+            localOrWarmed = initialBufferWarm,
+        )
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, BUFFER_PLAYBACK_MS, BUFFER_REBUFFER_MS)
+            .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, initialPlaybackMs, BUFFER_REBUFFER_MS)
             // The same figures again for what Media3 calls local playback. Since 1.9.0 a file://
             // or content:// item gets one second of buffer on the theory that the whole file is
             // already on disk; this app's videos are still being written while they play, and one
@@ -5672,7 +5695,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .setBufferDurationsMsForLocalPlayback(
                 BUFFER_MIN_MS,
                 BUFFER_MAX_MS,
-                BUFFER_PLAYBACK_MS,
+                initialPlaybackMs,
                 BUFFER_REBUFFER_MS,
             )
             .setTargetBufferBytes(bufferBytes)
@@ -5685,12 +5708,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .build()
         // The byte target never stops loading, or starts playback, with less than the time it needs
         // ahead: a soundtrack starting 14 s into an 80 Mbps file, or a back buffer bigger than the
-        // budget, left the player stuck ([AheadFirstLoadControl]). A ceiling from the heap's size bounds it.
+        // budget, left the player stuck ([AheadFirstLoadControl]). Two-tier start: [initialPlaybackMs]
+        // until [onRenderedFirstFrame], then [BUFFER_PLAYBACK_MS] for seeks and [BUFFER_REBUFFER_MS]
+        // after a stall. A ceiling from the heap's size bounds it.
         val aheadFirst = AheadFirstLoadControl(
             loadControl,
             playbackUs = BUFFER_PLAYBACK_MS * 1000L,
             rebufferUs = BUFFER_REBUFFER_MS * 1000L,
             ceilingBytes = com.tmplayer.data.MemoryBudget.playerBufferCeiling(bufferBytes, Runtime.getRuntime().maxMemory()),
+            initialPlaybackUs = initialPlaybackMs * 1000L,
         )
         loadGate = aheadFirst
 
@@ -5797,12 +5823,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // before the target up to it, seconds of waiting on a long GOP. Only a frame step and
             // the A-B repeat seek exactly ([exactSeekTo]).
             .setSeekParameters(SeekParameters.CLOSEST_SYNC)
-            // On a television the playback thread wakes when a renderer next has something to
-            // do (the next frame due, the audio buffer running down) instead of every 10 ms. It
-            // was the busiest thread in the app while a video played on the 1 GB stick, about 13%
-            // of a core, with the UI idle. A renderer that cannot say keeps the 10 ms. Left as it
-            // was on phones and tablets, where nothing measured asked for it.
-            .experimentalSetDynamicSchedulingEnabled(FormFactor.isTv(this))
+            // The playback thread wakes when a renderer next has something to do (the next frame
+            // due, the audio buffer running down) instead of polling every 10 ms on all Android
+            // form factors. A renderer that cannot say keeps the 10 ms fallback.
+            .experimentalSetDynamicSchedulingEnabled(true)
             // Spelt out because [letGoOfPlayer] counts on it: a release is the one wait the way
             // out of a video still makes on the main thread, and a decoder that has not answered
             // in half a second is wedged, not slow. Media3's own default, held here so a later
@@ -6262,6 +6286,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         downloadedVideo = null
         downloadComplete = false
         downloadedFraction = 0f
+        initialBufferWarm = false
+        loadGate?.resetForNewItem()
         lastProgressRender = 0L
         waitingForWholeFilm = false
         speed.reset()
@@ -6374,7 +6400,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             subtitleFiles.onTracksChanged(tracks)
         }
 
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            val initialPlaybackMs = AheadFirstLoadControl.initialPlaybackMs(
+                isTv = FormFactor.isTv(this@PlayerActivity),
+                localOrWarmed = initialBufferWarm,
+            )
+            loadGate?.resetForNewItem(initialPlaybackMs * 1000L)
+        }
+
         override fun onRenderedFirstFrame() {
+            loadGate?.onFirstFrameRendered()
             pictureShown = true
             // Also after every seek: a paused picture's glass blurs the frame it moved to.
             controls?.onFrameShown()
@@ -7260,7 +7295,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private suspend fun makeRoomForThisVideo(availability: LocalFileAvailability): Boolean {
         val item = mediaItemForCache()
-        val partial = if (availability == LocalFileAvailability.Partial) {
+        val alreadyCached = availability == LocalFileAvailability.Complete
+        val partial = if (
+            availability == LocalFileAvailability.Partial &&
+            !RoomOnDisk.hasRoomWithoutEviction(com.tmplayer.data.DiskSpace.read(applicationContext).freeBytes, item.sizeBytes)
+        ) {
             runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
         } else {
             0L
@@ -7269,7 +7308,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             RoomOnDisk.decide(
                 context = applicationContext,
                 item = item,
-                alreadyCached = availability == LocalFileAvailability.Complete,
+                alreadyCached = alreadyCached,
                 partialBytes = partial,
             )
         }.getOrNull() ?: return true // Could not measure. Refusing on a guess is worse than trying.
@@ -12947,8 +12986,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private const val STAGE_TRACKS = 32
         private const val STAGE_READY = 64
 
-        /** The longest a television holds the lookups back for a picture that is slow to come. */
-        private const val OPENING_GATE_MS = 15_000L
+        /** How long phones, tablets and capable TVs hold background lookups back until [STAGE_READY]. */
+        private const val OPENING_GATE_MS = 3_000L
+
+        /** How long low-end sticks hold background lookups back for a slow stream start. */
+        private const val OPENING_GATE_LOW_END_MS = 15_000L
+
+        /** Warmed head threshold unlocking the 100 ms initial playback tier. */
+        private const val WARMED_HEAD_BYTES = 512L * 1024
 
         /** How long the player waits for a saved position still being read before it starts anyway. */
         private const val RESUME_WAIT_MS = 400L

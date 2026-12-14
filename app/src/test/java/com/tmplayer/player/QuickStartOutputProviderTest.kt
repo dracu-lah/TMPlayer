@@ -45,4 +45,21 @@ class QuickStartOutputProviderTest {
         assertNull(frames(sampleRate = -1))
         assertNull(frames(bufferFrames = 0))
     }
+
+    @Test
+    fun gatedOnLowEndRatherThanTvSoModernTvsBenefitAndLowEndSticksKeepFullBuffer() {
+        val raw = object : androidx.media3.exoplayer.audio.AudioOutputProvider {
+            override fun getFormatSupport(formatConfig: androidx.media3.exoplayer.audio.AudioOutputProvider.FormatConfig) =
+                throw UnsupportedOperationException()
+            override fun getOutputConfig(formatConfig: androidx.media3.exoplayer.audio.AudioOutputProvider.FormatConfig) =
+                throw UnsupportedOperationException()
+            override fun getAudioOutput(config: androidx.media3.exoplayer.audio.AudioOutputProvider.OutputConfig) =
+                throw UnsupportedOperationException()
+            override fun addListener(listener: androidx.media3.exoplayer.audio.AudioOutputProvider.Listener) = Unit
+            override fun removeListener(listener: androidx.media3.exoplayer.audio.AudioOutputProvider.Listener) = Unit
+            override fun release() = Unit
+        }
+        org.junit.Assert.assertSame(raw, QuickStartOutputProvider.of(raw, lowEnd = true))
+        org.junit.Assert.assertTrue(QuickStartOutputProvider.of(raw, lowEnd = false) is QuickStartOutputProvider)
+    }
 }

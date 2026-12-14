@@ -329,6 +329,8 @@ private class PlayerUi(
     // The opening's start point and [StreamReads] when it began, for the loader's staged line.
     var openingStartMs by mutableStateOf(0L)
     val openingBytesAt = longArrayOf(0L)
+    // True once the viewer has scrubbed or jumped during this open, preventing a late remote sync pull from moving the playhead.
+    val userSeeked = booleanArrayOf(false)
     // The Telegram stream opened last, for Try again while a read of it waits (HX111).
     val openedStream = arrayOfNulls<TdMediaData>(1)
     var episodes by mutableStateOf(Episodes())
@@ -504,6 +506,7 @@ private class PlayerSession(
     var phase by ui::phase
     var openingStartMs by ui::openingStartMs
     val openingBytesAt = ui.openingBytesAt
+    val userSeeked = ui.userSeeked
     val openedStream = ui.openedStream
     var episodes by ui::episodes
     val neverOpened = ui.neverOpened
@@ -732,6 +735,7 @@ private class PlayerSession(
      * the end sheet does not, since the place it leaves is the end.
      */
     fun jumpTo(target: Long) {
+        userSeeked[0] = true
         val to = SeekMath.clampTarget(target, status.durationMs)
         undoOffer = seekUndo.seeked(liveStatus.value.positionMs, to, System.currentTimeMillis())
         // The resume notice holds the same corner and answers the same question; the newer wins.
@@ -741,6 +745,7 @@ private class PlayerSession(
     }
 
     fun jumpBy(delta: Long) {
+        userSeeked[0] = true
         val to = SeekMath.clampSeek(liveStatus.value.positionMs, delta, status.durationMs)
         undoOffer = seekUndo.seeked(liveStatus.value.positionMs, to, System.currentTimeMillis())
         if (undoOffer != null) resumedFrom = null
@@ -750,6 +755,7 @@ private class PlayerSession(
     /** The chip, or Shift+Backspace: back to where the viewer was before the jump. */
     fun undoSeek() {
         val back = seekUndo.take(System.currentTimeMillis()) ?: return
+        userSeeked[0] = true
         undoOffer = null
         engine.seekToExact(back)
         showFlash(Flash.Kind.Text, SeekMath.clock(back))
@@ -2010,6 +2016,7 @@ private class PlayerSession(
 
     fun watchAgain() {
         if (engine.state.value.opened) {
+            userSeeked[0] = true
             phase = Phase.Playing
             engine.seekTo(0)
             engine.play()
@@ -2691,6 +2698,7 @@ private fun PlayerSession.Opening() {
         phase = Phase.Loading(if (item.chatId != 0L) s.playerConnectingTelegram else s.playerOpeningVideo)
         openingBytesAt[0] = StreamReads.delivered.get()
         openingStartMs = 0L
+        userSeeked[0] = false
         // Telegram's own lighter copy (CP80), chosen before anything is opened: the one asked for
         // on the detail page or the copies menu, else one the line measured on this run carries
         // when it is too slow for the upload. Never for a download or an upload already here.
@@ -2753,21 +2761,27 @@ private fun PlayerSession.Opening() {
         showRemaining = runCatching { settings.touchPrefsNow().showRemaining }.getOrDefault(false)
         // A saved position opens a few seconds early, as Settings has it ([ResumeRewind]); Keep
         // watching reopens exactly where the file stopped, and a bookmark chosen on the detail
-        // page opens the video at its moment, once.
-        val start = reopenAt ?: BookmarkJump.take(item.chatId, item.messageId) ?: if (ignoreSavedPosition) {
+        // page opens the video at its moment, once. Remote sync runs off the critical startup path
+        // once playback opens, seeking only when a fresher remote place lands before the viewer
+        // scrubs or moves on.
+        val explicitReopen = reopenAt
+        val bookmarkJump = if (explicitReopen == null) BookmarkJump.take(item.chatId, item.messageId) else null
+        val startOverOpen = explicitReopen == null && bookmarkJump == null && ignoreSavedPosition
+        var localSaved = 0L
+        val start = explicitReopen ?: bookmarkJump ?: if (startOverOpen) {
             // Start over forgets the old place: a short watch from here leaves a saved one alone.
             val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner) }
             0L
         } else runCatching {
-            // Resume across devices, when on: the other devices' places in first, briefly.
-            com.tmplayer.data.ResumeSync.pullFor(settings)
             // Whichever copy of the video was played last: a switch of quality carries on.
-            settings.resumeStartFor(TelegramQualities.upload(item))
+            localSaved = settings.resumeStartFor(TelegramQualities.upload(item))
+            localSaved
                 // Never watched here: the moment the poster chose to start at (CP80), if any.
                 .takeIf { it > 0 }
                 ?: PostStart.startMs(linkSec = 0, savedMs = 0, postSec = (post ?: item).startSec, durationSec = item.durationSec)
         }.getOrDefault(0L)
-        val reopening = reopenAt != null
+        val shouldPullRemoteResume = explicitReopen == null && bookmarkJump == null && !startOverOpen && hasMessage(item)
+        val reopening = explicitReopen != null
         reopenAt = null
         openingStartMs = start
         trackChoice = runCatching { settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice())
@@ -2891,6 +2905,29 @@ private fun PlayerSession.Opening() {
             showFlash(Flash.Kind.Text, s.playerStereoFound)
         }
         if (start > 0 && !reopening) resumedFrom = start
+        if (shouldPullRemoteResume) {
+            launch(com.tmplayer.data.AccountOwner(accountOwner)) {
+                val _ = runCatching { com.tmplayer.data.ResumeSync.pullFor(settings) }
+                if (!com.tmplayer.data.OwnedSessions.mayAct(accountOwner)) return@launch
+                val synced = runCatching { settings.resumeStartFor(TelegramQualities.upload(item)) }.getOrDefault(0L)
+                if (!com.tmplayer.data.OwnedSessions.mayAct(accountOwner)) return@launch
+                val st = engine.state.value
+                if (shouldApplyPulledResume(
+                        localSavedMs = localSaved,
+                        openedAtMs = start,
+                        pulledMs = synced,
+                        currentPositionMs = st.positionMs,
+                        userSeeked = userSeeked[0],
+                        opened = st.opened,
+                        playingPhase = phase == Phase.Playing,
+                    )
+                ) {
+                    openingStartMs = synced
+                    engine.seekTo(synced)
+                    if (undoOffer == null) resumedFrom = synced
+                }
+            }
+        }
         onPlayingItemChanged(item)
         refocus()
     }
@@ -3374,8 +3411,25 @@ private const val RESUME_TICK_MS = 10_000L
 /** How long the opening waits for the message to be read again before it picks a copy (CP80). */
 private const val POST_READ_MS = 2_500L
 
-/** What mpv waits for in its cache before it plays (its `cache-pause-wait`), as the loader's buffer. */
-private const val MPV_START_BUFFER_MS = 1_000L
+/** What mpv waits for in its cache before it plays (its initial `cache-pause-wait`), as the loader's buffer. */
+private const val MPV_START_BUFFER_MS = 250L
+
+/** Minimum difference and maximum playhead drift for an async remote resume pull to seek after open. */
+internal const val RESUME_SYNC_SLACK_MS = 10_000L
+
+internal fun shouldApplyPulledResume(
+    localSavedMs: Long,
+    openedAtMs: Long,
+    pulledMs: Long,
+    currentPositionMs: Long,
+    userSeeked: Boolean,
+    opened: Boolean,
+    playingPhase: Boolean,
+): Boolean {
+    if (!opened || !playingPhase || userSeeked || pulledMs <= 0L) return false
+    if (kotlin.math.abs(pulledMs - localSavedMs) <= RESUME_SYNC_SLACK_MS) return false
+    return kotlin.math.abs(currentPositionMs - openedAtMs) <= RESUME_SYNC_SLACK_MS
+}
 
 /** The hover frame asked of the preview decoder: the 240 dp card at 2x. */
 /** A position that moves by more than this between two looks (half a second apart) is a seek that landed. */

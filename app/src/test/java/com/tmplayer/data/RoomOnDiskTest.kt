@@ -1,14 +1,37 @@
 package com.tmplayer.data
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import kotlinx.coroutines.test.runTest
+import okio.Path.Companion.toPath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /**
- * The viewer's own downloads are measured only for a refusal. Measuring them walks every download
- * and can ask Telegram about each message, so a press of Play that fits must never pay for it.
+ * The viewer's own downloads are measured only for a refusal, and when free space already fits the
+ * video plus headroom, [RoomOnDisk.decide] returns immediately with zero TDLib calls.
  */
 class RoomOnDiskTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private fun sampleItem(sizeBytes: Long, fileId: Int = 42) = MediaItem(
+        chatId = 100L,
+        messageId = 200L,
+        fileId = fileId,
+        title = "Sample",
+        sizeBytes = sizeBytes,
+        durationSec = 120,
+        mimeType = "video/mp4",
+        thumbnailFileId = 0,
+        miniThumbnail = null,
+        date = 0,
+        fileName = "sample.mp4",
+    )
 
     @Test
     fun aPlayThatFitsNeverMeasuresTheDownloads() = runTest {
@@ -34,5 +57,103 @@ class RoomOnDiskTest {
         val plan = RoomOnDisk.quoteKept(refusal) { measured++; 4_000L }
         assertEquals(refusal.copy(reclaimBytes = 4_000L), plan)
         assertEquals(1, measured)
+    }
+
+    @Test
+    fun sufficientFreeSpaceFastPathsWithZeroTdlibOrSettingsCalls() = runTest {
+        val videoBytes = 500L * 1024 * 1024
+        var tdlibCalls = 0
+        var settingsLoads = 0
+        val decision = RoomOnDisk.decide(
+            item = sampleItem(sizeBytes = videoBytes),
+            alreadyCached = false,
+            partialBytes = 0L,
+            readFreeBytes = { videoBytes + CacheShelf.HEADROOM_BYTES },
+            loadSettings = {
+                settingsLoads++
+                error("SettingsStore should not be opened on the fast path")
+            },
+            resolveFileId = {
+                tdlibCalls++
+                it.fileId
+            },
+            downloadedBytes = {
+                tdlibCalls++
+                0L
+            },
+        )
+        assertEquals(CacheShelf.Plan.Proceed, decision.plan)
+        assertEquals(0, tdlibCalls)
+        assertEquals(0, settingsLoads)
+    }
+
+    @Test
+    fun alreadyCachedFastPathsWithoutReadingDiskOrTdlib() = runTest {
+        var diskReads = 0
+        var tdlibCalls = 0
+        val decision = RoomOnDisk.decide(
+            item = sampleItem(sizeBytes = 2L * 1024 * 1024 * 1024),
+            alreadyCached = true,
+            partialBytes = 0L,
+            readFreeBytes = { diskReads++; 0L },
+            loadSettings = { error("unused") },
+            resolveFileId = { tdlibCalls++; it.fileId },
+            downloadedBytes = { tdlibCalls++; 0L },
+        )
+        assertEquals(CacheShelf.Plan.Proceed, decision.plan)
+        assertEquals(0, diskReads)
+        assertEquals(0, tdlibCalls)
+    }
+
+    @Test
+    fun unknownOrOverflowingSizeNeverSkipsCacheInspection() = runTest {
+        assertFalse(RoomOnDisk.hasRoomWithoutEviction(freeBytes = 10L * 1024 * 1024 * 1024, sizeBytes = 0L))
+        assertFalse(RoomOnDisk.hasRoomWithoutEviction(freeBytes = 10L * 1024 * 1024 * 1024, sizeBytes = -50L))
+        assertFalse(RoomOnDisk.hasRoomWithoutEviction(freeBytes = 10L * 1024 * 1024 * 1024, sizeBytes = Long.MAX_VALUE))
+        assertFalse(RoomOnDisk.hasRoomWithoutEviction(freeBytes = CacheShelf.HEADROOM_BYTES - 1, sizeBytes = 1024L))
+        assertTrue(
+            RoomOnDisk.hasRoomWithoutEviction(
+                freeBytes = 300L * 1024 * 1024 + CacheShelf.HEADROOM_BYTES,
+                sizeBytes = 500L * 1024 * 1024,
+                partialBytes = 200L * 1024 * 1024,
+            ),
+        )
+
+        val storeFile = temp.newFile("room-unknown.preferences_pb")
+        val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath { storeFile.absolutePath.toPath() })
+        settings.rememberCachedVideo(sampleItem(sizeBytes = 700L * 1024 * 1024, fileId = 7), "Chat")
+        var tdlibCalls = 0
+        val decision = RoomOnDisk.decide(
+            item = sampleItem(sizeBytes = 0L, fileId = 99),
+            alreadyCached = false,
+            partialBytes = 0L,
+            readFreeBytes = { 10L * 1024 * 1024 * 1024 },
+            loadSettings = { settings },
+            resolveFileId = { tdlibCalls++; it.fileId },
+            downloadedBytes = { tdlibCalls++; 700L * 1024 * 1024 },
+            measureKept = { 0L },
+        )
+        assertEquals(CacheShelf.Plan.Evict(listOf(7), 700L * 1024 * 1024), decision.plan)
+        assertEquals(2, tdlibCalls)
+    }
+
+    @Test
+    fun tightFreeSpaceQueriesTdlibAndEvictsPreviousCachedVideo() = runTest {
+        val storeFile = temp.newFile("room-tight.preferences_pb")
+        val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath { storeFile.absolutePath.toPath() })
+        settings.rememberCachedVideo(sampleItem(sizeBytes = 800L * 1024 * 1024, fileId = 11), "Chat")
+        var tdlibCalls = 0
+        val decision = RoomOnDisk.decide(
+            item = sampleItem(sizeBytes = 600L * 1024 * 1024, fileId = 12),
+            alreadyCached = false,
+            partialBytes = 0L,
+            readFreeBytes = { 500L * 1024 * 1024 },
+            loadSettings = { settings },
+            resolveFileId = { tdlibCalls++; it.fileId },
+            downloadedBytes = { tdlibCalls++; 800L * 1024 * 1024 },
+            measureKept = { 0L },
+        )
+        assertEquals(CacheShelf.Plan.Evict(listOf(11), 800L * 1024 * 1024), decision.plan)
+        assertEquals(2, tdlibCalls)
     }
 }

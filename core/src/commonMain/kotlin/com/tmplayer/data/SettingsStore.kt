@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -15,12 +14,19 @@ import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.SyncDelays
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.player.TrackPreferences
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.Path.Companion.toPath
 import java.io.File
@@ -485,6 +491,408 @@ private const val TOUR_DONE = "done"
 private fun cachedKey(chatId: Long, messageId: Long) =
     stringPreferencesKey("$CACHED_PREFIX${chatId}_$messageId")
 
+private fun touchPrefsOf(prefs: Preferences) = TouchPrefs(
+    tapPlaysPauses = prefs[TAP_PLAYS_PAUSES] ?: false,
+    doubleTapMs = TouchPrefs.sanitiseDoubleTap(prefs[DOUBLE_TAP_MS]),
+    holdSpeed = TouchPrefs.sanitiseHold(prefs[HOLD_SPEED]),
+    controlsTimeoutMs = TouchPrefs.sanitiseTimeout(prefs[CONTROLS_TIMEOUT_MS]),
+    controlsTimeoutStored = prefs[CONTROLS_TIMEOUT_MS] != null,
+    seekGesture = prefs[GESTURE_SEEK] ?: true,
+    brightnessGesture = prefs[GESTURE_BRIGHTNESS] ?: true,
+    volumeGesture = prefs[GESTURE_VOLUME] ?: true,
+    haptics = prefs[PLAYER_HAPTICS] ?: true,
+    showRemaining = prefs[SHOW_REMAINING] ?: false,
+    rememberBrightness = prefs[REMEMBER_BRIGHTNESS] ?: false,
+)
+
+private fun subtitleStyleOf(prefs: Preferences) = SubtitleStyle.from(
+    size = prefs[SUBTITLE_SIZE],
+    box = prefs[SUBTITLE_BOX],
+    boxLevel = prefs[SUBTITLE_BOX_LEVEL],
+    position = prefs[SUBTITLE_POSITION],
+    colour = prefs[SUBTITLE_COLOUR],
+    edge = prefs[SUBTITLE_EDGE],
+    face = prefs[SUBTITLE_FACE],
+    bold = prefs[SUBTITLE_BOLD],
+    sizePercent = prefs[SUBTITLE_SIZE_PERCENT],
+    positionPercent = prefs[SUBTITLE_POSITION_PERCENT],
+    customColour = prefs[SUBTITLE_COLOUR_RGB],
+    boxPercent = prefs[SUBTITLE_BOX_PERCENT],
+    edgePercent = prefs[SUBTITLE_EDGE_PERCENT],
+)
+
+private fun hintStateOf(p: Preferences): HintState {
+    val legacy = buildSet {
+        if (p[PLAYER_HINT_SEEN] == true) add(HintIds.PLAYER)
+        if (p[TV_BROWSE_HINT_SEEN] == true) add(HintIds.TV_BROWSE)
+        if (p[EXTERNAL_HINT_SEEN] == true) add(HintIds.EXTERNAL)
+    }
+    return HintRegistry.parse(p[HINTS_SEEN], legacy)
+}
+
+private fun mobileDataOf(prefs: Preferences): MobileData =
+    MobileData.resolve(prefs[MOBILE_DATA], prefs[WIFI_ONLY] ?: false, prefs[SAVE_MOBILE_DATA] ?: false)
+
+private fun trackPreferencesOf(prefs: Preferences) =
+    TrackPreferences.from(prefs[PREFERRED_AUDIO], prefs[PREFERRED_SUBTITLE], prefs[SUBTITLE_MODE])
+
+private fun continueWatchingOf(prefs: Preferences): List<ResumeRecord> {
+    // The kids lock reads its chats off the same map, so the row can never be drawn for a
+    // moment with the lock and the records out of step.
+    val allowed = allowedChatsOf(prefs)
+    return buildList {
+        for ((key, value) in prefs.asMap()) {
+            val name = key.name
+            if (!name.startsWith("resume_")) continue
+            val ids = name.removePrefix("resume_")
+            val positionMs = value as? Long ?: continue
+            val record = ResumeRecord.decode(
+                key = ids,
+                encoded = prefs[stringPreferencesKey("meta_$ids")],
+                positionMs = positionMs,
+                durationMs = prefs[longPreferencesKey("duration_$ids")] ?: 0L,
+            ) ?: continue
+            if (KidsLock.allows(allowed, record.chatId)) add(record)
+        }
+    }.sortedByDescending { it.updatedAt }
+}
+
+private fun decodeDownload(prefs: Preferences, ids: String, encoded: String?): ResumeRecord? =
+    ResumeRecord.decode(
+        key = ids,
+        encoded = encoded,
+        positionMs = prefs[longPreferencesKey("resume_$ids")] ?: 0L,
+        durationMs = prefs[longPreferencesKey("duration_$ids")] ?: 0L,
+    )
+
+private fun decodeCachedListOf(prefs: Preferences): List<ResumeRecord> = buildList {
+    for ((key, value) in prefs.asMap()) {
+        val name = key.name
+        if (!name.startsWith(CACHED_PREFIX)) continue
+        val ids = name.removePrefix(CACHED_PREFIX)
+        val record = ResumeRecord.decode(
+            key = ids,
+            encoded = value as? String,
+            positionMs = prefs[longPreferencesKey("resume_$ids")] ?: 0L,
+            durationMs = prefs[longPreferencesKey("duration_$ids")] ?: 0L,
+        ) ?: continue
+        add(record)
+    }
+    // The single record older installs wrote, carried across so the first launch after an
+    // update knows what it is holding rather than starting from an empty list beside a full disk.
+    val legacy = prefs[CACHED_VIDEO_IDS]
+    if (legacy != null && none { SettingsStore.progressKey(it.chatId, it.messageId) == legacy }) {
+        ResumeRecord.decode(
+            key = legacy,
+            encoded = prefs[CACHED_VIDEO],
+            positionMs = prefs[longPreferencesKey("resume_$legacy")] ?: 0L,
+            durationMs = prefs[longPreferencesKey("duration_$legacy")] ?: 0L,
+        )?.let(::add)
+    }
+}.sortedByDescending { it.updatedAt }
+
+/**
+ * In-memory snapshot of the preferences a player reads on open, kept warm in [SettingsStore] so
+ * opening a video does zero DataStore suspensions once the store has emitted (falling back to a
+ * single `prefs.data.first()` read if cold) and rebinds cleanly across multi-account switches.
+ */
+class PlayerLaunchPrefs internal constructor(
+    private val snapshot: Preferences,
+    val autoplayNext: Boolean,
+    val keepRepeat: Boolean,
+    val downloadBeforePlaying: Boolean,
+    val lowStorageMode: Boolean,
+    val mobileData: MobileData,
+    val saveMobileData: Boolean,
+    val resumeRewindMs: Long,
+    val trackPreferences: TrackPreferences,
+    val downmixChoice: Boolean?,
+    val volumeBoost: Boolean,
+    val volumeWarning: Boolean,
+    val volumeWarningSeen: Boolean,
+    val scanThenJump: Boolean,
+    val nightMode: Boolean,
+    val evenVolume: Boolean,
+    val playerVolume: Int,
+    val skipSilence: Boolean,
+    val backgroundAudio: Boolean,
+    val videoDecoder: VideoDecoder,
+    val tunneledMode: com.tmplayer.player.TunneledMode,
+    val pictureToneMapping: com.tmplayer.player.ToneMapChoice,
+    val pictureRange: com.tmplayer.player.RangeChoice,
+    val audioPassthrough: Boolean,
+    val playbackStats: Boolean,
+    val subtitleStyle: SubtitleStyle,
+    val touchPrefs: TouchPrefs,
+    val switchEngineOnError: Boolean,
+    val engineChoice: com.tmplayer.player.EngineChoice,
+    val engineHistory: com.tmplayer.player.EngineHistory,
+) {
+    private val hints: HintState by lazy(LazyThreadSafetyMode.PUBLICATION) { hintStateOf(snapshot) }
+    private val enginePicks by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        com.tmplayer.player.EnginePicks.decode(snapshot[ENGINE_PICKS])
+    }
+    private val lagQuietKeys by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        com.tmplayer.player.VideoKeySet.decode(snapshot[LAG_QUIET])
+    }
+    val continueWatching: List<ResumeRecord> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        continueWatchingOf(snapshot)
+    }
+
+    fun hintSeen(id: String): Boolean = hints.count(id) >= 1
+    fun hintCount(id: String): Int = hints.count(id)
+
+    fun trackChoice(series: String): TrackChoice {
+        val key = seriesKey(series)
+        return TrackChoice(
+            audioLanguage = snapshot[audioKey(key)]?.takeIf { it.isNotBlank() },
+            textLanguage = snapshot[textKey(key)]?.takeIf { it.isNotBlank() },
+            subtitlesOn = snapshot[subtitlesKey(key)] ?: false,
+        )
+    }
+
+    fun openingSpeed(fileSpeed: Float?, scopes: SpeedMemory.Scopes): Float =
+        SpeedMemory.resolve(
+            file = fileSpeed,
+            series = scopes.series?.let { snapshot[speedKey(it)] },
+            chat = scopes.chat?.let { snapshot[speedKey(it)] },
+        )
+
+    fun syncDelays(chatId: Long, messageId: Long): SyncDelays =
+        SyncDelays.decode(snapshot[delayKey(chatId, messageId)])
+
+    fun videoSubtitleStyle(chatId: Long, messageId: Long): SubtitleStyle? =
+        SubtitleStyle.decode(snapshot[videoSubtitleKey(chatId, messageId)])
+
+    fun resumePosition(chatId: Long, messageId: Long): Long =
+        snapshot[resumeKey(chatId, messageId)] ?: 0L
+
+    fun resumeRecord(chatId: Long, messageId: Long): ResumeRecord? {
+        val positionMs = snapshot[resumeKey(chatId, messageId)] ?: return null
+        return ResumeRecord.decode(
+            key = SettingsStore.progressKey(chatId, messageId),
+            encoded = snapshot[metaKey(chatId, messageId)],
+            positionMs = positionMs,
+            durationMs = snapshot[durationKey(chatId, messageId)] ?: 0L,
+        )
+    }
+
+    fun resumeRecordFor(item: MediaItem): ResumeRecord? =
+        VideoCopies.resumeOf(item, continueWatching) ?: resumeRecord(item.chatId, item.messageId)
+
+    fun resumeStart(chatId: Long, messageId: Long): Long =
+        ResumeRewind.start(resumePosition(chatId, messageId), resumeRewindMs)
+
+    fun resumeStartFor(item: MediaItem): Long =
+        ResumeRewind.start(resumeRecordFor(item)?.positionMs ?: resumePosition(item.chatId, item.messageId), resumeRewindMs)
+
+    fun downloadRecord(chatId: Long, messageId: Long): ResumeRecord? {
+        val ids = SettingsStore.progressKey(chatId, messageId)
+        return decodeDownload(snapshot, ids, snapshot[downloadKey(chatId, messageId)])
+    }
+
+    fun isKeptDownload(chatId: Long, messageId: Long): Boolean =
+        snapshot[downloadKey(chatId, messageId)] != null
+
+    fun cachedVideos(): List<ResumeRecord> = decodeCachedListOf(snapshot)
+
+    fun enginePick(chatId: Long, messageId: Long): com.tmplayer.player.EnginePick? =
+        enginePicks.pickFor(ProgressKeys.of(chatId, messageId))
+
+    fun lagQuiet(chatId: Long, messageId: Long): Boolean =
+        ProgressKeys.of(chatId, messageId) in lagQuietKeys
+
+    fun remedyMemory(today: Int): RemedyMemory =
+        RemedyMemory.decode(snapshot[REMEDY_MEMORY], today)
+
+    internal companion object {
+        fun from(prefs: Preferences): PlayerLaunchPrefs {
+            val hints = hintStateOf(prefs)
+            return PlayerLaunchPrefs(
+                snapshot = prefs,
+                autoplayNext = prefs[AUTOPLAY_NEXT] ?: true,
+                keepRepeat = prefs[KEEP_REPEAT] ?: false,
+                downloadBeforePlaying = prefs[DOWNLOAD_FIRST] ?: false,
+                lowStorageMode = prefs[LOW_STORAGE_MODE] ?: false,
+                mobileData = mobileDataOf(prefs),
+                saveMobileData = prefs[SAVE_MOBILE_DATA] ?: false,
+                resumeRewindMs = ResumeRewind.sanitise(prefs[RESUME_REWIND]),
+                trackPreferences = trackPreferencesOf(prefs),
+                downmixChoice = prefs[DOWNMIX_STEREO],
+                volumeBoost = prefs[VOLUME_BOOST] ?: false,
+                volumeWarning = prefs[VOLUME_WARNING] ?: true,
+                volumeWarningSeen = hints.count(HintIds.VOLUME_WARNING) >= 1,
+                scanThenJump = prefs[SCAN_THEN_JUMP] ?: false,
+                nightMode = prefs[NIGHT_MODE] ?: false,
+                evenVolume = prefs[EVEN_VOLUME] ?: SettingsDefaults.evenVolume,
+                playerVolume = com.tmplayer.player.PlayerVolume.sanitise(prefs[PLAYER_VOLUME]),
+                skipSilence = prefs[SKIP_SILENCE] ?: false,
+                backgroundAudio = prefs[BACKGROUND_AUDIO] ?: false,
+                videoDecoder = VideoDecoder.from(prefs[VIDEO_DECODER]),
+                tunneledMode = com.tmplayer.player.TunneledMode.from(prefs[TUNNELED_PLAYBACK]),
+                pictureToneMapping = com.tmplayer.player.ToneMapChoice.from(prefs[PICTURE_TONE_MAPPING]),
+                pictureRange = com.tmplayer.player.RangeChoice.from(prefs[PICTURE_RANGE]),
+                audioPassthrough = prefs[AUDIO_PASSTHROUGH] ?: true,
+                playbackStats = prefs[PLAYBACK_STATS] ?: false,
+                subtitleStyle = subtitleStyleOf(prefs),
+                touchPrefs = touchPrefsOf(prefs),
+                switchEngineOnError = prefs[ENGINE_SWITCH_ON_ERROR] ?: true,
+                engineChoice = com.tmplayer.player.EngineChoice.from(prefs[PLAYER_ENGINE]),
+                engineHistory = com.tmplayer.player.EngineHistory.decode(prefs[ENGINE_HISTORY]),
+            )
+        }
+    }
+}
+
+private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
+    private class Entry(val stamp: AccountStamp, val raw: Preferences, val launch: PlayerLaunchPrefs)
+
+    private val lock = Any()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    @Volatile
+    private var entry: Entry? = null
+
+    private val superseded = ArrayList<Preferences>(MAX_SUPERSEDED)
+    private var inFlightDirectEdits = 0
+    private var nextEpoch = 0L
+    private var appliedEpoch = 0L
+    private var collector: Job? = null
+
+    init {
+        startCollector()
+    }
+
+    fun current(): PlayerLaunchPrefs? {
+        val e = entry ?: return null
+        val now = Accounts.stamp
+        if (e.stamp != now || Accounts.activeFolder.value != now.folder) return null
+        return e.launch
+    }
+
+    suspend fun get(): PlayerLaunchPrefs {
+        current()?.let { return it }
+        val stampBefore = Accounts.stamp
+        val p = store.data.first()
+        val built = PlayerLaunchPrefs.from(p)
+        synchronized(lock) {
+            val now = Accounts.stamp
+            if (now == stampBefore && Accounts.activeFolder.value == now.folder && inFlightDirectEdits == 0 && entry == null) {
+                entry = Entry(stampBefore, p, built)
+            }
+        }
+        return built
+    }
+
+    fun beginDirectEdit() = synchronized(lock) {
+        inFlightDirectEdits++
+    }
+
+    fun allocateEpoch(): Long = synchronized(lock) {
+        ++nextEpoch
+    }
+
+    fun onDirectEdited(stamp: AccountStamp, epoch: Long, updated: Preferences) {
+        val built = PlayerLaunchPrefs.from(updated)
+        synchronized(lock) {
+            val now = Accounts.stamp
+            if (now != stamp || Accounts.activeFolder.value != stamp.folder) return
+            if (epoch < appliedEpoch) {
+                rememberSuperseded(updated)
+                return
+            }
+            entry?.raw?.takeIf { it !== updated }?.let(::rememberSuperseded)
+            appliedEpoch = epoch
+            entry = Entry(stamp, updated, built)
+        }
+    }
+
+    fun endDirectEdit() = synchronized(lock) {
+        inFlightDirectEdits = (inFlightDirectEdits - 1).coerceAtLeast(0)
+    }
+
+    fun onProfileSwitch() {
+        synchronized(lock) {
+            entry = null
+            superseded.clear()
+        }
+        startCollector()
+    }
+
+    fun close() {
+        synchronized(lock) {
+            collector?.cancel()
+            collector = null
+            entry = null
+            superseded.clear()
+        }
+    }
+
+    private fun rememberSuperseded(raw: Preferences) {
+        if (superseded.any { it === raw }) return
+        if (superseded.size >= MAX_SUPERSEDED) superseded.removeAt(0)
+        superseded += raw
+    }
+
+    private fun startCollector() {
+        val boundStamp = synchronized(lock) {
+            collector?.cancel()
+            Accounts.stamp
+        }
+        val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                store.data.collect { p ->
+                    val built = PlayerLaunchPrefs.from(p)
+                    synchronized(lock) {
+                        val now = Accounts.stamp
+                        if (now != boundStamp || Accounts.activeFolder.value != boundStamp.folder) return@synchronized
+                        if (entry?.raw === p) return@synchronized
+                        if (superseded.any { it === p }) return@synchronized
+                        if (inFlightDirectEdits > 0) return@synchronized
+                        entry = Entry(boundStamp, p, built)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
+        }
+        synchronized(lock) { collector = job }
+    }
+
+    private companion object {
+        const val MAX_SUPERSEDED = 32
+    }
+}
+
+private object WarmLaunchRegistry {
+    private const val MAX_STORES = 16
+    private val lock = Any()
+    private val holders = ArrayList<WarmLaunchPrefs>(4)
+
+    init {
+        Accounts.onSwitch {
+            val active = synchronized(lock) { holders.toList() }
+            for (holder in active) holder.onProfileSwitch()
+        }
+    }
+
+    fun forStore(store: DataStore<Preferences>): WarmLaunchPrefs = synchronized(lock) {
+        val index = holders.indexOfFirst { it.store === store }
+        if (index >= 0) {
+            val found = holders.removeAt(index)
+            holders += found
+            return@synchronized found
+        }
+        var evicted: WarmLaunchPrefs? = null
+        if (holders.size >= MAX_STORES) evicted = holders.removeAt(0)
+        WarmLaunchPrefs(store).also {
+            holders += it
+            evicted?.close()
+        }
+    }
+}
+
 /**
  * Every setting and every small record the app keeps, over one preferences DataStore.
  *
@@ -493,6 +901,51 @@ private fun cachedKey(chatId: Long, messageId: Long) =
  * `SettingsStore` shares that instance.
  */
 class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSource, CorrectionsSource, AddedChatsSource {
+
+    private val warmLaunch: WarmLaunchPrefs = WarmLaunchRegistry.forStore(prefs)
+
+    /**
+     * The warm [PlayerLaunchPrefs] snapshot for the active profile when already populated in memory,
+     * or null before the store's first emission (or immediately across a profile switch before rebind).
+     */
+    val launchPrefs: PlayerLaunchPrefs?
+        get() = warmLaunch.current()
+
+    /**
+     * Returns the warm [PlayerLaunchPrefs] snapshot with zero DataStore suspensions when populated,
+     * falling back to a single `prefs.data.first()` read if cold before first emission.
+     */
+    suspend fun playerLaunchPrefs(): PlayerLaunchPrefs =
+        warmLaunch.current() ?: warmLaunch.get()
+
+    private suspend fun DataStore<Preferences>.edit(transform: suspend (MutablePreferences) -> Unit): Preferences {
+        val ctx = currentCoroutineContext()
+        val owner = ctx[AccountOwner]?.stamp
+        val direct = ctx[AccountAddress] == null && (owner == null || owner == Accounts.stamp)
+        var editedStamp: AccountStamp? = null
+        var epoch = 0L
+        if (direct) warmLaunch.beginDirectEdit()
+        return try {
+            val updated = this.updateData { current ->
+                val next = current.toMutablePreferences().apply { transform(this) }.toPreferences()
+                if (direct) {
+                    val now = Accounts.stamp
+                    if ((owner == null || owner == now) && Accounts.activeFolder.value == now.folder) {
+                        editedStamp = now
+                        epoch = warmLaunch.allocateEpoch()
+                    }
+                }
+                next
+            }
+            val s = editedStamp
+            if (s != null && (owner == null || owner == Accounts.stamp)) {
+                warmLaunch.onDirectEdited(s, epoch, updated)
+            }
+            updated
+        } finally {
+            if (direct) warmLaunch.endDirectEdit()
+        }
+    }
 
     /**
      * One preference, read the way every preference here is read.
@@ -776,7 +1229,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Read from disk at the end of a video, where a flow's placeholder would be a wrong answer. */
-    suspend fun autoplayNextNow(): Boolean = prefs.data.first()[AUTOPLAY_NEXT] ?: true
+    suspend fun autoplayNextNow(): Boolean = playerLaunchPrefs().autoplayNext
 
     // ---- play the chat in order, repeat this video (EG-F30, EG-F52) ---------------------------
 
@@ -813,7 +1266,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it[KEEP_REPEAT] = value }
     }
 
-    suspend fun keepRepeatNow(): Boolean = prefs.data.first()[KEEP_REPEAT] ?: false
+    suspend fun keepRepeatNow(): Boolean = playerLaunchPrefs().keepRepeat
 
     /**
      * Whether a tap on a video opens its page (poster, cast, Play) before playing. On by default;
@@ -1055,7 +1508,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Read once at the start of playback, where a flow that has not emitted yet would lie. */
     suspend fun downloadBeforePlayingNow(): Boolean =
-        prefs.data.first()[DOWNLOAD_FIRST] ?: false
+        playerLaunchPrefs().downloadBeforePlaying
 
     /**
      * "Low storage mode": a streamed video keeps only a rolling window of itself on the disk, so a
@@ -1071,7 +1524,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Read once at the start of playback, where a flow that has not emitted yet would lie. */
-    suspend fun lowStorageModeNow(): Boolean = prefs.data.first()[LOW_STORAGE_MODE] ?: false
+    suspend fun lowStorageModeNow(): Boolean = playerLaunchPrefs().lowStorageMode
 
     /**
      * Whether [lowStorageMode] has never been written: an install updated from before Stream was
@@ -1233,7 +1686,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Read before the player is built, because the fold is fixed into its audio sink. */
-    suspend fun downmixChoiceNow(): Boolean? = prefs.data.first()[DOWNMIX_STEREO]
+    suspend fun downmixChoiceNow(): Boolean? = playerLaunchPrefs().downmixChoice
 
     /**
      * Volume boost, the player menu's night mode: quiet dialogue lifted and loud scenes held back.
@@ -1246,7 +1699,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Read before the player is built, so the first second of sound is already at its level. */
-    suspend fun volumeBoostNow(): Boolean = prefs.data.first()[VOLUME_BOOST] ?: false
+    suspend fun volumeBoostNow(): Boolean = playerLaunchPrefs().volumeBoost
 
     /**
      * Night mode for sound: the loud and the quiet brought close together, so dialogue is heard at
@@ -1260,7 +1713,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Read before the player is built, like [volumeBoostNow]. */
-    suspend fun nightModeNow(): Boolean = prefs.data.first()[NIGHT_MODE] ?: false
+    suspend fun nightModeNow(): Boolean = playerLaunchPrefs().nightMode
 
     /**
      * Even out volume: a track mastered quietly (a film made for a cinema, most surround tracks)
@@ -1285,17 +1738,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Read before the player is built, like [volumeBoostNow]. */
-    suspend fun volumeWarningNow(): Boolean = prefs.data.first()[VOLUME_WARNING] ?: true
+    suspend fun volumeWarningNow(): Boolean = playerLaunchPrefs().volumeWarning
 
     /** Read before the player is built, like [volumeBoostNow]. */
-    suspend fun evenVolumeNow(): Boolean = prefs.data.first()[EVEN_VOLUME] ?: SettingsDefaults.evenVolume
+    suspend fun evenVolumeNow(): Boolean = playerLaunchPrefs().evenVolume
 
     /**
      * Player volume ([com.tmplayer.player.PlayerVolume]), 0 to 100 per cent of the file's own
      * level, under the device's volume. Full until turned down, then kept for every video. A
      * stored value out of range reads as full, never as silence.
      */
-    suspend fun playerVolumeNow(): Int = com.tmplayer.player.PlayerVolume.sanitise(prefs.data.first()[PLAYER_VOLUME])
+    suspend fun playerVolumeNow(): Int = playerLaunchPrefs().playerVolume
 
     /**
      * The brightness the player was left at, in per cent, or [TouchPrefs.BRIGHTNESS_SYSTEM] to follow the system's.
@@ -1643,7 +2096,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Read before the player is built, so a lecture opens already skipping. */
-    suspend fun skipSilenceNow(): Boolean = prefs.data.first()[SKIP_SILENCE] ?: false
+    suspend fun skipSilenceNow(): Boolean = playerLaunchPrefs().skipSilence
 
     /**
      * The phone keeps the sound of a video playing with the screen off or in another app, from a
@@ -1656,7 +2109,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it[BACKGROUND_AUDIO] = value }
     }
 
-    suspend fun backgroundAudioNow(): Boolean = prefs.data.first()[BACKGROUND_AUDIO] ?: false
+    suspend fun backgroundAudioNow(): Boolean = playerLaunchPrefs().backgroundAudio
 
     /**
      * The retired "Keep playing in a mini player" switch (T12): Back from the player now always
@@ -1696,7 +2149,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it[RESUME_REWIND] = ResumeRewind.sanitise(value) }
     }
 
-    suspend fun resumeRewindNow(): Long = ResumeRewind.sanitise(prefs.data.first()[RESUME_REWIND])
+    suspend fun resumeRewindNow(): Long = playerLaunchPrefs().resumeRewindMs
 
     /**
      * Where a video with a saved position opens: that position, a few seconds earlier as the
@@ -1704,7 +2157,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * keep the saved position itself; only the player starts from this.
      */
     suspend fun resumeStart(chatId: Long, messageId: Long): Long =
-        ResumeRewind.start(resumePosition(chatId, messageId), resumeRewindNow())
+        playerLaunchPrefs().resumeStart(chatId, messageId)
 
     // ---- the watch cache ---------------------------------------------------------------------
 
@@ -1716,36 +2169,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * the app can see, name or delete. [WatchCache] keeps it honest by claiming the video being
      * played and giving up everything else at the same moment, so the list is normally one entry.
      */
-    val cachedVideos: Flow<List<ResumeRecord>> = read { prefs -> decodeCachedList(prefs) }
+    val cachedVideos: Flow<List<ResumeRecord>> = read(::decodeCachedListOf)
 
     /** Read once, at the moment a video is asked for, where a flow yet to emit would lie. */
-    suspend fun cachedVideosNow(): List<ResumeRecord> = decodeCachedList(prefs.data.first())
-
-    private fun decodeCachedList(prefs: Preferences): List<ResumeRecord> = buildList {
-        for ((key, value) in prefs.asMap()) {
-            val name = key.name
-            if (!name.startsWith(CACHED_PREFIX)) continue
-            val ids = name.removePrefix(CACHED_PREFIX)
-            val record = ResumeRecord.decode(
-                key = ids,
-                encoded = value as? String,
-                positionMs = prefs[longPreferencesKey("resume_$ids")] ?: 0L,
-                durationMs = prefs[longPreferencesKey("duration_$ids")] ?: 0L,
-            ) ?: continue
-            add(record)
-        }
-        // The single record older installs wrote, carried across so the first launch after an
-        // update knows what it is holding rather than starting from an empty list beside a full disk.
-        val legacy = prefs[CACHED_VIDEO_IDS]
-        if (legacy != null && none { progressKey(it.chatId, it.messageId) == legacy }) {
-            ResumeRecord.decode(
-                key = legacy,
-                encoded = prefs[CACHED_VIDEO],
-                positionMs = prefs[longPreferencesKey("resume_$legacy")] ?: 0L,
-                durationMs = prefs[longPreferencesKey("duration_$legacy")] ?: 0L,
-            )?.let(::add)
-        }
-    }.sortedByDescending { it.updatedAt }
+    suspend fun cachedVideosNow(): List<ResumeRecord> = playerLaunchPrefs().cachedVideos()
 
     /**
      * Records another video as one playback put on the disk.
@@ -1790,10 +2217,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Whether this video is one the viewer downloaded on purpose, and so is never evicted. */
     suspend fun isKeptDownload(chatId: Long, messageId: Long): Boolean =
-        prefs.data.first()[downloadKey(chatId, messageId)] != null
-
-    private fun mobileDataOf(prefs: Preferences): MobileData =
-        MobileData.resolve(prefs[MOBILE_DATA], prefs[WIFI_ONLY] ?: false, prefs[SAVE_MOBILE_DATA] ?: false)
+        playerLaunchPrefs().isKeptDownload(chatId, messageId)
 
     /**
      * "On mobile data": Ask first (the default), Never or Allow (R2). Read from the one stored word
@@ -1802,7 +2226,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     val mobileData: Flow<MobileData> = read { mobileDataOf(it) }
 
     /** Read at the start of playback and of a download, where the flow's first emission has not arrived yet. */
-    suspend fun mobileDataNow(): MobileData = mobileDataOf(prefs.data.first())
+    suspend fun mobileDataNow(): MobileData = playerLaunchPrefs().mobileData
 
     /**
      * Picks the answer and keeps the old Wi-Fi only switch in step with it (Never is on, the others
@@ -1846,7 +2270,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     val pauseDownloadsWhilePlaying: Flow<Boolean> = read { true }
 
     /** Read at the start of playback, where the flow's first emission has not arrived yet. */
-    suspend fun wifiOnlyDownloadsNow(): Boolean = mobileDataOf(prefs.data.first()).blocks
+    suspend fun wifiOnlyDownloadsNow(): Boolean = playerLaunchPrefs().mobileData.blocks
 
     /**
      * "Save mobile data": on a metered connection a streamed video is fetched only a bounded
@@ -1864,7 +2288,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Read once at the start of playback, where a flow that has not emitted yet would lie. */
-    suspend fun saveMobileDataNow(): Boolean = prefs.data.first()[SAVE_MOBILE_DATA] ?: false
+    suspend fun saveMobileDataNow(): Boolean = playerLaunchPrefs().saveMobileData
 
     /**
      * "Remove after watching": a download is deleted once it is marked watched. Off by default,
@@ -2492,7 +2916,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     val touchPrefs: Flow<TouchPrefs> = read(::touchPrefsOf)
 
-    suspend fun touchPrefsNow(): TouchPrefs = touchPrefsOf(prefs.data.first())
+    suspend fun touchPrefsNow(): TouchPrefs = playerLaunchPrefs().touchPrefs
 
     suspend fun updateTouchPrefs(change: (TouchPrefs) -> TouchPrefs) {
         prefs.edit { prefs ->
@@ -2517,25 +2941,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
-    private fun touchPrefsOf(prefs: Preferences) = TouchPrefs(
-        tapPlaysPauses = prefs[TAP_PLAYS_PAUSES] ?: false,
-        doubleTapMs = TouchPrefs.sanitiseDoubleTap(prefs[DOUBLE_TAP_MS]),
-        holdSpeed = TouchPrefs.sanitiseHold(prefs[HOLD_SPEED]),
-        controlsTimeoutMs = TouchPrefs.sanitiseTimeout(prefs[CONTROLS_TIMEOUT_MS]),
-        controlsTimeoutStored = prefs[CONTROLS_TIMEOUT_MS] != null,
-        seekGesture = prefs[GESTURE_SEEK] ?: true,
-        brightnessGesture = prefs[GESTURE_BRIGHTNESS] ?: true,
-        volumeGesture = prefs[GESTURE_VOLUME] ?: true,
-        haptics = prefs[PLAYER_HAPTICS] ?: true,
-        showRemaining = prefs[SHOW_REMAINING] ?: false,
-        rememberBrightness = prefs[REMEMBER_BRIGHTNESS] ?: false,
-    )
-
     // ---- subtitle look and per file sync ----------------------------------------------------
 
     val subtitleStyle: Flow<SubtitleStyle> = read(::subtitleStyleOf)
 
-    suspend fun subtitleStyleNow(): SubtitleStyle = subtitleStyleOf(prefs.data.first())
+    suspend fun subtitleStyleNow(): SubtitleStyle = playerLaunchPrefs().subtitleStyle
 
     suspend fun setSubtitleStyle(style: SubtitleStyle) {
         prefs.edit {
@@ -2557,27 +2967,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
-    private fun subtitleStyleOf(prefs: Preferences) = SubtitleStyle.from(
-        size = prefs[SUBTITLE_SIZE],
-        box = prefs[SUBTITLE_BOX],
-        boxLevel = prefs[SUBTITLE_BOX_LEVEL],
-        position = prefs[SUBTITLE_POSITION],
-        colour = prefs[SUBTITLE_COLOUR],
-        edge = prefs[SUBTITLE_EDGE],
-        face = prefs[SUBTITLE_FACE],
-        bold = prefs[SUBTITLE_BOLD],
-        sizePercent = prefs[SUBTITLE_SIZE_PERCENT],
-        positionPercent = prefs[SUBTITLE_POSITION_PERCENT],
-        customColour = prefs[SUBTITLE_COLOUR_RGB],
-        boxPercent = prefs[SUBTITLE_BOX_PERCENT],
-        edgePercent = prefs[SUBTITLE_EDGE_PERCENT],
-    )
-
     // ---- video decoder (Android) --------------------------------------------------------------
 
     val videoDecoder: Flow<VideoDecoder> = read { VideoDecoder.from(it[VIDEO_DECODER]) }
 
-    suspend fun videoDecoderNow(): VideoDecoder = VideoDecoder.from(prefs.data.first()[VIDEO_DECODER])
+    suspend fun videoDecoderNow(): VideoDecoder = playerLaunchPrefs().videoDecoder
 
     suspend fun setVideoDecoder(decoder: VideoDecoder) {
         prefs.edit { it[VIDEO_DECODER] = decoder.name }
@@ -2615,9 +3009,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** Whether every hint is off: the tour was skipped twice. */
     val hintsOff: Flow<Boolean> = hintState.map { it.hintsOff }.distinctUntilChanged()
 
-    suspend fun hintSeenNow(id: String): Boolean = hintCount(id) >= 1
+    suspend fun hintSeenNow(id: String): Boolean = playerLaunchPrefs().hintSeen(id)
 
-    suspend fun hintCount(id: String): Int = hintStateOf(prefs.data.first()).count(id)
+    suspend fun hintCount(id: String): Int = playerLaunchPrefs().hintCount(id)
 
     /** Marked as the hint appears, so it is said once even if the app is left mid-way. */
     suspend fun markHintSeen(id: String) {
@@ -2643,19 +3037,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
-    private fun hintStateOf(p: Preferences): HintState {
-        val legacy = buildSet {
-            if (p[PLAYER_HINT_SEEN] == true) add(HintIds.PLAYER)
-            if (p[TV_BROWSE_HINT_SEEN] == true) add(HintIds.TV_BROWSE)
-            if (p[EXTERNAL_HINT_SEEN] == true) add(HintIds.EXTERNAL)
-        }
-        return HintRegistry.parse(p[HINTS_SEEN], legacy)
-    }
-
     /** Automatic, ExoPlayer or VLC. Stored whatever this build can run; [com.tmplayer.player.EngineSelector] decides what it can honour. */
     val engineChoice: Flow<com.tmplayer.player.EngineChoice> = read { com.tmplayer.player.EngineChoice.from(it[PLAYER_ENGINE]) }
 
-    suspend fun engineChoiceNow(): com.tmplayer.player.EngineChoice = com.tmplayer.player.EngineChoice.from(prefs.data.first()[PLAYER_ENGINE])
+    suspend fun engineChoiceNow(): com.tmplayer.player.EngineChoice = playerLaunchPrefs().engineChoice
 
     suspend fun setEngineChoice(choice: com.tmplayer.player.EngineChoice) {
         prefs.edit {
@@ -2666,8 +3051,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Decoding failures of each engine on this device since the engine setting last changed. */
-    suspend fun engineHistoryNow(): com.tmplayer.player.EngineHistory =
-        com.tmplayer.player.EngineHistory.decode(prefs.data.first()[ENGINE_HISTORY])
+    suspend fun engineHistoryNow(): com.tmplayer.player.EngineHistory = playerLaunchPrefs().engineHistory
 
     /** Counts one decoding failure of [engine] on this device. */
     suspend fun noteEngineFailure(engine: PlayerEngine) {
@@ -2678,7 +3062,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** The engine sheet's pick for the video [chatId]/[messageId], or null for none (garbage reads as none). */
     suspend fun enginePickNow(chatId: Long, messageId: Long): com.tmplayer.player.EnginePick? =
-        com.tmplayer.player.EnginePicks.decode(prefs.data.first()[ENGINE_PICKS]).pickFor(ProgressKeys.of(chatId, messageId))
+        playerLaunchPrefs().enginePick(chatId, messageId)
 
     /** This video's pick (the engine popover's on Android, the chip's on the desktop), null for Auto; the device's default is Settings'. */
     suspend fun setVideoEnginePick(chatId: Long, messageId: Long, pick: com.tmplayer.player.EnginePick?) {
@@ -2689,14 +3073,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Whether the lag offer was dismissed for this video: it stays quiet there. */
     suspend fun lagQuietNow(chatId: Long, messageId: Long): Boolean =
-        ProgressKeys.of(chatId, messageId) in com.tmplayer.player.VideoKeySet.decode(prefs.data.first()[LAG_QUIET])
+        playerLaunchPrefs().lagQuiet(chatId, messageId)
 
     suspend fun quietLag(chatId: Long, messageId: Long) {
         prefs.edit { it[LAG_QUIET] = com.tmplayer.player.VideoKeySet.decode(it[LAG_QUIET]).plus(ProgressKeys.of(chatId, messageId)).encode() }
     }
 
     /** The remedy ladder's memory per class ([RemedyMemory.decode]: anything unreadable is empty, stale entries dropped). */
-    suspend fun remedyMemoryNow(today: Int): RemedyMemory = RemedyMemory.decode(prefs.data.first()[REMEDY_MEMORY], today)
+    suspend fun remedyMemoryNow(today: Int): RemedyMemory = playerLaunchPrefs().remedyMemory(today)
 
     suspend fun setRemedyMemory(memory: RemedyMemory) {
         prefs.edit { it[REMEDY_MEMORY] = memory.encode() }
@@ -2705,7 +3089,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** Switch to the other engine by itself when a decoder gives up (on), or only suggest it (off). */
     val switchEngineOnError: Flow<Boolean> = read { it[ENGINE_SWITCH_ON_ERROR] ?: true }
 
-    suspend fun switchEngineOnErrorNow(): Boolean = prefs.data.first()[ENGINE_SWITCH_ON_ERROR] ?: true
+    suspend fun switchEngineOnErrorNow(): Boolean = playerLaunchPrefs().switchEngineOnError
 
     suspend fun setSwitchEngineOnError(value: Boolean) {
         prefs.edit { it[ENGINE_SWITCH_ON_ERROR] = value }
@@ -2732,7 +3116,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     val scanThenJump: Flow<Boolean> = read { it[SCAN_THEN_JUMP] ?: false }
 
     /** Read before the player is built, like [frameRateMatchingNow]. */
-    suspend fun scanThenJumpNow(): Boolean = prefs.data.first()[SCAN_THEN_JUMP] ?: false
+    suspend fun scanThenJumpNow(): Boolean = playerLaunchPrefs().scanThenJump
 
     suspend fun setScanThenJump(value: Boolean) {
         prefs.edit { it[SCAN_THEN_JUMP] = value }
@@ -2744,7 +3128,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     val tunneledMode: Flow<com.tmplayer.player.TunneledMode> = read { com.tmplayer.player.TunneledMode.from(it[TUNNELED_PLAYBACK]) }
 
-    suspend fun tunneledModeNow(): com.tmplayer.player.TunneledMode = com.tmplayer.player.TunneledMode.from(prefs.data.first()[TUNNELED_PLAYBACK])
+    suspend fun tunneledModeNow(): com.tmplayer.player.TunneledMode = playerLaunchPrefs().tunneledMode
 
     suspend fun setTunneledMode(mode: com.tmplayer.player.TunneledMode) {
         prefs.edit { it[TUNNELED_PLAYBACK] = mode.key }
@@ -2753,7 +3137,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** HDR tone mapping (HX114); Automatic until chosen. Read as a video opens. */
     val pictureToneMapping: Flow<com.tmplayer.player.ToneMapChoice> = read { com.tmplayer.player.ToneMapChoice.from(it[PICTURE_TONE_MAPPING]) }
 
-    suspend fun pictureToneMappingNow(): com.tmplayer.player.ToneMapChoice = com.tmplayer.player.ToneMapChoice.from(prefs.data.first()[PICTURE_TONE_MAPPING])
+    suspend fun pictureToneMappingNow(): com.tmplayer.player.ToneMapChoice = playerLaunchPrefs().pictureToneMapping
 
     suspend fun setPictureToneMapping(choice: com.tmplayer.player.ToneMapChoice) {
         prefs.edit { it[PICTURE_TONE_MAPPING] = choice.key }
@@ -2762,7 +3146,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** Video range (HX114); Automatic until chosen. Read as a video opens. */
     val pictureRange: Flow<com.tmplayer.player.RangeChoice> = read { com.tmplayer.player.RangeChoice.from(it[PICTURE_RANGE]) }
 
-    suspend fun pictureRangeNow(): com.tmplayer.player.RangeChoice = com.tmplayer.player.RangeChoice.from(prefs.data.first()[PICTURE_RANGE])
+    suspend fun pictureRangeNow(): com.tmplayer.player.RangeChoice = playerLaunchPrefs().pictureRange
 
     suspend fun setPictureRange(choice: com.tmplayer.player.RangeChoice) {
         prefs.edit { it[PICTURE_RANGE] = choice.key }
@@ -2775,7 +3159,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     val audioPassthrough: Flow<Boolean> = read { it[AUDIO_PASSTHROUGH] ?: true }
 
-    suspend fun audioPassthroughNow(): Boolean = prefs.data.first()[AUDIO_PASSTHROUGH] ?: true
+    suspend fun audioPassthroughNow(): Boolean = playerLaunchPrefs().audioPassthrough
 
     suspend fun setAudioPassthrough(value: Boolean) {
         prefs.edit { it[AUDIO_PASSTHROUGH] = value }
@@ -2784,7 +3168,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** The playback stats overlay (off). Stored now; the overlay itself comes later. */
     val playbackStats: Flow<Boolean> = read { it[PLAYBACK_STATS] ?: false }
 
-    suspend fun playbackStatsNow(): Boolean = prefs.data.first()[PLAYBACK_STATS] ?: false
+    suspend fun playbackStatsNow(): Boolean = playerLaunchPrefs().playbackStats
 
     suspend fun setPlaybackStats(value: Boolean) {
         prefs.edit { it[PLAYBACK_STATS] = value }
@@ -2798,7 +3182,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * written until then.
      */
     suspend fun syncDelays(chatId: Long, messageId: Long): SyncDelays =
-        SyncDelays.decode(prefs.data.first()[delayKey(chatId, messageId)])
+        playerLaunchPrefs().syncDelays(chatId, messageId)
 
     suspend fun setSyncDelays(chatId: Long, messageId: Long, delays: SyncDelays) {
         prefs.edit { prefs ->
@@ -2813,7 +3197,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * a sync line or a backup.
      */
     suspend fun videoSubtitleStyle(chatId: Long, messageId: Long): SubtitleStyle? =
-        SubtitleStyle.decode(prefs.data.first()[videoSubtitleKey(chatId, messageId)])
+        playerLaunchPrefs().videoSubtitleStyle(chatId, messageId)
 
     /** Keeps [style] for this video alone, or forgets it when [style] is null (back to the look of every video). */
     suspend fun setVideoSubtitleStyle(chatId: Long, messageId: Long, style: SubtitleStyle?) {
@@ -2834,15 +3218,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      *
      * A video that is not part of a series is keyed by its own name, so this is a no-op for it.
      */
-    suspend fun trackChoice(series: String): TrackChoice {
-        val prefs = prefs.data.first()
-        val key = seriesKey(series)
-        return TrackChoice(
-            audioLanguage = prefs[audioKey(key)]?.takeIf { it.isNotBlank() },
-            textLanguage = prefs[textKey(key)]?.takeIf { it.isNotBlank() },
-            subtitlesOn = prefs[subtitlesKey(key)] ?: false,
-        )
-    }
+    suspend fun trackChoice(series: String): TrackChoice =
+        playerLaunchPrefs().trackChoice(series)
 
     suspend fun setTrackChoice(series: String, choice: TrackChoice) {
         val key = seriesKey(series)
@@ -2884,14 +3261,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * The speed a video opens at: [fileSpeed], its own from its resume point, else the one kept for
      * its series or course, else for its chat or topic, else 1x. See [SpeedMemory].
      */
-    suspend fun openingSpeed(fileSpeed: Float?, scopes: SpeedMemory.Scopes): Float {
-        val prefs = prefs.data.first()
-        return SpeedMemory.resolve(
-            file = fileSpeed,
-            series = scopes.series?.let { prefs[speedKey(it)] },
-            chat = scopes.chat?.let { prefs[speedKey(it)] },
-        )
-    }
+    suspend fun openingSpeed(fileSpeed: Float?, scopes: SpeedMemory.Scopes): Float =
+        playerLaunchPrefs().openingSpeed(fileSpeed, scopes)
 
     /**
      * Remembers [value] for the narrowest place the video belongs to. 1x forgets it there and in the
@@ -2916,7 +3287,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     val trackPreferences: Flow<TrackPreferences> = read(::trackPreferencesOf)
 
-    suspend fun trackPreferencesNow(): TrackPreferences = trackPreferencesOf(prefs.data.first())
+    suspend fun trackPreferencesNow(): TrackPreferences = playerLaunchPrefs().trackPreferences
 
     suspend fun setTrackPreferences(value: TrackPreferences) {
         prefs.edit {
@@ -2926,9 +3297,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it[SUBTITLE_MODE] = value.mode.key
         }
     }
-
-    private fun trackPreferencesOf(prefs: Preferences) =
-        TrackPreferences.from(prefs[PREFERRED_AUDIO], prefs[PREFERRED_SUBTITLE], prefs[SUBTITLE_MODE])
 
     // ---- size filter ------------------------------------------------------------------------
 
@@ -3720,7 +4088,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     // ---- resume -----------------------------------------------------------------------------
 
     suspend fun resumePosition(chatId: Long, messageId: Long): Long =
-        prefs.data.first()[resumeKey(chatId, messageId)] ?: 0L
+        playerLaunchPrefs().resumePosition(chatId, messageId)
 
     /**
      * Where [item] was left, whichever copy of it was playing: its own record, or the newest of its
@@ -3728,12 +4096,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * a caller can tell a place carried over from another file from one of its own.
      */
     suspend fun resumeRecordFor(item: MediaItem): ResumeRecord? =
-        VideoCopies.resumeOf(item, continueWatching.first())
-            ?: resumeRecord(item.chatId, item.messageId)
+        playerLaunchPrefs().resumeRecordFor(item)
 
     /** [resumeStart] for a video whose place may have been written on another copy of it. */
     suspend fun resumeStartFor(item: MediaItem): Long =
-        ResumeRewind.start(resumeRecordFor(item)?.positionMs ?: resumePosition(item.chatId, item.messageId), resumeRewindNow())
+        playerLaunchPrefs().resumeStartFor(item)
 
     // ---- copies -----------------------------------------------------------------------------
 
@@ -3854,16 +4221,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * The whole resume point for one video, with the [ResumeState] it was playing with, or null
      * when there is none (or its description is missing).
      */
-    suspend fun resumeRecord(chatId: Long, messageId: Long): ResumeRecord? {
-        val prefs = prefs.data.first()
-        val positionMs = prefs[resumeKey(chatId, messageId)] ?: return null
-        return ResumeRecord.decode(
-            key = SettingsStore.progressKey(chatId, messageId),
-            encoded = prefs[metaKey(chatId, messageId)],
-            positionMs = positionMs,
-            durationMs = prefs[durationKey(chatId, messageId)] ?: 0L,
-        )
-    }
+    suspend fun resumeRecord(chatId: Long, messageId: Long): ResumeRecord? =
+        playerLaunchPrefs().resumeRecord(chatId, messageId)
 
     /**
      * Every stored resume point, keyed by `chatId:messageId`, read in one pass.
@@ -3890,26 +4249,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Entries without a stored description are skipped rather than guessed at: there is no title to
      * put on the card.
      */
-    val continueWatching: Flow<List<ResumeRecord>> = read { prefs ->
-        // The kids lock reads its chats off the same map, so the row can never be drawn for a
-        // moment with the lock and the records out of step.
-        val allowed = allowedChatsOf(prefs)
-        buildList {
-            for ((key, value) in prefs.asMap()) {
-                val name = key.name
-                if (!name.startsWith("resume_")) continue
-                val ids = name.removePrefix("resume_")
-                val positionMs = value as? Long ?: continue
-                val record = ResumeRecord.decode(
-                    key = ids,
-                    encoded = prefs[stringPreferencesKey("meta_$ids")],
-                    positionMs = positionMs,
-                    durationMs = prefs[longPreferencesKey("duration_$ids")] ?: 0L,
-                ) ?: continue
-                if (KidsLock.allows(allowed, record.chatId)) add(record)
-            }
-        }.sortedByDescending { it.updatedAt }
-    }
+    val continueWatching: Flow<List<ResumeRecord>> = read(::continueWatchingOf)
 
     /**
      * Every video this install has ever asked TDLib for, newest first.
@@ -3925,11 +4265,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun downloadsNow(): List<ResumeRecord> = decodeDownloads(prefs.data.first())
 
     /** The record for one message, or null when it was never downloaded or has been removed. */
-    suspend fun downloadRecord(chatId: Long, messageId: Long): ResumeRecord? {
-        val prefs = prefs.data.first()
-        val ids = progressKey(chatId, messageId)
-        return decodeDownload(prefs, ids, prefs[downloadKey(chatId, messageId)])
-    }
+    suspend fun downloadRecord(chatId: Long, messageId: Long): ResumeRecord? =
+        playerLaunchPrefs().downloadRecord(chatId, messageId)
 
     /**
      * Points one download at its file, or at none with a null [localPath].
@@ -3987,14 +4324,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             add(decodeDownload(prefs, ids, value as? String) ?: continue)
         }
     }.sortedByDescending { it.updatedAt }
-
-    private fun decodeDownload(prefs: Preferences, ids: String, encoded: String?): ResumeRecord? =
-        ResumeRecord.decode(
-            key = ids,
-            encoded = encoded,
-            positionMs = prefs[longPreferencesKey("resume_$ids")] ?: 0L,
-            durationMs = prefs[longPreferencesKey("duration_$ids")] ?: 0L,
-        )
 
     /**
      * The unfinished downloads, as the last write of the queue left them.
