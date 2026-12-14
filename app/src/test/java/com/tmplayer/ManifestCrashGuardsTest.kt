@@ -171,6 +171,15 @@ class ManifestCrashGuardsTest {
         assertTrue(activities.toString(), activities.none { it.startsWith("com.android.billingclient") })
     }
 
+    /** LG2: no Play In-App Updates and no SMS auto-fill library in the catalog or the app's build script. */
+    @Test
+    fun `no Play update or SMS auto fill library is declared`() {
+        val text = File("build.gradle.kts").readText() + File("../gradle/libs.versions.toml").readText()
+        for (name in listOf("com.google.android.play", "play-app-update", "auth-api-phone", "playAppUpdate")) {
+            assertFalse(name, text.contains(name))
+        }
+    }
+
     /**
      * The reviewer demo (CP35) is the Google Play build's alone: every other build has no demo
      * entry, no demo activity or service in its merged manifest, and no shipped source that names

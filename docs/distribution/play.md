@@ -11,9 +11,8 @@ before acting on them.
   permission that needs a declared core use. The Play build (`-PtmPlay=true`) drops both, as the
   F-Droid build already does for its store (`-PtmFdroid=true`): `BuildConfig.UPDATE_CHECK` is
   false, and `app/src/play/AndroidManifest.xml` removes the permission (T10a, done 2026-12-05).
-  What it has instead is **Play In-App Updates** (`com.google.android.play:app-update` and
-  `app-update-ktx` 2.1.0, only in this build): the same dot, pill and dialog, driven by Play.
-  See "In-app updates" below.
+  It has no in-app update prompt: the Play Store updates it (LG2 dropped Play In-App Updates and
+  the SMS auto-fill library, so no `com.google.android.play:` artifact is linked).
 - **Target API level.** Since 2026-08-31 new apps and updates on Play must target API 36 (Android
   16); an extension to 2026-11-01 can be asked for in the console. The TV-only floor (API 34) does
   not cover TMPlayer, which also ships to phones. The app targets 36 (`app/build.gradle.kts`, T10a:

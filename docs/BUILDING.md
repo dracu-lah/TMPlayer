@@ -401,10 +401,8 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   `-PtmPlay=true` (Google Play, built as an AAB: `./gradlew :app:bundleRelease -PtmPlay=true
   -PtmRequireMedia3ext=true -PtmVersionName=<v>`) and neither (GitHub, with its own updater);
   Play and F-Droid together fail the build. The Play build has `UPDATE_CHECK` false,
-  `STORE_UPDATES` true, `REQUEST_INSTALL_PACKAGES` removed
-  (`app/src/play/AndroidManifest.xml`) and Play's In-App Updates library
-  (`com.google.android.play:app-update` and `app-update-ktx`, pinned `playAppUpdate` in
-  `gradle/libs.versions.toml`, 2.1.0 the newest stable on 2026-12-05) behind `StoreUpdates`. No build has
+  `STORE_UPDATES` true (it marks the Play build), `REQUEST_INSTALL_PACKAGES` removed
+  (`app/src/play/AndroidManifest.xml`); no Play update library is linked (LG2) and `StoreUpdates` is `NoStoreUpdates`. No build has
   Play Billing or a purchase (removed 2026-12-14, see
   [distribution/play-console-setup.md](distribution/play-console-setup.md)). Check
   a build with `aapt2 dump badging` or `aapt2 dump xmltree --file AndroidManifest.xml` on the APK,
