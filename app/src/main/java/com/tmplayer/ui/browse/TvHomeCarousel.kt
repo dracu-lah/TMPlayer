@@ -470,7 +470,7 @@ internal fun TvDetailsPill(label: String, onClick: () -> Unit, modifier: Modifie
     val ink by animateColorAsState(if (focused) Tone.onFocusFill else Tone.text, Motion.standard(Motion.Fast), label = "detailsInk")
     Row(
         modifier
-            .heightIn(min = HERO_PILL_HEIGHT)
+            .heightIn(min = com.tmplayer.ui.browse.HERO_COMPACT_HEIGHT)
             .clip(CircleShape)
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)
