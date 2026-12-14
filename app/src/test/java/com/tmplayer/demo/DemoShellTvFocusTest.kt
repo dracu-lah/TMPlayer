@@ -80,10 +80,13 @@ class DemoShellTvFocusTest {
         SettingsRail.last = null
         Motion.reduced = true
         FormFactor.override(true)
+        // Use the demo's canned metadata so Big Buck Bunny does not hit live TMDB and hide its CC BY credit.
+        DemoMetadata.install(rule.activity)
     }
 
     @After
     fun tearDown() {
+        DemoMetadata.restore()
         FormFactor.override(false)
         SettingsRail.last = null
         Motion.reduced = false

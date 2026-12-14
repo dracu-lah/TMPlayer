@@ -156,9 +156,10 @@ class DemoSessionTest {
         }
         assertEquals(DemoActivity::class.java.name, started?.component?.className)
         assertTrue(DataSandbox.active)
-        val settingsBytes = File(context.filesDir, "datastore/${SettingsStore.FILE_NAME}").readBytes()
+        val settingsFile = File(context.filesDir, "datastore/${SettingsStore.FILE_NAME}")
+        val settingsBytes = settingsFile.takeIf { it.exists() }?.readBytes()
         runBlocking { SettingsStore(context).toggleFavorite(9L) }
-        assertArrayEquals(settingsBytes, File(context.filesDir, "datastore/${SettingsStore.FILE_NAME}").readBytes())
+        assertArrayEquals(settingsBytes, settingsFile.takeIf { it.exists() }?.readBytes())
     }
 
     @Test
