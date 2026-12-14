@@ -256,7 +256,7 @@ fun PlayerScreen(
     idleLimitMs: Long = StillWatching.IDLE_LIMIT_MS,
     shortcutsOpen: Boolean = false,
     screenshotDir: () -> java.io.File = { java.io.File(UserDirs.pictures(), "TMPlayer") },
-    engineFactory: () -> PlaybackEngine = { MpvNatives.create(OpenPrefs.hwdecFor(prefs.now.softwareDecoding)) },
+    engineFactory: () -> PlaybackEngine = { MpvNatives.acquire(OpenPrefs.hwdecFor(prefs.now.softwareDecoding)) },
     backdrop: Color = Color.Black,
     /** The loader's picture where there is no online metadata; for the fixtures, which have no TDLib. */
     loaderThumbnail: androidx.compose.ui.graphics.ImageBitmap? = null,

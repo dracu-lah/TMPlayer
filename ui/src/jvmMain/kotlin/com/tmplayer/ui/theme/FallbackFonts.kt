@@ -4,17 +4,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.platform.Typeface
 import com.tmplayer.i18n.Translator
+import com.tmplayer.platform.Background
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.FontVariation
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Starts loading and resolving [FallbackFonts] on a background thread so Skia's font manager and
+ * the bundled subset files never stall the first Compose frame on the AWT event dispatch thread.
+ */
+fun warmFallbackFonts() {
+    FallbackFonts.warmAsync()
+}
 
 /**
  * Noto subsets for the scripts a desktop may have no font for: Chinese (Simplified and
@@ -30,22 +47,65 @@ import java.util.Locale
  * Each file is a variable font on the weight axis, loaded once and cloned at the weights the app
  * uses, so a SemiBold title in Hindi is drawn SemiBold rather than thickened by Skia.
  */
-private object FallbackFonts {
+internal object FallbackFonts {
     private val HAN = listOf("NotoSansSC", "NotoSansTC", "NotoSansJP", "NotoSansKR")
     private val OTHERS = listOf("NotoSansDevanagari", "NotoSansBengali", "NotoSansMalayalam", "NotoSansArabicUI")
     private val WEIGHTS = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
 
-    /** Each file read once, off the classpath; a missing file is skipped rather than fatal. */
-    private val faces: Map<String, List<FontFamily>> by lazy {
-        (HAN + OTHERS).associateWith { name ->
-            val bytes = FallbackFonts::class.java.getResourceAsStream("/fonts/$name-Subset.ttf")?.use { it.readBytes() }
-            val base = bytes?.let { FontMgr.default.makeFromData(Data.makeFromBytes(it)) }
-            if (base == null) {
-                emptyList()
-            } else {
-                WEIGHTS.map { weight ->
-                    val face = base.makeClone(arrayOf(FontVariation("wght", weight.weight.toFloat())))
-                    FontFamily(Typeface(face, alias = "TmFallback-$name-${weight.weight}"))
+    private val warmStarted = AtomicBoolean(false)
+    private val loadLock = Any()
+
+    @Volatile
+    private var loadedFaces: Map<String, List<FontFamily>>? = null
+
+    private val resolvers = ConcurrentHashMap<String, FontFamily.Resolver>()
+
+    private val _ready = MutableStateFlow(false)
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
+    /** Each file read once, off the classpath and off the AWT EDT; a missing file is skipped rather than fatal. */
+    fun ensureFacesLoaded(): Map<String, List<FontFamily>> {
+        loadedFaces?.let { return it }
+        synchronized(loadLock) {
+            loadedFaces?.let { return it }
+            val built = (HAN + OTHERS).associateWith { name ->
+                val bytes = FallbackFonts::class.java.getResourceAsStream("/fonts/$name-Subset.ttf")?.use { it.readBytes() }
+                val base = bytes?.let { FontMgr.default.makeFromData(Data.makeFromBytes(it)) }
+                if (base == null) {
+                    emptyList()
+                } else {
+                    WEIGHTS.map { weight ->
+                        val face = base.makeClone(arrayOf(FontVariation("wght", weight.weight.toFloat())))
+                        FontFamily(Typeface(face, alias = "TmFallback-$name-${weight.weight}"))
+                    }
+                }
+            }
+            loadedFaces = built
+            return built
+        }
+    }
+
+    fun warmAsync() {
+        if (_ready.value) return
+        if (!warmStarted.compareAndSet(false, true)) return
+        Background.scope.launch(Dispatchers.IO) {
+            val _ = runCatching {
+                ensureFacesLoaded()
+                resolverFor(hanFor(Translator.active.value.tag))
+            }
+            _ready.value = true
+        }
+    }
+
+    fun peekResolver(han: String): FontFamily.Resolver? = resolvers[han]
+
+    fun resolverFor(han: String): FontFamily.Resolver {
+        resolvers[han]?.let { return it }
+        val faces = ensureFacesLoaded()
+        return resolvers.computeIfAbsent(han) { key ->
+            createFontFamilyResolver().also { resolver ->
+                for (family in inOrder(key, faces)) {
+                    val _ = runCatching { resolver.resolve(family) }
                 }
             }
         }
@@ -56,7 +116,7 @@ private object FallbackFonts {
      * the language, so the order of the four CJK fonts decides how a Han character is drawn: 直
      * is a different shape in Japanese and in Chinese. The font of the language in use goes first.
      */
-    fun inOrder(han: String): List<FontFamily> =
+    fun inOrder(han: String, faces: Map<String, List<FontFamily>> = ensureFacesLoaded()): List<FontFamily> =
         (listOf(han) + (HAN - han) + OTHERS).flatMap { faces[it].orEmpty() }
 
     /** Which CJK font leads for [tag], the app's language, or the system's when that is not CJK. */
@@ -77,17 +137,25 @@ private object FallbackFonts {
 
 /**
  * Gives the content a font resolver that has [FallbackFonts] registered, in the order the current
- * language wants. A change between Chinese, Japanese and Korean swaps in a fresh resolver, since
+ * language wants, without blocking the first Compose frame on the AWT EDT while the subsets load.
+ * A change between Chinese, Japanese and Korean swaps in a fresh resolver built off the EDT, since
  * one that has registered a font cannot reorder it; any other change keeps the one it has.
  */
 @Composable
 internal fun ProvideFallbackFonts(content: @Composable () -> Unit) {
+    val baseResolver = LocalFontFamilyResolver.current
     val messages by Translator.active.collectAsState()
     val han = FallbackFonts.hanFor(messages.tag)
-    val resolver = remember(han) {
-        createFontFamilyResolver().also { resolver ->
-            for (family in FallbackFonts.inOrder(han)) { val _ = runCatching { resolver.resolve(family) } }
+    val ready by FallbackFonts.ready.collectAsState()
+    val resolver by produceState<FontFamily.Resolver?>(initialValue = FallbackFonts.peekResolver(han), ready, han) {
+        if (!ready) {
+            FallbackFonts.warmAsync()
+            value = FallbackFonts.peekResolver(han)
+        } else {
+            value = FallbackFonts.peekResolver(han) ?: withContext(Dispatchers.Default) {
+                runCatching { FallbackFonts.resolverFor(han) }.getOrNull()
+            }
         }
     }
-    CompositionLocalProvider(LocalFontFamilyResolver provides resolver, content = content)
+    CompositionLocalProvider(LocalFontFamilyResolver provides (resolver ?: baseResolver), content = content)
 }
