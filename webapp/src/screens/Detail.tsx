@@ -11,6 +11,8 @@ import { chatGone, forgetGone } from '../goneVideos'
 import './series.css'
 import { scrollBehavior } from '../ui/motion'
 import { Icon } from '../ui/Icon'
+import { blurredNow } from '../ui/sensitive'
+import { SensitiveVeil } from '../ui/SensitiveVeil'
 import { TmdbMark } from '../ui/TmdbMark'
 import { TitleLogo } from '../ui/TitleLogo'
 import { openTrailer } from '../ui/TrailerSheet'
@@ -317,7 +319,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     return (
         <article class="detail">
             <div class="detail-hero" classList={{ blank: !shown() }} style={!shown() ? { background: coverBackground(title()) } : undefined}>
-                <div class="detail-pic">
+                <div class="detail-pic" classList={{ blurred: blurredNow(item) }}>
                     <Switch>
                         <Match when={shown() === 'backdrop'}>
                             <img class="detail-backdrop" src={backdrop()!} alt="" />
@@ -337,6 +339,8 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                     </Switch>
                 </div>
                 <div class="detail-fade" />
+                {/* An 18+ video shows its picture only once the viewer asks (a press on the picture). */}
+                <SensitiveVeil item={item} button />
                 {/* Back at the top start, as every other page leaves (the apps' detail since 2026-10-27). */}
                 <button type="button" class="detail-close" aria-label={t('common.back')} title={t('common.back')} onClick={props.onClose}>
                     <Icon icon={ArrowLeft02Icon} size={24} />

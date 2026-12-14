@@ -605,6 +605,19 @@ dialog.lock-cover::backdrop { background: var(--bg); }
 /* Telegram's storyboard frame over the poster while the card is pointed at or focused (TilePreview.tsx): placed by its inline background size and position, never in the way of a press. */
 .card-preview { position: absolute; inset: 0; background-repeat: no-repeat; background-color: #000; pointer-events: none; }
 @keyframes fade { from { opacity: 0; } }
+/* An 18+ video's pictures stay blurred until shown (LG8, ui/sensitive.ts); the veil names the mark and the way to show it. */
+.card-art.blurred img, .card-art.blurred .card-preview, .episode-still.blurred img, .pc-status-inner.blurred .pc-status-art, .pc-loader.blurred .pc-loader-art, .pc-loader.blurred .pc-loader-poster { filter: blur(26px); transform: scale(1.12); }
+.episode-still.blurred, .pc-status-inner.blurred .pc-status-art { overflow: hidden; }
+.detail-pic.blurred img { filter: blur(34px); transform: scale(1.12); }
+/* No Play over a picture that is still blurred: the press shows it first. */
+.blurred .card-hover { display: none; }
+.sensitive-veil {
+  position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px; border: 0; background: rgb(0 0 0 / .32); color: #fff; font: inherit; text-align: center; cursor: pointer; border-radius: inherit;
+}
+.sensitive-label { padding: 2px 10px; border-radius: 999px; background: rgb(0 0 0 / .7); font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
+.sensitive-hint { font-size: 0.75rem; line-height: 1rem; font-weight: 600; text-shadow: 0 1px 3px rgb(0 0 0 / .8); }
+.sensitive-veil:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .card-progress { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 3px; border-radius: 2px; background: rgba(0, 0, 0, .55); overflow: hidden; }
 .card-progress > div { height: 100%; background: var(--progress-on-art); border-radius: 2px; }
 /* The desktop's poster hover (MediaGrid): a light veil and Play in the accent, centred, at once. */
@@ -1075,7 +1088,7 @@ html[data-motion="reduce"] .loader { animation-duration: 2s; }
 .detail-fade { position: absolute; inset: 0; background: linear-gradient(transparent 35%, color-mix(in srgb, var(--bg) 70%, transparent) 72%, var(--bg)); }
 .detail-close {
   position: absolute; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 48px; height: 48px;
-  display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; z-index: 1;
+  display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; z-index: 4;
 }
 .detail-close:hover { background: rgba(0, 0, 0, .7); }
 .detail-close:active { transform: scale(.92); }

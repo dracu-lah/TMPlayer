@@ -18,6 +18,7 @@ import { SubmakerJobLine, SubmakerSheet } from './submaker-sheet'
 import { submakerBase, submakerSet } from '../submakerBase'
 import * as subpick from './subpick-use'
 import { openingSpeed, rememberSpeed, settings } from '../store'
+import { blurredNow } from '../ui/sensitive'
 import { msoneOn } from '../msoneFlag'
 import { AUTOPLAY_LIMIT, BOOSTS, noteInput, pressLoop, repeats, repeatState, SeekUndo, SLEEP_CHOICES, speedScopes, TURNS, watching, wrapLoop, type Loop } from './extras'
 import {
@@ -777,7 +778,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         frames={c.frames}
                         ring={() => (tv() ? null : c.ring())}
                         framesComing={c.framesComing}
-                        pictures={() => settings().previewPictures}
+                        pictures={() => settings().previewPictures && !blurredNow(c.item)}
                         peek={peek}
                         tv={tv()}
                         dragTime={dragTime}

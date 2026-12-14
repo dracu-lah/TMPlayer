@@ -14,6 +14,8 @@ import { TmdbMark } from '../ui/TmdbMark'
 import { warmDataCentres, warmFile } from '../stream/reader'
 import { formatNumber, t } from '../i18n'
 import { form } from '../form'
+import { blurredNow, reveal } from '../ui/sensitive'
+import { SensitiveVeil } from '../ui/SensitiveVeil'
 import { cardLayout, rowLayout, VirtualGrid } from '../ui/VirtualGrid'
 import { cleanCertification, cleanGenres, cleanRuntime, cleanStory, cleanYear, progressChip, scoreText } from '../ui/detailRow'
 import './detailRows.css'
@@ -75,8 +77,10 @@ const cardPath = (v: VideoItem, direct?: boolean) => (direct ? watchPath(v) : de
  * a pointer over the card shows Play in the middle, which plays at once past the video's page
  * (the desktop app's poster hover).
  */
-export function CardArt(props: { own?: { chatId: number; messageId: number }; storyboard?: Storyboard | null; thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void; bare?: boolean; onLooked?: () => void }) {
+export function CardArt(props: { own?: { chatId: number; messageId: number; sensitive?: boolean }; storyboard?: Storyboard | null; thumb: string | null; cover?: string | null; title: string; poster: PosterAsk | null; tile?: string; badge?: string | null; progress?: number; onPlay?: (e: MouseEvent) => void; bare?: boolean; onLooked?: () => void }) {
     let el!: HTMLDivElement
+    // An 18+ video's pictures stay blurred, its storyboard unread, until shown (ui/sensitive.ts).
+    const blurred = () => blurredNow(props.own)
     const initThumb = isPromoCover(props.cover) ? null : peekThumb(props.thumb)
     const [src, setSrc] = createSignal<string | null>(initThumb)
     const [thumbCached, setThumbCached] = createSignal(!!initThumb)
@@ -181,7 +185,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number }; st
     return (
         // The desktop's cover gradient for the title under everything, so a card waiting for its
         // frame or poster, or one with neither, is never a grey box.
-        <div class="card-art" classList={{ posted: !!picture(), progressed: !!props.progress }} ref={el} title={picture() ? props.title : undefined} style={{ background: coverBackground(props.title) }}>
+        <div class="card-art" classList={{ posted: !!picture(), progressed: !!props.progress, blurred: blurred() }} ref={el} title={picture() ? props.title : undefined} style={{ background: coverBackground(props.title) }}>
             {/* Under the pictures, so it shows only on the bare cover (GeneratedCover's play mark). */}
             <span class="card-mark" aria-hidden="true">
                 <Icon icon={PlayCircleIcon} size={56} />
@@ -193,7 +197,8 @@ export function CardArt(props: { own?: { chatId: number; messageId: number }; st
                 <img class="card-poster" classList={{ cached: posterCached() }} src={picture()!} alt="" decoding="async" width="300" height="450" />
             </Show>
             {/* Telegram's storyboard stepped through on a card pointed at or focused a moment (TP3), under the card's marks. */}
-            <TilePreview storyboard={props.storyboard} art={() => el} />
+            <TilePreview storyboard={blurred() ? null : props.storyboard} art={() => el} />
+            <Show when={props.own}>{(own) => <SensitiveVeil item={own()} />}</Show>
             {/* The resolution pill (FormatBadge on a poster tile): 720p and up, only when known; text, not a control. */}
             <Show when={props.tile && !props.bare}>
                 <span class="card-format">{props.tile}</span>
@@ -305,6 +310,12 @@ function cardLink(item: VideoItem, direct?: boolean, replace?: boolean, history?
         href: cardPath(item, direct),
         state: { video: item },
         replace,
+        // An 18+ card's first press shows its picture and stays; the next opens it (Enter, OK and a tap all arrive as a click).
+        onClick: (e: MouseEvent) => {
+            if (!blurredNow(item)) return
+            e.preventDefault()
+            reveal(item)
+        },
         onPointerEnter: () => intent(item),
         onPointerLeave: () => clearTimeout(hoverTimer),
         onFocus: (e: FocusEvent) => {
@@ -324,6 +335,7 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
     const play = (e: MouseEvent) => {
         e.preventDefault()
         e.stopPropagation()
+        if (blurredNow(props.card.item)) return void reveal(props.card.item)
         navigate(watchPath(props.card.item), { state: { video: props.card.item } })
     }
     return (
