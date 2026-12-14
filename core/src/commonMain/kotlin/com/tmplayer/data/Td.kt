@@ -1839,6 +1839,17 @@ object Td {
         return runCatching { refreshMedia(chatId, messageId) }.getOrNull()?.canBeSaved ?: true
     }
 
+    /**
+     * Whether a video may be handed out of TMPlayer (Cast, DLNA, another app): true only when
+     * Telegram says its chat lets it be saved. Unlike [maySave] this fails closed: a message that
+     * cannot be looked up, or a session that is not up, answers false. A video with no message
+     * (a file on the device) is not Telegram's to restrict, so it answers true.
+     */
+    suspend fun mayHandOff(chatId: Long, messageId: Long): Boolean {
+        if (chatId == 0L || messageId == 0L) return true
+        return (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item?.canBeSaved ?: false
+    }
+
     /** Verifies both TDLib's flag and the actual file before promising offline playback. */
     suspend fun localFileAvailability(fileId: Int): LocalFileAvailability {
         val td = current ?: return LocalFileAvailability.Missing

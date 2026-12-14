@@ -87,6 +87,10 @@ class PlayerChoiceTest {
         // Nothing installed: only TMPlayer, so nothing to ask.
         assertEquals(ExternalPlay.Plan.BuiltIn(ExternalPlay.BuiltInWhy.NoApps), plan(PlayerChoice.Ask, apps = emptyList()))
         assertEquals(ExternalPlay.Plan.BuiltIn(ExternalPlay.BuiltInWhy.CannotHand), plan(vlc.choice, cannot = true))
+        assertEquals(
+            ExternalPlay.Plan.BuiltIn(ExternalPlay.BuiltInWhy.Protected),
+            ExternalPlay.plan(vlc.choice, listOf(vlc), kidsLocked = false, casting = false, forceAsk = true, protectedVideo = true),
+        )
     }
 
     @Test

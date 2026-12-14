@@ -14,3 +14,16 @@ internal class ExternalPlaybackVerdict(private val tell: (Boolean) -> Unit) {
             tell(value == true)
         }
 }
+
+/**
+ * The one rule for every way a video leaves TMPlayer's own player: Chromecast, DLNA, another app
+ * and AirPlay (LG5). Allowed only when Telegram has said the chat lets the video be saved; a chat
+ * that restricts it, a lookup that failed and a lookup not answered yet all stay local (fail closed).
+ */
+internal object HandOffGate {
+    /** [carriedProtected]: the intent already said the chat restricts saving. [lookup]: [com.tmplayer.data.Td.mayHandOff]'s answer, null when not asked yet. */
+    fun allowed(carriedProtected: Boolean, lookup: Boolean?): Boolean = !carriedProtected && lookup == true
+
+    /** A cast that is running must end, and the video plays here, once the answer is no. */
+    fun mustStopCast(casting: Boolean, allowed: Boolean): Boolean = casting && !allowed
+}

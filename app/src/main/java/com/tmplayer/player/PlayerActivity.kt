@@ -2620,7 +2620,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
         }
         lifecycleScope.launch {
-            presence.shown.collect { shown ->
+            // A protected video has no Cast button; showCastButton moves focus to the More button first, so no dead stop.
+            kotlinx.coroutines.flow.combine(presence.shown, handOffAllowed) { shown, allowed -> shown && allowed }.collect { shown ->
                 castButton?.let { com.tmplayer.cast.showCastButton(it, shown, neighbour = findViewById(R.id.control_more)) }
             }
         }
@@ -2630,6 +2631,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (hasMessage()) SubtitleMemory.at(this).remember(SubtitleMemory.keyOf(chatId, messageId), file.absolutePath)
         }
     }
+
+    /** Whether Telegram lets this video go to a TV or another app: false until it has said yes (LG5, see [HandOffGate]). */
+    private val handOffAllowed = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     private val castHooks = object : PlayerCast.Hooks {
         override fun handOff(): Long? {
@@ -2655,7 +2659,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             exo.playWhenReady = true
         }
 
-        override fun source(): Pair<com.tmplayer.cast.CastSource, String>? {
+        override suspend fun source(): Pair<com.tmplayer.cast.CastSource, String>? {
+            // Asked again here, not read from the button's flag: nothing is handed to a TV unless Telegram says yes now (LG5).
+            val answer = Td.mayHandOff(chatId, messageId)
+            if (!HandOffGate.allowed(savable == false, answer)) throw java.io.IOException(L.castProtected)
             val client = castClient ?: return null
             val joined = joinedSource
             val uri = joined ?: downloadedVideo?.uri() ?: tdFileUri(fileId)
@@ -2927,6 +2934,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     resumeMs = start
                 }
             }
+        }
+
+        handOffAllowed.value = false
+        itemScope.launch {
+            if (hasMessage()) Td.awaitAuthorizedSession()
+            val allowed = HandOffGate.allowed(savable == false, Td.mayHandOff(chatId, messageId))
+            handOffAllowed.value = allowed
+            // A session that was running when a protected video came up ends; the video plays here.
+            if (HandOffGate.mustStopCast(cast?.casting == true, allowed)) cast?.stopCasting()
         }
 
         if (savable == null) {

@@ -54,6 +54,11 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
   in ExoPlayer, never VLC), and no Telegram limit is bypassed. Checked 2026-11-15 against the API terms
   (<https://core.telegram.org/api/terms>): no item is touched. Re-check if the server ever listens
   beyond 127.0.0.1.
+- **Cast and every hand-off follow the same restriction (LG5).** Chromecast, DLNA, the external
+  player stream, "Open with" and AirPlay carry a video out of TMPlayer only when Telegram says its
+  chat lets it be saved (`Td.mayHandOff`, `HandOffGate`). A chat that restricts saving, a lookup that
+  failed and a lookup not answered yet all fail closed: no Cast button, no hand-off, and a cast
+  already running ends and plays here. Cast stays (user decision, 2026-12-14).
 - **A store build has no updater.** Google Play and Amazon get a file without the in-app updater
   and without `REQUEST_INSTALL_PACKAGES`, as the F-Droid build already is; only the GitHub APK
   updates itself.
