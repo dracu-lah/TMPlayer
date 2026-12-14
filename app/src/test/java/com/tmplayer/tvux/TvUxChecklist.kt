@@ -434,7 +434,8 @@ class TvUxChecklist(
      * the control's own middle line, within [tolPx] pixels (TV, 2026-11-25: Find a setting drew its label 7 px above
      * the middle of a 96 px pill). The words are the unmerged text nodes inside the control, taken as one block.
      * Only placed nodes: the TV search's field and tabs, scrolled off the top, kept their old bounds over the
-     * row now there and read as its words (2026-12-07).
+     * row now there and read as its words (2026-12-07). The detail page's action bar ([PRIORITY_ACTION_TAG_PREFIX]) is
+     * left out on purpose: its controls stack the icon over the label, so the words sit under the middle by design.
      */
     fun labelsCentred(tolPx: Float = 2f, maxDp: Float = 72f) {
         val texts = nodes(merged = false).filter { shown(it) && placed(it) && it.config.contains(SemanticsProperties.Text) }
@@ -445,6 +446,7 @@ class TvUxChecklist(
             if (role != Role.Button && role != Role.Tab && role != Role.RadioButton) continue
             val box = n.boundsInRoot
             if (box.height / density > maxDp) continue
+            if (n.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX) == true) continue
             val inside = texts.filter { t ->
                 val b = t.boundsInRoot
                 b.left >= box.left - 1f && b.right <= box.right + 1f && b.top >= box.top - 1f && b.bottom <= box.bottom + 1f && b.height > 0f
