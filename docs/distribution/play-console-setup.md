@@ -23,10 +23,10 @@ confirmed against the console on the day of writing.
   display them "will have to be disconnected". Hiding them for a payment to us is interfering, so
   that part was not built (checked 2026-12-05). Telegram's own way to hide them is Telegram
   Premium, decided by Telegram's servers, not by TMPlayer.
-- **Nothing to buy anywhere else.** The GitHub, F-Droid and preview builds have no billing
-  library, no `com.android.vending.BILLING` permission and no Supporter row
-  (`ManifestCrashGuardsTest`); their Buy Me a Coffee and UPI support stays as it is. The Play build
-  has no donation links (`SUPPORT_LINKS` false).
+- **Nothing to buy anywhere.** No build has a billing library, a
+  `com.android.vending.BILLING` permission, a Supporter row or a donation link
+  (`ManifestCrashGuardsTest`); the Supporter purchase and every donation surface were removed
+  2026-12-14.
 
 ## Order of work
 
@@ -60,9 +60,8 @@ scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab
 bundletool dump manifest --bundle app/build/outputs/bundle/release/app-release.aab | grep -E 'targetSdkVersion|REQUEST_INSTALL_PACKAGES|vending.BILLING|AD_ID'
 ```
 
-- The first builds the Play bundle (no GitHub updater, no support links, Play's In-App Updates and
-  Play Billing). The second is the 16 KB page gate; it must print no `::error::`. The third must
-  show `targetSdkVersion` 36 and `com.android.vending.BILLING`, and no `REQUEST_INSTALL_PACKAGES`.
+- The first builds the Play bundle (no GitHub updater, Play's In-App Updates, no Play Billing). The second is the 16 KB page gate; it must print no `::error::`. The third must
+  show `targetSdkVersion` 36, and no `com.android.vending.BILLING` and no `REQUEST_INSTALL_PACKAGES`.
   If `AD_ID` shows up, answer "Yes" to the advertising ID question in step 8 or remove it with a
   `tools:node="remove"` line in `app/src/play/AndroidManifest.xml` (TMPlayer itself never reads it).
 - Console: Testing, Internal testing, Create new release, upload `app-release.aab`, release name

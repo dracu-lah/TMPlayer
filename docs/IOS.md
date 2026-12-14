@@ -6,7 +6,7 @@ The iOS and iPadOS port started from TMPlayer for Apple by Pietro Giuseppe D'Ami
 That fork took TMPlayer 1.28.5 and added an iOS and iPadOS app; its code was brought into this
 repository on 2026-11-17 and adapted to TMPlayer's current code (see "Changelog of the port"). Every
 copyright and licence header it carries is kept. Here the app is TMPlayer itself: TMPlayer's name,
-icon, links, support page and contact.
+icon, links and contact.
 
 One universal app for iPhone and iPad, iOS and iPadOS 26.4 or later, installed by sideloading
 (AltStore, SideStore, Sideloadly or LiveContainer). It is not in the App Store.
@@ -684,8 +684,8 @@ Found while bringing the port over; fixed ones are listed under the next heading
   `StatusSheetShape` width) follow Larger Text and an iPad's Split View; `scaledDensity` is the
   density times that scale, so an sp in a View's layout does too. Unchecked until a Mac run:
   `HostConfigurationTest` (`./gradlew :ui:iosSimulatorArm64Test`), and a VoiceOver pass on an iPhone.
-- **Support links on iOS** (`SUPPORT_LINKS = true`): fine for a sideloaded app; an App Store build
-  would have to drop them.
+- **No donation links on iOS** (the `SUPPORT_LINKS` flag was removed 2026-12-14 with every other
+  donation surface).
 - **Not ported:** casting (AirPlay and Picture in Picture are, for Apple's player's files), background downloads, crash reports (see "Not in scope").
 
 ### Fixed while importing

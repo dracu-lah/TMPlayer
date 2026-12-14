@@ -401,18 +401,16 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   `-PtmPlay=true` (Google Play, built as an AAB: `./gradlew :app:bundleRelease -PtmPlay=true
   -PtmRequireMedia3ext=true -PtmVersionName=<v>`) and neither (GitHub, with its own updater);
   Play and F-Droid together fail the build. The Play build has `UPDATE_CHECK` false,
-  `STORE_UPDATES` true, no support links, `REQUEST_INSTALL_PACKAGES` removed
+  `STORE_UPDATES` true, `REQUEST_INSTALL_PACKAGES` removed
   (`app/src/play/AndroidManifest.xml`) and Play's In-App Updates library
   (`com.google.android.play:app-update` and `app-update-ktx`, pinned `playAppUpdate` in
-  `gradle/libs.versions.toml`, 2.1.0 the newest stable on 2026-12-05) behind `StoreUpdates`, and
-  Google Play Billing (`com.android.billingclient:billing-ktx`, pinned `playBilling`, 9.1.0 the
-  newest stable on 2026-12-05, minSdk 23) behind `StoreBilling` for the one-time Supporter
-  thank-you (T10b, [distribution/play-console-setup.md](distribution/play-console-setup.md)). Check
+  `gradle/libs.versions.toml`, 2.1.0 the newest stable on 2026-12-05) behind `StoreUpdates`. No build has
+  Play Billing or a purchase (removed 2026-12-14, see
+  [distribution/play-console-setup.md](distribution/play-console-setup.md)). Check
   a build with `aapt2 dump badging` or `aapt2 dump xmltree --file AndroidManifest.xml` on the APK,
   or `bundletool dump manifest --bundle app-release.aab`: the Play one has no
-  `REQUEST_INSTALL_PACKAGES`, `targetSdkVersion` 36, and `com.android.vending.BILLING`; the
-  GitHub or F-Droid APK has no `com.google.android.play` or `com.android.billingclient` class and
-  no BILLING permission (`ManifestCrashGuardsTest` holds the manifest and source side). `scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab`
+  `REQUEST_INSTALL_PACKAGES` and `targetSdkVersion` 36; no build has `com.android.vending.BILLING`
+  or a `com.android.billingclient` class (`ManifestCrashGuardsTest` holds the manifest side). `scripts/check-16kb.sh app/build/outputs/bundle/release/app-release.aab`
   covers the native libraries of the bundle. The Play tests need no flag: `PlayStoreUpdatesTest`
   runs the real class against `FakeAppUpdateManager` in a normal `:app:testDebugUnitTest`.
 - **Local network permission (DLNA casting).** Verified 2026-11-15 against the Android developer
