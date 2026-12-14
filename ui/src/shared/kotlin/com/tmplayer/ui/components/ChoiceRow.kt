@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.FormatFacts
+import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Tone
@@ -173,6 +175,43 @@ fun SettingIconChip(
 
 /** The side of a [SettingIconChip]. */
 val SettingIconChipSize = 36.dp
+
+/**
+ * The tile that leads a settings row (UI refresh): [icon] in white on a solid [hue], rounded to
+ * [Corner.Medium]. 36 dp on a phone and a desktop, 40 dp on the television ([LocalFocusStyle]),
+ * the glyph 20 dp, or 24 dp on the television's tile. One fill in every theme, and it is not
+ * inverted under focus: the row's focus fill sits around it, and every hue holds 3:1 on the card.
+ * A row that is not [enabled] dims to [SETTING_TILE_DISABLED_ALPHA]. [size] overrides the side
+ * (the glyph follows: 24 dp from 40 dp up).
+ */
+@Composable
+fun SettingTile(
+    icon: ImageVector,
+    hue: TileHue,
+    modifier: Modifier = Modifier,
+    size: Dp = if (LocalFocusStyle.current.tv) SettingTileSizeTv else SettingTileSize,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier
+            .size(size)
+            .alpha(if (enabled) 1f else SETTING_TILE_DISABLED_ALPHA)
+            .clip(RoundedCornerShape(Corner.Medium))
+            .background(hue.fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = hue.glyph, modifier = Modifier.size(if (size >= SettingTileSizeTv) 24.dp else 20.dp))
+    }
+}
+
+/** The side of a [SettingTile] on a phone and a desktop. */
+val SettingTileSize = 36.dp
+
+/** The side of a [SettingTile] on the television. */
+val SettingTileSizeTv = 40.dp
+
+/** A disabled row's tile: a little dimmer than its text so it reads as part of the row. */
+const val SETTING_TILE_DISABLED_ALPHA = 0.38f
 
 /**
  * The label over a group of settings: small, bold, muted and spaced out, in capitals where the
