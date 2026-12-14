@@ -67,8 +67,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Locale
-import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
@@ -143,9 +143,9 @@ class DataSourceCastSource(
     }
 
     private companion object {
-        val watchdog: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+        val watchdog: ScheduledExecutorService = ScheduledThreadPoolExecutor(1) { r ->
             Thread(r, "cast-read-timeout").apply { isDaemon = true }
-        }
+        }.apply { removeOnCancelPolicy = true }
     }
 }
 
