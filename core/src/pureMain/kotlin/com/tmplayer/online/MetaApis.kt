@@ -1500,3 +1500,157 @@ class FanartApi(
         }
     }
 }
+
+/**
+ * Global edge filename resolver (`POST <proxyBase>/resolve`), batching up to [ParseConfidence.MAX_BATCH]
+ * unmatched or low-[ParseConfidence] items per request. Server-side Workers AI output is already
+ * verified against TMDB, AniList or TVmaze + [MetaConfidence] before arriving here; every returned
+ * picture address is validated again against [OnlineMetadata.IMAGE_HOSTS] before use.
+ */
+class ResolveApi(
+    private val http: HttpTransport,
+    private val userAgent: String,
+    private val proxyBase: String = "",
+) {
+    sealed interface BatchReply {
+        data class Ok(val results: List<MetaInfo?>) : BatchReply
+        data class Unavailable(val retryAfterMs: Long) : BatchReply
+    }
+
+    val configured: Boolean get() = proxyBase.isNotBlank()
+
+    suspend fun resolve(items: List<ParseConfidence.ResolveAskItem>): BatchReply {
+        if (items.isEmpty()) return BatchReply.Ok(emptyList())
+        if (!configured) return BatchReply.Unavailable(DEFAULT_WAIT_MS)
+        val capped = items.take(ParseConfidence.MAX_BATCH)
+        val body = JSONObject().put("items", JSONArray(capped.map { it.toJson() })).toString()
+        val request = HttpRequest(
+            method = "POST",
+            url = "${proxyBase.trimEnd('/')}/resolve",
+            headers = mapOf(
+                "Content-Type" to "application/json",
+                "Accept" to "application/json",
+                "User-Agent" to userAgent,
+            ),
+            body = body,
+            connectTimeoutMs = CONNECT_MS,
+            readTimeoutMs = READ_MS,
+        )
+        val response = try {
+            http.send(request)
+        } catch (e: IOException) {
+            return BatchReply.Unavailable(NETWORK_WAIT_MS)
+        }
+        if (response.code == 429 || response.code == 503) {
+            val waitMs = (retryAfter(response) ?: DEFAULT_WAIT_MS).coerceIn(MIN_WAIT_MS, MAX_WAIT_MS)
+            return BatchReply.Unavailable(waitMs)
+        }
+        if (response.header(TmdbRoute.ROUTE_HEADER) != "1") {
+            return BatchReply.Unavailable(DEFAULT_WAIT_MS)
+        }
+        if (response.code !in 200..299) {
+            return BatchReply.Unavailable(DEFAULT_WAIT_MS)
+        }
+        val parsed = runCatching { readResults(JSONObject(response.text), capped.size) }.getOrNull()
+            ?: return BatchReply.Unavailable(DEFAULT_WAIT_MS)
+        return BatchReply.Ok(parsed)
+    }
+
+    companion object {
+        const val DEFAULT_WAIT_MS = 30_000L
+        private const val NETWORK_WAIT_MS = 15_000L
+        private const val MIN_WAIT_MS = 5_000L
+        private const val MAX_WAIT_MS = 3_600_000L
+        private const val CONNECT_MS = 4_000
+        private const val READ_MS = 10_000
+        private const val MAX_TITLE_LEN = 300
+        private const val MAX_OVERVIEW_LEN = 2_000
+        private const val MAX_URL_LEN = 400
+
+        private val NUMERIC_ID = Regex("""^\d{1,10}$""")
+        private val TMDB_FILE = Regex("""^/[A-Za-z0-9_-]{4,80}\.(?:jpg|png|webp)$""", RegexOption.IGNORE_CASE)
+        private val ANILIST_TAIL = Regex(
+            """^(cover/[a-zA-Z]{3,12}/|character/[a-zA-Z]{3,12}/|banner/)([A-Za-z0-9_-]{2,80}\.(?:jpg|jpeg|png|webp))$""",
+        )
+
+        /**
+         * Parses a `POST /tmdb/resolve` response body of `{"results": [...]}` into [expectedCount]
+         * validated [MetaInfo] entries (`null` for `{ "match": false }`), or `null` if malformed.
+         */
+        fun readResults(json: JSONObject, expectedCount: Int): List<MetaInfo?>? {
+            if (expectedCount < 0 || expectedCount > ParseConfidence.MAX_BATCH) return null
+            val array = json.optJSONArray("results") ?: return null
+            if (array.length() != expectedCount) return null
+            val out = ArrayList<MetaInfo?>(expectedCount)
+            for (i in 0 until expectedCount) {
+                val obj = array.optJSONObject(i) ?: return null
+                if (!obj.has("match")) return null
+                if (!obj.optBoolean("match", false)) {
+                    out += null
+                    continue
+                }
+                val info = readMatchedInfo(obj) ?: return null
+                out += info
+            }
+            return out
+        }
+
+        private fun readMatchedInfo(obj: JSONObject): MetaInfo? {
+            val provider = when (obj.optString("provider")) {
+                "tmdb" -> MetaProvider.Tmdb
+                "anilist" -> MetaProvider.AniList
+                "tvmaze" -> MetaProvider.TvMaze
+                else -> return null
+            }
+            val id = obj.optString("id").trim().takeIf { NUMERIC_ID.matches(it) && it != "0" } ?: return null
+            val kind = when (obj.optString("kind")) {
+                "film" -> MetaKind.Film
+                "show" -> MetaKind.Show
+                else -> return null
+            }
+            val title = obj.optString("title").trim().take(MAX_TITLE_LEN).takeIf { it.isNotEmpty() } ?: return null
+            val year = if (obj.isNull("year")) null else obj.optInt("year").takeIf { it in 1880..2100 }
+            val posterRaw = if (obj.isNull("poster")) null else obj.optString("poster").trim().ifEmpty { null }
+            val posterUrlRaw = if (obj.isNull("posterUrl")) null else obj.optString("posterUrl").trim().ifEmpty { null }
+            val backdropRaw = if (obj.isNull("backdrop")) null else obj.optString("backdrop").trim().ifEmpty { null }
+
+            val posterUrl = resolveImageUrl(provider, posterRaw ?: posterUrlRaw, backdrop = false)
+            val backdropUrl = resolveImageUrl(provider, backdropRaw, backdrop = true)
+            val overview = obj.optString("overview").trim().take(MAX_OVERVIEW_LEN)
+            val originalLang = obj.optString("originalLanguage").trim().lowercase()
+                .takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } }
+                .orEmpty()
+
+            return MetaInfo(
+                provider = provider,
+                id = id,
+                kind = kind,
+                title = title,
+                year = year,
+                overview = overview,
+                posterUrl = posterUrl,
+                backdropUrl = backdropUrl,
+                language = "en",
+                originalLanguage = originalLang,
+            )
+        }
+
+        private fun resolveImageUrl(provider: MetaProvider, raw: String?, backdrop: Boolean): String? {
+            if (raw.isNullOrBlank() || raw.length > MAX_URL_LEN || ".." in raw) return null
+            val url = when {
+                raw.startsWith("https://") -> raw
+                provider == MetaProvider.Tmdb && TMDB_FILE.matches(raw) ->
+                    "${TmdbApi.IMAGES}/${if (backdrop) TmdbApi.BACKDROP_SIZE else TmdbApi.POSTER_SIZE}$raw"
+                provider == MetaProvider.AniList && raw.startsWith("/al/") -> {
+                    val tail = raw.removePrefix("/al/")
+                    val match = ANILIST_TAIL.matchEntire(tail) ?: return null
+                    val mediaPrefix = if (match.groupValues[1].startsWith("cover") || match.groupValues[1].startsWith("banner")) "media/anime/" else ""
+                    "https://s4.anilist.co/file/anilistcdn/$mediaPrefix$tail"
+                }
+                else -> return null
+            }
+            val host = hostOf(url) ?: return null
+            return url.takeIf { host in OnlineMetadata.IMAGE_HOSTS }
+        }
+    }
+}

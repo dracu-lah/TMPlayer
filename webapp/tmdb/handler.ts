@@ -84,7 +84,8 @@ import * as skipSrc from './skiptimes.ts'
 import { createOmdb, type OmdbKv } from './omdb.ts'
 import { createMetaProxy } from './metaproxy.ts'
 import { createFanart, FANART_ASSETS_HOST, FANART_TTL, FANART_UNCONFIGURED_TTL, fanartAddress, fanartLogoPath } from './fanart.ts'
-import { BASE as ANILIST, DEFAULT_WAIT_MS as ANILIST_WAIT, EXTRAS_QUERY, SEARCH_QUERY, candidates as aniCandidates, extrasOf as aniExtras, imageAddress } from './anilist.ts'
+import { BASE as ANILIST, DEFAULT_WAIT_MS as ANILIST_WAIT, EXTRAS_QUERY, SEARCH_QUERY, candidates as aniCandidates, extrasOf as aniExtras, imageAddress, plain as stripHtml } from './anilist.ts'
+import { backedYearFor, createResolve, hasInputSeriesBacking, type AiParsedCandidate, type ResolveAi, type ResolveAskItem, type ResolveD1, type VerifyOutcome } from './resolve.ts'
 
 export interface Env {
     /** A TMDB v3 key or v4 read token. Absent: every lookup answers 503 and the page keeps its thumbnails. */
@@ -95,6 +96,12 @@ export interface Env {
     OMDB_CACHE?: OmdbKv
     /** fanart.tv v3 project key, kept server side (fanart.ts). Absent: degrades to null logo / short negative skip. */
     FANART_API_KEY?: string
+    /** Cloudflare D1 database for global /tmdb/resolve caching (schema.sql). Absent: /tmdb/resolve answers 503 no-store. */
+    RESOLVE_DB?: ResolveD1
+    /** Cloudflare Workers AI binding for /tmdb/resolve. Absent: /tmdb/resolve answers 503 no-store. */
+    AI?: ResolveAi
+    /** Optional Workers AI model override; defaults to `@cf/ibm-granite/granite-4.0-h-micro`. */
+    AI_MODEL?: string
 }
 
 /** What the handler needs from the platform, so a test can stand in for all of it. */
@@ -280,6 +287,8 @@ export const RAW_LIMIT = { capacity: 200, perSecond: 1 }
 export const IMAGE_LIMIT = { capacity: 400, perSecond: 4 }
 /** The apps' TVmaze and AniList calls (metaproxy.ts): a Home full of new shows is about 100. */
 export const META_LIMIT = { capacity: 200, perSecond: 2 }
+/** Batch-8 /tmdb/resolve requests per client address (60 batches = up to 480 items burst). */
+export const RESOLVE_LIMIT = { capacity: 60, perSecond: 1 }
 
 /** Who is asking, for the allowance: Cloudflare's client address, an IPv6 one by its /64. */
 export function clientOf(request: Request): string {
@@ -451,6 +460,13 @@ export function createHandler(deps: Deps) {
         if (film !== null) return { film: true, id: film }
         const show = id(json?.tv_results)
         return show !== null ? { film: false, id: show } : null
+    }
+
+    async function linkedTvdb(key: string, tvdbId: string): Promise<number | null> {
+        const reply = await retrying(key, `find/${encodeURIComponent(tvdbId)}`, 'external_source=tvdb_id')
+        if (reply.kind !== 'ok') return null
+        const list = (reply as { json: any }).json?.tv_results
+        return Array.isArray(list) && Number.isInteger(list[0]?.id) && list[0].id > 0 ? (list[0].id as number) : null
     }
 
     type AltBudget = { remaining: number; seen: Set<string> }
@@ -1556,6 +1572,210 @@ export function createHandler(deps: Deps) {
 
     const imageLimit = new RouteLimit(IMAGE_LIMIT.capacity, IMAGE_LIMIT.perSecond)
     const rawLimit = new RouteLimit(RAW_LIMIT.capacity, RAW_LIMIT.perSecond)
+    const resolveLimit = new RouteLimit(RESOLVE_LIMIT.capacity, RESOLVE_LIMIT.perSecond)
+    let tvmazePausedUntil = 0
+
+    async function verifyTvmazeShow(
+        key: string | null,
+        candidateTitle: string,
+        confidenceAsk: Ask,
+    ): Promise<VerifyOutcome> {
+        if (now() < tvmazePausedUntil) {
+            return { kind: 'blocked', reason: 'throttled', waitS: Math.max(1, Math.ceil((tvmazePausedUntil - now()) / 1000)) }
+        }
+        let response: Response | null = null
+        try {
+            response = await deps.fetch(
+                new Request(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(candidateTitle)}&embed=akas`, {
+                    headers: { Accept: 'application/json', 'User-Agent': 'TMPlayer-web-posters' },
+                }),
+            )
+        } catch {
+            return { kind: 'blocked', reason: 'unavailable', waitS: 30 }
+        }
+        if (response.status === 404) return { kind: 'miss' }
+        if (response.status === 429) {
+            const seconds = Number(response.headers.get('retry-after'))
+            const waitS = seconds > 0 ? Math.min(600, Math.max(1, seconds)) : 10
+            tvmazePausedUntil = now() + waitS * 1000
+            return { kind: 'blocked', reason: 'throttled', waitS }
+        }
+        if (!response.ok) return { kind: 'blocked', reason: 'unavailable', waitS: 30 }
+        let parsedBody: unknown = null
+        try {
+            parsedBody = await response.json()
+        } catch {
+            return { kind: 'blocked', reason: 'unavailable', waitS: 30 }
+        }
+        if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) return { kind: 'miss' }
+        const body = parsedBody as Record<string, unknown>
+        if (typeof body.id !== 'number' || !Number.isInteger(body.id) || body.id <= 0) return { kind: 'miss' }
+        const embedded = body._embedded && typeof body._embedded === 'object' ? (body._embedded as Record<string, unknown>) : null
+        const akas = Array.isArray(embedded?.akas)
+            ? embedded.akas
+                  .map((a) => (a && typeof a === 'object' && typeof (a as Record<string, unknown>).name === 'string' ? ((a as Record<string, unknown>).name as string).trim() : ''))
+                  .filter(Boolean)
+            : []
+        const primaryName = typeof body.name === 'string' ? body.name.trim() : ''
+        const names = [primaryName, ...akas].filter(Boolean)
+        if (!names.length) return { kind: 'miss' }
+        const year = yearOf(body.premiered)
+        const rawRuntime = Number(body.averageRuntime ?? body.runtime)
+        const runtime = Number.isFinite(rawRuntime) && rawRuntime > 0 ? Math.trunc(rawRuntime) : null
+        if (!accepts(candidateTitle, confidenceAsk.year, names, year, true, confidenceAsk.series, false, confidenceAsk.languages)) {
+            return { kind: 'miss' }
+        }
+        if (!trusted(confidenceAsk, { kind: 'show', year, runtime })) {
+            return { kind: 'miss' }
+        }
+        const externals = body.externals && typeof body.externals === 'object' ? (body.externals as Record<string, unknown>) : null
+        if (key && now() >= pausedUntil && (!refusedAt || now() - refusedAt >= REFUSED_RETRY)) {
+            const extImdb = imdbIdOf(externals?.imdb)
+            const extTvdb = numericIdOf(externals?.thetvdb)
+            let bridgedTmdbId: number | null = null
+            if (extImdb) {
+                const byImdb = await linked(key, extImdb)
+                if (byImdb && !byImdb.film) bridgedTmdbId = byImdb.id
+            }
+            if (bridgedTmdbId === null && extTvdb) {
+                bridgedTmdbId = await linkedTvdb(key, extTvdb)
+            }
+            if (bridgedTmdbId !== null) {
+                const detail = await retrying(key, `tv/${bridgedTmdbId}`, 'language=en-US')
+                if (detail.kind === 'ok') {
+                    const c = candidate(false, detail.json)
+                    return {
+                        kind: 'matched',
+                        value: {
+                            match: true,
+                            provider: 'tmdb',
+                            id: c.id,
+                            kind: 'show',
+                            title: c.names.find((n) => n.trim()) ?? primaryName,
+                            year: c.year ?? year,
+                            poster: c.poster,
+                            backdrop: c.backdrop ?? null,
+                            overview: c.overview ?? '',
+                            ...(c.originalLanguage ? { originalLanguage: c.originalLanguage } : {}),
+                        },
+                    }
+                }
+            }
+        }
+        const image = body.image && typeof body.image === 'object' ? (body.image as Record<string, unknown>) : null
+        const rawImg = typeof image?.original === 'string' ? image.original : typeof image?.medium === 'string' ? image.medium : ''
+        const posterUrl = /^https:\/\/static\.tvmaze\.com\/uploads\/images\/[A-Za-z0-9/_.-]+\.(?:jpg|jpeg|png|webp)$/i.test(rawImg) ? rawImg : null
+        const overview = typeof body.summary === 'string' ? stripHtml(body.summary).slice(0, 2000) : ''
+        return {
+            kind: 'matched',
+            value: {
+                match: true,
+                provider: 'tvmaze',
+                id: String(body.id),
+                kind: 'show',
+                title: primaryName,
+                year,
+                poster: null,
+                posterUrl,
+                backdrop: null,
+                overview,
+            },
+        }
+    }
+
+    async function verifyAiCandidate(item: ResolveAskItem, ai: AiParsedCandidate, env: Env): Promise<VerifyOutcome> {
+        const backedYear = backedYearFor(item, ai.year)
+        const backedSeries = hasInputSeriesBacking(item)
+        const durationMin = item.durationSec >= 60 ? Math.round(item.durationSec / 60) : null
+        // Without a year, episode marker or container runtime in the INPUT itself, nothing can pass MetaConfidence.
+        if (backedYear === null && !backedSeries && !durationMin) {
+            return { kind: 'miss' }
+        }
+        const key = env.TMDB_API_KEY?.trim() || null
+        const isAnime = item.anime || ai.anime
+        const wantKind: 'film' | 'show' = backedSeries || ai.kind === 'show' ? 'show' : 'film'
+        const titles = [ai.title, ai.altTitle].filter((t): t is string => Boolean(t && t.trim()))
+        const altBudget: AltBudget = { remaining: MAX_ALT_CALLS, seen: new Set() }
+
+        for (const candidateTitle of titles) {
+            const searchAsk: Ask = {
+                title: candidateTitle,
+                year: backedYear,
+                kind: wantKind,
+                tmdbId: null,
+                series: backedSeries,
+                languages: item.languages,
+                ...(item.hints.length ? { hints: item.hints } : {}),
+                ...(isAnime ? { anime: true } : {}),
+                ...(durationMin ? { durationMin } : {}),
+            }
+            const outcome = await lookup(key, searchAsk, altBudget, true)
+            if (outcome.kind === 'blocked') {
+                return { kind: 'blocked', reason: outcome.reason, waitS: outcome.waitS }
+            }
+            if (outcome.kind === 'found') {
+                const { film, candidate: c, source } = outcome.found
+                const kind = film ? 'film' : 'show'
+                let ok = trusted(searchAsk, { kind, year: c.year, runtime: c.runtime })
+                if (!ok && (searchAsk.year === null || c.year === null) && durationMin && c.runtime === undefined) {
+                    if (!source && key) {
+                        const detail = await retrying(key, `${film ? 'movie' : 'tv'}/${c.id}`, 'language=en-US')
+                        if (detail.kind !== 'ok' && detail.kind !== 'missing') {
+                            const out = stopped(detail)
+                            return { kind: 'blocked', reason: out.kind === 'blocked' ? out.reason : 'unavailable', waitS: out.kind === 'blocked' ? out.waitS : 30 }
+                        }
+                        if (detail.kind === 'ok') {
+                            const det = candidate(film, detail.json)
+                            ok = trusted(searchAsk, { kind, year: c.year, runtime: det.runtime ?? null })
+                        }
+                    } else if (source === 'anilist') {
+                        if (now() < aniPausedUntil) {
+                            return { kind: 'blocked', reason: 'throttled', waitS: Math.max(1, Math.ceil((aniPausedUntil - now()) / 1000)) }
+                        }
+                        const detail = await aniRetrying(EXTRAS_QUERY, { id: Number(c.id) })
+                        if (detail.kind === 'throttled') return { kind: 'blocked', reason: 'throttled', waitS: detail.waitMs / 1000 }
+                        if (detail.kind === 'failed' || detail.kind === 'refused') return { kind: 'blocked', reason: 'unavailable', waitS: 30 }
+                        if (detail.kind === 'ok') {
+                            ok = trusted(searchAsk, { kind, year: c.year, runtime: aniExtras(detail.json)?.runtime ?? null })
+                        }
+                    }
+                }
+                if (ok) {
+                    if (!source) refusedAt = 0
+                    return {
+                        kind: 'matched',
+                        value: {
+                            match: true,
+                            provider: source === 'anilist' ? 'anilist' : 'tmdb',
+                            id: c.id,
+                            kind,
+                            title: c.names.find((n) => n.trim()) ?? candidateTitle,
+                            year: c.year,
+                            poster: c.poster,
+                            backdrop: c.backdrop ?? null,
+                            overview: c.overview ?? '',
+                            ...(c.originalLanguage ? { originalLanguage: c.originalLanguage } : {}),
+                            ...(source === 'anilist' ? { source: 'anilist' } : {}),
+                        },
+                    }
+                }
+            }
+            if (wantKind === 'show' || backedSeries) {
+                const tvmazeOutcome = await verifyTvmazeShow(key, candidateTitle, { ...searchAsk, kind: 'show' })
+                if (tvmazeOutcome.kind !== 'miss') return tvmazeOutcome
+            }
+        }
+        return { kind: 'miss' }
+    }
+
+    const resolver = createResolve({
+        cache: deps.cache,
+        now,
+        later: deps.later,
+        mark: ROUTE_HEADER,
+        allow: (req) => resolveLimit.take(clientOf(req), now()),
+        verify: (item, ai, env) => verifyAiCandidate(item, ai, env),
+    })
 
     /** Above a client's allowance: a quiet 429 that says when to come back, which the apps wait out. */
     const tooMany = (waitS: number) => routeJson({ error: 'too many requests' }, 429, { 'Retry-After': String(waitS) })
@@ -1692,6 +1912,7 @@ export function createHandler(deps: Deps) {
         // So are the apps' TVmaze and AniList calls (AniList's is a POST).
         const metaAnswer = meta.route(request, url)
         if (metaAnswer) return metaAnswer
+        if (url.pathname === '/tmdb/resolve') return resolver.route(request, url, env)
         if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } })
         if (url.pathname === '/tmdb/poster') return poster(request, url, env)
         if (url.pathname === '/tmdb/search') return search(url, env)

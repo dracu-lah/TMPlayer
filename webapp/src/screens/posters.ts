@@ -1,4 +1,4 @@
-import { noMatchOf, pickOf, POSTERS } from '../store'
+import { noMatchOf, pickOf, POSTERS, settings } from '../store'
 import { isPick, withPick, type PickedAsk } from '../pick'
 import { touch } from '../cacheBounds'
 import type { PosterAsk } from '../rules'
@@ -11,7 +11,9 @@ import { fresh, storable } from './answerRules'
 // rules ask, tg/media.ts `poster`), looked up by the /tmdb worker (tmdb/handler.ts), which holds
 // the key. Only for cards on screen, a few at a time like thumbnails, and kept in the Cache API
 // for as long as the apps keep an answer (MetaKeep): 60 days found, 7 days "nothing matched".
-// A failure of any kind, a throttle or a TMDB outage included, leaves the card its thumbnail and
+// When a file name does not match directly (or only has an episode code in a channel or supergroup),
+// up to 8 pending misses per chat are batched to `POST /tmdb/resolve` with PII-scrubbed words.
+// A failure of any kind, a throttle or a TMDB/AI outage included, leaves the card its thumbnail and
 // is never kept; after one the page stops asking for a while.
 //
 // The detail page asks for more of the same title (overview, genres, cast, trailer: MetaInfo and
@@ -21,18 +23,179 @@ import { fresh, storable } from './answerRules'
 export type PosterSize = 'w185' | 'w342'
 /** The wide picture: w300 to show at once on the carousel and a video's page, w780 to replace it. */
 export type BackdropSize = 'w300' | 'w780'
-const PARALLEL = 4
+const PARALLEL = 8
+const IMAGE_PARALLEL = 4
 /** Extra lanes for what the viewer is looking at (the carousel, a video's page), past the cards' queue. */
 const PRIORITY_LANES = 2
+const RESOLVE_BATCH_MAX = 8
+const RESOLVE_COALESCE_MS = 20
+
+/** Telegram Bot API / mtcute channel & supergroup ID ceiling (-100...); positive IDs are 1:1 user/bot/self chats. */
+const CHANNEL_ID_BASE = -1_000_000_000_000
+const SECRET_CHAT_CEILING = -1_990_000_000_000
 
 /** Asks the carousel and a video's page make: past the cards' queue, ahead of it when the lanes are full. */
 export interface Want {
     priority?: boolean
 }
 
-type DatedAsk = PickedAsk & { durationMin?: number }
+export interface ResolvePayloadItem {
+    name: string
+    caption?: string | null
+    chat?: string | null
+    year?: number | null
+    season?: number | null
+    episode?: number | null
+    durationSec?: number
+    languages?: string[]
+    hints?: string[]
+    anime?: boolean
+}
+
+interface ResolveMeta {
+    chatKey: number
+    payload: ResolvePayloadItem
+    resolveOnly: boolean
+}
+
+type DatedAsk = PickedAsk & { durationMin?: number; resolveSig?: string }
 
 const withDuration = new WeakMap<PosterAsk, Map<number, DatedAsk>>()
+const resolveMetaByAsk = new WeakMap<PosterAsk, ResolveMeta>()
+const fallbackAsks = new Map<string, DatedAsk>()
+const FALLBACK_CACHE_MAX = 2_048
+
+const SCRUB_HEAD_MAX = 1024
+const EMAIL_RE = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu
+const TG_LINK_RE = /(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/\S*/giu
+const WEB_URL_RE = /\b(?:https?:\/\/|www\.)\S+/giu
+const HANDLE_RE = /@[\p{L}\p{N}_]{2,}/gu
+const DATE_TOKEN_RE = /(?:19|20)\d{2}[ .-]\d{2}[ .-]\d{2}|\d{2}[ .-]\d{2}[ .-](?:19|20)\d{2}/g
+const PHONE_TOKEN_RE = /(?<![\p{L}\p{N}])\+?\(?\d[\d\s().-]{6,}\d(?![\p{L}\p{N}])/gu
+const HEX_OR_UUID_RE = /\b[0-9a-f]{16,}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
+const CRC_TAG_RE = /\[[0-9a-f]{8}\]/gi
+const EXT_RE = /\.(?:mkv|mp4|m4v|mov|webm|avi|ts|m2ts|wmv|flv|3gp|mpg|mpeg|ogv)(?:\.(?:part\d+|\d{3}|zip|rar))?$/i
+const SPACE_RUN_RE = /\s+/g
+const IG_ID_RE = /^AQ[MNOP][A-Za-z0-9_-]{40,}$/
+const PERSONAL_CLIP_PATTERNS: readonly RegExp[] = [
+    /^(?:vid|img|mov|pxl|mvimg|dsc|dscn|dscf|mvi|dji|gopr|gx\d{2}|gh\d{2}|sam|c\d{3,4}|svid|video|movie|clip|file|document|telegram|tg|record|recording|screen[ _-]?record(?:ing)?|screenrecorder|rpreplay(?:[ _-]?final)?|whatsapp[ _-]?video|wa|snapchat|inshot|capcut|trimmed|vn\d{2,4}|aud|voice)[ _.-]*(?:\d[\d _.:-]*|(?:at[ _]\d[\d _.:-]*(?: ?[ap]m)?)|wa\d+|\(\d+\)|[0-9a-f]{6,})+$/i,
+    /^(?:whatsapp[ _-]?video|screen[ _-]?record(?:ing)?|screenrecorder|rpreplay(?:[ _-]?final)?|camera|my[ _-]?video|new[ _-]?video|untitled|video|vid|movie|clip|file|recording|download)(?:[ _.-]*\(?\d+\)?)?$/i,
+    /^[\d _.:-]+$/,
+    /^[0-9a-f]{16,}$/i,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+]
+const BARE_GENERIC_WORDS = new Set([
+    'video',
+    'videos',
+    'vid',
+    'clip',
+    'clips',
+    'file',
+    'files',
+    'recording',
+    'recordings',
+    'download',
+    'downloads',
+    'media',
+    'untitled',
+])
+const EP_CODE_RE =
+    /\bS(\d{1,2})\s?E(\d{1,4})\b|\b(\d{1,2})x(\d{2,3})\b|\b(?:ep|episode|e)\.?\s?(\d{1,4})\b|\s-\s(\d{1,4})(?:v\d)?(?:\s|\(|\[|$)/i
+const SEASON_ONLY_RE = /\b(?:season|s)\.?\s?(\d{1,2})\b/i
+const YEAR_TOKEN_RE = /\b(19\d{2}|20\d{2})\b/
+const BARE_SERIES_WORDS_RE =
+    /^(?:s\d{1,2}\s*e\d{1,4}(?:\s*e?\d{1,4})?|\d{1,2}x\d{2,3}|(?:ep|episode|e|part|pt)\.?\s*\d{1,4}|(?:season|s)\.?\s*\d{1,2}(?:\s*complete)?)(?:\s+(?:480p|540p|720p|1080p|1440p|2160p|4k|hd|fhd|uhd|web|webrip|webdl|bluray|hdrip|x264|x265|hevc|avc|aac|esub|esubs|sub|dub|dual|multi))*$/i
+
+function safeHead(text: string, max: number): string {
+    if (text.length <= max) return text
+    const code = text.charCodeAt(max - 1)
+    return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max)
+}
+
+function looksLikeIdToken(word: string): boolean {
+    if (word.length < 11 || word.length > 128) return false
+    let hasDigit = false
+    let hasLetter = false
+    let allHex = word.length >= 16
+    let prev = -2
+    let changes = 0
+    for (let i = 0; i < word.length; i++) {
+        const c = word.charCodeAt(i)
+        const k = c >= 48 && c <= 57 ? 0 : c >= 65 && c <= 90 ? 1 : (c >= 97 && c <= 122) || c > 127 ? 2 : c === 43 || c === 95 || c === 45 ? 3 : -1
+        if (k < 0) return false
+        if (k === 0) hasDigit = true
+        else if (k === 1 || k === 2) hasLetter = true
+        if (allHex && !((c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102))) allHex = false
+        if (i > 0 && k !== prev) changes++
+        prev = k
+    }
+    if (!hasDigit || !hasLetter) return false
+    return allHex || changes * 2 >= word.length
+}
+
+/** True for camera, screen-recorder, messenger or random-ID filenames (`VID_`, `IMG_`, `PXL_`, `DSC_`, `WhatsApp Video`, `Screen Recording`, etc.). */
+export function isPersonalClip(rawName: string | null | undefined): boolean {
+    const trimmed = safeHead((rawName ?? '').trim(), SCRUB_HEAD_MAX)
+    if (!trimmed) return true
+    const withoutExt = trimmed.replace(EXT_RE, '').trim()
+    const dot = withoutExt.lastIndexOf('.')
+    const stem = (dot > 0 && withoutExt.length - dot <= 5 ? withoutExt.slice(0, dot) : withoutExt).trim()
+    if (!stem) return true
+    if (IG_ID_RE.test(stem)) return true
+    if (!/\s/.test(stem) && stem.length >= 16 && looksLikeIdToken(stem)) return true
+    const words = stem.replace(/[._-]+/g, ' ').replace(SPACE_RUN_RE, ' ').trim()
+    if (BARE_GENERIC_WORDS.has(words.toLowerCase())) return true
+    return PERSONAL_CLIP_PATTERNS.some((re) => re.test(stem) || re.test(words))
+}
+
+/** Scrubs emails, phone numbers (preserving dates), @handles, URLs, hashes and embedded IDs (`TitleReport.scrub` parity). */
+export function scrubResolveText(raw: string | null | undefined, maxChars = 255): string {
+    if (!raw) return ''
+    let out = safeHead(raw, SCRUB_HEAD_MAX)
+        .replace(EXT_RE, ' ')
+        .replace(EMAIL_RE, ' ')
+        .replace(TG_LINK_RE, ' ')
+        .replace(WEB_URL_RE, ' ')
+        .replace(PHONE_TOKEN_RE, (m) => {
+            const dates = m.match(DATE_TOKEN_RE)
+            const rest = m.replace(DATE_TOKEN_RE, '')
+            let digits = 0
+            for (let i = 0; i < rest.length; i++) {
+                const c = rest.charCodeAt(i)
+                if (c >= 48 && c <= 57) digits++
+            }
+            if (digits < (rest.trimStart().startsWith('+') ? 8 : 10)) return m
+            return dates ? ` ${dates.join(' ')} ` : ' '
+        })
+        .replace(HANDLE_RE, ' ')
+        .replace(HEX_OR_UUID_RE, ' ')
+        .replace(CRC_TAG_RE, ' ')
+    const parts = out.split(/\s+/).filter(Boolean)
+    const kept = parts.length > 1 ? parts.filter((tok) => !looksLikeIdToken(tok.replace(/^[[(]+|[\])]+$/g, ''))) : parts
+    out = (kept.length ? kept : parts).join(' ').replace(SPACE_RUN_RE, ' ').trim()
+    return safeHead(out, maxChars).trim()
+}
+
+/**
+ * Returns the PII-scrubbed channel/supergroup/topic title ONLY for negative `-100...` channel/supergroup IDs,
+ * NEVER for 1:1 private people/user/bot/Saved Messages chats (`chatId >= 0`) or secret chats.
+ */
+export function scrubChannelTitle(chatId: number, chatTitle: string | null | undefined): string | null {
+    if (!Number.isFinite(chatId) || chatId >= CHANNEL_ID_BASE || chatId <= SECRET_CHAT_CEILING) return null
+    const clean = scrubResolveText(chatTitle, 100)
+    return clean && /\p{L}{2,}/u.test(clean) ? clean : null
+}
+
+function fnvHex(text: string): string {
+    let a = 0x811c9dc5
+    let b = 0x01000193
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i)
+        a = Math.imul(a ^ (c & 0xff), 0x01000193)
+        b = Math.imul(b ^ ((c >>> 8) & 0xff), 0x85ebca6b) ^ (b >>> 13)
+    }
+    return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')
+}
 
 function durationMinutes(durationSec: number | undefined): number | null {
     if (typeof durationSec !== 'number' || !Number.isFinite(durationSec) || durationSec < 30) return null
@@ -40,32 +203,199 @@ function durationMinutes(durationSec: number | undefined): number | null {
     return min >= 1 && min <= 10_000 ? min : null
 }
 
+function parseEpisodeCode(code: string | null | undefined, rawText: string): { season: number | null; episode: number | null } {
+    if (code) {
+        const m = /^S(\d{1,4})E(\d{1,5})$/i.exec(code.trim())
+        if (m) return { season: Number(m[1]), episode: Number(m[2]) }
+    }
+    const found = EP_CODE_RE.exec(rawText)
+    if (found) {
+        if (found[1] && found[2]) return { season: Number(found[1]), episode: Number(found[2]) }
+        if (found[3] && found[4]) return { season: Number(found[3]), episode: Number(found[4]) }
+        const ep = Number(found[5] ?? found[6])
+        if (Number.isInteger(ep) && ep >= 0 && ep <= 99_999) {
+            const sMatch = SEASON_ONLY_RE.exec(rawText)
+            return { season: sMatch ? Number(sMatch[1]) : 1, episode: ep }
+        }
+    }
+    const seasonOnly = SEASON_ONLY_RE.exec(rawText)
+    return { season: seasonOnly ? Number(seasonOnly[1]) : null, episode: null }
+}
+
+interface AskableItem {
+    chatId: number
+    messageId: number
+    poster: PosterAsk | null
+    title: string
+    duration?: number
+    fileName?: string
+    chat?: string
+}
+
+const PROMO_WORDS = new Set([
+    'superhit', 'blockbuster', 'exclusive', 'official', 'full', 'watch', 'online', 'presents',
+    'present', 'uncut', 'unrated', 'dubbed', 'subbed', 'noisy', 'release', 'promo', 'special',
+    'collection', 'complete', 'latest', 'hd', 'hq', 'camrip', 'pre', 'clean', 'print',
+])
+const CLUTTER_RE = /@[\p{L}\p{N}_]{2,}|(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/)\S+|\[[^\]]+\]|\{[^}]+\}|\|/iu
+const GLUED_ALNUM_RE = /\p{L}+\d+|\d+\p{L}+/u
+
+function isLowParseConfidenceWeb(rawFile: string, rawDisplay: string, askTitle: string, askYear: number | null | undefined): boolean {
+    const stem = rawFile.replace(EXT_RE, '').trim()
+    if ((stem.length >= 58 && stem.length <= 66) || stem.endsWith('...') || stem.endsWith('\u2026')) return true
+    if (CLUTTER_RE.test(rawFile) || CLUTTER_RE.test(rawDisplay)) return true
+    if (rawFile.split(/[\s._-]+/).some((w) => looksLikeIdToken(w))) return true
+    if (askTitle.split(/\s+/).some((w) => looksLikeIdToken(w) || GLUED_ALNUM_RE.test(w))) return true
+    const words = askTitle.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(Boolean)
+    if (words.some((w) => PROMO_WORDS.has(w))) return true
+    if ((!askYear && words.length > 5) || words.length >= 5) return true
+    return false
+}
+
+function buildResolveMetaForAsk(item: AskableItem, ask: DatedAsk): ResolveMeta | null {
+    if (ask.picked || ask.tmdbId || ask.imdbId) return null
+    const rawFile = (item.fileName ?? '').trim()
+    const rawDisplay = (item.title ?? '').trim()
+    const filePersonal = !rawFile || isPersonalClip(rawFile)
+    const displayPersonal = !rawDisplay || isPersonalClip(rawDisplay)
+    if (filePersonal && displayPersonal) return null
+
+    const cleanName = !filePersonal ? scrubResolveText(rawFile, 255) : scrubResolveText(rawDisplay, 255)
+    const cleanCaption =
+        !filePersonal && !displayPersonal && rawDisplay.toLowerCase() !== rawFile.replace(EXT_RE, '').trim().toLowerCase()
+            ? scrubResolveText(rawDisplay, 300)
+            : null
+    if (!cleanName && !cleanCaption) return null
+
+    const cleanChat = scrubChannelTitle(item.chatId, item.chat)
+    if (!cleanChat && !isLowParseConfidenceWeb(rawFile || rawDisplay, rawDisplay, ask.title, ask.year)) {
+        return null
+    }
+    const { season, episode } = parseEpisodeCode(ask.episode, `${rawFile} ${rawDisplay}`)
+    const durSec = typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0 ? Math.min(86_400, Math.round(item.duration)) : 0
+    return {
+        chatKey: Number.isFinite(item.chatId) ? item.chatId : 0,
+        resolveOnly: false,
+        payload: {
+            name: cleanName || cleanCaption || ask.title,
+            ...(cleanCaption && cleanCaption !== cleanName ? { caption: cleanCaption } : {}),
+            ...(cleanChat ? { chat: cleanChat } : {}),
+            ...(ask.year ? { year: ask.year } : {}),
+            ...(season !== null ? { season } : {}),
+            ...(episode !== null ? { episode } : {}),
+            ...(durSec >= 60 ? { durationSec: durSec } : {}),
+            ...(ask.languages.length ? { languages: [...ask.languages].slice(0, 8) } : {}),
+            ...(ask.hints.length ? { hints: [...ask.hints].slice(0, 4) } : {}),
+            ...(ask.anime ? { anime: true } : {}),
+        },
+    }
+}
+
+function buildFallbackAsk(item: AskableItem): DatedAsk | null {
+    const rawFile = (item.fileName ?? '').trim()
+    const rawDisplay = (item.title ?? '').trim()
+    const filePersonal = !rawFile || isPersonalClip(rawFile)
+    const displayPersonal = !rawDisplay || isPersonalClip(rawDisplay)
+    if (filePersonal && displayPersonal) return null
+
+    const cleanName = !filePersonal ? scrubResolveText(rawFile, 255) : ''
+    const cleanDisplay = !displayPersonal ? scrubResolveText(rawDisplay, 300) : ''
+    const primary = cleanName || cleanDisplay
+    if (!primary) return null
+    const secondary = cleanName && cleanDisplay && cleanDisplay.toLowerCase() !== cleanName.toLowerCase() ? cleanDisplay : null
+
+    const cleanChat = scrubChannelTitle(item.chatId, item.chat)
+    const normPrimary = primary.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const bareSeries = BARE_SERIES_WORDS_RE.test(normPrimary)
+    // Bare `S01E01.mkv` without a channel/supergroup title (e.g. 1:1 private chat) cannot identify a show.
+    if (bareSeries && !cleanChat) return null
+    // Require letters (not just bare numbers/resolutions like "1080p.mkv").
+    const hasWords = /\p{L}{2,}/u.test(bareSeries ? (cleanChat ?? '') : primary)
+    if (!hasWords) return null
+
+    const combined = `${rawFile} ${rawDisplay}`
+    const { season, episode } = parseEpisodeCode(null, combined)
+    const series = bareSeries || season !== null || episode !== null
+    const yearMatch = !series ? YEAR_TOKEN_RE.exec(combined) : null
+    const year = yearMatch ? Number(yearMatch[1]) : null
+    const durSec = typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0 ? Math.min(86_400, Math.round(item.duration)) : 0
+    // Without year, episode marker or container duration >= 60s, MetaConfidence can never accept a match.
+    if (year === null && !series && durSec < 60) return null
+
+    const sig = fnvHex(`${primary}|${secondary ?? ''}|${cleanChat ?? ''}|${year ?? ''}|${season ?? ''}|${episode ?? ''}|${year === null && !series ? Math.round(durSec / 60) : ''}`)
+    const cacheId = `${item.chatId}:${item.messageId}:${sig}`
+    const existing = fallbackAsks.get(cacheId)
+    if (existing) return existing
+
+    if (fallbackAsks.size >= FALLBACK_CACHE_MAX) fallbackAsks.clear()
+    const durationMin = durationMinutes(item.duration)
+    const fallbackTitle = bareSeries && cleanChat ? cleanChat : primary
+    const created: DatedAsk = {
+        title: fallbackTitle,
+        year,
+        kind: series ? 'show' : 'film',
+        tmdbId: null,
+        imdbId: null,
+        series,
+        anime: /^\s*\[[^\]]{2,40}\]/.test(rawFile) || /\s-\s\d{1,4}(?:v\d)?(?:\s|\(|\[|$)/.test(rawFile),
+        languages: [],
+        hints: [],
+        episode: series && episode !== null ? `S${String(season ?? 1).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : null,
+        ...(durationMin && year === null && !series ? { durationMin } : {}),
+        resolveSig: sig,
+    }
+    resolveMetaByAsk.set(created, {
+        chatKey: Number.isFinite(item.chatId) ? item.chatId : 0,
+        resolveOnly: true,
+        payload: {
+            name: primary,
+            ...(secondary ? { caption: secondary } : {}),
+            ...(cleanChat ? { chat: cleanChat } : {}),
+            ...(year !== null ? { year } : {}),
+            ...(season !== null ? { season } : {}),
+            ...(episode !== null ? { episode } : {}),
+            ...(durSec >= 60 ? { durationSec: durSec } : {}),
+            ...(created.anime ? { anime: true } : {}),
+        },
+    })
+    fallbackAsks.set(cacheId, created)
+    return created
+}
+
 /**
  * The poster question for `item`: the one its name asks (item.poster), or, where the viewer chose
- * a title for it ("Choose the right poster"), that title by its id. Read in an effect or a memo it
- * tracks the picks, so a card, the hero and the video's page redraw at once with the pick. Null when
- * the name asks nothing and nothing was picked.
+ * a title for it ("Choose the right poster"), that title by its id, or a resolve-only fallback ask
+ * for a bare episode in a channel/supergroup or noisy low-confidence file. Read in an effect or a
+ * memo it tracks the picks, so a card, the hero and the video's page redraw at once with the pick.
+ * Null when the name asks nothing (including personal/camera clips and 1:1 bare episodes) and nothing was picked.
  */
-export function askOf(item: { chatId: number; messageId: number; poster: PosterAsk | null; title: string; duration?: number }): PickedAsk | null {
+export function askOf(item: AskableItem): PickedAsk | null {
     // "No match" (the apps' Wrong match) beats everything: nothing is asked, the file's own name and picture stay.
     if (noMatchOf(item.chatId, item.messageId)) return null
     const pick = pickOf(item.chatId, item.messageId)
     if (pick) return withPick(item.poster, pick, item.title)
     const poster = item.poster
-    if (!poster || poster.year || poster.series || poster.tmdbId || poster.imdbId) return poster
-    const durationMin = durationMinutes(item.duration)
-    if (!durationMin) return poster
-    let byMin = withDuration.get(poster)
-    if (!byMin) {
-        byMin = new Map()
-        withDuration.set(poster, byMin)
+    if (!poster) return buildFallbackAsk(item)
+    let out: DatedAsk = poster
+    if (!poster.year && !poster.series && !poster.tmdbId && !poster.imdbId) {
+        const durationMin = durationMinutes(item.duration)
+        if (durationMin) {
+            let byMin = withDuration.get(poster)
+            if (!byMin) {
+                byMin = new Map()
+                withDuration.set(poster, byMin)
+            }
+            let wrapped = byMin.get(durationMin)
+            if (!wrapped) {
+                wrapped = { ...poster, durationMin }
+                byMin.set(durationMin, wrapped)
+            }
+            out = wrapped
+        }
     }
-    let wrapped = byMin.get(durationMin)
-    if (!wrapped) {
-        wrapped = { ...poster, durationMin }
-        byMin.set(durationMin, wrapped)
-    }
-    return wrapped
+    const meta = buildResolveMetaForAsk(item, out)
+    if (meta) resolveMetaByAsk.set(out, meta)
+    return out
 }
 
 /**
@@ -80,6 +410,11 @@ export function hintsParam(hints: readonly string[] | null | undefined): string 
 
 /** The question as the worker takes it. */
 function query(a: DatedAsk): string {
+    if (a.resolveSig) {
+        const rq = new URLSearchParams({ r: a.resolveSig, k: a.kind })
+        if (a.durationMin && !a.year && !a.series) rq.set('d', String(Math.round(a.durationMin)))
+        return rq.toString()
+    }
     const q = new URLSearchParams({ k: a.kind, t: a.title })
     if (a.picked && a.tmdbId) q.set('p', '1')
     if (a.year) q.set('y', String(a.year))
@@ -100,6 +435,151 @@ function query(a: DatedAsk): string {
 /** Stable string key for a poster ask, empty when there is none. */
 export function posterKey(a: PosterAsk | null | undefined): string {
     return a ? query(a as DatedAsk) : ''
+}
+
+export type BatchResolveOutcome<T> = { status: 'ok'; answer: T } | { status: 'unavailable' }
+
+/**
+ * Per-chat micro-batch coalescer for `POST /tmdb/resolve` (max 8 items per batch): opening a chat
+ * with 8 noisy/unmatched files coalesces them into 1 batch POST and pauses cleanly on `503 Retry-After`.
+ */
+export function createResolveBatcher<T extends { match: boolean }>(deps: {
+    fetch: (input: string, init: RequestInit) => Promise<Response>
+    now: () => number
+    schedule: (fn: () => void, ms: number) => unknown
+    cancel?: (timer: unknown) => void
+    isEnabled: () => boolean
+}) {
+    interface Waiter {
+        itemKey: string
+        payload: ResolvePayloadItem
+        done: (out: BatchResolveOutcome<T>) => void
+    }
+    interface Bucket {
+        timer: unknown | null
+        items: Waiter[]
+    }
+
+    const buckets = new Map<number, Bucket>()
+    let resolvePausedUntil = 0
+
+    async function sendChunk(chunk: Waiter[]): Promise<void> {
+        if (!chunk.length) return
+        if (!deps.isEnabled() || deps.now() < resolvePausedUntil) {
+            for (const w of chunk) w.done({ status: 'unavailable' })
+            return
+        }
+        // Deduplicate identical payloads inside the <=8 chunk.
+        const uniquePayloads: ResolvePayloadItem[] = []
+        const keyToIndex = new Map<string, number>()
+        for (const w of chunk) {
+            if (!keyToIndex.has(w.itemKey)) {
+                keyToIndex.set(w.itemKey, uniquePayloads.length)
+                uniquePayloads.push(w.payload)
+            }
+        }
+        let response: Response
+        try {
+            response = await deps.fetch('/tmdb/resolve', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ items: uniquePayloads }),
+            })
+        } catch {
+            resolvePausedUntil = deps.now() + 15_000
+            for (const w of chunk) w.done({ status: 'unavailable' })
+            return
+        }
+        if (response.status === 503 || response.status === 429) {
+            const waitS = Math.min(3600, Math.max(5, Number(response.headers.get('retry-after')) || 30))
+            resolvePausedUntil = deps.now() + waitS * 1000
+            for (const w of chunk) w.done({ status: 'unavailable' })
+            return
+        }
+        if (!response.ok) {
+            for (const w of chunk) w.done({ status: 'unavailable' })
+            return
+        }
+        const body = (await response.json().catch(() => null)) as { results?: unknown[] } | null
+        if (!body || !Array.isArray(body.results) || body.results.length !== uniquePayloads.length) {
+            for (const w of chunk) w.done({ status: 'unavailable' })
+            return
+        }
+        for (const w of chunk) {
+            const idx = keyToIndex.get(w.itemKey)!
+            const raw = body.results[idx]
+            if (raw && typeof raw === 'object' && typeof (raw as { match?: unknown }).match === 'boolean') {
+                w.done({ status: 'ok', answer: raw as T })
+            } else {
+                w.done({ status: 'unavailable' })
+            }
+        }
+    }
+
+    function drainBucket(chatKey: number): void {
+        const bucket = buckets.get(chatKey)
+        if (!bucket) return
+        bucket.timer = null
+        while (bucket.items.length > 0) {
+            const chunk = bucket.items.splice(0, RESOLVE_BATCH_MAX)
+            void sendChunk(chunk)
+        }
+        if (bucket.items.length === 0) buckets.delete(chatKey)
+    }
+
+    return {
+        isPaused: () => deps.now() < resolvePausedUntil,
+        enqueue(chatKey: number, payload: ResolvePayloadItem): Promise<BatchResolveOutcome<T>> {
+            if (!deps.isEnabled() || deps.now() < resolvePausedUntil) {
+                return Promise.resolve({ status: 'unavailable' })
+            }
+            const itemKey = JSON.stringify(payload)
+            return new Promise<BatchResolveOutcome<T>>((done) => {
+                let bucket = buckets.get(chatKey)
+                if (!bucket) {
+                    bucket = { timer: null, items: [] }
+                    buckets.set(chatKey, bucket)
+                }
+                bucket.items.push({ itemKey, payload, done })
+                if (bucket.items.length >= RESOLVE_BATCH_MAX) {
+                    const chunk = bucket.items.splice(0, RESOLVE_BATCH_MAX)
+                    if (bucket.items.length === 0) {
+                        if (bucket.timer !== null) {
+                            deps.cancel?.(bucket.timer)
+                            bucket.timer = null
+                        }
+                        buckets.delete(chatKey)
+                    }
+                    void sendChunk(chunk)
+                    return
+                }
+                if (bucket.timer === null) {
+                    bucket.timer = deps.schedule(() => drainBucket(chatKey), RESOLVE_COALESCE_MS)
+                }
+            })
+        },
+    }
+}
+
+/** True when a poster answer came from TVmaze rather than TMDB or AniList (so `/tmdb/extras` must not query TMDB with its ID). */
+export function isTvmazeAnswer(found: { provider?: string; source?: string } | null | undefined): boolean {
+    return found?.provider === 'tvmaze' || found?.source === 'tvmaze'
+}
+
+/** Builds `/tmdb/extras` URL for TMDB or AniList matches, or null when `found` is unmatched or from TVmaze. */
+export function extrasUrlFor(
+    found: { match?: boolean; id?: string; kind?: 'film' | 'show'; provider?: string; source?: string } | null | undefined,
+    episode: { season: number; episode: number } | null,
+    regionCode: string,
+): string | null {
+    if (!found?.match || !found.id || !found.kind || isTvmazeAnswer(found)) return null
+    const q = new URLSearchParams({ k: found.kind, id: found.id, r: regionCode })
+    if (found.source === 'anilist' || found.provider === 'anilist') q.set('a', '1')
+    if (found.kind === 'show' && episode) {
+        q.set('s', String(episode.season))
+        q.set('e', String(episode.episode))
+    }
+    return `/tmdb/extras?${q}`
 }
 
 /** One title the picker lists, as /tmdb/search answers it (tmdb/choices.ts). */
@@ -145,6 +625,7 @@ export async function loadChoices(a: Pick<PosterAsk, 'kind' | 'title' | 'year' |
 /** The worker's poster answer: the title it matched, and what MetaInfo keeps of it. */
 export interface Answer {
     match: boolean
+    provider?: 'tmdb' | 'anilist' | 'tvmaze'
     id?: string
     kind?: 'film' | 'show'
     title?: string
@@ -154,8 +635,8 @@ export interface Answer {
     backdrop?: string | null
     /** The overview, in English. */
     overview?: string
-    /** Set to "anilist" when AniList, not TMDB, matched the title (the anime provider): its id is AniList's, its extras are asked there. */
-    source?: 'anilist'
+    /** Set to "anilist" when AniList matched the title, or "tvmaze" for an unbridged TVmaze show. */
+    source?: 'anilist' | 'tvmaze'
 }
 
 /** The detail page's second helping (MetaExtras), as the worker's /tmdb/extras answers. */
@@ -245,8 +726,134 @@ async function fetchAnswer<T extends { match?: boolean; found?: boolean }>(url: 
     return body
 }
 
-/** The poster answer for `a`. */
-export const answer = (a: PosterAsk) => ask<Answer>(`/tmdb/poster?${query(a)}`)
+const resolveBatcher = createResolveBatcher<Answer>({
+    fetch: (input, init) => fetch(input, init),
+    now: () => Date.now(),
+    schedule: (fn, ms) => globalThis.setTimeout(fn, ms),
+    cancel: (t) => globalThis.clearTimeout(t as ReturnType<typeof setTimeout>),
+    isEnabled: () => settings().posters,
+})
+
+const unsettledPosterUrls = new Set<string>()
+
+function fallbackMetaFromAsk(a: DatedAsk): ResolveMeta | null {
+    if (a.picked || a.tmdbId || a.imdbId || isPersonalClip(a.title)) return null
+    if (!a.resolveSig && !isLowParseConfidenceWeb(a.title, a.title, a.title, a.year)) return null
+    const clean = scrubResolveText(a.title, 255)
+    if (!clean) return null
+    const { season, episode } = parseEpisodeCode(a.episode, a.title)
+    return {
+        chatKey: 0,
+        resolveOnly: Boolean(a.resolveSig),
+        payload: {
+            name: clean,
+            ...(a.year ? { year: a.year } : {}),
+            ...(season !== null ? { season } : {}),
+            ...(episode !== null ? { episode } : {}),
+            ...(a.durationMin && !a.year && !a.series ? { durationSec: Math.round(a.durationMin * 60) } : {}),
+            ...(a.languages.length ? { languages: [...a.languages].slice(0, 8) } : {}),
+            ...(a.hints.length ? { hints: [...a.hints].slice(0, 4) } : {}),
+            ...(a.anime ? { anime: true } : {}),
+        },
+    }
+}
+
+async function storeCachedAnswer(cache: Cache | undefined, url: string, value: unknown): Promise<void> {
+    if (!cache) return
+    const text = JSON.stringify(value)
+    await cache
+        .put(url, new Response(text, { headers: { 'Content-Type': 'application/json', 'x-saved': String(Date.now()) } }))
+        .then(
+            () => touch(POSTERS, url, text.length),
+            () => {},
+        )
+}
+
+/** The poster answer for `a`, falling back to per-chat batch-8 `POST /tmdb/resolve` on deterministic miss. */
+export function answer(a: PosterAsk): Promise<Answer> {
+    if (!settings().posters) return Promise.resolve({ match: false })
+    const dated = a as DatedAsk
+    const url = `/tmdb/poster?${query(dated)}`
+    let p = inflight.get(url) as Promise<Answer> | undefined
+    if (!p) {
+        p = fetchPosterAnswer(dated, url).finally(() => inflight.delete(url))
+        inflight.set(url, p)
+    }
+    return p
+}
+
+async function fetchPosterAnswer(a: DatedAsk, url: string): Promise<Answer> {
+    unsettledPosterUrls.delete(url)
+    const cache = await open()
+    const hit = await cache?.match(url).catch(() => undefined)
+    if (hit) {
+        touch(POSTERS, url)
+        const saved = Number(hit.headers.get('x-saved'))
+        const body = (await hit.clone().json().catch(() => null)) as Answer | null
+        if (body && fresh(url, body, saved)) return body
+    }
+
+    const meta = resolveMetaByAsk.get(a) ?? fallbackMetaFromAsk(a)
+    if (meta?.resolveOnly) {
+        const outcome = await resolveBatcher.enqueue(meta.chatKey, meta.payload)
+        if (outcome.status === 'unavailable') {
+            unsettledPosterUrls.add(url)
+            return { match: false }
+        }
+        void storeCachedAnswer(cache, url, outcome.answer)
+        return outcome.answer
+    }
+
+    if (Date.now() < pausedUntil) throw new Error('paused')
+    let response: Response
+    try {
+        response = await fetch(url)
+    } catch (e) {
+        pause(15_000)
+        throw e
+    }
+    if (response.status === 503 || response.status === 429) {
+        pause(Math.max(30, Number(response.headers.get('retry-after')) || 0) * 1000)
+        throw new Error(`posters unavailable (${response.status})`)
+    }
+    if (!response.ok) throw new Error(`posters ${response.status}`)
+    const text = await response.text()
+    const body = JSON.parse(text) as Answer
+    const mayStore = storable(response.headers.get('cache-control'))
+
+    if (!body.match && meta) {
+        const outcome = await resolveBatcher.enqueue(meta.chatKey, meta.payload)
+        if (outcome.status === 'ok') {
+            if (mayStore) void storeCachedAnswer(cache, url, outcome.answer)
+            return outcome.answer
+        }
+        // `/tmdb/resolve` returned 503 / Retry-After or was paused: never persist a permanent 7-day miss.
+        unsettledPosterUrls.add(url)
+        return body
+    }
+
+    if (mayStore) {
+        cache?.put(url, new Response(text, { headers: { 'Content-Type': 'application/json', 'x-saved': String(Date.now()) } })).then(
+            () => touch(POSTERS, url, text.length),
+            () => {},
+        )
+    }
+    return body
+}
+
+let imageActive = 0
+const imageWaiting: (() => void)[] = []
+
+async function withImageSlot<T>(work: () => Promise<T>): Promise<T> {
+    await new Promise<void>((go) => (imageActive < IMAGE_PARALLEL ? (imageActive++, go()) : imageWaiting.push(go)))
+    try {
+        return await work()
+    } finally {
+        const next = imageWaiting.shift()
+        if (next) next()
+        else imageActive--
+    }
+}
 
 /** A picture's bytes, from the Cache API or the worker (and then kept there). */
 async function picture(path: string, size: string): Promise<Blob> {
@@ -257,12 +864,14 @@ async function picture(path: string, size: string): Promise<Blob> {
         touch(POSTERS, url)
         return hit.blob()
     }
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`poster picture ${response.status}`)
-    const copy = response.clone()
-    const blob = await response.blob()
-    cache?.put(url, copy).then(() => touch(POSTERS, url, blob.size), () => {})
-    return blob
+    return withImageSlot(async () => {
+        const response = await fetch(url)
+        if (!response.ok) throw new Error(`poster picture ${response.status}`)
+        const copy = response.clone()
+        const blob = await response.blob()
+        cache?.put(url, copy).then(() => touch(POSTERS, url, blob.size), () => {})
+        return blob
+    })
 }
 
 const known = new Map<string, Promise<string | null>>()
@@ -300,11 +909,17 @@ function once<T>(key: string, store: Map<string, Promise<T>>, work: () => Promis
  * Rejects when the lookup could not be made; the card then keeps its thumbnail.
  */
 export function loadPoster(a: PosterAsk, size: PosterSize = 'w342', want: Want = {}): Promise<string | null> {
-    const key = `${size}:${query(a)}`
+    if (!settings().posters) return Promise.resolve(null)
+    const q = query(a)
+    const key = `${size}:${q}`
     return once(key, known, async () => {
         const found = await answer(a)
         const url = !found.match || !found.poster ? null : URL.createObjectURL(await picture(found.poster, size))
-        resolvedPosters.set(key, url)
+        if (unsettledPosterUrls.has(`/tmdb/poster?${q}`)) {
+            known.delete(key)
+        } else {
+            resolvedPosters.set(key, url)
+        }
         return url
     }, want.priority)
 }
@@ -327,11 +942,17 @@ const resolvedBackdrops = new Map<string, string | null>()
 
 /** An address for `a`'s wide picture (MetaInfo.backdropUrl) at `size`, or null when it has none. */
 export function loadBackdrop(a: PosterAsk, size: BackdropSize = 'w780', want: Want = {}): Promise<string | null> {
-    const key = `${size}:${query(a)}`
+    if (!settings().posters) return Promise.resolve(null)
+    const q = query(a)
+    const key = `${size}:${q}`
     return once(key, wide, async () => {
         const found = await answer(a)
         const url = !found.match || !found.backdrop ? null : URL.createObjectURL(await picture(found.backdrop, size))
-        resolvedBackdrops.set(key, url)
+        if (unsettledPosterUrls.has(`/tmdb/poster?${q}`)) {
+            wide.delete(key)
+        } else {
+            resolvedBackdrops.set(key, url)
+        }
         return url
     }, want.priority)
 }
@@ -368,10 +989,15 @@ export function loadFile(path: string, size: 'w185' | 'w780'): Promise<string | 
 
 /** The detail page's extras for the title `found` the poster answer matched, with the episode's own words for a show's episode. */
 export async function loadExtras(found: Answer, episode: { season: number; episode: number } | null): Promise<Extras> {
-    const extras = await ask<Extras>(extrasUrl(found, episode))
+    const url = extrasUrlFor(found, episode, region())
+    if (!url) return { found: false }
+    const extras = await ask<Extras>(url)
     // An episode's answer holds its show's facts too: kept under the show's own key as well, so
     // the show's card finds its score without a lookup of its own.
-    if (episode && extras.found) void keepTitleCopy(extrasUrl(found, null), extras)
+    if (episode && extras.found) {
+        const titleUrl = extrasUrlFor(found, null, region())
+        if (titleUrl) void keepTitleCopy(titleUrl, extras)
+    }
     return extras
 }
 
@@ -383,24 +1009,16 @@ async function keepTitleCopy(url: string, extras: Extras): Promise<void> {
     await cache.put(url, new Response(text, { headers: { 'Content-Type': 'application/json', 'x-saved': String(Date.now()) } })).then(() => touch(POSTERS, url, text.length), () => {})
 }
 
-function extrasUrl(found: Answer, episode: { season: number; episode: number } | null): string {
-    const q = new URLSearchParams({ k: found.kind!, id: found.id!, r: region() })
-    if (found.source === 'anilist') q.set('a', '1')
-    if (found.kind === 'show' && episode) {
-        q.set('s', String(episode.season))
-        q.set('e', String(episode.episode))
-    }
-    return `/tmdb/extras?${q}`
-}
-
 /**
  * The extras a page has already kept for `found`, for a screen too short to wait for them (the
  * opening loader): the episode's own, else the title's. Never the network; null when none are kept.
  */
 export async function keptExtras(found: Answer, episode: { season: number; episode: number } | null): Promise<Extras | null> {
-    if (!found.match || !found.id || !found.kind) return null
-    const own = episode ? await kept<Extras>(extrasUrl(found, episode)) : null
-    const body = own ?? (await kept<Extras>(extrasUrl(found, null)))
+    const titleUrl = extrasUrlFor(found, null, region())
+    if (!titleUrl) return null
+    const epUrl = episode ? extrasUrlFor(found, episode, region()) : null
+    const own = epUrl ? await kept<Extras>(epUrl) : null
+    const body = own ?? (await kept<Extras>(titleUrl))
     return body?.found ? body : null
 }
 
@@ -412,7 +1030,7 @@ export async function keptExtras(found: Answer, episode: { season: number; episo
 export async function keptRating(a: PosterAsk): Promise<number | null> {
     const found = await kept<Answer>(`/tmdb/poster?${query(a)}`)
     // A card's mark is TMDB's: an AniList score is shown on the title's page, with its own name.
-    if (!found?.match || found.source === 'anilist') return null
+    if (!found?.match || found.source === 'anilist' || isTvmazeAnswer(found)) return null
     const rating = (await keptExtras(found, null))?.rating
     return typeof rating === 'number' && rating > 0 && rating <= 10 ? rating : null
 }
@@ -437,7 +1055,7 @@ export async function keptDetails(a: PickedAsk): Promise<KeptDetails | null> {
     if (!found?.match) return null
     const extras = await keptExtras(found, null)
     // An AniList score is shown on the title's page with its own name, not as a TMDB mark.
-    const rating = found.source === 'anilist' ? null : extras?.rating
+    const rating = found.source === 'anilist' || isTvmazeAnswer(found) ? null : extras?.rating
     return { year: found.year, overview: found.overview, genres: extras?.genres, runtime: extras?.runtime, certification: extras?.certification, rating }
 }
 

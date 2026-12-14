@@ -935,6 +935,47 @@ class GarbageInputTest {
                 MediaName.parse("$text.14.10.24.mkv")
                 MediaName.parse("$text S02 Day 50.mkv")
             }
+            survive("ParseConfidence and ResolveApi", text) {
+                com.tmplayer.online.ParseConfidence.isPersonalClip(text)
+                com.tmplayer.online.ParseConfidence.isPersonalOrGeneric(text, text)
+                com.tmplayer.online.ParseConfidence.scrub(text)
+                com.tmplayer.online.ParseConfidence.scrubChatTitle(-1_001_234_567_890L, text, ChatKind.Channel, text)
+                com.tmplayer.online.ParseConfidence.scrubChatTitle(42L, text, ChatKind.Direct, text)
+                com.tmplayer.online.ParseConfidence.levelOf(text, text)
+                com.tmplayer.online.ParseConfidence.buildResolveItem(
+                    fileName = text,
+                    caption = text,
+                    chatId = -1_001_234_567_890L,
+                    chatTitle = text,
+                    chatKind = ChatKind.Channel,
+                    topicTitle = text,
+                    durationSec = 3_600,
+                )?.let { item ->
+                    item.sig
+                    item.toJson()
+                }
+                com.tmplayer.online.MetaQuery.forResolve(
+                    fileName = text,
+                    caption = text,
+                    chatId = -1_001_234_567_890L,
+                    chatTitle = text,
+                    chatKind = ChatKind.Channel,
+                    durationSec = 3_600,
+                )?.cacheKey("en-US")
+                runCatching { JSONObject(text) }.getOrNull()?.let { obj ->
+                    com.tmplayer.online.ResolveApi.readResults(obj, 1)
+                    com.tmplayer.online.ResolveApi.readResults(obj, 0)
+                }
+                val entry = JSONObject()
+                    .put("match", true)
+                    .put("provider", "tmdb")
+                    .put("id", "1")
+                    .put("kind", "film")
+                    .put("title", text)
+                    .put("poster", text)
+                val wrapped = JSONObject().put("results", com.tmplayer.json.JSONArray().put(entry))
+                com.tmplayer.online.ResolveApi.readResults(wrapped, 1)
+            }
         }
         assertNoFailures()
     }

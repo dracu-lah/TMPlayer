@@ -69,14 +69,56 @@ data class MetaQuery(
      */
     val durationSec: Int = 0,
 ) {
+    internal data class ResolveContext(
+        val fileName: String,
+        val caption: String = "",
+        val chatId: Long = 0L,
+        val chatTitle: String? = null,
+        val chatKind: com.tmplayer.data.ChatKind? = null,
+        val topicTitle: String? = null,
+        val edgeOnly: Boolean = false,
+        val prebuilt: ParseConfidence.ResolveAskItem? = null,
+    )
+
+    internal var resolveContext: ResolveContext? = null
+
+    private fun carrying(ctx: ResolveContext? = resolveContext): MetaQuery = apply {
+        if (ctx != null) resolveContext = ctx
+    }
+
     /** The same question with the chat's language [hints] ([ChatLanguageHints.of]); this one when there are none. */
-    fun withHints(hints: List<String>): MetaQuery = if (hints.isEmpty() || hints == this.hints) this else copy(hints = hints)
+    fun withHints(hints: List<String>): MetaQuery =
+        if (hints.isEmpty() || hints == this.hints) this else copy(hints = hints).carrying()
+
+    /**
+     * Attaches chat context for the `POST /tmdb/resolve` batch fallback: channel, supergroup and
+     * forum topic titles are PII-scrubbed when needed, while 1:1 private user chats are excluded.
+     */
+    fun withChat(
+        chatId: Long,
+        chatTitle: String?,
+        chatKind: com.tmplayer.data.ChatKind? = null,
+        topicTitle: String? = null,
+    ): MetaQuery {
+        val current = resolveContext
+        val nextCtx = ResolveContext(
+            fileName = current?.fileName ?: title,
+            caption = current?.caption.orEmpty(),
+            chatId = chatId,
+            chatTitle = chatTitle,
+            chatKind = chatKind,
+            topicTitle = topicTitle,
+            edgeOnly = current?.edgeOnly == true,
+            prebuilt = null,
+        )
+        return copy().carrying(nextCtx)
+    }
 
     /** True when an episode's own name and words are wanted, not only the show's. */
     val wantsEpisode: Boolean get() = kind == MetaKind.Show && episode != null
 
     /** The same question for the show alone, which is all a tile needs. */
-    fun showOnly(): MetaQuery = copy(season = null, episode = null)
+    fun showOnly(): MetaQuery = copy(season = null, episode = null).carrying()
 
     /** True when [durationSec] can change a yearless film's match verdict. */
     val usesDuration: Boolean
@@ -91,7 +133,11 @@ data class MetaQuery(
      */
     fun cacheKey(language: String): String = listOfNotNull(
         kind.name,
-        MetaMatch.normalise(title),
+        if (resolveContext?.edgeOnly == true && resolveContext?.prebuilt != null) {
+            "resolve:${resolveContext!!.prebuilt!!.sig}"
+        } else {
+            MetaMatch.normalise(title)
+        },
         year?.toString().orEmpty(),
         if (wantsEpisode) "${season ?: 1}x$episode" else "",
         if (anime) "anime" else "",
@@ -168,7 +214,66 @@ data class MetaQuery(
                 imdbId = link.imdbId.takeIf { forced == null && link.tmdbId == null },
                 fromLink = forced == null && link.any,
                 guests = if (parsed.episode != null) MediaName.guests(name) else emptyList(),
-            )
+            ).apply {
+                resolveContext = ResolveContext(fileName = fileName, caption = caption.orEmpty())
+            }
+        }
+
+        /**
+         * Builds a [MetaQuery] including low-[ParseConfidence] and channel-backed bare-episode
+         * (`S01E01.mkv`) fallback support for `POST /tmdb/resolve`. Returns `null` for camera and
+         * personal clips (`VID_`, `IMG_`, `PXL_`, `DSC_`, `WhatsApp Video`, `Screen Recording`, etc.)
+         * and for bare episodes in 1:1 private user chats.
+         */
+        fun forResolve(
+            fileName: String,
+            caption: String? = null,
+            chatId: Long = 0L,
+            chatTitle: String? = null,
+            chatKind: com.tmplayer.data.ChatKind? = null,
+            topicTitle: String? = null,
+            durationSec: Int = 0,
+            hints: List<String> = ChatLanguageHints.of(chatId),
+        ): MetaQuery? {
+            if (ParseConfidence.isPersonalOrGeneric(fileName, caption)) return null
+            val direct = of(fileName, caption)
+            if (direct != null) {
+                val withDur = if (durationSec > 0 && direct.durationSec == 0) direct.copy(durationSec = durationSec).carrying(direct.resolveContext) else direct
+                return withDur.withHints(hints).withChat(chatId, chatTitle, chatKind, topicTitle)
+            }
+            val askItem = ParseConfidence.buildResolveItem(
+                fileName = fileName,
+                caption = caption,
+                chatId = chatId,
+                chatTitle = chatTitle,
+                chatKind = chatKind,
+                topicTitle = topicTitle,
+                durationSec = durationSec,
+                hints = hints,
+            ) ?: return null
+            val series = askItem.season != null || askItem.episode != null
+            return MetaQuery(
+                title = askItem.chat ?: askItem.name,
+                year = askItem.year,
+                season = askItem.season,
+                episode = askItem.episode,
+                anime = askItem.anime,
+                kind = if (series) MetaKind.Show else MetaKind.Film,
+                languages = askItem.languages,
+                hints = askItem.hints,
+                durationSec = askItem.durationSec,
+            ).apply {
+                resolveContext = ResolveContext(
+                    fileName = fileName,
+                    caption = caption.orEmpty(),
+                    chatId = chatId,
+                    chatTitle = chatTitle,
+                    chatKind = chatKind,
+                    topicTitle = topicTitle,
+                    edgeOnly = true,
+                    prebuilt = askItem,
+                )
+            }
         }
     }
 }
