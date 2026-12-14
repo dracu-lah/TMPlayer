@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
@@ -400,6 +401,71 @@ class TitleSlotTest {
             Thread.sleep(10)
         }
         assertTrue("timed out waiting for background transport", done())
+    }
+
+    @Test
+    fun scanLogoAutoCropsTransparentMarginsAndDetectsDarkAndBrightInk() {
+        fun bitmapOf(width: Int, height: Int, draw: (java.awt.Graphics2D) -> Unit): androidx.compose.ui.graphics.ImageBitmap {
+            val img = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+            val g = img.createGraphics()
+            draw(g)
+            g.dispose()
+            val bytes = ByteArrayOutputStream().also { ImageIO.write(img, "png", it) }.toByteArray()
+            return org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
+        }
+
+        // Near-black ink (< 0.15 luminance) inside generous transparent margins, plus alpha=4 export dust at (0, 0).
+        val darkLogo = bitmapOf(300, 200) { g ->
+            g.color = Color(255, 255, 255, 4)
+            g.fillRect(0, 0, 5, 5)
+            g.color = Color(12, 14, 18, 255)
+            g.fillRect(40, 60, 200, 50)
+        }
+        val darkScan = scanLogo(darkLogo)
+        assertTrue("near-black ink is marked dark", darkScan.dark)
+        assertEquals(false, darkScan.bright)
+        assertEquals(40, darkScan.left)
+        assertEquals(60, darkScan.top)
+        assertEquals(200, darkScan.width)
+        assertEquals(50, darkScan.height)
+
+        // Near-white ink (> 0.72 luminance).
+        val brightLogo = bitmapOf(200, 80) { g ->
+            g.color = Color(248, 250, 252, 255)
+            g.fillRect(10, 15, 180, 45)
+        }
+        val brightScan = scanLogo(brightLogo)
+        assertTrue("white ink is marked bright", brightScan.bright)
+        assertEquals(false, brightScan.dark)
+        assertEquals(180, brightScan.width)
+        assertEquals(45, brightScan.height)
+
+        // Coloured gold/red logo (between 0.15 and 0.72): neither tinted on light nor inverted on dark.
+        val goldLogo = bitmapOf(200, 80) { g ->
+            g.color = Color(210, 130, 30, 255)
+            g.fillRect(0, 0, 200, 80)
+        }
+        val goldScan = scanLogo(goldLogo)
+        assertEquals(false, goldScan.bright)
+        assertEquals(false, goldScan.dark)
+
+        // Fully transparent PNG keeps original bounds safely without dividing by zero.
+        val blankLogo = bitmapOf(120, 60) {}
+        val blankScan = scanLogo(blankLogo)
+        assertEquals(false, blankScan.bright)
+        assertEquals(false, blankScan.dark)
+        assertEquals(120, blankScan.width)
+        assertEquals(60, blankScan.height)
+
+        // TitleLogoImage renders dark-ink cropped logos cleanly on dark grounds.
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                Surface(color = Tone.background) {
+                    TitleLogoImage(TitleLogo(darkLogo, darkScan), maxWidth = 240.dp, maxHeight = 80.dp)
+                }
+            }
+        }
+        compose.waitForIdle()
     }
 }
 

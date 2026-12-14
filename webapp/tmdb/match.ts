@@ -17,6 +17,8 @@ export interface Candidate {
     overview?: string
     /** The wide picture's file (MetaInfo.backdropUrl), or null. */
     backdrop?: string | null
+    /** The title's runtime in minutes when read off its own page, else null or absent. */
+    runtime?: number | null
 }
 
 /** What a video's name asks (MetaQuery, as the page's rules read it: WebRules' PosterAsk). */
@@ -43,6 +45,8 @@ export interface Ask {
     picked?: boolean
     /** The name reads like fansub anime (MetaQuery.anime): AniList is asked first for a show, after TMDB for a film. */
     anime?: boolean
+    /** The video's container length in minutes (`d=`), for verifying a yearless film against TMDB's runtime. */
+    durationMin?: number | null
 }
 
 /** MetaMatch.VERSION: part of a cached miss's key, so a miss made by older rules is asked again. Bump together. */
@@ -136,18 +140,33 @@ export function best(ask: Ask, candidates: Candidate[], show: boolean): Candidat
     return pick
 }
 
+/** MetaConfidence.RUNTIME_SHARE (5%) and RUNTIME_SLACK_SEC (5 minutes). */
+export const RUNTIME_SHARE = 0.05
+export const RUNTIME_SLACK_SEC = 5 * 60
+
+/** MetaConfidence.runtimeAgrees: whether a file of `durationMin` minutes matches a title of `runtimeMin` minutes. */
+export function runtimeAgrees(durationMin: number | null | undefined, runtimeMin: number | null | undefined): boolean {
+    if (!durationMin || !Number.isFinite(durationMin) || durationMin <= 0) return false
+    if (!runtimeMin || !Number.isFinite(runtimeMin) || runtimeMin <= 0) return false
+    const durationSec = Math.round(durationMin * 60)
+    const runtimeSec = Math.round(runtimeMin * 60)
+    const slack = Math.max(RUNTIME_SLACK_SEC, Math.round(runtimeSec * RUNTIME_SHARE))
+    return Math.abs(durationSec - runtimeSec) <= slack
+}
+
 /**
- * Whether a match may stand for the video, on top of `accepts` (MetaConfidence.basis without the
- * runtime check): the year agrees, a later season's year on a show, or a show for a file that
- * names its episode. Otherwise the card keeps the video's own picture.
+ * Whether a match may stand for the video, on top of `accepts` (MetaConfidence.basis): the year
+ * agrees, a later season's year on a show, a container length agreeing with the runtime when
+ * neither side contradicts on year, or a show for a file that names its episode.
  */
-export function trusted(ask: Ask, found: { kind: 'film' | 'show'; year: number | null }): boolean {
+export function trusted(ask: Ask, found: { kind: 'film' | 'show'; year: number | null; runtime?: number | null }): boolean {
     if (ask.picked) return true
     if (ask.year !== null && found.year !== null) {
         const agrees = Math.abs(ask.year - found.year) <= 1
         const laterSeason = found.kind === 'show' && ask.series && ask.year > found.year
-        if (agrees || laterSeason) return true
+        return agrees || laterSeason
     }
+    if (runtimeAgrees(ask.durationMin, found.runtime)) return true
     return found.kind === 'show' && ask.series
 }
 

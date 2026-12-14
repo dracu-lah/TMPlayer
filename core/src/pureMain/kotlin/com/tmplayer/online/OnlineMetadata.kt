@@ -1086,16 +1086,27 @@ class OnlineMetadata(
             // Nobody answered: offline, a server error or a pause. Asked again on the next visit.
             fromOmdb == null && fromWikidata == null -> null
             else -> {
+                val wikiLogo = fromWikidata?.logoUrl ?: current.wikidataLogo
                 val merged = current.copy(
                     // OMDb's first, then Wikidata's, then what was kept (the provider's own, and any
                     // site that did not answer this time).
-                    scores = MetaScore.merge(fromOmdb.orEmpty(), MetaScore.merge(fromWikidata.orEmpty(), current.scores)),
+                    scores = MetaScore.merge(fromOmdb.orEmpty(), MetaScore.merge(fromWikidata?.scores.orEmpty(), current.scores)),
                     scoresAsked = true,
                     scoresAt = now() / 1000,
                     scoresFromOmdb = fromOmdb != null,
+                    wikidataLogo = wikiLogo,
                 )
                 cache.putExtras(key, merged)
                 extrasMemory[key] = merged
+                if (wikiLogo != null) {
+                    val lKey = logoKey(info, tmdbLanguage())
+                    val existing = logoMemory[lKey]
+                    if (existing != null && existing.url == null) {
+                        val upgraded = LogoAnswer(wikiLogo)
+                        cache.putLogo(lKey, upgraded)
+                        logoMemory[lKey] = upgraded
+                    }
+                }
                 merged
             }
         }
@@ -1129,10 +1140,10 @@ class OnlineMetadata(
         }
     }
 
-    /** Wikidata's Rotten Tomatoes and Metacritic scores for [imdb], or null when it did not answer. */
-    private suspend fun askWikidata(imdb: String): List<MetaScore>? {
+    /** Wikidata's Rotten Tomatoes and Metacritic scores plus P154 logo for [imdb], or null when it did not answer. */
+    private suspend fun askWikidata(imdb: String): WikidataApi.Answer? {
         if (now() < wikidataPausedUntil) return null
-        return when (val reply = wikidata.scores(imdb)) {
+        return when (val reply = wikidata.lookup(imdb)) {
             is MetaReply.Ok -> reply.value
             is MetaReply.Throttled -> {
                 wikidataPausedUntil = now() + reply.retryAfterMs
@@ -1758,14 +1769,18 @@ class OnlineMetadata(
     /** Titles whose unfiltered logo call has run this run: a title with no logo costs it once, not at every expired miss. */
     private val unfilteredAsked = LruMap<String, Boolean>(MEMORY_ENTRIES)
 
+    /** IMDb ids whose Wikidata P154 fallback was already checked this run when TMDB had no logo. */
+    private val wikidataLogoAsked = LruMap<String, Boolean>(MEMORY_ENTRIES)
+
     private fun logoKey(info: MetaInfo, lang: String): String =
         listOf("logo", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
 
     /**
-     * Where a title with no logo is kept on disk. Misses made before logos were searched in more
-     * languages sit under [logoKey] and are ignored; hits keep [logoKey], so they stay valid.
+     * Where a title with no logo is kept on disk. Misses made before unfiltered retries, SVG-as-PNG,
+     * stacked logos, AniList bridging and Wikidata P154 sit under older keys and are ignored; hits
+     * keep [logoKey], so they stay valid.
      */
-    private fun missKey(key: String): String = "logo2" + key.removePrefix("logo")
+    private fun missKey(key: String): String = "logo3" + key.removePrefix("logo")
 
     /** Whether [warmLogos] has run, so it reads the disk once a run. */
     private var logosWarm = false
@@ -1781,7 +1796,7 @@ class OnlineMetadata(
         logosWarm = true
         runCatching { cache.logos(MEMORY_ENTRIES) }.getOrNull()?.asReversed()?.forEach { (stored, answer) ->
             val key = when {
-                stored.startsWith("logo2|") -> if (answer.url == null) "logo" + stored.removePrefix("logo2") else return@forEach
+                stored.startsWith("logo3|") -> if (answer.url == null) "logo" + stored.removePrefix("logo3") else return@forEach
                 answer.url == null -> return@forEach
                 else -> stored
             }
@@ -1794,51 +1809,156 @@ class OnlineMetadata(
      * null, meaning the title has none), or null when it has not been looked up yet.
      */
     fun peekLogo(info: MetaInfo): LogoAnswer? {
-        if (!store.now.enabled || info.provider != MetaProvider.Tmdb) return LogoAnswer(null)
-        return logoMemory[logoKey(info, tmdbLanguage())]
+        if (!store.now.enabled) return LogoAnswer(null)
+        val lang = tmdbLanguage()
+        if (info.provider == MetaProvider.TvMaze && extrasMemory[extrasKey(info, lang, region())]?.imdbId == null) {
+            return LogoAnswer(null)
+        }
+        return logoMemory[logoKey(info, lang)]
     }
 
     /**
      * The address of [info]'s title logo, the film's or show's name drawn as a picture with a
-     * clear ground (TMDB's `logos`), for the Home carousel to set in place of the name: in the UI
-     * language, else English, else one with no words, PNG only, since an SVG would not decode.
-     * One call per title, kept with the answers ([MetadataCache.logo]), a title with none
-     * included. Null while off, for TVmaze and AniList (who have no logos), or when TMDB could
-     * not be asked.
+     * clear ground: TMDB's `logos` (bridging AniList matches to TMDB through cached `tmdbAnime`
+     * or [IdMapApi]), falling back to Wikidata's P154 logo when TMDB has none and the title's
+     * IMDb id is known. One answer per title, kept in [MetadataCache.logo].
      */
     suspend fun logo(info: MetaInfo): String? {
+        if (!store.now.enabled) return null
         peekLogo(info)?.let { return it.url }
         val lang = tmdbLanguage()
         val key = logoKey(info, lang)
-        (cache.logo(key)?.takeIf { it.url != null } ?: cache.logo(missKey(key))?.takeIf { it.url == null })?.let { stored ->
+        cache.logo(key)?.takeIf { it.url != null }?.let { stored ->
             logoMemory[key] = stored
             return stored.url
         }
+        if (storedExtras(info)?.wikidataLogo == null) {
+            cache.logo(missKey(key))?.takeIf { it.url == null }?.let { stored ->
+                logoMemory[key] = stored
+                return null
+            }
+        }
         return lockFor(key).withLock {
             logoMemory[key]?.let { return@withLock it.url }
-            if (paused(MetaProvider.Tmdb)) return@withLock null
-            val s = store.now
-            if (!tmdbUsable(s)) return@withLock null
-            val apiKey = activeKey(s)
             val ui = lang.substringBefore('-').lowercase()
             val film = info.kind == MetaKind.Film
-            var reply = retrying { tmdb.logos(apiKey, film, info.id, MetaRules.logoLanguages(ui, info.originalLanguage)) }
-            // No logo in any of the five languages: one more call without the filter, for the title
-            // whose only logo is in a language nobody guessed (a Korean one on a Malayalam show).
-            val askedBefore = unfilteredAsked[key] == true
-            if (reply is MetaReply.Ok && reply.value.isEmpty() && !askedBefore) {
-                unfilteredAsked[key] = true
-                reply = retrying { tmdb.logos(apiKey, film, info.id, emptyList()) }
+            var tmdbUrl: String? = null
+            var tmdbSettled = info.provider == MetaProvider.TvMaze
+            if (info.provider == MetaProvider.Tmdb || info.provider == MetaProvider.AniList) {
+                val s = store.now
+                if (!paused(MetaProvider.Tmdb) && tmdbUsable(s)) {
+                    val apiKey = activeKey(s)
+                    val (tmdbId, idSettled) = if (info.provider == MetaProvider.Tmdb) {
+                        info.id to true
+                    } else {
+                        animeTmdbLogoId(info, apiKey)
+                    }
+                    if (!idSettled) return@withLock wikidataLogoFor(info)
+                    if (tmdbId == null) {
+                        tmdbSettled = true
+                    } else {
+                        val original = if (info.provider == MetaProvider.AniList) {
+                            info.originalLanguage.ifBlank { "ja" }
+                        } else {
+                            info.originalLanguage
+                        }
+                        var reply = retrying { tmdb.logos(apiKey, film, tmdbId, MetaRules.logoLanguages(ui, original)) }
+                        var picked = if (reply is MetaReply.Ok) MetaRules.logo(reply.value, ui) else null
+                        // No usable logo in any of the five languages: one more call without the filter,
+                        // for a title whose filtered response was empty or held only unusable marks.
+                        val askedBefore = unfilteredAsked[key] == true
+                        if (reply is MetaReply.Ok && picked == null && !askedBefore) {
+                            unfilteredAsked[key] = true
+                            reply = retrying { tmdb.logos(apiKey, film, tmdbId, emptyList()) }
+                            if (reply is MetaReply.Ok) picked = MetaRules.logo(reply.value, ui)
+                        }
+                        when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
+                            null -> {
+                                tmdbUrl = picked?.let { tmdb.logoUrl(it) }
+                                tmdbSettled = true
+                            }
+                            Outcome.Nothing -> tmdbSettled = true
+                            else -> return@withLock wikidataLogoFor(info)
+                        }
+                    }
+                }
             }
-            val answer = when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
-                null -> LogoAnswer(MetaRules.logo((reply as MetaReply.Ok).value, ui)?.let { tmdb.logoUrl(it) })
-                Outcome.Nothing -> LogoAnswer(null)
-                else -> return@withLock null
+            val resolved = tmdbUrl ?: wikidataLogoFor(info)
+            if (resolved == null && !tmdbSettled) return@withLock null
+            val answer = LogoAnswer(resolved)
+            if (resolved != null || info.provider != MetaProvider.TvMaze) {
+                cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
             }
-            cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
             logoMemory[key] = answer
             answer.url
         }
+    }
+
+    /**
+     * Bridges an AniList [info] to its TMDB id for clearlogo lookup, reusing `tmdbAnime`'s cached id
+     * first, then in-memory [idMaps], TMDB search over the title and aliases, and [IdMapApi].
+     * The boolean is false when TMDB could not be asked (throttled, refused or offline).
+     */
+    private suspend fun animeTmdbLogoId(info: MetaInfo, apiKey: String): Pair<String?, Boolean> {
+        val film = info.kind == MetaKind.Film
+        val idKey = if (film) "anime|tmdbfilm|${info.id}" else "anime|tmdbid|${info.id}"
+        val cached = AnimeStored.readId(cache.season(idKey))
+        if (cached !== AnimeStored.MISSING) return cached to true
+        idMaps[info.id]?.let { known ->
+            val mapped = known.tmdb ?: known.imdb?.let { linkedTitle(apiKey, it)?.takeIf { f -> f.film == film }?.id }
+            if (mapped != null) {
+                cache.putSeason(idKey, AnimeStored.id(mapped))
+                return mapped to true
+            }
+        }
+        var found: String? = null
+        val names = (listOf(info.title) + info.aliases).filter { it.isNotBlank() }.distinct().take(TMDB_NAMES)
+        for (name in names) {
+            when (val outcome = tmdbSearch(apiKey, MetaQuery(title = name, year = if (film) info.year else null, kind = info.kind), ENGLISH, film = film)) {
+                is SearchOutcome.Found -> {
+                    found = outcome.candidate.id
+                    break
+                }
+                is SearchOutcome.Stopped -> return null to false
+                SearchOutcome.None -> Unit
+            }
+        }
+        if (found == null && now() >= idMapPausedUntil) {
+            var ids = idMaps[info.id]
+            if (ids == null) {
+                when (val reply = idMap.forAniList(info.id)) {
+                    is MetaReply.Ok -> {
+                        ids = reply.value
+                        idMaps[info.id] = reply.value
+                    }
+                    is MetaReply.Throttled -> idMapPausedUntil = now() + reply.retryAfterMs
+                    else -> Unit
+                }
+            }
+            found = ids?.tmdb ?: ids?.imdb?.let { linkedTitle(apiKey, it)?.takeIf { f -> f.film == film }?.id }
+        }
+        cache.putSeason(idKey, AnimeStored.id(found))
+        return found to true
+    }
+
+    /**
+     * Wikidata's P154 logo when [info]'s kept extras already carry it (piggybacked on [askScores]),
+     * or by asking Wikidata once when [info]'s kept extras know an IMDb id and TMDB had no logo.
+     */
+    private suspend fun wikidataLogoFor(info: MetaInfo): String? {
+        val extras = storedExtras(info) ?: return null
+        extras.wikidataLogo?.let { return it }
+        val imdb = extras.imdbId ?: return null
+        if (wikidataLogoAsked[imdb] == true || now() < wikidataPausedUntil) return null
+        wikidataLogoAsked[imdb] = true
+        val got = askWikidata(imdb) ?: return null
+        if (got.logoUrl != null) {
+            val eKey = extrasKey(info, tmdbLanguage(), region())
+            val updated = extras.copy(wikidataLogo = got.logoUrl)
+            cache.putExtras(eKey, updated)
+            extrasMemory[eKey] = updated
+        }
+        return got.logoUrl
     }
 
     // ---- the cache ----------------------------------------------------------------------------
@@ -1861,6 +1981,8 @@ class OnlineMetadata(
         seasonMemory.clear()
         guideMemory.clear()
         logoMemory.clear()
+        unfilteredAsked.clear()
+        wikidataLogoAsked.clear()
         runtimeVerdicts.clear()
     }
 
@@ -1903,7 +2025,18 @@ class OnlineMetadata(
          * route ([TmdbRoute]) carries TMDB's pictures on a network that blocks TMDB, kept under
          * TMDB's own address; it is listed for the picture connect timeout.
          */
-        val IMAGE_HOSTS = setOf("image.tmdb.org", TmdbApi.ROUTE_HOST, "static.tvmaze.com", "s4.anilist.co", "img.anili.st", "media.kitsu.app", "media.kitsu.io", "img1.ak.crunchyroll.com")
+        val IMAGE_HOSTS = setOf(
+            "image.tmdb.org",
+            TmdbApi.ROUTE_HOST,
+            "static.tvmaze.com",
+            "s4.anilist.co",
+            "img.anili.st",
+            "media.kitsu.app",
+            "media.kitsu.io",
+            "img1.ak.crunchyroll.com",
+            "commons.wikimedia.org",
+            "upload.wikimedia.org",
+        )
 
         /** An episode number past this that a TMDB show lacks is tried as an anime numbered straight through. */
         private const val ABSOLUTE_FROM = 24

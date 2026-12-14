@@ -175,19 +175,28 @@ class HomeAutoFillTest {
     }
 
     @Test
-    fun `a logo in the UI language beats English, and only PNGs that read as a line`() {
-        fun logo(path: String, lang: String?, aspect: Double = 3.0, width: Int = 500, votes: Double = 5.0) =
-            MetaPoster(path = path, language = lang, aspect = aspect, width = width, voteAverage = votes)
+    fun `a logo in the UI language beats English, SVGs rasterize as PNG, and stacked logos are fallback tier 5`() {
+        fun logo(path: String, lang: String?, aspect: Double = 3.0, width: Int = 500, votes: Double = 5.0, count: Int = 3) =
+            MetaPoster(path = path, language = lang, aspect = aspect, width = width, voteAverage = votes, voteCount = count)
         val logos = listOf(
             logo("/en.png", "en", votes = 9.0),
             logo("/ml.png", "ml"),
-            logo("/ml.svg", "ml", votes = 10.0),
+            logo("/ml-vec.svg", "ml", votes = 4.0),
             logo("/tall.png", "ml", aspect = 0.9, votes = 10.0),
             logo("/small.png", "ml", width = 100, votes = 10.0),
         )
         assertEquals("/ml.png", MetaRules.logo(logos, "ml-IN")?.path)
         assertEquals("/en.png", MetaRules.logo(logos, "de")?.path)
-        assertNull(MetaRules.logo(listOf(logo("/x.svg", "en")), "en"))
+        // TMDB rasterizes vector logos when asked for `.png` on its CDN.
+        assertEquals("/x.png", MetaRules.logo(listOf(logo("/x.svg", "en")), "en")?.path)
+        // Stacked logos (0.75..1.19) stand in only when no wide (>= 1.2) logo exists; < 0.75 posters are rejected.
+        assertEquals("/tall.png", MetaRules.logo(listOf(logo("/tall.png", "en", aspect = 0.9)), "en")?.path)
+        assertNull(MetaRules.logo(listOf(logo("/poster.png", "en", aspect = 0.67)), "en"))
+        // Community-vetted logos (>= 3 votes) beat a 1-vote 10.0 upload.
+        assertEquals(
+            "/official.png",
+            MetaRules.logo(listOf(logo("/fan.png", "en", votes = 10.0, count = 1), logo("/official.png", "en", votes = 6.5, count = 15)), "en")?.path,
+        )
     }
 
     @Test

@@ -30,17 +30,42 @@ export interface Want {
     priority?: boolean
 }
 
+type DatedAsk = PickedAsk & { durationMin?: number }
+
+const withDuration = new WeakMap<PosterAsk, Map<number, DatedAsk>>()
+
+function durationMinutes(durationSec: number | undefined): number | null {
+    if (typeof durationSec !== 'number' || !Number.isFinite(durationSec) || durationSec < 30) return null
+    const min = Math.round(durationSec / 60)
+    return min >= 1 && min <= 10_000 ? min : null
+}
+
 /**
  * The poster question for `item`: the one its name asks (item.poster), or, where the viewer chose
  * a title for it ("Choose the right poster"), that title by its id. Read in an effect or a memo it
  * tracks the picks, so a card, the hero and the video's page redraw at once with the pick. Null when
  * the name asks nothing and nothing was picked.
  */
-export function askOf(item: { chatId: number; messageId: number; poster: PosterAsk | null; title: string }): PickedAsk | null {
+export function askOf(item: { chatId: number; messageId: number; poster: PosterAsk | null; title: string; duration?: number }): PickedAsk | null {
     // "No match" (the apps' Wrong match) beats everything: nothing is asked, the file's own name and picture stay.
     if (noMatchOf(item.chatId, item.messageId)) return null
     const pick = pickOf(item.chatId, item.messageId)
-    return pick ? withPick(item.poster, pick, item.title) : item.poster
+    if (pick) return withPick(item.poster, pick, item.title)
+    const poster = item.poster
+    if (!poster || poster.year || poster.series || poster.tmdbId || poster.imdbId) return poster
+    const durationMin = durationMinutes(item.duration)
+    if (!durationMin) return poster
+    let byMin = withDuration.get(poster)
+    if (!byMin) {
+        byMin = new Map()
+        withDuration.set(poster, byMin)
+    }
+    let wrapped = byMin.get(durationMin)
+    if (!wrapped) {
+        wrapped = { ...poster, durationMin }
+        byMin.set(durationMin, wrapped)
+    }
+    return wrapped
 }
 
 /**
@@ -54,7 +79,7 @@ export function hintsParam(hints: readonly string[] | null | undefined): string 
 }
 
 /** The question as the worker takes it. */
-function query(a: PickedAsk): string {
+function query(a: DatedAsk): string {
     const q = new URLSearchParams({ k: a.kind, t: a.title })
     if (a.picked && a.tmdbId) q.set('p', '1')
     if (a.year) q.set('y', String(a.year))
@@ -66,6 +91,9 @@ function query(a: PickedAsk): string {
     // The chat title's languages (HX24): sent only when there are some, so the keys of chats with none stay as they were.
     const hints = hintsParam(a.hints)
     if (hints) q.set('h', hints)
+    if (!a.picked && !a.year && !a.series && !a.tmdbId && !a.imdbId && a.durationMin && a.durationMin >= 1 && a.durationMin <= 10_000) {
+        q.set('d', String(Math.round(a.durationMin)))
+    }
     return q.toString()
 }
 

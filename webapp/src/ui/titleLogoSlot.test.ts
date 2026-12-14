@@ -3,6 +3,7 @@
 // the timer per title when reused across carousel slides.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { test } from 'node:test'
 import { CEILING_MS, createLogoSlot, type LogoSlotView, type LogoTimers } from './titleLogoSlot.ts'
 
@@ -125,4 +126,50 @@ test('reusing TitleLogo across slides resets the 2.5 s ceiling per title and ign
 test('styles.css keeps flex bottom alignment on .title-logo-slot when NameMark renders inside it', () => {
     const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     assert.match(css, /:not\(\.title-logo-slot\):has\(>\s*\.title-mark\)\s*\{[^}]*display:\s*block/)
+})
+
+test('TitleLogo scanLogoPixels auto-crops transparent margins and classifies bright and dark ink', () => {
+    const src = readFileSync(new URL('./TitleLogo.tsx', import.meta.url), 'utf8')
+    const pureSection = src
+        .slice(0, src.indexOf('interface CachedScan'))
+        .replace(/^import .*$/gm, '')
+        .replace(/^export /gm, '')
+    const js = `${stripTypeScriptTypes(pureSection)}\nreturn { BRIGHT, DARK, TRIM_ALPHA, scanLogoPixels };`
+    const { BRIGHT, DARK, scanLogoPixels } = new Function(js)() as {
+        BRIGHT: number
+        DARK: number
+        scanLogoPixels: (px: Uint8ClampedArray, w: number, h: number) => { tone: number | null; crop: { x: number; y: number; w: number; h: number } | null }
+    }
+
+    // 20x12 image with dark ink (RGB 10,12,16) inside (4..15, 3..8) and alpha=4 export dust at (0,0).
+    const darkPx = new Uint8ClampedArray(20 * 12 * 4)
+    darkPx[3] = 4
+    for (let y = 3; y <= 8; y++) {
+        for (let x = 4; x <= 15; x++) {
+            const i = (y * 20 + x) * 4
+            darkPx[i] = 10
+            darkPx[i + 1] = 12
+            darkPx[i + 2] = 16
+            darkPx[i + 3] = 255
+        }
+    }
+    const darkRes = scanLogoPixels(darkPx, 20, 12)
+    assert.ok(darkRes.tone !== null && darkRes.tone < DARK)
+    assert.deepEqual(darkRes.crop, { x: 4, y: 3, w: 12, h: 6 })
+
+    // Already-tight white logo (> BRIGHT) returns crop: null so no redundant data URL is generated.
+    const whitePx = new Uint8ClampedArray(10 * 6 * 4)
+    for (let i = 0; i < whitePx.length; i += 4) {
+        whitePx[i] = 250
+        whitePx[i + 1] = 250
+        whitePx[i + 2] = 250
+        whitePx[i + 3] = 255
+    }
+    const whiteRes = scanLogoPixels(whitePx, 10, 6)
+    assert.ok(whiteRes.tone !== null && whiteRes.tone > BRIGHT)
+    assert.equal(whiteRes.crop, null)
+
+    // Fully transparent / empty buffers never throw.
+    assert.deepEqual(scanLogoPixels(new Uint8ClampedArray(10 * 6 * 4), 10, 6), { tone: null, crop: null })
+    assert.deepEqual(scanLogoPixels(new Uint8ClampedArray(0), 0, 0), { tone: null, crop: null })
 })

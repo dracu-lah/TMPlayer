@@ -116,26 +116,55 @@ export function trailer(videos: Json[]): string | null {
 /** A profile or still file as the page asks it by: "/abc.jpg" only. */
 const file = (v: unknown): string | null => (typeof v === 'string' && /^\/[A-Za-z0-9_-]{8,64}\.(jpg|png|webp)$/.test(v) ? v : null)
 
-/** MetaRules.LOGO_MIN_ASPECT and LOGO_MIN_WIDTH: a narrower logo is a stacked badge, a smaller one too soft. */
+/** MetaRules.LOGO_MIN_ASPECT, LOGO_STACKED_MIN_ASPECT, LOGO_MIN_VOTES and LOGO_MIN_WIDTH. */
 const LOGO_MIN_ASPECT = 1.2
+const LOGO_STACKED_MIN_ASPECT = 0.75
+const LOGO_MIN_VOTES = 3
 const LOGO_MIN_WIDTH = 200
+const LOGO_LANGUAGES = 5
+const LOGO_FILE = /^\/[A-Za-z0-9_-]{8,64}\.(png|svg)$/i
+const NON_LATIN = new Set([
+    'hi', 'te', 'ta', 'ml', 'kn', 'bn', 'mr', 'pa', 'gu', 'ur', 'ne', 'si', 'ko', 'ja', 'zh', 'cn', 'th',
+    'ru', 'uk', 'bg', 'sr', 'el', 'ar', 'fa', 'he', 'hy', 'ka',
+])
+const latin = (lang: string) => !NON_LATIN.has(lang)
 
 /**
- * MetaRules.logo: the title logo to draw from TMDB's `images.logos`, English before one with no
- * words (the web is asked in English), PNG only, wide rather than tall, then by votes and width.
+ * MetaRules.logo: the title logo to draw from TMDB's `images.logos`, UI language first, then
+ * English, wordless, same script and other scripts; wide (`>= 1.2`) before stacked (`0.75..1.19`
+ * fallback when no wide logo exists); `.svg` rewritten to `.png` for TMDB CDN rasterization;
+ * community-voted (`>= 3` votes) before single-vote uploads, then by average, vote count and width.
  */
-export function logo(logos: Json[]): string | null {
-    const tier = (l: Json) => {
-        const lang = typeof l.iso_639_1 === 'string' && l.iso_639_1 && l.iso_639_1 !== 'xx' ? l.iso_639_1.toLowerCase() : null
-        return lang === 'en' ? 0 : lang === null ? 1 : null
+export function logo(logos: Json[], uiLanguage = 'en'): string | null {
+    if (!Array.isArray(logos)) return null
+    const ui = String(uiLanguage || 'en').split('-')[0].toLowerCase() || 'en'
+    const langTier = (l: Json) => {
+        const raw = typeof l.iso_639_1 === 'string' ? l.iso_639_1.trim().toLowerCase() : ''
+        const lang = raw && raw !== 'xx' ? raw : null
+        if (lang !== null && lang === ui) return 0
+        if (lang === 'en') return 1
+        if (lang === null) return 2
+        return latin(lang) === latin(ui) ? 3 : 4
     }
     const aspect = (l: Json) => Number(l.aspect_ratio) || (Number(l.height) > 0 ? Number(l.width) / Number(l.height) : 0)
     const picked = logos
-        .filter((l) => !!l && typeof l === 'object' && typeof l.file_path === 'string' && /^\/[A-Za-z0-9_-]{8,64}\.png$/.test(l.file_path) && aspect(l) >= LOGO_MIN_ASPECT && Number(l.width) >= LOGO_MIN_WIDTH)
-        .map((l) => ({ l, tier: tier(l) }))
-        .filter((x): x is { l: Json; tier: number } => x.tier !== null)
-        .sort((a, b) => a.tier - b.tier || Number(b.l.vote_average ?? 0) - Number(a.l.vote_average ?? 0) || Number(b.l.vote_count ?? 0) - Number(a.l.vote_count ?? 0) || Number(b.l.width ?? 0) - Number(a.l.width ?? 0))
-    return picked[0]?.l.file_path ?? null
+        .flatMap((l) => {
+            if (!l || typeof l !== 'object' || typeof l.file_path !== 'string' || !LOGO_FILE.test(l.file_path)) return []
+            const a = aspect(l)
+            const w = Number(l.width)
+            if (!Number.isFinite(a) || a < LOGO_STACKED_MIN_ASPECT || !Number.isFinite(w) || w < LOGO_MIN_WIDTH) return []
+            const tier = a >= LOGO_MIN_ASPECT ? langTier(l) : LOGO_LANGUAGES + langTier(l)
+            return [{ l, tier, path: `${l.file_path.slice(0, -4)}.png` }]
+        })
+        .sort(
+            (a, b) =>
+                a.tier - b.tier ||
+                ((Number(b.l.vote_count) || 0) >= LOGO_MIN_VOTES ? 1 : 0) - ((Number(a.l.vote_count) || 0) >= LOGO_MIN_VOTES ? 1 : 0) ||
+                (Number(b.l.vote_average) || 0) - (Number(a.l.vote_average) || 0) ||
+                (Number(b.l.vote_count) || 0) - (Number(a.l.vote_count) || 0) ||
+                (Number(b.l.width) || 0) - (Number(a.l.width) || 0),
+        )
+    return picked[0]?.path ?? null
 }
 
 /** MetaApis.tmdbExtras. */
@@ -157,7 +186,7 @@ export function nextEpisode(o: unknown): Extras['next'] {
     return season > 0 && episode > 0 && airDate ? { season, episode, airDate } : null
 }
 
-export function extras(json: Json, film: boolean, region: string): Extras {
+export function extras(json: Json, film: boolean, region: string, uiLanguage = 'en'): Extras {
     const genres = strings(objects(json.genres), 'name')
     const usual = (Array.isArray(json.episode_run_time) ? json.episode_run_time : []).map(Number).find((n: number) => n > 0)
     const runtime = film ? Number(json.runtime) || null : (usual ?? (Number(json.last_episode_to_air?.runtime) || null))
@@ -192,7 +221,7 @@ export function extras(json: Json, film: boolean, region: string): Extras {
         seasonList: film ? [] : seasonList(json.seasons),
         next: film ? null : nextEpisode(json.next_episode_to_air),
         imdb: /^tt\d+$/.test(imdb) ? imdb : null,
-        logo: logo(objects(json.images?.logos)),
+        logo: logo(objects(json.images?.logos), uiLanguage),
         seasonGroup: null,
         listedSeasons: [],
         listedNext: null,

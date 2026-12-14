@@ -1360,7 +1360,13 @@ class GarbageInputTest {
                 runBlocking { maze.show("q"); maze.episode("1", 1, 1); maze.episodes("1"); maze.extras("1") }
             }
             survive("OmdbApi", shown) { runBlocking { OmdbApi(http, limiter, "t").scores("k", "tt1") } }
-            survive("WikidataApi", shown) { runBlocking { WikidataApi(http, limiter, "t").scores("tt1") } }
+            survive("WikidataApi", shown) {
+                runBlocking {
+                    WikidataApi(http, limiter, "t").scores("tt0133093")
+                    WikidataApi(http, limiter, "t").lookup("tt0133093")
+                    WikidataApi.commonsLogoUrl(shown)
+                }
+            }
             val ani = AniListApi(http, limiter, "t")
             survive("AniListApi", shown) { runBlocking { ani.search("q"); ani.extras("1"); ani.episodes("1") } }
             // T11: the anime episode sources, each asked for its episodes with nonsense coming back.

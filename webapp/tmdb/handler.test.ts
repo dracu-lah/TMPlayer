@@ -2,7 +2,7 @@
 // throttle, a refused key, a missing key, and that the key is only ever sent to TMDB.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createHandler, FOUND_TTL, MISS_TTL, type Deps } from './handler.ts'
+import { commonsAddress, commonsLogoPath, createHandler, FOUND_TTL, IMAGE_HOSTS, MISS_TTL, type Deps } from './handler.ts'
 import { MATCHER_VERSION } from './match.ts'
 
 const KEY = 'test-key-123'
@@ -409,4 +409,80 @@ test('one set of hints is one key: order and case do not matter, an invalid h is
     const picked = createHandler(mock((u) => (u.pathname.includes('/tv/') ? j(tv) : j({}, 404))).deps)
     await get(picked, '/tmdb/poster?k=show&t=Bigg+Boss&id=2&p=1')
     assert.equal((await get(picked, '/tmdb/poster?k=show&t=Bigg+Boss&id=2&p=1&h=ml')).headers.get('x-poster-cache'), 'hit')
+})
+
+test('a yearless film with d= verifies against TMDB runtime, caches per duration, and ignores garbage d=', async () => {
+    const m = mock((u) => {
+        if (u.pathname.endsWith('/search/movie')) return j({ results: [film(4, 'Night Train', 2019)] })
+        if (u.pathname.endsWith('/movie/4')) return j({ ...film(4, 'Night Train', 2019), runtime: 116 })
+        return j({ results: [] })
+    })
+    const handle = createHandler(m.deps)
+
+    const matched = await get(handle, '/tmdb/poster?k=film&t=Night+Train&d=118')
+    assert.equal((await matched.json()).match, true)
+
+    // A short clip of the same name fails the runtime check and is kept under its own d= miss key.
+    const wrongLen = await get(handle, '/tmdb/poster?k=film&t=Night+Train&d=45')
+    assert.equal((await wrongLen.json()).match, false)
+
+    // Re-asking d=118 still hits the cached match.
+    const hit = await get(handle, '/tmdb/poster?k=film&t=Night+Train&d=118')
+    assert.equal(hit.headers.get('x-poster-cache'), 'hit')
+    assert.equal((await hit.json()).match, true)
+
+    // Garbage d= is ignored cleanly rather than throwing or returning 400.
+    for (const bad of ['0', '-5', 'abc', '99999999', '%00']) {
+        const r = await get(handle, `/tmdb/poster?k=film&t=Night+Train&d=${bad}`)
+        assert.equal(r.status, 200, bad)
+        assert.equal((await r.json()).match, false)
+    }
+})
+
+test('extras leaves include_image_language unfiltered, bridges AniList to TMDB clearlogos, and serves Commons P154 logos', async () => {
+    const bouma = mock((u) =>
+        u.pathname.endsWith('/tv/1733518')
+            ? j({ id: 1733518, genres: [], images: { logos: [{ file_path: '/bouma_ml01.svg', iso_639_1: 'ml', aspect_ratio: 2.5, width: 500, height: 200, vote_average: 6, vote_count: 4 }] } })
+            : j({}, 404),
+    )
+    const boumaBody = await (await get(createHandler(bouma.deps), '/tmdb/extras?k=show&id=1733518')).json()
+    assert.equal(boumaBody.logo, '/bouma_ml01.png')
+    assert.equal(bouma.calls[0].searchParams.has('include_image_language'), false)
+
+    // AniList extras bridge via IdMapApi to TMDB /images when TMDB_API_KEY is configured.
+    const ani = mock((u) => {
+        if (u.hostname === 'graphql.anilist.co') {
+            return j({ data: { Media: { idMal: 52991, genres: ['Fantasy'], averageScore: 91, duration: 24, characters: { edges: [] } } } })
+        }
+        if (u.hostname === 'arm.haglund.dev') return j({ myanimelist: 52991, themoviedb: 209867 })
+        if (u.pathname.endsWith('/tv/209867/images')) {
+            return j({ logos: [{ file_path: '/frieren_en.svg', iso_639_1: 'en', aspect_ratio: 2.8, width: 600, height: 214, vote_average: 8, vote_count: 5 }] })
+        }
+        return j({}, 404)
+    })
+    const aniBody = await (await get(createHandler(ani.deps), '/tmdb/extras?k=show&id=154587&a=1')).json()
+    assert.equal(aniBody.logo, '/frieren_en.png')
+
+    // Wikimedia Commons P154 allowlist and /wm/ image route.
+    assert.ok(IMAGE_HOSTS.has('commons.wikimedia.org'))
+    assert.ok(IMAGE_HOSTS.has('upload.wikimedia.org'))
+    assert.equal(commonsLogoPath('http://commons.wikimedia.org/wiki/Special:FilePath/The%20Matrix%20logo.svg'), '/wm/The_Matrix_logo.svg')
+    assert.equal(commonsLogoPath('File:RRR Logo.png'), '/wm/RRR_Logo.png')
+    for (const bad of ['', null, 42, 'https://evil.example/wiki/Special:FilePath/a.svg', '../../etc/passwd.png', 'File:photo.jpg']) {
+        assert.equal(commonsLogoPath(bad), null, String(bad))
+    }
+    assert.equal(commonsAddress('The_Matrix_logo.svg'), 'https://commons.wikimedia.org/wiki/Special:FilePath/The_Matrix_logo.svg?width=500')
+    assert.equal(commonsAddress('../../etc/passwd.png'), null)
+
+    const wm = mock((u) =>
+        u.href === 'https://commons.wikimedia.org/wiki/Special:FilePath/The_Matrix_logo.svg?width=500'
+            ? new Response('png-bytes', { headers: { 'content-type': 'image/png' } })
+            : new Response('', { status: 404 }),
+    )
+    const wmHandle = createHandler(wm.deps)
+    const wmOk = await get(wmHandle, '/tmdb/img/w500/wm/The_Matrix_logo.svg')
+    assert.equal(wmOk.status, 200)
+    assert.equal(await wmOk.text(), 'png-bytes')
+    assert.equal((await get(wmHandle, '/tmdb/img/w342/wm/The_Matrix_logo.svg')).status, 404)
+    assert.equal((await get(wmHandle, '/tmdb/img/w500/wm/..%2F..%2Fetc.png')).status, 404)
 })

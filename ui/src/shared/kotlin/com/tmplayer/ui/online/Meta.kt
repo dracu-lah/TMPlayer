@@ -675,15 +675,14 @@ fun TitleArt(
         if (decoded == null) failed = true else logo = decoded
     }
     val shown = logo
-    // Logos are drawn for dark grounds, white or near white as a rule, and a white one on a light
-    // theme's page would vanish. Such a logo is set in the page's ink there instead, its shape
-    // kept; a coloured one (gold, red) reads on either ground and is drawn as it is. This replaced
-    // a dark glow behind every logo, which read as a smudge on the light page. The verdict is
-    // kept per logo, so a page seen before has it on the first frame.
-    var bright by remember(url, shown) { mutableStateOf(url?.let { LogoTone.known(it) }) }
+    // Logos are drawn for dark grounds, white or near white as a rule, while Wikimedia Commons and
+    // some TMDB uploads are black ink on a clear ground: a white logo on a light page or a near-black
+    // one (< 0.15 luminance) on a dark page is set in the page's ink, its shape kept, and transparent
+    // PNG margins are trimmed in the same pixel scan. Kept per logo for frame-1 reuse.
+    var scan by remember(url, shown) { mutableStateOf(url?.let { LogoTone.known(it) }) }
     LaunchedEffect(url, shown) {
-        if (url == null || shown == null || bright != null) return@LaunchedEffect
-        bright = withContext(Dispatchers.Default) { LogoTone.of(url, shown) }
+        if (url == null || shown == null || scan != null) return@LaunchedEffect
+        scan = withContext(Dispatchers.Default) { LogoTone.of(url, shown) }
     }
     // How long the place is held for a logo still on its way, per title; a match arriving later for
     // the same title keeps the elapsed wait so the placeholder never flashes back over the name.
@@ -698,14 +697,19 @@ fun TitleArt(
         kotlinx.coroutines.delay(waitMs)
         waited = true
     }
+    val verdict = scan
     val ink = Tone.text
     val light = Tone.background.luminance() > 0.5f
-    val tint = if (light && bright == true) androidx.compose.ui.graphics.ColorFilter.tint(ink) else null
+    val tint = if (verdict != null && ((light && verdict.bright) || (!light && verdict.dark))) {
+        androidx.compose.ui.graphics.ColorFilter.tint(ink)
+    } else {
+        null
+    }
     val noLogo = online == null || !enabled || failed || (answer != null && url == null) || (meta == null && settled)
     val step: Any = when {
-        // On a light page a logo waits the few milliseconds for its verdict, so a white one is
-        // never drawn white first.
-        shown != null && (!light || bright != null) -> shown
+        // Wait the sub-millisecond scan so neither white-on-light nor black-on-dark flashes untinted,
+        // nor shifts aspect ratio when transparent margins are trimmed.
+        shown != null && verdict != null -> RenderedLogo(shown, verdict)
         noLogo || waited -> TitleStep.Name
         else -> TitleStep.Held
     }
@@ -715,7 +719,7 @@ fun TitleArt(
     )
     androidx.compose.animation.Crossfade(targetState = step, animationSpec = com.tmplayer.ui.theme.Motion.standard(), modifier = slotModifier, label = "titleArt") { picture ->
         when (picture) {
-            is ImageBitmap -> LogoImage(picture, tint, maxWidth, maxHeight, alignment, minHeight = minBoxHeight)
+            is RenderedLogo -> LogoImage(picture.bitmap, tint, maxWidth, maxHeight, alignment, minHeight = minBoxHeight, scan = picture.scan)
             TitleStep.Name -> nameSlot()
             // The name laid out and not drawn, the place it would take, with a logo shaped
             // placeholder over it; nothing a screen reader reads twice.
@@ -758,7 +762,7 @@ private fun LogoSkeleton(maxWidth: androidx.compose.ui.unit.Dp, alignment: Align
     }
 }
 
-/** A decoded title logo inside [maxWidth] by [maxHeight], its own shape kept, at [alignment]. */
+/** A decoded title logo inside [maxWidth] by [maxHeight], transparent margins trimmed, at [alignment]. */
 @Composable
 private fun LogoImage(
     picture: ImageBitmap,
@@ -767,19 +771,32 @@ private fun LogoImage(
     maxHeight: androidx.compose.ui.unit.Dp,
     alignment: Alignment,
     minHeight: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
+    scan: LogoScan? = null,
 ) {
-    val ratio = picture.width.toFloat() / picture.height.coerceAtLeast(1)
+    val left = (scan?.left ?: 0).coerceIn(0, (picture.width - 1).coerceAtLeast(0))
+    val top = (scan?.top ?: 0).coerceIn(0, (picture.height - 1).coerceAtLeast(0))
+    val cropW = (scan?.width ?: picture.width).coerceIn(1, (picture.width - left).coerceAtLeast(1))
+    val cropH = (scan?.height ?: picture.height).coerceIn(1, (picture.height - top).coerceAtLeast(1))
+    val ratio = cropW.toFloat() / cropH.coerceAtLeast(1)
+    val filter = Thumbnails.drawFilter
+    val painter = remember(picture, left, top, cropW, cropH, filter) {
+        androidx.compose.ui.graphics.painter.BitmapPainter(
+            image = picture,
+            srcOffset = androidx.compose.ui.unit.IntOffset(left, top),
+            srcSize = androidx.compose.ui.unit.IntSize(cropW, cropH),
+            filterQuality = filter,
+        )
+    }
     Box(
         Modifier.fillMaxWidth().then(if (minHeight.isSpecified) Modifier.heightIn(min = minHeight) else Modifier),
         contentAlignment = alignment,
     ) {
         Box(Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentAlignment = alignment) {
             Image(
-                picture,
+                painter = painter,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 alignment = alignment,
-                filterQuality = Thumbnails.drawFilter,
                 colorFilter = tint,
                 modifier = Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = maxWidth / maxHeight > ratio),
             )
@@ -787,9 +804,21 @@ private fun LogoImage(
     }
 }
 
-/** A title logo already decoded, and whether it is white or near it (set in the page's ink on a light page). */
+private data class RenderedLogo(val bitmap: ImageBitmap, val scan: LogoScan)
+
+/**
+ * A title logo already decoded, and whether it is near-white ([bright], inked on a light page) or
+ * near-black ([dark], lifted in light ink on a dark page).
+ */
 @androidx.compose.runtime.Immutable
-class TitleLogo(val picture: ImageBitmap, val bright: Boolean)
+class TitleLogo(val picture: ImageBitmap, val bright: Boolean, val dark: Boolean = false) {
+    internal var scan: LogoScan? = null
+        private set
+
+    internal constructor(picture: ImageBitmap, scan: LogoScan) : this(picture, scan.bright, scan.dark) {
+        this.scan = scan
+    }
+}
 
 /**
  * [meta]'s title logo only if it is already decoded with its tone known, for a screen too short to
@@ -802,12 +831,12 @@ fun rememberCachedTitleLogo(meta: MetaInfo?): TitleLogo? {
     return remember(meta, enabled) {
         val url = if (meta != null && enabled) online.peekLogo(meta)?.url else null
         val picture = url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS) }
-        val bright = url?.let { LogoTone.known(it) }
-        if (picture != null && bright != null) TitleLogo(picture, bright) else null
+        val scan = url?.let { LogoTone.known(it) }
+        if (picture != null && scan != null) TitleLogo(picture, scan) else null
     }
 }
 
-/** [logo] as [TitleArt] draws it: inside [maxWidth] by [maxHeight], a white one inked on a light page. */
+/** [logo] as [TitleArt] draws it: inside [maxWidth] by [maxHeight], white inked on light pages and near-black lifted on dark pages. */
 @Composable
 fun TitleLogoImage(
     logo: TitleLogo,
@@ -817,8 +846,12 @@ fun TitleLogoImage(
     alignment: Alignment = Alignment.BottomStart,
 ) {
     val light = Tone.background.luminance() > 0.5f
-    val tint = if (light && logo.bright) androidx.compose.ui.graphics.ColorFilter.tint(Tone.text) else null
-    Box(modifier) { LogoImage(logo.picture, tint, maxWidth, maxHeight, alignment) }
+    val tint = if ((light && logo.bright) || (!light && logo.dark)) {
+        androidx.compose.ui.graphics.ColorFilter.tint(Tone.text)
+    } else {
+        null
+    }
+    Box(modifier) { LogoImage(logo.picture, tint, maxWidth, maxHeight, alignment, scan = logo.scan) }
 }
 
 /** What [TitleArt] shows while it has no logo: the name, or the name's place held for one. */
@@ -1032,17 +1065,30 @@ suspend fun prefetchTitleLogo(info: MetaInfo) {
     if (LogoTone.known(url) == null) withContext(Dispatchers.Default) { LogoTone.of(url, picture) }
 }
 
-/** Whether each title logo seen this run is white or near it ([isBrightLogo]), by its address. */
-private object LogoTone {
-    private val verdicts = com.tmplayer.data.SizedLru<String, Boolean>(LOGO_TONES) { 1 }
+/** One pass over a decoded title logo: its bright/dark ink verdict and its trimmed opaque bounds. */
+@androidx.compose.runtime.Immutable
+internal data class LogoScan(
+    val bright: Boolean,
+    val dark: Boolean,
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int,
+)
 
-    fun known(url: String): Boolean? = verdicts.get(url)
+/** Each title logo's [LogoScan] seen this run, by its address. */
+internal object LogoTone {
+    private val verdicts = com.tmplayer.data.SizedLru<String, LogoScan>(LOGO_TONES) { 1 }
 
-    fun of(url: String, picture: ImageBitmap): Boolean =
-        verdicts.get(url) ?: runCatching { isBrightLogo(picture) }.getOrDefault(false).also { verdicts.put(url, it) }
+    fun known(url: String): LogoScan? = verdicts.get(url)
+
+    fun of(url: String, picture: ImageBitmap): LogoScan =
+        verdicts.get(url) ?: runCatching { scanLogo(picture) }
+            .getOrElse { LogoScan(bright = false, dark = false, left = 0, top = 0, width = picture.width.coerceAtLeast(1), height = picture.height.coerceAtLeast(1)) }
+            .also { verdicts.put(url, it) }
 }
 
-/** Logos whose tone [LogoTone] keeps: a byte each, many carousels' worth. */
+/** Logos whose scan [LogoTone] keeps: a few ints each, many carousels' worth. */
 private const val LOGO_TONES = 512
 
 /**
@@ -1058,35 +1104,64 @@ internal const val LOGO_SKELETON_TAG = "logoSkeleton"
 private const val LOGO_SKELETON_SHARE = 0.66f
 
 /**
- * Whether a title logo is white or near white: the mean luminance of its solid pixels, sampled,
- * above [BRIGHT_LOGO]. A logo with no solid pixels at all is not.
+ * Single-pass alpha and luminance scan over [picture]: measures alpha-weighted luminance of solid
+ * pixels (`alpha > 127`) for [BRIGHT_LOGO] (`> 0.72`) and [DARK_LOGO] (`< 0.15`), and finds the
+ * tight bounding box of non-transparent pixels (`alpha > LOGO_TRIM_ALPHA`) so padded PNG margins
+ * do not shrink the rendered logo.
  */
-private fun isBrightLogo(picture: ImageBitmap): Boolean {
-    val pixels = IntArray(picture.width * picture.height)
+internal fun scanLogo(picture: ImageBitmap): LogoScan {
+    val w = picture.width
+    val h = picture.height
+    if (w <= 0 || h <= 0) return LogoScan(false, false, 0, 0, 1, 1)
+    val pixels = IntArray(w * h)
     picture.readPixels(pixels)
     var sum = 0.0
     var weight = 0.0
-    var i = 0
-    while (i < pixels.size) {
-        val c = pixels[i]
-        val a = (c ushr 24 and 0xFF) / 255.0
-        if (a > 0.5) {
-            val r = (c shr 16 and 0xFF) / 255.0
-            val g = (c shr 8 and 0xFF) / 255.0
-            val b = (c and 0xFF) / 255.0
-            sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a
-            weight += a
+    var minX = w
+    var minY = h
+    var maxX = -1
+    var maxY = -1
+    var idx = 0
+    for (y in 0 until h) {
+        for (x in 0 until w) {
+            val c = pixels[idx++]
+            val alpha = c ushr 24 and 0xFF
+            if (alpha > LOGO_TRIM_ALPHA) {
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+                if (alpha > 127) {
+                    val a = alpha / 255.0
+                    val r = (c shr 16 and 0xFF) / 255.0
+                    val g = (c shr 8 and 0xFF) / 255.0
+                    val b = (c and 0xFF) / 255.0
+                    sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a
+                    weight += a
+                }
+            }
         }
-        i += LOGO_SAMPLE_STEP
     }
-    return weight > 0.0 && sum / weight > BRIGHT_LOGO
+    val mean = if (weight > 0.0) sum / weight else -1.0
+    val hasInk = maxX >= minX && maxY >= minY
+    return LogoScan(
+        bright = weight > 0.0 && mean > BRIGHT_LOGO,
+        dark = weight > 0.0 && mean < DARK_LOGO,
+        left = if (hasInk) minX else 0,
+        top = if (hasInk) minY else 0,
+        width = if (hasInk) (maxX - minX + 1) else w,
+        height = if (hasInk) (maxY - minY + 1) else h,
+    )
 }
 
 /** Above this mean luminance a logo is white or near it, and vanishes on a light page. */
-private const val BRIGHT_LOGO = 0.72
+internal const val BRIGHT_LOGO = 0.72
 
-/** Every this many pixels is read: plenty for an average, and a few milliseconds at most. */
-private const val LOGO_SAMPLE_STEP = 7
+/** Below this mean luminance a logo is black or near it, and sinks into a dark hero scrim. */
+internal const val DARK_LOGO = 0.15
+
+/** Alpha values at or below this threshold (out of 255) are transparent export margin dust. */
+internal const val LOGO_TRIM_ALPHA = 8
 
 /** The width a title logo is decoded at: about 300 dp at a television's density. */
 private const val LOGO_PIXELS = 500
