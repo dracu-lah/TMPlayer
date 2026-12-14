@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
@@ -53,7 +54,7 @@ import org.robolectric.util.ReflectionHelpers
 import java.net.URLDecoder
 
 /**
- * The television's in-app trailer, driven by the remote (TRAILERS-PLAN T3): Right from Play
+ * The television's in-app trailer, driven by the remote (TRAILERS-PLAN T3): Down from Play
  * reaches the trailer button, OK opens Android's player through the seam, its Close has the focus
  * while the trailer loads, the WebView never has it; once the trailer plays OK plays or pauses and
  * Left and Right move ten seconds through the page's bridge, Up brings Close back, and Back closes,
@@ -105,7 +106,7 @@ class TvTrailerPlayerTest {
         HttpResponse(200, body = body.toByteArray())
     }
 
-    private fun trailerButton() = hasClickAction() and hasText(L.metadataTrailer)
+    private fun trailerButton() = hasClickAction() and (hasText(L.metadataTrailer) or hasContentDescription(L.metadataTrailer))
 
     @Test
     fun `the remote opens, drives and closes the trailer, and the focus comes back`() {
@@ -136,7 +137,9 @@ class TvTrailerPlayerTest {
         rule.waitForIdle()
 
         rule.onNodeWithText("Play").requestFocus()
-        press(rule.onNode(isRoot()), Key.DirectionRight)
+        // Down enters the bar under Play at More (its middle); Trailer is the item before it.
+        press(rule.onNode(isRoot()), Key.DirectionDown)
+        press(rule.onNode(isRoot()), Key.DirectionLeft)
         rule.onNode(trailerButton()).assertIsFocused()
         assertEquals("nothing loads before the press", null, pages.last)
         // The clock held, so the dialog's window can be put out of touch mode, as the whole
