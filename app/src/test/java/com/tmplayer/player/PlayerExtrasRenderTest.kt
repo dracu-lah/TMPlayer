@@ -699,4 +699,25 @@ class PlayerExtrasRenderTest {
         assertTrue(PlayerMenuEntry.Decoder in PlayerMenu.tvEntries(pictureInPicture = false, decoder = true))
         assertTrue(PlayerMenuEntry.Decoder !in PlayerMenu.tvEntries(pictureInPicture = false))
     }
+
+    @Test
+    fun copyChipNamesTheAudioTrackPlaying() {
+        fun group(language: String?, selected: Boolean): androidx.media3.common.Tracks.Group {
+            val format = androidx.media3.common.Format.Builder()
+                .setSampleMimeType("audio/mp4a-latm").setLanguage(language).build()
+            return androidx.media3.common.Tracks.Group(
+                androidx.media3.common.TrackGroup(format), false, intArrayOf(androidx.media3.common.C.FORMAT_HANDLED), booleanArrayOf(selected),
+            )
+        }
+        val en = java.util.Locale.ENGLISH
+        val two = androidx.media3.common.Tracks(listOf(group("en", false), group("ml", true)))
+        assertEquals("Malayalam", CopyChip.selectedAudioLanguage(two))
+        val other = androidx.media3.common.Tracks(listOf(group("en", true), group("ml", false)))
+        assertEquals("English", CopyChip.selectedAudioLanguage(other))
+        // Not stated or undetermined: the caller falls back to the copy's own words.
+        assertEquals(null, CopyChip.selectedAudioLanguage(androidx.media3.common.Tracks(listOf(group("und", true)))))
+        assertEquals(null, CopyChip.selectedAudioLanguage(androidx.media3.common.Tracks(listOf(group(null, true)))))
+        assertEquals(null, CopyChip.selectedAudioLanguage(androidx.media3.common.Tracks.EMPTY))
+        assertEquals("Malayalam", CopyChip.languageName("ml", en))
+    }
 }

@@ -2118,9 +2118,22 @@ object CopyChip {
             .joinToString(" \u00B7 ").ifEmpty { null }
 
     /** The language's own name in the viewer's language ("ml" to "Malayalam"), or null for a code the device does not know. */
-    fun languageName(code: String, locale: java.util.Locale = java.util.Locale.getDefault()): String? {
+    fun languageName(code: String, locale: java.util.Locale = L.messages.locale): String? {
         val name = java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale)
         if (name.isBlank() || name.equals(code, ignoreCase = true)) return null
         return name.replaceFirstChar { it.titlecase(locale) }
+    }
+
+    /** The name of the audio track selected in [tracks], or null when none is or its language is not stated. */
+    fun selectedAudioLanguage(tracks: androidx.media3.common.Tracks): String? {
+        for (group in tracks.groups) {
+            if (group.type != androidx.media3.common.C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSelected(i)) continue
+                val code = group.getTrackFormat(i).language?.takeIf { it.isNotBlank() } ?: continue
+                languageName(code)?.let { return it }
+            }
+        }
+        return null
     }
 }

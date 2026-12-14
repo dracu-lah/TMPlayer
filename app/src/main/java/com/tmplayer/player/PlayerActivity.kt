@@ -2771,6 +2771,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onEnded() = onVideoEnded()
 
         override fun onCasting(casting: Boolean) {
+            // The chip hides while a cast runs, and the remote's Up link to it goes with it.
+            refreshCopyChip()
             reportWatching()
             steadyRate()
             if (casting) {
@@ -2865,6 +2867,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         carriedQualities = qualitiesFrom(from)
         postItem = null
         playingQuality = 0
+        refreshCopyChip()
         uploadFileId = 0
         uploadSizeBytes = 0
         qualityPickedWhy = null
@@ -3730,7 +3733,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /**
      * The chip on the top bar (the television's top right corner): the version playing, "1080p ·
-     * Malayalam" (T3.38; it said "EXO HW"). Hidden while both are unknown and during a cast. With
+     * Malayalam" (T3.38; it said "EXO HW"), the language that of the audio track playing. Hidden while both are unknown and during a cast. With
      * other copies to switch to it is a button with an arrow that opens the list; with one it is only
      * the words. The decoder moved into More ([decoderWords]).
      */
@@ -3747,7 +3750,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             playing.copyQuality() ?: postItem?.copyQuality()
         }
-        val language = VideoCopies.languagesOf(playing).firstOrNull()?.let { CopyChip.languageName(it) }
+        // The audio track playing, else what the copy's name and caption say.
+        val language = player?.let { CopyChip.selectedAudioLanguage(it.currentTracks) }
+            ?: VideoCopies.languagesOf(playing).firstOrNull()?.let { CopyChip.languageName(it) }
         val label = CopyChip.label(quality, language)
         if (label == null) {
             chips.setEngineChip(null, "", null)
@@ -6570,6 +6575,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * a phone, and the file's defaults on a series being watched for the first time.
          */
         override fun onTracksChanged(tracks: Tracks) {
+            // A pick of another audio track changes the language the chip names.
+            refreshCopyChip()
             if (sideEngine == null && !castUp() &&
                 shouldRetryWithFfmpegExtractor(
                     tracks = tracks,

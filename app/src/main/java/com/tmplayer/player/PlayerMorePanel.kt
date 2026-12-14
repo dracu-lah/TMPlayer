@@ -569,7 +569,7 @@ class PlayerMorePanel(
             Kind.PictureInPicture -> Line(kind, s.playerPictureInPicture, ImageVector.vectorResource(R.drawable.ic_pip), null)
             Kind.AirPlay -> Line(kind, s.playerAirplay, ImageVector.vectorResource(R.drawable.ic_airplay), null)
             Kind.PlaybackDetails -> Line(kind, s.playerPlaybackDetails, TmIcons.Info, null)
-            Kind.Decoder -> Line(kind, s.playerEngineDecoder, TmIcons.Info, host.decoderDetail())
+            Kind.Decoder -> Line(kind, s.playerEngineDecoder, TmIcons.Chip, host.decoderDetail())
             Kind.StartOver -> Line(kind, s.playerStartOver, TmIcons.Refresh, null)
             Kind.PictureShape -> Line(kind, s.playerPictureShape, TmIcons.AspectRatio, host.shape().label)
             Kind.ResetZoom -> Line(kind, s.playerResetZoom, TmIcons.FullscreenExit, host.zoomDetail())
