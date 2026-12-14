@@ -150,6 +150,7 @@ class PlayerMenuTest {
             addToList = true,
             loadSubtitleFile = true,
             passthroughOff = true,
+            decoder = true,
         )
         assertFalse(PlayerMenuEntry.PictureInPicture in entries)
         assertEquals(PlayerMenuEntry.entries.size - 1, entries.size)
@@ -181,6 +182,7 @@ class PlayerMenuTest {
                 addToList = true,
                 loadSubtitleFile = true,
                 passthroughOff = true,
+                decoder = true,
             ).toSet(),
         )
     }
@@ -243,6 +245,7 @@ class PlayerMenuTest {
                 PhoneMenuEntry.MarkWatched,
                 PhoneMenuEntry.AddToList,
                 // Help
+                PhoneMenuEntry.Decoder,
                 PhoneMenuEntry.ReportStutter,
                 PhoneMenuEntry.ReportWrongPicture,
                 PhoneMenuEntry.PlaybackDetails,
@@ -260,9 +263,10 @@ class PlayerMenuTest {
                 copyLinkAtTime = true,
                 addToList = true,
                 passthroughOff = true,
+                decoder = true,
             ),
         )
-        assertEquals(PhoneMenuEntry.entries.toSet(), PlayerMenu.phoneEntries(true, true, true, true, paused = true, bookmarks = true, chapters = true, chapterList = true, saveFrame = true, pictureShape = true, stereo = true, zoomed = true, reportStutter = true, copyLinkAtTime = true, repeatVideo = true, markIntro = true, removeIntroMark = true, rotatePicture = true, playerVolume = true, brightness = true, addToList = true, airPlay = true, passthroughOff = true).toSet())
+        assertEquals(PhoneMenuEntry.entries.toSet(), PlayerMenu.phoneEntries(true, true, true, true, paused = true, bookmarks = true, chapters = true, chapterList = true, saveFrame = true, pictureShape = true, stereo = true, zoomed = true, reportStutter = true, copyLinkAtTime = true, repeatVideo = true, markIntro = true, removeIntroMark = true, rotatePicture = true, playerVolume = true, brightness = true, addToList = true, airPlay = true, passthroughOff = true, decoder = true).toSet())
     }
 
     @Test
@@ -389,9 +393,10 @@ class PlayerMenuTest {
     }
 
     @Test
-    fun `the engine and the decoder are the chip's popover, not menu lines`() {
-        assertTrue(PlayerMenuEntry.entries.none { it.name == "OtherEngine" || it.name == "Decoder" })
-        assertTrue(PhoneMenuEntry.entries.none { it.name == "OtherEngine" || it.name == "Decoder" })
+    fun `the decoder is a More line and the other engine is not`() {
+        assertTrue(PlayerMenuEntry.entries.none { it.name == "OtherEngine" })
+        assertTrue(PhoneMenuEntry.entries.none { it.name == "OtherEngine" })
+        assertTrue(PlayerMenuEntry.Decoder in PlayerMenuEntry.entries && PhoneMenuEntry.Decoder in PhoneMenuEntry.entries)
     }
 
     @Test
@@ -463,6 +468,7 @@ class PlayerMenuTest {
         addToList = true,
         loadSubtitleFile = true,
         passthroughOff = true,
+        decoder = true,
     )
 
     @Test
@@ -490,7 +496,7 @@ class PlayerMenuTest {
             all.filter { PlayerMenu.groupOf(it) == PlayerMenuGroup.Library },
         )
         assertEquals(
-            listOf(PlayerMenuEntry.PlaybackDetails, PlayerMenuEntry.ReportStutter, PlayerMenuEntry.ReportWrongPicture, PlayerMenuEntry.RemoteKeys),
+            listOf(PlayerMenuEntry.Decoder, PlayerMenuEntry.PlaybackDetails, PlayerMenuEntry.ReportStutter, PlayerMenuEntry.ReportWrongPicture, PlayerMenuEntry.RemoteKeys),
             all.filter { PlayerMenu.groupOf(it) == PlayerMenuGroup.Help },
         )
         // Every entry has a group, and the full menu carries every entry.

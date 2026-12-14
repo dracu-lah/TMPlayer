@@ -2534,10 +2534,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             holdControls()
             if (FormFactor.isTv(this)) {
                 controls?.show()
-                // Back from the engine sheet lands on the chip that opened it (T9).
-                if (engineSheetOpen) controls?.focusEngineChip() else controls?.focusRow()
+                // Back from the list the chip opened lands on the chip again.
+                if (copiesFromChip) controls?.focusEngineChip() else controls?.focusRow()
             }
-            engineSheetOpen = false
+            copiesFromChip = false
         }
         episodesList = PlayerEpisodes(
             activity = this,
@@ -2771,6 +2771,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onEnded() = onVideoEnded()
 
         override fun onCasting(casting: Boolean) {
+            // The chip hides while a cast runs, and the remote's Up link to it goes with it.
+            refreshCopyChip()
             reportWatching()
             steadyRate()
             if (casting) {
@@ -2865,6 +2867,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         carriedQualities = qualitiesFrom(from)
         postItem = null
         playingQuality = 0
+        refreshCopyChip()
         uploadFileId = 0
         uploadSizeBytes = 0
         qualityPickedWhy = null
@@ -3273,7 +3276,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         if (side != null) engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.PickUnavailable)
         startExoPlayback(client)
-        refreshEngineChip()
+        refreshCopyChip()
     }
 
     /**
@@ -3404,7 +3407,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 carry?.let { resumeMs = it.positionMs; pendingCarry = it }
                 pickSoftware = false
                 startExoPlayback(client)
-                refreshEngineChip()
+                refreshCopyChip()
                 return@launch
             }
             val (vlc, source) = built
@@ -3429,7 +3432,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             castClient = client
             attachMediaSession(vlc.player)
             attachSurface(vlc.player)
-            refreshEngineChip()
+            refreshCopyChip()
         }
     }
 
@@ -3559,7 +3562,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             resumeMs = carry.positionMs
             pendingCarry = carry
             startExoPlayback(client)
-            refreshEngineChip()
+            refreshCopyChip()
         }
         watchEngineStart(previous, target, reason, carry)
     }
@@ -3722,22 +3725,45 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         EnginePick.System -> L.playerEngineSystem
     }
 
+    /** Whether the decoder is the viewer's to pick here: not on a cast, which the TV at the other end decodes. */
+    private fun decoderOffered(): Boolean = !(castUp() || castClient == null && sideEngine == null && player == null)
+
+    /** The decoder's short words ("HW", "Auto SW"...): the More line's value. */
+    private fun decoderWords(): String = EngineChip.label(enginePickVideo, enginePlaying(), L.playerEngineAuto)
+
     /**
-     * The chip on the top bar (the television's top right corner): the video's pick ("HW", "SW"),
-     * else Auto and what decodes the picture now ("Auto HW", "Auto SW"). Hidden while a cast runs:
-     * the TV at the other end decodes then.
+     * The chip on the top bar (the television's top right corner): the version playing, "1080p ·
+     * Malayalam" (T3.38; it said "EXO HW"), the language that of the audio track playing. Hidden while both are unknown and during a cast. With
+     * other copies to switch to it is a button with an arrow that opens the list; with one it is only
+     * the words. The decoder moved into More ([decoderWords]).
      */
-    private fun refreshEngineChip() {
+    private fun refreshCopyChip() {
         val chips = controls ?: return
-        if (castUp() || castClient == null && sideEngine == null && player == null) {
-            chips.setEngineChip(null, "") {}
+        if (!decoderOffered()) {
+            chips.setEngineChip(null, "", null)
             return
         }
-        val pick = enginePickVideo
-        val playing = enginePlaying()
-        val label = EngineChip.label(pick, playing, L.playerEngineAuto)
-        val spoken = if (pick == null) "${L.playerEngineAuto}, ${engineName(playing)}" else engineName(pick)
-        chips.setEngineChip(label, L.playerEngineChip(engine = spoken)) { openEnginePopover() }
+        val here = currentItem()
+        val playing = copies.firstOrNull { it.id == here.id } ?: here
+        val quality = if (playingQuality != 0) {
+            com.tmplayer.data.TelegramQualities.label(playingQuality)
+        } else {
+            playing.copyQuality() ?: postItem?.copyQuality()
+        }
+        // The audio track playing, else what the copy's name and caption say.
+        val language = player?.let { CopyChip.selectedAudioLanguage(it.currentTracks) }
+            ?: VideoCopies.languagesOf(playing).firstOrNull()?.let { CopyChip.languageName(it) }
+        val label = CopyChip.label(quality, language)
+        if (label == null) {
+            chips.setEngineChip(null, "", null)
+            return
+        }
+        val switchable = copies.size > 1 || telegramQualities().isNotEmpty()
+        chips.setEngineChip(
+            label,
+            if (switchable) L.playerCopyChipChange(version = label) else L.playerCopyChip(version = label),
+            if (switchable) ({ copiesFromChip = true; openCopies() }) else null,
+        )
     }
 
     /** What the popover's other engines are drawn from: this build, this device and this video. */
@@ -3754,28 +3780,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .filter { EngineCrashWatch.crashCount(this, it) >= EngineCrashes.AUTOMATIC_LIMIT }.toSet(),
     )
 
-    /** The engine popover is up, so closing it puts the remote back on the chip. */
-    private var engineSheetOpen = false
+    /** The copies list was opened from the top chip, so closing it puts the remote back on the chip. */
+    private var copiesFromChip = false
 
-    /** The chip's popover ([EnginePopover]): Auto, HW and SW for this video, grown out of the chip. */
+    /** The decoder popover ([EnginePopover]) from More: Auto, HW and SW for this video, centred. */
     private fun openEnginePopover() {
         if (castClient == null) return
-        engineSheetOpen = true
         controls?.poke()
         sheets?.showEngine(
             choices = EngineSwitch.popover(engineSheetFacts()),
             current = enginePickVideo,
-            chip = engineChipOnScreen(),
+            chip = null,
             onPick = ::applyEnginePick,
         )
-    }
-
-    /** The engine chip's bounds on the screen, the phone's or the television's, whichever shows; null when neither does. */
-    private fun engineChipOnScreen(): androidx.compose.ui.geometry.Rect? {
-        val chip = listOf(R.id.control_engine_tv, R.id.control_engine)
-            .firstNotNullOfOrNull { id -> findViewById<View>(id)?.takeIf { it.isShown && it.width > 0 } } ?: return null
-        val at = IntArray(2).also { chip.getLocationOnScreen(it) }
-        return androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + chip.width).toFloat(), (at[1] + chip.height).toFloat())
     }
 
     /**
@@ -3807,7 +3824,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             pickSoftware = null
             remedies.viewerReleasedDecoder()
             // Nothing was forced for this video: the picture already plays the way Auto has it.
-            if (sideEngine == null && pickedBefore == null) return refreshEngineChip()
+            if (sideEngine == null && pickedBefore == null) return refreshCopyChip()
             moveToEngine(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VideoPick, L.playerEngineNow(engine = L.playerEngineAuto))
             return
         }
@@ -3816,12 +3833,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             remedies.viewerPickedDecoder(pick.software, heavy = pick.software && pictureHeavyInSoftware())
             if (pick == before) {
                 feedback?.message(L.playerEngineNow(engine = engineName(pick)), holdMs = SEEK_NOTICE_MS)
-                return refreshEngineChip()
+                return refreshCopyChip()
             }
             moveToEngine(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
             return
         }
-        if (pick == before || !vlcCanTake()) return refreshEngineChip()
+        if (pick == before || !vlcCanTake()) return refreshCopyChip()
         pickSoftware = null
         moveToEngine(pick.engine, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
     }
@@ -4571,6 +4588,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (all.size > 1 || qualities.isNotEmpty()) L.playerCopiesCount(all.size + qualities.size) else null,
             playingNow,
         )
+        refreshCopyChip()
     }
 
     /** The chat a copy is in, by name, for the copies list and for the player it opens. */
@@ -4715,6 +4733,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         fileId = chosen.fileId
         if (chosen.sizeBytes > 0) fileSizeBytes = chosen.sizeBytes
         playingQuality = chosen.height
+        refreshCopyChip()
         qualityPickedWhy?.let { why ->
             val label = com.tmplayer.data.TelegramQualities.label(chosen.height)
             val text = when (why) {
@@ -6556,6 +6575,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * a phone, and the file's defaults on a series being watched for the first time.
          */
         override fun onTracksChanged(tracks: Tracks) {
+            // A pick of another audio track changes the language the chip names.
+            refreshCopyChip()
             if (sideEngine == null && !castUp() &&
                 shouldRetryWithFfmpegExtractor(
                     tracks = tracks,
@@ -6618,7 +6639,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             hintStereo()
             // The decoder is known by now: FFmpeg's frames skip the pipeline, so the shape moves.
             renderShape()
-            refreshEngineChip()
+            refreshCopyChip()
             if (videoBackAskedAt == 0L) return
             Log.i("TMPlayer", "Background audio: picture back in ${SystemClock.elapsedRealtime() - videoBackAskedAt} ms")
             videoBackAskedAt = 0L
@@ -9773,6 +9794,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private val moreHost = object : PlayerMoreHost {
         override val tv: Boolean get() = FormFactor.isTv(this@PlayerActivity)
         override fun title() = mediaTitle
+        override fun decoderDetail() = if (decoderOffered()) decoderWords() else null
         override fun sideways() = sheetGoesSideways()
         override fun phoneEntries() = PlayerMenu.phoneEntries(
             pictureInPicture = hasPictureInPicture(),
@@ -9798,6 +9820,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             playerVolume = !castUp(),
             brightness = !castUp(),
             addToList = hasMessage(),
+            decoder = decoderOffered(),
             // Not where the chat restricts saving (the cast rule), not before that is known, and not
             // for a stream while offline (a saved video plays from the phone).
             airPlay = hasAirPlay() && savable == true &&
@@ -9830,6 +9853,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             rotatePicture = stereoOffered(),
             playerVolume = !castUp(),
             addToList = hasMessage(),
+            decoder = decoderOffered(),
             // A television always has the line: the system picker where there is one, else the browser.
             loadSubtitleFile = documentPickerAvailable(this@PlayerActivity) || FormFactor.isTv(this@PlayerActivity),
             passthroughOff = passthroughOffOffered(),
@@ -9927,6 +9951,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PhoneMenuEntry.CopyLinkAtTime -> copyLinkAtTime()
             PhoneMenuEntry.MarkIntro -> markIntroTap()
             PhoneMenuEntry.RemoveIntroMark -> removeIntroMark()
+            PhoneMenuEntry.Decoder -> openEnginePopover()
             // Pages of the panel itself, opened there.
             PhoneMenuEntry.PictureShape, PhoneMenuEntry.Stereo, PhoneMenuEntry.Speed, PhoneMenuEntry.SleepTimer,
             PhoneMenuEntry.RotatePicture, PhoneMenuEntry.PlayerVolume, PhoneMenuEntry.Brightness,
@@ -9941,6 +9966,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         when (entry) {
             PlayerMenuEntry.LockScreen -> lockScreen()
             PlayerMenuEntry.PlaybackDetails -> showPlaybackDetails()
+            PlayerMenuEntry.Decoder -> openEnginePopover()
             PlayerMenuEntry.StartOver -> startOver()
             PlayerMenuEntry.Stereo -> showStereo()
             PlayerMenuEntry.PictureInPicture -> enterPictureInPictureNow()
