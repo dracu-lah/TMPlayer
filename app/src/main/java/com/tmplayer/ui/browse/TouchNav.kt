@@ -1220,9 +1220,10 @@ private class HintBelowEnd : androidx.compose.ui.window.PopupPositionProvider {
  */
 @Composable
 private fun BarCaption(text: String, chosen: Boolean, size: TextUnit, inline: Boolean = false) {
+    val reduced = rememberReducedMotion() || Motion.reduced
     val ink by androidx.compose.animation.animateColorAsState(
         targetValue = if (chosen) Tone.onPrimaryAction else Tone.text,
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = Motion.standard(if (reduced) 0 else Motion.Fast),
         label = "barCaption",
     )
     // The system's font size stops growing the caption at 1.3 (WP-44): the slot is as wide whatever

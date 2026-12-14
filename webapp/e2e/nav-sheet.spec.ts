@@ -33,6 +33,7 @@ const COMPACT = /^(v\d+\.\d+(\.\d+)?|web)$/
 const SIZES = [
     { name: '390', width: 390, height: 844, repeats: true, longName: true },
     { name: '360', width: 360, height: 780, repeats: false, longName: true },
+    { name: '320', width: 320, height: 640, repeats: false, longName: false },
     { name: '844 landscape', width: 844, height: 390, repeats: false, longName: false },
 ] as const
 
@@ -111,6 +112,9 @@ for (const size of SIZES) {
                 const px = parseFloat(labelled[0].font!)
                 expect(px).toBeGreaterThanOrEqual(12)
                 expect(px).toBeLessThanOrEqual(15)
+                const barBox = (await pill(page).boundingBox())!
+                const youBox = (await picture(page).boundingBox())!
+                expect(youBox.x + youBox.width, 'avatar stays inside the pill').toBeLessThanOrEqual(barBox.x + barBox.width + 1)
                 expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
             })
         }

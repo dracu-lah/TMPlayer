@@ -417,11 +417,18 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
   transition: max-width var(--dur-normal) var(--ease), opacity var(--fast) var(--ease), margin var(--dur-normal) var(--ease);
 }
 .nav-pill .nav-cell[aria-current]:not([data-you]) {
+  flex: 0 1 auto; min-width: 0; overflow: hidden;
   background: var(--primary-action); color: var(--on-primary-action); padding: 0 16px; gap: 6px;
 }
 .nav-pill .nav-cell[aria-current]:not([data-you]):hover { background: var(--primary-action); }
 .nav-pill .nav-cell[aria-current]:not([data-you]) .nav-label {
-  max-width: 120px; opacity: 1; color: var(--on-primary-action); font-weight: 600;
+  min-width: 0; max-width: 120px; opacity: 1; color: var(--on-primary-action); font-weight: 600;
+}
+@media (max-width: 380px) {
+  .nav-pill { --gap: 2px; padding: 5px; }
+  .nav-pill .nav-cell { min-width: 40px; padding: 0 6px; }
+  .nav-pill .nav-cell[data-you] { min-width: 44px; padding: 0; }
+  .nav-pill .nav-cell[aria-current]:not([data-you]) { padding: 0 10px; gap: 4px; }
 }
 .nav-pill .nav-cell[aria-current]:not([data-you]) .nav-glyph { transform: scale(1); }
 .nav-pill .nav-cell:not([aria-current]) .nav-glyph { transform: scale(0.95); }

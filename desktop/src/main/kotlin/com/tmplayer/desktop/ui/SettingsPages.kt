@@ -320,11 +320,13 @@ internal fun PlaybackRows(
     MouseRows(state)
     // Remembered "Advanced" fold (T3.57): closed by default, auto-opened when Settings search jumps here.
     val foldInteractions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val foldShape = androidx.compose.foundation.shape.RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium)
     androidx.compose.foundation.layout.Row(
         Modifier
             .fillMaxWidth()
             .padding(top = 12.dp, bottom = 4.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium))
+            .clip(foldShape)
+            .rowStates(foldInteractions, foldShape, selected = false)
             .clickable(interactionSource = foldInteractions, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleAdvanced)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

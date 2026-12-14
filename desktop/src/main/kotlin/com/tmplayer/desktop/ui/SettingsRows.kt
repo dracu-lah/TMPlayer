@@ -220,7 +220,7 @@ internal fun Setting(
 
 /** Hover, press, the open page and the keyboard's ring, on a row's own rounded shape. */
 @Composable
-private fun Modifier.rowStates(interactions: MutableInteractionSource, shape: Shape, selected: Boolean): Modifier {
+internal fun Modifier.rowStates(interactions: MutableInteractionSource, shape: Shape, selected: Boolean): Modifier {
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
     val ring = keyboardFocused(interactions)
