@@ -471,6 +471,7 @@ android {
                         "com/tmplayer/ui/browse/SearchReview*Shots*",
                         "com/tmplayer/ui/onboarding/Onboarding*Shots*",
                         "com/tmplayer/ui/settings/AppearanceRenderTest*",
+                        "com/tmplayer/ui/settings/SettingsRootRenderTest*",
                         "com/tmplayer/ui/browse/TileGridRenderTest*",
                         "com/tmplayer/ui/downloads/StorageChartRenderTest*",
                         "com/tmplayer/ui/browse/TvFocusPicturesTest*",
