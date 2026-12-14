@@ -1496,43 +1496,50 @@ class PlayerControls(
         timeBar.nextFocusUpId = pillId ?: R.id.center_play_pause
     }
 
-    /** The engine chip (T9): the phone's in the top bar, the television's in the top right corner. */
+    /** The top chip (T9, T3.38): the phone's in the top bar, the television's in the top right corner. */
     private val engineChip: TextView = container.findViewById(if (isTv) R.id.control_engine_tv else R.id.control_engine)
 
     /**
-     * Shows the engine chip with [label] ("EXO HW", "EXO SW", "VLC"...) and [description] for TalkBack, or
-     * hides it for null (a cast, a video in pieces). [onPress] opens the engine sheet. On a
-     * television the play disc's Up leads to it and its Down back, so the remote reaches it from
-     * the scrub bar in two presses without taking the skip pill's place.
+     * Shows the top chip with [label] ("1080p · Malayalam") and [description] for TalkBack, or hides
+     * it for null (a cast, both words unknown). With [onPress] it is a button with an arrow, which
+     * opens the copies list; with null it is only the words: not focusable, so the remote has no dead
+     * stop. On a television the play disc's Up leads to it and its Down back, so the remote reaches it
+     * from the scrub bar in two presses without taking the skip pill's place.
      */
-    fun setEngineChip(label: String?, description: String, onPress: () -> Unit) {
+    fun setEngineChip(label: String?, description: String, onPress: (() -> Unit)?) {
         if (label == null) {
             if (engineChip.hasFocus()) centerPlay.requestFocus()
             engineChip.visibility = View.GONE
             if (isTv) centerPlay.nextFocusUpId = View.NO_ID
             return
         }
+        val pressable = onPress != null
+        if (!pressable && engineChip.hasFocus()) centerPlay.requestFocus()
         engineChip.text = label
         engineChip.contentDescription = description
         engineChip.visibility = View.VISIBLE
-        wire(engineChip, onPress)
-        if (isTv) centerPlay.nextFocusUpId = engineChip.id
+        if (onPress != null) wire(engineChip, onPress) else engineChip.setOnClickListener(null)
+        engineChip.isClickable = pressable
+        engineChip.isFocusable = pressable
+        engineChip.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (pressable) R.drawable.ic_chip_arrow else 0, 0)
+        if (isTv) centerPlay.nextFocusUpId = if (pressable) engineChip.id else View.NO_ID
     }
 
-    /** Puts the remote back on the engine chip, where the engine sheet was opened from; the row when it is hidden. */
+    /** Puts the remote back on the chip, where the list it opened was opened from; the row when it is not a button. */
     fun focusEngineChip() {
         if (!isTv || !visible) return
-        if (engineChip.visibility == View.VISIBLE) engineChip.requestFocus() else focusRow()
+        if (engineChip.visibility == View.VISIBLE && engineChip.isFocusable) engineChip.requestFocus() else focusRow()
         poke()
     }
 
     /**
-     * Whether Up now belongs to the engine chip: a television, the row up, the remote on the play
-     * disc and the chip shown. The activity asks before an offer ("Back to", the subtitle offer)
+     * Whether Up now belongs to the chip: a television, the row up, the remote on the play
+     * disc and the chip shown as a button. The activity asks before an offer ("Back to", the subtitle offer)
      * takes Up, so the chip is always one Up above the disc (Mi TV, 2026-12-06: Up from the play
      * button never reached it).
      */
-    fun upReachesEngineChip(): Boolean = isTv && visible && centerPlay.isFocused && engineChip.visibility == View.VISIBLE
+    fun upReachesEngineChip(): Boolean =
+        isTv && visible && centerPlay.isFocused && engineChip.visibility == View.VISIBLE && engineChip.isFocusable
 
     /** The chip's label in force, or null while it is hidden: for the tests and the screenshots. */
     val engineChipLabel: String? get() = engineChip.takeIf { it.visibility == View.VISIBLE }?.text?.toString()
@@ -2102,3 +2109,18 @@ class PlayerControls(
 /** A view's layout direction for a language that is, or is not, written right to left. */
 internal fun layoutDirectionFor(rtl: Boolean): Int =
     if (rtl) android.view.View.LAYOUT_DIRECTION_RTL else android.view.View.LAYOUT_DIRECTION_LTR
+
+/** The top chip's words (T3.38): the quality and the audio language of the version playing. */
+object CopyChip {
+    /** "1080p · Malayalam", either alone when the other is unknown, null when both are. */
+    fun label(quality: String?, language: String?): String? =
+        listOfNotNull(quality?.trim()?.takeIf { it.isNotEmpty() }, language?.trim()?.takeIf { it.isNotEmpty() })
+            .joinToString(" \u00B7 ").ifEmpty { null }
+
+    /** The language's own name in the viewer's language ("ml" to "Malayalam"), or null for a code the device does not know. */
+    fun languageName(code: String, locale: java.util.Locale = java.util.Locale.getDefault()): String? {
+        val name = java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale)
+        if (name.isBlank() || name.equals(code, ignoreCase = true)) return null
+        return name.replaceFirstChar { it.titlecase(locale) }
+    }
+}

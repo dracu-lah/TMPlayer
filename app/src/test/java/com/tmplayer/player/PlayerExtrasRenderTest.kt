@@ -60,6 +60,7 @@ class PlayerExtrasRenderTest {
     @After
     fun tearDown() {
         FormFactor.override(false)
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 
     private fun idle(ms: Long = 1000) {
@@ -593,5 +594,109 @@ class PlayerExtrasRenderTest {
         controls?.showScrubRate(1f)
         idle(600)
         drawWindow(activity, "extras-bar-finer.png")
+    }
+
+    // ---- the top chip (T3.38) ---------------------------------------------------------------------
+
+    private val noPlayer = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+        when (method.name) {
+            "isPlaying", "getPlayWhenReady" -> true
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        }
+    } as Player
+
+    private fun chipControls(tv: Boolean, fontScale: Float): Pair<FrameLayout, PlayerControls> {
+        FormFactor.override(tv)
+        org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity).apply { id = R.id.player_root }
+        LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
+        activity.setContentView(root)
+        val controls = PlayerControls(
+            root = root, isTv = tv, player = { noPlayer }, onVisibility = {}, onTogglePlay = {}, onPickSubtitles = {},
+            onPickAudio = {}, onPickSpeed = {}, onCycleOrientation = {}, onPlayEpisode = {},
+        )
+        controls.show()
+        idle(200)
+        return root to controls
+    }
+
+    /** The chip with the longest words stays inside the bar, one line, clear of More, with an arrow when it opens a list. */
+    private fun chipFits(tv: Boolean) {
+        val (root, controls) = chipControls(tv, fontScale = 1.3f)
+        val chip = root.findViewById<TextView>(if (tv) R.id.control_engine_tv else R.id.control_engine)
+        val label = CopyChip.label("2160p", "Malayalam")
+        assertEquals("2160p \u00B7 Malayalam", label)
+        var pressed = 0
+        controls.setEngineChip(label, "Version playing: $label. Choose another") { pressed++ }
+        idle(200)
+        assertEquals(label, controls.engineChipLabel)
+        assertTrue("an arrow on a button", chip.compoundDrawablesRelative[2] != null)
+        assertTrue(chip.isFocusable)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(root.resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(root.resources.displayMetrics.heightPixels, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        assertEquals("one line", 1, chip.layout.lineCount)
+        val at = Rect().also { chip.getGlobalVisibleRect(it) }
+        assertTrue("inside the screen", at.left >= 0 && at.right <= root.width)
+        if (!tv) {
+            val more = Rect().also { root.findViewById<View>(R.id.control_more).getGlobalVisibleRect(it) }
+            assertTrue("clear of More", at.right <= more.left)
+        }
+        chip.performClick()
+        assertEquals(1, pressed)
+        // One copy: the words alone, no arrow, no stop for the remote.
+        controls.setEngineChip("1080p", "Version playing: 1080p", null)
+        assertEquals("1080p", controls.engineChipLabel)
+        assertTrue(chip.compoundDrawablesRelative[2] == null)
+        assertTrue(!chip.isFocusable)
+        assertTrue(!controls.upReachesEngineChip())
+        // Nothing known: hidden.
+        controls.setEngineChip(null, "", null)
+        assertEquals(null, controls.engineChipLabel)
+        shot(root.context as ComponentActivity, "extras-chip-${if (tv) "tv" else "phone"}.png", dialog = false)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun copyChipFitsOnPhone() = chipFits(tv = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w914dp-h411dp-land-night-xhdpi")
+    fun copyChipFitsOnTablet() = chipFits(tv = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun copyChipFitsOnTelevision() = chipFits(tv = true)
+
+    @Test
+    fun copyChipWordsAndUnknowns() {
+        assertEquals("1080p", CopyChip.label("1080p", null))
+        assertEquals("Malayalam", CopyChip.label(null, " Malayalam "))
+        assertEquals(null, CopyChip.label(null, null))
+        assertEquals(null, CopyChip.label("  ", ""))
+        assertEquals("Malayalam", CopyChip.languageName("ml", java.util.Locale.ENGLISH))
+        // A code the device does not know, or garbage, is no name rather than a crash or the code.
+        assertEquals(null, CopyChip.languageName("zz", java.util.Locale.ENGLISH))
+        assertEquals(null, CopyChip.languageName("", java.util.Locale.ENGLISH))
+        assertEquals(null, CopyChip.languageName("\u0000\uFFFF", java.util.Locale.ENGLISH))
+        // Right to left: the words are joined the same, the layout mirrors them.
+        assertEquals("1080p \u00B7 \u0627\u0644\u0639\u0631\u0628\u064A\u0629", CopyChip.label("1080p", "\u0627\u0644\u0639\u0631\u0628\u064A\u0629"))
+    }
+
+    @Test
+    fun decoderLivesInMoreNotOnTheBar() {
+        assertTrue(PhoneMenuEntry.Decoder !in PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = false, saveToDownloads = false, markWatched = false))
+        assertTrue(PhoneMenuEntry.Decoder in PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = false, saveToDownloads = false, markWatched = false, decoder = true))
+        assertTrue(PlayerMenuEntry.Decoder in PlayerMenu.tvEntries(pictureInPicture = false, decoder = true))
+        assertTrue(PlayerMenuEntry.Decoder !in PlayerMenu.tvEntries(pictureInPicture = false))
     }
 }
