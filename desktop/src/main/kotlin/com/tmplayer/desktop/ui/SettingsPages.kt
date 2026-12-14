@@ -60,6 +60,7 @@ import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.settings.adviceLine
 import com.tmplayer.data.SettingsGroup
 import com.tmplayer.ui.theme.SettingsHues
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberUiScale
 import kotlinx.coroutines.Dispatchers
@@ -667,7 +668,13 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
         enabled = !locked,
     ) { on -> scope.launch { settings.setShowSensitive(on) } }
     if (appLock.pinSet) {
-        Action(s.lockRemovePin, s.lockRemovePinDetail, TmIcons.Close) { onPin(DesktopPinFlow.Remove) }
+        Action(
+            s.lockRemovePin,
+            s.lockRemovePinDetail,
+            TmIcons.Close,
+            titleColor = MaterialTheme.colorScheme.error,
+            hue = TileHue.Red,
+        ) { onPin(DesktopPinFlow.Remove) }
     }
     Text(
         s.lockForgot,
@@ -793,7 +800,14 @@ internal fun AccountRows(state: ShellState) {
                 com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) } }
             }
         }
-        Action(s.settingsResumeSyncDelete, s.settingsResumeSyncDeleteDetail, TmIcons.Delete, end = RowEnd.None) {
+        Action(
+            s.settingsResumeSyncDelete,
+            s.settingsResumeSyncDeleteDetail,
+            TmIcons.Delete,
+            end = RowEnd.None,
+            titleColor = MaterialTheme.colorScheme.error,
+            hue = TileHue.Red,
+        ) {
             syncConfirm = Confirm(
                 title = s.settingsResumeSyncDeleteTitle,
                 message = s.settingsResumeSyncDeleteMessage,

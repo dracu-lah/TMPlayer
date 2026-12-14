@@ -104,7 +104,6 @@ import com.tmplayer.ui.lock.PinPad
 import com.tmplayer.ui.lock.PinPurpose
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.theme.SettingsHues
-import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -658,11 +657,15 @@ private fun CategoryList(
                 summary,
                 modifier = Modifier.focusRequester(focus.getValue(category)),
                 icon = category.icon,
-                hue = if (caution) TileHue.Amber else SettingsHues.of(category.group),
+                hue = SettingsHues.of(category.group),
                 onClick = { onOpen(category) },
                 selected = category == selected,
                 detailMaxLines = 1,
-            ) { if (selected == null) RowTail(null, RowEnd.Chevron) }
+            ) {
+                // A waiting update is a dot at the end, not a tile colour: status colours are never tile fills (D15).
+                if (caution) Box(Modifier.padding(end = 8.dp).size(8.dp).background(Tone.caution, CircleShape))
+                if (selected == null) RowTail(null, RowEnd.Chevron)
+            }
             }
         }
     }
@@ -707,7 +710,7 @@ internal class SettingsPages(
                 onJump = onJump,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            else -> SettingsColumn(Modifier.padding(vertical = 4.dp)) {
+            else -> androidx.compose.runtime.CompositionLocalProvider(LocalPageHue provides SettingsHues.of(category.group)) { SettingsColumn(Modifier.padding(vertical = 4.dp)) {
                 // For one release, the rows that left this page say where they went (WP-08, WP-77).
                 MovedToRows(state, category, onMoved)
                 when (category) {
@@ -733,7 +736,7 @@ internal class SettingsPages(
                     SettingsCategory.About -> AboutRows(state, version, onShowAbout)
                     SettingsCategory.SetupChoices -> Unit
                 }
-            }
+            } }
         }
     }
 }

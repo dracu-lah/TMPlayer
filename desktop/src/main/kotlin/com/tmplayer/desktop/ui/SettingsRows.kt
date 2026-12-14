@@ -120,6 +120,9 @@ internal fun Modifier.tracksKeyboardFocus(focus: KeyboardFocus): Modifier = this
         false
     }
 
+/** The hue of the page being drawn: a row of it that opens something takes this tile unless it names its own (U-D3). */
+internal val LocalPageHue = staticCompositionLocalOf<TileHue?> { null }
+
 /** True while [interactions] has focus and the keyboard put it there. */
 @Composable
 internal fun keyboardFocused(interactions: InteractionSource): Boolean {
@@ -332,7 +335,7 @@ internal fun Action(
         modifier = modifier,
         icon = icon,
         iconTint = iconTint,
-        hue = hue,
+        hue = hue ?: LocalPageHue.current.takeIf { end == RowEnd.Chevron },
         service = service,
         onClick = if (enabled) onClick else null,
     ) { RowTail(value, end) }
