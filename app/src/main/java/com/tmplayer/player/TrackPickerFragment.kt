@@ -546,12 +546,42 @@ class TrackPickerFragment : Fragment() {
         var override by remember { mutableStateOf<SubtitleNotice?>(null) }
         var target by remember { mutableStateOf<SubtitleTarget?>(null) }
         var busy by remember { mutableStateOf<SubtitleHit?>(null) }
+        val customSearch = !msone && !submaker
+        var query by remember { mutableStateOf("") }
+        var defaultQuery by remember { mutableStateOf("") }
+        var pickedLang by remember { mutableStateOf<String?>(null) }
+        var recentLangs by remember { mutableStateOf<List<String>>(emptyList()) }
+        var showMoreLangs by remember { mutableStateOf(false) }
+        var langFilter by remember { mutableStateOf("") }
 
-        LaunchedEffect(attempt) {
+        LaunchedEffect(attempt, pickedLang) {
             result = null
             override = null
-            val wanted = host?.onlineTarget()
-            target = wanted
+            val base = target ?: host?.onlineTarget()?.also {
+                target = it
+                val dq = OnlineSubtitles.defaultQuery(it)
+                defaultQuery = dq
+                if (query.isEmpty()) query = dq
+            }
+            val edited = query.trim()
+            val langs = if (base != null && customSearch) {
+                OnlineSubtitles.languagesFor(
+                    preferred = pickedLang,
+                    settings = base.languages,
+                    picked = pickedLang,
+                )
+            } else {
+                base?.languages ?: emptyList()
+            }
+            val wanted = if (base != null && customSearch) {
+                base.copy(
+                    fileName = edited.ifEmpty { base.fileName },
+                    hash = if (edited.isEmpty() || edited == defaultQuery) base.hash else null,
+                    languages = langs,
+                )
+            } else {
+                base
+            }
             if (msone && force) online.msoneStatus(force = true)
             force = false
             result = when {
@@ -579,6 +609,96 @@ class TrackPickerFragment : Fragment() {
                 size = com.tmplayer.ui.components.ServiceBadgeSize.Credit,
                 showName = true,
             )
+            if (customSearch) {
+                // Editable prefilled query + saved-language chips + "More languages" searchable picker (T3.47).
+                val savedChips = remember(target, recentLangs, pickedLang) {
+                    (listOfNotNull(pickedLang) + recentLangs + (target?.languages ?: emptyList()) + listOf("en"))
+                        .mapNotNull { OnlineSubtitles.iso1(it) }
+                        .distinct()
+                        .take(5)
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text(L.onlineSearchQueryHint, maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    com.tmplayer.ui.components.PressTonalButton(
+                        onClick = { attempt++ },
+                    ) {
+                        Text(L.commonSearch, maxLines = 1)
+                    }
+                }
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(savedChips.size) { idx ->
+                        val code = savedChips[idx]
+                        val selected = pickedLang == code
+                        androidx.compose.material3.FilterChip(
+                            selected = selected,
+                            onClick = {
+                                pickedLang = if (selected) null else code
+                                showMoreLangs = false
+                            },
+                            label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
+                        )
+                    }
+                    item {
+                        androidx.compose.material3.AssistChip(
+                            onClick = { showMoreLangs = !showMoreLangs },
+                            label = { Text(L.onlineMoreLanguages, maxLines = 1) },
+                        )
+                    }
+                }
+                if (showMoreLangs) {
+                    val pinned = (recentLangs + (target?.languages ?: emptyList())).mapNotNull { OnlineSubtitles.iso1(it) }.distinct()
+                    val allCodes = (pinned + OnlineSubtitles.COMMON_LANGUAGES).distinct()
+                    val filter = langFilter.trim().lowercase()
+                    val matching = allCodes.filter { code ->
+                        filter.isEmpty() || code.contains(filter) || OnlineSubtitles.languageName(code).lowercase().contains(filter)
+                    }.take(12)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .clip(RoundedCornerShape(Corner.Medium))
+                            .background(Tone.surfaceHigh)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = langFilter,
+                            onValueChange = { langFilter = it },
+                            singleLine = true,
+                            placeholder = { Text(L.onlineMoreLanguages, maxLines = 1) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(matching.size) { idx ->
+                                val code = matching[idx]
+                                androidx.compose.material3.FilterChip(
+                                    selected = pickedLang == code,
+                                    onClick = {
+                                        pickedLang = code
+                                        recentLangs = (listOf(code) + recentLangs).distinct().take(5)
+                                        showMoreLangs = false
+                                        langFilter = ""
+                                    },
+                                    label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             val shown = result
             if (shown == null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -640,7 +760,13 @@ class TrackPickerFragment : Fragment() {
                     add(Line("ask_no", L.commonCancel, icon = TmIcons.Close, group = Group.Online) { asking = null })
                     return@buildList
                 }
-                shown.hits.forEach { hit ->
+                val orderedHits = if (customSearch) {
+                    val order = listOfNotNull(pickedLang) + (target?.languages ?: emptyList())
+                    OnlineSubtitles.groupByLanguage(shown.hits, order).flatMap { it.second }
+                } else {
+                    shown.hits
+                }
+                orderedHits.forEach { hit ->
                     val jobKey = target?.let { online.translationKey(it.videoKey, hit) }
                     val job = if (hit.translateTo.isNotEmpty() && jobKey != null) jobs[jobKey] else null
                     if (job != null) {

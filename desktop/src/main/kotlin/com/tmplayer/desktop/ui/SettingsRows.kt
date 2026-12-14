@@ -167,6 +167,7 @@ internal fun Setting(
     /** The service the row is about: its badge takes the icon chip's place (HX93). */
     service: com.tmplayer.ui.components.Service? = null,
     selected: Boolean = false,
+    detailMaxLines: Int = Int.MAX_VALUE,
     control: @Composable () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -210,6 +211,7 @@ internal fun Setting(
                     selected -> Tone.accent
                     else -> Tone.text
                 },
+                detailMaxLines = detailMaxLines,
                 control = control,
             )
         }
@@ -237,12 +239,26 @@ private fun Modifier.rowStates(interactions: MutableInteractionSource, shape: Sh
  * the title to a word a line, so there the control goes under the words instead.
  */
 @Composable
-private fun WordsAndControl(title: String, detail: String, titleColor: Color, control: @Composable () -> Unit) {
+private fun WordsAndControl(
+    title: String,
+    detail: String,
+    titleColor: Color,
+    detailMaxLines: Int = Int.MAX_VALUE,
+    control: @Composable () -> Unit,
+) {
     Layout(
         content = {
             Column {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
-                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+                if (detail.isNotEmpty()) {
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Tone.muted,
+                        maxLines = detailMaxLines,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
             }
             Box { control() }
         },

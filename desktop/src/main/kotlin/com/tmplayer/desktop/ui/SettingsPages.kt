@@ -1,7 +1,11 @@
 package com.tmplayer.desktop.ui
 
 import com.tmplayer.ui.components.ToastKind
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -217,7 +221,12 @@ internal fun pickLayout(state: ShellState, picked: DesktopLayout) {
  * order. Low storage mode is on the Storage page.
  */
 @Composable
-internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) {
+internal fun PlaybackRows(
+    state: ShellState,
+    jumps: Map<SetupStep, JumpTarget>,
+    advancedOpen: Boolean = false,
+    onToggleAdvanced: () -> Unit = {},
+) {
     val s = LocalStrings.current
     val settings = state.settings
     val scope = rememberCoroutineScope()
@@ -309,19 +318,39 @@ internal fun PlaybackRows(state: ShellState, jumps: Map<SetupStep, JumpTarget>) 
     // a first screen with "Force software decoding" on it read as jargon (Raju pass 2, 11.3).
     Group(s.settingsPageMouse)
     MouseRows(state)
-    Group(s.settingsAdvanced)
-    // The default engine, with what TMPlayer recommends for this computer and why: the phone's row says the same.
-    Setting(s.settingsEngine, s.adviceLine(EngineAdvisor.forDesktop()), icon = TmIcons.Play) {
-        Segments(DesktopEngine.offered(), desktop.engine, { if (it == DesktopEngineChoice.Mpv) s.playerEngineMpv else s.settingsEngineAutomatic }) { choice ->
-            state.extras.prefs.update { it.copy(engine = choice) }
-        }
+    // Remembered "Advanced" fold (T3.57): closed by default, auto-opened when Settings search jumps here.
+    val foldInteractions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    androidx.compose.foundation.layout.Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 4.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium))
+            .clickable(interactionSource = foldInteractions, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleAdvanced)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(s.settingsAdvanced, style = MaterialTheme.typography.titleSmall, color = Tone.muted, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Icon(
+            if (advancedOpen) TmIcons.ChevronUp else TmIcons.ChevronDown,
+            contentDescription = s.settingsAdvanced,
+            tint = Tone.muted,
+            modifier = Modifier.size(20.dp),
+        )
     }
-    Toggle(
-        s.settingsSoftwareDecoding,
-        if (DesktopSettings.defaultSoftwareDecoding()) s.settingsSoftwareDecodingLinux else s.settingsSoftwareDecodingDetail,
-        desktop.softwareDecoding,
-        icon = TmIcons.Frames,
-    ) { on -> state.extras.prefs.update { it.copy(softwareDecoding = on) } }
+    if (advancedOpen) {
+        // The default engine, with what TMPlayer recommends for this computer and why: the phone's row says the same.
+        Setting(s.settingsEngine, s.adviceLine(EngineAdvisor.forDesktop()), icon = TmIcons.Play) {
+            Segments(DesktopEngine.offered(), desktop.engine, { if (it == DesktopEngineChoice.Mpv) s.playerEngineMpv else s.settingsEngineAutomatic }) { choice ->
+                state.extras.prefs.update { it.copy(engine = choice) }
+            }
+        }
+        Toggle(
+            s.settingsSoftwareDecoding,
+            if (DesktopSettings.defaultSoftwareDecoding()) s.settingsSoftwareDecodingLinux else s.settingsSoftwareDecodingDetail,
+            desktop.softwareDecoding,
+            icon = TmIcons.Frames,
+        ) { on -> state.extras.prefs.update { it.copy(softwareDecoding = on) } }
+    }
 }
 
 private fun com.tmplayer.i18n.Strings.toneWord(choice: ToneMapChoice): String = when (choice) {

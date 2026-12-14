@@ -75,23 +75,23 @@ for (const size of SIZES) {
             })
 
         for (const percent of size.repeats ? [100, 130] : [130]) {
-            test(`every label is one size and the five items are equally wide, text at ${percent} percent`, async ({ page }) => {
+            test(`selected tab expands into a pill with its label while inactive tabs stay icon-only, text at ${percent} percent`, async ({ page }) => {
                 await zoom(page, percent)
                 await page.goto('/')
                 await expect(pill(page)).toBeVisible()
                 const m = await pill(page).evaluate((bar) => {
                     const cells = [...bar.querySelectorAll<HTMLElement>(':scope > .nav-cell')]
                     return cells.map((c) => {
-                        // The account is the picture alone: no label to size.
                         const label = c.querySelector<HTMLElement>('.nav-label')
                         const glyph = c.querySelector<HTMLElement>('.nav-glyph')!.getBoundingClientRect()
                         const ls = label ? getComputedStyle(label) : null
                         return {
+                            active: c.hasAttribute('aria-current'),
                             width: c.getBoundingClientRect().width,
                             font: ls?.fontSize ?? null,
                             line: ls?.lineHeight ?? null,
+                            opacity: ls ? parseFloat(ls.opacity) : null,
                             glyph: [Math.round(glyph.width), Math.round(glyph.height)],
-                            gap: getComputedStyle(c).rowGap,
                         }
                     })
                 })
@@ -102,14 +102,12 @@ for (const size of SIZES) {
                     expect(x.font, 'one font size').toBe(labelled[0].font)
                     expect(x.line, 'one line height').toBe(labelled[0].line)
                 }
-                for (const x of m) {
-                    // The four places share one icon box; the account's picture slot is its own, the 48 px target (--avatar-target), square.
-                    if (x.font !== null) expect(x.glyph, 'one icon box').toEqual(labelled[0].glyph)
-                    else expect(x.glyph[0], 'a square picture slot').toBe(x.glyph[1])
-                    expect(x.gap, 'one icon to label gap').toBe(m[0].gap)
-                    expect(Math.abs(x.width - m[0].width), 'equal widths within 1 px').toBeLessThanOrEqual(1)
+                const active = m.find((x) => x.active)!
+                const inactive = m.filter((x) => !x.active && x.font !== null)
+                if (size.height > 500) {
+                    expect(active.opacity).toBeGreaterThan(0.9)
+                    for (const x of inactive) expect(active.width).toBeGreaterThan(x.width)
                 }
-                // 12 to 15 px, as the label has always been (it never takes the 130 percent text size whole).
                 const px = parseFloat(labelled[0].font!)
                 expect(px).toBeGreaterThanOrEqual(12)
                 expect(px).toBeLessThanOrEqual(15)
@@ -118,7 +116,7 @@ for (const size of SIZES) {
         }
 
         if (size.longName)
-            test('a 60 character name takes no room in the bar: avatar only, same item widths, the name is its label and tooltip', async ({ page, context }) => {
+            test('a 60 character name takes no room in the bar: avatar only, the name is its label and tooltip', async ({ page, context }) => {
                 await fakeCase(context, 'longname')
                 await page.goto('/')
                 const you = picture(page)
@@ -126,8 +124,6 @@ for (const size of SIZES) {
                 await expect(you).toHaveAttribute('title', `Account, ${LONG_NAME}`)
                 await expect(you.locator('.nav-label')).toHaveCount(0)
                 expect(LONG_NAME).toHaveLength(60)
-                const widths = await pill(page).locator('> .nav-cell').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))
-                for (const w of widths) expect(Math.abs(w - widths[0])).toBeLessThanOrEqual(1)
                 const fonts = await pill(page).locator('.nav-label').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize))
                 expect(new Set(fonts).size).toBe(1)
                 // No overflow: the page, the pill and the avatar's cell stay inside the window and the avatar is centred in its cell.

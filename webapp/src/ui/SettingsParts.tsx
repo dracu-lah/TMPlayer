@@ -15,10 +15,10 @@ export function Chevron() {
     return <Icon icon={ArrowRight01Icon} size={20} class="set-chevron" />
 }
 
-export function RowBody(props: { icon: IconData; service?: ServiceId; title: string; subtitle?: string; note?: string }) {
+export function RowBody(props: { icon: IconData; service?: ServiceId; cat?: string; title: string; subtitle?: string; note?: string }) {
     return (
         <>
-            <span class="set-icon">
+            <span class="set-icon" data-cat={props.cat}>
                 <Show when={props.service} fallback={<Icon icon={props.icon} size={22} />}>
                     <ServiceBadge service={props.service!} size={BADGE_SIZE.row} />
                 </Show>
