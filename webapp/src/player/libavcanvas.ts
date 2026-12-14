@@ -12,7 +12,7 @@ import { canvasPixels, chooseFrame, DecodeGauge, FrameRing, MasterClock, refille
 import { startDrawing, type Drawing } from './canvasdraw'
 import { cueOverlay } from './cueoverlay'
 import { boostLevel, limiterBetween } from './boost'
-import { codecName, Unplayable, type Engine, type EngineEvents, type SoundTrack } from './engines'
+import { codecName, SeekThrottle, Unplayable, type Engine, type EngineEvents, type SoundTrack } from './engines'
 import { AV_PKT_FLAG_KEY, debug, phone, readHeader, toSeconds, type Header, type LibavSound, type Picture } from './libav'
 import { downmix, soundPlanes, yuvPlanes, type Planes } from './libavplanes'
 import { startLibav, type LibAV } from './libavload'
@@ -117,7 +117,9 @@ export class CanvasEngine implements Engine {
     private soundEnd = 0
     private waker: (() => void) | null = null
     private waitTimer: ReturnType<typeof setTimeout> | undefined
-    private seekTimer: ReturnType<typeof setTimeout> | undefined
+    private readonly seekThrottle = new SeekThrottle((to) => {
+        if (this.seekingTo !== null) this.restart(to)
+    }, SEEK_SETTLE_MS)
 
     // What the element reports.
     private paused = true
@@ -411,6 +413,7 @@ export class CanvasEngine implements Engine {
         if (sound === this.sound) return true
         this.sound = sound
         this.silent = false
+        this.seekThrottle.cancel()
         this.restart(this.clock.position())
         return true
     }
@@ -444,8 +447,10 @@ export class CanvasEngine implements Engine {
         this.rate = r
         this.fire('ratechange')
         // Sound already scheduled plays at the old speed: start the run again from here.
-        if (this.shownOnce) this.restart(this.clock.position())
-        else this.clock.setRate(r)
+        if (this.shownOnce) {
+            this.seekThrottle.cancel()
+            this.restart(this.clock.position())
+        } else this.clock.setRate(r)
     }
 
     private seek(t: number) {
@@ -460,9 +465,8 @@ export class CanvasEngine implements Engine {
         this.holdClock()
         this.fire('seeking')
         this.fire('timeupdate')
-        // A drag over the seek bar sets this dozens of times a second: only where it settles is decoded.
-        clearTimeout(this.seekTimer)
-        this.seekTimer = setTimeout(() => this.seekingTo !== null && this.restart(this.seekingTo), SEEK_SETTLE_MS)
+        // First seek fires immediately at 0 ms; rapid scrub updates coalesce and commit the final target.
+        this.seekThrottle.schedule(to)
     }
 
     // ---- the clock and the screen ----------------------------------------------------------
@@ -661,7 +665,6 @@ export class CanvasEngine implements Engine {
     private restart(t: number) {
         const gen = ++this.gen
         this.wake()
-        clearTimeout(this.seekTimer)
         this.stopSources()
         this.ring.clear()
         this.eof = false
@@ -911,7 +914,7 @@ export class CanvasEngine implements Engine {
         this.gen++
         this.wake()
         clearTimeout(this.waitTimer)
-        clearTimeout(this.seekTimer)
+        this.seekThrottle.cancel()
         clearTimeout(this.loopTimer)
         if (this.raf) cancelAnimationFrame(this.raf)
         this.styleWatch?.disconnect()

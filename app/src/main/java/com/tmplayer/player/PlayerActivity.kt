@@ -2193,6 +2193,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** How far into the video the download has reached, and whether it has reached the end. */
     private var downloadedFraction = 0f
     private var downloadComplete = false
+    private var bufferedByteSpans: List<Trickplay.Span> = emptyList()
+    private var fileRemoteUniqueId: String? = null
 
     /** True when the opening bytes are already local or warmed on disk, unlocking the 100 ms initial buffer tier. */
     private var initialBufferWarm = false
@@ -2429,6 +2431,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         )
         // The glass over the picture blurs what is under it (Android 12 and up, PlayerGlass).
         controls?.videoSurface = { touchSurface?.videoSurfaceView as? android.view.SurfaceView }
+        controls?.canLiveScrub = ::canLiveScrubAt
         // The text answers (and the resume offer) on both devices; the touch feedback around them
         // only ever fires from the phone's gestures.
         feedback = PlayerFeedback(findViewById(R.id.player_root), findViewById(R.id.overlay_container)).also { fb ->
@@ -5632,6 +5635,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         Log.i("TMPlayer", "Tunneled playback ${if (tunneling.tunneled) "on" else "off"}: ${tunneling.reason} (mode ${tunneledMode.key})")
 
         entry.player.apply {
+            setScrubbingModeEnabled(false)
             setSeekParameters(SeekParameters.CLOSEST_SYNC)
             setAudioAttributes(movieAudioAttributes, /* handleAudioFocus = */ true)
             setHandleAudioBecomingNoisy(true)
@@ -6314,6 +6318,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         starvedStops = 0
         downloadedVideo = null
         downloadComplete = false
+        bufferedByteSpans = emptyList()
+        fileRemoteUniqueId = null
         downloadedFraction = 0f
         initialBufferWarm = false
         loadGate?.resetForNewItem()
@@ -6959,7 +6965,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * picture and background audio keep the player playing and go nowhere near it.
      */
     private fun letGoOfPlayer(returnToPool: Boolean = false) {
-        // While the player is still there to be given its speed back.
+        // While the player is still there to be given its speed and seek parameters back.
+        controls?.cancelLiveScrub()
         cancelHolds()
         // A crash after this is not about the video that was playing (S2).
         crashNote.ended()
@@ -6977,6 +6984,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val _ = runCatching { traceRecorder.stop() }
         val _ = runCatching { exo.removeListener(playerListener) }
         val _ = runCatching { exo.removeAnalyticsListener(exoAnalyticsListener) }
+        val _ = runCatching {
+            if (exo.isScrubbingModeEnabled()) exo.setScrubbingModeEnabled(false)
+            exo.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        }
         if (warm != null && warm.player === exo) {
             val reusable = returnToPool && !stereoPipeline && decodersSwitched.isEmpty()
             WarmPlayerPool.returnOrRelease(
@@ -9312,11 +9323,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // that id now is "nothing here", which is not true of the video on screen.
         if (downloadedVideo != null) return
         if (fileSizeBytes <= 0 && file.size > 0) fileSizeBytes = file.size
+        file.remote.uniqueId.takeIf(com.tmplayer.data.HomeThumbs::validKey)?.let { fileRemoteUniqueId = it }
         val local = file.local
         trickplayPath = local.path.takeIf { it.isNotBlank() }
-        if (trickplaySpansWanted && local.downloadedPrefixSize > 0) {
+        if (local.downloadedPrefixSize > 0) {
             val run = Trickplay.Span(local.downloadOffset, local.downloadOffset + local.downloadedPrefixSize)
-            trickplaySpans = Trickplay.merge(trickplaySpans + run)
+            bufferedByteSpans = Trickplay.merge(bufferedByteSpans + run)
+            if (trickplaySpansWanted) trickplaySpans = bufferedByteSpans
         }
         // The disk is looked at only once TDLib says the file is whole: before that the policy's
         // answer is "not complete" whatever the file system says, and these calls ran on the main
@@ -12688,14 +12701,36 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
+    /**
+     * Whether Media3 live hardware frame scrubbing is safe at [positionMs]: local or completed
+     * files, or already-buffered ExoPlayer / TdByteWindow + StreamIndex byte ranges. Skipped on
+     * low-end 1 GB TV sticks so codec seek-storms do not stall weak decoders.
+     */
+    private fun canLiveScrubAt(positionMs: Long): Boolean {
+        if (com.tmplayer.data.LowEndProbe.isLowEnd(this)) return false
+        if (sideEngine != null || castUp()) return false
+        val exo = player ?: return false
+        if (downloadedVideo != null || downloadComplete || (joinedSource != null && joinedAllLocal)) return true
+        val current = exo.currentPosition
+        val buffered = exo.bufferedPosition
+        if (buffered > current && positionMs in current..buffered) return true
+        if (fileId <= 0 || fileSizeBytes <= 0L) return false
+        val entry = com.tmplayer.player.StreamIndex.loadCached(fileRemoteUniqueId, fileSizeBytes) ?: return false
+        val byteOffset = entry.offsetAt(positionMs) ?: return false
+        if (com.tmplayer.player.HotSliceCache.availableAt(com.tmplayer.data.Accounts.stamp, fileId, byteOffset) > 0L) return true
+        return bufferedByteSpans.any { byteOffset in it.start until it.end }
+    }
+
     override fun onPause() {
         // Before the window goes: a call, the power key or the picture in picture arrives with the finger down.
+        controls?.cancelLiveScrub()
         cancelHolds()
         super.onPause()
     }
 
     override fun onStop() {
         super.onStop()
+        controls?.cancelLiveScrub()
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()

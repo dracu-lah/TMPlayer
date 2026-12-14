@@ -50,6 +50,14 @@ interface ExoPlayer : Player {
 
     fun getSeekParameters(): SeekParameters
 
+    fun setScrubbingModeEnabled(scrubbingModeEnabled: Boolean) = Unit
+
+    fun isScrubbingModeEnabled(): Boolean = false
+
+    fun setScrubbingModeParameters(scrubbingModeParameters: ScrubbingModeParameters) = Unit
+
+    fun getScrubbingModeParameters(): ScrubbingModeParameters = ScrubbingModeParameters.DEFAULT
+
     fun getVideoFormat(): Format?
 
     fun getAudioFormat(): Format?
@@ -165,6 +173,73 @@ class SeekParameters(val toleranceBeforeUs: Long, val toleranceAfterUs: Long) {
         val PREVIOUS_SYNC: SeekParameters = SeekParameters(Long.MAX_VALUE, 0)
         val NEXT_SYNC: SeekParameters = SeekParameters(0, Long.MAX_VALUE)
         val DEFAULT: SeekParameters = EXACT
+    }
+}
+
+/** Media3 1.11 scrubbing mode parameters; no-op stand-in on iOS where the native engine seeks. */
+class ScrubbingModeParameters private constructor(
+    val disabledTrackTypes: Set<Int>,
+    val fractionalSeekToleranceBefore: Double?,
+    val fractionalSeekToleranceAfter: Double?,
+    val shouldIncreaseCodecOperatingRate: Boolean,
+    val allowSkippingMediaCodecFlush: Boolean,
+    val allowSkippingKeyFrameReset: Boolean,
+    val shouldEnableDynamicScheduling: Boolean,
+    val useDecodeOnlyFlag: Boolean,
+) {
+    class Builder {
+        private var disabledTrackTypes: Set<Int> = emptySet()
+        private var fractionalSeekToleranceBefore: Double? = null
+        private var fractionalSeekToleranceAfter: Double? = null
+        private var shouldIncreaseCodecOperatingRate: Boolean = true
+        private var allowSkippingMediaCodecFlush: Boolean = true
+        private var allowSkippingKeyFrameReset: Boolean = true
+        private var shouldEnableDynamicScheduling: Boolean = true
+        private var useDecodeOnlyFlag: Boolean = true
+
+        fun setDisabledTrackTypes(disabledTrackTypes: Set<Int>): Builder = apply {
+            this.disabledTrackTypes = disabledTrackTypes.toSet()
+        }
+
+        fun setFractionalSeekTolerance(before: Double?, after: Double?): Builder = apply {
+            this.fractionalSeekToleranceBefore = before
+            this.fractionalSeekToleranceAfter = after
+        }
+
+        fun setShouldIncreaseCodecOperatingRate(shouldIncreaseCodecOperatingRate: Boolean): Builder = apply {
+            this.shouldIncreaseCodecOperatingRate = shouldIncreaseCodecOperatingRate
+        }
+
+        fun setAllowSkippingMediaCodecFlush(allowSkippingMediaCodecFlush: Boolean): Builder = apply {
+            this.allowSkippingMediaCodecFlush = allowSkippingMediaCodecFlush
+        }
+
+        fun setAllowSkippingKeyFrameReset(allowSkippingKeyFrameReset: Boolean): Builder = apply {
+            this.allowSkippingKeyFrameReset = allowSkippingKeyFrameReset
+        }
+
+        fun setShouldEnableDynamicScheduling(shouldEnableDynamicScheduling: Boolean): Builder = apply {
+            this.shouldEnableDynamicScheduling = shouldEnableDynamicScheduling
+        }
+
+        fun setUseDecodeOnlyFlag(useDecodeOnlyFlag: Boolean): Builder = apply {
+            this.useDecodeOnlyFlag = useDecodeOnlyFlag
+        }
+
+        fun build(): ScrubbingModeParameters = ScrubbingModeParameters(
+            disabledTrackTypes = disabledTrackTypes,
+            fractionalSeekToleranceBefore = fractionalSeekToleranceBefore,
+            fractionalSeekToleranceAfter = fractionalSeekToleranceAfter,
+            shouldIncreaseCodecOperatingRate = shouldIncreaseCodecOperatingRate,
+            allowSkippingMediaCodecFlush = allowSkippingMediaCodecFlush,
+            allowSkippingKeyFrameReset = allowSkippingKeyFrameReset,
+            shouldEnableDynamicScheduling = shouldEnableDynamicScheduling,
+            useDecodeOnlyFlag = useDecodeOnlyFlag,
+        )
+    }
+
+    companion object {
+        val DEFAULT: ScrubbingModeParameters = Builder().build()
     }
 }
 

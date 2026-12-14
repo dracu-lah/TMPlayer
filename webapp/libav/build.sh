@@ -12,7 +12,8 @@
 #
 # Each is built as a classic script, which the player loads in every browser (TVs before Chromium 80
 # have no module workers), its JavaScript lowered to Chromium 68 (lower.mjs), and as an ES module
-# for node's tests (src/player/libavbuild.test.ts). Its wasm is lowered once more to the first
+# for node's tests (src/player/libavbuild.test.ts). Its wasm is built in three tiers: standard
+# (`.wasm.wasm`), WASM SIMD 128 (`.simd.wasm`, `-msimd128`), and lowered once more to the first
 # WebAssembly (`.mvp.wasm`, for Chromium 68 to 74: no bulk memory, sign extension or saturating
 # float to int).
 #
@@ -33,13 +34,13 @@ wasmopt="$here/../node_modules/binaryen/bin/wasm-opt"
 
 mkdir -p "$work" "$out"
 if [ ! -d "$work/libav.js" ]; then
-    git clone -q --depth 1 --branch "$LIBAVJS_TAG" https://github.com/Yahweasel/libav.js.git "$work/libav.js"
+	git clone -q --depth 1 --branch "$LIBAVJS_TAG" https://github.com/Yahweasel/libav.js.git "$work/libav.js"
 fi
 dist="$work/libav.js/dist"
 
 build() { # variant, fragments file
-    fragments=$(tr -d '\n' < "$here/$2")
-    "$podman" run --rm -v "$work/libav.js:/src:Z" -w /src "$EMSDK" sh -c "
+	fragments=$(tr -d '\n' <"$here/$2")
+	"$podman" run --rm -v "$work/libav.js:/src:Z" -w /src "$EMSDK" sh -c "
         set -e
         (cd configs && node mkconfig.js $1 '$fragments')
         [ -d node_modules ] || npm ci --no-audit --no-fund --silent
@@ -48,19 +49,31 @@ build() { # variant, fragments file
         cp dist/libav-$V-$1.wasm.wasm dist/libav-$V-$1.es6.wasm
         make -j\$(nproc) dist/libav-$V-$1.js dist/libav-$V-$1.wasm.js
     "
-    # The ES module and the classic build must share one wasm (only the JS around it differs).
-    cmp "$dist/libav-$V-$1.es6.wasm" "$dist/libav-$V-$1.wasm.wasm"
-    cp "$dist/libav-$V-$1.mjs" "$dist/libav-$V-$1.wasm.mjs" "$dist/libav-$V-$1.js" "$dist/libav-$V-$1.wasm.js" \
-        "$dist/libav-$V-$1.wasm.wasm" "$out/"
-    # The classic scripts the player loads, in syntax Chromium 68 parses (lower.mjs).
-    node "$here/lower.mjs" "$out/libav-$V-$1.js" "$out/libav-$V-$1.wasm.js"
-    # The lowering runs last, so no optimisation brings the newer instructions back.
-    node "$wasmopt" "$out/libav-$V-$1.wasm.wasm" --enable-bulk-memory --enable-bulk-memory-opt \
-        --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -Oz \
-        --llvm-nontrapping-fptoint-lowering --signext-lowering --llvm-memory-copy-fill-lowering \
-        -o "$out/libav-$V-$1.mvp.wasm"
-    # Fails unless the result is the first wasm alone.
-    node "$wasmopt" "$out/libav-$V-$1.mvp.wasm" --mvp-features -o /dev/null
+	# The ES module and the classic build must share one wasm (only the JS around it differs).
+	cmp "$dist/libav-$V-$1.es6.wasm" "$dist/libav-$V-$1.wasm.wasm"
+	cp "$dist/libav-$V-$1.mjs" "$dist/libav-$V-$1.wasm.mjs" "$dist/libav-$V-$1.js" "$dist/libav-$V-$1.wasm.js" \
+		"$dist/libav-$V-$1.wasm.wasm" "$out/"
+	# The classic scripts the player loads, in syntax Chromium 68 parses (lower.mjs).
+	node "$here/lower.mjs" "$out/libav-$V-$1.js" "$out/libav-$V-$1.wasm.js"
+	# The lowering runs last, so no optimisation brings the newer instructions back.
+	node "$wasmopt" "$out/libav-$V-$1.wasm.wasm" --enable-bulk-memory --enable-bulk-memory-opt \
+		--enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -Oz \
+		--llvm-nontrapping-fptoint-lowering --signext-lowering --llvm-memory-copy-fill-lowering \
+		-o "$out/libav-$V-$1.mvp.wasm"
+	# Fails unless the result is the first wasm alone.
+	node "$wasmopt" "$out/libav-$V-$1.mvp.wasm" --mvp-features -o /dev/null
+	# SIMD 128 build for modern browsers that support WebAssembly SIMD (libavload.ts).
+	"$podman" run --rm -v "$work/libav.js:/src:Z" -w /src "$EMSDK" sh -c "
+        set -e
+        rm -f dist/libav-$V-$1.wasm.wasm dist/libav-$V-$1.wasm.js
+        CFLAGS='-msimd128' CXXFLAGS='-msimd128' LDFLAGS='-msimd128' EMCC_CFLAGS='-msimd128' \
+            make -j\$(nproc) dist/libav-$V-$1.wasm.js
+        cp dist/libav-$V-$1.wasm.wasm dist/libav-$V-$1.simd.wasm
+    "
+	cp "$dist/libav-$V-$1.simd.wasm" "$out/"
+	node "$wasmopt" "$out/libav-$V-$1.simd.wasm" --enable-simd --enable-bulk-memory \
+		--enable-bulk-memory-opt --enable-nontrapping-float-to-int --enable-sign-ext \
+		--enable-mutable-globals -o /dev/null
 }
 
 build tmplayer fragments.json
