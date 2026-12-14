@@ -8,6 +8,18 @@ export interface Marked {
     sensitive?: boolean
 }
 
+/** What Telegram says of the account's own 18+ choice (account.getContentSettings). */
+export interface AccountContent {
+    enabled: boolean
+    canChange: boolean
+}
+
+/**
+ * Whether 18+ pictures may show unblurred: only with the app's setting on AND the Telegram account
+ * allowing sensitive content. No answer (not asked yet, or it failed) is a no: blurred.
+ */
+export const showAll = (setting: boolean, account: AccountContent | null | undefined): boolean => setting === true && account?.enabled === true
+
 /** The key one video is revealed under. */
 export const revealKey = (v: Pick<Marked, 'chatId' | 'messageId'>) => `${v.chatId}:${v.messageId}`
 

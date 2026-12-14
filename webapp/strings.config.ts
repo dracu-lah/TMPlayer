@@ -648,6 +648,7 @@ export const PAGE_STRINGS = [
     'settings.sensitive_press_ok',
     'settings.sensitive_tap',
     'settings.show_sensitive',
+    'settings.show_sensitive_account',
     'settings.show_sensitive_detail',
     'settings.sign_out',
     'settings.sign_out_confirm',

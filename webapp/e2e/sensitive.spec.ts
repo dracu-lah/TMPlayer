@@ -50,3 +50,16 @@ for (const form of ['tv', 'phone'] as const) {
         })
     })
 }
+
+test.describe('the account decides', () => {
+    test.skip(({ browserName }) => browserName !== 'chromium', 'runs in Chromium')
+    test('the setting on, but the Telegram account not allowing 18+, stays blurred', async ({ page, context }) => {
+        await fakeCase(context, 'sensitive', 'sensitiveoff')
+        await noSizeFloor(page)
+        await page.goto('/settings/account')
+        await page.getByRole('switch', { name: /Show sensitive media without blur/ }).click()
+        await page.goto('/chat/-1001')
+        await expect(card(page)).toBeVisible()
+        await expect(card(page).locator('.card-art')).toHaveClass(/blurred/)
+    })
+})

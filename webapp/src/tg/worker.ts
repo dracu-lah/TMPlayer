@@ -195,6 +195,15 @@ export const api = {
         return bytes.byteLength > 0 && bytes.byteLength <= PHOTO_MAX ? own(bytes) : null
     },
 
+    /**
+     * The account's own 18+ setting (account.getContentSettings), read only: this app never sets it (LG8).
+     * An answer that fails is thrown, and the page treats that as "not enabled".
+     */
+    async contentSettings(_: Ctx): Promise<{ enabled: boolean; canChange: boolean }> {
+        const r = await tg.call({ _: 'account.getContentSettings' })
+        return { enabled: r.sensitiveEnabled === true, canChange: r.sensitiveCanChange === true }
+    },
+
     async whoami(_: Ctx): Promise<Me | null> {
         try {
             return me(await tg.getMe())

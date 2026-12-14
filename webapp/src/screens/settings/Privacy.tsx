@@ -5,6 +5,7 @@ import { askConfirm } from '../../ui/Confirm'
 import { backupFresh, refreshBackup, restoreBefore, setSyncOn, statusLine, syncAction, syncBackupAt, syncHasFile, syncNow, syncOn, syncRunning, syncStatus, turnOffAndDelete } from '../../sync'
 import { showToast, type ToastKind } from '../../ui/Toast'
 import { settings, setSetting } from '../../store'
+import { accountContent } from '../../ui/sensitive'
 import { ActionRow, ToggleRow } from '../../ui/SettingsParts'
 
 /**
@@ -54,7 +55,7 @@ export function Privacy() {
     return (
         <>
             <div class="set-card">
-                <ToggleRow id="show_sensitive" icon={ViewOffSlashIcon} title={t('settings.show_sensitive')} subtitle={t('settings.show_sensitive_detail')} on={settings().showSensitive} onChange={(on) => setSetting('showSensitive', on)} />
+                <ToggleRow id="show_sensitive" icon={ViewOffSlashIcon} title={t('settings.show_sensitive')} subtitle={accountContent()?.canChange === false ? t('settings.show_sensitive_account') : t('settings.show_sensitive_detail')} on={settings().showSensitive} onChange={(on) => setSetting('showSensitive', on)} />
             </div>
             <div class="set-card">
                 <ToggleRow id="resume_sync" icon={CloudSyncIcon} title={t('syncplace.switch')} subtitle={syncOn() ? t('settings.resume_sync_on') : t('settings.resume_sync_off')} on={syncOn()} onChange={change} />

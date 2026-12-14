@@ -566,6 +566,8 @@ export class TelegramClient {
             return { _: 'upload.file', bytes: new Uint8Array(await res.arrayBuffer()) }
         }
         if (q._ === 'help.getNearestDc') return { country: 'GB' }
+        // The account's 18+ choice (LG8): on, and changeable, unless the case says `sensitiveoff`.
+        if (q._ === 'account.getContentSettings') return { _: 'account.contentSettings', sensitiveEnabled: !flags.has('sensitiveoff'), sensitiveCanChange: true }
         if (q._ === 'help.getCountriesList') return { _: 'help.countriesList', countries: [] }
         if (q._ === 'messages.getSponsoredMessages')
             return {
