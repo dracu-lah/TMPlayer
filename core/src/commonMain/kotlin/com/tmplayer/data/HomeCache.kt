@@ -254,9 +254,7 @@ object HomeCache {
     private const val ENTRY_FILE = 1
     private const val ENTRY_SHOW = 2
 
-    private object CorruptBinaryCache : RuntimeException(null, null) {
-        override fun fillInStackTrace(): Throwable = this
-    }
+    private object CorruptBinaryCache : RuntimeException("corrupt home cache")
 
     private fun fnv1a32(bytes: ByteArray, from: Int, to: Int): Int {
         var h = -0x7ee3623b
