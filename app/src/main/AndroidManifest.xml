@@ -302,12 +302,14 @@
         <!--
           Keeps the process in the foreground while a video that is still downloading is served to
           another app on 127.0.0.1 (PR4, ExternalStreams), so a low-memory TV does not end TMPlayer
-          with the other player still reading. Stops with the stream. Not exported.
+          with the other player still reading. Stops with the stream. Not exported. Typed dataSync
+          (it moves bytes to another app; it is not this app's own playback, LG11), so Android 15's
+          six hour a day limit applies and onTimeout ends the stream.
         -->
         <service
             android:name=".player.ExternalStreamService"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="dataSync" />
 
         <!-- The phone's background checks (BackgroundChecks); only the system's job scheduler binds it. -->
         <service

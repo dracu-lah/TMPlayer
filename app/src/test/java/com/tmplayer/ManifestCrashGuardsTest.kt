@@ -66,9 +66,20 @@ class ManifestCrashGuardsTest {
         assertTrue(shadowOf(service).isForegroundStopped)
     }
 
+    /** LG11: the stream to another app is a data sync service; Android 15's time limit ends it cleanly. */
+    @Test
+    fun `an external stream stops at once when its data sync time is up`() {
+        val service = Robolectric.buildService(com.tmplayer.player.ExternalStreamService::class.java).create().startCommand(0, 1).get()
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, com.tmplayer.player.ExternalStreamService.FOREGROUND_TYPE)
+        service.onTimeout(1, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertNull(com.tmplayer.player.ExternalStreams.current())
+    }
+
     @Test
     fun `the data sync services are declared with their type`() {
-        for (type in listOf(FolderExportService::class.java, DownloadRelocationService::class.java)) {
+        for (type in listOf(FolderExportService::class.java, DownloadRelocationService::class.java, com.tmplayer.player.ExternalStreamService::class.java)) {
             val info = context.packageManager.getServiceInfo(ComponentName(context, type), 0)
             assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, info.foregroundServiceType)
         }

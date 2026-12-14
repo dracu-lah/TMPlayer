@@ -1079,6 +1079,7 @@
     "play_in_tmplayer_detail": "This once, in the built-in player",
     "protected": "This chat does not let its videos be shared, so another app cannot open this one. It plays here",
     "stop": "Stop",
+    "stream_timeout": "Streaming to the other app stopped: Android limits how long a background transfer may run. Open the video again to carry on",
     "streaming": "Streaming to another app",
     "streaming_title": "TMPlayer is serving a video",
     "tmplayer": "TMPlayer",
