@@ -90,13 +90,21 @@ internal fun decodeImage(data: ByteArray): ImageBitmap? =
  * its first bytes. Read whole instead, a 268 MB video handed in as a thumbnail took Kotlin's heap
  * past 1.6 GB and iOS ended the app (iPhone 13, 2026-11-12).
  */
-internal fun decodeImageFile(path: String, maxWidth: Int, alpha: Boolean = false): ImageBitmap? {
+@Suppress("UNUSED_PARAMETER")
+internal fun decodeImageFile(
+    path: String,
+    maxWidth: Int,
+    alpha: Boolean = false,
+    softwarePixelsNeeded: Boolean = false,
+): ImageBitmap? {
     // In a pool of its own: the decoding threads are Kotlin's, with no pool to drain what Foundation autoreleases.
     val sampled = kotlinx.cinterop.autoreleasepool { runCatching { sampledDecode(path, maxWidth, alpha) }.getOrNull() }
     val bitmap = sampled ?: File(path).takeIf { looksLikePicture(it) }?.let { file -> runCatching { file.readBytes() }.getOrNull() }?.let(::decodeImage)
     if (artCheck) describe(path, bitmap)
     return bitmap
 }
+
+internal fun ImageBitmap.asSoftware(): ImageBitmap = this
 
 /** The largest file Skia is given whole when ImageIO could not read it. No thumbnail or poster comes near it. */
 private const val MAX_FALLBACK_BYTES = 32L * 1024 * 1024
@@ -205,33 +213,16 @@ private fun thumbnail(source: platform.ImageIO.CGImageSourceRef, longest: Int): 
 }
 
 /**
- * [image] drawn at [width] by [height] in sRGB, then held by Skia: 16-bit for an opaque picture,
- * 32-bit with [alpha]. CoreGraphics draws straight into Skia's own pixels, and the 16-bit copy is
- * read from there: drawn into a Kotlin array first, every poster went through Kotlin's heap and a
- * second copy into Skia, about 27 MB of the 1.2 GB allocated in Home's first 20 s (iPhone 13,
- * 2026-11-13, `-perfAllocs`; the decoding as a whole is about 50).
+ * [image] drawn at [width] by [height] in sRGB straight into one Skia RGBA_8888 [Bitmap]
+ * ([ColorAlphaType.PREMUL] with [alpha], [ColorAlphaType.OPAQUE] otherwise), avoiding a second
+ * intermediate buffer and CPU `RGBA -> RGB_565` conversion pass.
  */
 private fun draw(image: platform.CoreGraphics.CGImageRef, width: Int, height: Int, alpha: Boolean): ImageBitmap? {
-    val drawn = Bitmap()
-    val type = if (alpha) ColorAlphaType.PREMUL else ColorAlphaType.OPAQUE
-    if (!drawn.allocPixels(ImageInfo(width, height, ColorType.RGBA_8888, type)) || !drawInto(drawn, image, width, height)) {
-        drawn.close()
-        return null
-    }
-    if (alpha) {
-        drawn.setImmutable()
-        return drawn.asComposeImageBitmap()
-    }
     val bitmap = Bitmap()
-    try {
-        val copied = bitmap.allocPixels(ImageInfo(width, height, ColorType.RGB_565, ColorAlphaType.OPAQUE)) &&
-            readInto(drawn, bitmap)
-        if (!copied) {
-            bitmap.close()
-            return null
-        }
-    } finally {
-        drawn.close()
+    val type = if (alpha) ColorAlphaType.PREMUL else ColorAlphaType.OPAQUE
+    if (!bitmap.allocPixels(ImageInfo(width, height, ColorType.RGBA_8888, type)) || !drawInto(bitmap, image, width, height)) {
+        bitmap.close()
+        return null
     }
     bitmap.setImmutable()
     return bitmap.asComposeImageBitmap()
@@ -264,18 +255,6 @@ private fun drawInto(bitmap: Bitmap, image: platform.CoreGraphics.CGImageRef, wi
         }
     } finally {
         pixels.close()
-    }
-}
-
-/** [source]'s pixels converted into [target]'s, in Skia's memory. */
-private fun readInto(source: Bitmap, target: Bitmap): Boolean {
-    val from = source.peekPixels() ?: return false
-    val to = target.peekPixels()
-    try {
-        return to != null && from.readPixels(to)
-    } finally {
-        to?.close()
-        from.close()
     }
 }
 

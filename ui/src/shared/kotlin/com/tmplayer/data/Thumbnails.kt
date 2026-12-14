@@ -305,7 +305,8 @@ object Thumbnails {
     ): ImageBitmap? {
         val larger = sharper(url, lighter(pixels))
         if (larger != url) {
-            online(larger, maxWidth) { fetch(larger) }?.let {
+            val decodeWidth = if (decodesFullSize) maxOf(maxWidth, pixels) else maxWidth
+            online(larger, decodeWidth) { fetch(larger) }?.let {
                 sharpOf.put(url, larger)
                 return it
             }
@@ -484,7 +485,7 @@ object Thumbnails {
  * rather than the colour around it.
  */
 internal fun shrink(source: ImageBitmap, width: Int): ImageBitmap {
-    var current = source
+    var current = source.asSoftware()
     while (current.width > width) {
         val nextWidth = maxOf(width, current.width / 2)
         val nextHeight = maxOf(1, (current.height.toLong() * nextWidth / current.width).toInt())

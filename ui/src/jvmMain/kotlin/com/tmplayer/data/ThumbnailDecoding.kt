@@ -1,11 +1,21 @@
 package com.tmplayer.data
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Canvas
+import org.jetbrains.skia.Codec
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Data
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
 import java.io.File
 
-// The desktop's half of [Thumbnails]: Skia decodes the JPEGs TDLib hands over.
+// The desktop's half of [Thumbnails]: Skia decodes and downsamples pictures via [Codec].
 
 /** An opaque picture from [argb], one Int per pixel, row by row ([MiniBlur]). */
 internal fun imageFromPixels(argb: IntArray, width: Int, height: Int): ImageBitmap {
@@ -17,20 +27,122 @@ internal fun imageFromPixels(argb: IntArray, width: Int, height: Int): ImageBitm
         bytes[i * 4 + 2] = p.toByte()
         bytes[i * 4 + 3] = 0xFF.toByte()
     }
-    val info = org.jetbrains.skia.ImageInfo(width, height, org.jetbrains.skia.ColorType.RGBA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE)
+    val info = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.OPAQUE)
     return Image.makeRaster(info, bytes, width * 4).toComposeImageBitmap()
 }
 
 internal fun decodeImage(data: ByteArray): ImageBitmap? =
     runCatching { Image.makeFromEncoded(data).toComposeImageBitmap() }.getOrNull()
 
+/** Largest file read into memory for decoding; guards against non-image files. */
+private const val MAX_DECODE_FILE_BYTES = 64L * 1024 * 1024
+
 /**
- * Full size. Telegram's thumbnails are already a few hundred pixels across, and the desktop has
- * the memory a television does not, so there is nothing to sample down.
+ * Decodes [path] via Skia [Codec], downsampling to [maxWidth] when wider. Uses codec-level scaled
+ * dimensions when the format supports it (JPEG DCT scaling, WebP), and scales cleanly via Skia
+ * [Canvas] when the codec decodes larger than [maxWidth] (such as PNG).
  */
 @Suppress("UNUSED_PARAMETER")
-internal fun decodeImageFile(path: String, maxWidth: Int, alpha: Boolean = false): ImageBitmap? =
-    decodeImage(File(path).readBytes())
+internal fun decodeImageFile(
+    path: String,
+    maxWidth: Int,
+    alpha: Boolean = false,
+    softwarePixelsNeeded: Boolean = false,
+): ImageBitmap? {
+    val file = File(path)
+    val size = file.length()
+    if (!file.isFile || size <= 0L || size > MAX_DECODE_FILE_BYTES) return null
+    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+    return decodeScaled(bytes, maxWidth, alpha)
+}
+
+internal fun decodeScaled(bytes: ByteArray, maxWidth: Int, alpha: Boolean = false): ImageBitmap? = runCatching {
+    Data.makeFromBytes(bytes).use { data ->
+        Codec.makeFromData(data).use { codec ->
+            val srcW = codec.width
+            val srcH = codec.height
+            if (srcW <= 0 || srcH <= 0) return null
+            val needsDownscale = maxWidth > 0 && srcW > maxWidth
+            val targetW = if (needsDownscale) maxWidth else srcW
+            val targetH = if (needsDownscale) {
+                ((srcH.toLong() * targetW + srcW / 2) / srcW).toInt().coerceAtLeast(1)
+            } else {
+                srcH
+            }
+            val decoded = decodeWithCodec(codec, targetW, targetH, srcW, srcH) ?: return null
+            if (decoded.width <= targetW) {
+                decoded.setImmutable()
+                return decoded.asComposeImageBitmap()
+            }
+            val targetInfo = ImageInfo(
+                targetW,
+                targetH,
+                decoded.colorType,
+                if (alpha) decoded.alphaType else ColorAlphaType.OPAQUE,
+            )
+            val target = Bitmap()
+            try {
+                if (!target.allocPixels(targetInfo)) {
+                    target.close()
+                    return null
+                }
+                decoded.setImmutable()
+                Canvas(target).use { canvas ->
+                    Image.makeFromBitmap(decoded).use { img ->
+                        canvas.drawImageRect(
+                            img,
+                            Rect.makeWH(decoded.width.toFloat(), decoded.height.toFloat()),
+                            Rect.makeWH(targetW.toFloat(), targetH.toFloat()),
+                            SamplingMode.LINEAR,
+                            null,
+                            true,
+                        )
+                    }
+                }
+            } finally {
+                decoded.close()
+            }
+            target.setImmutable()
+            target.asComposeImageBitmap()
+        }
+    }
+}.getOrNull()
+
+private fun decodeWithCodec(codec: Codec, targetW: Int, targetH: Int, srcW: Int, srcH: Int): Bitmap? {
+    if (targetW in 1 until srcW) {
+        tryReadScaled(codec, targetW, targetH)?.let { return it }
+        // JPEG codecs decode directly at 1/2, 1/4 or 1/8 DCT steps when exact target size is rejected.
+        for (divisor in intArrayOf(8, 4, 2)) {
+            val scaledW = (srcW + divisor - 1) / divisor
+            val scaledH = (srcH + divisor - 1) / divisor
+            if (scaledW in targetW until srcW && scaledH > 0) {
+                tryReadScaled(codec, scaledW, scaledH)?.let { return it }
+            }
+        }
+    }
+    return tryReadScaled(codec, srcW, srcH)
+}
+
+private fun tryReadScaled(codec: Codec, width: Int, height: Int): Bitmap? {
+    val bitmap = Bitmap()
+    val info = if (width == codec.width && height == codec.height) {
+        codec.imageInfo
+    } else {
+        codec.imageInfo.withWidthHeight(width, height)
+    }
+    if (!bitmap.allocPixels(info)) {
+        bitmap.close()
+        return null
+    }
+    val ok = runCatching { codec.readPixels(bitmap) }.isSuccess
+    if (!ok) {
+        bitmap.close()
+        return null
+    }
+    return bitmap
+}
+
+internal fun ImageBitmap.asSoftware(): ImageBitmap = this
 
 internal fun ImageBitmap.byteCount(): Int = width * height * 4
 
