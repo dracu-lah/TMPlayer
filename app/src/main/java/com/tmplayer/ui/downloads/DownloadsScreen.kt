@@ -1155,6 +1155,7 @@ fun DownloadsScreen(
                             onSecondAction = onDownloadSeason,
                             // The tab holds the remote; a button below it taking the focus scrolled the page.
                             takeFocus = false,
+                            scrollable = false,
                         )
                     }
                 }
@@ -1201,6 +1202,7 @@ fun DownloadsScreen(
                         takeFocus = false,
                         linkLabel = openDownloadsFolder?.let { L.downloadsOpenFolder },
                         onLink = openDownloadsFolder,
+                        scrollable = false,
                     )
                 }
             }
@@ -1282,6 +1284,7 @@ fun DownloadsScreen(
                         onSecondAction = onDownloadSeason,
                         linkLabel = openDownloadsFolder?.let { L.downloadsOpenFolder },
                         onLink = openDownloadsFolder,
+                        scrollable = false,
                     )
                 }
             }

@@ -181,30 +181,21 @@ fun BigLoader(
  * scroll in, it takes the height the row hands it, as before; a television keeps its own layout.
  */
 @Composable
-private fun StatePage(touch: Boolean, content: @Composable () -> Unit) {
-    if (!touch) {
+private fun StatePage(touch: Boolean, scrollable: Boolean = true, content: @Composable () -> Unit) {
+    if (!touch || !scrollable) {
         Box(
-            Modifier.fillMaxSize().padding(horizontal = 72.dp),
+            Modifier.fillMaxSize().padding(horizontal = if (touch) PhonePad.Side else 72.dp),
             contentAlignment = Alignment.Center,
         ) { content() }
         return
-    }
-    var boundedHeight by remember { mutableStateOf(true) }
-    val scrollAttached = boundedHeight
-    val scroll = if (scrollAttached) {
-        Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBottomChrome.current)
-    } else {
-        Modifier
     }
     Box(
         Modifier
             .fillMaxSize()
             .layout { measurable, constraints ->
-                val bounded = constraints.hasBoundedHeight
-                if (boundedHeight != bounded) boundedHeight = bounded
-                // Inside a LazyColumn item, maxHeight is Infinity; cap it while verticalScroll
-                // is still attached so it never throws on unbounded constraints.
-                val safeConstraints = if (bounded || !scrollAttached) {
+                // Guard against an unexpected unbounded parent (e.g. LazyColumn item) so
+                // verticalScroll never throws on Constraints.Infinity.
+                val safeConstraints = if (constraints.hasBoundedHeight) {
                     constraints
                 } else {
                     constraints.copy(maxHeight = maxOf(constraints.minHeight, UNBOUNDED_SCROLL_CAP_PX))
@@ -214,7 +205,8 @@ private fun StatePage(touch: Boolean, content: @Composable () -> Unit) {
                     placeable.placeRelative(0, 0)
                 }
             }
-            .then(scroll)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = LocalBottomChrome.current)
             .padding(horizontal = PhonePad.Side),
         contentAlignment = Alignment.Center,
     ) { content() }
@@ -443,6 +435,8 @@ fun BigEmpty(
      * Phones and desktops ignore it.
      */
     compact: Boolean = false,
+    /** False when embedded inside an already-scrolling list item (e.g. Downloads' LazyColumn). */
+    scrollable: Boolean = true,
 ) {
     val touch = isTouch()
     val muted = Tone.muted
@@ -450,7 +444,7 @@ fun BigEmpty(
         CompactEmptyRow(message, icon, actionLabel, onAction, actionIcon, takeFocus, secondLabel, onSecondAction)
         return
     }
-    StatePage(touch) {
+    StatePage(touch, scrollable = scrollable) {
         // On a phone it rises in rather than appearing, so a list emptying or a load failing
         // reads as the page changing, not a flash.
         Column(
