@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
@@ -52,11 +54,10 @@ import com.tmplayer.ui.theme.Tone
 // The television draws its own pills (TvPill) over the same state and words.
 
 /**
- * The filters in ONE row that scrolls sideways: Clear filters (only while one is on, first, so a
- * filter never hides results unseen), All, Videos, Shows, the picture size, the kind of chat (with
- * the archive), Hide small clips and the order. Only the kind of chat and the archive ask Telegram
- * again; the rest screen what was found. Each chip is 32 dp tall in a 48 dp touch target
- * (Material's minimum interactive size), and says whether it is chosen.
+ * Top kind tabs (T3.51: All, Shows, Films, Videos, Chats) with near-white [Tone.selectedFill] on
+ * the active tab, plus a single Filters button with an active-filter count badge that holds
+ * quality, chat type, archive, small clips and sort. Clear filters sits first whenever any filter
+ * or sort is active so nothing hides results unseen.
  */
 @Composable
 fun SearchFilterChips(
@@ -66,36 +67,38 @@ fun SearchFilterChips(
     onSort: (SearchSort) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = Space.X4),
-    /** Opened from the Chats page (T2.4): the chat-type chip stands lit and Clear filters resets it. */
+    /** Opened from the Chats page (T2.4): Clear filters resets it. */
     chatsFirst: Boolean = false,
 ) {
     val s = LocalStrings.current
     val tick = rememberToggleTick()
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = Tone.selectedFill,
+        selectedLabelColor = Tone.onSelected,
+        selectedLeadingIconColor = Tone.onSelected,
+        selectedTrailingIconColor = Tone.onSelected,
+    )
+    val sheetCount = filters.sheetCount(sort)
+    var sheetOpen by remember { mutableStateOf(false) }
+
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(Space.X2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!filters.isDefault || chatsFirst) {
+        if (!filters.isDefault || sort != SearchSort.BestMatch || chatsFirst) {
             FilterChip(
                 selected = false,
-                onClick = { tick(false); onFilters(SearchFilters()) },
+                onClick = {
+                    tick(false)
+                    onFilters(SearchFilters())
+                    if (sort != SearchSort.BestMatch) onSort(SearchSort.BestMatch)
+                },
                 label = { Text(s.searchClearFilters) },
                 leadingIcon = { Icon(TmIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
                 modifier = Modifier.testTag("search-clear-filters"),
             )
         }
-        val chatTypeChip: @Composable () -> Unit = {
-            MenuChip(
-                label = if (filters.chatType == SearchChatType.All) s.searchChatsHeading else filters.chatType.label,
-                selected = chatsFirst || filters.chatType != SearchChatType.All || !filters.includeArchived,
-                choices = SearchChatType.entries.map { type -> Choice(type.label, filters.chatType == type) { onFilters(filters.copy(chatType = type)) } } +
-                    Choice(s.searchFilterIncludeArchived, filters.includeArchived) { onFilters(filters.copy(includeArchived = !filters.includeArchived)) },
-                icon = TmIcons.ChatsMany,
-                modifier = Modifier.testTag("search-filter-chats"),
-            )
-        }
-        if (chatsFirst) chatTypeChip()
         SearchKind.entries.forEach { kind ->
             FilterChip(
                 selected = filters.kind == kind,
@@ -104,52 +107,63 @@ fun SearchFilterChips(
                     onFilters(filters.copy(kind = kind))
                 },
                 label = { Text(kind.label) },
+                colors = chipColors,
                 modifier = Modifier.testTag("search-kind-${kind.name}"),
             )
         }
-        MenuChip(
-            label = filters.quality.label,
-            selected = filters.quality != SearchQuality.Any,
-            choices = SearchQuality.entries.map { quality -> Choice(quality.label, filters.quality == quality) { onFilters(filters.copy(quality = quality)) } },
-        )
-        if (!chatsFirst) chatTypeChip()
-        FilterChip(
-            selected = filters.hideSmall,
-            onClick = { tick(!filters.hideSmall); onFilters(filters.copy(hideSmall = !filters.hideSmall)) },
-            label = { Text(s.searchFilterHideSmall) },
-        )
-        MenuChip(
-            label = sort.label,
-            selected = sort != SearchSort.BestMatch,
-            choices = SearchSort.entries.map { choice -> Choice(choice.label, sort == choice) { onSort(choice) } },
-            icon = TmIcons.Sort,
-        )
-    }
-}
-
-private class Choice(val label: String, val chosen: Boolean, val pick: () -> Unit)
-
-/** A chip that opens a short menu; the chosen line carries a tick, which a screen reader reads as selected. */
-@Composable
-private fun MenuChip(label: String, selected: Boolean, choices: List<Choice>, icon: ImageVector = TmIcons.FilterHorizontal, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        FilterChip(
-            selected = selected,
-            onClick = { open = true },
-            label = { Text(label, maxLines = 1) },
-            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
-            trailingIcon = { Icon(TmIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
-            modifier = modifier,
-        )
-        TmDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            choices.forEach { choice ->
+        Box {
+            FilterChip(
+                selected = sheetCount > 0 || chatsFirst,
+                onClick = { sheetOpen = true },
+                label = { Text(if (sheetCount > 0) s.searchFiltersCount(sheetCount) else s.searchFilters, maxLines = 1) },
+                leadingIcon = { Icon(TmIcons.FilterHorizontal, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
+                trailingIcon = { Icon(TmIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
+                colors = chipColors,
+                modifier = Modifier.testTag("search-filters-button"),
+            )
+            TmDropdownMenu(expanded = sheetOpen, onDismissRequest = { sheetOpen = false }) {
+                SearchQuality.entries.forEach { quality ->
+                    val chosen = filters.quality == quality
+                    DropdownMenuItem(
+                        text = { Text(quality.label) },
+                        onClick = { sheetOpen = false; onFilters(filters.copy(quality = quality)) },
+                        trailingIcon = if (chosen) ({ Icon(TmIcons.Check, contentDescription = null, modifier = Modifier.size(IconSize.Medium)) }) else null,
+                        modifier = Modifier.semantics { if (chosen) this.selected = true },
+                    )
+                }
+                HorizontalDivider()
+                SearchChatType.entries.forEach { type ->
+                    val chosen = filters.chatType == type
+                    DropdownMenuItem(
+                        text = { Text(type.label) },
+                        onClick = { sheetOpen = false; onFilters(filters.copy(chatType = type)) },
+                        trailingIcon = if (chosen) ({ Icon(TmIcons.Check, contentDescription = null, modifier = Modifier.size(IconSize.Medium)) }) else null,
+                        modifier = Modifier.semantics { if (chosen) this.selected = true },
+                    )
+                }
                 DropdownMenuItem(
-                    text = { Text(choice.label) },
-                    onClick = { open = false; choice.pick() },
-                    trailingIcon = if (choice.chosen) ({ Icon(TmIcons.Check, contentDescription = null, modifier = Modifier.size(IconSize.Medium)) }) else null,
-                    modifier = Modifier.semantics { if (choice.chosen) this.selected = true },
+                    text = { Text(s.searchFilterIncludeArchived) },
+                    onClick = { sheetOpen = false; onFilters(filters.copy(includeArchived = !filters.includeArchived)) },
+                    trailingIcon = if (filters.includeArchived) ({ Icon(TmIcons.Check, contentDescription = null, modifier = Modifier.size(IconSize.Medium)) }) else null,
+                    modifier = Modifier.semantics { if (filters.includeArchived) this.selected = true },
                 )
+                DropdownMenuItem(
+                    text = { Text(s.searchFilterHideSmall) },
+                    onClick = { sheetOpen = false; onFilters(filters.copy(hideSmall = !filters.hideSmall)) },
+                    trailingIcon = if (filters.hideSmall) ({ Icon(TmIcons.Check, contentDescription = null, modifier = Modifier.size(IconSize.Medium)) }) else null,
+                    modifier = Modifier.semantics { if (filters.hideSmall) this.selected = true },
+                )
+                HorizontalDivider()
+                SearchSort.entries.forEach { choice ->
+                    val chosen = sort == choice
+                    DropdownMenuItem(
+                        text = { Text(choice.label) },
+                        onClick = { sheetOpen = false; onSort(choice) },
+                        leadingIcon = { Icon(TmIcons.Sort, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
+                        trailingIcon = if (chosen) ({ Icon(TmIcons.Check, contentDescription = null, modifier = Modifier.size(IconSize.Medium)) }) else null,
+                        modifier = Modifier.semantics { if (chosen) this.selected = true },
+                    )
+                }
             }
         }
     }

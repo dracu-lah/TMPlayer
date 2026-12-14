@@ -60,11 +60,58 @@ class SearchPageRulesTest {
     // ---- the kind chip ----
 
     @Test
-    fun `Videos keeps the cards that are not a show's, Shows the show's, All both`() {
+    fun `Videos keeps the cards that are not a show's, Shows the show's, Films feature videos, All both`() {
         val groups = listOf(film, show)
         assertEquals(groups, GlobalSearch.filter(groups, SearchFilters()))
         assertEquals(listOf(film), GlobalSearch.filter(groups, SearchFilters(kind = SearchKind.Videos)))
+        assertEquals(listOf(film), GlobalSearch.filter(groups, SearchFilters(kind = SearchKind.Films)))
         assertEquals(listOf(show), GlobalSearch.filter(groups, SearchFilters(kind = SearchKind.Shows)))
+        assertEquals(emptyList<ResultGroup>(), GlobalSearch.filter(groups, SearchFilters(kind = SearchKind.Chats)))
+    }
+
+    @Test
+    fun `other kinds hint and too-short check work cleanly`() {
+        val query = GlobalSearch.parse("harbour")
+        assertTrue(GlobalSearch.hasOtherKindResults(listOf(film), SearchFilters(kind = SearchKind.Shows), query))
+        assertTrue(GlobalSearch.hasOtherKindResults(listOf(film), SearchFilters(kind = SearchKind.Chats), query, chatMatchCount = 0))
+        assertTrue(!GlobalSearch.hasOtherKindResults(listOf(film), SearchFilters(kind = SearchKind.All), query))
+        assertTrue(GlobalSearch.isTooShort("a"))
+        assertTrue(!GlobalSearch.isTooShort("ab"))
+        assertTrue(!GlobalSearch.isTooShort("東"))
+        assertEquals(2, SearchFilters(quality = SearchQuality.FullHd, hideSmall = true).sheetCount(SearchSort.BestMatch))
+        assertEquals(3, SearchFilters(quality = SearchQuality.FullHd, hideSmall = true).sheetCount(SearchSort.Newest))
+    }
+
+    @Test
+    fun `rotating placeholder examples deduplicate and cap at three`() {
+        val got = SearchSuggestions.rotatingExamples(listOf("Harbour Lights", "harbour.lights", "Night Train", "Solaris", "Fourth"))
+        assertEquals(listOf("Harbour Lights", "Night Train", "Solaris"), got)
+    }
+
+    @Test
+    fun `browse rows build non-empty sections from known items respecting allowed chats`() {
+        val items = listOf(
+            video(1, "Night.Harbour.2021.1080p.mkv"),
+            video(2, "Harbour.Lights.S01E01.mkv"),
+            video(3, "Harbour.Lights.S01E02.mkv"),
+        )
+        val rows = SearchSuggestions.browseRows(items, allowedChats = setOf(1L))
+        assertEquals(3, rows.recentlyAdded.size)
+        assertEquals(1, rows.shows.size)
+        assertEquals(1, rows.films.size)
+        val locked = SearchSuggestions.browseRows(items, allowedChats = setOf(99L))
+        assertTrue(locked.recentlyAdded.isEmpty() && locked.shows.isEmpty() && locked.films.isEmpty())
+    }
+
+    @Test
+    fun `browse rows are none for nothing known, and list the newest first, once each, up to the limit`() {
+        val none = SearchSuggestions.browseRows(emptyList())
+        assertTrue(none.recentlyAdded.isEmpty() && none.shows.isEmpty() && none.films.isEmpty())
+        val many = (1L..30L).map { video(it, "Clip.$it.mkv") }
+        val rows = SearchSuggestions.browseRows(many + many.take(5), limit = 4)
+        assertEquals(listOf(30L, 29L, 28L, 27L).map { video(it, "Clip.$it.mkv").id }, rows.recentlyAdded.map { it.id })
+        assertTrue(rows.shows.size <= 4 && rows.films.size <= 4)
+        assertTrue(SearchSuggestions.browseRows(many, limit = 0).recentlyAdded.isEmpty())
     }
 
     @Test

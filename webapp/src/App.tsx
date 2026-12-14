@@ -20,7 +20,6 @@ import { SaveStatus } from './ui/SaveStatus'
 import { ReachBanner } from './ui/ReachBanner'
 import { LinkStatusLine } from './ui/WorkStatus'
 import { CardMenu } from './ui/CardMenu'
-import { SponsorLayer } from './ui/SponsorLayer'
 import { installShellKeys } from './ui/shellKeys'
 import { ListPicker, ListsPage } from './screens/Lists'
 import { PosterPicker } from './ui/PosterPicker'
@@ -328,9 +327,6 @@ function Shell(props: ParentProps) {
             </Show>
             <Toaster />
             <SyncConflictAsk />
-            <Show when={signedIn()}>
-                <SponsorLayer />
-            </Show>
             <SaveStatus />
             <CardMenu />
             <ListPicker />
@@ -347,6 +343,7 @@ function Shell(props: ParentProps) {
 }
 
 export function App() {
+    try { localStorage.removeItem('tmplayer-support') } catch { /* private mode or blocked storage */ }
     return (
         <Router root={Shell}>
             <Route path="/" component={Home} />

@@ -13,7 +13,9 @@ import { back, entryState } from '../session'
 import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
 import { SearchPalette } from './SearchPalette'
-import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
+import { detailPath, stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
+import { SearchTopCard } from './SearchTopCard'
+import { DEFAULT_FILTERS, filterTiles, KIND_FILTERS, topMatchTile, type KindFilter } from '../ui/searchPalette'
 import { form } from '../form'
 import type { Tile } from '../tg/types'
 
@@ -146,8 +148,20 @@ export function Search() {
     // Back or Forward to other words puts them in the box, unless the box is being typed in.
     createEffect(on(() => params.q, (q) => !typing && setText(q ?? ''), { defer: true }))
     const found = () => (params.q?.trim() && !results.error ? results.latest : undefined)
+    const [kind, setKind] = createSignal<KindFilter>('all')
+    // New words start on All: a kind chosen for the last ones could hide everything these find.
+    createEffect(on(() => params.q?.trim(), () => setKind('all'), { defer: true }))
+    const kindLabel = (k: KindFilter) =>
+        k === 'all' ? t('browse.filter_all') : k === 'shows' ? t('grid.filter_shows') : k === 'films' ? t('search.films_heading') : k === 'videos' ? t('search.videos_heading') : t('search.chats_heading')
+    const filteredTiles = createMemo(() => filterTiles(found()?.tiles ?? [], { ...DEFAULT_FILTERS, kind: kind() }))
+    const topTile = createMemo(() => (kind() === 'chats' ? null : topMatchTile(filteredTiles(), params.q?.trim() ?? '')))
+    const otherKinds = createMemo(() => kind() !== 'all' && filteredTiles().length === 0 && (found()?.tiles.length ?? 0) > 0)
     const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
-    const searchCards = createMemo(() => toCards(found()?.tiles ?? []))
+    // The top match is the card over the list, not its first card again.
+    const searchCards = createMemo(() => {
+        const top = topTile()
+        return toCards(top ? filteredTiles().filter((tile) => tile.key !== top.key) : filteredTiles())
+    })
     /** The answer has come, nothing matched and every chat answered: the empty state, not Try again (that is for chats that did not answer in time). */
     const noMatch = () => !!found() && !results.loading && !found()!.tiles.length && !found()!.slowChats
     /** Searching only the added chats, and the viewer has not yet asked for the other chats this once. */
@@ -261,6 +275,32 @@ export function Search() {
             </Show>
             <ErrorNotice />
             <Progress />
+            <Show when={params.q?.trim() && ((found()?.tiles.length ?? 0) > 0 || kind() !== 'all')}>
+                <div class="palette-chips search-kind-tabs" role="group" aria-label={t('search.filters')}>
+                    <For each={KIND_FILTERS}>
+                        {(k) => (
+                            <button class="history-tab" type="button" aria-pressed={kind() === k} onClick={() => setKind(k)}>
+                                {kindLabel(k)}
+                            </button>
+                        )}
+                    </For>
+                </div>
+            </Show>
+            <Show when={topTile()}>
+                {(top) => (
+                    <SearchTopCard
+                        tile={top()}
+                        onOpen={() => navigate(detailPath(top().item), { state: { video: top().item } })}
+                        onPlay={() => navigate(watchPath(top().item), { state: { video: top().item } })}
+                    />
+                )}
+            </Show>
+            <Show when={otherKinds()}>
+                <div class="search-other-kinds">
+                    <span class="muted">{t('search.other_kinds')}</span>
+                    <button type="button" class="outline-button" onClick={() => setKind('all')}>{t('search.show_all_kinds')}</button>
+                </div>
+            </Show>
             {/* One live region that stays, so a screen reader hears the count, the wait or the empty answer as it changes. */}
             <Status />
             <SearchTopics words={params.q} everyChat={everyChat()} />

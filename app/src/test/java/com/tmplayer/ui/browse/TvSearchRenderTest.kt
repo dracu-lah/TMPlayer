@@ -50,6 +50,13 @@ import java.io.File
 /** The details strip under the TV list, in dp. */
 private const val STRIP_DP = 96f
 
+/**
+ * Taller than this is a result card, shorter the field or a pill row (56 dp at most). The 16:9
+ * cards two across beside the keyboard (T3.50) are about 130 dp tall at 960 dp wide, where the
+ * 2:3 posters three across were over 150.
+ */
+private const val CARD_MIN_DP = 100
+
 abstract class TvSearchWalk {
 
     @After
@@ -141,7 +148,7 @@ abstract class TvSearchWalk {
             key(KeyEvent.KEYCODE_DPAD_DOWN)
             val bounds = focused ?: return@repeat
             // A poster is the tall thing; the field and the pills are a row's height.
-            if (bounds.height < 150 * density) return@repeat
+            if (bounds.height < CARD_MIN_DP * density) return@repeat
             posters++
             assertTrue(
                 "press ${press + 1}: poster at $bounds, list from $listTop to $listFoot",
@@ -152,7 +159,7 @@ abstract class TvSearchWalk {
         // Back up to the field: the list goes back to its start.
         repeat(6) { key(KeyEvent.KEYCODE_DPAD_UP) }
         val top = focused
-        assertTrue("back at the top, focus on the field row: $top", top != null && top.height < 150 * density)
+        assertTrue("back at the top, focus on the field row: $top", top != null && top.height < CARD_MIN_DP * density)
 
         val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         // Down once more into the results for the picture.

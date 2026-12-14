@@ -15,8 +15,9 @@ import { isMac } from '../ui/shellKeys'
 import { askOf } from './posters'
 import { CardArt, detailPath, tileCard, watchPath } from './VideoList'
 import { ChatPicture } from './ChatPicture'
+import { SearchTopCard } from './SearchTopCard'
 import { chatName } from './Chats'
-import { buildSections, DEFAULT_FILTERS, filterTiles, filtersAreDefault, flatten, keepKey, kindKey, moveKey, PAGE, PLACE_IDS, PLACE_PATH, placeMatches, readFilters, VIDEOS_FIRST, type ActionId, type Filters, type KindFilter, type PlaceId, type Row, type SectionId } from '../ui/searchPalette'
+import { buildSections, DEFAULT_FILTERS, filterTiles, filtersAreDefault, flatten, keepKey, KIND_FILTERS, kindKey, moveKey, PAGE, PLACE_IDS, PLACE_PATH, placeMatches, readFilters, topMatchTile, VIDEOS_FIRST, type ActionId, type Filters, type KindFilter, type PlaceId, type Row, type SectionId } from '../ui/searchPalette'
 import type { ChatItem, ChatsEvent, Tile } from '../tg/types'
 
 const FILTERS_KEY = 'tmplayer-search-filters'
@@ -48,7 +49,13 @@ function useFilters() {
 const PLACE_ICON: Record<PlaceId, IconData> = { home: Home03Icon, history: Clock01Icon, favourites: StarIcon, chats: Message01Icon, downloads: Download04Icon, settings: Settings01Icon }
 const placeLabel = (p: PlaceId) =>
     p === 'home' ? t('browse.tab_home') : p === 'history' ? t('browse.tab_history') : p === 'favourites' ? t('browse.tab_favourites') : p === 'chats' ? t('nav.chats') : p === 'downloads' ? t('nav.downloads') : t('nav.settings')
-const KIND_LABEL: Record<KindFilter, () => string> = { all: () => t('browse.filter_all'), videos: () => t('search.videos_heading'), shows: () => t('grid.filter_shows') }
+const KIND_LABEL: Record<KindFilter, () => string> = {
+    all: () => t('browse.filter_all'),
+    shows: () => t('grid.filter_shows'),
+    films: () => t('search.films_heading'),
+    videos: () => t('search.videos_heading'),
+    chats: () => t('search.chats_heading'),
+}
 const ACTION_LABEL: Record<ActionId, () => string> = { 'other-chats': () => t('search.other_chats'), 'add-chats': () => t('picker.add_more'), 'clear-filters': () => t('search.clear_filters') }
 
 export interface PaletteProps {
@@ -110,6 +117,8 @@ export function SearchPalette(props: PaletteProps) {
 
     const typed = () => props.text().trim()
     const tiles = createMemo(() => filterTiles(props.tiles(), filter()))
+    const topTile = createMemo(() => (filter().kind === 'chats' ? null : topMatchTile(tiles(), typed())))
+    const otherKindsHaveResults = createMemo(() => filter().kind !== 'all' && tiles().length === 0 && (props.tiles().length > 0 || (filter().kind !== 'chats' && matchingChats().length > 0)))
     const actions = createMemo<ActionId[]>(() => {
         if (!typed()) return []
         const out: ActionId[] = []
@@ -127,6 +136,7 @@ export function SearchPalette(props: PaletteProps) {
             matchingChats: matchingChats(),
             showAllChats: showAllChats(),
             tiles: tiles(),
+            top: topTile(),
             videosShown: videosShown(),
             actions: actions(),
             places: places(),
@@ -235,7 +245,7 @@ export function SearchPalette(props: PaletteProps) {
     })
     const chipsShown = () => !!typed() && (props.tiles().length > 0 || !filtersAreDefault(filter()))
     const heading = (id: SectionId) =>
-        id === 'recents' ? t('browse.recent_searches') : id === 'chats' ? t('search.chats_heading') : id === 'videos' ? (tiles().length ? t('search.group_videos', { count: tiles().length }) : t('search.videos_heading')) : id === 'goto' ? t('search.go_to') : ''
+        id === 'top' ? t('search.sort_best') : id === 'recents' ? t('browse.recent_searches') : id === 'chats' ? t('search.chats_heading') : id === 'videos' ? (tiles().length ? t('search.group_videos', { count: tiles().length }) : t('search.videos_heading')) : id === 'goto' ? t('search.go_to') : ''
     const spoken = (row: Row | undefined) => {
         if (!row) return ''
         switch (row.kind) {
@@ -290,7 +300,7 @@ export function SearchPalette(props: PaletteProps) {
                                 {t('search.clear_filters')}
                             </button>
                         </Show>
-                        <For each={['all', 'videos', 'shows'] as const}>
+                        <For each={KIND_FILTERS}>
                             {(k) => (
                                 <button class="history-tab" type="button" aria-pressed={filter().kind === k} onClick={chip(() => setFilters({ ...filter(), kind: k }))}>
                                     {KIND_LABEL[k]()}
@@ -306,6 +316,12 @@ export function SearchPalette(props: PaletteProps) {
                     {props.error}
                     {props.progress}
                     {props.status}
+                    <Show when={otherKindsHaveResults()}>
+                        <div class="search-other-kinds">
+                            <span class="muted">{t('search.other_kinds')}</span>
+                            <button type="button" class="outline-button" onClick={chip(() => setFilters({ ...filter(), kind: 'all' }))}>{t('search.show_all_kinds')}</button>
+                        </div>
+                    </Show>
                     {props.topics}
                     <For each={sections()}>
                         {(section) => (
@@ -314,7 +330,7 @@ export function SearchPalette(props: PaletteProps) {
                                     <h2 class="palette-head" id={`palette-h-${section.id}`}>{heading(section.id)}</h2>
                                 </Show>
                                 <ul class="palette-rows">
-                                    <For each={section.rows}>{(row) => <PaletteLine row={row} on={selected() === row.key} onHover={() => selected() !== row.key && select(row.key)} onPick={() => pick(row)} onForget={props.forget} />}</For>
+                                    <For each={section.rows}>{(row) => <PaletteLine row={row} on={selected() === row.key} onHover={() => selected() !== row.key && select(row.key)} onPick={() => pick(row)} onPlay={() => pick(row, true)} onForget={props.forget} />}</For>
                                 </ul>
                             </section>
                         )}
@@ -329,8 +345,12 @@ export function SearchPalette(props: PaletteProps) {
 
 const rowId = (key: string) => `palette-row-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`
 
-function PaletteLine(props: { row: Row; on: boolean; onHover: () => void; onPick: () => void; onForget: (q: string) => void }) {
+function PaletteLine(props: { row: Row; on: boolean; onHover: () => void; onPick: () => void; onPlay: () => void; onForget: (q: string) => void }) {
     const row = () => props.row
+    const top = () => {
+        const r = row()
+        return r.kind === 'video' && r.top ? r.tile : null
+    }
     const body = (): JSX.Element => {
         const r = row()
         switch (r.kind) {
@@ -390,10 +410,17 @@ function PaletteLine(props: { row: Row; on: boolean; onHover: () => void; onPick
     }
     return (
         <li class="palette-item" classList={{ on: props.on }} id={rowId(row().key)} onMouseMove={props.onHover}>
-            {/* The field keeps the keyboard (arrows pick, Enter opens): a line is no Tab stop. */}
-            <button type="button" class="palette-row" tabindex="-1" aria-current={props.on ? 'true' : undefined} onClick={props.onPick}>
-                {body()}
-            </button>
+            {/* The field keeps the keyboard (arrows pick, Enter opens, Ctrl+Enter plays): a line is no Tab stop. */}
+            <Show
+                when={top()}
+                fallback={
+                    <button type="button" class="palette-row" tabindex="-1" aria-current={props.on ? 'true' : undefined} onClick={props.onPick}>
+                        {body()}
+                    </button>
+                }
+            >
+                {(tile) => <SearchTopCard tile={tile()} on={props.on} onOpen={props.onPick} onPlay={props.onPlay} focusable={false} />}
+            </Show>
             <Show when={row().kind === 'recent'}>
                 {(() => {
                     const q = (row() as Extract<Row, { kind: 'recent' }>).query

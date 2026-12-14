@@ -1,13 +1,18 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -97,6 +102,42 @@ fun SearchTitleCard(
             }
         }
         trailing?.invoke()
+    }
+}
+
+/**
+ * Titles as a sideways row above videos (T3.50): compact cards with poster, title, year/kind and
+ * in-chats status, so a long list of TMDB matches never pushes videos below the fold.
+ */
+@Composable
+fun SearchTitlesRow(
+    hits: List<TitleHit>,
+    chats: Map<Long, ChatBrief>,
+    onPick: (TitleHit) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
+) {
+    if (hits.isEmpty()) return
+    val whereToWatch = LocalStrings.current.searchWhereToWatch
+    LazyRow(
+        modifier = modifier.fillMaxWidth().testTag("search-titles-row"),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(hits, key = { "title-${it.title.onlineKey}" }) { hit ->
+            SearchTitleCard(
+                hit = hit,
+                chats = chats,
+                posterWidth = 44.dp,
+                modifier = Modifier
+                    .width(260.dp)
+                    .clip(RoundedCornerShape(Corner.Medium))
+                    .background(Tone.surface)
+                    // A title with no copy opens Where to watch, and says so to a screen reader.
+                    .clickable(onClickLabel = whereToWatch.takeIf { hit.best == null }) { onPick(hit) }
+                    .testTag("title-${hit.title.onlineKey}"),
+            )
+        }
     }
 }
 

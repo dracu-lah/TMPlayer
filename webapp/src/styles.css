@@ -694,6 +694,19 @@ dialog.lock-cover::backdrop { background: var(--bg); }
 .palette-remove { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-inline-end: 4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .palette-remove:hover { background: var(--surface-high); }
 .palette-hint { margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); font-size: 0.75rem; line-height: 1rem; color: var(--muted); }
+.search-kind-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.search-top-card { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.search-top-main { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.search-top-art { flex: 0 0 144px; aspect-ratio: 16 / 9; border-radius: var(--r-s); overflow: hidden; background: var(--surface-high); }
+.search-top-meta { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.search-top-kind { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.search-top-title { font-size: 1rem; font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-top-facts { font-size: 0.8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-top-play { flex: 0 0 auto; min-height: 40px; padding-inline: 16px; }
+/* In the palette the card is a line the arrows reach: the line's highlight edges it in the accent. */
+.palette-item > .search-top-card { flex: 1; min-width: 0; margin: 4px; }
+.palette-item.on > .search-top-card { border-color: var(--accent); }
+.search-other-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
 
 /*
  * Continue watching (ContinueCardArt): a 16:9 card with how long is left in a chip at its top end and a
@@ -1335,8 +1348,6 @@ input.chat-tick[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 
 .confirm[open] { display: flex; flex-direction: column; gap: 16px; }
 .confirm::backdrop { background: rgb(0 0 0 / .5); }
 .confirm h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; }
-.upi-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
-.upi-id { text-align: center; font-size: 1rem; overflow-wrap: anywhere; user-select: all; }
 .confirm-buttons { display: flex; justify-content: flex-end; align-items: center; gap: 16px; }
 button.primary.danger { background: var(--error); color: var(--bg); }
 @media (prefers-reduced-motion: reduce) {

@@ -197,12 +197,11 @@ fun MetaFactsLines(extras: MetaExtras?, modifier: Modifier = Modifier, maxLines:
 }
 
 /**
- * Each site's score with that site's own mark: IMDb's badge then "7.8", Rotten Tomatoes' tomato
- * (or splat, under 60) then "92%", Metacritic's roundel then "78" on its band's colour, and so on,
- * wrapping to another line when narrow, no more than [maxLines]. [limit] keeps only the first few
- * (the Home carousel's one line), [centered] centres them under centred text. An answer kept from
- * before the scores were asked for has only the provider's rating: it is shown as [provider]'s own
- * score, with that site's mark, like any other.
+ * Each site's score as plain text ("IMDb 7.8", "Rotten Tomatoes 91%", "Metacritic 74",
+ * "AniList 82%"), with TMDB's own attributed mark when shown, wrapping to another line when narrow,
+ * no more than [maxLines]. [limit] keeps only the first few (the Home carousel's one line),
+ * [centered] centres them under centred text. An answer kept from before the scores were asked for
+ * has only the provider's rating: it is shown as [provider]'s own score, like any other.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -303,24 +302,13 @@ private fun ScoreItem(
             Image(
                 logo,
                 contentDescription = null,
-                modifier = Modifier.height(if (score.source == ScoreSource.Tmdb) logoHeight * TMDB_SHARE else logoHeight)
+                modifier = Modifier.height(logoHeight * TMDB_SHARE)
                     .aspectRatio(logo.viewportWidth / logo.viewportHeight),
             )
         } else {
-            // TVmaze: no vector mark to hand, so its name in its place.
             Text(site, style = style, color = if (ink == Tone.text) Tone.muted else ink.copy(alpha = 0.8f), maxLines = 1)
         }
-        if (score.source == ScoreSource.Metacritic) {
-            // Metacritic's own way: the number on its band's colour, green, yellow or red.
-            Box(
-                Modifier.clip(RoundedCornerShape(4.dp)).background(metacriticBand(score.value)).padding(horizontal = 5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(value, style = style, color = Color(0xFF131313), maxLines = 1)
-            }
-        } else {
-            Text(value, style = style, color = ink, maxLines = 1)
-        }
+        Text(value, style = style, color = ink, maxLines = 1)
     }
 }
 
@@ -334,21 +322,8 @@ private fun scoreSiteName(source: ScoreSource): String = when (source) {
     ScoreSource.TvMaze -> "TVmaze"
 }
 
-private fun scoreLogo(score: MetaScore): ImageVector? = when (score.source) {
-    ScoreSource.Imdb -> ScoreLogos.Imdb
-    ScoreSource.RottenTomatoes -> if (score.fresh) ScoreLogos.TomatoFresh else ScoreLogos.TomatoRotten
-    ScoreSource.Metacritic -> ScoreLogos.Metacritic
-    ScoreSource.Tmdb -> com.tmplayer.ui.about.TmdbLogo
-    ScoreSource.AniList -> ScoreLogos.AniList
-    ScoreSource.TvMaze -> null
-}
-
-/** Metacritic's bands: 61 and over favourable, 40 to 60 mixed, under 40 unfavourable. */
-private fun metacriticBand(value: Double): Color = when {
-    value >= 61 -> Color(0xFF00CE7A)
-    value >= 40 -> Color(0xFFFFBD3F)
-    else -> Color(0xFFFF6874)
-}
+private fun scoreLogo(score: MetaScore): ImageVector? =
+    if (score.source == ScoreSource.Tmdb) com.tmplayer.ui.about.TmdbLogo else null
 
 /** How long a show's page holds its first paint for the anime episode guide (T11), before it lists what it has. */
 private const val ANIME_GUIDE_WAIT_MS = 2_500L

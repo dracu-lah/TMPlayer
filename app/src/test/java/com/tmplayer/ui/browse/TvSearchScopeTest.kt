@@ -11,9 +11,12 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -125,11 +128,13 @@ class TvSearchScopeTest {
         pill.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
         assertEquals(1, asked)
-        // Down from it is the first poster.
+        // Down from it is the first result: the top card's art on a strong title match (T3.49).
         pill.performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(500)
-        val poster = rule.onNodeWithContentDescription(GlobalSearch.titleOf(groups[0]))
+        val poster = rule.onNode(
+            hasContentDescription(GlobalSearch.titleOf(groups[0]), substring = true) and hasAnyAncestor(hasTestTag("search-top-result")) and hasClickAction(),
+        )
         poster.assertIsFocused()
         // And Up from the first poster comes back to it.
         poster.performKeyInput { pressKey(Key.DirectionUp) }
