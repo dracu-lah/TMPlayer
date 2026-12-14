@@ -2,14 +2,18 @@ package com.tmplayer.online
 
 import com.tmplayer.data.MediaItem
 import com.tmplayer.i18n.Translator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -93,6 +97,8 @@ class OnlineMetadata(
         health.networkChanged()
         net.networkChanged()
         fanartPausedUntil = 0L
+        resolvePausedUntil = 0L
+        transientMissUntil.clear()
         unsetLogoUntil.clear()
         epoch.bump()
     }
@@ -114,6 +120,7 @@ class OnlineMetadata(
     private val omdb = OmdbApi(net, RateLimiter(OmdbApi.GAP_MS, now, sleep), userAgent, omdbProxyUrl)
     private val wikidata = WikidataApi(net, RateLimiter(WikidataApi.GAP_MS, now, sleep), userAgent)
     private val fanart = FanartApi(net, RateLimiter(FanartApi.GAP_MS, now, sleep), userAgent, metaProxy)
+    private val resolveApi = ResolveApi(net, userAgent, metaProxy)
     /**
      * Pictures fetched side by side. They come from the providers' image CDNs, which carry no
      * request limit of their own, so they are not queued behind one another as the API calls are:
@@ -136,6 +143,12 @@ class OnlineMetadata(
     private val locks = HashMap<String, Mutex>()
     private val locksLock = PlainLock()
     private val memory = LruMap<String, MetaResult>(MEMORY_ENTRIES)
+    private val transientMissUntil = LruMap<String, Long>(MEMORY_ENTRIES)
+    private val resolveItemMemory = LruMap<String, EdgeCachedAnswer>(MEMORY_ENTRIES)
+    private val resolveBatchLock = PlainLock()
+    private val resolveBuckets = HashMap<Long, ResolveBucket>()
+    @Volatile
+    private var resolvePausedUntil = 0L
     private val pausedUntil = HashMap<MetaProvider, Long>()
     private val pausedLock = PlainLock()
 
@@ -241,11 +254,19 @@ class OnlineMetadata(
     /** What is already known for [query] in memory, for the first frame. Never touches the disk or the network. */
     fun peek(query: MetaQuery): MetaResult? {
         if (!store.now.enabled) return MetaResult.Off
-        return memory[query.cacheKey(tmdbLanguage())]
+        val key = query.cacheKey(tmdbLanguage())
+        memory[key]?.let { return it }
+        val until = transientMissUntil[key]
+        if (until != null) {
+            if (now() < until) return MetaResult.NoMatch
+            transientMissUntil.remove(key)
+        }
+        return null
     }
 
     /**
-     * The poster and overview for [query]: from memory, then the disk cache, then the providers.
+     * The poster and overview for [query]: from memory, then the disk cache, then the providers
+     * (falling back to per-chat batch-8 `POST /tmdb/resolve` on `NoMatch` or low [ParseConfidence]).
      * Two callers asking for the same title wait for one lookup.
      */
     suspend fun lookup(query: MetaQuery): MetaResult {
@@ -257,11 +278,39 @@ class OnlineMetadata(
             remembered(key)?.let { return@withLock it }
             val (result, keep) = resolve(query, lang)
             if (keep) {
+                transientMissUntil.remove(key)
                 cache.putAnswer(key, result)
                 memory[key] = result
             }
             result
         }
+    }
+
+    /**
+     * Convenience lookup for a [MediaItem] with its optional chat context: excludes camera/personal
+     * clips (`VID_`, `IMG_`, `PXL_`, `DSC_`, `WhatsApp Video`, `Screen Recording`, etc.) and excludes
+     * 1:1 private user chat titles while allowing channel/supergroup/topic titles to resolve bare
+     * episode files (`S01E01.mkv`).
+     */
+    suspend fun lookup(
+        item: MediaItem,
+        chatTitle: String? = null,
+        chatKind: com.tmplayer.data.ChatKind? = null,
+        topicTitle: String? = null,
+        showOnly: Boolean = false,
+    ): MetaResult {
+        if (!store.now.enabled) return MetaResult.Off
+        val rawName = item.fileName.ifBlank { item.nameForParsing }
+        val built = MetaQuery.forResolve(
+            fileName = rawName,
+            caption = item.caption.ifBlank { null },
+            chatId = item.chatId,
+            chatTitle = chatTitle,
+            chatKind = chatKind,
+            topicTitle = topicTitle,
+            durationSec = item.durationSec,
+        ) ?: return MetaResult.NoMatch
+        return lookup(if (showOnly) built.showOnly() else built)
     }
 
     // ---- choosing the right title --------------------------------------------------------------
@@ -362,6 +411,11 @@ class OnlineMetadata(
 
     private fun remembered(key: String): MetaResult? {
         memory[key]?.let { return it }
+        val until = transientMissUntil[key]
+        if (until != null) {
+            if (now() < until) return MetaResult.NoMatch
+            transientMissUntil.remove(key)
+        }
         val stored = cache.answer(key) ?: return null
         memory[key] = stored
         return stored
@@ -375,26 +429,288 @@ class OnlineMetadata(
     /** The answer, and whether it may be kept: only what every provider could be asked about is. */
     private suspend fun resolve(query: MetaQuery, lang: String): Pair<MetaResult, Boolean> {
         if (query.wantsEpisode) {
-            val show = lookup(query.showOnly())
-            if (show !is MetaResult.Found) return show to (show is MetaResult.NoMatch)
+            val showQuery = query.showOnly()
+            val showKey = showQuery.cacheKey(lang)
+            val show = lookup(showQuery)
+            if (show !is MetaResult.Found) {
+                val transientUntil = transientMissUntil[showKey]
+                if (transientUntil != null) {
+                    transientMissUntil[query.cacheKey(lang)] = transientUntil
+                    return show to false
+                }
+                return show to (show is MetaResult.NoMatch)
+            }
             val (episode, complete) = episodeFor(show.info, query, lang)
             return MetaResult.Found(show.info.copy(episode = episode?.let { withoutForeignWords(it, query.guests) })) to complete
         }
-        var blocked = false
+        if (query.resolveContext?.edgeOnly == true) {
+            return resolveEdgeFallback(query, lang, noLocalTmdbKey = !tmdbUsable(store.now), hadDeterministicProviders = false)
+        }
+        var networkBlocked = false
+        var noLocalTmdbKey = false
         val order = when {
             query.kind == MetaKind.Film && query.anime -> listOf(MetaProvider.Tmdb, MetaProvider.AniList)
             query.kind == MetaKind.Film -> listOf(MetaProvider.Tmdb)
             query.anime -> listOf(MetaProvider.AniList, MetaProvider.Tmdb, MetaProvider.TvMaze)
             else -> listOf(MetaProvider.Tmdb, MetaProvider.TvMaze)
         }
+        var lowConfidenceUnbacked: MetaInfo? = null
+        val isLowConfidence = query.tmdbId == null && !query.fromLink && query.resolveContext?.let { ctx ->
+            ParseConfidence.levelOf(ctx.fileName, ctx.caption.ifBlank { null }) == ParseConfidence.Level.Low
+        } == true
+
         for (provider in order) {
+            if (provider == MetaProvider.Tmdb && tmdbState(store.now) == TmdbState.NoKey) {
+                noLocalTmdbKey = true
+                continue
+            }
             when (val outcome = ask(provider, query, lang)) {
-                is Outcome.Found -> return MetaResult.Found(outcome.info) to true
+                is Outcome.Found -> {
+                    val info = outcome.info
+                    if (isLowConfidence && !info.linked && !query.usesDuration) {
+                        val parsed = com.tmplayer.data.ParsedName(title = query.title, year = query.year, season = query.season, episode = query.episode)
+                        if (MetaConfidence.basis(parsed, info, query.durationSec) == null) {
+                            if (lowConfidenceUnbacked == null) lowConfidenceUnbacked = info
+                            continue
+                        }
+                    }
+                    return MetaResult.Found(info) to true
+                }
                 Outcome.Nothing -> Unit
-                Outcome.Blocked -> blocked = true
+                Outcome.Blocked -> networkBlocked = true
             }
         }
-        return if (blocked) MetaResult.Unavailable to false else MetaResult.NoMatch to true
+        val hasChannelContext = query.resolveContext?.let { ctx ->
+            ParseConfidence.scrubChatTitle(ctx.chatId, ctx.chatTitle, ctx.chatKind, ctx.topicTitle) != null
+        } == true
+        val eligibleForEdge = isLowConfidence || hasChannelContext || noLocalTmdbKey
+        if (!networkBlocked && eligibleForEdge && query.tmdbId == null && !query.fromLink && resolveApi.configured) {
+            val (edgeResult, edgeKeep) = resolveEdgeFallback(
+                query = query,
+                lang = lang,
+                noLocalTmdbKey = noLocalTmdbKey,
+                hadDeterministicProviders = !noLocalTmdbKey || order.size > 1,
+            )
+            if (edgeResult is MetaResult.Found || lowConfidenceUnbacked == null) {
+                return edgeResult to edgeKeep
+            }
+        }
+        if (lowConfidenceUnbacked != null) {
+            return MetaResult.Found(lowConfidenceUnbacked) to true
+        }
+        return if (networkBlocked || noLocalTmdbKey) MetaResult.Unavailable to false else MetaResult.NoMatch to true
+    }
+
+    private class EdgeCachedAnswer(val info: MetaInfo?)
+
+    private sealed interface EdgeWaitOutcome {
+        data class Ok(val info: MetaInfo?) : EdgeWaitOutcome
+        data class Unavailable(val untilMs: Long) : EdgeWaitOutcome
+    }
+
+    private class ResolveWaiter(
+        val item: ParseConfidence.ResolveAskItem,
+        val deferred: CompletableDeferred<EdgeWaitOutcome>,
+    )
+
+    private class ResolveBucket {
+        var hasLeader: Boolean = false
+        var fullSignal: CompletableDeferred<Unit> = CompletableDeferred()
+        val waiters: ArrayList<ResolveWaiter> = ArrayList()
+    }
+
+    private fun buildEdgeAskItem(query: MetaQuery): ParseConfidence.ResolveAskItem? {
+        val ctx = query.resolveContext
+        ctx?.prebuilt?.let { return it }
+        val fileName = ctx?.fileName ?: query.title
+        val caption = ctx?.caption?.ifBlank { null }
+        return ParseConfidence.buildResolveItem(
+            fileName = fileName,
+            caption = caption,
+            chatId = ctx?.chatId ?: 0L,
+            chatTitle = ctx?.chatTitle,
+            chatKind = ctx?.chatKind,
+            topicTitle = ctx?.topicTitle,
+            durationSec = query.durationSec,
+            hints = query.hints,
+            fallbackYear = query.year,
+            fallbackSeason = query.season,
+            fallbackEpisode = query.episode,
+            fallbackLanguages = query.languages,
+            fallbackAnime = query.anime,
+        )
+    }
+
+    private suspend fun resolveEdgeFallback(
+        query: MetaQuery,
+        lang: String,
+        noLocalTmdbKey: Boolean,
+        hadDeterministicProviders: Boolean,
+    ): Pair<MetaResult, Boolean> {
+        if (!store.now.enabled) return MetaResult.Off to false
+        if (!resolveApi.configured) {
+            return (if (noLocalTmdbKey && !hadDeterministicProviders) MetaResult.Unavailable else MetaResult.NoMatch) to !noLocalTmdbKey
+        }
+        val askItem = buildEdgeAskItem(query)
+            ?: return (if (noLocalTmdbKey && !hadDeterministicProviders) MetaResult.Unavailable else MetaResult.NoMatch) to !noLocalTmdbKey
+
+        resolveItemMemory[askItem.sig]?.let { cached ->
+            val info = cached.info?.let { localizeEdgeInfo(it, lang) }
+            return (if (info != null) MetaResult.Found(info) else MetaResult.NoMatch) to true
+        }
+
+        val pausedAt = resolvePausedUntil
+        if (now() < pausedAt) {
+            transientMissUntil[query.cacheKey(lang)] = pausedAt
+            return (if (noLocalTmdbKey && !hadDeterministicProviders) MetaResult.Unavailable else MetaResult.NoMatch) to false
+        }
+
+        val chatKey = query.resolveContext?.chatId ?: 0L
+        return when (val outcome = enqueueEdgeResolve(chatKey, askItem)) {
+            is EdgeWaitOutcome.Ok -> {
+                resolveItemMemory[askItem.sig] = EdgeCachedAnswer(outcome.info)
+                val info = outcome.info?.let { localizeEdgeInfo(it, lang) }
+                (if (info != null) MetaResult.Found(info) else MetaResult.NoMatch) to true
+            }
+            is EdgeWaitOutcome.Unavailable -> {
+                transientMissUntil[query.cacheKey(lang)] = outcome.untilMs
+                (if (noLocalTmdbKey && !hadDeterministicProviders) MetaResult.Unavailable else MetaResult.NoMatch) to false
+            }
+        }
+    }
+
+    private suspend fun localizeEdgeInfo(info: MetaInfo, lang: String): MetaInfo {
+        if (lang == ENGLISH || info.provider != MetaProvider.Tmdb) return info
+        val s = store.now
+        if (paused(MetaProvider.Tmdb) || !tmdbUsable(s)) return info
+        val apiKey = activeKey(s)
+        val ui = lang.substringBefore('-').lowercase()
+        val film = info.kind == MetaKind.Film
+        val imageLangs = listOf(ui, "en", "null", info.originalLanguage.lowercase()).filter { it.isNotBlank() }.distinct()
+        val localized = retrying { tmdb.localized(apiKey, film, info.id, lang, imageLangs) }
+        if (localized !is MetaReply.Ok) return info
+        val (local, posters) = localized.value
+        val original = local.originalLanguage.ifBlank { info.originalLanguage }
+        val poster = MetaRules.poster(posters, lang, original)?.let { tmdb.posterUrl(it) } ?: local.posterUrl ?: info.posterUrl
+        return info.copy(
+            title = local.names.firstOrNull { it.isNotBlank() } ?: info.title,
+            overview = local.overview.ifBlank { info.overview },
+            posterUrl = poster,
+            backdropUrl = local.backdropUrl ?: info.backdropUrl,
+            language = if (local.overview.isNotBlank()) lang else info.language,
+            originalLanguage = original.lowercase(),
+        )
+    }
+
+    /**
+     * Enqueues [item] into the per-chat batch-8 coalescer: the first caller in [chatKey]'s window
+     * yields and waits a brief micro-batch window (or flushes immediately once 8 items arrive) so
+     * opening a chat with 8 noisy files sends 1 single `POST /tmdb/resolve` instead of 8 serial calls.
+     */
+    private suspend fun enqueueEdgeResolve(chatKey: Long, item: ParseConfidence.ResolveAskItem): EdgeWaitOutcome {
+        val deferred = CompletableDeferred<EdgeWaitOutcome>()
+        var isLeader = false
+        var fullSignal: CompletableDeferred<Unit>? = null
+        resolveBatchLock.locked {
+            val bucket = resolveBuckets.getOrPut(chatKey) { ResolveBucket() }
+            bucket.waiters += ResolveWaiter(item, deferred)
+            if (!bucket.hasLeader) {
+                bucket.hasLeader = true
+                isLeader = true
+                fullSignal = bucket.fullSignal
+            } else if (bucket.waiters.size >= ParseConfidence.MAX_BATCH && !bucket.fullSignal.isCompleted) {
+                bucket.fullSignal.complete(Unit)
+            }
+        }
+        if (!isLeader) {
+            return deferred.await()
+        }
+        try {
+            yield()
+            if (fullSignal?.isCompleted != true) {
+                sleep(RESOLVE_COALESCE_MS)
+                yield()
+            }
+            withContext(NonCancellable) {
+                drainResolveBucket(chatKey)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            withContext(NonCancellable) {
+                deferred.cancel(e)
+                drainResolveBucket(chatKey)
+            }
+            throw e
+        }
+        return deferred.await()
+    }
+
+    private suspend fun drainResolveBucket(chatKey: Long) {
+        while (true) {
+            val chunk: List<ResolveWaiter> = resolveBatchLock.locked {
+                val bucket = resolveBuckets[chatKey] ?: return@locked emptyList()
+                val live = bucket.waiters.filter { it.deferred.isActive }
+                bucket.waiters.clear()
+                bucket.waiters.addAll(live)
+                if (bucket.waiters.isEmpty()) {
+                    resolveBuckets.remove(chatKey)
+                    return@locked emptyList()
+                }
+                val count = minOf(ParseConfidence.MAX_BATCH, bucket.waiters.size)
+                val taken = ArrayList<ResolveWaiter>(count)
+                repeat(count) { taken += bucket.waiters.removeAt(0) }
+                if (bucket.waiters.isEmpty()) {
+                    resolveBuckets.remove(chatKey)
+                } else {
+                    bucket.fullSignal = CompletableDeferred()
+                    if (bucket.waiters.size >= ParseConfidence.MAX_BATCH) {
+                        bucket.fullSignal.complete(Unit)
+                    }
+                }
+                taken
+            }
+            if (chunk.isEmpty()) return
+
+            if (!store.now.enabled) {
+                val until = now() + 5_000L
+                chunk.forEach { it.deferred.complete(EdgeWaitOutcome.Unavailable(until)) }
+                continue
+            }
+            val pausedAt = resolvePausedUntil
+            if (now() < pausedAt) {
+                chunk.forEach { it.deferred.complete(EdgeWaitOutcome.Unavailable(pausedAt)) }
+                continue
+            }
+
+            // Deduplicate identical normalized signatures inside the chunk of <= 8 items.
+            val uniqueItems = ArrayList<ParseConfidence.ResolveAskItem>(chunk.size)
+            val sigToIndex = HashMap<String, Int>(chunk.size)
+            for (w in chunk) {
+                val sig = w.item.sig
+                if (sig !in sigToIndex) {
+                    sigToIndex[sig] = uniqueItems.size
+                    uniqueItems += w.item
+                }
+            }
+
+            val reply = runCatching { resolveApi.resolve(uniqueItems) }
+                .getOrElse { ResolveApi.BatchReply.Unavailable(ResolveApi.DEFAULT_WAIT_MS) }
+            when (reply) {
+                is ResolveApi.BatchReply.Ok -> {
+                    for (w in chunk) {
+                        val idx = sigToIndex[w.item.sig] ?: 0
+                        val info = reply.results.getOrNull(idx)
+                        w.deferred.complete(EdgeWaitOutcome.Ok(info))
+                    }
+                }
+                is ResolveApi.BatchReply.Unavailable -> {
+                    val until = now() + reply.retryAfterMs
+                    resolvePausedUntil = maxOf(resolvePausedUntil, until)
+                    for (w in chunk) {
+                        w.deferred.complete(EdgeWaitOutcome.Unavailable(resolvePausedUntil))
+                    }
+                }
+            }
+        }
     }
 
     private sealed interface Outcome {
@@ -2236,6 +2552,9 @@ class OnlineMetadata(
     fun purge() {
         cache.purge()
         memory.clear()
+        transientMissUntil.clear()
+        resolveItemMemory.clear()
+        resolvePausedUntil = 0L
         extrasMemory.clear()
         seasonMemory.clear()
         guideMemory.clear()
@@ -2302,6 +2621,7 @@ class OnlineMetadata(
 
         /** At most two TMDB `alternative_titles` calls on a primary-title miss (T1.14). */
         private const val MAX_ALT_CALLS = 2
+        private const val RESOLVE_COALESCE_MS = 25L
         private const val FANART_UNCONFIGURED_MS = 15L * 60_000L
         private const val FANART_FAIL_PAUSE_MS = 60_000L
 

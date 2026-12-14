@@ -1,5 +1,7 @@
 package com.tmplayer.online
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -980,6 +982,214 @@ class OnlineMetadataTest {
         val noLogoFilm = film.copy(id = "10379")
         assertNull(online.logo(noLogoFilm))
         assertEquals(LogoAnswer(null), disk.logo("logo4|Tmdb|Film|10379|en-US"))
+    }
+
+    @Test
+    fun edgeResolveBatchesUpToEightPerChatAndStaysSilentWhenDisabledOrPersonal() = runBlocking {
+        val routeHeaders = mapOf(TmdbRoute.ROUTE_HEADER to "1")
+        val resolveBodies = mutableListOf<com.tmplayer.json.JSONObject>()
+
+        http.rules += ({ r: HttpRequest -> r.url.endsWith("/tmdb/resolve") }) to { req: HttpRequest ->
+            val json = com.tmplayer.json.JSONObject(req.body ?: "{}")
+            synchronized(resolveBodies) { resolveBodies += json }
+            val items = json.getJSONArray("items")
+            val results = com.tmplayer.json.JSONArray()
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                val name = item.optString("name")
+                results.put(
+                    com.tmplayer.json.JSONObject()
+                        .put("match", true)
+                        .put("provider", "tmdb")
+                        .put("id", (5000 + i).toString())
+                        .put("kind", "film")
+                        .put("title", "Resolved $name")
+                        .put("year", 2024)
+                        .put("poster", "/poster$i.jpg")
+                        .put("backdrop", "/backdrop$i.jpg")
+                        .put("overview", "Verified overview $i"),
+                )
+            }
+            HttpResponse(200, routeHeaders, com.tmplayer.json.JSONObject().put("results", results).toString().toByteArray())
+        }
+        http.on("search/movie") { """{"results":[]}""" }
+        http.on("search/tv") { """{"results":[]}""" }
+
+        // 1. MetaSettings.enabled = false makes ZERO network calls.
+        val disabled = metadata(enabled = false, metaProxy = "https://proxy.example/tmdb")
+        val offItem = com.tmplayer.data.MediaItem(
+            chatId = -1_001_234_567_890L,
+            messageId = 1L,
+            fileId = 1,
+            title = "Noisy.Title.2024.mkv",
+            sizeBytes = 100_000_000L,
+            durationSec = 5_400,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 0,
+            miniThumbnail = null,
+            date = 1,
+            fileName = "Noisy.Title.2024.mkv",
+        )
+        assertEquals(MetaResult.Off, disabled.lookup(offItem, chatTitle = "Harbour Channel", chatKind = com.tmplayer.data.ChatKind.Channel))
+        assertEquals(0, http.requests.size)
+
+        // 2. VID_ / IMG_ / WhatsApp Video camera clips make ZERO network calls.
+        val online = metadata(
+            cache = MetadataCache(File(dir, "resolve-batch"), now = { clock }),
+            metaProxy = "https://proxy.example/tmdb",
+        )
+        for (camera in listOf("VID_20241013_120000.mp4", "IMG_3936.MOV", "WhatsApp Video 2024-03-05 at 12.14.50.mp4")) {
+            val camItem = offItem.copy(fileName = camera, title = camera)
+            assertEquals(MetaResult.NoMatch, online.lookup(camItem, chatTitle = "Harbour Channel", chatKind = com.tmplayer.data.ChatKind.Channel))
+        }
+        assertEquals(0, http.count("/tmdb/resolve"))
+
+        // 3. 8 concurrent misses in the same chat coalesce into 1 single POST /tmdb/resolve of 8 items!
+        val chatA = -1_001_111_222_333L
+        val eightQueries = (1..8).map { idx ->
+            query("@ChannelSpam Noisy.Promo.Release.$idx.2024.1080p +91 98765 43210.mkv")
+                .withChat(chatA, "@ChannelSpam Cinema Vault", com.tmplayer.data.ChatKind.Channel)
+        }
+        val eightResults = coroutineScope {
+            eightQueries.map { q -> async { online.lookup(q) } }.map { it.await() }
+        }
+        assertEquals("8 concurrent misses in one chat must send 1 batch POST", 1, resolveBodies.size)
+        assertEquals(8, resolveBodies[0].getJSONArray("items").length())
+        // Verify PII was scrubbed before leaving the client!
+        val sentJson = resolveBodies[0].toString()
+        assertFalse(sentJson.contains("@ChannelSpam"))
+        assertFalse(sentJson.contains("98765"))
+        assertTrue(eightResults.all { it is MetaResult.Found })
+
+        // 4. 10 concurrent misses in another chat split into 8 + 2 (2 POSTs).
+        resolveBodies.clear()
+        val chatB = -1_002_222_333_444L
+        val tenQueries = (1..10).map { idx ->
+            query("Unmatched.BatchB.Item.$idx.2023.720p.mkv").withChat(chatB, "Second Channel")
+        }
+        val tenResults = coroutineScope {
+            tenQueries.map { q -> async { online.lookup(q) } }.map { it.await() }
+        }
+        assertEquals(2, resolveBodies.size)
+        val batchSizes = resolveBodies.map { it.getJSONArray("items").length() }.sorted()
+        assertEquals(listOf(2, 8), batchSizes)
+        assertTrue(tenResults.all { it is MetaResult.Found })
+    }
+
+    @Test
+    fun edgeResolve503DoesNotPoisonDiskCacheAndRecoversAfterRetryAfter() = runBlocking {
+        var quotaExceeded = true
+        val routeHeaders = mapOf(TmdbRoute.ROUTE_HEADER to "1")
+        http.on("search/movie") { """{"results":[]}""" }
+        http.on("search/tv") { """{"results":[]}""" }
+        http.rules += ({ r: HttpRequest -> r.url.endsWith("/tmdb/resolve") }) to { _: HttpRequest ->
+            if (quotaExceeded) {
+                HttpResponse(
+                    code = 503,
+                    headers = routeHeaders + ("Retry-After" to "60") + ("Cache-Control" to "no-store"),
+                    body = """{"error":"ai quota"}""".toByteArray(),
+                )
+            } else {
+                HttpResponse(
+                    code = 200,
+                    headers = routeHeaders,
+                    body = """{"results":[{"match":true,"provider":"tmdb","id":"7744","kind":"film","title":"Harbour Dawn","year":2024,"poster":"/dawn.jpg","backdrop":null,"overview":"A coastal morning."}]}""".toByteArray(),
+                )
+            }
+        }
+
+        val disk = MetadataCache(File(dir, "resolve-503"), now = { clock })
+        val online = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
+        val q = query("Noisy.Quota.Test.2024.1080p.mkv")
+
+        assertEquals(MetaResult.NoMatch, online.lookup(q))
+        assertEquals(1, http.count("/tmdb/resolve"))
+
+        // Disk cache MUST NOT be poisoned by a 503 Retry-After response!
+        val freshReader = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
+        assertNull("503 from /tmdb/resolve must never persist a 7-day miss to disk", freshReader.cachedAnswer(q))
+
+        // During the 60s Retry-After pause, another lookup does not hammer /tmdb/resolve.
+        val second = query("Another.Noisy.Quota.2024.1080p.mkv")
+        assertEquals(MetaResult.NoMatch, online.lookup(second))
+        assertEquals("must stay paused during Retry-After", 1, http.count("/tmdb/resolve"))
+
+        // Advance past 60s Retry-After and lift quota: original query resolves and caches!
+        clock += 61_000L
+        quotaExceeded = false
+        val recovered = online.lookup(q)
+        assertTrue("expected Found after Retry-After, got $recovered", recovered is MetaResult.Found)
+        assertEquals("7744", (recovered as MetaResult.Found).info.id)
+        assertTrue(freshReader.cachedAnswer(q) is MetaResult.Found)
+    }
+
+    @Test
+    fun edgeResolveExcludesPrivateUserChatTitlesAndWorksKeylessForFdroid() = runBlocking {
+        val routeHeaders = mapOf(TmdbRoute.ROUTE_HEADER to "1")
+        val receivedPayloads = mutableListOf<String>()
+        http.on("tv/555/season/1") { """{"episodes":[{"episode_number":1,"name":"Pilot","overview":"First day."}]}""" }
+        http.rules += ({ r: HttpRequest -> r.url.endsWith("/tmdb/resolve") }) to { req: HttpRequest ->
+            val body = req.body.orEmpty()
+            receivedPayloads += body
+            HttpResponse(
+                code = 200,
+                headers = routeHeaders,
+                body = """{"results":[{"match":true,"provider":"tmdb","id":"555","kind":"show","title":"Harbour Notes","year":2022,"poster":"/harbour.jpg","backdrop":"/harbourWide.jpg","overview":"Coastal drama."}]}""".toByteArray(),
+            )
+        }
+
+        // Keyless F-Droid configuration (`key = ""` with `metaProxy` enabled)!
+        val fdroidOnline = metadata(
+            key = "",
+            cache = MetadataCache(File(dir, "resolve-fdroid"), now = { clock }),
+            metaProxy = "https://proxy.example/tmdb",
+        )
+
+        // 1:1 private user chat (`chatId > 0`, `ChatKind.Direct`): bare S01E01 NEVER sends private person's name!
+        val privateBare = com.tmplayer.data.MediaItem(
+            chatId = 987_654_321L,
+            messageId = 10L,
+            fileId = 1,
+            title = "S01E01.1080p.mkv",
+            sizeBytes = 200_000_000L,
+            durationSec = 2_700,
+            mimeType = "video/x-matroska",
+            thumbnailFileId = 0,
+            miniThumbnail = null,
+            date = 1,
+            fileName = "S01E01.1080p.mkv",
+        )
+        assertEquals(
+            MetaResult.NoMatch,
+            fdroidOnline.lookup(privateBare, chatTitle = "Alice Private", chatKind = com.tmplayer.data.ChatKind.Direct, showOnly = true),
+        )
+        assertEquals(0, receivedPayloads.size)
+
+        // Also when a named noisy file in a 1:1 private chat resolves via /tmdb/resolve, `chat` field MUST be omitted!
+        val privateNamed = privateBare.copy(messageId = 11L, fileName = "Noisy.Harbour.Notes.S01E01.mkv", title = "Noisy.Harbour.Notes.S01E01.mkv")
+        val namedFound = fdroidOnline.lookup(privateNamed, chatTitle = "Alice Private", chatKind = com.tmplayer.data.ChatKind.Direct, showOnly = true)
+        assertTrue(namedFound is MetaResult.Found)
+        assertEquals(1, receivedPayloads.size)
+        assertFalse("1:1 private chat title must never leave the device", receivedPayloads[0].contains("Alice"))
+        assertFalse(receivedPayloads[0].contains("\"chat\""))
+
+        // Public/broadcast channel (`chatId < -1_000_000_000_000L`, `ChatKind.Channel`): bare S01E01 includes scrubbed channel title!
+        receivedPayloads.clear()
+        val channelBare = privateBare.copy(chatId = -1_001_234_567_890L, messageId = 12L)
+        val channelFound = fdroidOnline.lookup(
+            channelBare,
+            chatTitle = "@HarbourOfficial Harbour Notes +91 98765 43210",
+            chatKind = com.tmplayer.data.ChatKind.Channel,
+            showOnly = true,
+        )
+        assertTrue("expected Found for channel bare S01E01 on F-Droid keyless build", channelFound is MetaResult.Found)
+        val info = (channelFound as MetaResult.Found).info
+        assertEquals("555", info.id)
+        assertEquals("https://image.tmdb.org/t/p/w342/harbour.jpg", info.posterUrl)
+        assertEquals(1, receivedPayloads.size)
+        assertTrue(receivedPayloads[0].contains("Harbour Notes"))
+        assertFalse(receivedPayloads[0].contains("@HarbourOfficial"))
+        assertFalse(receivedPayloads[0].contains("98765"))
     }
 
     private companion object {
