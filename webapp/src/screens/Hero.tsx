@@ -16,6 +16,7 @@ import { detailPath, shortLength, tileCard, useProgress, watchPath } from './Vid
 import { cardMenu } from '../ui/CardMenu'
 import type { HomeRow, Tile } from '../tg/types'
 import { onGlobal } from '../ui/globalInput'
+import { createDwell } from './heroDwell'
 
 /** Nobody has touched the page for this long: the carousel stops on the page it is on. */
 const IDLE_MS = 60_000
@@ -102,24 +103,21 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && awake()
     const frozen = () => paused() || !seen()
     // What is left of the page's dwell: a pause keeps it, so the timer resumes where the bar stopped.
-    let page = -1
-    let left = HERO_ADVANCE_MS
+    const dwell = createDwell(HERO_ADVANCE_MS)
     createEffect(() => {
         const n = picks()?.length ?? 0
-        const at = index()
-        if (at !== page) {
-            page = at
-            left = HERO_ADVANCE_MS
-        }
-        if (n < 2 || still() || stopped() || frozen() || !awake()) return
+        dwell.at(index())
+        // The bar restarts empty whenever it is taken off (stopped, reduced motion, idle sleep), so the dwell restarts whole too.
+        if (n < 2 || still() || stopped() || !awake()) return dwell.reset()
+        if (frozen()) return
         const startedAt = performance.now()
         const timer = window.setTimeout(() => {
             if (performance.now() - lastTouch() > IDLE_MS) return setAwake(false)
             go(index() + 1)
-        }, left)
+        }, dwell.left())
         onCleanup(() => {
             clearTimeout(timer)
-            left = Math.max(0, left - (performance.now() - startedAt))
+            dwell.spend(performance.now() - startedAt)
         })
     })
     // A touch holds the carousel still for a while.
