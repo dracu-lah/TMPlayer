@@ -183,6 +183,9 @@ internal object AuditChecks {
             if (!isText && !isPress) continue
             // A page-wide pressable (a whole row) is judged by its words, not its box.
             if (b.width > window.width * 0.9f && b.height > window.height * 0.5f) continue
+            // The Home carousel's slide is one full-bleed pressable (5fbaa861d: a tap opens its sheet) beside the rail:
+            // its art runs to the top on purpose and its words are merged into it, so the box says nothing about them.
+            if (isPress && b.area() > window.area() * 0.3f) continue
             for ((name, rect) in parts) {
                 if (n.isInside(rect)) continue // part of the chrome itself
                 val i = b.inter(rect)
