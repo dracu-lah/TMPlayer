@@ -88,4 +88,63 @@ class MediaMapperTest {
         assertEquals(emptyList<String>(), MediaMapper.qualityTags("Birthday Wishes.mkv"))
         assertEquals(emptyList<String>(), MediaMapper.qualityTags(null))
     }
+
+    @Test
+    fun `onDevice short-circuits without stat calls for partial or blank-path files`() {
+        val dir = java.nio.file.Files.createTempDirectory("tm-mapper-on-device").toFile()
+        try {
+            val existing = java.io.File(dir, "partial.mkv").apply { writeBytes(ByteArray(1_024)) }
+            var opens = 0
+            val countingOpen: (String) -> java.io.File = { path ->
+                opens++
+                java.io.File(path)
+            }
+
+            // Partial file with a real existing path on disk: must return false with 0 disk checks.
+            val partial = tdFile(path = existing.path, completed = false, size = 1_024L)
+            assertFalse(MediaMapper.onDevice(partial, countingOpen))
+            assertEquals("partial file must not stat the disk", 0, opens)
+
+            // Blank path even if completed flag is true: must return false with 0 disk checks.
+            val blankPath = tdFile(path = "   ", completed = true, size = 1_024L)
+            assertFalse(MediaMapper.onDevice(blankPath, countingOpen))
+            assertEquals("blank path must not stat the disk", 0, opens)
+
+            // Completed file with matching size on disk: stats once and returns true.
+            val complete = tdFile(path = existing.path, completed = true, size = 1_024L)
+            assertTrue(MediaMapper.onDevice(complete, countingOpen))
+            assertEquals(1, opens)
+
+            // Completed flag but truncated file on disk: stats and returns false.
+            val truncated = tdFile(path = existing.path, completed = true, size = 2_048L)
+            assertFalse(MediaMapper.onDevice(truncated, countingOpen))
+            assertEquals(2, opens)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun tdFile(path: String, completed: Boolean, size: Long): dev.g000sha256.tdl.dto.File =
+        dev.g000sha256.tdl.dto.File(
+            id = 1,
+            size = size,
+            expectedSize = size,
+            local = dev.g000sha256.tdl.dto.LocalFile(
+                path = path,
+                canBeDownloaded = true,
+                canBeDeleted = true,
+                isDownloadingActive = false,
+                isDownloadingCompleted = completed,
+                downloadOffset = 0L,
+                downloadedPrefixSize = if (completed) size else 0L,
+                downloadedSize = if (completed) size else 0L,
+            ),
+            remote = dev.g000sha256.tdl.dto.RemoteFile(
+                id = "r1",
+                uniqueId = "u1",
+                isUploadingActive = false,
+                isUploadingCompleted = true,
+                uploadedSize = size,
+            ),
+        )
 }

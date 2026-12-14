@@ -205,4 +205,49 @@ class ChatListLoadTest {
         assertTrue(membership.failed.isEmpty())
         assertEquals(listOf(2), membership.byChat[4L])
     }
+
+    @Test
+    fun `chatOrder fetches main and archive concurrently and preserves main-first order`() = runTest {
+        val bothStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var mainStarted = false
+        var archiveStarted = false
+        val order = ChatRepository.chatOrder(
+            main = {
+                mainStarted = true
+                if (archiveStarted) bothStarted.complete(Unit)
+                bothStarted.await()
+                listOf(10L, 20L, 30L)
+            },
+            archived = {
+                archiveStarted = true
+                if (mainStarted) bothStarted.complete(Unit)
+                bothStarted.await()
+                listOf(20L, 40L, 50L)
+            },
+        )
+        assertEquals(listOf(10L, 20L, 30L, 40L, 50L), order)
+    }
+
+    @Test
+    fun `chatOrder returns empty when main fails and keeps main when archive fails`() = runTest {
+        var archiveCancelled = false
+        val failedMain = ChatRepository.chatOrder(
+            main = { null },
+            archived = {
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    archiveCancelled = true
+                }
+            },
+        )
+        assertEquals(emptyList<Long>(), failedMain)
+        assertTrue(archiveCancelled)
+
+        val failedArchive = ChatRepository.chatOrder(
+            main = { listOf(1L, 2L, 1L) },
+            archived = { null },
+        )
+        assertEquals(listOf(1L, 2L), failedArchive)
+    }
 }

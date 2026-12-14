@@ -117,13 +117,10 @@ class ChatRepository(private val td: TdlClient) {
      * `getChat` fan-out that makes [cachedChats] the expensive half of a sync.
      */
     suspend fun chatOrder(limit: Int = CHAT_LIMIT): List<Long> = withContext(Dispatchers.IO) {
-        val main = td.getChats(ChatListMain(), limit).valueOrNull?.chatIds?.toList() ?: return@withContext emptyList()
-        // The archive belongs in the answer even though nothing reorders within it. The caller
-        // matches this against every row it holds and gives up if any of them is missing, so a
-        // main-list-only answer would silently stop the whole screen from ever reordering.
-        val archived = td.getChats(ChatListArchive(), ARCHIVE_LIMIT).valueOrNull?.chatIds?.toList()
-            .orEmpty()
-        (main + archived).distinct()
+        chatOrder(
+            main = { td.getChats(ChatListMain(), limit).valueOrNull?.chatIds?.toList() },
+            archived = { td.getChats(ChatListArchive(), ARCHIVE_LIMIT).valueOrNull?.chatIds?.toList() },
+        )
     }
 
     /**
@@ -907,6 +904,23 @@ class ChatRepository(private val td: TdlClient) {
 
     companion object {
         const val PAGE_SIZE = 40
+
+        internal suspend fun chatOrder(
+            main: suspend () -> List<Long>?,
+            archived: suspend () -> List<Long>?,
+        ): List<Long> = coroutineScope {
+            val mainDeferred = async { main() }
+            val archivedDeferred = async { archived() }
+            val mainIds = mainDeferred.await()
+            if (mainIds == null) {
+                archivedDeferred.cancel()
+                return@coroutineScope emptyList()
+            }
+            // The archive belongs in the answer even though nothing reorders within it. The caller
+            // matches this against every row it holds and gives up if any of them is missing, so a
+            // main-list-only answer would silently stop the whole screen from ever reordering.
+            (mainIds + archivedDeferred.await().orEmpty()).distinct()
+        }
 
         /** What listings learned of albums, shared by every repository (each screen makes its own) of the live client. */
         private val albumMemo = AlbumMemo()

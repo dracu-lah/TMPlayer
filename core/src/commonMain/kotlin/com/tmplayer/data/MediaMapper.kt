@@ -301,13 +301,14 @@ object MediaMapper {
     /** TDLib reports 0 for a file it has never touched, but usually knows the expected size. */
     internal fun fileSize(size: Long, expectedSize: Long) = MediaText.fileSize(size, expectedSize)
 
-    internal fun onDevice(file: dev.g000sha256.tdl.dto.File): Boolean {
-        val diskFile = file.local.path.takeIf { it.isNotBlank() }?.let(::File)
+    internal fun onDevice(file: dev.g000sha256.tdl.dto.File, open: (String) -> File = ::File): Boolean {
+        if (!file.local.isDownloadingCompleted || file.local.path.isBlank()) return false
+        val diskFile = open(file.local.path)
         return LocalFilePolicy.evaluate(
-            downloadCompleted = file.local.isDownloadingCompleted,
-            pathPresent = diskFile != null,
-            regularFile = diskFile?.isFile == true,
-            length = diskFile?.length() ?: 0,
+            downloadCompleted = true,
+            pathPresent = true,
+            regularFile = diskFile.isFile,
+            length = diskFile.length(),
             size = file.size,
             expectedSize = file.expectedSize,
         ) == LocalFileAvailability.Complete
