@@ -151,6 +151,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -279,8 +281,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The file's type, as the chat gave it. */
     private var mediaMime = ""
 
-    /** Telegram marked the video 18+ (LG7): its pictures stay off the loader and the media session while [SensitiveGate] hides it. */
-    private var mediaSensitive = false
+    /**
+     * Telegram marked the video 18+ (LG7): its pictures stay off the loader and the media session
+     * while [SensitiveGate] hides it. Unknown counts as marked until the message is read.
+     */
+    private val sensitiveMark = SensitiveMark()
 
     /** The forum topic the post is in, or 0, for the speed remembered per topic. */
     private var mediaTopicId = 0
@@ -2862,7 +2867,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         mediaFileName = from.getStringExtra(EXTRA_FILE_NAME).orEmpty()
         mediaCaption = from.getStringExtra(EXTRA_CAPTION).orEmpty()
         mediaMime = from.getStringExtra(EXTRA_MIME).orEmpty()
-        mediaSensitive = from.getBooleanExtra(EXTRA_SENSITIVE, false)
+        sensitiveMark.opened(if (from.hasExtra(EXTRA_SENSITIVE)) from.getBooleanExtra(EXTRA_SENSITIVE, true) else null)
         mediaTopicId = from.getIntExtra(EXTRA_TOPIC_ID, 0)
         chatTitle = from.getStringExtra(EXTRA_CHAT_TITLE).orEmpty()
         fileSizeBytes = from.getLongExtra(EXTRA_SIZE, 0)
@@ -2957,6 +2962,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         findDatacenter()
         // Telegram's lighter copies and storyboard (CP80), for the quality list and the scrub bar.
         if (hasMessage()) itemScope.launch { afterOpening(); Td.awaitAuthorizedSession(); readPost() }
+        // A reveal on the loader, or the setting or the account changed while this video is up.
+        itemScope.launch { snapshotFlow { SensitiveGate.hidden(currentItem()) }.drop(1).collect { applySensitivity() } }
 
         // Reading the saved position is a disk hit; do it off the main thread and seek once it
         // lands. Under "download the whole video first" there is no player to seek yet, so
@@ -4692,7 +4699,31 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun onPostRead(fresh: MediaItem) {
         setCopies(copies)
         startStoryboard(fresh)
-        if (!artworkShown) showArtwork(fresh.miniThumbnail, fresh.thumbnailFileId)
+        if (sensitiveMark.postRead(fresh.sensitive)) {
+            applySensitivity()
+        } else if (!artworkShown) {
+            showArtwork(fresh.miniThumbnail, fresh.thumbnailFileId)
+        }
+    }
+
+    /**
+     * The video's pictures and the media session again, after the 18+ mark or [SensitiveGate]'s
+     * answer for it changed: hidden, the sharp frame leaves the loader and the session; shown, it
+     * is fetched for both.
+     */
+    private fun applySensitivity() {
+        val post = postItem
+        val mini = post?.miniThumbnail ?: intent.getByteArrayExtra(EXTRA_MINI_THUMBNAIL)
+        val thumbnailId = post?.thumbnailFileId ?: intent.getIntExtra(EXTRA_THUMBNAIL_ID, 0)
+        loaderHost?.gated = currentItem()
+        if (SensitiveGate.hidden(currentItem())) {
+            sessionArtwork = null
+            loaderHost?.thumbnail = null
+            showArtwork(mini, 0)
+        } else {
+            showArtwork(mini, thumbnailId)
+        }
+        refreshSessionMetadata()
     }
 
     /** The video's pictures are up or on their way, from the intent or the message read again. */
@@ -4809,7 +4840,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         fileName = mediaFileName,
         caption = mediaCaption,
         topicId = mediaTopicId,
-        sensitive = mediaSensitive,
+        sensitive = sensitiveMark.sensitive,
     )
 
     /**

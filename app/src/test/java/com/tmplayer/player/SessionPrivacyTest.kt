@@ -45,6 +45,25 @@ class SessionPrivacyTest {
     }
 
     @Test
+    fun noMarkFromTheOpenerKeepsTheSessionNeutralUntilTheMessageIsRead() {
+        val mark = SensitiveMark()
+        mark.opened(null)
+        assertTrue(sessionNeutral(false, video(sensitive = mark.sensitive)))
+        assertTrue("the message clearing the mark is a change", mark.postRead(false))
+        assertFalse(sessionNeutral(false, video(sensitive = mark.sensitive)))
+    }
+
+    @Test
+    fun theMessagesMarkWinsOverTheOpeners() {
+        val mark = SensitiveMark()
+        mark.opened(false)
+        assertFalse(sessionNeutral(false, video(sensitive = mark.sensitive)))
+        assertTrue(mark.postRead(true))
+        assertTrue(sessionNeutral(false, video(sensitive = mark.sensitive)))
+        assertFalse("the same mark read again changes nothing", mark.postRead(true))
+    }
+
+    @Test
     fun aRowsFirstPressRevealsAndTheSecondOpens() {
         val item = video(sensitive = true)
         var opened = 0
