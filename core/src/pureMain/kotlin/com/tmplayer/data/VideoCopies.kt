@@ -647,7 +647,7 @@ data class VersionChoices(
             )
         }
 
-        private val SUBTITLE_HINT = Regex("""(?i)(?<![a-z0-9])(?:esub|esubs|msub|msubs|subs?|subtitled)(?![a-z0-9])""")
+        private val SUBTITLE_HINT = Regex("""(?<![a-z0-9])(?:esub|esubs|msub|msubs|subs?|subtitled)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
     }
 
     private class ParsedFacts(
