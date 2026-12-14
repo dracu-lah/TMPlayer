@@ -209,7 +209,7 @@ class ExternalStreamService : Service() {
                 .setStyle(Notification.BigTextStyle().bigText(L.externalStreamTimeout))
                 .setAutoCancel(true)
                 .build()
-            getSystemService(android.app.NotificationManager::class.java).notify(NOTIFICATION_ID + 1, note)
+            com.tmplayer.data.ProfileNotifications.post(this, NOTIFICATION_ID + 1, note, com.tmplayer.data.ProfileNotifications.Kind.Result, owner)
         }
         stopSelf()
     }
