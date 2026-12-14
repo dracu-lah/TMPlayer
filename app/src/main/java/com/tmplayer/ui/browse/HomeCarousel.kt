@@ -407,12 +407,19 @@ private fun FeaturedPage(
         Modifier
             .fillMaxSize()
             // The body of the page opens the title's page (Play inside it still plays); a hold opens the quick actions.
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClickLabel = s.detailOpenDetails,
-                onClick = { onDetails(pick) },
-                onLongClick = { onHold(pick) },
+            // Touch only: on a television the page is not a focus stop, Play is (tv-keys.md).
+            .then(
+                if (com.tmplayer.ui.components.isTouch()) {
+                    Modifier.combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = s.detailOpenDetails,
+                        onClick = { onDetails(pick) },
+                        onLongClick = { onHold(pick) },
+                    )
+                } else {
+                    Modifier
+                },
             )
             // Keep an adjacent off-screen page's parallax-shifted backdrop inside its own page
             // horizontally while letting a wide frame's EDGE_OVERHANG run below the foot.

@@ -223,6 +223,19 @@ class DownloadCardsRenderTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `on a television Delete from More runs after the menu closes`() {
+        show(tv = true)
+        rule.onAllNodesWithMore()[0].performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(L.commonDelete).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("delete"), calls)
+        // Robolectric gives a popup no window focus to hand back, so where focus lands is a device check.
+        assertEquals(0, rule.onAllNodes(hasText(L.commonDelete)).fetchSemanticsNodes().size)
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `a paused running card says paused and has Resume and Cancel`() {
         show(tv = false)

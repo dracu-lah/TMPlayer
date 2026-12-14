@@ -2012,6 +2012,18 @@ internal fun DownloadCard(
     onKeep: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    // Focus never falls to nothing: a dismissed menu hands it back to More, and a delete first moves
+    // it to the next row (the previous one at the end) before the row goes.
+    val moreFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    var pendingDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
+    androidx.compose.runtime.LaunchedEffect(pendingDelete) {
+        val delete = pendingDelete ?: return@LaunchedEffect
+        pendingDelete = null
+        runCatching { moreFocus.requestFocus() }
+        if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
+        delete()
+    }
     val s = LocalStrings.current
     val playsOnTap = !row.missing && !row.partial
     val facts = compactRowMeta(
@@ -2095,8 +2107,8 @@ internal fun DownloadCard(
             // Hidden while picking: a menu inside something the viewer is tapping to select is a mistake waiting to be made.
             if (!picking && menu.isNotEmpty()) {
                 Box {
-                    com.tmplayer.ui.components.RowMoreButton(onClick = { menuOpen = true })
-                    com.tmplayer.ui.components.TmDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    com.tmplayer.ui.components.RowMoreButton(onClick = { menuOpen = true }, modifier = Modifier.focusRequester(moreFocus))
+                    com.tmplayer.ui.components.TmDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false; runCatching { moreFocus.requestFocus() } }) {
                         menu.forEach { entry ->
                             val tint = if (entry.danger) MaterialTheme.colorScheme.error else Color.Unspecified
                             androidx.compose.material3.DropdownMenuItem(
@@ -2104,7 +2116,7 @@ internal fun DownloadCard(
                                 leadingIcon = { Icon(entry.icon, contentDescription = null, tint = tint) },
                                 onClick = {
                                     menuOpen = false
-                                    entry.action()
+                                    if (entry.danger) pendingDelete = entry.action else entry.action()
                                 },
                             )
                         }

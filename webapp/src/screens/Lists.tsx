@@ -2,7 +2,7 @@
 // menu or a video's or a show's page (ListPicker), and the lists' page at /lists[/id]: a chip per
 // list, Rename, Show on Home, Delete (asked first), and the list's cards grouped as a chat's grid
 // (a show is one card), in the order added, each with Remove from list under it.
-import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { A, useNavigate, useParams } from '@solidjs/router'
 import { Add01Icon, CheckmarkCircle02Icon, Delete02Icon, LeftToRightListBulletIcon, MoreVerticalIcon, PlayIcon, ShuffleIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
@@ -10,6 +10,7 @@ import { chatGone, forgetGone } from '../goneVideos'
 import { t } from '../i18n'
 import { addToList, createList, deleteList, namedLists, removeFromList, renameList, setListHome, watchedIds } from '../store'
 import { Icon } from '../ui/Icon'
+import { onGlobal } from '../ui/globalInput'
 import { openVideoMenu } from '../ui/CardMenu'
 import { showToast } from '../ui/Toast'
 import { askConfirm } from '../ui/Confirm'
@@ -31,6 +32,13 @@ const [picking, setPicking] = createSignal<Picking | null>(null)
 
 /** Opens "Add to a list" for a video, or for the whole show it is an episode of. */
 export const openListPicker = (item: VideoItem, show?: string) => setPicking({ item, show })
+
+/** A More menu (details) closes after a choice, and on a press outside it. */
+const closeMore = (e: Event) => ((e.currentTarget as HTMLElement).closest('details')!.open = false)
+function closeOnOutside(el: HTMLDetailsElement) {
+    const away = (e: Event) => el.open && !el.contains(e.target as Node) && (el.open = false)
+    onCleanup(onGlobal(document, 'pointerdown', away))
+}
 
 function said(result: AddResult, title: string, list: string): string {
     if (result === 'added') return t('lists.added', { title, list })
@@ -275,13 +283,13 @@ export function ListsPage() {
                                         return (
                                             <div class="list-card">
                                                 <Card card={card()} progress={progress(card().item)} row />
-                                                <details class="row-more">
+                                                <details class="row-more" ref={closeOnOutside}>
                                                     <summary aria-label={t('common.more_options')} data-tip={t('common.more_options')}>
                                                         <Icon icon={MoreVerticalIcon} size={22} />
                                                     </summary>
                                                     <div class="row-more-menu">
-                                                        <button class="menu-row" type="button" onClick={() => openVideoMenu(card().item)}>{t('common.more_options')}</button>
-                                                        <button class="menu-row" type="button" onClick={() => remove(tile())}>{t('lists.remove')}</button>
+                                                        <button class="menu-row" type="button" onClick={(e) => (closeMore(e), openVideoMenu(card().item))}>{t('common.more_options')}</button>
+                                                        <button class="menu-row" type="button" onClick={(e) => (closeMore(e), remove(tile()))}>{t('lists.remove')}</button>
                                                     </div>
                                                 </details>
                                             </div>

@@ -663,4 +663,27 @@ class FeaturedCarouselRenderTest {
         assertEquals(listOf(slides[0].item.title), opened)
         assertEquals("the body tap did not play", 1, played.size)
     }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `on a television the page body is not a click target, only Play is`() {
+        FormFactor.override(true)
+        Motion.reduced = false
+        val slides = HomeFeatured.pick(SeriesShelf.arrange(listOf(video("Night.Train.2019.1080p.WEB-DL.mkv"))))
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    FeaturedCarousel(
+                        picks = slides, height = 480.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        chatTitle = { "Film Club" }, active = false, onPlay = { _, _ -> }, onDetails = {},
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val clickable = rule.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes()
+        assertTrue("only Play and the dots click on a television", clickable.none { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open details" })
+        FormFactor.override(false)
+    }
 }

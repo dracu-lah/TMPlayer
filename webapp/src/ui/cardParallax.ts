@@ -43,6 +43,8 @@ export function trackCardParallax(art: HTMLElement) {
         // Capture: a row scrolls inside its own element, which does not bubble a scroll event.
         addEventListener('scroll', schedule, { capture: true, passive: true })
         addEventListener('resize', schedule, { passive: true })
+        // Reduce motion turned on or off while the page is open.
+        matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', schedule)
     }
     schedule()
     onCleanup(() => arts.delete(art))
