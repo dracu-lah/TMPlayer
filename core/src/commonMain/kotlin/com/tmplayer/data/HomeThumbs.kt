@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
  */
 object HomeThumbs {
 
-    /** Where the profiles' folders live; null (a test, iOS, a build that never set it) keeps nothing. */
+    /** Where the profiles' folders live; null (a test, a build that never set it) keeps nothing. */
     @Volatile
     var dir: File? = null
 

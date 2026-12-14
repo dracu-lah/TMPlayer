@@ -105,7 +105,14 @@ fun PosterArt(
         // The provider's poster comes first: when it is on this device already, it is what the
         // card shows, and the video's own thumbnail is not fetched from Telegram at all.
         val online = com.tmplayer.online.OnlineMetadata.current
-        if (tv && online != null && !posterFailed && (posterUrl != null || posterPending)) return@LaunchedEffect
+        if (tv && online != null && !posterFailed && (posterUrl != null || posterPending)) {
+            // A thumbnail already kept on the disk ([HomeThumbs]) costs no TDLib fetch and draws
+            // sharp while the online lookup is still on its way; skipped once a poster url is known.
+            if (posterUrl == null && com.tmplayer.data.HomeThumbs.validKey(thumbnailKey)) {
+                full = Thumbnails.full(0, thumbnailKey)
+            }
+            return@LaunchedEffect
+        }
         if (posterUrl != null && online != null && withContext(Dispatchers.IO) { online.hasImage(posterUrl) }) return@LaunchedEffect
         full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
     }
