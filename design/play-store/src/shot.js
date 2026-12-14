@@ -196,7 +196,7 @@
       el("div", null, box, { fontSize: px(150), fontWeight: "600", letterSpacing: "-0.03em", color: "#fff" }).textContent = "TMPlayer";
     } else if (it.type === "app-icon") {
       // The plain mark, square: Play rounds the corners itself.
-      const box = el("div", "layer", canvas, { inset: "0", background: "#33394B" });
+      const box = el("div", "layer", canvas, { inset: "0", background: "#1E1E28" });
       img("icon.svg", null, box, { width: "100%", height: "100%", display: "block" });
     }
   }

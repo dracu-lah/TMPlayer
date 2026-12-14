@@ -2,6 +2,7 @@ package com.tmplayer.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,9 +27,12 @@ fun AppMark(size: Dp, modifier: Modifier = Modifier) {
         painter = painterResource(R.drawable.ic_logo),
         // Always accompanied by the app's name in text, so reading it twice would only be noise.
         contentDescription = null,
-        modifier = modifier.size(size).clip(LogoSquircleShape),
+        modifier = modifier.size(size).clip(RoundedCornerShape(size * CORNER)),
     )
 }
+
+/** The tile's corner as a fraction of its side, as everywhere the mark is drawn ([TILE_CORNER]). */
+private const val CORNER = TILE_CORNER
 
 /** What the mark measures where it introduces the app, sized for the device holding it. */
 object MarkSize {

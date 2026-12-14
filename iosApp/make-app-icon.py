@@ -1,80 +1,124 @@
 #!/usr/bin/env python3
-"""Generates the iOS and iPadOS AppIcon asset catalog (AppIcon.png and AppIcon-tinted.png).
+"""Makes the iOS and iPadOS app icon from Android's launcher icon, so both apps wear the same one.
 
-Uses the C01 Cool Slate and Sky full-bleed specification (Balanced preset: translate(51.2, 48)
-scale(0.90) on the 1024x1024 canvas), giving a matched 12.5% concentric slate margin inside Apple's
-continuous superellipse mask. Both PNGs are 24-bit opaque RGB without metadata timestamps.
+Reads upstream's adaptive icon as it is (app/src/main/res/drawable/ic_launcher_background.xml,
+ic_launcher_foreground.xml and ic_launcher_monochrome.xml) and writes the asset catalog's AppIcon:
+the coloured icon, and the tinted one iOS fills with the home screen's tint, which is what
+Android's themed icon (the monochrome layer) is. Each shows the middle 72 of the layers' 108
+units, the part an Android launcher shows inside its mask; iOS then rounds the corners itself.
 
-Run from the repository root:
+Run it again when upstream changes its launcher icon, from the repository's root:
 
     python3 iosApp/make-app-icon.py
+
+It needs ImageMagick (`brew install imagemagick`). Only what Android's vector format and the
+launcher's files use today is understood (paths with a fill, a plain colour shape); anything else
+stops the script with its name, rather than leave something out of the icon unnoticed.
 """
 
 import json
 import pathlib
 import subprocess
+import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+DRAWABLE = ROOT / "app/src/main/res/drawable"
 ICONSET = ROOT / "iosApp/TMPlayer/Assets.xcassets/AppIcon.appiconset"
+ANDROID = "{http://schemas.android.com/apk/res/android}"
 SIZE = 1024
-
-IOS_BLEED_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="2048" height="2048">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#3B4256"/>
-      <stop offset="100%" stop-color="#2A3040"/>
-    </linearGradient>
-  </defs>
-  <rect width="1024" height="1024" fill="url(#bg)"/>
-  <path fill="#0E1016" d="M512,118.2 C767.6,118.2 845,130.8 873.8,159.6 C897.2,183 897.2,249.6 897.2,409.8 C897.2,570 897.2,636.6 873.8,660 C845,688.8 767.6,701.4 512,701.4 C256.4,701.4 179,688.8 150.2,660 C126.8,636.6 126.8,570 126.8,409.8 C126.8,249.6 126.8,183 150.2,159.6 C179,130.8 256.4,118.2 512,118.2 Z"/>
-  <path fill="#FFFFFF" d="M641.13,423.38 C635.53,444.65 609.07,459.69 556.15,489.75 C504.99,518.82 479.41,533.35 458.8,527.51 C450.27,525.09 442.51,520.51 436.25,514.19 C421.1,498.9 421.1,469.26 421.1,409.98 C421.1,350.7 421.1,321.06 436.25,305.77 C442.51,299.46 450.27,294.87 458.8,292.45 C479.41,286.61 504.99,301.14 556.15,330.21 C609.07,360.27 635.53,375.31 641.13,396.58 C643.44,405.36 643.44,414.6 641.13,423.38 Z"/>
-  <path fill="#FFFFFF" fill-opacity="0.23" d="M623.6,804.9 H834.2 A20.7,20.7 0 0 1 834.2,846.3 H623.6 A20.7,20.7 0 0 1 623.6,804.9 Z"/>
-  <path fill="#38B6FF" d="M189.8,804.9 H623.6 A20.7,20.7 0 0 1 623.6,846.3 H189.8 A20.7,20.7 0 0 1 189.8,804.9 Z"/>
-  <path fill="#FFFFFF" d="M551.6,825.6 A72,72 0 1 1 695.6,825.6 A72,72 0 1 1 551.6,825.6 Z"/>
-</svg>
-"""
-
-IOS_TINTED_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="2048" height="2048">
-  <rect width="1024" height="1024" fill="#000000"/>
-  <path fill="#FFFFFF" fill-rule="evenodd" d="M512,118.2 C767.6,118.2 845,130.8 873.8,159.6 C897.2,183 897.2,249.6 897.2,409.8 C897.2,570 897.2,636.6 873.8,660 C845,688.8 767.6,701.4 512,701.4 C256.4,701.4 179,688.8 150.2,660 C126.8,636.6 126.8,570 126.8,409.8 C126.8,249.6 126.8,183 150.2,159.6 C179,130.8 256.4,118.2 512,118.2 Z M641.13,423.38 C643.44,414.6 643.44,405.36 641.13,396.58 C635.53,375.31 609.07,360.27 556.15,330.21 C504.99,301.14 479.41,286.61 458.8,292.45 C450.27,294.87 442.51,299.46 436.25,305.77 C421.1,321.06 421.1,350.7 421.1,409.98 C421.1,469.26 421.1,498.9 436.25,514.19 C442.51,520.51 450.27,525.09 458.8,527.51 C479.41,533.35 504.99,518.82 556.15,489.75 C609.07,459.69 635.53,444.65 641.13,423.38 Z"/>
-  <path fill="#FFFFFF" d="M189.8,804.9 H515.6 A20.7,20.7 0 0 1 515.6,846.3 H189.8 A20.7,20.7 0 0 1 189.8,804.9 Z"/>
-  <path fill="#FFFFFF" fill-opacity="0.45" d="M731.6,804.9 H834.2 A20.7,20.7 0 0 1 834.2,846.3 H731.6 A20.7,20.7 0 0 1 731.6,804.9 Z"/>
-  <path fill="#FFFFFF" d="M551.6,825.6 A72,72 0 1 1 695.6,825.6 A72,72 0 1 1 551.6,825.6 Z"/>
-</svg>
-"""
+# The adaptive icon's layers are 108 units across; launchers show the middle 72.
+LAYER = 108
+SHOWN = 72
 
 
-def render_svg(svg_text: str, background: str, target: pathlib.Path) -> None:
+def colour(value, where):
+    """Android's #RGB, #ARGB, #RRGGBB or #AARRGGBB as an SVG colour and an opacity."""
+    if not value or not value.startswith("#"):
+        sys.exit(f"{where}: a colour this script does not read: {value!r}")
+    digits = value[1:]
+    if len(digits) in (3, 4):
+        digits = "".join(c * 2 for c in digits)
+    if len(digits) == 6:
+        return "#" + digits, 1.0
+    if len(digits) == 8:
+        return "#" + digits[2:], int(digits[:2], 16) / 255
+    sys.exit(f"{where}: a colour this script does not read: {value!r}")
+
+
+def layer_paths(file):
+    """The SVG path elements of one of Android's vector drawables, 108 units across."""
+    root = ET.parse(file).getroot()
+    if root.tag != "vector":
+        sys.exit(f"{file.name}: expected a <vector>, found <{root.tag}>")
+    for side in ("viewportWidth", "viewportHeight"):
+        if float(root.get(ANDROID + side, "0")) != LAYER:
+            found = root.get(ANDROID + side)
+            sys.exit(f"{file.name}: expected a viewport of {LAYER}, found {found}")
+    out = []
+    for element in root:
+        if element.tag is ET.Comment:
+            continue
+        if element.tag != "path":
+            sys.exit(f"{file.name}: <{element.tag}> is not read by this script yet")
+        known = {"pathData", "fillColor", "fillAlpha", "fillType"}
+        unknown = [k[len(ANDROID):] for k in element.attrib if k[len(ANDROID):] not in known]
+        if unknown:
+            sys.exit(f"{file.name}: path attributes this script does not read: {unknown}")
+        fill, alpha = colour(element.get(ANDROID + "fillColor"), file.name)
+        alpha *= float(element.get(ANDROID + "fillAlpha", "1"))
+        rule = "evenodd" if element.get(ANDROID + "fillType") == "evenOdd" else "nonzero"
+        data = element.get(ANDROID + "pathData")
+        out.append(
+            f'<path d="{data}" fill="{fill}" fill-opacity="{alpha:.4f}" fill-rule="{rule}"/>'
+        )
+    return out
+
+
+def background_colour(file):
+    """The background layer's colour: a shape with a solid fill, as upstream's is."""
+    root = ET.parse(file).getroot()
+    solid = root.find("solid") if root.tag == "shape" else None
+    if solid is None:
+        sys.exit(f"{file.name}: expected a <shape> with a <solid> colour")
+    fill, alpha = colour(solid.get(ANDROID + "color"), file.name)
+    if alpha != 1.0:
+        sys.exit(f"{file.name}: the background must be opaque for an iOS icon")
+    return fill
+
+
+def render(paths, background, target):
+    """Draws the middle of the layers at twice the size and scales down, for smooth edges."""
+    offset = (LAYER - SHOWN) / 2
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{SIZE * 2}" height="{SIZE * 2}" '
+        f'viewBox="{offset} {offset} {SHOWN} {SHOWN}">'
+        f'<rect x="0" y="0" width="{LAYER}" height="{LAYER}" fill="{background}"/>'
+        + "".join(paths)
+        + "</svg>"
+    )
     with tempfile.TemporaryDirectory() as folder:
         source = pathlib.Path(folder) / "icon.svg"
-        source.write_text(svg_text)
+        source.write_text(svg)
+        # App Store icons are opaque: no alpha channel at all. No dates or other metadata
+        # either, so running the script again changes the files only when the icon changes.
         subprocess.run(
-            [
-                "magick",
-                str(source),
-                "-background",
-                background,
-                "-flatten",
-                "-alpha",
-                "off",
-                "-resize",
-                f"{SIZE}x{SIZE}!",
-                "-strip",
-                "-depth",
-                "8",
-                "-define",
-                "png:exclude-chunks=date,time",
-                f"PNG24:{target}",
-            ],
+            ["magick", str(source), "-background", background, "-flatten", "-alpha", "off",
+             "-resize", f"{SIZE}x{SIZE}", "-strip", "-define", "png:exclude-chunks=date,time",
+             f"PNG24:{target}"],
             check=True,
         )
 
 
-def main() -> None:
+def main():
+    background = background_colour(DRAWABLE / "ic_launcher_background.xml")
     ICONSET.mkdir(parents=True, exist_ok=True)
-    render_svg(IOS_BLEED_SVG, "#33394B", ICONSET / "AppIcon.png")
-    render_svg(IOS_TINTED_SVG, "#000000", ICONSET / "AppIcon-tinted.png")
+    coloured = layer_paths(DRAWABLE / "ic_launcher_foreground.xml")
+    render(coloured, background, ICONSET / "AppIcon.png")
+    # iOS tints a grey image: the monochrome layer in white on black, as Android tints its own.
+    themed = layer_paths(DRAWABLE / "ic_launcher_monochrome.xml")
+    render(themed, "#000000", ICONSET / "AppIcon-tinted.png")
     universal = {"idiom": "universal", "platform": "ios", "size": f"{SIZE}x{SIZE}"}
     contents = {
         "images": [

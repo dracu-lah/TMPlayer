@@ -356,7 +356,7 @@ internal fun TvTopBar(
                 contentDescription = null,
                 modifier = Modifier
                     .size(CLUSTER_ITEM)
-                    .clip(com.tmplayer.ui.components.LogoSquircleShape)
+                    .clip(RoundedCornerShape(CLUSTER_ITEM * com.tmplayer.ui.components.TILE_CORNER))
                     .clearAndSetSemantics { contentDescription = com.tmplayer.ui.components.BRAND_NAME },
             )
         }

@@ -480,7 +480,7 @@ summary {
   padding: 8px 0;
 }
 .brand:hover { text-decoration: none; color: var(--on-surface); }
-.brand-mark { flex: none; }
+.brand-mark { border-radius: var(--shape-full); flex: none; }
 .brand-name {
   font-size: 1.34rem;
   font-weight: 600;
@@ -695,6 +695,7 @@ summary {
      it made the right side twice the left. */
   margin-inline: 0;
   vertical-align: -0.04em;
+  border-radius: 0.2em;
   transform: rotate(-7deg);
   flex: none;
 }
