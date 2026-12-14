@@ -150,7 +150,7 @@ listed.
 | Collects personal information | No (see note) | No TMPlayer account or server. The Telegram session stays on the device. |
 | Advertising | No ads of its own; note Telegram sponsored messages | The API terms (3.3) require Telegram's sponsored messages in large public channels. Mention it in the free text box if there is one. |
 | In-app purchases | No | None. |
-| Links to external sites | Yes | Sponsor links (GitHub Sponsors, Buy Me a Coffee) shown as QR codes on TV and as links on phones; voluntary, unlock nothing. Also the GitHub and site links in About. |
+| Links to external sites | Yes | The GitHub and site links in About. No donation or sponsor links anywhere. |
 | Data collection, crash reporting | Opt-in only | Sentry crash reports, off by default, sent only after the user turns them on in Settings or agrees to send one when the app asks after a crash. |
 
 Expect an outcome around "Guidance Suggested" or a teen rating because of user generated content

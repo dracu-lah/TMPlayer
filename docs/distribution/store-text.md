@@ -4,7 +4,7 @@ Written 2026-11-16 (FQ15 follow-up, plan "store text"). **Draft, nothing submitt
 pastes or uploads these; Claude never submits to a store. It covers what the app does since the
 UX pass: one question setup, Stream and Download while playing, the Downloads tab, offline Home, series
 and anime pages, skip sources, format badges, keep my place on all devices through your own Saved
-Messages, and supporting through Buy Me a Coffee or UPI.
+Messages.
 
 The rules every line follows (docs/agents/telegram-terms.md, AGENTS.md "Writing"): no "Telegram"
 in a title, "unofficial, not affiliated with Telegram" in every description, "video" never "film"
@@ -68,25 +68,18 @@ two lines are enough.
 - Free and open source, no ads of its own, no analytics
 - Never sends, forwards, joins or marks anything read in your Telegram
 
-## Support line (where a listing allows a link or a sentence)
+## Money line
 
-> Free, with no ads of its own. If it is useful to you, you can support it through Buy Me a
-> Coffee or UPI. Nothing is locked behind it.
-
-Check each store's rules before putting the link in: Google Play and Amazon may want donation
-links left out of the listing (the sentence without a link is safe). F-Droid takes no payment link
-in the description; the Donate and Liberapay-style fields in its metadata are separate.
+No store text carries a donation, sponsor or payment line: the app sells nothing and has no
+donation link (removed 2026-12-14). "Free, with no ads of its own" is the whole sentence.
 
 ## Google Play description (T10c, 2026-12-05)
 
 Play gets its own full description, [play-full-description.txt](play-full-description.txt)
-(3,912 characters): the master above with the paragraph about money rewritten, because the Play
-build differs. It has no Buy Me a Coffee or UPI (Play bans outside payment prompts), and Telegram's
-API terms 3.1 and 3.2 want every monetisation method in every store description, so it names the
-optional one-time Supporter purchase (a thank-you and a badge, nothing locked) and Telegram's
-sponsored messages, which make the store page say "Contains ads". The fastlane master keeps
-"no ads of its own" and the Buy Me a Coffee and UPI line, which is true of the builds it describes
-(the Supporter purchase exists only on Play). Change both files together when a feature line
+(under 4,000 characters): the master above with the paragraph about money rewritten, because Telegram's
+API terms 3.1 and 3.2 want every monetisation method in every store description, so it names
+Telegram's sponsored messages, which make the store page say "Contains ads". The fastlane master keeps
+"no ads of its own". Change both files together when a feature line
 changes. The console steps are in [play-console-setup.md](play-console-setup.md).
 
 ### What a store text may say about Telegram writes and ads (2026-12-05)
@@ -98,9 +91,9 @@ Every store text must stay true to the allow list in
   "uploads nothing": the opt in sync file, the sign out backup and the sponsored message signals are
   writes. Say "in your own Saved Messages", never "on your device only", for the sync file.
 - Ads: "no ads of its own" is true everywhere; Play adds Telegram's sponsored messages and answers
-  "Contains ads: Yes". Never write that Supporter, or anything else, hides them or makes the app
+  "Contains ads: Yes". Never write that anything hides them or makes the app
   "ad-free" (Telegram's API terms 3.3 forbid interfering with them).
-- Supporter: "optional, one-time, a thank-you and a badge, nothing is locked". Play only.
+- Nothing is sold: never write a price, a purchase, a badge or a donation line.
 
 ## Microsoft Store description (if the user ever lists it)
 
