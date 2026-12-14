@@ -48,6 +48,7 @@ class OnlineMetadataTest {
         lang: String = "en",
         enabled: Boolean = true,
         cache: MetadataCache = MetadataCache(File(dir, "cache"), now = { clock }),
+        metaProxy: String = "",
     ): OnlineMetadata {
         val store = MetadataStore(File(dir, "metadata.properties"))
         store.update { it.copy(enabled = enabled) }
@@ -61,7 +62,7 @@ class OnlineMetadataTest {
             sleep = { clock += it },
             language = { lang },
             // The APIs' own answers here; MetaProxyTest covers the cache in front of them.
-            metaProxy = "",
+            metaProxy = metaProxy,
         )
     }
 
@@ -932,6 +933,53 @@ class OnlineMetadataTest {
         assertEquals(MetaResult.NoMatch, online.lookup(base.copy(durationSec = 70 * 60)))
         val matched = online.lookup(base.copy(durationSec = 135 * 60))
         assertEquals("1122", (matched as MetaResult.Found).info.id)
+    }
+
+    @Test
+    fun unconfiguredFanartDoesNotPersistNullLogoToDiskCache() = runBlocking {
+        var fanartConfigured = false
+        val routeHeaders = mapOf(TmdbRoute.ROUTE_HEADER to "1")
+        http.on("movie/10378/images") { """{"logos":[]}""" }
+        http.on("movie/10379/images") { """{"logos":[]}""" }
+        http.on("/tmdb/fanart", headers = routeHeaders) {
+            if (!fanartConfigured) {
+                """{"url":null,"configured":false}"""
+            } else {
+                """{"url":"https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png","configured":true}"""
+            }
+        }
+        val disk = MetadataCache(File(dir, "fanart-unconf"), now = { clock })
+        val online = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
+        val film = MetaInfo(
+            provider = MetaProvider.Tmdb,
+            kind = MetaKind.Film,
+            id = "10378",
+            title = "Big Buck Bunny",
+            year = 2008,
+            overview = "",
+            posterUrl = null,
+            backdropUrl = null,
+        )
+
+        assertNull(online.logo(film))
+        assertNull("unconfigured fanart must not poison disk miss cache", disk.logo("logo4|Tmdb|Film|10378|en-US"))
+        assertNull("unconfigured fanart must not poison memory cache", online.peekLogo(film))
+
+        // Once FANART_API_KEY is configured on the server, a fresh restart sharing disk cache resolves immediately,
+        // and the live instance resolves after its 15-minute unconfigured pause passes.
+        fanartConfigured = true
+        val restarted = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
+        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", restarted.logo(film))
+        clock += 16 * 60_000L
+        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", online.logo(film))
+
+        // Conversely, when fanart IS configured and definitively answers null, the miss is persisted to disk.
+        http.rules.clear()
+        http.on("movie/10379/images") { """{"logos":[]}""" }
+        http.on("/tmdb/fanart", headers = routeHeaders) { """{"url":null,"configured":true}""" }
+        val noLogoFilm = film.copy(id = "10379")
+        assertNull(online.logo(noLogoFilm))
+        assertEquals(LogoAnswer(null), disk.logo("logo4|Tmdb|Film|10379|en-US"))
     }
 
     private companion object {

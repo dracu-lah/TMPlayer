@@ -93,6 +93,7 @@ class OnlineMetadata(
         health.networkChanged()
         net.networkChanged()
         fanartPausedUntil = 0L
+        unsetLogoUntil.clear()
         epoch.bump()
     }
 
@@ -1945,6 +1946,9 @@ class OnlineMetadata(
     @Volatile
     private var fanartPausedUntil = 0L
 
+    /** Short in-memory retry hold for titles whose logo lookup had no logo while fanart was unsettled. */
+    private val unsetLogoUntil = LruMap<String, Long>(MEMORY_ENTRIES)
+
     private fun logoKey(info: MetaInfo, lang: String): String =
         listOf("logo", info.provider.name, info.kind.name, info.id, lang).joinToString("|")
 
@@ -2014,9 +2018,17 @@ class OnlineMetadata(
                 logoMemory[key] = stored
                 return null
             }
+            unsetLogoUntil[key]?.let { until ->
+                if (now() < until) return null
+            }
         }
         return lockFor(key).withLock {
             logoMemory[key]?.let { return@withLock it.url }
+            if (storedExtras(info)?.wikidataLogo == null) {
+                unsetLogoUntil[key]?.let { until ->
+                    if (now() < until) return@withLock null
+                }
+            }
             val ui = lang.substringBefore('-').lowercase()
             val film = info.kind == MetaKind.Film
             var tmdbUrl: String? = null
@@ -2032,7 +2044,7 @@ class OnlineMetadata(
                         animeTmdbLogoId(info, apiKey)
                     }
                     resolvedTmdbId = tmdbId
-                    if (!idSettled) return@withLock fanartLogoFor(info, resolvedTmdbId, ui) ?: wikidataLogoFor(info)
+                    if (!idSettled) return@withLock fanartLogoFor(info, resolvedTmdbId, ui).first ?: wikidataLogoFor(info)
                     if (tmdbId == null) {
                         tmdbSettled = true
                     } else {
@@ -2057,7 +2069,7 @@ class OnlineMetadata(
                                 tmdbSettled = true
                             }
                             Outcome.Nothing -> tmdbSettled = true
-                            else -> return@withLock fanartLogoFor(info, resolvedTmdbId, ui) ?: wikidataLogoFor(info)
+                            else -> return@withLock fanartLogoFor(info, resolvedTmdbId, ui).first ?: wikidataLogoFor(info)
                         }
                     }
                 } else if (info.provider == MetaProvider.AniList && fanart.configured && now() >= fanartPausedUntil) {
@@ -2065,8 +2077,20 @@ class OnlineMetadata(
                     resolvedTmdbId = keylessAnimeTmdbId(info)
                 }
             }
-            val resolved = tmdbUrl ?: fanartLogoFor(info, resolvedTmdbId, ui) ?: wikidataLogoFor(info)
+            var fanartSettled = true
+            val resolved = if (tmdbUrl != null) {
+                tmdbUrl
+            } else {
+                val (fanartUrl, faSettled) = fanartLogoFor(info, resolvedTmdbId, ui)
+                fanartSettled = faSettled
+                fanartUrl ?: wikidataLogoFor(info)
+            }
             if (resolved == null && !tmdbSettled) return@withLock null
+            if (resolved == null && !fanartSettled) {
+                unsetLogoUntil[key] = now() + FANART_FAIL_PAUSE_MS
+                return@withLock null
+            }
+            unsetLogoUntil.remove(key)
             val answer = LogoAnswer(resolved)
             if (resolved != null || info.provider != MetaProvider.TvMaze) {
                 cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
@@ -2096,28 +2120,35 @@ class OnlineMetadata(
         }
     }
 
-    private suspend fun fanartLogoFor(info: MetaInfo, tmdbId: String?, ui: String): String? {
-        if (!fanart.configured || now() < fanartPausedUntil) return null
+    /**
+     * Asks `/tmdb/fanart` for a clearlogo. The boolean is `settled`: true only when no fanart route
+     * is configured on this client (`metaProxy` blank), no id exists to query, or the server
+     * definitively answered with `configured = true`; false when unconfigured on the server,
+     * paused, throttled or failed, so `LogoAnswer(null)` is not persisted to disk.
+     */
+    private suspend fun fanartLogoFor(info: MetaInfo, tmdbId: String?, ui: String): Pair<String?, Boolean> {
+        if (!fanart.configured) return null to true
+        if (now() < fanartPausedUntil) return null to false
         val film = info.kind == MetaKind.Film
         val tvdbId = if (film) null else storedExtras(info)?.tvdbId
-        if (film && tmdbId == null) return null
-        if (!film && tmdbId == null && tvdbId == null) return null
+        if (film && tmdbId == null) return null to true
+        if (!film && tmdbId == null && tvdbId == null) return null to true
         return when (val reply = fanart.logo(film, tmdbId, tvdbId, ui)) {
             is MetaReply.Ok -> {
                 if (!reply.value.configured) {
                     fanartPausedUntil = now() + FANART_UNCONFIGURED_MS
-                    null
+                    null to false
                 } else {
-                    reply.value.url
+                    reply.value.url to true
                 }
             }
             is MetaReply.Throttled -> {
                 fanartPausedUntil = now() + reply.retryAfterMs
-                null
+                null to false
             }
             MetaReply.Refused, is MetaReply.Failed -> {
                 fanartPausedUntil = now() + FANART_FAIL_PAUSE_MS
-                null
+                null to false
             }
         }
     }
@@ -2212,6 +2243,7 @@ class OnlineMetadata(
         unfilteredAsked.clear()
         wikidataLogoAsked.clear()
         fanartPausedUntil = 0L
+        unsetLogoUntil.clear()
         runtimeVerdicts.clear()
     }
 

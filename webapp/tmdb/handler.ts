@@ -83,7 +83,7 @@ import * as src from './anime-sources.ts'
 import * as skipSrc from './skiptimes.ts'
 import { createOmdb, type OmdbKv } from './omdb.ts'
 import { createMetaProxy } from './metaproxy.ts'
-import { createFanart, FANART_ASSETS_HOST, FANART_TTL, fanartAddress, fanartLogoPath } from './fanart.ts'
+import { createFanart, FANART_ASSETS_HOST, FANART_TTL, FANART_UNCONFIGURED_TTL, fanartAddress, fanartLogoPath } from './fanart.ts'
 import { BASE as ANILIST, DEFAULT_WAIT_MS as ANILIST_WAIT, EXTRAS_QUERY, SEARCH_QUERY, candidates as aniCandidates, extrasOf as aniExtras, imageAddress } from './anilist.ts'
 
 export interface Env {
@@ -966,10 +966,15 @@ export function createHandler(deps: Deps) {
                 env,
                 resolveTvdb: (tid) => resolveShowTvdb(url.origin, key, tid),
             })
-            if (fa.kind === 'ok' && fa.url) found.logo = fanartLogoPath(fa.url)
+            if (fa.kind === 'ok') {
+                if (fa.url) found.logo = fanartLogoPath(fa.url)
+            } else {
+                logoSettled = false
+            }
         }
+        const maxAge = found && !found.logo && bridgedId && !fanartConfigured ? FANART_UNCONFIGURED_TTL : 3600
         const headers: Record<string, string> = logoSettled
-            ? { 'Cache-Control': `public, max-age=3600, s-maxage=${found ? FOUND_TTL : MISS_TTL}`, 'X-Poster-Cache': 'miss' }
+            ? { 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${found ? FOUND_TTL : MISS_TTL}`, 'X-Poster-Cache': 'miss' }
             : { 'Cache-Control': 'no-store', 'X-Poster-Cache': 'miss' }
         const response = json(found ?? { found: false }, 200, headers)
         if (deps.cache && logoSettled) deps.later?.(deps.cache.put(cacheKey, response.clone()).catch(() => {}))
@@ -1106,19 +1111,26 @@ export function createHandler(deps: Deps) {
         }
         let body: { found: false } | Extras = { found: false }
         let ttl = MISS_TTL
+        let logoSettled = true
         if (reply.kind === 'ok') {
             let found = extras(reply.json, film, region)
-            if (!found.logo && fanartConfigured) {
+            if (!found.logo) {
                 const tvdbId = film ? null : numericIdOf(reply.json?.external_ids?.tvdb_id)
                 if (film || tvdbId) {
-                    const fa = await fanart.lookupLogo({
-                        film,
-                        tmdbId: film ? String(id) : null,
-                        tvdbId,
-                        origin: url.origin,
-                        env,
-                    })
-                    if (fa.kind === 'ok' && fa.url) found.logo = fanartLogoPath(fa.url)
+                    if (fanartConfigured) {
+                        const fa = await fanart.lookupLogo({
+                            film,
+                            tmdbId: film ? String(id) : null,
+                            tvdbId,
+                            origin: url.origin,
+                            env,
+                        })
+                        if (fa.kind === 'ok') {
+                            if (fa.url) found.logo = fanartLogoPath(fa.url)
+                        } else {
+                            logoSettled = false
+                        }
+                    }
                 }
             }
             body = found
@@ -1154,7 +1166,11 @@ export function createHandler(deps: Deps) {
             return blocked(reply)
         }
         refusedAt = 0
-        const response = json(body, 200, { 'Cache-Control': `public, max-age=3600, s-maxage=${ttl}`, 'X-Poster-Cache': 'miss' })
+        if (!logoSettled) {
+            return json(body, 200, { 'Cache-Control': 'no-store', 'X-Poster-Cache': 'miss' })
+        }
+        const maxAge = 'logo' in body && !body.logo && !fanartConfigured ? FANART_UNCONFIGURED_TTL : 3600
+        const response = json(body, 200, { 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${ttl}`, 'X-Poster-Cache': 'miss' })
         if (deps.cache) {
             const put = deps.cache.put(cacheKey, response.clone()).catch(() => {})
             deps.later?.(put)

@@ -571,11 +571,40 @@ test('fanart.tv route, extras clearlogo fallback for films and TVDB shows, image
     })
     const handle = createHandler(m.deps)
 
-    // Without FANART_API_KEY: /tmdb/extras still succeeds with logo: null, and /tmdb/fanart answers configured: false.
-    const unconfExtras = await (await handle(new Request(ORIGIN + '/tmdb/extras?k=show&id=1396'), { TMDB_API_KEY: KEY })).json()
+    // Without FANART_API_KEY: /tmdb/extras still succeeds with logo: null (short browser max-age), and /tmdb/fanart answers configured: false.
+    const unconfExtrasRes = await handle(new Request(ORIGIN + '/tmdb/extras?k=show&id=1396'), { TMDB_API_KEY: KEY })
+    assert.match(unconfExtrasRes.headers.get('cache-control') ?? '', /max-age=300\b/)
+    const unconfExtras = await unconfExtrasRes.json()
     assert.equal(unconfExtras.logo, null)
     const unconfRoute = await (await handle(new Request(ORIGIN + '/tmdb/fanart?k=show&id=1396'), { TMDB_API_KEY: KEY })).json()
     assert.deepEqual(unconfRoute, { url: null, configured: false })
+
+    // When fanart.tv is transiently unavailable (503) or its key is refused (401), /tmdb/extras does not cache logo: null at the edge.
+    let fanartStatus = 503
+    const flaky = mock((u) => {
+        if (u.pathname.endsWith('/tv/1396')) {
+            return j({ id: 1396, genres: [], external_ids: { tvdb_id: 81189 }, images: { logos: [] } })
+        }
+        if (u.hostname === 'graphql.anilist.co') {
+            return j({ data: { Media: { idMal: 52991, genres: ['Fantasy'], averageScore: 91, duration: 24, characters: { edges: [] } } } })
+        }
+        if (u.hostname === 'arm.haglund.dev') return j({ myanimelist: 52991, themoviedb: 1396 })
+        if (u.pathname.endsWith('/tv/1396/images')) return j({ logos: [] })
+        if (u.pathname.endsWith('/tv/1396/external_ids')) return j({ id: 1396, tvdb_id: 81189 })
+        if (u.hostname === 'webservice.fanart.tv') return j({}, fanartStatus)
+        return new Response('', { status: 404 })
+    })
+    const flakyHandle = createHandler(flaky.deps)
+    const flakyTmdb = await flakyHandle(new Request(ORIGIN + '/tmdb/extras?k=show&id=1396'), { TMDB_API_KEY: KEY, FANART_API_KEY: FA_KEY })
+    assert.equal(flakyTmdb.headers.get('cache-control'), 'no-store')
+    assert.equal((await flakyTmdb.json()).logo, null)
+    const flakyAni = await flakyHandle(new Request(ORIGIN + '/tmdb/extras?k=show&id=154587&a=1'), { TMDB_API_KEY: KEY, FANART_API_KEY: FA_KEY })
+    assert.equal(flakyAni.headers.get('cache-control'), 'no-store')
+    fanartStatus = 401
+    flaky.clock.t += 60_000
+    const refusedTmdb = await flakyHandle(new Request(ORIGIN + '/tmdb/extras?k=show&id=1396'), { TMDB_API_KEY: KEY, FANART_API_KEY: FA_KEY })
+    assert.equal(refusedTmdb.headers.get('cache-control'), 'no-store')
+    assert.equal([...flaky.cache.keys()].filter((k) => k.includes('/tmdb/extras')).length, 0)
 
     // With FANART_API_KEY: /tmdb/extras resolves external_ids.tvdb_id -> fanart hdtvlogo -> /fa/... path, served by /tmdb/img/w500/fa/...
     const withFa = await (await handle(new Request(ORIGIN + '/tmdb/extras?k=show&id=1396'), { TMDB_API_KEY: KEY, FANART_API_KEY: FA_KEY })).json()

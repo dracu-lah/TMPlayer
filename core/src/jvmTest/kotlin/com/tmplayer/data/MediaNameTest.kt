@@ -777,5 +777,36 @@ class MediaNameTest {
         assertEquals("Evening Report", shortDot.title)
         assertEquals("2024-10-14", shortDot.airDate)
         assertEquals(2024, shortDot.year)
+
+        // Regression: EPISODE_RANGE must not swallow resolution tags ("1080p") or release years ("2024"),
+        // while still parsing genuine 4-digit episode ranges and preserving a year between season and episode.
+        val epWithRes = parse("Show Ep 01 - 1080p.mkv")
+        assertEquals("Show", epWithRes.title)
+        assertEquals(1, epWithRes.episode)
+        assertNull(epWithRes.lastEpisode)
+
+        val epWithYear = parse("Show Ep 01 - 2024.mkv")
+        assertEquals("Show", epWithYear.title)
+        assertEquals(1, epWithYear.episode)
+        assertNull(epWithYear.lastEpisode)
+        assertEquals(2024, epWithYear.year)
+
+        val fourDigitRange = parse("One Piece Ep 1045-1046.mkv")
+        assertEquals("One Piece", fourDigitRange.title)
+        assertEquals(1045, fourDigitRange.episode)
+        assertEquals(1046, fourDigitRange.lastEpisode)
+        assertNull(fourDigitRange.year)
+
+        val yearBetween = parse("Show S02 (2023) Episode 1045.mkv")
+        assertEquals("Show", yearBetween.title)
+        assertEquals(2, yearBetween.season)
+        assertEquals(1045, yearBetween.episode)
+        assertEquals(2023, yearBetween.year)
+
+        val yearBetween2024Ep = parse("Show S02 (2023) Episode 2024.mkv")
+        assertEquals("Show", yearBetween2024Ep.title)
+        assertEquals(2, yearBetween2024Ep.season)
+        assertEquals(2024, yearBetween2024Ep.episode)
+        assertEquals(2023, yearBetween2024Ep.year)
     }
 }

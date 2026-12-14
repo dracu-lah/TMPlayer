@@ -401,7 +401,11 @@ object MediaName {
                 }
             }
         }
-        val year = if (date != null) Year(date.year, date.at) else findYear(normalised, maxYear, episode?.at ?: -1, episode?.end ?: -1)
+        val year = if (date != null) {
+            Year(date.year, date.at)
+        } else {
+            findYear(normalised, maxYear, episode?.seaStart ?: -1, episode?.seaEnd ?: -1, episode?.numStart ?: -1, episode?.numEnd ?: -1)
+        }
 
         // The title ends at whichever marker comes first: the year, the episode code, the air date,
         // the start of the technical block, a split film's "CD1", a trailer's own word, or a cast list.
@@ -462,12 +466,14 @@ object MediaName {
      * between them; the title is what follows.
      */
     private fun leadingCodesEnd(text: String): Int {
-        val forms = listOf(EPISODE_RANGE) + PAIRED_EPISODE + listOf(EPISODE_ONLY, SEASON_ONLY)
+        val forms = PAIRED_EPISODE + listOf(EPISODE_ONLY, SEASON_ONLY)
         var pos = 0
         var found = 0
         for (round in 0 until 3) {
             while (pos < text.length && (text[pos].isWhitespace() || text[pos] in LEADING_JOINERS)) pos++
-            val hit = forms.firstNotNullOfOrNull { form -> form.find(text, pos)?.takeIf { it.range.first == pos } } ?: break
+            val hit = findEpisodeRange(text, pos)?.takeIf { it.range.first == pos }
+                ?: forms.firstNotNullOfOrNull { form -> form.find(text, pos)?.takeIf { it.range.first == pos } }
+                ?: break
             pos = hit.range.last + 1
             found++
         }
@@ -610,8 +616,27 @@ object MediaName {
         return EpisodeCopies.closest(current, currentSize, copies, nameOf, sizeOf)
     }
 
-    /** A season and episode number, and where in the name the code starts and ends. */
-    private data class Episode(val season: Int?, val number: Int?, val at: Int, val end: Int = at, val last: Int? = null, val part: Int? = null, val seasonEnd: Int? = null, val seasonFrom: Int? = null)
+    /** A season and episode number, where the code starts, and the separate spans of season and episode numbers. */
+    private data class Episode(
+        val season: Int?,
+        val number: Int?,
+        val at: Int,
+        val numStart: Int = at,
+        val numEnd: Int = at,
+        val seaStart: Int = -1,
+        val seaEnd: Int = -1,
+        val last: Int? = null,
+        val part: Int? = null,
+        val seasonEnd: Int? = null,
+        val seasonFrom: Int? = null,
+    )
+
+    private fun findEpisodeRange(text: String, pos: Int = 0): MatchResult? =
+        EPISODE_RANGE.findAll(text, pos).firstOrNull { match ->
+            val start = match.groupValues[1].toIntOrNull() ?: return@firstOrNull false
+            val end = match.groupValues[2].toIntOrNull() ?: return@firstOrNull false
+            end <= start || end - start <= MAX_RANGE_STEPS
+        }
 
     /**
      * Finds an episode however the uploader chose to write it.
@@ -632,12 +657,13 @@ object MediaName {
                 val number = it.groupValues[2].toIntOrNull()
                 // A second code straight after the first, the file's last episode.
                 val second = (it.groupValues.getOrNull(3)?.toIntOrNull() ?: it.groupValues.getOrNull(4)?.toIntOrNull())
-                    ?.takeIf { last -> number != null && last > number }
+                    ?.takeIf { last -> number != null && last > number && last - number <= MAX_RANGE_STEPS }
                 return Episode(
                     season = it.groupValues[1].toIntOrNull(),
                     number = number,
                     at = it.range.first,
-                    end = it.range.last + 1,
+                    numStart = it.range.first,
+                    numEnd = it.range.last + 1,
                     last = if (number == null) null else rangeAfter(text, it.range.last + 1, second ?: number) ?: second,
                     part = it.groupValues.getOrNull(5)?.firstOrNull()?.lowercaseChar()?.let { c -> c - 'a' + 1 },
                 )
@@ -652,17 +678,17 @@ object MediaName {
             // pack pads its last season (the letter form, "S01-S03", does).
             val padded = letterSpan == null && span.groupValues[2].length == 2 && span.groupValues[2].startsWith('0')
             if (from != null && to != null && from in 0 until to && to <= MAX_SEASON && !padded) {
-                return Episode(season = null, number = null, at = span.range.first, end = span.range.last + 1, seasonEnd = to, seasonFrom = from)
+                return Episode(season = null, number = null, at = span.range.first, numStart = span.range.first, numEnd = span.range.last + 1, seasonEnd = to, seasonFrom = from)
             }
         }
-        val range = EPISODE_RANGE.find(text)
+        val range = findEpisodeRange(text)
         val word = EPISODE_ONLY.find(text)
         val season = SEASON_ONLY.find(text) ?: if (word != null) T_SEASON.find(text) else null
         val number = range ?: word ?: DASHED_EPISODE.find(text)?.takeUnless { notAnEpisode(it, text) }
         if (season == null && number == null) {
             // The forms only an anime's files take: a special, one digit after a fansub's dash, "123v2".
             val anime = AnimeName.find(text, fansub)
-            if (anime != null) return Episode(anime.season, anime.number, anime.at, anime.end, last = rangeAfter(text, anime.end, anime.number))
+            if (anime != null) return Episode(anime.season, anime.number, anime.at, numStart = anime.at, numEnd = anime.end, last = rangeAfter(text, anime.end, anime.number))
             return unmarkedEpisode(text) ?: titledBareEpisode(text)
         }
         if (season != null && number == null) {
@@ -672,16 +698,18 @@ object MediaName {
         val first = number?.groupValues?.let { groups ->
             groups.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: groups.getOrNull(2)?.takeIf { it.isNotEmpty() }
         }?.toIntOrNull()
-        val last = range?.groupValues?.get(2)?.toIntOrNull()?.takeIf { last -> first != null && last > first }
+        val last = range?.groupValues?.get(2)?.toIntOrNull()?.takeIf { last -> first != null && last > first && last - first <= MAX_RANGE_STEPS }
         val sRange = season?.range
         val nRange = number?.range
         val startAt = if (sRange != null && nRange != null) minOf(sRange.first, nRange.first) else (sRange ?: nRange)?.first ?: 0
-        val endAt = ((if (sRange != null && nRange != null) maxOf(sRange.last, nRange.last) else (sRange ?: nRange)?.last) ?: -1) + 1
         return Episode(
             season = season?.groupValues?.get(1)?.toIntOrNull(),
             number = first,
             at = startAt,
-            end = endAt,
+            numStart = nRange?.first ?: -1,
+            numEnd = if (nRange != null) nRange.last + 1 else -1,
+            seaStart = sRange?.first ?: -1,
+            seaEnd = if (sRange != null) sRange.last + 1 else -1,
             // "Ep 1~4", "Ep 1 to 4", "Ep 1, 2, 3": the codes after the first, where the name has them.
             last = if (first == null || nRange == null) null else rangeAfter(text, nRange.last + 1, last ?: first) ?: last,
         )
@@ -698,7 +726,7 @@ object MediaName {
         val match = HYPHEN_EPISODE.find(text) ?: return null
         if (match.range.first == 0 || match.range.first >= tagAt) return null
         val number = match.groupValues[2].toIntOrNull() ?: return null
-        return Episode(season = match.groupValues[1].toIntOrNull(), number = number, at = match.range.first, end = match.range.last + 1)
+        return Episode(season = match.groupValues[1].toIntOrNull(), number = number, at = match.range.first, numStart = match.range.first, numEnd = match.range.last + 1)
     }
 
     /**
@@ -713,7 +741,7 @@ object MediaName {
         val rest = text.substring(match.range.last + 1).trim()
         if (rest.isNotEmpty() && HARD_TAGS.find(rest)?.range?.first != 0) return null
         val number = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
-        return Episode(season = null, number = number, at = at, end = match.range.last + 1)
+        return Episode(season = null, number = number, at = at, numStart = at, numEnd = match.range.last + 1)
     }
 
     /** "Bigg Boss S08 Day 50 720p": "Day N" after a season names the episode; without a season, "Coast walk day 2" stays a title. */
@@ -722,7 +750,15 @@ object MediaName {
         val tagAt = TAGS.find(text)?.range?.first ?: text.length
         val match = DAY_EPISODE.find(text, season.range.last + 1)?.takeIf { it.range.first < tagAt } ?: return null
         val number = match.groupValues[1].toIntOrNull()?.takeIf { it in 1..999 } ?: return null
-        return Episode(season = value, number = number, at = season.range.first, end = match.range.last + 1)
+        return Episode(
+            season = value,
+            number = number,
+            at = season.range.first,
+            numStart = match.range.first,
+            numEnd = match.range.last + 1,
+            seaStart = season.range.first,
+            seaEnd = season.range.last + 1,
+        )
     }
 
     /**
@@ -738,7 +774,15 @@ object MediaName {
             ?: return null
         if (match.range.first > 0 && !text[match.range.first - 1].isWhitespace()) return null
         val number = match.groupValues[2].toIntOrNull() ?: return null
-        return Episode(season = value, number = number, at = season.range.first, end = match.range.last + 1)
+        return Episode(
+            season = value,
+            number = number,
+            at = season.range.first,
+            numStart = match.range.first,
+            numEnd = match.range.last + 1,
+            seaStart = season.range.first,
+            seaEnd = season.range.last + 1,
+        )
     }
 
     /**
@@ -755,7 +799,8 @@ object MediaName {
             val window = text.substring(at, minOf(text.length, at + RANGE_WINDOW))
             val match = RANGE_TAIL.find(window) ?: return last
             val number = (1..3).firstNotNullOfOrNull { match.groupValues[it].toIntOrNull() } ?: return last
-            if (number <= (last ?: first) || number > MAX_EPISODE) return last
+            val prev = last ?: first
+            if (number <= prev || number - prev > MAX_RANGE_STEPS || number > MAX_EPISODE) return last
             last = number
             at += match.range.last + 1
         }
@@ -837,11 +882,22 @@ object MediaName {
      * case: a bracketed year is always the recording year, and a year later than next year cannot
      * be one.
      */
-    private fun findYear(text: String, maxYear: Int, excludeStart: Int = -1, excludeEnd: Int = -1): Year? {
+    private fun findYear(
+        text: String,
+        maxYear: Int,
+        ex1Start: Int = -1,
+        ex1End: Int = -1,
+        ex2Start: Int = -1,
+        ex2End: Int = -1,
+    ): Year? {
+        fun allowed(pos: Int): Boolean =
+            (ex1Start < 0 || pos < ex1Start || pos >= ex1End) &&
+                (ex2Start < 0 || pos < ex2Start || pos >= ex2End)
+
         // A bracketed year is unambiguous, so it wins outright over anything bare.
         BRACKETED_YEAR.findAll(text)
             .mapNotNull { match -> match.groups[1]?.value?.toIntOrNull()?.let { Year(it, match.range.first) } }
-            .lastOrNull { it.value in MIN_YEAR..maxYear && (excludeStart < 0 || it.at < excludeStart || it.at >= excludeEnd) }
+            .lastOrNull { it.value in MIN_YEAR..maxYear && allowed(it.at) }
             ?.let { return it }
 
         // Otherwise the last plausible year wins, so "Studio Log 2049 2017" resolves to 2017
@@ -854,7 +910,7 @@ object MediaName {
             .lastOrNull {
                 it.value in MIN_YEAR..maxYear &&
                     (it.at > 0 || text.getOrNull(4) in CLOSING) &&
-                    (excludeStart < 0 || it.at < excludeStart || it.at >= excludeEnd)
+                    allowed(it.at)
             }
     }
 
@@ -1664,7 +1720,7 @@ object MediaName {
      * ([ParsedName.lastEpisode]), the parenthesised form the "COMBINED" releases that post several
      * episodes together tend to write.
      */
-    private val EPISODE_RANGE = Regex("""\bep(?:isode|i|s)?[\s-]?\(?\s*(\d{1,4})\s*-\s*(\d{1,4})\s*\)?""", RegexOption.IGNORE_CASE)
+    private val EPISODE_RANGE = Regex("""\bep(?:isode|i|s)?\.?[\s-]?\(?\s*(\d{1,4})\s*-\s*(\d{1,4})(?![\dpPiI])\b\s*\)?""", RegexOption.IGNORE_CASE)
 
     /** "E05" with no word in front, which only [looseEpisode] reads. */
     private val BARE_EPISODE = Regex("""\be(\d{1,3})\b""", RegexOption.IGNORE_CASE)
