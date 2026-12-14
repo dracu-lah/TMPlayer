@@ -64,6 +64,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.key
@@ -438,7 +439,7 @@ class SettingsTwoPaneTest {
         shown = "settings"
         settle()
         assertEquals("", typed())
-        rule.onNodeWithText("Playback").assertExists()
+        rule.onAllNodesWithText("Playback").onFirst().assertExists()
     }
 
     @Test

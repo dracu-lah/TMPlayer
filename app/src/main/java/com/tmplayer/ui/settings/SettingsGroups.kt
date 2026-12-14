@@ -68,9 +68,11 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
         val sectionStart = starts.lastOrNull { it <= index } ?: index
         val nextSection = starts.firstOrNull { it > index } ?: -1
         val previousSection = starts.lastOrNull { it < sectionStart } ?: -1
+        // A switch row has no chip and a page row has one, so a run that mixes them is two cards
+        // (D16): the words would otherwise start at two different edges.
         val place = GroupPlace(
-            first = collected.getOrNull(index - 1)?.breaks ?: true,
-            last = collected.getOrNull(index + 1)?.breaks ?: true,
+            first = collected.getOrNull(index - 1)?.let { it.breaks || it.isSwitch != entry.isSwitch } ?: true,
+            last = collected.getOrNull(index + 1)?.let { it.breaks || it.isSwitch != entry.isSwitch } ?: true,
         )
         // A key of its own for a row with none: the pane finds the row again by it (WP-75).
         item(entry.key ?: settingsRowKey(index), entry.contentType) {
@@ -130,6 +132,14 @@ internal fun LazyListScope.sectionTitle(text: @Composable () -> String) {
     }
 }
 
+/**
+ * A row that is a switch ([ToggleRow]): plain, without a chip. A run of them sits in a card of
+ * its own, apart from the rows that open something.
+ */
+internal fun LazyListScope.switchItem(key: Any? = null, content: @Composable LazyItemScope.() -> Unit) {
+    item(key = key, contentType = SwitchRow, content = content)
+}
+
 /** Small print under a group, outside its card. */
 internal fun LazyListScope.settingsNote(key: Any? = null, content: @Composable LazyItemScope.() -> Unit) {
     item(key = key, contentType = GroupBreak, content = content)
@@ -140,6 +150,9 @@ internal fun LazyListScope.settingsNote(key: Any? = null, content: @Composable L
  * its own panel). [GroupPlace.Alone] outside [settingsGroups].
  */
 internal val LocalGroupPlace = staticCompositionLocalOf { GroupPlace.Alone }
+
+/** The content type of a switch row, which [settingsGroups] keeps in a card apart from the other rows. */
+private object SwitchRow
 
 /** The content type that marks an item as outside the cards: a note. */
 private object GroupBreak
@@ -161,6 +174,8 @@ private class Entry(
     val section: (@Composable () -> String)? = null,
 ) {
     val breaks: Boolean get() = contentType === GroupBreak || contentType === SectionBreak
+
+    val isSwitch: Boolean get() = contentType === SwitchRow
 }
 
 /**

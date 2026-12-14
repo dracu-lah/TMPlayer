@@ -188,7 +188,8 @@ import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.PhonePad
 import com.tmplayer.ui.components.SettingIconChip
 import com.tmplayer.ui.components.SettingIconChipSize
-import com.tmplayer.ui.components.SettingsSectionLabel
+import com.tmplayer.ui.components.SettingTile
+import com.tmplayer.ui.components.SettingsSectionHeader
 import com.tmplayer.ui.components.Spinner
 import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.isTouch
@@ -203,6 +204,8 @@ import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.i18n.languageRowDetail
 import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.theme.SettingsHues
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusRing
@@ -614,6 +617,8 @@ fun SettingsScreen(
     // Sign out (WP-02): the prompts, the backup and the sign out itself live in [SignOutHost], at
     // the app shell, so a sign out asked from the TV's account menu is the same one. This screen
     // only sends the request. With no shell state (a preview, a test) it hosts one of its own.
+    // The root list's subtitles: one line up to font 1.3, two above (UI refresh).
+    val rootSubtitleLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 1
     val ownSignOut = if (signOut == null) rememberSignOutState() else null
     val signOutState = signOut ?: ownSignOut!!
     if (ownSignOut != null) {
@@ -1068,7 +1073,7 @@ fun SettingsScreen(
                     }
                     // First on the page, ahead of the player's own gestures: it governs every
                     // tick in the app, the switches, choices, PIN pad and sign in as well.
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsHaptics,
                             subtitle = s.settingsHapticsDetail,
@@ -1077,7 +1082,7 @@ fun SettingsScreen(
                             onToggle = { update { it.copy(haptics = !it.haptics) } },
                         )
                     }
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsTapPlays,
                             subtitle = if (touchPrefs.tapPlaysPauses) {
@@ -1118,7 +1123,7 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsSeekGesture,
                             subtitle = s.settingsSeekGestureDetail,
@@ -1127,7 +1132,7 @@ fun SettingsScreen(
                             onToggle = { update { it.copy(seekGesture = !it.seekGesture) } },
                         )
                     }
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsBrightnessGesture,
                             subtitle = s.settingsBrightnessGestureDetail,
@@ -1137,7 +1142,7 @@ fun SettingsScreen(
                         )
                     }
                     // The next video starts at the brightness this one was left at (WP-27); off until chosen.
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsRememberBrightness,
                             subtitle = s.settingsRememberBrightnessDetail,
@@ -1146,7 +1151,7 @@ fun SettingsScreen(
                             onToggle = { update { it.copy(rememberBrightness = !it.rememberBrightness) } },
                         )
                     }
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsVolumeGesture,
                             subtitle = s.settingsVolumeGestureDetail,
@@ -1176,7 +1181,7 @@ fun SettingsScreen(
             // added and the carousel read is the added chats, so a note says so and points at Add
             // chats rather than offering a second picker here (2026-11-01).
                 sectionTitle { s.settingsHomeRows }
-                item(key = "home_carousel") {
+                switchItem(key = "home_carousel") {
                     ToggleRow(
                         title = s.settingsHomeCarousel,
                         modifier = Modifier.focusRequester(landing),
@@ -1191,7 +1196,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setHomeCarousel(!homeLayout.carousel) } },
                     )
                 }
-                item(key = "home_continue") {
+                switchItem(key = "home_continue") {
                     ToggleRow(
                         title = s.settingsHomeContinue,
                         subtitle = if (homeLayout.continueWatching) s.settingsHomeContinueOn else s.settingsHomeContinueOff,
@@ -1200,7 +1205,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setHomeContinue(!homeLayout.continueWatching) } },
                     )
                 }
-                item(key = "home_recent") {
+                switchItem(key = "home_recent") {
                     ToggleRow(
                         title = s.settingsHomeRecent,
                         subtitle = if (homeLayout.recentlyAdded) s.settingsHomeRecentOn else s.settingsHomeRecentOff,
@@ -1209,7 +1214,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setHomeRecent(!homeLayout.recentlyAdded) } },
                     )
                 }
-                item(key = "home_starred_rows") {
+                switchItem(key = "home_starred_rows") {
                     ToggleRow(
                         title = s.settingsHomeStarredRows,
                         subtitle = if (homeLayout.starredRows) s.settingsHomeStarredRowsOn else s.settingsHomeStarredRowsOff,
@@ -1219,7 +1224,7 @@ fun SettingsScreen(
                     )
                 }
                 // Group versions of an episode (issue #43): the library, on a show's page.
-                item(key = "home_group_versions") {
+                switchItem(key = "home_group_versions") {
                     ToggleRow(
                         title = s.settingsHomeGroupVersions,
                         subtitle = if (groupVersions) s.settingsHomeGroupVersionsOn else s.settingsHomeGroupVersionsOff,
@@ -1378,7 +1383,7 @@ fun SettingsScreen(
                         onWrap = { scope.launch { settings.setTypeface(com.tmplayer.data.AppTypeface.entries.first()) } },
                     )
                 }
-                item(key = "high_contrast") {
+                switchItem(key = "high_contrast") {
                     ToggleRow(
                         title = s.settingsHighContrast,
                         subtitle = s.settingsHighContrastDetail,
@@ -1457,7 +1462,7 @@ fun SettingsScreen(
 
                 // CP68: the two lightening switches the low-end device card recommends, each its own
                 // row so either can be turned back on its own.
-                item(key = "lighter_pictures") {
+                switchItem(key = "lighter_pictures") {
                     ToggleRow(
                         title = s.settingsLighterPictures,
                         modifier = Modifier.jumpTarget(jumps.getValue(SetupStep.Performance)),
@@ -1467,7 +1472,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setLighterPictures(!lighterPictures) } },
                     )
                 }
-                item(key = "reduce_motion") {
+                switchItem(key = "reduce_motion") {
                     ToggleRow(
                         title = s.settingsReduceMotion,
                         subtitle = if (reduceMotion) s.settingsReduceMotionOn else s.settingsReduceMotionOff,
@@ -1501,7 +1506,7 @@ fun SettingsScreen(
                 }
                 // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).
                 if (!touch) {
-                    item(key = "high_contrast_focus") {
+                    switchItem(key = "high_contrast_focus") {
                         ToggleRow(
                             title = s.settingsHighContrastFocus,
                             subtitle = s.settingsHighContrastFocusDetail,
@@ -1534,7 +1539,7 @@ fun SettingsScreen(
                     // Android 11 and earlier has no wallpaper palette to read, so the row would be a
                     // switch that changes nothing.
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        item(key = "wallpaper_colours") {
+                        switchItem(key = "wallpaper_colours") {
                             ToggleRow(
                                 title = s.settingsWallpaperColours,
                                 subtitle = if (dynamicColour) {
@@ -1552,7 +1557,7 @@ fun SettingsScreen(
             }
 
             SettingsPage.Playback -> {
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsAutoplay,
                         modifier = Modifier.focusRequester(landing),
@@ -1568,7 +1573,7 @@ fun SettingsScreen(
                 }
                 // After a video that is not an episode, and whether Repeat this video outlasts it
                 // (EG-F30, EG-F52): two rows under the autoplay switch they belong to.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsPlayChatOrder,
                         subtitle = if (playChatOrder) s.settingsPlayChatOrderOn else s.settingsPlayChatOrderOff,
@@ -1578,7 +1583,7 @@ fun SettingsScreen(
                     )
                 }
                 // Play all and Shuffle past what was watched (WP-32): the way forward only.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsPlayAllSkipWatched,
                         subtitle = if (playAllSkipWatched) s.settingsPlayAllSkipWatchedOn else s.settingsPlayAllSkipWatchedOff,
@@ -1587,7 +1592,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setPlayAllSkipWatched(!playAllSkipWatched) } },
                     )
                 }
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsKeepRepeat,
                         subtitle = if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff,
@@ -1617,7 +1622,7 @@ fun SettingsScreen(
                         }
                     },
                 )
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsDetailFirst,
                         subtitle = if (detailFirst) s.settingsDetailFirstOn(device) else s.settingsDetailFirstOff(device),
@@ -1633,7 +1638,7 @@ fun SettingsScreen(
                 // Off by default, so leaving the player pauses it as it always has; read as the
                 // player is left, so it applies to the video playing now.
                 if (touch) {
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsBackgroundAudio,
                             subtitle = if (backgroundAudio) s.settingsBackgroundAudioOn else s.settingsBackgroundAudioOff,
@@ -1646,7 +1651,7 @@ fun SettingsScreen(
                 // Phone only (a television never enters by itself), and only where Android has the
                 // feature. Followed by the player, so it applies to the video open now (HX9).
                 if (touch && pipAvailable) {
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsPictureInPictureLeave,
                             subtitle = if (pipOnLeave) s.settingsPictureInPictureLeaveOn else s.settingsPictureInPictureLeaveOff,
@@ -1724,7 +1729,7 @@ fun SettingsScreen(
                 }
                 // A television's: a held arrow scans and seeks once when let go (WP-79). Off, the live ramp stays.
                 if (!touch) {
-                    item(key = "scan_then_jump") {
+                    switchItem(key = "scan_then_jump") {
                         ToggleRow(
                             title = s.settingsScanThenJump,
                             subtitle = s.settingsScanThenJumpDetail,
@@ -1832,7 +1837,7 @@ fun SettingsScreen(
                 }
                 // Volume boost and Night mode (WP-24): kept for every video; the player's menu switches them
                 // for the one playing. They shape PCM only, which the line says while passthrough is on.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsVolumeBoost,
                         subtitle = soundLine(if (volumeBoostOn) s.settingsVolumeBoostOn else s.settingsVolumeBoostOff, volumeBoostOn && passthroughAllowed, s.settingsSoundUntouched),
@@ -1842,7 +1847,7 @@ fun SettingsScreen(
                     )
                 }
                 // The short line (and a phone's tick) when the volume goes above 100%; off keeps the yellow.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsVolumeWarning,
                         subtitle = if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff,
@@ -1851,7 +1856,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setVolumeWarning(!volumeWarning) } },
                     )
                 }
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsNightMode,
                         subtitle = soundLine(if (nightModeOn) s.settingsNightModeOn else s.settingsNightModeOff, nightModeOn && passthroughAllowed, s.settingsSoundUntouched),
@@ -1861,7 +1866,7 @@ fun SettingsScreen(
                     )
                 }
                 // On by default; the player's menu has the same line for the video playing now.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.playerEvenVolume,
                         subtitle = if (evenVolume) s.settingsEvenVolumeOn else s.settingsEvenVolumeOff,
@@ -1884,7 +1889,7 @@ fun SettingsScreen(
                 sectionTitle { s.settingsLibrary }
                 // What opens first, in the same card as which videos show: a heading of its own
                 // stood over a single row.
-                item(key = "open_last_chat") {
+                switchItem(key = "open_last_chat") {
                     ToggleRow(
                         title = s.settingsOpenLastChat,
                         subtitle = when {
@@ -2075,7 +2080,7 @@ fun SettingsScreen(
                 // The Android TV home screen's "Play next" row. Only where there is one: a phone, a Fire TV
                 // and a Fire tablet have none, and a switch for it there would do nothing.
                 if (watchNextSupported) {
-                    item(key = "watch_next") {
+                    switchItem(key = "watch_next") {
                         ToggleRow(
                             title = s.settingsWatchNext,
                             subtitle = if (watchNextOn) s.settingsWatchNextOn else s.settingsWatchNextOff,
@@ -2097,7 +2102,7 @@ fun SettingsScreen(
                 // TMPlayer's own rows of cards on the TV home screen. Only where the launcher has
                 // channels, which rules out phones and Fire TV.
                 if (tvChannelsSupported) {
-                    item(key = "tv_channels") {
+                    switchItem(key = "tv_channels") {
                         ToggleRow(
                             title = s.settingsTvChannels,
                             subtitle = if (tvChannelsOn) s.settingsTvChannelsOn else s.settingsTvChannelsOff,
@@ -2202,7 +2207,7 @@ fun SettingsScreen(
                 }
                 // Download the whole video first (moved from Playback by U20): with the other rows that
                 // decide whether a video streams or comes down first.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsDownloadFirst,
                         subtitle = if (downloadFirst) {
@@ -2219,7 +2224,7 @@ fun SettingsScreen(
                 }
                 // Here rather than among the downloads it acts on: it is a setting, and the
                 // Downloads page is the list. Turning it on is asked first; off deletes nothing.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.downloadsRemoveAfterWatching,
                         subtitle = s.downloadsRemoveAfterWatchingBody,
@@ -2286,7 +2291,7 @@ fun SettingsScreen(
                             onClick = { pinFlow = PinFlow.ChangeCheck },
                         )
                     }
-                    item(key = "lock_on_open") {
+                    switchItem(key = "lock_on_open") {
                         ToggleRow(
                             title = s.lockOnOpen,
                             subtitle = s.lockOnOpenDetail,
@@ -2308,7 +2313,7 @@ fun SettingsScreen(
                 }
                 // The kids lock lists chats of an account: the demo has none.
                 if (demo == null) {
-                    item(key = "kids_lock") {
+                    switchItem(key = "kids_lock") {
                         ToggleRow(
                             title = s.lockKids,
                             subtitle = AppLockWords.kidsDetail(appLock),
@@ -2388,7 +2393,7 @@ fun SettingsScreen(
                 // until it is asked for. A build with no DSN compiled in has nowhere to send a report, so
                 // rather than offer a switch that does nothing, it is not drawn at all.
                 if (CrashReports.available) {
-                    item(key = "crash_reports") {
+                    switchItem(key = "crash_reports") {
                         ToggleRow(
                             title = s.settingsCrashReports,
                             subtitle = if (crashReports) {
@@ -2450,7 +2455,7 @@ fun SettingsScreen(
                 // the sync file in the viewer's own Saved Messages, with the privacy line as its words.
                 // Turning it on is the answer to the question, so it asks nothing more; off keeps the
                 // file, which "Turn off and delete the sync file" takes away.
-                item(key = "resume_sync") {
+                switchItem(key = "resume_sync") {
                     ToggleRow(
                         title = s.syncplaceSwitch,
                         subtitle = if (resumeSync) s.syncplaceSwitchOn else s.syncplaceSwitchOff,
@@ -2577,6 +2582,7 @@ fun SettingsScreen(
                                 title = s.profilesRemoveAll,
                                 subtitle = s.profilesRemoveAllDetail,
                                 icon = TmIcons.Delete,
+                                hue = SettingsHues.ofRow("remove_all_accounts", SettingsPage.Accounts.group),
                                 onClick = { prompt = Prompt.RemoveAllAccounts },
                             )
                         }
@@ -2645,6 +2651,8 @@ fun SettingsScreen(
                         modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.SetupChoices)),
                         subtitle = s.setupChoicesSummary,
                         icon = TmIcons.Checklist,
+                        hue = SettingsHues.ofRow("setup_choices", SettingsPage.Help.group),
+                        chevron = true,
                         onClick = {
                             cameFromStep = null
                             showPage(SettingsPage.SetupChoices)
@@ -2658,6 +2666,8 @@ fun SettingsScreen(
                         modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Troubleshooting)),
                         subtitle = s.settingsPageTroubleshootingSummary,
                         icon = TmIcons.Logs,
+                        hue = SettingsHues.ofRow("troubleshooting", SettingsPage.Help.group),
+                        chevron = true,
                         onClick = { showPage(SettingsPage.Troubleshooting) },
                     )
                 }
@@ -2722,7 +2732,7 @@ fun SettingsScreen(
                     }
                 }
                 // How much the app keeps in its own log on this device (L4); beside Save logs, which reads it.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.logsDetailed,
                         subtitle = if (detailedLogs) s.logsDetailedOn else s.logsDetailedOff,
@@ -2790,7 +2800,7 @@ fun SettingsScreen(
                     // The release feed's own switches: not in the build Play updates (Play's own
                     // settings decide when it updates, so there is nothing here to turn on or off).
                     if (Updates.enabled) {
-                        item {
+                        switchItem {
                             ToggleRow(
                                 title = s.settingsUpdateNotify,
                                 subtitle = s.settingsUpdateNotifyDetail,
@@ -2800,7 +2810,7 @@ fun SettingsScreen(
                             )
                         }
                         // GitHub pre-releases (RL1). On asks first, with what it means; off is not asked.
-                        item {
+                        switchItem {
                             ToggleRow(
                                 title = s.settingsTestVersions,
                                 subtitle = if (updateTestVersions) s.settingsTestVersionsOn else s.settingsTestVersionsOff,
@@ -2922,8 +2932,9 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Accounts),
                             subtitle = s.settingsGroupAccountSummary,
                             icon = TmIcons.Account,
-                            tint = categoryTone(SettingsPage.Accounts),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Accounts.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Accounts)).selectedInPane(twoPane && paneOpen == SettingsPage.Accounts),
                             onClick = { showPage(SettingsPage.Accounts) },
                         )
@@ -2934,8 +2945,9 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Playback),
                             subtitle = if (touch) s.settingsGroupPlaybackSummaryTouch else s.settingsGroupPlaybackSummary,
                             icon = TmIcons.Play,
-                            tint = categoryTone(SettingsPage.Playback),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Playback.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Playback)).selectedInPane(twoPane && paneOpen == SettingsPage.Playback),
                             onClick = { showPage(SettingsPage.Playback) },
                         )
@@ -2951,8 +2963,9 @@ fun SettingsScreen(
                                 s.settingsGroupSubtitlesAudioSummary(style)
                             },
                             icon = ImageVector.vectorResource(R.drawable.ic_subtitles),
-                            tint = categoryTone(SettingsPage.Subtitles),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Subtitles.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Subtitles)).selectedInPane(twoPane && paneOpen == SettingsPage.Subtitles),
                             onClick = { showPage(SettingsPage.Subtitles) },
                         )
@@ -2969,8 +2982,9 @@ fun SettingsScreen(
                                 s.settingsGroupStorageBackupSummary
                             },
                             icon = TmIcons.Download,
-                            tint = categoryTone(SettingsPage.Storage),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Storage.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Storage)).selectedInPane(twoPane && paneOpen == SettingsPage.Storage),
                             onClick = { showPage(SettingsPage.Storage) },
                         )
@@ -2985,8 +2999,9 @@ fun SettingsScreen(
                                 language = com.tmplayer.ui.i18n.languageShortName(language),
                             ),
                             icon = TmIcons.Palette,
-                            tint = categoryTone(SettingsPage.Appearance),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Appearance.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Appearance)).selectedInPane(twoPane && paneOpen == SettingsPage.Appearance),
                             onClick = { showPage(SettingsPage.Appearance) },
                         )
@@ -2996,8 +3011,9 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Library),
                             subtitle = s.settingsPageHomeLibrarySummary,
                             icon = TmIcons.Home,
-                            tint = categoryTone(SettingsPage.Library),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Library.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Library)).selectedInPane(twoPane && paneOpen == SettingsPage.Library),
                             onClick = { showPage(SettingsPage.Library) },
                         )
@@ -3009,8 +3025,9 @@ fun SettingsScreen(
                             // The lock's state when it is set, which is the thing worth knowing at a glance.
                             subtitle = if (appLock.pinSet) AppLockWords.summary(appLock) else s.settingsGroupPrivacySummary,
                             icon = TmIcons.Lock,
-                            tint = categoryTone(SettingsPage.Privacy),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Privacy.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Privacy)).selectedInPane(twoPane && paneOpen == SettingsPage.Privacy),
                             onClick = { showPage(SettingsPage.Privacy) },
                         )
@@ -3022,8 +3039,9 @@ fun SettingsScreen(
                                 title = titleOf(SettingsPage.Notifications),
                                 subtitle = s.settingsPageNotificationsSummaryShort,
                                 icon = TmIcons.Bell,
-                                tint = categoryTone(SettingsPage.Notifications),
-                                subtitleMaxLines = 1,
+                                hue = SettingsHues.of(SettingsPage.Notifications.group),
+                                chevron = true,
+                                subtitleMaxLines = rootSubtitleLines,
                                 modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Notifications)).selectedInPane(twoPane && paneOpen == SettingsPage.Notifications),
                                 onClick = { showPage(SettingsPage.Notifications) },
                             )
@@ -3034,8 +3052,9 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Help),
                             subtitle = s.settingsGroupHelpSummary,
                             icon = TmIcons.Help,
-                            tint = categoryTone(SettingsPage.Help),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Help.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Help)).selectedInPane(twoPane && paneOpen == SettingsPage.Help),
                             onClick = { showPage(SettingsPage.Help) },
                         )
@@ -3052,8 +3071,9 @@ fun SettingsScreen(
                                 s.settingsGroupAboutPageSummary(Updates.installedVersion)
                             },
                             icon = TmIcons.Info,
-                            tint = if (offered != null) Tone.caution else categoryTone(SettingsPage.About),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.About.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.About)).selectedInPane(twoPane && paneOpen == SettingsPage.About),
                             onClick = { showPage(SettingsPage.About) },
                         )
@@ -3527,24 +3547,6 @@ fun SettingsScreen(
     }
 }
 
-/** Distinct semantic badge colors for root Settings categories, colorful even in Monochrome theme. */
-@Composable
-internal fun categoryTone(page: SettingsPage): Color {
-    val dark = com.tmplayer.ui.theme.LocalDarkTheme.current
-    return when (page) {
-        SettingsPage.Accounts -> if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-        SettingsPage.Playback -> if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
-        SettingsPage.Subtitles -> if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
-        SettingsPage.Storage -> if (dark) Color(0xFF34D399) else Color(0xFF059669)
-        SettingsPage.Appearance -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
-        SettingsPage.Library -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-        SettingsPage.Privacy -> if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
-        SettingsPage.Notifications -> if (dark) Color(0xFFF472B6) else Color(0xFFDB2777)
-        SettingsPage.Help, SettingsPage.Troubleshooting, SettingsPage.SetupChoices -> if (dark) Color(0xFFFACC15) else Color(0xFFCA8A04)
-        SettingsPage.About -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-    }
-}
-
 /** A category's icon on the television's rail: its row's in the phone's list, Help's own so it is not About's twin. */
 @Composable
 private fun railIcon(page: SettingsPage): ImageVector = when (page) {
@@ -3604,22 +3606,21 @@ private fun KidsChatsSheet(
 }
 
 /**
- * The heading over a group of rows: a small, bold, spaced out label in the muted colour, over
- * the group's card. The card is what separates one group from the next, so the label no longer
- * has to shout; a television's is a size up, for the distance.
+ * The heading over a card of rows: sentence case, semibold, in the accent, above the card
+ * (UI refresh). A television's is a size up, for the distance.
  */
 @Composable
 internal fun SectionTitle(text: String) {
     val touch = isTouch()
-    SettingsSectionLabel(
+    SettingsSectionHeader(
         text,
-        style = if (touch) M3Theme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+        style = if (touch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
         modifier = if (touch) {
-            // The 16dp start is the inset the rows inside the card keep, so the label sits over
+            // The 16 dp start is the inset the rows inside the card keep, so the label sits over
             // the row's own edge rather than the card's.
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)
         } else {
-            Modifier.padding(start = 4.dp, top = 18.dp, bottom = 2.dp)
+            Modifier.padding(start = 4.dp, top = 18.dp, bottom = 4.dp)
         },
     )
 }
@@ -4053,6 +4054,22 @@ private fun SignOutButton(label: String, onClick: () -> Unit) {
     }
 }
 
+/** The mark that leads an [ActionRow]: a solid tile when it has a [hue], else the quiet chip. */
+@Composable
+private fun RowMark(icon: ImageVector, tint: Color, hue: TileHue?, service: com.tmplayer.ui.components.Service?, inverted: Boolean) {
+    if (hue != null && service == null) {
+        SettingTile(icon, hue)
+    } else {
+        SettingIconChip(icon, tint = tint, inverted = inverted, service = service)
+    }
+}
+
+/** The 20 dp chevron at the end of a row that opens a page. */
+@Composable
+private fun RowChevron(color: Color = Tone.muted) {
+    androidx.compose.material3.Icon(TmIcons.ChevronRight, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+}
+
 @Composable
 internal fun ActionRow(
     title: String,
@@ -4061,6 +4078,13 @@ internal fun ActionRow(
     modifier: Modifier = Modifier,
     /** Unspecified leaves the icon the colour of the rest of the row. */
     tint: Color = Color.Unspecified,
+    /**
+     * A solid tile with a white glyph in this hue instead of the quiet chip (UI refresh): the
+     * category list and the rows that open a page. [TileHue.Red] also reddens the title.
+     */
+    hue: TileHue? = null,
+    /** A row that opens a page ends in a chevron. */
+    chevron: Boolean = false,
     /** The service the row is about: its badge (HX93) takes the icon chip's place. */
     service: com.tmplayer.ui.components.Service? = null,
     /**
@@ -4085,26 +4109,33 @@ internal fun ActionRow(
     onClick: () -> Unit,
 ) {
     val iconTint = if (tint == Color.Unspecified) Tone.accent else tint
+    val titleColor = if (hue == TileHue.Red) MaterialTheme.colorScheme.error else Tone.text
     FocusRow(
         modifier = (if (searchable) modifier.seekable(title) else modifier).let { if (stripEcho) it.detailOnFocus(subtitle) else it }
             .then(if (busy != null) Modifier.alpha(0.7f).semantics { stateDescription = busy } else Modifier),
         onClick = onClick,
-        trailing = if (busy != null) ({ Spinner(size = 18.dp, strokeWidth = 2.dp) }) else null,
+        trailing = if (busy != null) {
+            ({ Spinner(size = 18.dp, strokeWidth = 2.dp) })
+        } else if (chevron) {
+            ({ RowChevron() })
+        } else {
+            null
+        },
         headline = {
-            M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis)
+            M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis, color = if (hue == TileHue.Red) titleColor else Color.Unspecified)
         },
         supporting = {
             M3Text(subtitle, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis, modifier = if (busy != null) Modifier.liveMessage() else Modifier)
         },
-        leading = { if (mark != null) mark() else SettingIconChip(icon, tint = iconTint, service = service) },
+        leading = { if (mark != null) mark() else RowMark(icon, iconTint, hue, service, inverted = false) },
     ) { focused ->
-        if (mark != null) mark() else SettingIconChip(icon, tint = iconTint, inverted = focused, service = service)
+        if (mark != null) mark() else RowMark(icon, iconTint, hue, service, inverted = focused)
         Spacer(Modifier.size(16.dp - (markSize - SettingIconChipSize).coerceAtLeast(0.dp)))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (focused) Tone.onFocusFill else Tone.text,
+                color = if (focused) Tone.onFocusFill else titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -4121,6 +4152,9 @@ internal fun ActionRow(
         if (busy != null) {
             Spacer(Modifier.size(12.dp))
             Spinner(size = 18.dp, strokeWidth = 2.dp)
+        } else if (chevron) {
+            Spacer(Modifier.size(12.dp))
+            RowChevron(color = if (focused) Tone.onFocusFill else Tone.muted)
         }
     }
 }
@@ -4168,7 +4202,9 @@ internal fun ToggleRow(
         enabled = enabled,
         headline = { M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis) },
         supporting = { M3Text(subtitle, maxLines = SUPPORTING_LINES, overflow = TextOverflow.Ellipsis) },
-        leading = { SettingIconChip(icon, service = service) },
+        // Switch rows stay plain (UI refresh): no chip, the words start at the card's edge. A service
+        // row keeps its badge.
+        leading = if (service != null) ({ SettingIconChip(icon, service = service) }) else null,
         // A real switch on a phone, not the drawn pill below: it can be dragged as well as
         // tapped, and TalkBack announces it as "switch, on" without being told.
         trailing = {
@@ -4180,10 +4216,10 @@ internal fun ToggleRow(
             }
         },
     ) { focused ->
-        // A chip for the same reason ActionRow has one: the two kinds of row are stacked in one
-        // column, and without it their titles would start at two different x positions.
-        SettingIconChip(icon, inverted = focused, service = service)
-        Spacer(Modifier.size(16.dp))
+        if (service != null) {
+            SettingIconChip(icon, inverted = focused, service = service)
+            Spacer(Modifier.size(16.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -4269,7 +4305,7 @@ private fun FocusRow(
     onClick: () -> Unit,
     headline: @Composable () -> Unit,
     supporting: @Composable () -> Unit,
-    leading: @Composable () -> Unit,
+    leading: (@Composable () -> Unit)?,
     trailing: (@Composable () -> Unit)? = null,
     /** Not null for a switch row: the row is a switch (Role.Switch, its state), not a button. */
     checked: Boolean? = null,
