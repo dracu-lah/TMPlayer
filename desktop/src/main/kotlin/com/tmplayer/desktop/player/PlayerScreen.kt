@@ -836,7 +836,7 @@ private class PlayerSession(
      * it: a mark is what "Remove after watching" deletes a download on, and the last tenth of a
      * film is still being watched.
      */
-    fun saveResume(m: PlayerMedia, s: PlaybackStatus, leaving: Boolean = false) {
+    fun saveResume(m: PlayerMedia, s: PlaybackStatus, leaving: Boolean = false, heartbeat: Boolean = false) {
         if (!s.opened) return
         val it = m.item
         val position = s.positionMs
@@ -860,13 +860,24 @@ private class PlayerSession(
             caption = it.caption,
         )
         playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
-            val _ = runCatching {
-                if (forget) settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner)
-                else settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner)
-            }
+            val flushed = runCatching {
+                when {
+                    forget -> {
+                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner)
+                        true
+                    }
+                    heartbeat && !leaving ->
+                        settings.heartbeatResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner)
+                    else -> {
+                        settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner)
+                        true
+                    }
+                }
+            }.getOrDefault(false)
             // Out to the other devices once the saves stop (a pause, the player closed): the
             // push waits for them to settle, so the heartbeat never edits the message (ResumeSync).
-            if (leaving) com.tmplayer.data.ResumeSync.leavingPlayer(settings) else com.tmplayer.data.ResumeSync.pushSoon(settings)
+            if (leaving) com.tmplayer.data.ResumeSync.leavingPlayer(settings)
+            else if (flushed) com.tmplayer.data.ResumeSync.pushSoon(settings)
         }
     }
 
@@ -2968,7 +2979,7 @@ private fun PlayerSession.Opening() {
     LaunchedEffect(current) {
         while (true) {
             delay(RESUME_TICK_MS)
-            if (engine.state.value.playing && phase == Phase.Playing) saveResume(current, engine.state.value)
+            if (engine.state.value.playing && phase == Phase.Playing) saveResume(current, engine.state.value, heartbeat = true)
         }
     }
 

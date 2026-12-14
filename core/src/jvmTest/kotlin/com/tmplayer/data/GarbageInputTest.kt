@@ -1089,6 +1089,15 @@ class GarbageInputTest {
                     }
                 }
             }
+            survive("HomeCache.decode binary and LiveResumeHeartbeat.decodeRecord", shown) {
+                HomeCache.decode(data)
+                HomeCache.decodeBinary(data)
+                HomeCache.decode(byteArrayOf(0x54, 0x4D, 0x48, 0x43, 0x02) + data)
+                LiveResumeHeartbeat.decodeRecord(data)
+                if (data.size >= 20) {
+                    LiveResumeHeartbeat.decodeRecord((byteArrayOf(0x54, 0x50, 0x00, 0x00) + data).copyOf(24))
+                }
+            }
         }
         assertNoFailures()
     }
@@ -1111,6 +1120,72 @@ class GarbageInputTest {
                             if (offset < 0 || offset > copy.size) null else copy.copyOfRange(offset.toInt(), minOf(copy.size.toLong(), offset + length).toInt())
                     })
                 }
+            }
+        }
+        assertNoFailures()
+    }
+
+    /** Real binary `HomeCache` and `LiveResumeHeartbeat` frames with mutated counts, lengths, tags and valid checksums. */
+    @Test
+    fun binaryHomeCacheAndHeartbeatWithLyingFieldsNeverThrow() {
+        val sampleItem = MediaItem(
+            chatId = -100L,
+            messageId = 42L,
+            fileId = 7,
+            title = "Harbour Notes S01E01",
+            sizeBytes = 600_000_000L,
+            durationSec = 1_800,
+            mimeType = "video/mp4",
+            thumbnailFileId = 3,
+            miniThumbnail = byteArrayOf(1, 2, 3, 4),
+            date = 1_700_000_000,
+            fileName = "Harbour.Notes.S01E01.mp4",
+        )
+        val series = Series(
+            key = "harbournotes",
+            title = "Harbour Notes",
+            seasons = listOf(SeriesSeason(1, listOf(SeriesEpisode(sampleItem, 1, 1)))),
+        )
+        val validHome = HomeCache.encodeBinary(
+            HomeCache.Snapshot(
+                loaded = mapOf(-100L to listOf(sampleItem)),
+                recent = listOf(sampleItem),
+                partial = setOf(-100L),
+                art = mapOf("-100_42" to sampleItem),
+                savedAt = 123_456L,
+                chats = listOf(ChatSummary(-100L, "Shows", null, 0, ChatKind.Channel)),
+                rows = listOf(
+                    HomeRow.Recent(listOf(ShelfEntry.Show(series)), loaded = true),
+                    HomeRow.Chat(-100L, "Shows", listOf(ShelfEntry.File(sampleItem)), loaded = true, fetched = 1),
+                ),
+            ),
+        )
+        val validBeat = LiveResumeHeartbeat.encodeRecord(LiveResumeHeartbeat.Record(-100L, 42L, 300_000L))
+        val rng = Random(20261214)
+        val evilBytes = listOf(0, 1, 0x7F, 0x80, 0xFF)
+        fun fnv1a32(bytes: ByteArray, from: Int): Int {
+            var h = -0x7ee3623b
+            for (i in from until bytes.size) h = (h xor (bytes[i].toInt() and 0xFF)) * 0x01000193
+            return h
+        }
+        repeat(600) { round ->
+            val mutated = validHome.copyOf()
+            repeat(1 + round % 5) {
+                val at = 9 + rng.nextInt(mutated.size - 9)
+                mutated[at] = evilBytes[rng.nextInt(evilBytes.size)].toByte()
+            }
+            if (round % 2 == 0) {
+                // Recompute valid checksum over lying length/count fields so BinReader's bounds checks run.
+                java.nio.ByteBuffer.wrap(mutated).putInt(5, fnv1a32(mutated, 9))
+            }
+            survive("HomeCache.decodeBinary (lying fields)", round) {
+                HomeCache.decode(mutated)
+                HomeCache.decodeBinary(mutated)
+            }
+            val beat = validBeat.copyOf()
+            beat[rng.nextInt(beat.size)] = evilBytes[rng.nextInt(evilBytes.size)].toByte()
+            survive("LiveResumeHeartbeat.decodeRecord (mutated)", round) {
+                LiveResumeHeartbeat.decodeRecord(beat)
             }
         }
         assertNoFailures()

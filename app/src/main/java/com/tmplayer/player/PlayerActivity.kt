@@ -12680,10 +12680,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 delay(RESUME_TICK_MS)
                 // And with the sound playing on out of sight, which is an hour as easily.
                 val seen = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-                if ((seen || inBackgroundAudio) && playing?.isPlaying == true) saveResumePosition()
+                if ((seen || inBackgroundAudio) && playing?.isPlaying == true) saveResumePosition(heartbeat = true)
                 // And while it is on a TV, with the phone in a pocket: playing, paused there or
                 // between streams, the TV's place is the one kept.
-                else if (cast?.casting == true) saveResumePosition()
+                else if (cast?.casting == true) saveResumePosition(heartbeat = true)
             }
         }
     }
@@ -12968,7 +12968,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun neutralArtwork(): ByteArray? = neutralIcon
 
     /** Writes the place; returns the write, for a caller that must wait for it ([saveBeforeInstall]). */
-    private fun saveResumePosition(leaving: Boolean = false): Job? {
+    private fun saveResumePosition(leaving: Boolean = false, heartbeat: Boolean = false): Job? {
         if (savedForHandOver) return null
         val exo = playing ?: return null
         // While the video is on a TV, the TV's place is the one to keep.
@@ -13005,8 +13005,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val forget = watched || markedWatchedHere
         val write = App.backgroundScope.launch {
             val _ = runCatching {
-                if (forget) store.clearResumePosition(chat, message, here, owner = accountOwner)
-                else store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner)
+                when {
+                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner)
+                    heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner)
+                    else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner)
+                }
             }
         }
         if (leaving) publishWatchNext(if (markedWatchedHere && duration > 0) duration else position, duration)

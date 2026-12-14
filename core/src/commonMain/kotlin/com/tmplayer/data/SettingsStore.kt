@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
@@ -539,11 +540,43 @@ private fun mobileDataOf(prefs: Preferences): MobileData =
 private fun trackPreferencesOf(prefs: Preferences) =
     TrackPreferences.from(prefs[PREFERRED_AUDIO], prefs[PREFERRED_SUBTITLE], prefs[SUBTITLE_MODE])
 
-private fun continueWatchingOf(prefs: Preferences): List<ResumeRecord> {
+private fun overlayRecordOf(
+    prefs: Preferences,
+    overlay: LiveResumeHeartbeat.LiveOverlay,
+): ResumeRecord? {
+    val ids = SettingsStore.progressKey(overlay.chatId, overlay.messageId)
+    val encoded = overlay.description ?: prefs[stringPreferencesKey("meta_$ids")]
+    val durationMs = overlay.durationMs.takeIf { it > 0L } ?: prefs[longPreferencesKey("duration_$ids")] ?: 0L
+    val decoded = ResumeRecord.decode(
+        key = ids,
+        encoded = encoded,
+        positionMs = overlay.positionMs,
+        durationMs = durationMs,
+    ) ?: return null
+    return if (overlay.updatedAt > decoded.updatedAt) decoded.copy(updatedAt = overlay.updatedAt) else decoded
+}
+
+private fun mergeOverlayIntoContinue(
+    prefs: Preferences,
+    base: List<ResumeRecord>,
+    overlay: LiveResumeHeartbeat.LiveOverlay?,
+): List<ResumeRecord> {
+    if (overlay == null) return base
+    val allowed = allowedChatsOf(prefs)
+    if (!KidsLock.allows(allowed, overlay.chatId)) return base
+    val liveRecord = overlayRecordOf(prefs, overlay) ?: return base
+    val without = base.filterNot { it.chatId == overlay.chatId && it.messageId == overlay.messageId }
+    return (without + liveRecord).sortedByDescending { it.updatedAt }
+}
+
+private fun continueWatchingOf(
+    prefs: Preferences,
+    overlay: LiveResumeHeartbeat.LiveOverlay? = null,
+): List<ResumeRecord> {
     // The kids lock reads its chats off the same map, so the row can never be drawn for a
     // moment with the lock and the records out of step.
     val allowed = allowedChatsOf(prefs)
-    return buildList {
+    val base = buildList {
         for ((key, value) in prefs.asMap()) {
             val name = key.name
             if (!name.startsWith("resume_")) continue
@@ -558,6 +591,7 @@ private fun continueWatchingOf(prefs: Preferences): List<ResumeRecord> {
             if (KidsLock.allows(allowed, record.chatId)) add(record)
         }
     }.sortedByDescending { it.updatedAt }
+    return mergeOverlayIntoContinue(prefs, base, overlay)
 }
 
 private fun decodeDownload(prefs: Preferences, ids: String, encoded: String?): ResumeRecord? =
@@ -630,6 +664,7 @@ class PlayerLaunchPrefs internal constructor(
     val switchEngineOnError: Boolean,
     val engineChoice: com.tmplayer.player.EngineChoice,
     val engineHistory: com.tmplayer.player.EngineHistory,
+    private val overlayProvider: () -> LiveResumeHeartbeat.LiveOverlay? = { null },
 ) {
     private val hints: HintState by lazy(LazyThreadSafetyMode.PUBLICATION) { hintStateOf(snapshot) }
     private val enginePicks by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -638,9 +673,11 @@ class PlayerLaunchPrefs internal constructor(
     private val lagQuietKeys by lazy(LazyThreadSafetyMode.PUBLICATION) {
         com.tmplayer.player.VideoKeySet.decode(snapshot[LAG_QUIET])
     }
-    val continueWatching: List<ResumeRecord> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    private val baseContinueWatching: List<ResumeRecord> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         continueWatchingOf(snapshot)
     }
+    val continueWatching: List<ResumeRecord>
+        get() = overlayProvider()?.let { mergeOverlayIntoContinue(snapshot, baseContinueWatching, it) } ?: baseContinueWatching
 
     fun hintSeen(id: String): Boolean = hints.count(id) >= 1
     fun hintCount(id: String): Int = hints.count(id)
@@ -667,10 +704,18 @@ class PlayerLaunchPrefs internal constructor(
     fun videoSubtitleStyle(chatId: Long, messageId: Long): SubtitleStyle? =
         SubtitleStyle.decode(snapshot[videoSubtitleKey(chatId, messageId)])
 
-    fun resumePosition(chatId: Long, messageId: Long): Long =
+    internal fun snapshotResumePosition(chatId: Long, messageId: Long): Long =
         snapshot[resumeKey(chatId, messageId)] ?: 0L
 
+    fun resumePosition(chatId: Long, messageId: Long): Long =
+        overlayProvider()?.takeIf { it.chatId == chatId && it.messageId == messageId }?.positionMs
+            ?: snapshotResumePosition(chatId, messageId)
+
     fun resumeRecord(chatId: Long, messageId: Long): ResumeRecord? {
+        val live = overlayProvider()?.takeIf { it.chatId == chatId && it.messageId == messageId }
+        if (live != null) {
+            overlayRecordOf(snapshot, live)?.let { return it }
+        }
         val positionMs = snapshot[resumeKey(chatId, messageId)] ?: return null
         return ResumeRecord.decode(
             key = SettingsStore.progressKey(chatId, messageId),
@@ -709,7 +754,10 @@ class PlayerLaunchPrefs internal constructor(
         RemedyMemory.decode(snapshot[REMEDY_MEMORY], today)
 
     internal companion object {
-        fun from(prefs: Preferences): PlayerLaunchPrefs {
+        fun from(
+            prefs: Preferences,
+            overlayProvider: () -> LiveResumeHeartbeat.LiveOverlay? = { null },
+        ): PlayerLaunchPrefs {
             val hints = hintStateOf(prefs)
             return PlayerLaunchPrefs(
                 snapshot = prefs,
@@ -742,6 +790,7 @@ class PlayerLaunchPrefs internal constructor(
                 switchEngineOnError = prefs[ENGINE_SWITCH_ON_ERROR] ?: true,
                 engineChoice = com.tmplayer.player.EngineChoice.from(prefs[PLAYER_ENGINE]),
                 engineHistory = com.tmplayer.player.EngineHistory.decode(prefs[ENGINE_HISTORY]),
+                overlayProvider = overlayProvider,
             )
         }
     }
@@ -752,6 +801,8 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
 
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val liveTracker = LiveResumeHeartbeat.forStore(store)
+    private val overlayLookup: () -> LiveResumeHeartbeat.LiveOverlay? = { liveTracker.overlayFor() }
 
     @Volatile
     private var entry: Entry? = null
@@ -778,7 +829,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
         current()?.let { return it }
         val stampBefore = Accounts.stamp
         val p = store.data.first()
-        val built = PlayerLaunchPrefs.from(p)
+        val built = PlayerLaunchPrefs.from(p, overlayLookup)
         synchronized(lock) {
             val now = Accounts.stamp
             if (now == stampBefore && Accounts.activeFolder.value == now.folder && inFlightDirectEdits == 0 && entry == null) {
@@ -797,7 +848,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
     }
 
     fun onDirectEdited(stamp: AccountStamp, epoch: Long, updated: Preferences) {
-        val built = PlayerLaunchPrefs.from(updated)
+        val built = PlayerLaunchPrefs.from(updated, overlayLookup)
         synchronized(lock) {
             val now = Accounts.stamp
             if (now != stamp || Accounts.activeFolder.value != stamp.folder) return
@@ -871,7 +922,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
                         }
                         migDone.complete(Unit)
                     }
-                    val built = PlayerLaunchPrefs.from(p)
+                    val built = PlayerLaunchPrefs.from(p, overlayLookup)
                     synchronized(lock) {
                         val now = Accounts.stamp
                         if (now != boundStamp || Accounts.activeFolder.value != boundStamp.folder) return@synchronized
@@ -936,6 +987,14 @@ private object WarmLaunchRegistry {
 class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSource, CorrectionsSource, AddedChatsSource {
 
     private val warmLaunch: WarmLaunchPrefs = WarmLaunchRegistry.forStore(prefs)
+    private val liveResume: LiveResumeHeartbeat.Tracker = LiveResumeHeartbeat.forStore(prefs)
+
+    init {
+        liveResume.attachHandlers(
+            onFold = ::foldCrashRecord,
+            onSwitchFlush = ::flushOverlayForFolder,
+        )
+    }
 
     /**
      * The warm [PlayerLaunchPrefs] snapshot for the active profile when already populated in memory,
@@ -948,8 +1007,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Returns the warm [PlayerLaunchPrefs] snapshot with zero DataStore suspensions when populated,
      * falling back to a single `prefs.data.first()` read if cold before first emission.
      */
-    suspend fun playerLaunchPrefs(): PlayerLaunchPrefs =
-        warmLaunch.current() ?: warmLaunch.get()
+    suspend fun playerLaunchPrefs(): PlayerLaunchPrefs {
+        liveResume.awaitFolded()
+        return warmLaunch.current() ?: warmLaunch.get()
+    }
 
     private suspend fun DataStore<Preferences>.edit(transform: suspend (MutablePreferences) -> Unit): Preferences {
         val ctx = currentCoroutineContext()
@@ -1205,6 +1266,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 migrated?.let { prefs[DOWNLOADS_MIGRATED] = it }
             }
         }
+        liveResume.clearFolder(activeWriteFolder())
+        notifyLaunchFlags(hasLockOnOpen = false, openLastChat = false)
     }
 
     /**
@@ -1227,6 +1290,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 prefs.remove(key)
             }
         }
+        liveResume.clearFolder(activeWriteFolder())
+        notifyLaunchFlags(hasLockOnOpen = null, openLastChat = false)
     }
 
     /**
@@ -1256,6 +1321,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setOpenLastChat(value: Boolean) {
         prefs.edit { it[OPEN_LAST_CHAT] = value }
+        notifyLaunchFlags(hasLockOnOpen = null, openLastChat = value)
     }
 
     /**
@@ -3616,12 +3682,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setPin(pin: String) {
         // Twenty thousand rounds: off the caller, which is often the UI thread.
         val line = kotlinx.coroutines.withContext(Dispatchers.Default) { PinHash.hash(pin) }
-        prefs.edit {
+        val updated = prefs.edit {
             it[APP_PIN] = line
             it.remove(PIN_FAILURES)
             it.remove(PIN_WAIT_LEFT)
             it.remove(PIN_WAIT_STAMP)
         }
+        notifyLaunchFlags(hasLockOnOpen = hasLockOnOpenOf(updated), openLastChat = null)
     }
 
     /**
@@ -3638,6 +3705,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(LOCK_BIOMETRIC)
             it.remove(KIDS_LOCK)
         }
+        notifyLaunchFlags(hasLockOnOpen = false, openLastChat = null)
     }
 
     /**
@@ -3673,16 +3741,18 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** "Ask when the app opens". Ignored without a PIN. */
     suspend fun setLockOnOpen(on: Boolean) {
-        prefs.edit {
+        val updated = prefs.edit {
             it[LOCK_ON_OPEN] = on
             // A fingerprint only opens the pad that asks when the app opens: with that off it goes too.
             if (!on) it.remove(LOCK_BIOMETRIC)
         }
+        notifyLaunchFlags(hasLockOnOpen = hasLockOnOpenOf(updated), openLastChat = null)
     }
 
     /** The kids lock's switch. Ignored without a PIN ([KidsLock.inForce]). */
     suspend fun setKidsLock(on: Boolean) {
-        prefs.edit { it[KIDS_LOCK] = on }
+        val updated = prefs.edit { it[KIDS_LOCK] = on }
+        notifyLaunchFlags(hasLockOnOpen = hasLockOnOpenOf(updated), openLastChat = null)
     }
 
     /** The chats the kids lock allows, replacing the last choice whole. */
@@ -3706,6 +3776,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(KIDS_LOCK)
             it.remove(KIDS_CHATS)
         }
+        notifyLaunchFlags(hasLockOnOpen = false, openLastChat = null)
     }
 
     /**
@@ -4278,28 +4349,46 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Every stored resume point, keyed by `chatId:messageId`, read in one pass.
      *
      * The grid needs a progress bar on every preview at once; asking DataStore per card would be
-     * one disk read per item on a device with very little to spare.
+     * one disk read per item on a device with very little to spare. Merges the active in-memory
+     * playback heartbeat overlay in O(1) without re-scanning the preferences map on every tick.
      */
-    val watchProgress: Flow<Map<String, WatchPoint>> = read { prefs ->
-        buildMap {
-            for ((key, value) in prefs.asMap()) {
-                val name = key.name
-                if (!name.startsWith("resume_")) continue
-                val ids = name.removePrefix("resume_")
-                val positionMs = value as? Long ?: continue
-                val durationMs = prefs[longPreferencesKey("duration_$ids")] ?: 0L
-                put(ids, WatchPoint(positionMs, durationMs))
+    val watchProgress: Flow<Map<String, WatchPoint>> = combine(
+        prefs.data.map { p ->
+            buildMap {
+                for ((key, value) in p.asMap()) {
+                    val name = key.name
+                    if (!name.startsWith("resume_")) continue
+                    val ids = name.removePrefix("resume_")
+                    val positionMs = value as? Long ?: continue
+                    val durationMs = p[longPreferencesKey("duration_$ids")] ?: 0L
+                    put(ids, WatchPoint(positionMs, durationMs))
+                }
             }
+        }.distinctUntilChanged(),
+        liveResume.activeOverlayFlow,
+    ) { base, overlay ->
+        if (overlay == null) {
+            base
+        } else {
+            val ids = progressKey(overlay.chatId, overlay.messageId)
+            val dur = overlay.durationMs.takeIf { it > 0L } ?: base[ids]?.durationMs ?: 0L
+            base + (ids to WatchPoint(overlay.positionMs, dur))
         }
-    }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     /**
      * Everything half-watched, most recent first: the "Continue watching" row.
      *
      * Entries without a stored description are skipped rather than guessed at: there is no title to
-     * put on the card.
+     * put on the card. Merges the active playback heartbeat overlay without re-scanning DataStore.
      */
-    val continueWatching: Flow<List<ResumeRecord>> = read(::continueWatchingOf)
+    val continueWatching: Flow<List<ResumeRecord>> = combine(
+        prefs.data.map { p -> Triple(p, allowedChatsOf(p), continueWatchingOf(p)) }
+            .distinctUntilChanged { a, b -> a.second == b.second && a.third == b.third },
+        liveResume.activeOverlayFlow,
+    ) { (p, _, base), overlay ->
+        mergeOverlayIntoContinue(p, base, overlay)
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     /**
      * Every video this install has ever asked TDLib for, newest first.
@@ -4459,6 +4548,123 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it.remove(downloadKey(chatId, messageId)) }
     }
 
+    private suspend fun activeWriteFolder(owner: AccountStamp? = null): String? {
+        val ctx = currentCoroutineContext()
+        val address = ctx[AccountAddress]
+        if (address != null) return address.folder
+        return (owner ?: ctx[AccountOwner]?.stamp)?.folder ?: Accounts.activeFolder.value
+    }
+
+    private fun hasLockOnOpenOf(prefs: Preferences): Boolean {
+        val pinSet = prefs[APP_PIN] != null
+        return pinSet && (prefs[LOCK_ON_OPEN] == true || KidsLock.inForce(prefs[KIDS_LOCK] == true, pinSet))
+    }
+
+    private suspend fun notifyLaunchFlags(hasLockOnOpen: Boolean?, openLastChat: Boolean?) {
+        if (!liveResume.hasCrashFile()) return
+        val listener = onLaunchFlagsChanged ?: return
+        val folder = activeWriteFolder()
+        val _ = runCatching { listener(folder, hasLockOnOpen, openLastChat) }
+    }
+
+    /**
+     * Records a 10 s active-playback heartbeat in memory and in the 24-byte per-profile
+     * `last-position.bin` crash file, flushing to DataStore only every 60 s (or when switching
+     * items or crossing the 90 % credits mark). Returns true when DataStore was flushed.
+     */
+    suspend fun heartbeatResumePosition(
+        chatId: Long,
+        messageId: Long,
+        positionMs: Long,
+        durationMs: Long = 0L,
+        description: String? = null,
+        owner: AccountStamp? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (chatId == 0L || messageId == 0L) return false
+        val ctxOwner = currentCoroutineContext()[AccountOwner]?.stamp
+        val targetOwner = owner ?: ctxOwner
+        val currentStamp = Accounts.stamp
+        if (targetOwner != null && targetOwner != currentStamp) return false
+        if (Accounts.activeFolder.value != currentStamp.folder) return false
+
+        liveResume.awaitFolded(currentStamp.folder)
+
+        val previousOverlay = liveResume.overlayFor(currentStamp)
+        var flushedOtherItem = false
+        if (
+            previousOverlay != null &&
+            !previousOverlay.recoveredFromCrash &&
+            (previousOverlay.chatId != chatId || previousOverlay.messageId != messageId)
+        ) {
+            saveResumePositionAt(
+                chatId = previousOverlay.chatId,
+                messageId = previousOverlay.messageId,
+                positionMs = previousOverlay.positionMs,
+                durationMs = previousOverlay.durationMs,
+                description = previousOverlay.description,
+                owner = currentStamp,
+                nowMs = previousOverlay.updatedAt,
+            )
+            flushedOtherItem = true
+        }
+
+        val launch = playerLaunchPrefs()
+        val currentOverlay = liveResume.overlayFor(currentStamp)
+            ?.takeIf { it.chatId == chatId && it.messageId == messageId }
+        val baseline = currentOverlay?.positionMs ?: launch.snapshotResumePosition(chatId, messageId).takeIf { it > 0L }
+        val keptPositionMs = ResumeRewind.kept(baseline, positionMs, launch.resumeRewindMs)
+        if (keptPositionMs < ResumeRules.MIN_POSITION_MS) return flushedOtherItem
+
+        if (!ResumeRules.keeps(keptPositionMs, durationMs)) {
+            if (baseline != null) {
+                saveResumePositionAt(chatId, messageId, positionMs, durationMs, description, owner = currentStamp, nowMs = nowMs)
+                return true
+            }
+            liveResume.clearIfMatches(currentStamp.folder, chatId, messageId)
+            return flushedOtherItem
+        }
+
+        val dirtySince = currentOverlay?.takeIf { !it.recoveredFromCrash }?.dirtySinceMs ?: nowMs
+        if (nowMs - dirtySince >= LiveResumeHeartbeat.FLUSH_INTERVAL_MS) {
+            saveResumePositionAt(chatId, messageId, keptPositionMs, durationMs, description, owner = currentStamp, nowMs = nowMs)
+            return true
+        }
+
+        liveResume.recordHeartbeat(
+            stamp = currentStamp,
+            overlay = LiveResumeHeartbeat.LiveOverlay(
+                chatId = chatId,
+                messageId = messageId,
+                positionMs = keptPositionMs,
+                durationMs = durationMs,
+                description = description ?: currentOverlay?.description,
+                updatedAt = nowMs,
+                dirtySinceMs = dirtySince,
+            ),
+        )
+        return flushedOtherItem
+    }
+
+    /** Flushes any pending in-memory playback heartbeat for the active (or [owner]) profile to DataStore now. */
+    suspend fun flushResumeHeartbeat(owner: AccountStamp? = null): Boolean {
+        val ctxOwner = currentCoroutineContext()[AccountOwner]?.stamp
+        val targetOwner = owner ?: ctxOwner
+        val currentStamp = Accounts.stamp
+        if (targetOwner != null && targetOwner != currentStamp) return false
+        val dirty = liveResume.overlayFor(currentStamp)?.takeIf { !it.recoveredFromCrash } ?: return false
+        saveResumePositionAt(
+            chatId = dirty.chatId,
+            messageId = dirty.messageId,
+            positionMs = dirty.positionMs,
+            durationMs = dirty.durationMs,
+            description = dirty.description,
+            owner = currentStamp,
+            nowMs = dirty.updatedAt,
+        )
+        return true
+    }
+
     suspend fun saveResumePosition(
         chatId: Long,
         messageId: Long,
@@ -4466,40 +4672,182 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         durationMs: Long = 0L,
         description: String? = null,
         owner: AccountStamp? = null,
+    ) = saveResumePositionAt(
+        chatId = chatId,
+        messageId = messageId,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        description = description,
+        owner = owner,
+        nowMs = System.currentTimeMillis(),
+    )
+
+    private suspend fun saveResumePositionAt(
+        chatId: Long,
+        messageId: Long,
+        positionMs: Long,
+        durationMs: Long,
+        description: String?,
+        owner: AccountStamp?,
+        nowMs: Long,
     ) = owned(owner) {
+        val folder = activeWriteFolder(owner)
+        liveResume.awaitFolded(folder)
+        val ownerCheck = owner ?: currentCoroutineContext()[AccountOwner]?.stamp
+        if (ownerCheck != null && ownerCheck != Accounts.stamp) return@owned
+        val liveFallback = liveResume.overlayFor()?.takeIf { it.chatId == chatId && it.messageId == messageId }
         prefs.edit { prefs ->
-            val key = resumeKey(chatId, messageId)
-            // Watch time for the support ladder, read off the same heartbeat.
-            noteSupportProgress(prefs, progressKey(chatId, messageId), positionMs, System.currentTimeMillis())
-            // Still inside the few seconds the resume rewound: the place saved before stands, or
-            // opening and closing a video would walk it back by the rewind every time.
-            val positionMs = ResumeRewind.kept(prefs[key], positionMs, ResumeRewind.sanitise(prefs[RESUME_REWIND]))
-            // In the first three minutes there is nothing new worth resuming, but a place saved
-            // before stands: reopening a film and closing it again, or a beat that lands before
-            // the resume seek, must not wipe it. Starting over clears it on purpose instead.
-            if (positionMs < ResumeRules.MIN_POSITION_MS) return@edit
-            // In the credits: there is nothing worth resuming.
-            if (!ResumeRules.keeps(positionMs, durationMs)) {
-                val played = recordOf(prefs, chatId, messageId, description)?.toMediaItem()
-                // Finished: a removal for the other devices, with its own time (HX96 review).
-                if (prefs[key] != null) SyncRemovals.resume(prefs, progressKey(chatId, messageId))
-                prefs.remove(key)
-                prefs.remove(durationKey(chatId, messageId))
-                prefs.remove(metaKey(chatId, messageId))
-                // Finished in this copy is finished in all of them: an older place in another copy
-                // would otherwise come back to Continue watching in its stead.
-                if (played != null) forgetCopies(prefs, played)
-            } else {
-                // Only this copy's own line is written. The other copies keep theirs, and the
-                // newest of them is the one read (VideoCopies.resumeOf, HomeRows.foldCopies).
-                prefs[key] = positionMs
-                if (durationMs > 0) prefs[durationKey(chatId, messageId)] = durationMs
-                if (description != null) prefs[metaKey(chatId, messageId)] = description
-                // Played again: an earlier removal of it no longer stands, and the cap may let it go quietly.
-                prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + progressKey(chatId, messageId)))
-                evictOldestHistory(prefs)
+            writeResumePositionToPrefs(
+                prefs = prefs,
+                chatId = chatId,
+                messageId = messageId,
+                rawPositionMs = positionMs,
+                durationMs = durationMs.takeIf { it > 0L } ?: (liveFallback?.durationMs ?: 0L),
+                description = description ?: liveFallback?.description,
+                priorPositionOverride = liveFallback?.positionMs,
+                nowMs = nowMs,
+            )
+        }
+        liveResume.clearIfMatches(folder, chatId, messageId)
+    }
+
+    private fun writeResumePositionToPrefs(
+        prefs: MutablePreferences,
+        chatId: Long,
+        messageId: Long,
+        rawPositionMs: Long,
+        durationMs: Long,
+        description: String?,
+        priorPositionOverride: Long?,
+        nowMs: Long,
+    ) {
+        val key = resumeKey(chatId, messageId)
+        val ids = progressKey(chatId, messageId)
+        // Watch time for the support ladder, read off the same heartbeat.
+        noteSupportProgress(prefs, ids, rawPositionMs, nowMs)
+        // Still inside the few seconds the resume rewound: the place saved before stands, or
+        // opening and closing a video would walk it back by the rewind every time.
+        val prior = priorPositionOverride ?: prefs[key]
+        val positionMs = ResumeRewind.kept(prior, rawPositionMs, ResumeRewind.sanitise(prefs[RESUME_REWIND]))
+        // In the first three minutes there is nothing new worth resuming, but a place saved
+        // before stands: reopening a film and closing it again, or a beat that lands before
+        // the resume seek, must not wipe it. Starting over clears it on purpose instead.
+        if (positionMs < ResumeRules.MIN_POSITION_MS) return
+        // In the credits: there is nothing worth resuming.
+        if (!ResumeRules.keeps(positionMs, durationMs)) {
+            val played = recordOf(prefs, chatId, messageId, description)?.toMediaItem()
+            // Finished: a removal for the other devices, with its own time (HX96 review).
+            if (prefs[key] != null) SyncRemovals.resume(prefs, ids, nowMs)
+            prefs.remove(key)
+            prefs.remove(durationKey(chatId, messageId))
+            prefs.remove(metaKey(chatId, messageId))
+            // Finished in this copy is finished in all of them: an older place in another copy
+            // would otherwise come back to Continue watching in its stead.
+            if (played != null) forgetCopies(prefs, played)
+        } else {
+            // Only this copy's own line is written. The other copies keep theirs, and the
+            // newest of them is the one read (VideoCopies.resumeOf, HomeRows.foldCopies).
+            prefs[key] = positionMs
+            if (durationMs > 0) prefs[durationKey(chatId, messageId)] = durationMs
+            if (description != null) prefs[metaKey(chatId, messageId)] = description
+            // Played again: an earlier removal of it no longer stands, and the cap may let it go quietly.
+            prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
+            evictOldestHistory(prefs)
+        }
+    }
+
+    private suspend fun flushOverlayForFolder(folder: String?, overlay: LiveResumeHeartbeat.LiveOverlay) {
+        withContext(AccountAddress(folder)) {
+            prefs.edit { mutablePrefs ->
+                writeResumePositionToPrefs(
+                    prefs = mutablePrefs,
+                    chatId = overlay.chatId,
+                    messageId = overlay.messageId,
+                    rawPositionMs = overlay.positionMs,
+                    durationMs = overlay.durationMs,
+                    description = overlay.description,
+                    priorPositionOverride = null,
+                    nowMs = overlay.updatedAt,
+                )
             }
         }
+    }
+
+    private suspend fun foldCrashRecord(folder: String?, record: LiveResumeHeartbeat.Record, modifiedAt: Long) {
+        withContext(AccountAddress(folder)) {
+            prefs.edit { mutablePrefs ->
+                val key = resumeKey(record.chatId, record.messageId)
+                val ids = progressKey(record.chatId, record.messageId)
+                noteSupportProgress(mutablePrefs, ids, record.positionMs, modifiedAt)
+                val positionMs = ResumeRewind.kept(
+                    mutablePrefs[key],
+                    record.positionMs,
+                    ResumeRewind.sanitise(mutablePrefs[RESUME_REWIND]),
+                )
+                if (positionMs < ResumeRules.MIN_POSITION_MS) return@edit
+                val existingMeta = mutablePrefs[metaKey(record.chatId, record.messageId)]
+                val fallbackEncoded = existingMeta
+                    ?: mutablePrefs[cachedKey(record.chatId, record.messageId)]
+                    ?: mutablePrefs[downloadKey(record.chatId, record.messageId)]
+                val fallbackRecord = fallbackEncoded?.let { ResumeRecord.decode(ids, it, 0L, 0L) }
+                    ?: homeCachedRecord(folder, record.chatId, record.messageId, modifiedAt)
+                val durationMs = (mutablePrefs[durationKey(record.chatId, record.messageId)] ?: 0L)
+                    .takeIf { it > 0L }
+                    ?: ((fallbackRecord?.durationSec ?: 0).coerceAtLeast(0) * 1_000L)
+                val resolvedMeta = fallbackRecord?.let { r ->
+                    ResumeRecord.encode(
+                        fileId = r.fileId,
+                        title = r.title,
+                        chatTitle = r.chatTitle,
+                        sizeBytes = r.sizeBytes,
+                        durationSec = r.durationSec,
+                        updatedAt = maxOf(r.updatedAt, modifiedAt),
+                        localPath = null,
+                        state = r.state,
+                        fileName = r.fileName,
+                        caption = r.caption,
+                    )
+                } ?: existingMeta
+                if (durationMs > 0L && !ResumeRules.keeps(positionMs, durationMs)) {
+                    val played = fallbackRecord?.toMediaItem()
+                    if (mutablePrefs[key] != null) SyncRemovals.resume(mutablePrefs, ids, modifiedAt)
+                    mutablePrefs.remove(key)
+                    mutablePrefs.remove(durationKey(record.chatId, record.messageId))
+                    mutablePrefs.remove(metaKey(record.chatId, record.messageId))
+                    if (played != null) forgetCopies(mutablePrefs, played)
+                } else {
+                    mutablePrefs[key] = positionMs
+                    if (durationMs > 0L) mutablePrefs[durationKey(record.chatId, record.messageId)] = durationMs
+                    if (resolvedMeta != null) mutablePrefs[metaKey(record.chatId, record.messageId)] = resolvedMeta
+                    mutablePrefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
+                    evictOldestHistory(mutablePrefs)
+                }
+            }
+        }
+    }
+
+    private fun homeCachedRecord(folder: String?, chatId: Long, messageId: Long, updatedAt: Long): ResumeRecord? {
+        if (Accounts.activeFolder.value != folder) return null
+        val snap = runCatching { HomeCache.load() }.getOrNull() ?: return null
+        val item = snap.loaded[chatId]?.firstOrNull { it.messageId == messageId }
+            ?: snap.recent?.firstOrNull { it.chatId == chatId && it.messageId == messageId }
+            ?: snap.art[progressKey(chatId, messageId)]
+            ?: return null
+        val chatTitle = snap.chats.firstOrNull { it.id == chatId }?.title.orEmpty()
+        return ResumeRecord(
+            chatId = chatId,
+            messageId = messageId,
+            fileId = item.fileId,
+            title = item.title,
+            chatTitle = chatTitle,
+            sizeBytes = item.sizeBytes,
+            durationSec = item.durationSec,
+            positionMs = 0L,
+            durationMs = item.durationSec * 1_000L,
+            updatedAt = updatedAt,
+            fileName = item.fileName,
+            caption = item.caption,
+        )
     }
 
     /** The record [description] describes for the ids, else the one stored for them, or null. */
@@ -4564,6 +4912,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * while its own map is walked otherwise.
      */
     suspend fun clearWatchHistory() {
+        val folder = activeWriteFolder()
+        liveResume.awaitFolded(folder)
         prefs.edit { prefs ->
             val doomed = prefs.asMap().keys.filter { key ->
                 val name = key.name
@@ -4577,6 +4927,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
             SyncRemovals.prune(prefs, at)
         }
+        liveResume.clearFolder(folder)
     }
 
     /**
@@ -4588,6 +4939,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * the tab, so anything it deletes is exactly what the tab could not show.
      */
     suspend fun pruneBrokenHistory(): Int {
+        liveResume.awaitFolded()
         var removed = 0
         prefs.edit { prefs ->
             // Collected before anything is removed: [MutablePreferences] is being written to while
@@ -4620,7 +4972,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     // ---- backup -----------------------------------------------------------------------------
 
     /** Every stored value under its stored name, for [Backups.collect] and [Backups.plan]. */
-    suspend fun rawEntries(): Map<String, Any> = prefs.data.first().asMap().mapKeys { it.key.name }
+    suspend fun rawEntries(): Map<String, Any> {
+        liveResume.awaitFolded()
+        return prefs.data.first().asMap().mapKeys { it.key.name }
+    }
 
     /**
      * Writes what [writes] returns for the store as it is at that moment, in one edit, so nothing
@@ -4628,7 +4983,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * The history cap is applied after, as after any other resume point.
      */
     suspend fun restoreEntries(writes: (Map<String, Any>) -> Map<String, Any>) {
-        prefs.edit { prefs ->
+        liveResume.awaitFolded()
+        val updated = prefs.edit { prefs ->
             val now = prefs.asMap().mapKeys { it.key.name }
             val written = writes(now)
             for ((name, value) in written) prefs.putRaw(name, value)
@@ -4653,6 +5009,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
             evictOldestHistory(prefs)
         }
+        notifyLaunchFlags(hasLockOnOpen = hasLockOnOpenOf(updated), openLastChat = updated[OPEN_LAST_CHAT] ?: false)
     }
 
     /**
@@ -4662,14 +5019,26 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * place of its own to read it from (Start over on a copy never played).
      */
     suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null) = owned(owner) {
+        val folder = activeWriteFolder(owner)
+        liveResume.awaitFolded(folder)
+        val ownerCheck = owner ?: currentCoroutineContext()[AccountOwner]?.stamp
+        if (ownerCheck != null && ownerCheck != Accounts.stamp) return@owned
+        var playedItem: MediaItem? = item
         prefs.edit {
             val played = item ?: recordOf(it, chatId, messageId, null)?.toMediaItem()
+            playedItem = played
             if (it[resumeKey(chatId, messageId)] != null) SyncRemovals.resume(it, progressKey(chatId, messageId))
             it.remove(resumeKey(chatId, messageId))
             it.remove(durationKey(chatId, messageId))
             it.remove(metaKey(chatId, messageId))
             if (played != null) forgetCopies(it, played)
             SyncRemovals.prune(it)
+        }
+        val matchPlayed = playedItem
+        liveResume.clearMatching(folder) { cur ->
+            (cur.chatId == chatId && cur.messageId == messageId) ||
+                (matchPlayed != null && cur.description != null &&
+                    ResumeRecord.decode(progressKey(cur.chatId, cur.messageId), cur.description, 0L, 0L)?.let { VideoCopies.sameVideo(matchPlayed, it) } == true)
         }
     }
 
@@ -4678,7 +5047,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * ([HomeRows.foldCopies]): every copy goes, in one edit, so none comes up in its place.
      */
     suspend fun clearResumeCopies(record: ResumeRecord) {
+        val folder = activeWriteFolder()
+        liveResume.awaitFolded(folder)
         val copies = HomeRows.copiesOf(record, continueWatching.first())
+        val copyKeys = copies.mapTo(HashSet()) { progressKey(it.chatId, it.messageId) }
         prefs.edit {
             val at = System.currentTimeMillis()
             for (copy in copies) {
@@ -4689,6 +5061,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
             SyncRemovals.prune(it, at)
         }
+        liveResume.clearMatching(folder) { progressKey(it.chatId, it.messageId) in copyKeys }
     }
 
     /**
@@ -4699,8 +5072,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun takeResume(ids: Collection<String>): Map<String, Any> {
         if (ids.isEmpty()) return emptyMap()
+        val folder = activeWriteFolder()
+        liveResume.awaitFolded(folder)
         val wanted = ids.toHashSet()
         val taken = LinkedHashMap<String, Any>()
+        val activeLive = liveResume.overlayFor()
+        if (activeLive != null && progressKey(activeLive.chatId, activeLive.messageId) in wanted) {
+            val key = progressKey(activeLive.chatId, activeLive.messageId)
+            taken["resume_$key"] = activeLive.positionMs
+            if (activeLive.durationMs > 0L) taken["duration_$key"] = activeLive.durationMs
+            if (activeLive.description != null) taken["meta_$key"] = activeLive.description
+        }
         prefs.edit { prefs ->
             // Collected before anything is removed: the map cannot be walked while it is written.
             val doomed = prefs.asMap().entries.filter { (key, _) ->
@@ -4709,12 +5091,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
             val at = System.currentTimeMillis()
             for ((key, value) in doomed) {
-                taken[key.name] = value
+                if (key.name !in taken) taken[key.name] = value
                 key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { SyncRemovals.resume(prefs, it, at) }
                 prefs.remove(key)
             }
             SyncRemovals.prune(prefs, at)
         }
+        liveResume.clearMatching(folder) { progressKey(it.chatId, it.messageId) in wanted }
         return taken
     }
 
@@ -4725,6 +5108,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun putBackResume(taken: Map<String, Any>) {
         if (taken.isEmpty()) return
+        liveResume.awaitFolded()
         prefs.edit { prefs ->
             val byIds = taken.entries.groupBy { (name, _) -> RESUME_LINES.firstNotNullOfOrNull { name.removePrefixOrNull(it) }.orEmpty() }
             for ((ids, lines) in byIds) {
@@ -4750,14 +5134,29 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
          */
         const val FILE_NAME = "tmplayer.preferences_pb"
 
+        /**
+         * Optional listener invoked when device lock-on-open/kids-lock or per-profile `openLastChat`
+         * changes on a disk-backed store, so the Android shell can mirror 1-byte synchronous launch
+         * flags without waiting on DataStore during frame-1 startup.
+         */
+        @Volatile
+        var onLaunchFlagsChanged: ((folder: String?, hasLockOnOpen: Boolean?, openLastChat: Boolean?) -> Unit)? = null
+
         /** Whether the Tips card may show on Home: the tour was never taken or turned down. */
         fun tipsDue(state: TourState): Boolean = state == TourState.Never
 
         /**
          * Opens the store at [file]. Call once per process and share the result. The account's
-         * keys are the open profile's ([AccountScopedDataStore], HX88).
+         * keys are the open profile's ([AccountScopedDataStore], HX88), and the 24-byte
+         * [LiveResumeHeartbeat] crash file lives beside [file], scoped per profile.
          */
-        fun openDataStore(file: File): DataStore<Preferences> = AccountScopedDataStore.opened(openSafeDataStore(file))
+        fun openDataStore(file: File): DataStore<Preferences> =
+            AccountScopedDataStore.opened(openSafeDataStore(file)).also { store ->
+                LiveResumeHeartbeat.bindCrashFile(
+                    store,
+                    File(file.parentFile ?: File("."), LiveResumeHeartbeat.FILE_NAME),
+                )
+            }
 
         /** Whether launch should skip the chat list, given what is remembered and the setting. */
         fun autoOpenChatId(lastChatId: Long, enabled: Boolean): Long? =
