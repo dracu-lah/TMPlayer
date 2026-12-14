@@ -163,7 +163,12 @@ fun MediaDetailScreen(
     // The first frame waits, a moment at most, for what the caches hold: a page seen before is
     // drawn whole at once, and one new to the device holds places for what is still coming.
     val logoReady = rememberTitleLogoReady(meta, metaState.settled)
-    val firstPaint = rememberFirstPaint(item.id, metaState.settled && extrasState.settled && logoReady)
+    // A copy picked from the chips turns the page to another file, but it is the same page: its
+    // first paint, focus and scroll stay (a viewer on a chip stays on the chip).
+    val visit = remember { CopyVisit(item.id) }
+    visit.see(item.id)
+    LaunchedEffect(item.id) { visit.settle() }
+    val firstPaint = rememberFirstPaint(visit.key, metaState.settled && extrasState.settled && logoReady)
     val cover = rememberCover(item)
     // A record's item (opened from Continue watching, say) carries no thumbnail: its picture is
     // looked up, as the card it was opened from did.
@@ -172,7 +177,7 @@ fun MediaDetailScreen(
     val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
     val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
     val source = remember(item.id, art, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl) }
-    val page = DetailPage(item, chatTitle, watched, finished, rows, meta, extras, source, firstAction, onOpenItem, bookmarks, onOpenBookmark, onPickCopy, copyStarted, metaState, extrasState)
+    val page = DetailPage(item, chatTitle, watched, finished, rows, meta, extras, source, firstAction, onOpenItem, bookmarks, onOpenBookmark, onPickCopy?.let { pick -> { copy: MediaItem -> visit.picking(); pick(copy) } }, copyStarted, metaState, extrasState, visit.key)
     // Decided on the first frame and kept for the visit, the phone turned included.
     val holds = rememberHolds(page, firstPaint)
     val scroll = rememberScrollState()
@@ -282,6 +287,8 @@ private class DetailPage(
     val metaState: MetaState<MetaInfo>,
     /** The extras, and whether more may still come of them (the scores, after a kept answer). */
     val extrasState: MetaState<MetaExtras>,
+    /** [CopyVisit.key]: what the focus and the scroll start over for. */
+    val visitKey: String,
 )
 
 /**
@@ -396,7 +403,7 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                     ProtectedNote(page.item)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), headlineOnly = true, compactPortrait = false)
+                    Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes))
                     Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
                     TelegramQualityLine(page.item)
                 }
@@ -404,13 +411,12 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
             }
             Box(Modifier.widthIn(max = 720.dp)) { DetailBookmarks(page.bookmarks, page.onOpenBookmark) }
             BelowTheFold(page, holds, unmatched = unmatched, includeInlineFacts = tv && !unmatched, episodesModifier = Modifier.bringIntoViewRequester(episodes))
-            if (tv) MoreActions(page)
             QuietAttributionFooter(page)
             Spacer(Modifier.height(24.dp))
         }
     }
     val back = LocalDetailReturn.current
-    LaunchedEffect(page.item.id) {
+    LaunchedEffect(page.visitKey) {
         if (back.tookFocus()) return@LaunchedEffect
         var tries = 0
         while (tries++ < 3 && runCatching { page.firstAction?.requestFocus() }.getOrNull() != true) androidx.compose.runtime.withFrameNanos { }
@@ -464,14 +470,7 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
             Spacer(Modifier.height(0.dp))
             Column(Modifier.revealFromTop(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 FactsBlock(page, holds, centered = centered)
-                Actions(
-                    page,
-                    holds,
-                    primaryFullWidth = !centered,
-                    onEpisodes = episodesButton(page.item, page.meta, episodes),
-                    headlineOnly = true,
-                    compactPortrait = centered,
-                )
+                Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), centered = centered)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
                     TelegramQualityLine(page.item)
@@ -490,7 +489,7 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
     }
 }
 
-private fun headingOf(item: MediaItem, meta: MetaInfo?): String {
+internal fun headingOf(item: MediaItem, meta: MetaInfo?): String {
     val parsed = item.parsedName
     return meta?.title?.takeIf { it.isNotBlank() }
         ?: parsed.title.ifBlank { item.title }.let { if (' ' in it) it else it.replace(JOINERS, " ") }
@@ -707,30 +706,20 @@ private fun ProtectedNote(item: MediaItem) {
     )
 }
 
-private val DOWNLOAD_ACTIONS = setOf(
-    DetailAction.Download,
-    DetailAction.SaveToDownloads,
-    DetailAction.InDownloads,
-    DetailAction.CancelDownload,
-)
-
 /**
- * Primary Play / Resume pill (T3.33, no time inside), secondary Download button beside it on
- * portrait touch, thin resume progress + "31 min left" + Start over under it, then at most 4
- * top-priority actions with everything secondary moved into the `More` bottom sheet (Requirement 2).
+ * Play (or Resume, with no time inside) with the round Download beside it, the resume line under
+ * it, then the bar of at most four actions (Watch later, Watched, Trailer or Share, More) on every
+ * layout: [centered] on a phone held upright, from the start edge in a wide window or on a
+ * television. Everything else is a line of the More sheet ([DetailActionBar]).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Actions(
     page: DetailPage,
     holds: Holds,
-    primaryFullWidth: Boolean = false,
     onEpisodes: (() -> Unit)? = null,
-    headlineOnly: Boolean = false,
-    compactPortrait: Boolean = false,
+    centered: Boolean = false,
 ) {
     val s = LocalStrings.current
-    val tv = !isTouch()
     val trailers = rememberTrailerLauncher()
     TrailerHost(trailers)
     val online = OnlineMetadata.current
@@ -739,132 +728,54 @@ private fun Actions(
     val primary = page.rows.firstOrNull()
     val startOverRow = page.rows.firstOrNull { it.action == DetailAction.StartOver }
     val extrasWaiting = !page.extrasState.settled && !holds.expired
-    var moreOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-
     val heading = remember(page.item, page.meta) { headingOf(page.item, page.meta) }
     val rawFacts = remember(page.item) { MediaFacts.of(page.item) }
-
-    if (compactPortrait) {
-        val downloadRow = page.rows.drop(1).firstOrNull { it.action in DOWNLOAD_ACTIONS }
-        val watchLaterRow = page.rows.drop(1).firstOrNull {
-            it.action == DetailAction.AddWatchLater || it.action == DetailAction.RemoveWatchLater
-        }
-        val watchedRow = page.rows.drop(1).firstOrNull {
-            it.action == DetailAction.MarkWatched || it.action == DetailAction.MarkUnwatched
-        }
-        val shareRow = page.rows.drop(1).firstOrNull { it.action == DetailAction.Share }
-        val episodesRow = onEpisodes?.let {
-            DetailRow(DetailAction.Play, s.detailEpisodes, TmIcons.Episodes, onSelect = it)
-        }
-        val trailerRow = if (!unmatched && (trailer != null || holds.trailer)) {
-            DetailRow(
-                DetailAction.Play,
-                s.metadataTrailer,
-                TrailerIcon,
-                onSelect = { trailer?.let(trailers::open) },
-                placeholder = trailer == null,
-            )
-        } else {
-            null
-        }
-
-        val usedInBar = HashSet<DetailRow>()
-        downloadRow?.let(usedInBar::add)
-        startOverRow?.let(usedInBar::add)
-
-        val candidates = buildList {
-            trailerRow?.let(::add)
-            watchLaterRow?.let {
-                usedInBar += it
-                add(it)
-            }
-            watchedRow?.let {
-                usedInBar += it
-                add(it)
-            }
-            if (trailerRow == null && episodesRow != null) {
-                add(episodesRow)
-            } else if (trailerRow == null && shareRow != null) {
-                usedInBar += shareRow
-                add(shareRow)
-            }
-        }
-
-        val overflowRows = buildList {
-            if (episodesRow != null && episodesRow !in candidates) add(episodesRow)
-            page.rows.drop(1).forEach { row ->
-                if (row !in usedInBar) add(row)
-            }
-        }
-        val needsMore = overflowRows.isNotEmpty() || !unmatched
-        val barRows = if (needsMore) candidates.take(3) else candidates.take(4)
-        // If a candidate was trimmed to make room for More, keep it inside the More sheet.
-        val trimmedToMore = candidates.drop(barRows.size).filter { !it.placeholder }
-        val allMoreRows = trimmedToMore + overflowRows
-
-        val barItems = buildList {
-            barRows.forEach { row ->
-                val isSave = row.action == DetailAction.AddWatchLater || row.action == DetailAction.RemoveWatchLater
-                add(
-                    PriorityActionItem(
-                        key = slotOf(row),
-                        label = row.label,
-                        short = roundLabel(row, s),
-                        icon = if (isSave && !row.on) TmIcons.Bookmark else row.roundIcon,
-                        onClick = row.onSelect,
-                        detail = row.detail,
-                        toggles = togglesOn(row.action),
-                        on = row.on,
-                        enabled = row.enabled,
-                        ghost = row.placeholder,
-                        waiting = row.placeholder && extrasWaiting,
-                    ),
+    val episodesRow = onEpisodes?.let { DetailRow(DetailAction.Play, s.detailEpisodes, TmIcons.Episodes, onSelect = it) }
+    val trailerRow = if (!unmatched && (trailer != null || holds.trailer)) {
+        DetailRow(
+            DetailAction.Play,
+            s.metadataTrailer,
+            TrailerIcon,
+            onSelect = { trailer?.let(trailers::open) },
+            placeholder = trailer == null,
+        )
+    } else {
+        null
+    }
+    val model = actionBarModel(page.rows, episodesRow, trailerRow, unmatched)
+    val side = if (centered) Alignment.CenterHorizontally else Alignment.Start
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = side,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (primary != null) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, side),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HeroPill(
+                    label = detailPrimaryLabel(primary, page.watched, page.finished, s),
+                    icon = primary.icon,
+                    onClick = primary.onSelect,
+                    compact = centered,
+                    focusRequester = page.firstAction,
                 )
-            }
-            if (needsMore) {
-                add(
-                    PriorityActionItem(
-                        key = "more-overflow",
-                        label = s.commonMore,
-                        short = s.commonMore,
-                        icon = TmIcons.MoreVert,
-                        onClick = { moreOpen = true },
-                    ),
-                )
-            }
-        }
-
-        Column(
-            Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (primary != null) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HeroPill(
-                        label = detailPrimaryLabel(primary, page.watched, page.finished, s),
-                        icon = primary.icon,
-                        onClick = primary.onSelect,
-                        compact = true,
-                        focusRequester = page.firstAction,
+                model.download?.let { dl ->
+                    SecondaryRoundIconButton(
+                        label = dl.label,
+                        icon = dl.roundIcon,
+                        onClick = dl.onSelect,
+                        detail = dl.detail,
+                        progress = dl.progress,
+                        enabled = dl.enabled,
+                        on = dl.on,
                     )
-                    downloadRow?.let { dl ->
-                        SecondaryRoundIconButton(
-                            label = dl.label,
-                            icon = dl.roundIcon,
-                            onClick = dl.onSelect,
-                            detail = dl.detail,
-                            progress = dl.progress,
-                            enabled = dl.enabled,
-                            on = dl.on,
-                        )
-                    }
                 }
             }
+        }
+        if (centered) {
             ResumeLine(
                 page.watched,
                 page.finished,
@@ -872,98 +783,22 @@ private fun Actions(
                 onStartOver = startOverRow?.onSelect,
                 centered = true,
             )
-            FlatPriorityActionRow(barItems)
-            page.rows.firstNotNullOfOrNull { it.status }?.let { line ->
-                Text(
-                    line,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Tone.muted,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            trailers.unopened?.let { TrailerQr(it, Modifier.padding(vertical = 8.dp)) }
-            val why = rememberPosterWhy(page.item, matched = page.meta != null, settled = page.metaState.settled)
-            if (why != null && page.meta == null) {
-                PosterWhyLine(why, onTurnOn = { online?.setEnabled(true) }, onFix = fixMatchOf(page.rows))
-            }
         }
-        if (moreOpen) {
-            DetailMoreSheet(
-                title = heading,
-                rows = allMoreRows,
-                onDismiss = { moreOpen = false },
-                fileDetails = {
-                    DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
-                },
-            )
-        }
-        return
-    }
-
-    val overflowForWideTouch = if (!tv && headlineOnly) {
-        page.rows.drop(1).filter { it.action !in headlineActions(tv = false) && it.action != DetailAction.StartOver }
-    } else {
-        emptyList()
-    }
-    val others = buildList {
-        addAll(
-            page.rows.drop(1).filter { row ->
-                if (!tv && row.action == DetailAction.StartOver && page.watched != null && !page.finished) {
-                    false
-                } else {
-                    !headlineOnly || row.action in headlineActions(tv)
-                }
+        DetailActionBar(
+            model = model,
+            title = heading,
+            extrasWaiting = extrasWaiting,
+            align = side,
+            fileDetails = {
+                DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
             },
         )
-        if (onEpisodes != null) {
-            val row = DetailRow(DetailAction.Play, s.detailEpisodes, TmIcons.Episodes, onSelect = onEpisodes)
-            if (holds.episodesFirst) add(0, row) else add(row)
-        }
-        if (!unmatched && (trailer != null || holds.trailer)) {
-            add(DetailRow(DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = { trailer?.let(trailers::open) }, placeholder = trailer == null))
-        }
-        if (!tv && (overflowForWideTouch.isNotEmpty() || !unmatched)) {
-            add(DetailRow(DetailAction.Play, s.commonMore, TmIcons.MoreVert, onSelect = { moreOpen = true }))
-        }
-    }
-    val hero: @Composable (Modifier) -> Unit = { modifier ->
-        if (primary != null) {
-            HeroPill(
-                detailPrimaryLabel(primary, page.watched, page.finished, s),
-                primary.icon,
-                primary.onSelect,
-                modifier,
-                focusRequester = page.firstAction,
-            )
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (tv) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                hero(Modifier)
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
-            }
-        } else if (!primaryFullWidth) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                hero(Modifier.padding(end = 8.dp))
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
-            }
-        } else {
-            hero(Modifier.fillMaxWidth())
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, if (headlineOnly) Alignment.CenterHorizontally else Alignment.Start),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                others.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled, ghost = it.placeholder, waiting = it.placeholder && extrasWaiting) } }
-            }
-        }
         page.rows.firstNotNullOfOrNull { it.status }?.let { line ->
             Text(
                 line,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Tone.muted,
+                textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -973,30 +808,6 @@ private fun Actions(
             PosterWhyLine(why, onTurnOn = { online?.setEnabled(true) }, onFix = fixMatchOf(page.rows))
         }
     }
-    if (moreOpen) {
-        DetailMoreSheet(
-            title = heading,
-            rows = overflowForWideTouch,
-            onDismiss = { moreOpen = false },
-            fileDetails = {
-                DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
-            },
-        )
-    }
-}
-
-private fun slotOf(row: DetailRow): Any = when (row.action) {
-    DetailAction.MarkWatched, DetailAction.MarkUnwatched -> DetailAction.MarkWatched
-    DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> DetailAction.AddWatchLater
-    DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.InDownloads, DetailAction.CancelDownload -> DetailAction.Download
-    DetailAction.Play -> row.label
-    else -> row.action
-}
-
-private fun togglesOn(action: DetailAction): Boolean? = when (action) {
-    DetailAction.MarkWatched, DetailAction.AddWatchLater -> true
-    DetailAction.MarkUnwatched, DetailAction.RemoveWatchLater -> false
-    else -> null
 }
 
 internal val HEADLINE_ACTIONS = setOf(
@@ -1009,25 +820,6 @@ internal val HEADLINE_ACTIONS = setOf(
     DetailAction.InDownloads,
     DetailAction.CancelDownload,
 )
-
-internal fun headlineActions(tv: Boolean): Set<DetailAction> =
-    if (tv) HEADLINE_ACTIONS + DetailAction.AddToList else HEADLINE_ACTIONS
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MoreActions(page: DetailPage) {
-    val s = LocalStrings.current
-    val tv = !isTouch()
-    val rest = page.rows.drop(1).filter { it.action !in headlineActions(tv) }
-    if (rest.isEmpty()) return
-    FlowRow(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 4.dp, if (tv) Alignment.Start else Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
-    ) {
-        rest.forEach { androidx.compose.runtime.key(slotOf(it)) { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), toggles = togglesOn(it.action), on = it.on, progress = it.progress, enabled = it.enabled) } }
-    }
-}
 
 /** The cast, seasons/episodes, and "More like this" below the first screen; no raw file spec clutter on lean/touch pages. */
 @Composable
@@ -1156,3 +948,29 @@ internal fun episodesButton(item: MediaItem, meta: MetaInfo?, target: BringIntoV
 
 private const val FOCUS_SETTLE_MS = 120L
 private val JOINERS = Regex("[-_.]+")
+
+/**
+ * The page's visit: [key] is the item opened, and stays through a copy picked on the page
+ * ([picking] before the pick, [see] with the item that follows), so only a different video
+ * counts as a new page for its first paint, its focus and its scroll.
+ */
+internal class CopyVisit(first: String) {
+    var key: String = first
+        private set
+    private var last: String = first
+    private var picked = false
+
+    fun picking() {
+        picked = true
+    }
+
+    fun see(id: String) {
+        if (id == last) return
+        last = id
+        if (!picked) key = id
+    }
+
+    fun settle() {
+        picked = false
+    }
+}

@@ -1099,6 +1099,11 @@ fun SeriesPanel(
     onlyMine: Boolean = false,
     onOnlyMine: ((Boolean) -> Unit)? = null,
     /**
+     * "Fix this video" for the show: opens the platform's fix window over its first episode, which
+     * the match of the whole show follows. Null leaves Fix match out of the More sheet.
+     */
+    onFixMatch: (() -> Unit)? = null,
+    /**
      * "Find in other chats": searches the words (the show and the episode's code) across the
      * viewer's other chats. Null leaves that button out of a missing episode's card.
      */
@@ -1462,175 +1467,46 @@ fun SeriesPanel(
             val startOverCurrent = onStartOver?.let { restart ->
                 { restart(copyOf(target, next?.item ?: watch.pick(target, progress))) }
             }
-            val others = buildList {
-                if (tv && startOverCurrent != null && hasResumePoint(targetPoint)) {
-                    add(PageAction(s.detailStartOver, TmIcons.Refresh, startOverCurrent))
-                }
-                showActions?.let { addAll(showPageActions(it, progress.finished, marking, s)) }
-                if (onOnlyMine != null && SeriesGuideRows.hasGaps(full)) {
-                    add(
-                        PageAction(
-                            if (onlyMine) s.seriesShowAll else s.seriesOnlyMine,
-                            TmIcons.FilterHorizontal,
-                            { onOnlyMine(!onlyMine) },
-                            short = if (onlyMine) s.seriesShowAllShort else s.seriesOnlyMineShort,
-                            toggles = !onlyMine,
-                        ),
-                    )
-                }
-                if (!unmatched && (trailer != null || holdTrailer)) {
-                    add(PageAction(s.metadataTrailer, TrailerIcon, { trailer?.let(trailers::open); Unit }))
-                }
-                if (downloads) {
-                    add(
-                        when (buttons.state) {
-                            SeasonDownload.State.Fetch -> PageAction(
-                                s.seriesDownloadSeason,
-                                TmIcons.Download,
-                                {
-                                    buttons.asked = true
-                                    onDownload?.invoke(watch.download(series, shown, SeasonDownload.Which.Season))
-                                    Unit
-                                },
-                                progress = if (buttons.asked) 0f else null,
-                            )
-                            SeasonDownload.State.Coming ->
-                                PageAction(s.downloadsDownloading, TmIcons.Download, {}, enabled = false, progress = buttons.progress)
-                            SeasonDownload.State.Done ->
-                                PageAction(s.downloadsDownloaded, TmIcons.Download, {}, enabled = false)
-                            SeasonDownload.State.Nothing ->
-                                PageAction(s.seriesDownloadSeason, TmIcons.Download, {}, enabled = false)
-                        },
-                    )
-                }
-                if (keepNext != null && series.episodes.any { it.item.canBeSaved }) {
-                    val left = keepNextHasNext(series, watch.finished)
-                    add(
-                        PageAction(
-                            s.downloadsKeepNext(count = com.tmplayer.data.KeepNextPlanner.DEFAULT_COUNT),
-                            TmIcons.Download,
-                            { keepNext.onChange(!keepNext.on) },
-                            enabled = keepNext.on || left,
-                            short = s.downloadsKeepNextShort,
-                            toggles = !keepNext.on,
-                            on = keepNext.on,
-                        ),
-                    )
-                }
-                if (bothDownloads) {
-                    add(
-                        PageAction(
-                            s.seriesDownloadUnwatched,
-                            TmIcons.Download,
-                            {
-                                buttons.asked = true
-                                onDownload?.invoke(watch.download(series, shown, SeasonDownload.Which.Unwatched))
-                                Unit
-                            },
-                            enabled = buttons.unwatchedLeft,
-                        ),
-                    )
-                }
-            }
+            // What the More sheet holds ([SeriesMoreOverlay]): the page's lists, chat, Only mine (only
+            // where a season has gaps), the download choices, Keep next, the qualities and Fix match.
+            val hasMore = showActions != null ||
+                onFixMatch != null ||
+                (onOnlyMine != null && SeriesGuideRows.hasGaps(full)) ||
+                downloads ||
+                bothDownloads ||
+                (keepNext != null && series.episodes.any { it.item.canBeSaved }) ||
+                heights.size >= 2
             val playLabel = seriesPlayLabel(target.code, targetPoint, anyWatched = progress.watched > 0, withTimeLeft = false)
-            val hero: @Composable (Modifier) -> Unit = { m ->
-                HeroPill(
-                    label = playLabel,
-                    icon = TmIcons.Play,
-                    onClick = playCurrent,
-                    modifier = m.then(downToUpNext).onPlaced { playPlaced = true }.onFocusChanged { playFocused = it.hasFocus },
-                    focusRequester = playFocus,
-                )
-            }
-            if (portraitCentered) {
-                SeriesPortraitActions(
-                    playLabel = playLabel,
-                    onPlay = playCurrent,
-                    playModifier = Modifier.then(downToUpNext).onPlaced { playPlaced = true }.onFocusChanged { playFocused = it.hasFocus },
-                    playFocus = playFocus,
-                    targetPoint = targetPoint,
-                    targetDurationSec = target.item.durationSec,
-                    onStartOver = startOverCurrent,
-                    showActions = showActions,
-                    allWatched = progress.finished,
-                    marking = marking,
-                    trailer = trailer,
-                    holdTrailer = holdTrailer && !unmatched,
-                    extrasWaiting = !extrasState.settled && !expired,
-                    onOpenTrailer = { trailer?.let(trailers::open); Unit },
-                    downloads = downloads,
-                    buttons = buttons,
-                    onDownloadSeason = {
-                        buttons.asked = true
-                        onDownload?.invoke(watch.download(series, shown, SeasonDownload.Which.Season))
-                        Unit
-                    },
-                    hasMore = others.isNotEmpty() || heights.size >= 2,
-                    onOpenMore = { uiState.moreOpen = true },
-                    unopenedTrailer = trailers.unopened?.takeIf { it == extras?.trailer },
-                    modifier = Modifier.padding(pad),
-                )
-            } else {
-                Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (large) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                            HeroPill(
-                                label = playLabel,
-                                icon = TmIcons.Play,
-                                onClick = playCurrent,
-                                modifier = Modifier.onPlaced { playPlaced = true }.onFocusChanged { playFocused = it.hasFocus },
-                                focusRequester = playFocus,
-                                large = true,
-                            )
-                            others.forEach { action ->
-                                val trailerSlot = trailerGhost && action.label == s.metadataTrailer
-                                WideIconAction(
-                                    action.label, action.icon, action.run,
-                                    ghost = trailerSlot,
-                                    waiting = trailerSlot && !extrasState.settled && !expired,
-                                    progress = action.progress,
-                                    enabled = action.enabled,
-                                    on = action.on,
-                                    short = action.short ?: roundLabel(action.label, s),
-                                )
-                            }
-                        }
-                    } else if (tv) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            hero(Modifier)
-                            others.forEach { action ->
-                                RoundAction(
-                                    action.label, action.icon, action.run,
-                                    short = action.short ?: roundLabel(action.label, s),
-                                    toggles = action.toggles,
-                                    on = action.on,
-                                    ghost = trailerGhost && action.label == s.metadataTrailer,
-                                    waiting = trailerGhost && action.label == s.metadataTrailer && !extrasState.settled && !expired,
-                                    progress = action.progress,
-                                    enabled = action.enabled,
-                                )
-                            }
-                        }
-                    } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            hero(Modifier)
-                            others.forEach { action ->
-                                RoundAction(
-                                    action.label, action.icon, action.run,
-                                    short = action.short ?: roundLabel(action.label, s),
-                                    toggles = action.toggles,
-                                    on = action.on,
-                                    ghost = trailerGhost && action.label == s.metadataTrailer,
-                                    waiting = trailerGhost && action.label == s.metadataTrailer && !extrasState.settled && !expired,
-                                    progress = action.progress,
-                                    enabled = action.enabled,
-                                )
-                            }
-                        }
-                    }
-                    trailers.unopened?.takeIf { it == extras?.trailer }?.let { TrailerQr(it) }
-                }
-            }
+            SeriesPortraitActions(
+                playLabel = playLabel,
+                onPlay = playCurrent,
+                playModifier = Modifier.then(downToUpNext).onPlaced { playPlaced = true }.onFocusChanged { playFocused = it.hasFocus },
+                playFocus = playFocus,
+                targetPoint = targetPoint,
+                targetDurationSec = target.item.durationSec,
+                onStartOver = startOverCurrent,
+                showActions = showActions,
+                allWatched = progress.finished,
+                marking = marking,
+                trailer = trailer,
+                holdTrailer = holdTrailer && !unmatched,
+                extrasWaiting = !extrasState.settled && !expired,
+                onOpenTrailer = { trailer?.let(trailers::open); Unit },
+                downloads = downloads,
+                buttons = buttons,
+                onDownloadSeason = {
+                    buttons.asked = true
+                    onDownload?.invoke(watch.download(series, shown, SeasonDownload.Which.Season))
+                    Unit
+                },
+                hasMore = hasMore,
+                moreOpen = uiState.moreOpen,
+                onOpenMore = { uiState.moreOpen = true },
+                unopenedTrailer = trailers.unopened?.takeIf { it == extras?.trailer },
+                centered = portraitCentered,
+                large = large,
+                modifier = Modifier.padding(pad),
+            )
         }
 
         // One episode's card, in the list or in a row of the grid below.
@@ -1936,6 +1812,7 @@ fun SeriesPanel(
             marking = marking,
             onlyMine = onlyMine,
             onOnlyMine = if (onOnlyMine != null && SeriesGuideRows.hasGaps(full)) onOnlyMine else null,
+            onFixMatch = onFixMatch,
             downloads = downloads,
             bothDownloads = bothDownloads,
             buttons = buttons,
@@ -2459,11 +2336,17 @@ private fun SeriesPortraitActions(
     buttons: SeasonButtons,
     onDownloadSeason: () -> Unit,
     hasMore: Boolean,
+    moreOpen: Boolean,
     onOpenMore: () -> Unit,
     unopenedTrailer: com.tmplayer.online.MetaTrailer?,
+    centered: Boolean,
+    large: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
+    val moreFocus = remember { FocusRequester() }
+    MoreFocusReturn(moreOpen, moreFocus)
+    val side = if (centered) Alignment.CenterHorizontally else Alignment.Start
     val items = buildList {
         if (trailer != null || holdTrailer) {
             add(
@@ -2506,30 +2389,32 @@ private fun SeriesPortraitActions(
         if (hasMore) {
             add(
                 PriorityActionItem(
-                    key = "series-more",
+                    key = "more-overflow",
                     label = s.commonMore,
                     short = s.commonMore,
                     icon = TmIcons.MoreVert,
                     onClick = onOpenMore,
+                    focusRequester = moreFocus,
                 ),
             )
         }
     }
     Column(
         modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = side,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, side),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HeroPill(
                 label = playLabel,
                 icon = TmIcons.Play,
                 onClick = onPlay,
-                compact = true,
+                compact = centered,
+                large = large,
                 modifier = playModifier,
                 focusRequester = playFocus,
             )
@@ -2559,10 +2444,10 @@ private fun SeriesPortraitActions(
                 finished = false,
                 durationSec = targetDurationSec,
                 onStartOver = onStartOver,
-                centered = true,
+                centered = centered,
             )
         }
-        FlatPriorityActionRow(items)
+        FlatPriorityActionRow(items, align = side)
         unopenedTrailer?.let { TrailerQr(it) }
     }
 }
@@ -2652,6 +2537,7 @@ private fun SeriesMoreOverlay(
     marking: MutableState<Boolean>,
     onlyMine: Boolean,
     onOnlyMine: ((Boolean) -> Unit)?,
+    onFixMatch: (() -> Unit)?,
     downloads: Boolean,
     bothDownloads: Boolean,
     buttons: SeasonButtons,
@@ -2663,19 +2549,7 @@ private fun SeriesMoreOverlay(
     onDismiss: () -> Unit,
 ) {
     val s = LocalStrings.current
-    val allWatched = remember(series, watch) { watch.progress(series).finished }
     val rows = buildList {
-        if (showActions?.onMark != null) {
-            add(
-                DetailRow(
-                    action = if (allWatched) com.tmplayer.data.DetailAction.MarkUnwatched else com.tmplayer.data.DetailAction.MarkWatched,
-                    label = if (allWatched) s.gridMarkUnwatched else s.gridMarkWatched,
-                    icon = TmIcons.Check,
-                    onSelect = { marking.value = true },
-                    stateIcon = TmIcons.Check.takeIf { allWatched },
-                ),
-            )
-        }
         showActions?.onAddToList?.let { pick ->
             add(DetailRow(com.tmplayer.data.DetailAction.AddToList, s.listsAddTo, TmIcons.List, s.listsAddToDetail, onSelect = pick))
         }
@@ -2740,6 +2614,9 @@ private fun SeriesMoreOverlay(
                 ),
             )
         }
+        onFixMatch?.let { fix ->
+            add(DetailRow(com.tmplayer.data.DetailAction.FixVideo, s.fixTitle, TmIcons.Edit, s.fixDetail, onSelect = fix))
+        }
         if (heights.size >= 2) {
             heights.forEach { h ->
                 val qLabel = qualityLabel(h)
@@ -2759,22 +2636,6 @@ private fun SeriesMoreOverlay(
         title = title,
         rows = rows,
         onDismiss = onDismiss,
-    )
-}
-
-/** "S2 E3" on the picture's top start: a small dark pill that reads over any frame. */
-@Composable
-internal fun EpisodeNumberBadge(label: String, modifier: Modifier = Modifier) {
-    Text(
-        label,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = Color.White,
-        maxLines = 1,
-        modifier = modifier
-            .clip(RoundedCornerShape(Corner.ExtraSmall))
-            .background(Color.Black.copy(alpha = 0.6f))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
 

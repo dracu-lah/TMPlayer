@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -841,6 +842,12 @@ internal fun SecondaryRoundIconButton(
     }
 }
 
+/** Test tag of each action of the bar below Play: this and the action's key ("more-overflow" for More). */
+const val PRIORITY_ACTION_TAG_PREFIX = "detail-action-"
+
+/** The most actions the bar below Play shows, More included: the rest live in the More sheet. */
+internal const val MAX_PRIORITY_ACTIONS = 4
+
 /** One item in [FlatPriorityActionRow]. */
 internal data class PriorityActionItem(
     val key: Any,
@@ -854,6 +861,8 @@ internal data class PriorityActionItem(
     val enabled: Boolean = true,
     val ghost: Boolean = false,
     val waiting: Boolean = false,
+    /** Put on the action so focus can be handed back to it (More, once its sheet closes). */
+    val focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
 )
 
 /**
@@ -865,12 +874,13 @@ internal data class PriorityActionItem(
 internal fun FlatPriorityActionRow(
     items: List<PriorityActionItem>,
     modifier: Modifier = Modifier,
+    align: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
     if (items.isEmpty()) return
-    val shown = remember(items) { items.take(4) }
+    val shown = remember(items) { items.take(MAX_PRIORITY_ACTIONS) }
     Row(
         modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, align),
         verticalAlignment = Alignment.Top,
     ) {
         shown.forEach { item ->
@@ -914,6 +924,8 @@ private fun FlatPriorityAction(
         modifier
             .graphicsLayer { alpha = shownAlpha }
             .then(if (item.ghost) Modifier.clearAndSetSemantics {} else Modifier)
+            .then(item.focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+            .testTag(PRIORITY_ACTION_TAG_PREFIX + item.key)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(Corner.Medium))
             .background(
@@ -998,6 +1010,11 @@ internal fun DetailMoreSheet(
     val s = LocalStrings.current
     val sheet = LocalSheetHost.current?.takeIf { isTouch() }
     var showingDetails by remember { mutableStateOf(false) }
+    // A remote or a keyboard lands on the first line as the dialog opens; Back closes it ([onDismiss]).
+    val firstLine = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (sheet == null) {
+        LaunchedEffect(showingDetails) { requestFocusWhenReady(firstLine) }
+    }
 
     val content: @Composable () -> Unit = {
         Column(
@@ -1039,8 +1056,9 @@ internal fun DetailMoreSheet(
                     fileDetails()
                 }
             } else {
-                rows.forEach { row ->
+                rows.forEachIndexed { index, row ->
                     DetailMoreLine(
+                        modifier = if (index == 0) Modifier.focusRequester(firstLine) else Modifier,
                         label = row.label,
                         icon = row.roundIcon,
                         detail = row.detail,
@@ -1055,6 +1073,7 @@ internal fun DetailMoreSheet(
                 }
                 if (fileDetails != null) {
                     DetailMoreLine(
+                        modifier = if (rows.isEmpty()) Modifier.focusRequester(firstLine) else Modifier,
                         label = s.detailHeading,
                         icon = TmIcons.Info,
                         detail = null,
@@ -1098,6 +1117,7 @@ internal fun DetailMoreSheet(
 
 @Composable
 private fun DetailMoreLine(
+    modifier: Modifier = Modifier,
     label: String,
     icon: ImageVector,
     detail: String?,
@@ -1117,7 +1137,7 @@ private fun DetailMoreLine(
         else -> Tone.text
     }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(shape)

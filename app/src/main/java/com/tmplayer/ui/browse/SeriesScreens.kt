@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import com.tmplayer.App
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -195,12 +198,42 @@ internal fun SeriesOpened(
     } else {
         null
     }
+    // Fix match: the sheet of a video's page, over the show's first episode (the match is the show's).
+    val fixItem = whole.episodes.firstOrNull()?.item
+    var fixing by remember { mutableStateOf(false) }
+    val strings = com.tmplayer.ui.i18n.LocalStrings.current
+    if (fixing && fixItem != null) {
+        val corrections by com.tmplayer.data.VideoCorrections.state.collectAsStateWithLifecycle()
+        val fixState = com.tmplayer.ui.browse.rememberFixVideoState(
+            fixItem,
+            corrections[fixItem.id],
+            com.tmplayer.ui.online.rememberMatched(fixItem)?.info,
+            canReportTitle = com.tmplayer.data.TitleReports.canReport(fixItem),
+        )
+        FixVideoSheet(
+            state = fixState,
+            onSave = {
+                val app = context.applicationContext
+                fixing = false
+                App.backgroundScope.launch {
+                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle?.ifBlank { null }) }.getOrNull()
+                    if (fault != null) {
+                        withContext(Dispatchers.Main) {
+                            com.tmplayer.ui.components.showMessage(app, strings.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, strings)))
+                        }
+                    }
+                }
+            },
+            onDismiss = { fixing = false },
+        )
+    }
     SeriesPage(
         shownSeries, watch, onPlay, startOver, onDismiss, onLongClick.takeIf { isTouch() }, onDownload, chatTitle, downloadedIds, showActions,
         versions = versionChoice,
         keepNext = keepNext,
         onlyMine = onlyMine,
         onOnlyMine = { on -> scope.launch { settings.setSeriesOnlyMine(on) } },
+        onFixMatch = if (fixItem != null) ({ fixing = true }) else null,
         // The search page opens on the show and the episode's code, once this page has gone.
         onFindElsewhere = { words ->
             SearchRequest.ask(words)
@@ -232,6 +265,7 @@ private fun SeriesPage(
     onlyMine: Boolean,
     onOnlyMine: (Boolean) -> Unit,
     onFindElsewhere: (String) -> Unit,
+    onFixMatch: (() -> Unit)? = null,
     versions: EpisodeVersionChoice? = null,
 ) {
     val touch = isTouch()
@@ -258,6 +292,7 @@ private fun SeriesPage(
                 showActions = showActions,
                 onlyMine = onlyMine,
                 onOnlyMine = onOnlyMine,
+                onFixMatch = onFixMatch,
                 onFindElsewhere = onFindElsewhere,
                 keepNext = keepNext,
                 versions = versions,

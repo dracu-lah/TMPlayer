@@ -180,25 +180,17 @@ fun WideDetailPanel(
     val holdCast = !unmatched && remember(item.id, firstPaint) { !extrasState.settled } && !releaseExtras
     val yearInFacts = remember(item.id, firstPaint) { metaState.settled }
     val episodesFirst = remember(item.id, firstPaint) { parsed.episode != null || meta?.kind == com.tmplayer.online.MetaKind.Show }
-    // Beside Play: the episodes, the everyday switches and the trailer, whose place is held
-    // (unseen) while the extras are on their way. Start over sits in ResumeLine when resuming.
-    val quick = buildList {
-        addAll(
-            rows.drop(1).filter { row ->
-                row.action in WIDE_HEADLINE && !(hasResumeLine && row.action == DetailAction.StartOver)
-            },
-        )
-        if (onEpisodes != null) {
-            val row = DetailRow(DetailAction.Play, s.detailEpisodes, TmIcons.Episodes, onSelect = onEpisodes)
-            if (episodesFirst) add(0, row) else add(row)
-        }
-        val trailer = extras?.trailer
+    // Below Play: Watch later, Watched, Trailer or Share and More, with every other action in the
+    // More dialog. The trailer's place is held (unseen) while the extras are on their way.
+    val episodesRow = onEpisodes?.let { DetailRow(DetailAction.Play, s.detailEpisodes, TmIcons.Episodes, onSelect = it) }
+    val trailerRow = extras?.trailer.let { trailer ->
         if (!unmatched && (trailer != null || holdTrailer)) {
-            add(DetailRow(DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = { trailer?.let(trailers::open) }, placeholder = trailer == null))
+            DetailRow(DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = { trailer?.let(trailers::open) }, placeholder = trailer == null)
+        } else {
+            null
         }
     }
-    // At the foot: the chat, the corrections, the hand offs, the switch for posters while off.
-    val rest = rows.drop(1).filter { it.action !in WIDE_HEADLINE }
+    val bar = actionBarModel(rows, episodesRow, trailerRow, unmatched)
     // Why there is no poster, in one line with the action that fixes it (TS); it replaced the "turn on" button.
     val posterWhy = rememberPosterWhy(item, matched = meta != null, settled = metaState.settled)
 
@@ -286,7 +278,7 @@ fun WideDetailPanel(
             Row(
                 Modifier.padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 primary?.let {
                     HeroPill(
@@ -297,27 +289,26 @@ fun WideDetailPanel(
                         large = true,
                     )
                 }
-                FlowRow(
-                    Modifier.weight(1f, fill = false),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    quick.forEach {
-                        WideIconAction(
-                            it.label,
-                            it.roundIcon,
-                            it.onSelect,
-                            destructive = it.destructive,
-                            progress = it.progress,
-                            enabled = it.enabled,
-                            on = it.on,
-                            ghost = it.placeholder,
-                            waiting = it.placeholder && extrasComing,
-                            short = roundLabel(it, s),
-                        )
-                    }
+                bar.download?.let { dl ->
+                    SecondaryRoundIconButton(
+                        label = dl.label,
+                        icon = dl.roundIcon,
+                        onClick = dl.onSelect,
+                        detail = dl.detail,
+                        progress = dl.progress,
+                        enabled = dl.enabled,
+                        on = dl.on,
+                    )
                 }
             }
+            DetailActionBar(
+                model = bar,
+                title = headingOf(item, meta),
+                extrasWaiting = extrasComing,
+                modifier = Modifier.widthIn(max = WIDE_BAR_MAX),
+                align = Alignment.Start,
+                fileDetails = { DetailFacts(item, facts, s, overview = null, showSynopsis = false, noBadges = true) },
+            )
             trailers.unopened?.let { TrailerQr(it, Modifier.padding(vertical = 4.dp)) }
         }
         val overviewBlock: @Composable () -> Unit = {
@@ -433,14 +424,6 @@ fun WideDetailPanel(
                 SeasonsSection(item, meta, extras, onOpenItem, Modifier.bringIntoViewRequester(episodesAt), listMax = if (twoColumn) TitlePageContentMax else SEASONS_LIST_MAX)
                 if (meta != null && extras != null) MoreLikeThisRow(meta, extras, onOpenItem)
 
-                if (rest.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        HorizontalDivider(color = Tone.outline)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rest.forEach { WideTextAction(it.label, it.icon, it.onSelect, destructive = it.destructive) }
-                        }
-                    }
-                }
                 posterWhy?.takeIf { meta == null }?.let { PosterWhyLine(it, onTurnOn = { online?.setEnabled(true) }, onFix = fixMatchOf(rows)) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     meta?.let { MetaCredit(it) }
@@ -624,11 +607,8 @@ fun WideTextAction(label: String, icon: ImageVector, onClick: () -> Unit, destru
     }
 }
 
-/**
- * The actions a large window keeps beside Play: the phone's everyday ones ([HEADLINE_ACTIONS])
- * and Start over, which sits by Resume as a streaming app's does.
- */
-private val WIDE_HEADLINE = HEADLINE_ACTIONS + DetailAction.StartOver
+/** The widest the action bar below Play runs in a large window, so four actions sit close to Play. */
+private val WIDE_BAR_MAX = 360.dp
 
 /** From this width the detail sets its words larger. */
 private val ROOMY = 880.dp

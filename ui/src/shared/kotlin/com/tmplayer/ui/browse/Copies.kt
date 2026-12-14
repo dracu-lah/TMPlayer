@@ -34,7 +34,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.tmplayer.data.ChatGate
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -185,15 +187,14 @@ fun copyChat(copy: MediaItem, item: MediaItem, chatTitle: String): String? =
  * it, so Play, the download line and the facts all speak of that copy.
  */
 const val DETAIL_VERSIONS_ROW_TAG = "detail-versions-row"
-const val DETAIL_VERSION_CHIP_PREFIX = "detail-version-chip-"
 
 private fun displayLanguageOf(code: String, locale: java.util.Locale = java.util.Locale.getDefault()): String =
     java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
 
 /**
- * Detail page versions block (T3.42, T3.43): quality and audio-language chips with [Tone.selectedFill]
- * on the active choice, plus a compact `"N versions · 1080p · 3.2 GB >"` row opening the half-height
- * expandable versions sheet (or [TvCopiesPage] on a television). Hidden when there is only one copy.
+ * Detail page versions block (T3.42, T3.43): one compact `"N versions, 1080p, 3.2 GB"` row opening
+ * the half-height expandable versions sheet (or [TvCopiesPage] on a television). Hidden when there
+ * is only one copy.
  */
 @Composable
 internal fun Versions(
@@ -203,12 +204,12 @@ internal fun Versions(
     started: (MediaItem) -> Boolean = { false },
 ) {
     if (item.versions.size <= 1 || onPick == null) return
-    val choices = remember(item.versions, item.id) { VersionChoices.of(item.versions, currentId = item.id) }
+    // The chats browsing may show decide which copies count, so a change of them rebuilds the list.
+    val browsing by ChatGate.browsing.collectAsState()
+    val choices = remember(item.versions, item.id, browsing) { VersionChoices.of(item.versions, currentId = item.id) }
     if (choices.rows.size <= 1) return
     val s = LocalStrings.current
     var open by rememberSaveable(item.id) { mutableStateOf(false) }
-    val currentHeight = remember(item) { VideoCopies.heightOf(item) }
-    val currentLanguages = remember(item) { VideoCopies.languagesOf(item) }
     val compactLine = remember(item, choices.rows.size, s) {
         listOfNotNull(
             s.detailVersions(choices.rows.size),
@@ -231,54 +232,15 @@ internal fun Versions(
             },
         )
     }
-    val hasQualityChips = choices.tiles.size >= 2
-    val hasLanguageChips = choices.languages.size >= 2
-    Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (hasQualityChips || hasLanguageChips) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (hasQualityChips) {
-                    choices.tiles.forEach { tile ->
-                        val active = currentHeight == tile.height
-                        VersionSelectChip(
-                            label = tile.label,
-                            chosen = active,
-                            description = s.seriesQualityPick(tile.label),
-                            tag = "$DETAIL_VERSION_CHIP_PREFIX${tile.label}",
-                            onClick = {
-                                val next = choices.pickQuality(tile.height, current = item) ?: tile.best
-                                if (next.id != item.id) onPick(next.asVersion(item))
-                            },
-                        )
-                    }
-                }
-                if (hasLanguageChips) {
-                    choices.languages.forEach { code ->
-                        val name = remember(code) { displayLanguageOf(code) }
-                        val active = code in currentLanguages
-                        VersionSelectChip(
-                            label = name,
-                            chosen = active,
-                            description = name,
-                            tag = "$DETAIL_VERSION_CHIP_PREFIX$code",
-                            onClick = {
-                                choices.pickLanguage(code, current = item)?.let { next ->
-                                    if (next.id != item.id) onPick(next.asVersion(item))
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        }
-        CompactVersionsRow(
-            line = compactLine,
-            onClick = { open = true },
-        )
-    }
+    // One compact row, "N versions, quality, size": it opens the picker, and takes focus back when
+    // the picker closes, so a copy picked there leaves the viewer where they were.
+    val rowFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    MoreFocusReturn(open, rowFocus)
+    CompactVersionsRow(
+        line = compactLine,
+        onClick = { open = true },
+        modifier = Modifier.widthIn(max = 640.dp).focusRequester(rowFocus),
+    )
     if (open) {
         CopiesOverlay(item, choices, chatTitle, tv, onClose = { open = false }, list = list)
     }
