@@ -152,6 +152,8 @@ fun main(args: Array<String>) {
         // For the log only, and about 60 ms of resource lookups and JNA's loading on a cold start:
         // off the thread that has the window to build.
         Background.scope.launch { val _ = runCatching { NativeInventory.log() } }
+        // Warm bundled CJK/Indic/Arabic fallback fonts off the AWT EDT so frame 1 never stalls on font discovery.
+        com.tmplayer.ui.theme.warmFallbackFonts()
         OnlineSubtitles.current = desktopOnlineSubtitles()
         val settings = DesktopServices.settings
         // The interface size for a viewer who never chose one, from the screen (see UiScale.forScreen).
@@ -542,6 +544,10 @@ fun main(args: Array<String>) {
                     StartupFailure.started()
                     // `-Dtmplayer.crashAfterWindow=true`: an uncaught exception with the window up.
                     DesktopCrashReports.crashAfterWindowIfAsked()
+                    // Pre-warm one reusable libmpv engine off the AWT EDT after the shell's first frame.
+                    com.tmplayer.desktop.player.MpvNatives.warmInBackground(
+                        com.tmplayer.desktop.player.OpenPrefs.hwdecFor(DesktopServices.prefs.now.softwareDecoding),
+                    )
                 }
                 DesktopTheme(settings) {
                     val colors = MaterialTheme.colorScheme

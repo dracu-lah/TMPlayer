@@ -49,6 +49,20 @@ import kotlin.math.roundToLong
 /** libmpv and its friends, unpacked once into the app's own folder rather than a fresh temp dir per launch. */
 object MpvNatives {
     private val prepared = AtomicBoolean(false)
+    private val switchHookInstalled = AtomicBoolean(false)
+
+    internal val pool = WarmMpvPool<MpvPlaybackEngine>(
+        createEngine = { hwdec, onClose -> MpvPlaybackEngine(hwdec = hwdec, returnToPool = onClose) },
+        activateEngine = { engine, hwdec -> engine.prepareForLease(hwdec) },
+        resetEngine = { engine -> engine.resetForPool() },
+        destroyEngine = { engine -> engine.destroy() },
+    )
+
+    internal fun ensureSwitchHook() {
+        if (switchHookInstalled.compareAndSet(false, true)) {
+            com.tmplayer.data.Accounts.onSwitch { pool.onProfileSwitch() }
+        }
+    }
 
     fun prepare() {
         if (!prepared.compareAndSet(false, true)) return
@@ -64,7 +78,49 @@ object MpvNatives {
     private var unavailable: VideoEngineUnavailable? = null
 
     /**
-     * A new [MpvPlaybackEngine], or [VideoEngineUnavailable] when libmpv cannot be loaded. The
+     * Pre-warms one reusable [MpvPlaybackEngine] off the AWT event dispatch thread after the
+     * desktop shell's first frame is drawn, so the first video open skips `mpv_create` and
+     * `mpv_initialize`.
+     */
+    fun warmInBackground(hwdec: String = OpenPrefs.HWDEC_AUTO) {
+        if (unavailable != null) return
+        ensureSwitchHook()
+        com.tmplayer.platform.Background.scope.launch(Dispatchers.IO) {
+            val _ = runCatching {
+                try {
+                    pool.warmOffEdt(hwdec)
+                } catch (e: LinkageError) {
+                    Logger.w("MpvNatives", "libmpv could not be loaded during background warm-up", e)
+                    unavailable = VideoEngineUnavailable(VideoEngineFailure.describe(e), e)
+                }
+            }
+        }
+    }
+
+    /**
+     * Borrows the pre-warmed [MpvPlaybackEngine] if idle, or creates a pooled one that resets and
+     * returns on [PlaybackEngine.close] instead of destroying its native `mpv` handle every open.
+     */
+    fun acquire(hwdec: String): PlaybackEngine {
+        unavailable?.let { throw it }
+        ensureSwitchHook()
+        try {
+            return pool.acquire(hwdec)
+        } catch (e: LinkageError) {
+            Logger.w("MpvNatives", "libmpv could not be loaded", e)
+            val failure = VideoEngineUnavailable(VideoEngineFailure.describe(e), e)
+            unavailable = failure
+            throw failure
+        }
+    }
+
+    /** Releases any idle pooled engine immediately (for shutdown or tests). */
+    fun releasePool() {
+        pool.clear()
+    }
+
+    /**
+     * A new standalone [MpvPlaybackEngine], or [VideoEngineUnavailable] when libmpv cannot be loaded. The
      * loader's failure is an `Error` (`UnsatisfiedLinkError`, then `NoClassDefFoundError` on every
      * later try), which nothing downstream catches, so it is caught here, once, and remembered:
      * a second play gets the same answer at once instead of loading the DLL into a policy again.
@@ -83,6 +139,143 @@ object MpvNatives {
 }
 
 /**
+ * Single-slot warm pool for a reusable [MpvPlaybackEngine], invalidated and destroyed on every
+ * profile switch ([com.tmplayer.data.Accounts.onSwitch]).
+ *
+ * The lock guards pointer swaps only and is never held across engine construction, reset or
+ * destruction, so the AWT event dispatch thread can never deadlock against a native teardown.
+ */
+internal class WarmMpvPool<E : Any>(
+    private val createEngine: (hwdec: String, returnToPool: (E) -> Boolean) -> E,
+    private val activateEngine: (engine: E, hwdec: String) -> Unit,
+    private val resetEngine: (engine: E) -> Unit,
+    private val destroyEngine: (engine: E) -> Unit,
+    private val stampOf: () -> com.tmplayer.data.AccountStamp = { com.tmplayer.data.Accounts.stamp },
+    private val isEdt: () -> Boolean = { SwingUtilities.isEventDispatchThread() },
+) {
+    private class Entry<E>(val engine: E, val generation: Long, val stamp: com.tmplayer.data.AccountStamp)
+    private class Lease(val generation: Long, val stamp: com.tmplayer.data.AccountStamp)
+
+    private val lock = Any()
+    private var pooled: Entry<E>? = null
+    private val leased = java.util.IdentityHashMap<E, Lease>()
+    private var warming = false
+    private var generation = 0L
+
+    val hasWarmEngine: Boolean
+        get() = synchronized(lock) { pooled != null }
+
+    fun warmOffEdt(hwdec: String): Boolean {
+        if (isEdt()) return false
+        val warmGen: Long
+        val warmStamp: com.tmplayer.data.AccountStamp
+        synchronized(lock) {
+            if (pooled != null || leased.isNotEmpty() || warming) return false
+            warming = true
+            warmGen = generation
+            warmStamp = stampOf()
+        }
+        val built = try {
+            createEngine(hwdec, ::onLeaseClosed)
+        } finally {
+            synchronized(lock) { warming = false }
+        }
+        val kept = synchronized(lock) {
+            if (pooled == null && leased.isEmpty() && generation == warmGen && stampOf() == warmStamp) {
+                pooled = Entry(built, warmGen, warmStamp)
+                true
+            } else {
+                false
+            }
+        }
+        if (!kept) {
+            val _ = runCatching { destroyEngine(built) }
+        }
+        return kept
+    }
+
+    fun acquire(hwdec: String): E {
+        var stale: E? = null
+        var reused: E? = null
+        val leaseGen: Long
+        val leaseStamp: com.tmplayer.data.AccountStamp
+        synchronized(lock) {
+            leaseGen = generation
+            leaseStamp = stampOf()
+            val candidate = pooled
+            pooled = null
+            if (candidate != null) {
+                if (candidate.generation == leaseGen && candidate.stamp == leaseStamp) {
+                    leased[candidate.engine] = Lease(leaseGen, leaseStamp)
+                    reused = candidate.engine
+                } else {
+                    stale = candidate.engine
+                }
+            }
+        }
+        stale?.let { val _ = runCatching { destroyEngine(it) } }
+        reused?.let { engine ->
+            activateEngine(engine, hwdec)
+            return engine
+        }
+        val fresh = createEngine(hwdec, ::onLeaseClosed)
+        synchronized(lock) {
+            leased[fresh] = Lease(leaseGen, leaseStamp)
+        }
+        activateEngine(fresh, hwdec)
+        return fresh
+    }
+
+    private fun onLeaseClosed(engine: E): Boolean {
+        val lease = synchronized(lock) { leased.remove(engine) } ?: return true
+        val eligible = synchronized(lock) {
+            pooled == null && lease.generation == generation && lease.stamp == stampOf()
+        }
+        if (!eligible) {
+            val _ = runCatching { destroyEngine(engine) }
+            return false
+        }
+        val resetOk = runCatching { resetEngine(engine) }.isSuccess
+        if (!resetOk) {
+            val _ = runCatching { destroyEngine(engine) }
+            return false
+        }
+        val stored = synchronized(lock) {
+            if (pooled == null && lease.generation == generation && lease.stamp == stampOf()) {
+                pooled = Entry(engine, lease.generation, lease.stamp)
+                true
+            } else {
+                false
+            }
+        }
+        if (!stored) {
+            val _ = runCatching { destroyEngine(engine) }
+        }
+        return stored
+    }
+
+    fun onProfileSwitch() {
+        val evicted = synchronized(lock) {
+            generation++
+            val old = pooled
+            pooled = null
+            old
+        }
+        evicted?.let { val _ = runCatching { destroyEngine(it.engine) } }
+    }
+
+    fun clear() {
+        val evicted = synchronized(lock) {
+            generation++
+            val old = pooled
+            pooled = null
+            old
+        }
+        evicted?.let { val _ = runCatching { destroyEngine(it.engine) } }
+    }
+}
+
+/**
  * [PlaybackEngine] over libmpv through mediamp.
  *
  * Transport calls (play, pause, seek) go to mediamp's state machine on the Swing thread, which is
@@ -94,7 +287,12 @@ object MpvNatives {
  *
  * @param hwdec mpv's `hwdec`; `auto-safe` by default, `no` for the force software setting.
  */
-class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
+class MpvPlaybackEngine internal constructor(
+    hwdec: String = OpenPrefs.HWDEC_AUTO,
+    private val returnToPool: ((MpvPlaybackEngine) -> Boolean)? = null,
+) : PlaybackEngine {
+
+    constructor(hwdec: String = OpenPrefs.HWDEC_AUTO) : this(hwdec = hwdec, returnToPool = null)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.tmplayer.platform.JobFailures.handler("MpvPlaybackEngine"))
 
@@ -130,6 +328,9 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
 
     @Volatile
     private var closed = false
+
+    private val destroyed = AtomicBoolean(false)
+    private val inUse = AtomicBoolean(returnToPool == null)
 
     /** 3D video as last set, and what mpv was last given for it: the 3D and the frame size. */
     @Volatile
@@ -168,27 +369,13 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
 
     init {
         MpvNatives.prepare()
+        val shaderCacheDir = java.io.File(DesktopPaths.cacheDir, SHADER_CACHE_DIR_NAME)
         player = MpvMediampPlayer(Unit, SupervisorJob() + Dispatchers.Default, configureOptions = { h ->
-            h.option("hwdec", hwdec)
-            // A hardware decoder that starts and then fails on a frame drops to software rather
-            // than leaving a frozen picture (mpv's default is a count; "yes" is any failure).
-            h.option("hwdec-software-fallback", "yes")
-            h.option("audio-channels", "auto-safe")
-            // Subtitles come with the file and are drawn by libass inside the frame.
-            h.option("sub-auto", "no")
-            h.option("sub-font-size", SubtitleStyle().size.mpvFontSize.toString())
-            h.option("sub-border-size", "2.5")
-            h.option("msg-level", "all=warn")
-            // A read ahead worth the name. mpv's cache is "auto", which means on for a network
-            // stream only, and a Telegram stream reaches it as a plain seekable input, so it read
-            // about a second ahead and every dip in the line showed. Thirty seconds, in memory
-            // sized by the machine's, with a little kept behind for a jump back. Startup waits
-            // 0.25 s (0.1 s local) for the first frame and steps up to 1 s once playing.
-            h.option("cache", "yes")
-            h.option("demuxer-readahead-secs", "30")
-            h.option("demuxer-max-bytes", "${demuxerMaxMiB()}MiB")
-            h.option("demuxer-max-back-bytes", "${BACK_CACHE_MIB}MiB")
-            h.option("cache-pause-wait", CACHE_PAUSE_WAIT_INITIAL_SEC.toString())
+            configureInitialOptions(
+                setOption = { name, value -> val _ = h.option(name, value) },
+                hwdec = hwdec,
+                shaderCacheDir = shaderCacheDir,
+            )
         })
         watch()
     }
@@ -1164,12 +1351,69 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         return image.toComposeImageBitmap()
     }
 
+    internal fun prepareForLease(hwdec: String) {
+        if (destroyed.get()) return
+        closed = false
+        inUse.set(true)
+        val _ = runCatching { handle.setPropertyString("hwdec", hwdec) }
+        _state.update { it.copy(softwareDecoding = hwdec == OpenPrefs.HWDEC_SOFTWARE) }
+    }
+
+    internal fun resetForPool() {
+        if (destroyed.get()) return
+        beginOpenGeneration(0L)
+        seekTarget = null
+        seekGeneration.incrementAndGet()
+        tracksDirty = true
+        probeId = null
+        probedTracks = null
+        growing = null
+        assMarginsTrack = ASS_UNSETTLED
+        assOverrides = ""
+        picture = ToneMapChoice.Auto to RangeChoice.Auto
+        pictureLogged = true
+        boost = false
+        zoomed = false
+        stereo = Stereo3d.OFF
+        stereoApplied = null
+        val _ = runCatching { stereoShaderFile?.delete() }
+        stereoShaderFile = null
+        aspect.stereoOff()
+        aspect.scale(VideoScale.Fit)
+        _tracks.value = emptyList()
+        _state.value = PlaybackStatus()
+        val h = handle
+        resetNativeForReuse(
+            object : MpvResetOps {
+                override fun stopPlayback() {
+                    onEdt { player.stopPlayback() }
+                }
+                override fun command(vararg args: String): Boolean = runCatching { h.command(*args) }.getOrDefault(false)
+                override fun setString(name: String, value: String): Boolean = runCatching { h.setPropertyString(name, value) }.getOrDefault(false)
+                override fun setDouble(name: String, value: Double): Boolean = runCatching { h.setPropertyDouble(name, value) }.getOrDefault(false)
+                override fun setBoolean(name: String, value: Boolean): Boolean = runCatching { h.setPropertyBoolean(name, value) }.getOrDefault(false)
+            },
+        )
+    }
+
     override fun close() {
-        if (closed) return
+        if (destroyed.get()) return
+        val poolReturn = returnToPool
+        if (poolReturn != null) {
+            if (!inUse.compareAndSet(true, false)) return
+            if (poolReturn.invoke(this)) return
+        }
+        destroy()
+    }
+
+    internal fun destroy() {
+        if (!destroyed.compareAndSet(false, true)) return
+        inUse.set(false)
         closed = true
         scope.cancel()
         val _ = runCatching { player.close() }
         val _ = runCatching { stereoShaderFile?.delete() }
+        stereoShaderFile = null
     }
 
     @Synchronized
@@ -1197,13 +1441,102 @@ class MpvPlaybackEngine(hwdec: String = OpenPrefs.HWDEC_AUTO) : PlaybackEngine {
         if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater { if (!closed) block() }
     }
 
+    internal interface MpvResetOps {
+        fun stopPlayback()
+        fun command(vararg args: String): Boolean
+        fun setString(name: String, value: String): Boolean
+        fun setDouble(name: String, value: Double): Boolean
+        fun setBoolean(name: String, value: Boolean): Boolean
+    }
+
     internal companion object {
+        const val SHADER_CACHE_DIR_NAME = "mpv-shaders"
+        const val CACHE_SECS = 30
+        const val DEMUXER_HYSTERESIS_SECS = 10
         const val CACHE_PAUSE_WAIT_LOCAL_SEC = 0.1
         const val CACHE_PAUSE_WAIT_INITIAL_SEC = 0.25
         const val CACHE_PAUSE_WAIT_STEADY_SEC = 1.0
 
         fun cachePauseWaitFor(local: Boolean): Double =
             if (local) CACHE_PAUSE_WAIT_LOCAL_SEC else CACHE_PAUSE_WAIT_INITIAL_SEC
+
+        /**
+         * Configures initial libmpv options for fast start, 30 s read-ahead with 10 s demuxer
+         * hysteresis, persistent GPU shader caching inside TMPlayer's cache dir, direct rendering
+         * (`vd-lavc-dr=yes`), and `keep-open=yes` so one warmed handle serves multiple videos.
+         */
+        fun configureInitialOptions(
+            setOption: (String, String) -> Unit,
+            hwdec: String,
+            shaderCacheDir: java.io.File,
+            demuxerMaxMib: Int = demuxerMaxMiB(),
+        ) {
+            val _ = runCatching { shaderCacheDir.mkdirs() }
+            setOption("hwdec", hwdec)
+            // A hardware decoder that starts and then fails on a frame drops to software rather
+            // than leaving a frozen picture (mpv's default is a count; "yes" is any failure).
+            setOption("hwdec-software-fallback", "yes")
+            setOption("vd-lavc-dr", "yes")
+            setOption("keep-open", "yes")
+            setOption("audio-channels", "auto-safe")
+            // Subtitles come with the file and are drawn by libass inside the frame.
+            setOption("sub-auto", "no")
+            setOption("sub-font-size", SubtitleStyle().size.mpvFontSize.toString())
+            setOption("sub-border-size", "2.5")
+            setOption("msg-level", "all=warn")
+            // Thirty seconds of read-ahead with ten seconds of hysteresis so the demuxer does not
+            // wake on every single video frame once full, plus a persistent GPU shader cache.
+            setOption("cache", "yes")
+            setOption("cache-secs", CACHE_SECS.toString())
+            setOption("demuxer-readahead-secs", CACHE_SECS.toString())
+            setOption("demuxer-hysteresis-secs", DEMUXER_HYSTERESIS_SECS.toString())
+            setOption("demuxer-max-bytes", "${demuxerMaxMib}MiB")
+            setOption("demuxer-max-back-bytes", "${BACK_CACHE_MIB}MiB")
+            setOption("cache-pause-wait", CACHE_PAUSE_WAIT_INITIAL_SEC.toString())
+            setOption("gpu-shader-cache", "yes")
+            setOption("gpu-shader-cache-dir", shaderCacheDir.absolutePath)
+        }
+
+        /**
+         * Stops active playback, clears the playlist, and resets per-file properties so a pooled
+         * engine starts the next video with no leftover filters, loops, transforms or delays.
+         */
+        fun resetNativeForReuse(ops: MpvResetOps) {
+            ops.stopPlayback()
+            ops.command("playlist-clear")
+            ops.command("af", "remove", LEVELLER_LABEL)
+            ops.command("af", "remove", NIGHT_LABEL)
+            ops.setString("af", "")
+            ops.setString("glsl-shaders", "")
+            ops.setString("vf", "")
+            ops.setString("tone-mapping", PictureColour.mpvToneMapping(ToneMapChoice.Auto))
+            ops.setString("video-rotate", "0")
+            ops.setDouble("video-zoom", 0.0)
+            ops.setDouble("video-pan-x", 0.0)
+            ops.setDouble("video-pan-y", 0.0)
+            ops.setDouble("panscan", 0.0)
+            ops.setBoolean("keepaspect", true)
+            ops.setString("video-aspect-override", "-1")
+            ops.setString("sub-use-margins", "no")
+            ops.setString("sub-ass-use-margins", "no")
+            ops.setString("sub-ass-scale-with-window", "no")
+            ops.setString("sub-ass-style-overrides", "")
+            ops.setBoolean("sub-visibility", true)
+            ops.setString("ab-loop-b", "no")
+            ops.setString("ab-loop-a", "no")
+            ops.setDouble("sub-delay", 0.0)
+            ops.setDouble("audio-delay", 0.0)
+            ops.setDouble("speed", 1.0)
+            ops.setBoolean("mute", false)
+            ops.setDouble("volume", 100.0)
+            ops.setDouble("volume-max", 100.0)
+            ops.setString("ad-lavc-ac3drc", "0")
+            ops.setString("audio-swresample-o", DIALOGUE_DOWNMIX)
+            ops.setString("audio-channels", "auto-safe")
+            ops.setString("sid", "auto")
+            ops.setString("aid", "auto")
+            ops.setDouble("cache-pause-wait", CACHE_PAUSE_WAIT_INITIAL_SEC)
+        }
 
         const val TAG = "MpvPlaybackEngine"
         const val POLL_MS = 250L

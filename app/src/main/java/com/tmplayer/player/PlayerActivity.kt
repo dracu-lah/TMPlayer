@@ -2295,6 +2295,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         com.tmplayer.data.SelfInstaller.addBeforeInstall(saveBeforeInstall)
         // A profile switch (HX88) saves the place here, for this profile, and closes the player.
         com.tmplayer.data.BeforeSwitch.addPlayer(stopBeforeSwitch) { com.tmplayer.i18n.L.profilesWaitingPlayer }
+        WarmPlayerPool.install(this)
         // A PIN profile's video stays out of the recents screen (HX88).
         com.tmplayer.ui.profiles.SecureWindow.follow(this)
         // Before the first layout pass, on purpose: a window that turns after it has drawn is a
@@ -2921,6 +2922,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // launch setting without 21+ sequential DataStore suspensions (falling back to a single
             // prefs.data.first() read here if still cold).
             val warmCheck = async { runCatching { settings.playerLaunchPrefs() }.getOrNull() }
+            prewarmPlayerFromLaunchSnapshot(session.client)
             // A video cut into byte pieces plays as the one file it was, joined: none of its
             // pieces is a video on its own, whatever the download index or the cache holds of one.
             // A RAR, a 7z or a ZIP volume handed over (a link, Continue watching): what it is and
@@ -3901,11 +3903,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         return true
     }
 
-    /** Builds the player, points it at the file, and puts a video surface in front of it. */
+    /** Builds or reuses the warm player, points it at the file, and puts a video surface in front of it. */
     private fun startExoPlayback(client: TdlClient) {
-        val exo = buildPlayer(client).also { built ->
+        val entry = acquirePlayerEntry(client)
+        val startPlayWhenReady = resumeAfterLowRamStopPlayWhenReady ?: true
+        resumeAfterLowRamStopPlayWhenReady = null
+        val exo = entry.player.also { built ->
             markStart("player built", STAGE_BUILT)
-            built.addListener(playerListener)
             // A plain file for a download, which the default data source reads directly; the TDLib
             // stream for everything else, carrying its type so the right reader is tried first.
             val source = joinedSource ?: downloadedVideo?.uri()
@@ -3918,7 +3922,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // notification): no video decoding until somebody can see it.
             if (inBackgroundAudio) hideVideoUnseen(built)
             subtitleFiles.metadata = sessionMetadata()
-            built.setMediaItem(subtitleFiles.item(source))
+            WarmPlayerPool.setMediaItemOrPreloaded(
+                entry = entry,
+                mediaItem = subtitleFiles.item(source),
+                sourceUri = source,
+                resumeMs = resumeMs,
+            )
             if (resumeMs > 0) built.seekTo(resumeMs)
             prepareStereo(built)
             // With a cast up (the next episode, or a video opened while casting) the TV plays it
@@ -3926,7 +3935,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // screen says the TV was lost: only Play here starts it.
             if (cast?.connected != true && cast?.casting != true) {
                 built.prepare()
-                built.playWhenReady = true
+                built.playWhenReady = startPlayWhenReady
                 markStart("prepare asked", STAGE_PREPARED)
             }
         }
@@ -5418,37 +5427,257 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private var videoSwitchedToSoftware = false
 
-    private fun buildPlayer(client: TdlClient): ExoPlayer {
+    private var activeWarmEntry: WarmPlayerPool.Entry? = null
+    private var releasedOnLowRamStop = false
+    private var resumePlayOnLowRamStart = false
+    private var resumeAfterLowRamStopPlayWhenReady: Boolean? = null
+
+    private val warmHost = object : WarmPlayerPool.Host {
+        override fun subtitleDelayUs(): Long = this@PlayerActivity.subtitleDelayUs
+        override fun durationHintUs(): Long = durationSec.takeIf { it > 0 }?.let { it * 1_000_000L } ?: C.TIME_UNSET
+        override fun onLeftPiece(uri: android.net.Uri) = leftPiece(uri)
+        override fun onCodecOutputFacts(facts: Map<String, String>) {
+            loopHandler.post { traceRecorder.noteFacts(facts) }
+        }
+        override val transferListener: androidx.media3.datasource.TransferListener
+            get() = byteCounter
+    }
+
+    // The one signal that separates "the network stalled" from "the audio pipeline ran dry":
+    // a stutter with these lines in the log is an output buffer problem, one without them is
+    // the download. Attached per session so a warm-pooled player never retains an old activity.
+    private val exoAnalyticsListener = object : AnalyticsListener {
+        // Every time the output opens (a new video, another audio track, a rebuilt sound):
+        // is it a bitstream the boost cannot reach? (WP-24)
+        override fun onAudioTrackInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,
+        ) {
+            soundBitstream = AudioPolicy.bitstreamEncoding(audioTrackConfig.encoding)
+        }
+
+        override fun onAudioUnderrun(
+            eventTime: AnalyticsListener.EventTime,
+            bufferSize: Int,
+            bufferSizeMs: Long,
+            elapsedSinceLastFeedMs: Long,
+        ) {
+            Log.w(
+                "TMPlayer",
+                "Audio underrun: buffer ${bufferSizeMs}ms, " +
+                    "last fed ${elapsedSinceLastFeedMs}ms ago",
+            )
+            watchUnderruns++
+        }
+
+        override fun onVideoDecoderInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            decoderName: String,
+            initializedTimestampMs: Long,
+            initializationDurationMs: Long,
+        ) {
+            watchDecoder = decoderName
+            crashNote.decoder(decoderName)
+        }
+
+        // Logged and counted for the remedy ladder; Media3 itself retries a recoverable one.
+        override fun onVideoCodecError(eventTime: AnalyticsListener.EventTime, videoCodecError: Exception) =
+            remedies.codecError(videoCodecError)
+
+        override fun onAudioDecoderInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            decoderName: String,
+            initializedTimestampMs: Long,
+            initializationDurationMs: Long,
+        ) {
+            audioDecoderName = decoderName
+        }
+
+        override fun onVideoInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: androidx.media3.common.Format,
+            decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+        ) {
+            // A decoder made again or a track changed: the stretch in hand is not playback.
+            watch.interrupted()
+            crashNote.format(format.sampleMimeType, format.width, format.height)
+            watchFrameRate(format)
+            logPicture(format)
+        }
+
+        override fun onVideoFrameProcessingOffset(
+            eventTime: AnalyticsListener.EventTime,
+            totalProcessingOffsetUs: Long,
+            frameCount: Int,
+        ) {
+            watch.frameOffsets(totalProcessingOffsetUs, frameCount)
+        }
+
+        // Media3 reports dropped frames fifty at a time: the decoder falling behind
+        // the picture, which is this device struggling, not the download. The shell
+        // offers the recommended settings once (CP68, DeviceFitHint).
+        override fun onDroppedVideoFrames(
+            eventTime: AnalyticsListener.EventTime,
+            droppedFrames: Int,
+            elapsedMs: Long,
+        ) {
+            watchDropped += droppedFrames
+            if (droppedFrames >= STUTTER_FRAMES) com.tmplayer.data.DeviceFitHint.raise()
+        }
+    }
+
+    private fun prewarmPlayerFromLaunchSnapshot(client: TdlClient) {
+        if (player != null || WarmPlayerPool.hasWarmPlayer || !WarmPlayerPool.canPool(this)) return
+        val launch = settings.launchPrefs ?: return
+        val isTv = FormFactor.isTv(this)
+        val passthroughAllowed = AudioPolicy.passthroughAllowed(launch.audioPassthrough, isTv)
+        val preferSw = launch.videoDecoder == com.tmplayer.data.VideoDecoder.Software
+        val policy = remedies.policyForBuild().allowingPassthrough(passthroughAllowed)
+        val spec = WarmPlayerPool.Spec(
+            clientToken = client,
+            policy = policy,
+            preferSoftwareVideo = preferSw,
+            pictureTone = launch.pictureToneMapping,
+            pictureRange = launch.pictureRange,
+            downmixWanted = AudioDownmix.wanted(launch.downmixChoice, isTv),
+            trackSpeed = AudioSpeedPath.useAudioTrackParams(media3Default = false, isTv = isTv, holdSpeed = touchPrefs.holdSpeed),
+            codecPrewarmCapable = WarmPlayerPool.canSupportCodecPrewarming(this),
+        )
+        val _ = runCatching { WarmPlayerPool.prewarmIfIdle(this, spec) { buildWarmEntry(client, spec) } }
+    }
+
+    private fun currentWarmSpec(client: TdlClient): WarmPlayerPool.Spec {
+        val isTv = FormFactor.isTv(this)
+        return WarmPlayerPool.Spec(
+            clientToken = client,
+            policy = decoderPolicyForBuild(),
+            preferSoftwareVideo = forcedSoftware() == true,
+            pictureTone = pictureTone,
+            pictureRange = pictureRange,
+            downmixWanted = AudioDownmix.wanted(downmixChoice, isTv),
+            trackSpeed = AudioSpeedPath.useAudioTrackParams(media3Default = false, isTv = isTv, holdSpeed = touchPrefs.holdSpeed),
+            codecPrewarmCapable = WarmPlayerPool.canSupportCodecPrewarming(this),
+        )
+    }
+
+    private fun acquirePlayerEntry(client: TdlClient): WarmPlayerPool.Entry {
         failurePinned = false
         stereoPipeline = false
         sentPipelineKey = null
-        // A new player starts with both decoders on, so each may switch by itself once again.
+        // A new player session starts with both decoders on, so each may switch by itself once again.
         decodersSwitched.clear()
+        videoSwitchedToSoftware = false
+        soundBitstream = false
+        soundChipShown = false
+
+        val spec = currentWarmSpec(client)
+        builtPolicy = spec.policy
+        Log.i(START_TAG, "${spec.policy.describe()} (file $fileId)")
+
+        val entry = WarmPlayerPool.acquire(
+            context = this,
+            spec = spec,
+            host = warmHost,
+            playerListener = playerListener,
+            analyticsListener = exoAnalyticsListener,
+        ) {
+            buildWarmEntry(client, spec)
+        }
+        activeWarmEntry = entry
+        val initialPlaybackMs = AheadFirstLoadControl.initialPlaybackMs(
+            isTv = FormFactor.isTv(this),
+            localOrWarmed = initialBufferWarm,
+        )
+        loadGate = entry.loadGate.also { it.resetForNewItem(initialPlaybackMs * 1000L) }
+        audioOffset = entry.binding.audioOffset?.also { it.offsetUs = syncDelays.audioMs * 1000 }
+        volumeBoost = entry.binding.volumeBoost?.also {
+            it.amount = VolumeBoostProcessor.amountOf(boostPercent)
+            it.enabled = volumeBoostOn
+            it.night = nightModeOn
+            it.level = evenVolumeOn
+        }
+
+        val plan = trackPlan
+        val subtitles = plan.subtitles
+        val tunneling = tunnelingDecision().let {
+            if (spec.policy.tunnelingOff && it.tunneled) {
+                TunnelingPolicy.Decision(false, TunnelingPolicy.Reason.FailedBefore)
+            } else {
+                it
+            }
+        }
+        entry.trackSelector.parameters = entry.trackSelector.buildUponParameters()
+            // Off stays off, so a series watched without captions does not get them back on an
+            // episode that marks one default. Settings' "off unless chosen" is softer: the
+            // renderer stays on with the default flag ignored, which still lets a forced track
+            // (a sign, a line in another language) through and leaves every track there to be
+            // chosen from the picker. "Only when the audio is foreign" starts the same way and
+            // is decided once the soundtrack is known ([applySettingsSubtitles]).
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitles is SubtitlePlan.Off && !subtitles.allowForced)
+            .setIgnoredTextSelectionFlags(
+                if (subtitles is SubtitlePlan.Off || subtitles is SubtitlePlan.IfForeignAudio) {
+                    C.SELECTION_FLAG_DEFAULT
+                } else {
+                    0
+                },
+            )
+            // What this series was last watched with, so episode two opens in the language and
+            // with the captions episode one ended in; else the language Settings ask for.
+            .setPreferredTextLanguages(*((subtitles as? SubtitlePlan.On)?.languages.orEmpty().toTypedArray()))
+            .setSelectUndeterminedTextLanguage(false)
+            .setPreferredAudioLanguages(*plan.audioLanguages.toTypedArray())
+            .setTunnelingEnabled(tunneling.tunneled)
+            .build()
+        tunnelingActive = tunneling.tunneled
+        Log.i("TMPlayer", "Tunneled playback ${if (tunneling.tunneled) "on" else "off"}: ${tunneling.reason} (mode ${tunneledMode.key})")
+
+        entry.player.apply {
+            setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            setAudioAttributes(movieAudioAttributes, /* handleAudioFocus = */ true)
+            setHandleAudioBecomingNoisy(true)
+            setPlaybackSpeed(playbackSpeed)
+            skipSilenceEnabled = skipSilence
+            videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+            // Media3 only ever asks the display for a seamless rate switch. On a television
+            // whose viewer set "Match content frame rate" to always, the app asks itself,
+            // with the stronger request, so Media3's own signalling is turned off there.
+            // See [FrameRateMatch].
+            setVideoChangeFrameRateStrategy(
+                if (FrameRateMatch.shouldTakeOver(this@PlayerActivity)) {
+                    C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+                } else {
+                    C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+                },
+            )
+        }
+        WarmPlayerPool.updateNextEpisodePreload(this, entry, next = null, preloadMediaSource = false)
+        return entry
+    }
+
+    private fun buildWarmEntry(client: TdlClient, spec: WarmPlayerPool.Spec): WarmPlayerPool.Entry {
+        val appContext = applicationContext
+        val binding = WarmPlayerPool.Binding()
         // Hardware decoders first; NextLib's FFmpeg renderers pick up the audio codecs a TV stick
         // has no silicon for: DTS and TrueHD tracks are common in video remuxes.
         // Read once here, outside the factory, so nothing depends on when the factory's own
         // constructor gets round to it.
         val maskHdr10Plus = HevcHdr10PlusMasker.affectedDevice(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
-        val fireTv = DeviceQuirks.isFireTv(this@PlayerActivity)
+        val fireTv = DeviceQuirks.isFireTv(appContext)
         // Null on a normal device: NextLib's one thread per core, as before. A 32-bit process on
         // about 2 GB counts as well (TMP-8H4B): each frame thread holds frames of its own, and
         // that TV's FFmpeg on all four cores is what it was killed for memory beside.
         val ffmpegVideoThreads = com.tmplayer.data.LowEndDevice.softwareVideoThreads(
             Runtime.getRuntime().availableProcessors(),
-            com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity),
+            com.tmplayer.data.LowEndProbe.isMemoryTight(appContext),
         )
         if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end or tight memory device: FFmpeg video decodes on $ffmpegVideoThreads threads")
-        // The remedy ladder's path for this build: decoder names left out, queueing, software first ([DecoderPolicy]).
-        val policy = decoderPolicyForBuild().also {
-            builtPolicy = it
-            Log.i(START_TAG, "${it.describe()} (file $fileId)")
-        }
-        videoSwitchedToSoftware = false
+        val policy = spec.policy
         // One per player: the side of each track type "Try the other decoder" turned off (PB2-01).
         val decoderGate = DecoderGate()
         // The picture's and the sound's renderers, so a subtitle track running behind ends with them (PB2-11).
         val pictureAndSound = ArrayList<Renderer>()
-        val renderers = object : NextRenderersFactory(this@PlayerActivity) {
+        lateinit var codecAdapterSupplier: () -> androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Factory
+        val renderers = object : NextRenderersFactory(appContext) {
             /**
              * The stock codec adapters, except on the Fire TV sticks with the MediaTek MT8696
              * decoder, where a Dolby Vision profile 8 decoder gets [Hdr10PlusMaskingCodecAdapterFactory]:
@@ -5461,9 +5690,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val stock = super.getCodecAdapterFactory()
                 val masked = if (maskHdr10Plus) Hdr10PlusMaskingCodecAdapterFactory(stock) else stock
                 // HDR tone mapping and Video range (HX114): nothing changes while both are Automatic.
-                val inner = PictureColourCodecAdapterFactory(masked, pictureTone, pictureRange)
+                val inner = PictureColourCodecAdapterFactory(masked, spec.pictureTone, spec.pictureRange)
                 // The codec's output format (colour standard, transfer, range, crop) for the trace (RL12).
-                return OutputFactsCodecAdapterFactory(inner) { facts -> loopHandler.post { traceRecorder.noteFacts(facts) } }
+                return OutputFactsCodecAdapterFactory(inner) { facts -> binding.host?.onCodecOutputFacts(facts) }
+            }
+
+            init {
+                codecAdapterSupplier = ::getCodecAdapterFactory
             }
 
             /**
@@ -5478,25 +5711,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink {
-                val folds = if (AudioDownmix.wanted(downmixChoice, FormFactor.isTv(context))) {
+                val folds = if (spec.downmixWanted) {
                     AudioDownmix.stereoFolds()
                 } else {
                     emptyList()
                 }
                 // Last in the chain, so the offset is counted in the frames the sink actually plays.
                 val offset = AudioOffsetProcessor().also {
-                    it.offsetUs = syncDelays.audioMs * 1000
-                    audioOffset = it
+                    binding.audioOffset = it
                 }
                 // After the fold, so the compressor hears the two channels that will be played.
-                soundBitstream = false
-                soundChipShown = false
                 val boost = VolumeBoostProcessor().also {
-                    it.amount = VolumeBoostProcessor.amountOf(boostPercent)
-                    it.enabled = volumeBoostOn
-                    it.night = nightModeOn
-                    it.level = evenVolumeOn
-                    volumeBoost = it
+                    binding.volumeBoost = it
                 }
                 val processors = if (folds.isEmpty()) {
                     arrayOf<AudioProcessor>(boost, offset)
@@ -5531,54 +5757,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     }
                     arrayOf<AudioProcessor>(mixer, boost, offset)
                 }
-                // Twice Media3's passthrough allowance, and four times its AC-3 multiplier: about
-                // two seconds of bitstream instead of half a second. The stock figure is what let
-                // a Dolby Digital 5.1 track underrun on HDMI sinks that drain the AudioTrack in
-                // bursts, and an underrun reads on screen as the picture freezing for a moment
-                // and coming back.
-                //
-                // The PCM buffer matters just as much: when the FFmpeg renderer decodes the track
-                // (every DTS film, and Dolby on a device that will not take the bitstream), the
-                // sink is fed PCM. On the stick that track was seen going unfed for over a second
-                // at a stretch while the decoder fought the video for the same small cores, so the
-                // buffer is sized to ride out exactly that. Media3 1.11 replaced the old floor and
-                // ceiling (which it now ignores) with one fixed PCM length, 500 ms by default, so
-                // the length is set directly. Memory cost is a couple of megabytes at worst, on
-                // the stick's terms nothing next to one video frame.
                 val audioBuffers = DefaultAudioTrackBufferSizeProvider.Builder()
                     .setPassthroughBufferDurationUs(PASSTHROUGH_BUFFER_US)
                     .setAc3BufferMultiplicationFactor(AC3_BUFFER_FACTOR)
                     .setTargetPcmBufferDurationUs(PCM_BUFFER_US)
                     .build()
-                // The provider goes to the AudioTrack output rather than to the sink itself, which
-                // is where Media3 1.11 moved it; otherwise this is the output the sink would build.
-                // On a Fire TV a bitstream track is held under its AudioFlinger's 2 MB line, see
-                // [PassthroughBufferCap]; elsewhere nothing has been seen refusing the larger size.
-                // Sized at 1x even with the speed on the track: see [OneSpeedTrackBuffer].
                 val sized = OneSpeedTrackBuffer(audioBuffers)
                 val output = AudioTrackAudioOutputProvider.Builder(context)
                     .setAudioTrackBufferSizeProvider(if (fireTv) PassthroughBufferCap(sized) else sized)
                     .build()
-                val trackSpeed = AudioSpeedPath.useAudioTrackParams(
-                    media3Default = enableAudioTrackPlaybackParams,
-                    isTv = FormFactor.isTv(context),
-                    holdSpeed = touchPrefs.holdSpeed,
-                )
+                val trackSpeed = if (enableAudioTrackPlaybackParams) true else spec.trackSpeed
                 val sink = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    // On a phone with the hold on, the speed goes to the AudioTrack itself (HX105).
-                    // Through Media3's own processor a new speed only reached the ear, and the
-                    // picture that follows the sound's clock, once the 1.5 s of sound already in
-                    // the track had played out ([PCM_BUFFER_US]): that was the lag after a held
-                    // finger went down and after it lifted. A bitstream keeps the processor path
-                    // (Media3 decides per output). A television, and a phone with the hold off, are
-                    // left as they were, and a track that refuses the speed puts every later
-                    // player back on the processor ([AudioSpeedPath]).
                     .setEnableAudioOutputPlaybackParameters(trackSpeed)
                     .setAudioProcessors(processors)
-                    // Passthrough off (A2, or Settings): the output takes PCM only. Unless this is
-                    // a low-end 1 GB stick, a PCM track starts as soon as 100 ms of sound is in,
-                    // see [QuickStartOutputProvider].
                     .setAudioOutputProvider(
                         PcmOnlyOutputProvider.of(
                             QuickStartOutputProvider.of(output, lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(context)),
@@ -5662,55 +5854,51 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             ) {
                 val built = ArrayList<Renderer>()
                 super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, built)
-                built.mapTo(out) { DelayedTextRenderer(it, { subtitleDelayUs }) { DelayedTextRenderer.ended(pictureAndSound) } }
+                built.mapTo(out) {
+                    DelayedTextRenderer(it, { binding.host?.subtitleDelayUs() ?: 0L }) {
+                        DelayedTextRenderer.ended(pictureAndSound)
+                    }
+                }
             }
         }
             // Prefer software video puts the app's FFmpeg video decoder ahead of the device's;
             // a format FFmpeg has no decoder for still goes to the device's.
-            .setExtensionRendererMode(policy.extensionMode(preferSoftwareVideo = forcedSoftware() == true))
+            .setExtensionRendererMode(policy.extensionMode(preferSoftwareVideo = spec.preferSoftwareVideo))
             // Decoder fallback on, the codec list without the decoders that failed, the queueing mode.
             .let(policy::applyTo)
+        WarmPlayerPool.configureRendererPrewarming(renderers, spec.codecPrewarmCapable)
+        val wrappedRenderers = WarmPlayerPool.wrapRenderersFactory(
+            context = appContext,
+            delegate = renderers,
+            policy = policy,
+            codecAdapterFactoryProvider = codecAdapterSupplier,
+            decoderGate = decoderGate,
+            codecPrewarmCapable = spec.codecPrewarmCapable,
+        )
 
         // Sized by the memory the system gives the app ([targetBufferBytes]): small on a 1 GB
         // stick, where a generous buffer is what gets the app killed, generous elsewhere.
         val bufferBytes = targetBufferBytes()
-        // The back buffer is held inside the same byte budget as the buffer ahead, from the
-        // keyframe before it, so on a 20 MB budget ten seconds behind (more with a long GOP) of a
-        // high rate file left a few seconds ahead, or none, and the picture stalled with the line
-        // fine. There the back buffer is cut to a few seconds: a longer jump back reads the bytes
-        // off the disk, where the stream already put them.
         val backBufferMs = if (bufferBytes <= com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW) LOW_RAM_BACK_BUFFER_MS else BACK_BUFFER_MS
         val initialPlaybackMs = AheadFirstLoadControl.initialPlaybackMs(
-            isTv = FormFactor.isTv(this),
+            isTv = FormFactor.isTv(appContext),
             localOrWarmed = initialBufferWarm,
         )
+        // DefaultLoadControl uses the fastest tier (100 ms) as its floor so AheadFirstLoadControl
+        // can dynamically choose 100 ms, 250 ms or 400 ms per item via resetForNewItem() on reuse.
+        val floorInitialMs = minOf(initialPlaybackMs, AheadFirstLoadControl.INITIAL_LOCAL_OR_WARMED_MS)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, initialPlaybackMs, BUFFER_REBUFFER_MS)
-            // The same figures again for what Media3 calls local playback. Since 1.9.0 a file://
-            // or content:// item gets one second of buffer on the theory that the whole file is
-            // already on disk; this app's videos are still being written while they play, and one
-            // second behind the write frontier stalls on any hiccup in the download. tdfile:// is
-            // not on Media3's local list today, but the values are pinned so a future scheme or a
-            // future Media3 cannot quietly put the one-second rule back.
+            .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, floorInitialMs, BUFFER_REBUFFER_MS)
             .setBufferDurationsMsForLocalPlayback(
                 BUFFER_MIN_MS,
                 BUFFER_MAX_MS,
-                initialPlaybackMs,
+                floorInitialMs,
                 BUFFER_REBUFFER_MS,
             )
             .setTargetBufferBytes(bufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
-            // A few seconds of what has already played, kept behind the position. Without it a
-            // short back-seek falls outside the buffer, which puts the read outside TDLib's
-            // download window and restarts the download from there. Deliberately short, and from
-            // the last keyframe, because this is memory on a 1 GB stick.
             .setBackBuffer(backBufferMs, /* retainBackBufferFromKeyframe = */ true)
             .build()
-        // The byte target never stops loading, or starts playback, with less than the time it needs
-        // ahead: a soundtrack starting 14 s into an 80 Mbps file, or a back buffer bigger than the
-        // budget, left the player stuck ([AheadFirstLoadControl]). Two-tier start: [initialPlaybackMs]
-        // until [onRenderedFirstFrame], then [BUFFER_PLAYBACK_MS] for seeks and [BUFFER_REBUFFER_MS]
-        // after a stall. A ceiling from the heap's size bounds it.
         val aheadFirst = AheadFirstLoadControl(
             loadControl,
             playbackUs = BUFFER_PLAYBACK_MS * 1000L,
@@ -5718,65 +5906,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             ceilingBytes = com.tmplayer.data.MemoryBudget.playerBufferCeiling(bufferBytes, Runtime.getRuntime().maxMemory()),
             initialPlaybackUs = initialPlaybackMs * 1000L,
         )
-        loadGate = aheadFirst
 
-        val plan = trackPlan
-        val subtitles = plan.subtitles
-        val tunneling = tunnelingDecision().let {
-            if (policy.tunnelingOff && it.tunneled) TunnelingPolicy.Decision(false, TunnelingPolicy.Reason.FailedBefore) else it
-        }
-        val trackSelector = DefaultTrackSelector(this).apply {
-            parameters = buildUponParameters()
-                // Off stays off, so a series watched without captions does not get them back on an
-                // episode that marks one default. Settings' "off unless chosen" is softer: the
-                // renderer stays on with the default flag ignored, which still lets a forced track
-                // (a sign, a line in another language) through and leaves every track there to be
-                // chosen from the picker. "Only when the audio is foreign" starts the same way and
-                // is decided once the soundtrack is known ([applySettingsSubtitles]).
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitles is SubtitlePlan.Off && !subtitles.allowForced)
-                .setIgnoredTextSelectionFlags(
-                    if (subtitles is SubtitlePlan.Off || subtitles is SubtitlePlan.IfForeignAudio) {
-                        C.SELECTION_FLAG_DEFAULT
-                    } else {
-                        0
-                    },
-                )
-                // What this series was last watched with, so episode two opens in the language and
-                // with the captions episode one ended in; else the language Settings ask for.
-                .setPreferredTextLanguages(*((subtitles as? SubtitlePlan.On)?.languages.orEmpty().toTypedArray()))
-                .setSelectUndeterminedTextLanguage(false)
-                .setPreferredAudioLanguages(*plan.audioLanguages.toTypedArray())
-                .setTunnelingEnabled(tunneling.tunneled)
-                .build()
-        }
-        tunnelingActive = tunneling.tunneled
-        Log.i("TMPlayer", "Tunneled playback ${if (tunneling.tunneled) "on" else "off"}: ${tunneling.reason} (mode ${tunneledMode.key})")
-
-        // Constant-bitrate seeking rescues formats that ship without a seek index. Not "always":
-        // on a file that has an index the estimate is worse than the index, and the seek lands
-        // somewhere other than where it was asked to.
-        //
-        // MPEG-TS as Blu-ray rips and TV recordings write it: DTS in an .m2ts is declared with the
-        // Blu-ray (HDMV) stream type, which Media3 leaves unread unless asked, so the film played
-        // silent; a recording whose H.264 has no IDR frames, only recovery points, never showed a
-        // picture; and a long GOP pushed the timestamps a seek searches for past Media3's window,
-        // so seeking landed far from the asked place. Jellyfin and Just Player set the same.
-        //
-        // An MKV without Cues (ffmpeg writing to a pipe, cam rips) seeks by estimate and a scan to
-        // the next Cluster instead of not at all ([CuelessMatroskaSeek]); Telegram's duration
-        // stands in for one the file leaves out.
-        //
-        // A file none of Media3's extractors reads (ASF/WMV, RealMedia, an MPEG-1 system stream,
-        // an Ogg with Theora) goes to FFmpeg's libavformat last ([FfmpegExtractors]), still read
-        // from TDLib's window at the offsets the demuxer asks for.
-        //
-        // An MKV's WebVTT track under its WebM name (D_WEBVTT/SUBTITLES, what ffmpeg writes) is
-        // read as Matroska's S_TEXT/WEBVTT, which Media3 knows ([MatroskaWebVtt], HX95).
-        //
-        // Wrapped last so a Dolby Vision track this device would not show as Dolby Vision reaches
-        // the player as its HEVC base layer, which both decoders take ([DolbyVisionBaseLayer]).
+        val trackSelector = DefaultTrackSelector(appContext)
         val extractors = DolbyVisionBaseLayer(
-            this,
+            appContext,
             CuelessMatroskaSeek(
                 com.tmplayer.player.demux.FfmpegExtractors(
                     MatroskaWebVtt(
@@ -5789,146 +5922,42 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                             .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES),
                     ),
                 ),
-                durationHintUs = { durationSec.takeIf { it > 0 }?.let { it * 1_000_000L } ?: C.TIME_UNSET },
+                durationHintUs = { binding.host?.durationHintUs() ?: C.TIME_UNSET },
             ),
         )
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(
+                appContext,
+                JoinedDataSource.Factory(
+                    TdDataSource.Factory(client),
+                    DefaultDataSource.Factory(appContext, TdDataSource.Factory(client)),
+                ) { uri -> binding.host?.onLeftPiece(uri) },
+            ).setTransferListener(binding.transferListener),
+            extractors,
+        ).setSubtitleParserFactory(SubtitleEncoding(androidx.media3.extractor.text.DefaultSubtitleParserFactory()))
 
-        return ExoPlayer.Builder(this, renderers)
+        val looperToken = WarmPlayerPool.newLooperToken()
+        val exoBuilder = ExoPlayer.Builder(appContext, wrappedRenderers)
             .setLoadControl(aheadFirst)
             .setTrackSelector(trackSelector)
-            // tdfile:// goes to TDLib; DefaultDataSource sends file:// (a subtitle file loaded from
-            // the phone, copied into the cache) to the disk and passes every other scheme down.
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(
-                    DefaultDataSource.Factory(
-                        this,
-                        // A video joined from byte pieces reads each piece the way a whole file
-                        // is read: TDLib's stream, or the disk for a downloaded piece.
-                        JoinedDataSource.Factory(
-                            TdDataSource.Factory(client),
-                            DefaultDataSource.Factory(this, TdDataSource.Factory(client)),
-                            ::leftPiece,
-                        ),
-                    ).setTransferListener(byteCounter),
-                    extractors,
-                )
-                    // A text track saved in a Windows code page rather than UTF-8 reads in its
-                    // language's page instead of as mojibake ([SubtitleEncoding]).
-                    .setSubtitleParserFactory(SubtitleEncoding(androidx.media3.extractor.text.DefaultSubtitleParserFactory())),
-            )
+            .setMediaSourceFactory(mediaSourceFactory)
             .setSeekBackIncrementMs(Skip.BACK_MS)
             .setSeekForwardIncrementMs(Skip.FORWARD_MS)
-            // Scrubbing, chapters, skips and the resume land on the nearest keyframe: Media3's
-            // default is exact, which decodes (and on a stream, downloads) from the keyframe
-            // before the target up to it, seconds of waiting on a long GOP. Only a frame step and
-            // the A-B repeat seek exactly ([exactSeekTo]).
             .setSeekParameters(SeekParameters.CLOSEST_SYNC)
-            // The playback thread wakes when a renderer next has something to do (the next frame
-            // due, the audio buffer running down) instead of polling every 10 ms on all Android
-            // form factors. A renderer that cannot say keeps the 10 ms fallback.
             .experimentalSetDynamicSchedulingEnabled(true)
-            // Spelt out because [letGoOfPlayer] counts on it: a release is the one wait the way
-            // out of a video still makes on the main thread, and a decoder that has not answered
-            // in half a second is wedged, not slow. Media3's own default, held here so a later
-            // version raising it cannot bring the television's ANR back (HX35).
             .setReleaseTimeoutMs(RELEASE_TIMEOUT_MS)
-            .build()
-            .apply {
-                setAudioAttributes(movieAudioAttributes, /* handleAudioFocus = */ true)
-                setHandleAudioBecomingNoisy(true)
-                setPlaybackSpeed(playbackSpeed)
-                skipSilenceEnabled = skipSilence
-                videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
-                // Media3 only ever asks the display for a seamless rate switch. On a television
-                // whose viewer set "Match content frame rate" to always, the app asks itself,
-                // with the stronger request, so Media3's own signalling is turned off there.
-                // See [FrameRateMatch].
-                if (FrameRateMatch.shouldTakeOver(this@PlayerActivity)) {
-                    setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
-                }
-                // The one signal that separates "the network stalled" from "the audio pipeline
-                // ran dry": a stutter with these lines in the log is an output buffer problem,
-                // one without them is the download.
-                addAnalyticsListener(object : AnalyticsListener {
-                    // Every time the output opens (a new video, another audio track, a rebuilt sound):
-                    // is it a bitstream the boost cannot reach? (WP-24)
-                    override fun onAudioTrackInitialized(
-                        eventTime: AnalyticsListener.EventTime,
-                        audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,
-                    ) {
-                        soundBitstream = AudioPolicy.bitstreamEncoding(audioTrackConfig.encoding)
-                    }
-
-                    override fun onAudioUnderrun(
-                        eventTime: AnalyticsListener.EventTime,
-                        bufferSize: Int,
-                        bufferSizeMs: Long,
-                        elapsedSinceLastFeedMs: Long,
-                    ) {
-                        Log.w(
-                            "TMPlayer",
-                            "Audio underrun: buffer ${bufferSizeMs}ms, " +
-                                "last fed ${elapsedSinceLastFeedMs}ms ago",
-                        )
-                        watchUnderruns++
-                    }
-
-                    override fun onVideoDecoderInitialized(
-                        eventTime: AnalyticsListener.EventTime,
-                        decoderName: String,
-                        initializedTimestampMs: Long,
-                        initializationDurationMs: Long,
-                    ) {
-                        watchDecoder = decoderName
-                        crashNote.decoder(decoderName)
-                    }
-
-                    // Logged and counted for the remedy ladder; Media3 itself retries a recoverable one.
-                    override fun onVideoCodecError(eventTime: AnalyticsListener.EventTime, videoCodecError: Exception) =
-                        remedies.codecError(videoCodecError)
-
-                    override fun onAudioDecoderInitialized(
-                        eventTime: AnalyticsListener.EventTime,
-                        decoderName: String,
-                        initializedTimestampMs: Long,
-                        initializationDurationMs: Long,
-                    ) {
-                        audioDecoderName = decoderName
-                    }
-
-                    override fun onVideoInputFormatChanged(
-                        eventTime: AnalyticsListener.EventTime,
-                        format: androidx.media3.common.Format,
-                        decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
-                    ) {
-                        // A decoder made again or a track changed: the stretch in hand is not playback.
-                        watch.interrupted()
-                        crashNote.format(format.sampleMimeType, format.width, format.height)
-                        watchFrameRate(format)
-                        logPicture(format)
-                    }
-
-                    override fun onVideoFrameProcessingOffset(
-                        eventTime: AnalyticsListener.EventTime,
-                        totalProcessingOffsetUs: Long,
-                        frameCount: Int,
-                    ) {
-                        watch.frameOffsets(totalProcessingOffsetUs, frameCount)
-                    }
-
-                    // Media3 reports dropped frames fifty at a time: the decoder falling behind
-                    // the picture, which is this device struggling, not the download. The shell
-                    // offers the recommended settings once (CP68, DeviceFitHint).
-                    override fun onDroppedVideoFrames(
-                        eventTime: AnalyticsListener.EventTime,
-                        droppedFrames: Int,
-                        elapsedMs: Long,
-                    ) {
-                        watchDropped += droppedFrames
-                        if (droppedFrames >= STUTTER_FRAMES) com.tmplayer.data.DeviceFitHint.raise()
-                    }
-                })
-            }
+        val exo = WarmPlayerPool.attachLooperToken(exoBuilder, looperToken).build()
+        return WarmPlayerPool.Entry(
+            player = exo,
+            spec = spec,
+            binding = binding,
+            trackSelector = trackSelector,
+            loadGate = aheadFirst,
+            decoderGate = decoderGate,
+            mediaSourceFactory = mediaSourceFactory,
+            renderersFactory = wrappedRenderers,
+            looperToken = looperToken,
+        )
     }
 
     /**
@@ -6929,7 +6958,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * of is left alone. Only [releasePlayerAndSurface] and [onDestroy] come here; picture in
      * picture and background audio keep the player playing and go nowhere near it.
      */
-    private fun letGoOfPlayer() {
+    private fun letGoOfPlayer(returnToPool: Boolean = false) {
         // While the player is still there to be given its speed back.
         cancelHolds()
         // A crash after this is not about the video that was playing (S2).
@@ -6942,14 +6971,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         releaseVlc()
         val exo = player ?: return
         player = null
+        val warm = activeWarmEntry
+        activeWarmEntry = null
         // The recorder stops with the player, before the release (its last reading reads the player).
         val _ = runCatching { traceRecorder.stop() }
         val _ = runCatching { exo.removeListener(playerListener) }
-        if (!exo.isReleased) {
+        val _ = runCatching { exo.removeAnalyticsListener(exoAnalyticsListener) }
+        if (warm != null && warm.player === exo) {
+            val reusable = returnToPool && !stereoPipeline && decodersSwitched.isEmpty()
+            WarmPlayerPool.returnOrRelease(this, warm, reusable = reusable)
+        } else if (!exo.isReleased) {
             val _ = runCatching { exo.stop() }
             val _ = runCatching { exo.release() }
         }
-        // After the release, which is what makes this cost nothing: see above.
+        // After the stop/release, detach the view cleanly.
         val _ = runCatching { touchSurface?.player = null }
     }
 
@@ -6962,12 +6997,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * of each other in [letGoOfPlayer]; no view is left holding a released player when this
      * returns. The session alone does, for the moment until [startPlayback] hands it the new one.
      */
-    private fun releasePlayerAndSurface() {
+    private fun releasePlayerAndSurface(returnToPool: Boolean = false) {
         loopHandler.removeCallbacks(seekMotion)
         // The media session stays and takes the next player ([attachMediaSession]), so a rebuild
         // out of sight keeps [PlaybackService] and its notification; meanwhile it holds a player
         // that is idle and still meaning to play, which keeps the foreground through the gap.
-        letGoOfPlayer()
+        letGoOfPlayer(returnToPool = returnToPool)
         touchSurface?.let { findViewById<FrameLayout>(R.id.playback_container).removeView(it) }
         touchSurface = null
         // The next frame starts unzoomed, as the next video does; this one's zoom is kept for its return (T15).
@@ -7804,16 +7839,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // This screen lingers until the next one is drawn, and its player with it: still reading
         // the stream, still holding the decoders. A TV stick's hardware decoder may serve only one
-        // player at a time, and its line and its cores are the new video's now. Stopped here,
-        // which releases the decoders and the reads on the playback thread without the wait a
-        // release would cost this one; the place is kept, so the saves on the way out still find
-        // it, and [onDestroy] releases the rest as before.
-        player?.let { exo ->
+        // player at a time, and its line and its cores are the new video's now. Returning the
+        // player to WarmPlayerPool (or releasing immediately on <= 1 GB devices) before the next
+        // activity creates its player hands over the warm instance and frees active decoders now.
+        if (player != null) {
             saveResumePosition(leaving = true)
             // A stopped player has no tracks to report, so the later saves on the way out would
             // write the place without them: this one is the last.
             savedForHandOver = true
-            exo.stop()
+            endBackgroundAudio()
+            mediaSession?.release()
+            mediaSession = null
+            releasePlayerAndSurface(returnToPool = true)
         }
         finish()
     }
@@ -11100,6 +11137,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                         if (nextUpShown || nextUpCard?.isShown == true) {
                             hideNextUp()
                             nextUpShown = false
+                            WarmPlayerPool.updateNextEpisodePreload(this@PlayerActivity, activeWarmEntry, next = null, preloadMediaSource = false)
                         }
                         continue
                     }
@@ -11129,6 +11167,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                             nextUpShown = true
                             // Its head and index, so it starts as fast as this one ends.
                             com.tmplayer.player.StreamWarmup.warm(next)
+                            WarmPlayerPool.updateNextEpisodePreload(this@PlayerActivity, activeWarmEntry, next = next, preloadMediaSource = true)
                             // The card and the pill share a corner; the card is the offer then.
                             hideSkipPill()
                             liftCornerOffers()
@@ -11137,6 +11176,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                         // Seeked back out of the last half minute: the offer goes, and comes back.
                         hideNextUp()
                         nextUpShown = false
+                        WarmPlayerPool.updateNextEpisodePreload(this@PlayerActivity, activeWarmEntry, next = null, preloadMediaSource = false)
                     }
                 }
             }
@@ -12611,6 +12651,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         showVideoAgain()
         controls?.setInForeground(true)
         PlaybackService.clearStopped(this)
+        if (releasedOnLowRamStop) {
+            releasedOnLowRamStop = false
+            val autoPlay = resumePlayOnLowRamStart || resumeWhenSeen
+            resumePlayOnLowRamStart = false
+            resumeWhenSeen = false
+            if (!isFinishing && player == null && sideEngine == null) {
+                resumeAfterLowRamStopPlayWhenReady = autoPlay
+                retryPlayback()
+            }
+        }
         // It stopped out of sight for a reason that was not the viewer's ([stopUnseen]), and the
         // notification promised a tap would carry on: a failure is tried again, a pause plays.
         // A question the next episode asks (mobile data, room) is already on screen waiting.
@@ -12662,7 +12712,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // still the point of it; pausing here would stop the very thing the mode exists for.
         // With background audio on, the sound carries on from the notification instead.
         if (inPictureInPicture) return
-        if (keepsPlayingUnseen()) startBackgroundAudio() else playing?.pause()
+        if (keepsPlayingUnseen()) {
+            startBackgroundAudio()
+        } else if (WarmPlayerPool.shouldReleaseOnStop(this)) {
+            val live = playing
+            if (live != null) {
+                val pos = live.currentPosition
+                if (pos > 0) resumeMs = pos
+                resumePlayOnLowRamStart = live.playWhenReady && live.playbackState != Player.STATE_ENDED
+                releasedOnLowRamStop = !isFinishing
+                releasePlayerAndSurface(returnToPool = false)
+            }
+        } else {
+            playing?.pause()
+        }
     }
 
     override fun onDestroy() {
@@ -12698,7 +12761,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         mediaSession?.release()
         mediaSession = null
         // The player first and the view after it, so the main thread waits on neither (HX35).
-        letGoOfPlayer()
+        letGoOfPlayer(returnToPool = true)
         touchSurface = null
         // Only once the player, and the reads it had waiting, are gone: a read that asked TDLib
         // again after [stopDownload] would otherwise have asked for the rest of the film unbounded,
@@ -12798,6 +12861,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         withContext(Dispatchers.Main) {
             // Written already: the close must not write again, for the next profile.
             savedForHandOver = true
+            endBackgroundAudio()
+            mediaSession?.release()
+            mediaSession = null
+            releasePlayerAndSurface(returnToPool = false)
+            WarmPlayerPool.releaseAll()
             if (!isFinishing) finish()
         }
     }

@@ -564,6 +564,29 @@ dependencies {
     testImplementation(libs.cmp.ui.test.junit4)
 }
 
+// Per-user cache directory for JVM AppCDS dynamic class archives during local Desktop runs.
+// Packaged Linux AppImages resolve the viewer's own cache directory at launch in AppRun, and
+// bundled jlink runtimes carry a base CDS archive via --generate-cds-archive below.
+val appCdsCacheDir: File = when {
+    hostOs.contains("win") -> {
+        val localAppData = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File)
+            ?: File(System.getProperty("user.home"), "AppData/Local")
+        File(localAppData, "TMPlayer/Cache")
+    }
+    hostMac -> File(System.getProperty("user.home"), "Library/Caches/TMPlayer")
+    else -> {
+        val xdg = System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() }?.let(::File)
+            ?: File(System.getProperty("user.home"), ".cache")
+        File(xdg, "TMPlayer")
+    }
+}
+val appCdsFile: File = File(appCdsCacheDir, "tmplayer-appcds.jsa")
+val appCdsJvmArgs: List<String> = listOf(
+    "-XX:+IgnoreUnrecognizedVMOptions",
+    "-XX:+AutoCreateSharedArchive",
+    "-XX:SharedArchiveFile=${appCdsFile.absolutePath}",
+)
+
 // The player on its own, over a file on disk, for working on it without a Telegram account:
 // ./gradlew :desktop:runPlayerDev --args="--file /path/to/clip.mkv"
 tasks.register<JavaExec>("runPlayerDev") {
@@ -573,6 +596,8 @@ tasks.register<JavaExec>("runPlayerDev") {
     classpath = project.extensions.getByType<JavaPluginExtension>().sourceSets["main"].runtimeClasspath
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     jvmArgs("-Dsun.java2d.uiScale.enabled=true")
+    jvmArgs(appCdsJvmArgs)
+    doFirst { appCdsCacheDir.mkdirs() }
 }
 
 // The trailer player on its own (trailer/DevTrailerMain.kt), for a real Windows, Linux or Mac:
@@ -702,7 +727,11 @@ compose.desktop {
         mainClass = "com.tmplayer.desktop.MainKt"
         // apple.awt.application.appearance lets the macOS title bar follow the system's light or dark
         // look; other systems ignore it.
-        jvmArgs += listOf("-Dsun.java2d.uiScale.enabled=true", "-Dapple.awt.application.appearance=system")
+        jvmArgs += listOf(
+            "-XX:+IgnoreUnrecognizedVMOptions",
+            "-Dsun.java2d.uiScale.enabled=true",
+            "-Dapple.awt.application.appearance=system",
+        )
         // The trailer player (JCEF, trailer/CefTrailerEngine) reaches AWT's peers for its native
         // window, and on a Mac the LWAWT ones; without these the JDK refuses it at the first trailer.
         jvmArgs += listOf("--add-opens=java.desktop/sun.awt=ALL-UNNAMED", "--add-opens=java.desktop/java.awt.peer=ALL-UNNAMED")
@@ -798,6 +827,20 @@ compose.desktop {
         }
     }
 }
+
+// Generate a base CDS archive inside the bundled jlink runtime so cold launches map JDK classes
+// immediately and AppCDS (-XX:+AutoCreateSharedArchive) can layer tmplayer-appcds.jsa on top.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
+    freeArgs.add("--generate-cds-archive")
+}
+
+// Local Compose Desktop run tasks write and reuse tmplayer-appcds.jsa in the user's cache folder.
+tasks.withType<JavaExec>()
+    .matching { it.name == "run" || it.name == "runRelease" }
+    .configureEach {
+        jvmArgs(appCdsJvmArgs)
+        doFirst { appCdsCacheDir.mkdirs() }
+    }
 
 // Windows MSI cab compression. The jars inside the app image are stored uncompressed, so the
 // cabinet inside the MSI is the only place the bytes get squeezed. jpackage's own main.wxs has no
