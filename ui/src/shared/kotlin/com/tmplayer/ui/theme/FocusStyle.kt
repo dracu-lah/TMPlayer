@@ -162,7 +162,14 @@ fun Modifier.focusRing(
     if (!focused || !FocusVisibility.visible) return this
     val style = LocalFocusStyle.current
     if (!color.isSpecified && fillsAsFocus(rest)) return focusStroke(shape, Tone.onAccent, style.ring)
-    if (!style.tv) return focusStroke(shape, if (color.isSpecified) color else focusRingColor(), style.ring)
+    if (!style.tv) {
+        val ring = when {
+            color.isSpecified -> color
+            !filled -> Tone.accent
+            else -> focusRingColor()
+        }
+        return focusStroke(shape, ring, style.ring)
+    }
     return when {
         color.isSpecified -> focusStroke(shape, color, style.ring)
         !filled -> focusStroke(shape, Tone.accent, style.ring)

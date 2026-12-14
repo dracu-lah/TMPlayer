@@ -58,11 +58,13 @@ class AccentContrastTest {
     }
 
     @Test
-    fun `Telegram blue is the palette the app always had`() {
+    fun `Telegram blue is the palette the app previously defaulted to, and Monochrome is the default`() {
         assertEquals(TmSchemes.Dark, TmSchemes.of(dark = true, accent = Accent.Telegram))
         assertEquals(TmSchemes.Light, TmSchemes.of(dark = false, accent = Accent.Telegram))
-        assertEquals(Color(0xFF79D0F5), TmSchemes.of(dark = true).primary)
-        assertEquals(Color(0xFF00677F), TmSchemes.of(dark = false).primary)
+        assertEquals(Color(0xFF79D0F5), TmSchemes.of(dark = true, accent = Accent.Telegram).primary)
+        assertEquals(Color(0xFF00677F), TmSchemes.of(dark = false, accent = Accent.Telegram).primary)
+        assertEquals(Color(0xFFE4E4E4), TmSchemes.of(dark = true).primary)
+        assertEquals(Color(0xFF1F1F1F), TmSchemes.of(dark = false).primary)
     }
 
     @Test

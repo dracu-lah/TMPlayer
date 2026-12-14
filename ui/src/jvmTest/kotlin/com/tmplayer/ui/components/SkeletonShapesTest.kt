@@ -195,4 +195,46 @@ class SkeletonShapesTest {
         compose.mainClock.advanceTimeBy(SkeletonTimeouts.STILL_LOADING_AFTER_MS + 100)
         assertEquals(true, stalled)
     }
+
+    @Test
+    fun wideCardSkeletonMatchesWideTitleCardAcrossPhoneTvCoverSizesDesktopAndFontScales() {
+        val widths = listOf(
+            "phone" to CardSize.wide(touch = true),
+            "desktop" to 280.dp,
+        ) + CoverSize.entries.map { "tv-$it" to CardSize.wide(touch = false, cover = it) }
+        val fonts = listOf(1f, 1.3f, 2f)
+
+        show {
+            val shimmer = rememberShimmer()
+            for ((form, w) in widths) {
+                for (font in fonts) {
+                    AtFont(font) {
+                        val id = "$form-$font"
+                        WideCardSkeleton(shimmer, width = w, modifier = Modifier.testTag("wide-skel-$id"))
+                        WideTitleCard(
+                            title = "Harbour Notes Season Two Episode Nine",
+                            onClick = {},
+                            width = w,
+                            kindChip = "Show",
+                            progress = 0.42f,
+                            remainingSec = 1440L,
+                            copies = 4,
+                            modifier = Modifier.testTag("wide-card-$id"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for ((form, w) in widths) {
+            for (font in fonts) {
+                val id = "$form-$font"
+                val (sw, sh) = size("wide-skel-$id")
+                val (cw, ch) = size("wide-card-$id")
+                near(w, sw, "$id skeleton width")
+                near(cw, sw, "$id width matches card")
+                near(ch, sh, "$id height matches card")
+            }
+        }
+    }
 }

@@ -27,9 +27,9 @@ class PureBlackTest {
     private suspend fun rawTheme(): String? = data.data.first()[stringPreferencesKey("theme_choice")]
 
     @Test
-    fun `the theme offers System, Light and Dark, and the switch is off by default`() = runBlocking {
+    fun `the theme offers System, Light and Dark, starts on Dark, and the switch is off by default`() = runBlocking {
         assertEquals(listOf("System", "Light", "Dark"), ThemeChoice.entries.map { it.name })
-        assertEquals(ThemeChoice.System, settings.themeChoice.first())
+        assertEquals(ThemeChoice.Dark, settings.themeChoice.first())
         assertFalse(settings.pureBlack.first())
     }
 
@@ -94,11 +94,11 @@ class PureBlackTest {
     }
 
     @Test
-    fun `the accent is Telegram blue until one is picked, and outlives a sign out`() = runBlocking {
-        assertEquals(Accent.Telegram, settings.accent.first())
-        assertEquals(Accent.Telegram, Accent.from("Nonsense"))
+    fun `the accent is Monochrome until one is picked, and outlives a sign out`() = runBlocking {
+        assertEquals(Accent.Monochrome, settings.accent.first())
+        assertEquals(Accent.Monochrome, Accent.from("Nonsense"))
         assertEquals(Accent.Custom, Accent.entries.last())
-        assertTrue(Accent.Monochrome in Accent.entries)
+        assertTrue(Accent.Telegram in Accent.entries)
         settings.setAccent(Accent.Red)
         settings.clearEverything()
         assertEquals(Accent.Red, settings.accent.first())

@@ -57,7 +57,7 @@ enum class ThemeChoice(private val labelText: () -> String, private val descript
         }
 
     companion object {
-        val Default = System
+        val Default = Dark
 
         /**
          * The name Black was stored under while it was a fourth choice (until 2026-10-19). It now
@@ -128,8 +128,8 @@ enum class UiScale(val factor: Float, private val labelText: () -> String) {
  * focus fill, switches, progress and the selected tab. The ground, the surfaces and the text stay
  * the theme's own. Stored by name, like [ThemeChoice].
  *
- * [Telegram] is the default and is exactly the palette the app always had. The rest are tuned for
- * a video app on a dark and a light ground, and [Monochrome] is the one with no hue at all. On an
+ * [Monochrome] is the default: no hue at all, while [Telegram] keeps the blue palette the app
+ * previously shipped with. The rest are tuned for a video app on a dark and a light ground. On an
  * Android phone that takes its colours from the wallpaper, the wallpaper wins.
  *
  * @property label the colour's name, for a screen reader and a desktop tooltip only: the swatches
@@ -156,7 +156,7 @@ enum class Accent(private val labelText: () -> String) {
     val label: String get() = labelText()
 
     companion object {
-        val Default = Telegram
+        val Default = Monochrome
 
         fun from(stored: String?): Accent = entries.firstOrNull { it.name == stored } ?: Default
     }

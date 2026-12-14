@@ -257,6 +257,7 @@ fun ColorScheme.withAccent(accent: Accent, dark: Boolean): ColorScheme {
         secondaryContainer = r.secondaryContainer, onSecondaryContainer = r.onSecondaryContainer,
         tertiary = r.tertiary, onTertiary = r.onTertiary,
         tertiaryContainer = r.tertiaryContainer, onTertiaryContainer = r.onTertiaryContainer,
+        surfaceTint = r.primary,
     )
 }
 
@@ -409,6 +410,7 @@ fun animateAccentRoles(target: ColorScheme): ColorScheme {
         onPrimaryContainer = onPrimaryContainer,
         secondaryContainer = secondaryContainer,
         onSecondaryContainer = onSecondaryContainer,
+        surfaceTint = primary,
     )
 }
 

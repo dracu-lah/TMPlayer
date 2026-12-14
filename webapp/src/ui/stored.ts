@@ -10,6 +10,18 @@ import * as z from 'zod/mini'
 
 const bytes = z.number().check(z.gte(0))
 
+export type StoredTheme = 'system' | 'dark' | 'light' | 'black'
+export const DEFAULT_THEME: StoredTheme = 'dark'
+
+/**
+ * T0.5: First visits default to `'dark'`; returning visitors who already have stored data in
+ * IndexedDB without an explicit theme keep `'system'`.
+ */
+export function resolveInitialTheme(explicit: StoredTheme | undefined, hasStoredData: boolean): StoredTheme {
+    if (explicit === 'dark' || explicit === 'light' || explicit === 'black' || explicit === 'system') return explicit
+    return hasStoredData ? 'system' : DEFAULT_THEME
+}
+
 /** Settings' stored fields, each checked alone: a bad one is left out and its default stands. */
 const SETTINGS = {
     theme: z.enum(['system', 'dark', 'light', 'black']),

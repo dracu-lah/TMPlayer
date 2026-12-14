@@ -75,6 +75,13 @@ fun rememberMetaSettings(online: OnlineMetadata): State<MetaSettings> {
     return if (shared?.settings != null && shared.online === online) shared.settings else online.settings.collectAsState()
 }
 
+/** True when online artwork lookups are active in this screen's [LocalTileShared] or [OnlineMetadata]. */
+@Composable
+fun rememberOnlineArtEnabled(): Boolean {
+    val online = OnlineMetadata.current ?: return false
+    return rememberMetaSettings(online).value.enabled
+}
+
 /**
  * The language in use, the screen's when it has one. [Translator.active] hands out a new flow on
  * every read, so it is taken once here: collected from a fresh one on each recomposition, its

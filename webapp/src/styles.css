@@ -48,10 +48,19 @@
   --dialog: #23272a;
   --fg: #f2f4f5;
   --muted: #aeb5bb;
-  --accent: #79d0f5;
-  --on-accent: #003546;
-  --accent-container: #004d64;
-  --on-accent-container: #bee9ff;
+  /* Monochrome default accent (T0.1 to T0.3): focus, progress and links, while primary actions and selected chips take the neutral roles below. */
+  --accent: #e4e4e4;
+  --on-accent: #1a1a1a;
+  --accent-container: #474747;
+  --on-accent-container: #f0f0f0;
+  --focus: #e4e4e4;
+  --progress: #e4e4e4;
+  --progress-on-art: #e4e4e4;
+  --link: #e4e4e4;
+  --primary-action: #f2f4f5;
+  --on-primary-action: #0c0e10;
+  --selected: #f2f4f5;
+  --on-selected: #0c0e10;
   --error: #ffb4ab;
   --on-error: #690005;
   /* Tone.outline (outlineVariant): hairlines and the floating border */
@@ -129,9 +138,9 @@
   --press-layer: color-mix(in srgb, var(--fg) var(--press-pct), transparent);
   --hover-layer: color-mix(in srgb, var(--fg) var(--hover-pct), transparent);
 }
-/* A TV is dark by default (plan 8.5): System there means Dark, as the TV app has it. */
+/* A TV is dark by default (plan 8.5), and first visits default to Dark (T0.5): OS light mode applies only when System is active. */
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="black"]):not([data-form="tv"]) {
+  :root[data-theme="system"]:not([data-form="tv"]) {
     --bg: #f6fafd;
     --surface: #f0f4f8;
     --surface-high: #e4e9ec;
@@ -139,10 +148,18 @@
     --dialog: #e4e9ec;
     --fg: #171c1f;
     --muted: #40484c;
-    --accent: #00677f;
+    --accent: #1f1f1f;
     --on-accent: #ffffff;
-    --accent-container: #b6eaff;
-    --on-accent-container: #001f28;
+    --accent-container: #dadada;
+    --on-accent-container: #141414;
+    --focus: #1f1f1f;
+    --progress: #1f1f1f;
+    --progress-on-art: #e4e4e4;
+    --link: #1f1f1f;
+    --primary-action: #171c1f;
+    --on-primary-action: #f6fafd;
+    --selected: #171c1f;
+    --on-selected: #f6fafd;
     --caution: #8a5300;
     --ok: #1b6e3a;
     --error: #ba1a1a;
@@ -164,10 +181,18 @@
   --dialog: #e4e9ec;
   --fg: #171c1f;
   --muted: #40484c;
-  --accent: #00677f;
+  --accent: #1f1f1f;
   --on-accent: #ffffff;
-  --accent-container: #b6eaff;
-  --on-accent-container: #001f28;
+  --accent-container: #dadada;
+  --on-accent-container: #141414;
+  --focus: #1f1f1f;
+  --progress: #1f1f1f;
+  --progress-on-art: #e4e4e4;
+  --link: #1f1f1f;
+  --primary-action: #171c1f;
+  --on-primary-action: #f6fafd;
+  --selected: #171c1f;
+  --on-selected: #f6fafd;
   --caution: #8a5300;
   --ok: #1b6e3a;
   --error: #ba1a1a;
@@ -560,7 +585,7 @@ dialog.lock-cover::backdrop { background: var(--bg); }
 .card-preview { position: absolute; inset: 0; background-repeat: no-repeat; background-color: #000; pointer-events: none; }
 @keyframes fade { from { opacity: 0; } }
 .card-progress { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 3px; border-radius: 2px; background: rgba(0, 0, 0, .55); overflow: hidden; }
-.card-progress > div { height: 100%; background: var(--accent); border-radius: 2px; }
+.card-progress > div { height: 100%; background: var(--progress-on-art); border-radius: 2px; }
 /* The desktop's poster hover (MediaGrid): a light veil and Play in the accent, centred, at once. */
 .card-hover { position: absolute; inset: 0; display: none; place-items: center; background: rgba(0, 0, 0, .25); }
 .card-play {
@@ -699,8 +724,8 @@ html[data-motion="reduce"] .continue-art { transition: none; }
 
 .title-pill:not(:has(.chat-picture)) { padding-left: 18px; }
 
-/* On a picture (always dark under its fade) the accent is the dark theme's, as the apps' PillProgress takes inversePrimary in a light theme. */
-.pill-progress > div { background: #79d0f5; }
+/* On a picture (always dark under its fade) the progress fill is the dark theme's, as the apps' PillProgress takes inversePrimary in a light theme. */
+.pill-progress > div { background: var(--progress-on-art); }
 
 /* The TV keeps its one page of panels (session 20): the blocks inside them take the panel's own padding and its title's size. */
 .panel .set-block { padding: 0; }
@@ -1653,7 +1678,7 @@ html[data-motion="reduce"] .hero-wait, html[data-motion="reduce"] .hero-fill, ht
 }
 :root[data-theme="light"] .title-logo.bright { filter: brightness(0); opacity: .88; }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="black"]):not([data-form="tv"]) .title-logo.bright { filter: brightness(0); opacity: .88; }
+  :root[data-theme="system"]:not([data-form="tv"]) .title-logo.bright { filter: brightness(0); opacity: .88; }
 }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .title-logo-skeleton, html:not([data-motion="full"]) .title-logo { animation: none; }
@@ -1838,9 +1863,168 @@ html[data-motion="reduce"] .card-art img, html[data-motion="reduce"] .continue-i
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) { --dur-fast: 0ms; --dur-150: 0ms; --dur-normal: 0ms; --dur-250: 0ms; --dur-slow: 0ms; --focus-scale: 1; }
   html:not([data-motion="full"]) .skeleton { animation: none; background-image: none; }
+  html:not([data-motion="full"]) .wide-card:hover .wide-card-img, html:not([data-motion="full"]) .wide-card:active .wide-card-art { transform: none; }
 }
 /* The same, when Reduce motion is On in Settings (WP-60). */
 html[data-motion="reduce"] { --dur-fast: 0ms; --dur-150: 0ms; --dur-normal: 0ms; --dur-250: 0ms; --dur-slow: 0ms; --focus-scale: 1; }
 html[data-motion="reduce"] .skeleton { animation: none; background-image: none; }
+html[data-motion="reduce"] .wide-card:hover .wide-card-img, html[data-motion="reduce"] .wide-card:active .wide-card-art { transform: none; }
 /* A television's browser: a still skeleton, as the TV app has it, and no press scale (focus shows where the remote is). */
 :root[data-form="tv"] .skeleton { animation: none; background-image: none; }
+
+/* Shared 16:9 WideTitleCard and GeneratedCover v2 watermark (T0.11, T0.14): logical properties only, so RTL mirrors. */
+.wide-card {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  color: inherit;
+  text-decoration: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: var(--r-poster);
+}
+.wide-card:focus-visible { outline: none; }
+.wide-card:focus-visible .wide-card-art { outline: 2px solid var(--focus); outline-offset: 2px; }
+:root[data-form="tv"] .wide-card:focus .wide-card-art,
+:root[data-form="tv"] .wide-card:focus-visible .wide-card-art {
+  transform: scale(var(--focus-scale));
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.wide-card-art {
+  position: relative;
+  container-type: inline-size;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-poster);
+  overflow: hidden;
+  background: var(--surface);
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+.wide-card:active .wide-card-art { transform: scale(.97); }
+:root[data-form="tv"] .wide-card:active .wide-card-art { transform: scale(var(--focus-scale)); }
+.wide-card-img,
+.wide-card-fill {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  transition: transform var(--dur-fast) var(--ease-standard);
+  animation: fade var(--dur-normal) var(--ease-decelerate);
+}
+.wide-card-img.cached,
+.wide-card-fill.cached { animation: none; }
+.wide-card-img.contained { object-fit: contain; }
+.wide-card-fill {
+  filter: blur(18px);
+  opacity: .72;
+  transform: scale(1.08);
+}
+:root[data-form="tv"] .wide-card-fill { display: none; }
+.wide-card-hover {
+  position: absolute;
+  inset: 0;
+  background: var(--hover-layer);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wide-card:hover .wide-card-img { transform: scale(1.03); }
+  .wide-card:hover .wide-card-hover { opacity: 1; }
+}
+.cover-watermark {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.5rem, 12cqw, 5.5rem);
+  line-height: 1;
+  color: rgba(255, 255, 255, .14);
+  pointer-events: none;
+  user-select: none;
+}
+.wide-card-scrim {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 45%;
+  background: var(--scrim-card-foot);
+  pointer-events: none;
+}
+.wide-card-mark {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  inset-inline-end: var(--space-3);
+  inset-block-end: var(--space-3);
+  max-block-size: calc(100% - 24px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  color: #fff;
+  pointer-events: none;
+}
+.wide-card-mark.has-logo { block-size: 36%; }
+.wide-card-art.progressed .wide-card-mark { inset-block-end: var(--space-4); }
+.wide-card-art.has-versions .wide-card-mark { inset-inline-end: 36%; }
+.wide-card-logo {
+  display: block;
+  max-inline-size: 60%;
+  max-block-size: 100%;
+  inline-size: auto;
+  block-size: auto;
+  object-fit: contain;
+  object-position: start bottom;
+}
+.wide-card-art.has-versions .wide-card-logo { max-inline-size: 92%; }
+.wide-card-mark .title-mark {
+  font-size: 1rem;
+  color: #fff;
+}
+.wide-card-mark .title-mark[data-step="0"] { font-size: 1.125rem; }
+.wide-card-mark .title-mark[data-step="2"] { font-size: .875rem; }
+.wide-card-mark .title-mark[data-step="3"] { font-size: .8125rem; }
+.wide-card-chip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 20px;
+  padding-inline: 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .64);
+  color: #fff;
+  font-size: .6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  max-inline-size: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wide-card-chip.kind { inset-block-start: 6px; inset-inline-start: 6px; }
+.wide-card-chip.time { inset-block-start: 6px; inset-inline-end: 6px; }
+.wide-card-chip.versions { inset-block-end: var(--space-3); inset-inline-end: 8px; }
+.wide-card-art.progressed .wide-card-chip.versions { inset-block-end: var(--space-4); }
+.wide-card-progress {
+  position: absolute;
+  inset-inline: 10px;
+  inset-block-end: 6px;
+  block-size: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .30);
+  overflow: hidden;
+  pointer-events: none;
+}
+.wide-card-progress > div {
+  block-size: 100%;
+  border-radius: 999px;
+  background: var(--progress-on-art);
+}

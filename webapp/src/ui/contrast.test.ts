@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { DEFAULT_THEME, resolveInitialTheme } from './stored.ts'
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
 
@@ -18,7 +19,7 @@ function block(selector: string, from = 0): Record<string, string> {
     return out
 }
 
-const light = block('  :root:not([data-theme="dark"]):not([data-theme="black"])', css.indexOf('@media (prefers-color-scheme: light)'))
+const light = block('  :root[data-theme="system"]', css.indexOf('@media (prefers-color-scheme: light)'))
 const themes = {
     dark: block(':root {'),
     light: block(':root[data-theme="light"] {'),
@@ -38,10 +39,58 @@ export const ratio = (a: string, b: string) => {
 }
 
 test('the system light block and the chosen Light theme hold the same field and contrast tokens', () => {
-    for (const key of ['--field-line', '--muted-hc', '--line-hc', '--field-line-hc']) assert.equal(light[key], themes.light[key], key)
+    for (const key of [
+        '--field-line',
+        '--muted-hc',
+        '--line-hc',
+        '--field-line-hc',
+        '--accent',
+        '--focus',
+        '--progress',
+        '--progress-on-art',
+        '--link',
+        '--primary-action',
+        '--on-primary-action',
+        '--selected',
+        '--on-selected',
+    ]) assert.equal(light[key], themes.light[key], key)
 })
 
+function blendHex(fgHex: string, bgHex: string, alpha: number): string {
+    const parse = (h: string) => {
+        const clean = h.replace('#', '')
+        const full = clean.length === 3 ? [...clean].map((c) => c + c).join('') : clean
+        return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16))
+    }
+    const fg = parse(fgHex)
+    const bg = parse(bgHex)
+    return (
+        '#' +
+        [0, 1, 2]
+            .map((i) => Math.round(bg[i]! + (fg[i]! - bg[i]!) * alpha).toString(16).padStart(2, '0'))
+            .join('')
+    )
+}
+
 for (const [name, t] of Object.entries(themes)) {
+    test(`${name}: Monochrome focus, progress, link and primary-action roles clear WCAG across surfaces and scrims`, () => {
+        const heroScrimOnWhite = blendHex(t['--bg']!, '#ffffff', 0.84)
+        const heroScrimOnBlack = blendHex(t['--bg']!, '#000000', 0.84)
+        for (const ground of [t['--bg']!, t['--surface']!, t['--surface-high']!, t['--dialog']!, heroScrimOnWhite, heroScrimOnBlack]) {
+            assert.ok(ratio(t['--focus']!, ground) >= 3, `${name} --focus on ${ground}: ${ratio(t['--focus']!, ground).toFixed(2)}`)
+            assert.ok(ratio(t['--progress']!, ground) >= 3, `${name} --progress on ${ground}: ${ratio(t['--progress']!, ground).toFixed(2)}`)
+            assert.ok(ratio(t['--link']!, ground) >= 4.5, `${name} --link on ${ground}: ${ratio(t['--link']!, ground).toFixed(2)}`)
+        }
+        for (const cardArt of ['#ffffff', '#000000']) {
+            const cardScrim = blendHex('#000000', cardArt, 0.72)
+            assert.ok(ratio(t['--progress-on-art']!, cardScrim) >= 3, `${name} --progress-on-art on ${cardArt}`)
+        }
+        assert.ok(ratio(t['--on-primary-action']!, t['--primary-action']!) >= 4.5, `${name} primary-action ink`)
+        assert.ok(ratio(t['--on-selected']!, t['--selected']!) >= 4.5, `${name} selected ink`)
+        if (name !== 'light') {
+            assert.equal(t['--primary-action']!.toLowerCase(), '#f2f4f5', 'pure black and dark avoid glaring #ffffff')
+        }
+    })
     test(`${name}: a field's edge is 3:1 against every surface it can sit on`, () => {
         for (const ground of ['--bg', '--surface', '--surface-high', '--dialog']) assert.ok(ratio(t['--field-line']!, t[ground]!) >= 3, `${name} --field-line on ${ground}: ${ratio(t['--field-line']!, t[ground]!).toFixed(2)}`)
     })
@@ -79,4 +128,12 @@ test('Reduce motion has a switch in the CSS for every system rule: a rule under 
     const twins = [...css.matchAll(/The same, when Reduce motion is On in Settings \(WP-60\)/g)].length
     assert.ok(media > 5)
     assert.equal(twins, media)
+})
+
+test('first visit defaults to dark theme while a returning visitor with stored data keeps system', () => {
+    assert.equal(DEFAULT_THEME, 'dark')
+    assert.equal(resolveInitialTheme(undefined, false), 'dark')
+    assert.equal(resolveInitialTheme(undefined, true), 'system')
+    assert.equal(resolveInitialTheme('light', true), 'light')
+    assert.equal(resolveInitialTheme('black', false), 'black')
 })

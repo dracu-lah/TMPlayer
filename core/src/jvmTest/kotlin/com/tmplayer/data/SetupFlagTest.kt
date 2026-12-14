@@ -177,7 +177,7 @@ class SetupFlagTest {
         assertFalse(settings.hasMiniPlayerForTest())
     }
 
-    // ---- WP-73: a new television install starts in Dark, nobody else's look changes ----------------
+    // ---- T0.5: every fresh install starts in Dark, existing stores keep System ----------------
 
     @Test
     fun `a fresh television install starts in Dark`() = runBlocking {
@@ -191,23 +191,28 @@ class SetupFlagTest {
     }
 
     @Test
-    fun `a phone, a tablet or a desktop first run keeps the system theme`() = runBlocking {
+    fun `a phone, a tablet or a desktop first run also starts in Dark`() = runBlocking {
         val settings = store()
         settings.armSetup()
-        assertEquals(ThemeChoice.System, settings.themeChoice.first())
+        assertEquals(ThemeChoice.Dark, settings.themeChoice.first())
     }
 
     @Test
     fun `an install that was already used keeps what it has, even a theme that was never written`() = runBlocking {
-        // Signed in before the setup existed: not fresh, so the television default does not apply.
-        val updated = store()
-        updated.markSignedIn()
+        // Signed in before the new default existed: not fresh, so System is written once and kept.
+        val updatedData = SettingsStore.openDataStore(Files.createTempDirectory("tm-setup").resolve(SettingsStore.FILE_NAME).toFile())
+        updatedData.updateData {
+            it.toMutablePreferences().apply { this[androidx.datastore.preferences.core.booleanPreferencesKey("signed_in")] = true }.toPreferences()
+        }
+        val updated = SettingsStore(updatedData)
         updated.armSetup(tvDarkByDefault = true)
         assertEquals(ThemeChoice.System, updated.themeChoice.first())
-        // Setup already seen: a second arm (a session that ended) is not a fresh install either.
-        val seen = store()
-        seen.armSetup()
-        seen.markSetupDone()
+        // Setup already seen on an older store with no explicit theme: stays System.
+        val seenData = SettingsStore.openDataStore(Files.createTempDirectory("tm-setup").resolve(SettingsStore.FILE_NAME).toFile())
+        seenData.updateData {
+            it.toMutablePreferences().apply { this[androidx.datastore.preferences.core.stringPreferencesKey("setup")] = "done" }.toPreferences()
+        }
+        val seen = SettingsStore(seenData)
         seen.armSetup(tvDarkByDefault = true)
         assertEquals(ThemeChoice.System, seen.themeChoice.first())
         // A theme that was chosen stays chosen.

@@ -1,8 +1,8 @@
 // Reads everything the page keeps into its signals at start (settings, stars, Watch later, the
 // added chats, lists, recent searches, picks, renames, copies) and puts the theme and look on the page.
 import { cleanHomeChats, cleanSettings, readAddedMode } from '../ui/stored'
-import { read } from './kv'
-import { applyLook, applyTheme, DEFAULTS, OLD_DEFAULT_MIN, setSettings, settings } from './settings'
+import { read, write } from './kv'
+import { applyLook, applyTheme, DEFAULTS, OLD_DEFAULT_MIN, resolveInitialTheme, setSettings, settings } from './settings'
 import { laterId, laterList, setLaterIds } from './later'
 import { ADDED_MODE, addedChats, HOME_CHATS, setAddedIdsSignal, setAddedModeSignal, setHomeChatRows, setStarredIds, starred } from './chats'
 import { loadLists } from './lists'
@@ -21,14 +21,27 @@ export async function loadSettings() {
         read<unknown>(ADDED_MODE),
         read<unknown>(HOME_CHATS),
     ])
-    setHomeChatRows(cleanHomeChats(chatRows))
+    const cleanedRows = cleanHomeChats(chatRows)
+    setHomeChatRows(cleanedRows)
     // Keys of settings since removed (`rows`, the As rows layout) and values that do not hold up are dropped (ui/stored.ts): the defaults stand, and the next write leaves them behind.
     const known = cleanSettings(saved)
     // The default smallest size is 50 MB (2026-12). Never set is told from chosen: the old implicit 400 MB is
     // never set, and so is a 0 the settings file carries without `sizeChosen` (it was the default of 2026-11,
     // saved with every other setting); a 0 chosen on purpose (Any size) and any other value are kept.
     if (known.sizeMin === OLD_DEFAULT_MIN || (known.sizeMin === 0 && !known.sizeChosen)) delete known.sizeMin
-    setSettings({ ...DEFAULTS, ...known })
+    const hasStoredData =
+        (saved !== undefined && saved !== null) ||
+        stars.length > 0 ||
+        later.length > 0 ||
+        added.length > 0 ||
+        (mode !== undefined && mode !== null) ||
+        cleanedRows.length > 0
+    const theme = resolveInitialTheme(known.theme, hasStoredData)
+    const next = { ...DEFAULTS, ...known, theme }
+    setSettings(next)
+    if (known.theme === undefined && hasStoredData) {
+        write('settings', next)
+    }
     setAddedIdsSignal(new Set(added.map((a) => a.chatId)))
     setAddedModeSignal(readAddedMode(mode))
     setStarredIds(new Set(stars))
