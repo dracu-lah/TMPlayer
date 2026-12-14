@@ -74,7 +74,7 @@ UNUSED_OK |= {"home.a_star_takes_one_click", "home.if_it_earned_its_place",
 UNUSED_OK |= {"common.sponsor", "home.bmc_close", "home.buy_me_a_coffee", "home.github_discussions",
               "home.pay_by_upi", "home.sponsor_on_github", "home.support_tmplayer",
               "home.upi_any_amount", "home.upi_copy_id", "home.upi_id_label",
-              "home.upi_open_app", "home.upi_scan"}
+              "home.upi_open_app", "home.upi_scan", "ld.yes_it_is_free_a7e9"}
 UNUSED_OK |= {f"sponsor.{k}" for k in (
     "already", "body", "coffee_alt", "continue", "decline_later", "decline_later_days",
     "decline_undo", "download_retry", "download_started", "give_again", "maybe_later",

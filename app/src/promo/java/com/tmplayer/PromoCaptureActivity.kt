@@ -525,7 +525,7 @@ private object PromoSearch {
     @Volatile
     var query = "harbor lines"
 
-    /** Open Videos' videos matched as the chat's search would, every file on its own. */
+    /** Family Trips' videos matched as the chat's search would, every file on its own. */
     fun results(): List<MediaItem> = Fuzzy.rank(promoMedia(), query) { it.searchText }
 }
 
@@ -539,7 +539,7 @@ private object PromoGroups {
 
 @Composable
 private fun promoChats(): List<ChatSummary> {
-    // With the groups demo, Shows holds Open Videos and Animation Club and Family the two personal
+    // With the groups demo, Trips holds Family Trips and Glider Club and Family the two personal
     // groups; Study Hub and Nature Videos are in no folder, so starring them gives the "Only my
     // folders" prompt two favourites to count.
     val inFolder: (Long) -> List<Int> = { id ->
@@ -653,7 +653,7 @@ private fun promoHome(variant: String?): DemoHomeData? {
     return demoHome(PromoMeta.library, PromoCatalog.CINEMA, loading = variant == "loading", empty = variant == "empty")
 }
 
-/** The phone's chat listing over the demo's Open Videos chat, in the variant `--es variant` names. */
+/** The phone's chat listing over the demo's Family Trips chat, in the variant `--es variant` names. */
 @Composable
 private fun PhoneMediaScreen(variant: String, onBack: () -> Unit = {}) {
     val media = promoMedia()
@@ -668,7 +668,7 @@ private fun PhoneMediaScreen(variant: String, onBack: () -> Unit = {}) {
     )
 }
 
-/** The Open Videos chat over [items], as the shared chat screens take it. */
+/** The Family Trips chat over [items], as the shared chat screens take it. */
 private fun promoChat(items: List<MediaItem>) = DemoChat(
     title = PromoCatalog.chatTitle(PromoCatalog.CINEMA),
     miniThumbnail = cinemaAvatar(),
@@ -705,7 +705,7 @@ private fun TvMediaScreen(variant: String) {
     )
 }
 
-/** The Open Videos chat: the films, each copy on its own, then Harbour Lines' episodes. */
+/** The Family Trips chat: the personal trip clips and Harbour Walks recordings. */
 private fun promoMedia(): List<MediaItem> = PromoMeta.library.cinema
 
 /**
@@ -902,7 +902,7 @@ internal fun ComponentActivity.promoLanguage(asked: String?) {
     Translator.select(tag, com.tmplayer.data.AppLocales.system(applicationContext))
 }
 
-/** The Open Videos chat's picture, for the listing's header as the chat list shows it. */
+/** The Family Trips chat's picture, for the listing's header as the chat list shows it. */
 private fun cinemaAvatar(): ByteArray? =
     PromoCatalog.chats.first { it.id == PromoCatalog.CINEMA }.avatar?.let(PromoMeta.pictures::bytes)
 
