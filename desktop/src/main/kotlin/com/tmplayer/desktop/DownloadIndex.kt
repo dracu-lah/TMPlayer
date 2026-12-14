@@ -87,6 +87,7 @@ object DownloadIndex {
      *   then the record is kept, so the bytes stay accounted for.
      */
     suspend fun delete(settings: SettingsStore, record: ResumeRecord): Boolean = withContext(Dispatchers.IO) {
+        val owner = kotlinx.coroutines.currentCoroutineContext()[com.tmplayer.data.AccountOwner]?.stamp ?: com.tmplayer.data.Accounts.stamp
         val path = record.localPath
         if (path != null) {
             val file = File(path)
@@ -98,7 +99,7 @@ object DownloadIndex {
             val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
             val _ = runCatching { Td.deleteFile(id) }
         }
-        val _ = runCatching { settings.forgetDownload(record.chatId, record.messageId) }
+        val _ = runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }
         true
     }
 

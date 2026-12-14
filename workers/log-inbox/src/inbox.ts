@@ -46,6 +46,7 @@ export interface Env {
   GLOBAL: Limiter
 }
 
+export const REPORT_PATH = '/v1/report'
 export const MAX_BYTES = 2 * 1024 * 1024
 export const KEEP_DAYS = 30
 export const PREFIX = 'reports/'
@@ -134,7 +135,7 @@ export async function handle(request: Request, env: Env, deps: Deps = realDeps):
   const titles = url.pathname === TITLES_PATH
   const feedback = url.pathname === FEEDBACK_PATH
   const shot = url.pathname === SHOT_PATH
-  if (url.pathname !== '/v1/report' && !titles && !feedback && !shot) return json(404, { error: 'not_found' })
+  if (url.pathname !== REPORT_PATH && !titles && !feedback && !shot) return json(404, { error: 'not_found' })
   if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { Allow: 'POST' })
   // A screenshot is bytes of a picture; everything else is text. The header is only checked for being
   // plausible: the type of a picture comes from its bytes (shots.ts).

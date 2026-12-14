@@ -136,6 +136,13 @@ class SyncScheduler(
         ask(why)
     }
 
+    /** Drops any waiting or held run, for a profile switch (HX88): what waited was the last profile's. */
+    fun reset() {
+        pending?.cancel()
+        pending = null
+        held = null
+    }
+
     /** How much of the pause after the last write a run for [why] still has to wait. */
     private fun gapLeft(why: Why): Long {
         val now = clock()

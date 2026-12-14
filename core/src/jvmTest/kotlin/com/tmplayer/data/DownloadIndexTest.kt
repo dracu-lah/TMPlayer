@@ -69,6 +69,28 @@ class DownloadIndexTest {
     }
 
     @Test
+    fun `forgetting a download with a stale profile owner leaves another profile's row untouched`() = runBlocking {
+        val raw = openSafeDataStore(dir.resolve("scoped.preferences_pb"))
+        val folder = kotlinx.coroutines.flow.MutableStateFlow<String?>("p2")
+        val stampA = AccountStamp(1L, null)
+        val stampB = AccountStamp(2L, "p2")
+        var current = stampB
+        val scoped = SettingsStore(
+            AccountScopedDataStore(raw, folder, isAccount = AccountKeys::isAccount, stamp = { current }),
+        )
+        scoped.noteDownload(item(4), "Chat", "/b/4.mkv", owner = stampB)
+        assertEquals("/b/4.mkv", scoped.downloadRecord(-100L, 4L)!!.localPath)
+
+        // A late delete from profile A after switching to profile B must drop nothing in B.
+        scoped.forgetDownload(-100L, 4L, owner = stampA)
+        assertEquals("/b/4.mkv", scoped.downloadRecord(-100L, 4L)!!.localPath)
+
+        // The active profile's own owner removes it as usual.
+        scoped.forgetDownload(-100L, 4L, owner = stampB)
+        assertNull(scoped.downloadRecord(-100L, 4L))
+    }
+
+    @Test
     fun `downloads are never capped, unlike the resume history`() = runBlocking {
         val count = SettingsStore.MAX_HISTORY + 5
         for (id in 1..count) settings.noteDownload(item(id), "Chat", "/d/$id.mkv")

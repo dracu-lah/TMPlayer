@@ -651,6 +651,7 @@ fun DownloadsScreen(
      *   list without a word.
      */
     suspend fun removeOne(row: DownloadRow): Boolean = withContext(Dispatchers.IO) {
+        val owner = com.tmplayer.data.Accounts.stamp
         val record = row.record
         // A download in the folder is deleted there, through the index; TDLib does not have it.
         if (!row.cached && record.localPath != null) {
@@ -664,9 +665,9 @@ fun DownloadsScreen(
         val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
         if (left > 0) return@withContext false
         if (row.cached) {
-            settings.forgetCachedVideo(record.chatId, record.messageId)
+            withContext(com.tmplayer.data.AccountOwner(owner)) { settings.forgetCachedVideo(record.chatId, record.messageId) }
         } else {
-            settings.forgetDownload(record.chatId, record.messageId)
+            settings.forgetDownload(record.chatId, record.messageId, owner = owner)
         }
         true
     }
@@ -846,8 +847,9 @@ fun DownloadsScreen(
     }
 
     fun removeMissing(row: DownloadRow, done: () -> Unit = {}) {
+        val owner = com.tmplayer.data.Accounts.stamp
         scope.launch {
-            withContext(Dispatchers.IO) { settings.forgetDownload(row.record.chatId, row.record.messageId) }
+            withContext(Dispatchers.IO) { settings.forgetDownload(row.record.chatId, row.record.messageId, owner = owner) }
             // The row leaving is the answer.
             refresh(history)
             done()

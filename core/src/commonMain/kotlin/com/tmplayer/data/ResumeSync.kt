@@ -347,10 +347,20 @@ object ResumeSync {
     /** How long a switch waits for a sync to stop. */
     const val SWITCH_WAIT_MS = 20_000L
 
+    /** Resets per-profile in-memory state when another profile opens (HX88, HX96). */
+    internal fun resetForSwitch() {
+        _tried.value = false
+        lastPullAt = 0L
+        lastSendAt = 0L
+        lastSendChat = 0L
+        healTried.clear()
+        scheduler?.reset()
+    }
+
     init {
         BeforeSwitch.add(stopBeforeSwitch) { if (current != null) com.tmplayer.i18n.L.profilesWaitingSync else null }
-        // Another profile open: what this life's runs found was the last profile's (HX96).
-        Accounts.onSwitch { _tried.value = false }
+        // Another profile open: what this life's runs, pull throttle and pending schedule held was the last profile's (HX88, HX96).
+        Accounts.onSwitch { resetForSwitch() }
     }
 
     /**

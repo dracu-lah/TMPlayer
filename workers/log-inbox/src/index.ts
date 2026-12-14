@@ -3,24 +3,27 @@
 
 import { FEEDBACK_PATH, preflight, withCors } from './feedback.ts'
 import { SHOT_PATH } from './shots.ts'
-import { handle, sweep, type Env } from './inbox.ts'
+import { TITLES_PATH } from './titles.ts'
+import { REPORT_PATH, handle, sweep, type Env } from './inbox.ts'
+
+const CORS_PATHS: readonly string[] = [FEEDBACK_PATH, SHOT_PATH, REPORT_PATH, TITLES_PATH]
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    // Feedback and its screenshots are also posted by the web app (web.tmplayer.org), whose browser must be allowed to read the answer.
+    // Feedback, screenshots, log reports and title reports are also posted by the web app (web.tmplayer.org), whose browser must be allowed to read the answer.
     const path = new URL(request.url).pathname
-    const feedback = path === FEEDBACK_PATH || path === SHOT_PATH
-    if (feedback && request.method === 'OPTIONS') return preflight(request.headers.get('Origin'))
+    const cors = CORS_PATHS.includes(path)
+    if (cors && request.method === 'OPTIONS') return preflight(request.headers.get('Origin'))
     try {
       const answer = await handle(request, env)
-      return feedback ? withCors(request, answer) : answer
+      return cors ? withCors(request, answer) : answer
     } catch {
       // Nothing about the request is logged: a failure is only a failure.
       const failed = new Response(JSON.stringify({ error: 'unavailable' }), {
         status: 503,
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
       })
-      return feedback ? withCors(request, failed) : failed
+      return cors ? withCors(request, failed) : failed
     }
   },
 

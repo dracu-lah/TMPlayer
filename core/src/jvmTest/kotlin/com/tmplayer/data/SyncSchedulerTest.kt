@@ -190,6 +190,36 @@ class SyncSchedulerTest {
         assertEquals(2, calls)
     }
 
+    @Test
+    fun resetDropsPendingAndHeldRunsOnProfileSwitch() = runTest {
+        var calls = 0
+        var visible = false
+        val scheduler = SyncScheduler(
+            scope = this,
+            clock = { testScheduler.currentTime + EPOCH },
+            foreground = { visible },
+            lowEnd = true,
+            lastRunAt = { 0L },
+            job = { calls++; true },
+        )
+        // A pending run waiting its settle time is cancelled by reset().
+        scheduler.ask(SyncScheduler.Why.Settled)
+        advanceTimeBy(SyncScheduler.PUSH_SETTLE_MS / 2)
+        scheduler.reset()
+        advanceTimeBy(SyncScheduler.PUSH_SETTLE_MS * 2)
+        assertEquals(0, calls)
+
+        // A run held while in the background on a low end device is also cleared by reset().
+        scheduler.ask(SyncScheduler.Why.Start)
+        advanceTimeBy(SyncScheduler.START_DELAY_MS + 100)
+        assertEquals(0, calls)
+        scheduler.reset()
+        visible = true
+        scheduler.foregrounded()
+        advanceTimeBy(SyncScheduler.MIN_GAP_MS)
+        assertEquals(0, calls)
+    }
+
     // ---- FLOOD_WAIT ---------------------------------------------------------------------------
 
     private data class Answer(val flood: Int?, val ok: Boolean)
