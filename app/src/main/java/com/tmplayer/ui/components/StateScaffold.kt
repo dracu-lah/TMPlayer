@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,9 +39,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -83,13 +84,23 @@ fun <T> StateScaffold(
             // on, one line says what loads, a third of the way down: below the first row, so no
             // row is hidden, and on a television, where the skeleton stands still, it is what
             // tells a stalled page from one that is on its way.
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val labelTop = maxHeight / 3
+            Box(Modifier.fillMaxSize()) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalSkeletonLabel provides state.label) { loading() }
                 // Keyed on the kind of wait, not on its label: a label that counts ("Looked through 120 posts
                 // so far", WP-94) must not hide itself again, nor restart the slow answer timer, at each change.
                 if (rememberSkeletonLabelDue(UiState.Loading::class)) {
-                    SkeletonLabel(state.label, Modifier.align(Alignment.TopCenter).padding(top = labelTop))
+                    SkeletonLabel(
+                        state.label,
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .layout { measurable, constraints ->
+                                val topOffset = if (constraints.hasBoundedHeight) constraints.maxHeight / 3 else 0
+                                val placeable = measurable.measure(constraints.offset(vertical = -topOffset))
+                                layout(placeable.width, placeable.height + topOffset) {
+                                    placeable.placeRelative(0, topOffset)
+                                }
+                            },
+                    )
                 }
                 Column(
                     Modifier
@@ -170,20 +181,38 @@ fun BigLoader(
  * scroll in, it takes the height the row hands it, as before; a television keeps its own layout.
  */
 @Composable
-private fun StatePage(touch: Boolean, content: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize(), propagateMinConstraints = true) {
-        val page = touch && constraints.hasBoundedHeight
-        val scroll = if (page) {
-            Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBottomChrome.current)
-        } else {
-            Modifier
-        }
+private fun StatePage(touch: Boolean, scrollable: Boolean = true, content: @Composable () -> Unit) {
+    if (!touch || !scrollable) {
         Box(
-            Modifier.fillMaxSize().then(scroll).padding(horizontal = if (touch) PhonePad.Side else 72.dp),
+            Modifier.fillMaxSize().padding(horizontal = if (touch) PhonePad.Side else 72.dp),
             contentAlignment = Alignment.Center,
         ) { content() }
+        return
     }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .layout { measurable, constraints ->
+                // Guard against an unexpected unbounded parent (e.g. LazyColumn item) so
+                // verticalScroll never throws on Constraints.Infinity.
+                val safeConstraints = if (constraints.hasBoundedHeight) {
+                    constraints
+                } else {
+                    constraints.copy(maxHeight = maxOf(constraints.minHeight, UNBOUNDED_SCROLL_CAP_PX))
+                }
+                val placeable = measurable.measure(safeConstraints)
+                layout(placeable.width, placeable.height) {
+                    placeable.placeRelative(0, 0)
+                }
+            }
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = LocalBottomChrome.current)
+            .padding(horizontal = PhonePad.Side),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
+
+private const val UNBOUNDED_SCROLL_CAP_PX = 100_000
 
 /**
  * What a skeleton stands for, as one muted line on the raised surface the slow notice uses, spoken
@@ -406,6 +435,8 @@ fun BigEmpty(
      * Phones and desktops ignore it.
      */
     compact: Boolean = false,
+    /** False when embedded inside an already-scrolling list item (e.g. Downloads' LazyColumn). */
+    scrollable: Boolean = true,
 ) {
     val touch = isTouch()
     val muted = Tone.muted
@@ -413,7 +444,7 @@ fun BigEmpty(
         CompactEmptyRow(message, icon, actionLabel, onAction, actionIcon, takeFocus, secondLabel, onSecondAction)
         return
     }
-    StatePage(touch) {
+    StatePage(touch, scrollable = scrollable) {
         // On a phone it rises in rather than appearing, so a list emptying or a load failing
         // reads as the page changing, not a flash.
         Column(

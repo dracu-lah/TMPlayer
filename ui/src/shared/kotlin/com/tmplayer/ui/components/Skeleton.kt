@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +41,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import com.tmplayer.data.CoverSize
 import com.tmplayer.ui.i18n.LocalStrings
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.theme.Avatar
 import com.tmplayer.ui.theme.Corner
@@ -214,14 +217,23 @@ fun ChatListSkeleton(
     val shimmer = rememberShimmer()
     val touch = isTouch()
     val words = rememberSkeletonLabel(label)
+    val density = LocalDensity.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    val effectiveSize = if (boxSize.width > 0 && boxSize.height > 0) boxSize else windowSize
+    val maxHeight = with(density) { effectiveSize.height.toDp() }
 
-    BoxWithConstraints(modifier.fillMaxSize().clipToBounds().skeletonSemantics(words)) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { if (it.width > 0 && it.height > 0 && it != boxSize) boxSize = it }
+            .skeletonSemantics(words),
+    ) {
         val start = if (touch) TOUCH_INSET else 28.dp
         val end = if (touch) TOUCH_INSET else 4.dp
         val top = if (touch) TOUCH_TOP else Tv.SafeV
-        // Read here rather than below: inside the Column and Row lambdas the box's scope is no
-        // longer the implicit receiver, so the measurements have to be carried in.
-        val height = maxHeight - top
+        val height = (maxHeight - top).coerceAtLeast(0.dp)
 
         // The rows the real list draws, so the two agree. A phone's chat list is Material's
         // two-line list item: 72dp full bleed, a 56dp avatar, 16dp insets, no gap between rows.
@@ -297,11 +309,22 @@ fun MediaGridSkeleton(modifier: Modifier = Modifier, label: String? = null) {
     val shimmer = rememberShimmer()
     val touch = isTouch()
     val words = rememberSkeletonLabel(label)
+    val density = LocalDensity.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    val effectiveSize = if (boxSize.width > 0 && boxSize.height > 0) boxSize else windowSize
+    val maxWidth = with(density) { effectiveSize.width.toDp() }
+    val maxHeight = with(density) { effectiveSize.height.toDp() }
 
-    BoxWithConstraints(modifier.fillMaxSize().clipToBounds().skeletonSemantics(words)) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { if (it.width > 0 && it.height > 0 && it != boxSize) boxSize = it }
+            .skeletonSemantics(words),
+    ) {
         val edge = if (touch) TOUCH_INSET else Tv.SafeH
-        // Carried in for the same reason: the nested lambdas cannot see the box's own scope.
-        val inner = maxWidth - edge * 2
+        val inner = (maxWidth - edge * 2).coerceAtLeast(0.dp)
         val height = maxHeight
         val landscape = maxWidth > maxHeight
 
@@ -317,7 +340,7 @@ fun MediaGridSkeleton(modifier: Modifier = Modifier, label: String? = null) {
                 val columns = TileGrid.wideColumns(inner, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current)
                 // The art is 16:9 of whatever a column came out as, and the caption beneath it
                 // is a fixed block, so the tile's height is only known once the width is.
-                val tile = (inner - gridGap * (columns - 1)) / columns * 9f / 16f +
+                val tile = (inner - gridGap * (columns - 1)).coerceAtLeast(0.dp) / columns * 9f / 16f +
                     (if (dense) DENSE_CAPTION_HEIGHT else CAPTION_HEIGHT)
                 repeat(rowsToFill(height, tile + gridGap)) {
                     Row(

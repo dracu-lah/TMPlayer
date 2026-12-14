@@ -33,7 +33,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.ColumnScope
@@ -113,9 +112,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -712,13 +713,23 @@ fun MediaGridScreen(
             // On a phone the column count follows the width, which follows the orientation.
             // Everything that counts in columns, the paging lead included, reads it from here so
             // there is only ever one figure in play.
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            val gridDensity = LocalDensity.current
+            val windowSize = LocalWindowInfo.current.containerSize
+            var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            val effectiveSize = if (containerSize.width > 0 && containerSize.height > 0) containerSize else windowSize
+            val maxWidth = with(gridDensity) { effectiveSize.width.toDp() }
+            val maxHeight = with(gridDensity) { effectiveSize.height.toDp() }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { if (it.width > 0 && it.height > 0 && it != containerSize) containerSize = it },
+            ) {
             // Films and shows are 2:3 posters, every other video a 16:9 card, and the two counts
             // across differ; the grid's own columns are a count both divide (see TileGrid).
             val landscape = maxWidth > maxHeight
             // The Details layout is one count of rows across for posters and wide cards alike.
             val rowColumns = if (rows) TileGrid.rowColumns(maxWidth - edge * 2, touch) else 0
-            val posterColumns = if (rows) rowColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, androidx.compose.ui.platform.LocalDensity.current.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
+            val posterColumns = if (rows) rowColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, gridDensity.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
             val wideColumns = if (rows) rowColumns else TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current)
             val columns = TileGrid.columns(posterColumns, wideColumns)
             // A show is one tile that opens its seasons and episodes, and a film posted several
@@ -751,7 +762,7 @@ fun MediaGridScreen(
             }
             val (shelf, repeatedCaptions, posterKeys) = arrangedShelf ?: run {
                 MediaGridSkeleton()
-                return@BoxWithConstraints
+                return@Box
             }
             val feed = remember(shelf, list.sponsored) {
                 placeSponsored(shelf, list.sponsored)
