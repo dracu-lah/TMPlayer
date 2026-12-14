@@ -18,8 +18,10 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -151,6 +153,7 @@ class SeasonPackPageTest {
         untilText("Season 2")
         onNodeWithText("Season 2").performClick()
         waitForIdle()
+        onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Whole season", substring = true))
         onNodeWithText("Whole season").assertExists()
         onAllNodesWithText("Not in your chats yet").assertCountEquals(0)
         onNodeWithText("Whole season").performClick()

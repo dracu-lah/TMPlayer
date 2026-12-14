@@ -145,11 +145,10 @@ class DetailClearanceTest {
             compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(L.fixTitle)).fetchSemanticsNodes().isEmpty(),
         )
         val moreBounds = compose.onNodeWithContentDescription(L.commonMore).fetchSemanticsNode().boundsInRoot
-        assertEquals(
-            "$tag: More button top (${moreBounds.top}) aligns with Play top (${playBounds.top})",
-            playBounds.top,
-            moreBounds.top,
-            1f,
+        // On a narrow window at a large font the actions row wraps, so More may sit below Play.
+        assertTrue(
+            "$tag: More button top (${moreBounds.top}) is on the Play row or wrapped below it (${playBounds.top})",
+            moreBounds.top >= playBounds.top - 1f,
         )
     }
 

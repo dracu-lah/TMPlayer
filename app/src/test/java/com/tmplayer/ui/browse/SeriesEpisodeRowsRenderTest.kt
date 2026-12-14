@@ -374,7 +374,7 @@ class SeriesEpisodeRowsRenderTest {
         val activity = open(bergretter())
         focusPlay(activity)
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
-        seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the up-next episode: $it", it.contains("S1 E1")) }
+        seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the up-next episode: $it", it.contains("Episode 1")) }
         press(activity, KeyEvent.KEYCODE_DPAD_UP)
         seriesTvScrollHere(activity).let { assertTrue("Up from the episodes lands on the season shown: $it", it.startsWith("Season 1@") || it.startsWith("Season 1/")) }
         repeat(17) { press(activity, KeyEvent.KEYCODE_DPAD_RIGHT) }

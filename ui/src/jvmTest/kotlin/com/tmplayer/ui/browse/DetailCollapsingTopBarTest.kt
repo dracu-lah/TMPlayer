@@ -106,8 +106,9 @@ class DetailCollapsingTopBarTest {
                     LocalFloatingChromeOverride provides true,
                     LocalTopChromeInsetsOverride provides WindowInsets(top = statusBarHeight),
                     LocalLayoutDirection provides direction,
+                    // Short window: the clamped synopsis leaves the page only a little taller than a phone, so the art must be scrolled past.
                 ) {
-                    Box(Modifier.size(360.dp, 640.dp)) {
+                    Box(Modifier.size(360.dp, 420.dp)) {
                         MediaDetailScreen(
                             item = video,
                             chatTitle = "Film Club",

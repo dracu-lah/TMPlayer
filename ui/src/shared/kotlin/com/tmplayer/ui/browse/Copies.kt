@@ -184,8 +184,8 @@ fun copyChat(copy: MediaItem, item: MediaItem, chatTitle: String): String? =
  * Choosing a row hands the copy to [onPick], which remembers it for the video and turns the page to
  * it, so Play, the download line and the facts all speak of that copy.
  */
-internal const val DETAIL_VERSIONS_ROW_TAG = "detail-versions-row"
-internal const val DETAIL_VERSION_CHIP_PREFIX = "detail-version-chip-"
+const val DETAIL_VERSIONS_ROW_TAG = "detail-versions-row"
+const val DETAIL_VERSION_CHIP_PREFIX = "detail-version-chip-"
 
 private fun displayLanguageOf(code: String, locale: java.util.Locale = java.util.Locale.getDefault()): String =
     java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }

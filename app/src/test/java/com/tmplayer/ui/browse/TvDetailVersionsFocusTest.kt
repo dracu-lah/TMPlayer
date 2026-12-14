@@ -18,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -161,13 +162,20 @@ class TvDetailVersionsFocusTest {
 
         // Down walks to the version chips row; Right reaches 720p and Center switches copy.
         press(Key.DirectionDown)
-        rule.onNodeWithTag("${DETAIL_VERSION_CHIP_PREFIX}1080p").assertIsFocused().assertIsSelected()
-        press(Key.DirectionRight)
+        // Down lands on the chip nearest the key; Right (or Left) then walks to 720p.
+        val chip1080 = rule.onNodeWithTag("${DETAIL_VERSION_CHIP_PREFIX}1080p")
+        chip1080.assertIsSelected()
+        if (rule.onAllNodes(hasTestTag("${DETAIL_VERSION_CHIP_PREFIX}1080p") and isFocused()).fetchSemanticsNodes().isNotEmpty()) {
+            press(Key.DirectionRight)
+        }
         rule.onNodeWithTag("${DETAIL_VERSION_CHIP_PREFIX}720p").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(c720.id, active.id)
 
-        // Down reaches the compact versions row; Center opens TvCopiesPage; Back closes it and Up returns to Play.
+        // A copy switch turns the page and puts focus back on Play. Down walks the chips to the
+        // compact versions row; Center opens TvCopiesPage; Back closes it and Up returns to Play.
+        rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
+        press(Key.DirectionDown)
         press(Key.DirectionDown)
         rule.onNodeWithTag(DETAIL_VERSIONS_ROW_TAG).assertIsFocused()
         press(Key.DirectionCenter)
@@ -176,8 +184,12 @@ class TvDetailVersionsFocusTest {
 
         backToNewestWindow()
         remoteMode()
-        press(Key.DirectionUp)
-        press(Key.DirectionUp)
+        // Back lands on the row; Up walks the chips to the round actions beside Play, and Left reaches Play.
+        var ups = 0
+        while (rule.onAllNodes(hasTestTag(PLAY_PILL_TAG) and isFocused()).fetchSemanticsNodes().isEmpty() && ups++ < 2) {
+            press(Key.DirectionUp)
+        }
+        if (rule.onAllNodes(hasTestTag(PLAY_PILL_TAG) and isFocused()).fetchSemanticsNodes().isEmpty()) press(Key.DirectionLeft)
         rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
     }
 }

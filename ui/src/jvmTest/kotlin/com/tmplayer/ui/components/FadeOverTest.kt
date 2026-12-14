@@ -83,7 +83,7 @@ class FadeOverTest {
         // Second image arrives later: fades independently over Motion.Normal without disturbing the first.
         second = "loaded"
         compose.mainClock.advanceTimeByFrame()
-        compose.mainClock.advanceTimeBy((Motion.Normal / 2).toLong())
+        compose.mainClock.advanceTimeBy((Motion.Normal / 6).toLong())
         val midRed = redChannelAtCenter("second")
         assertTrue("mid-fade opacity is between 0 and full ($midRed)", midRed in 20..240)
         assertTrue("first cached slot stays untouched ($first)", redChannelAtCenter("first") >= 245)
@@ -97,7 +97,7 @@ class FadeOverTest {
         var state by mutableStateOf("empty")
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            CompositionLocalProvider(LocalFocusStyle provides FocusStyle(tv = true)) {
+            CompositionLocalProvider(LocalFocusStyle provides FocusStyle.tv(highContrast = false)) {
                 TmMaterialTheme(dark = true) {
                     FadeOver(target = state, modifier = Modifier.size(40.dp).testTag("tv-slot")) { current ->
                         Box(Modifier.size(40.dp).background(if (current == "loaded") Color.Red else Color.Black))
@@ -107,6 +107,7 @@ class FadeOverTest {
         }
         compose.mainClock.advanceTimeByFrame()
         state = "loaded"
+        compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
         assertTrue("TV snaps immediately without mid-fade", redChannelAtCenter("tv-slot") >= 245)
     }

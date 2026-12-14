@@ -162,7 +162,7 @@ class BrowseKeyboardTest {
         shell.detailFirst = true
         showWithPane()
         val card = hasText("Episode 2", substring = true) and hasClickAction()
-        onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(card)
+        onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(card)
         onNode(card).performClick()
         waitForIdle()
         assertEquals(102L, shell.detail?.item?.messageId)
@@ -186,7 +186,7 @@ class BrowseKeyboardTest {
         shell.detailFirst = false
         showWithPane()
         val card = hasText("Episode 3", substring = true) and hasClickAction()
-        onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(card)
+        onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(card)
         onNode(card).performClick()
         waitForIdle()
         assertEquals(null, shell.detail)

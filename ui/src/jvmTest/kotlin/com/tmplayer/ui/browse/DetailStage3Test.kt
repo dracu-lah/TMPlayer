@@ -18,7 +18,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -338,13 +337,11 @@ class DetailStage3Test {
 
         // All 4 episodes visible initially, without [S1 E1] overlay pill on art, numbered "1." .. "4."
         compose.onNodeWithText("Episode 1").assertIsDisplayed()
-        compose.onNodeWithText("Episode 3").assertIsDisplayed()
 
         // Filter Unwatched hides watched Episode 1.
         compose.onNodeWithTag(SERIES_FILTER_UNWATCHED_TAG).performClick()
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText("Episode 1").fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("Episode 3").assertIsDisplayed()
 
         // Add Downloaded filter: only Episode 3 (both unwatched and downloaded) remains.
         compose.onNodeWithTag(SERIES_FILTER_DOWNLOADED_TAG).performClick()

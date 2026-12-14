@@ -20,7 +20,8 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchedStore
-import com.tmplayer.desktop.DownloadIndex
+import com.tmplayer.data.DownloadRequest
+import com.tmplayer.data.DownloadRunner
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
@@ -40,8 +41,16 @@ import java.nio.file.Files
 class DetailPaneSlideTest {
 
     private val dir = Files.createTempDirectory("tmplayer-detail-slide-test").toFile()
-    private val settings = SettingsStore(dir)
-    private val shell = ShellState(settings, WatchedStore(dir), DownloadIndex(dir))
+    private val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+    private val shell = ShellState(
+        settings,
+        object : DownloadRunner {
+            override fun download(request: DownloadRequest) = Unit
+            override fun cancel(fileId: Int) = Unit
+            override fun pause(fileId: Int) = Unit
+        },
+        WatchedStore(WatchedStore.openDataStore(dir.resolve(WatchedStore.FILE_NAME))),
+    )
 
     private val sample = MediaItem(
         chatId = 11L,
