@@ -16,7 +16,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.onNodeWithTag
@@ -181,7 +182,7 @@ class TvSearchStreamingTest {
         rule.runOnUiThread { state = state.copy(groups = (1L..6L).map(::card), searching = false, chatsRead = 1, chatsTotal = 40, stillSearching = true) }
         rule.waitForIdle()
         val first = GlobalSearch.titleOf(card(1))
-        rule.onNodeWithContentDescription(first).assertIsDisplayed()
+        rule.onNode(isResult(first)).assertIsDisplayed()
         assertWhollyInList(first)
         // The chats row, a suggestion and the filters come in over the cards while chats are still read.
         rule.runOnUiThread {
@@ -192,12 +193,12 @@ class TvSearchStreamingTest {
             )
         }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription(first).assertIsDisplayed()
+        rule.onNode(isResult(first)).assertIsDisplayed()
         assertWhollyInList(first)
         // More cards and the end of the search: still there.
         rule.runOnUiThread { state = state.copy(groups = (1L..12L).map(::card), chatsRead = 40, stillSearching = false, endReached = true) }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription(first).assertIsDisplayed()
+        rule.onNode(isResult(first)).assertIsDisplayed()
         assertWhollyInList(first)
         rule.onAllNodesWithText("Nothing found", substring = true).assertCountEquals(0)
     }
@@ -217,8 +218,17 @@ class TvSearchStreamingTest {
         rule.onNodeWithTag("search-field-row").assertIsDisplayed()
     }
 
+    /**
+     * The result card named [title]: a poster says the title alone, the top card on a strong
+     * title match (T3.49) the title, then its kind.
+     */
+    private fun isResult(title: String) = SemanticsMatcher("result card $title") { node ->
+        node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)
+            .orEmpty().any { it == title || it.startsWith("$title, ") }
+    }
+
     private fun assertWhollyInList(description: String) {
-        val card = rule.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
+        val card = rule.onNode(isResult(description)).fetchSemanticsNode().boundsInRoot
         val list = rule.onNodeWithTag("search-results").fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue("card $card is wholly inside the list $list", card.top >= list.top - 1f && card.bottom <= list.bottom + 1f)
     }

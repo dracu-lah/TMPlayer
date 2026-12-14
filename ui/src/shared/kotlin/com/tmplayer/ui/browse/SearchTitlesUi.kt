@@ -118,6 +118,7 @@ fun SearchTitlesRow(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
 ) {
     if (hits.isEmpty()) return
+    val whereToWatch = LocalStrings.current.searchWhereToWatch
     LazyRow(
         modifier = modifier.fillMaxWidth().testTag("search-titles-row"),
         contentPadding = contentPadding,
@@ -132,7 +133,8 @@ fun SearchTitlesRow(
                     .width(260.dp)
                     .clip(RoundedCornerShape(Corner.Medium))
                     .background(Tone.surface)
-                    .clickable { onPick(hit) }
+                    // A title with no copy opens Where to watch, and says so to a screen reader.
+                    .clickable(onClickLabel = whereToWatch.takeIf { hit.best == null }) { onPick(hit) }
                     .testTag("title-${hit.title.onlineKey}"),
             )
         }

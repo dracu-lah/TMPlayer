@@ -2,6 +2,8 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +76,9 @@ import com.tmplayer.ui.online.rememberMetaState
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.fillsAsFocus
+import com.tmplayer.ui.theme.focusFillOver
+import com.tmplayer.ui.theme.focusRing
 
 // The search across every chat as the three platforms draw it (CP73): a result card, the chats
 // stacked as avatars, the words for its states. The phone and the desktop use the card as it is;
@@ -187,6 +192,11 @@ fun resultFacts(group: ResultGroup): String {
  * 16:9 top result card on a strong title match (T3.49): [WideTitleCard] with kind chip, concise
  * facts, copies line with avatar stack, and a Play button inside; tap opens detail. Unmatched
  * items use their own video frame and [com.tmplayer.ui.components.TitleMark] via [WideTitleCard].
+ *
+ * [sideBySide] puts the art in half the width with the facts and Play beside it, one grid row
+ * tall: on a television the stacked card was taller than the list beside the keyboard, so the
+ * rows over it (the count, the titles) were scrolled away. [artModifier] goes on the art, the
+ * card's focus target (the remote's return and Page keys).
  */
 @Composable
 fun TopResultCard(
@@ -196,6 +206,8 @@ fun TopResultCard(
     onClick: () -> Unit,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
+    sideBySide: Boolean = false,
+    artModifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
     val item = remember(group) { group.asItem() }
@@ -210,19 +222,11 @@ fun TopResultCard(
         GlobalSearch.isFilm(group) -> s.searchFilmsHeading
         else -> s.searchVideosHeading
     }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .testTag("search-top-result")
-            .clip(RoundedCornerShape(Corner.Large))
-            .background(Tone.surface)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    val art: @Composable (Modifier) -> Unit = { size ->
         WideTitleCard(
             title = title,
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = size.then(artModifier),
             cover = rememberCover(item),
             backdropUrl = own ?: meta?.backdropUrl ?: meta?.posterUrl,
             miniThumbnail = item.miniThumbnail,
@@ -233,27 +237,75 @@ fun TopResultCard(
             progress = fraction,
             copies = if (group.isShow) 1 else group.fileCount,
         )
+    }
+    val factsLine: @Composable () -> Unit = {
         if (facts.isNotEmpty()) {
             Text(facts, style = MaterialTheme.typography.bodySmall, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+    val files = remember(group.copies) { group.fileCount }
+    val copiesChip: @Composable () -> Unit = { if (files > 1 && !group.isShow) CopiesChip(files) }
+    val play: @Composable () -> Unit = { TopResultPlay(resume = fraction > 0f, onPlay = onPlay) }
+    val card = modifier
+        .fillMaxWidth()
+        .testTag("search-top-result")
+        .clip(RoundedCornerShape(Corner.Large))
+        .background(Tone.surface)
+        .padding(12.dp)
+    if (sideBySide) {
+        Row(card, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            art(Modifier.weight(1f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                factsLine()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AvatarStack(group.chatIds, chats)
+                    copiesChip()
+                }
+                play()
+            }
+        }
+        return
+    }
+    Column(card, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        art(Modifier.fillMaxWidth())
+        factsLine()
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AvatarStack(group.chatIds, chats, Modifier.weight(1f))
-            val files = remember(group.copies) { group.fileCount }
-            if (files > 1 && !group.isShow) CopiesChip(files)
-            PressButton(
-                onClick = onPlay,
-                colors = ButtonDefaults.buttonColors(containerColor = Tone.primaryAction, contentColor = Tone.onPrimaryAction),
-                modifier = Modifier.testTag("search-top-play"),
-            ) {
-                Icon(TmIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (fraction > 0f) s.commonResume else s.commonPlay)
-            }
+            copiesChip()
+            play()
         }
+    }
+}
+
+/**
+ * The top card's Play (or Resume). Accent-filled at rest, so on a television focus keeps the fill
+ * and draws the flush ring ([focusRing] with `rest`): one indicator, never a focused button that
+ * looks like an unfocused one.
+ */
+@Composable
+private fun TopResultPlay(resume: Boolean, onPlay: () -> Unit) {
+    val s = LocalStrings.current
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val rest = Tone.primaryAction
+    val shape = ButtonDefaults.shape
+    PressButton(
+        onClick = onPlay,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (focused) focusFillOver(rest) else rest,
+            contentColor = if (focused && !fillsAsFocus(rest)) Tone.onFocusFill else Tone.onPrimaryAction,
+        ),
+        modifier = Modifier.testTag("search-top-play").focusRing(focused, shape, rest = rest),
+        shape = shape,
+        interactionSource = source,
+    ) {
+        Icon(TmIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if (resume) s.commonResume else s.commonPlay)
     }
 }
 

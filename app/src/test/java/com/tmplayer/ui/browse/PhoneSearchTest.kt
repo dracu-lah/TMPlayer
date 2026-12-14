@@ -23,6 +23,10 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -251,8 +255,11 @@ class PhoneSearchTest {
                 filters = SearchFilters(kind = SearchKind.Videos),
             ),
         )
-        // The group heading and the sort chip.
-        rule.onAllNodesWithText("Best match").assertCountEquals(2)
+        // The group heading over the top card (T3.49); the order moved into the Filters menu (T3.51).
+        rule.onAllNodesWithText("Best match").assertCountEquals(1)
+        rule.onNodeWithTag("search-top-result").assertExists()
+        rule.onNodeWithTag("search-top-play").assertExists()
+        rule.onNodeWithTag("search-filters-button").assertExists()
         rule.onNodeWithText("Videos in your chats (3)").assertExists()
         rule.onNodeWithTag("search-clear-filters").assertExists()
         rule.onNodeWithText("Harbour Lights").assertExists()
@@ -354,9 +361,18 @@ class PhoneSearchTest {
         rule.onNodeWithTag("title-tmdb:film:7").performClick()
         rule.waitForIdle()
         assertEquals(listOf("g1"), opened.map { it.key })
-        rule.onAllNodesWithText(L.searchWhereToWatch)[0].performClick()
+        // In the sideways row (T3.50) the card not in the chats is itself the Where to watch action,
+        // named so for a screen reader; the one with copies is not.
+        val notIn = rule.onNodeWithTag("title-${harbour.onlineKey}")
+        notIn.assert(hasClickLabel(L.searchWhereToWatch))
+        rule.onNodeWithTag("title-tmdb:film:7").assert(hasClickLabel(null))
+        notIn.performClick()
         rule.waitForIdle()
         assertEquals(listOf(harbour), watched)
+    }
+
+    private fun hasClickLabel(label: String?) = SemanticsMatcher("OnClick label is $label") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == label
     }
 
     @Test

@@ -280,7 +280,6 @@ internal fun PhoneSearchScreen(
                         continueWatching = continueWatching.take(CONTINUE_SHOWN),
                         continueArt = continueArt,
                         browse = browse,
-                        briefs = briefs,
                         progress = progress,
                         onOpenChat = onOpenChat,
                         onOpenGroup = { keyboard?.hide(); onOpenGroup(it) },
@@ -511,7 +510,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
     continueWatching: List<ResumeRecord>,
     continueArt: (ResumeRecord) -> MediaItem,
     browse: com.tmplayer.data.SearchSuggestions.BrowseRows,
-    briefs: Map<Long, ChatBrief>,
     progress: (MediaItem) -> Float?,
     onOpenChat: (ChatSummary) -> Unit,
     onOpenGroup: (ResultGroup) -> Unit,
@@ -610,79 +608,73 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
             }
         }
     }
-    if (browse.recentlyAdded.isNotEmpty()) {
-        item(key = "empty-recent-added-h", contentType = "empty-heading") { Heading(LocalStrings.current.homeRowRecent) }
-        item(key = "empty-recent-added", contentType = "empty-browse-row") {
-            LazyRow(
-                Modifier.testTag("search-browse-recent"),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(browse.recentlyAdded, key = { "ra-${it.id}" }) { media ->
-                    val group = remember(media) { ResultGroup("video:${media.id}", listOf(media)) }
-                    com.tmplayer.ui.components.WideTitleCard(
-                        title = com.tmplayer.data.SeriesShelf.tileTitle(media).ifBlank { media.title },
-                        onClick = { onOpenGroup(group) },
-                        width = 210.dp,
-                        cover = com.tmplayer.ui.components.rememberCover(media),
-                        miniThumbnail = media.miniThumbnail,
-                        thumbnailFileId = media.thumbnailFileId,
-                        thumbnailKey = media.id,
-                        progress = progress(media) ?: 0f,
-                    )
-                }
-            }
+    browseRow("empty-recent-added", { LocalStrings.current.homeRowRecent }, "search-browse-recent", browse.recentlyAdded, { "ra-${it.id}" }) { media ->
+        BrowseRecentCard(media, BROWSE_CARD_WIDTH, progress(media) ?: 0f, onOpenGroup)
+    }
+    browseRow("empty-shows", { LocalStrings.current.gridFilterShows }, "search-browse-shows", browse.shows, { "bs-${it.key}" }) { group ->
+        BrowseGroupCard(group, LocalStrings.current.gridFilterShows, BROWSE_CARD_WIDTH, onOpenGroup)
+    }
+    browseRow("empty-films", { LocalStrings.current.searchFilmsHeading }, "search-browse-films", browse.films, { "bf-${it.key}" }) { group ->
+        BrowseGroupCard(group, LocalStrings.current.searchFilmsHeading, BROWSE_CARD_WIDTH, onOpenGroup, copies = group.fileCount)
+    }
+}
+
+/** One of the idle search's sideways rows (T3.52) under its heading; nothing at all when [entries] is empty. */
+private fun <T> androidx.compose.foundation.lazy.LazyListScope.browseRow(
+    key: String,
+    heading: @Composable () -> String,
+    tag: String,
+    entries: List<T>,
+    entryKey: (T) -> Any,
+    card: @Composable (T) -> Unit,
+) {
+    if (entries.isEmpty()) return
+    item(key = "$key-h", contentType = "empty-heading") { Heading(heading()) }
+    item(key = key, contentType = "empty-browse-row") {
+        LazyRow(
+            Modifier.testTag(tag),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(entries, key = entryKey) { card(it) }
         }
     }
-    if (browse.shows.isNotEmpty()) {
-        item(key = "empty-shows-h", contentType = "empty-heading") { Heading(LocalStrings.current.gridFilterShows) }
-        item(key = "empty-shows", contentType = "empty-browse-row") {
-            LazyRow(
-                Modifier.testTag("search-browse-shows"),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(browse.shows, key = { "bs-${it.key}" }) { group ->
-                    val item = remember(group) { group.asItem() }
-                    com.tmplayer.ui.components.WideTitleCard(
-                        title = GlobalSearch.titleOf(group),
-                        onClick = { onOpenGroup(group) },
-                        width = 210.dp,
-                        cover = com.tmplayer.ui.components.rememberCover(item),
-                        miniThumbnail = item.miniThumbnail,
-                        thumbnailFileId = item.thumbnailFileId,
-                        thumbnailKey = item.id,
-                        kindChip = LocalStrings.current.gridFilterShows,
-                    )
-                }
-            }
-        }
-    }
-    if (browse.films.isNotEmpty()) {
-        item(key = "empty-films-h", contentType = "empty-heading") { Heading(LocalStrings.current.searchFilmsHeading) }
-        item(key = "empty-films", contentType = "empty-browse-row") {
-            LazyRow(
-                Modifier.testTag("search-browse-films"),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(browse.films, key = { "bf-${it.key}" }) { group ->
-                    val item = remember(group) { group.asItem() }
-                    com.tmplayer.ui.components.WideTitleCard(
-                        title = GlobalSearch.titleOf(group),
-                        onClick = { onOpenGroup(group) },
-                        width = 210.dp,
-                        cover = com.tmplayer.ui.components.rememberCover(item),
-                        miniThumbnail = item.miniThumbnail,
-                        thumbnailFileId = item.thumbnailFileId,
-                        thumbnailKey = item.id,
-                        kindChip = LocalStrings.current.searchFilmsHeading,
-                        copies = group.fileCount,
-                    )
-                }
-            }
-        }
-    }
+}
+
+/** The phone's card width in the idle search's rows. */
+private val BROWSE_CARD_WIDTH = 210.dp
+
+/** A show or a film from the viewer's chats in the idle search's rows (T3.52), on the phone and the TV. */
+@Composable
+internal fun BrowseGroupCard(group: ResultGroup, kindChip: String, width: androidx.compose.ui.unit.Dp, onOpen: (ResultGroup) -> Unit, copies: Int = 1) {
+    val item = remember(group) { group.asItem() }
+    com.tmplayer.ui.components.WideTitleCard(
+        title = GlobalSearch.titleOf(group),
+        onClick = { onOpen(group) },
+        width = width,
+        cover = com.tmplayer.ui.components.rememberCover(item),
+        miniThumbnail = item.miniThumbnail,
+        thumbnailFileId = item.thumbnailFileId,
+        thumbnailKey = item.id,
+        kindChip = kindChip,
+        copies = copies,
+    )
+}
+
+/** A recently added video in the idle search's rows, named as Home's tiles name it. */
+@Composable
+internal fun BrowseRecentCard(media: MediaItem, width: androidx.compose.ui.unit.Dp, progress: Float, onOpen: (ResultGroup) -> Unit) {
+    val group = remember(media) { ResultGroup("video:${media.id}", listOf(media)) }
+    com.tmplayer.ui.components.WideTitleCard(
+        title = com.tmplayer.data.SeriesShelf.tileTitle(media).ifBlank { media.title },
+        onClick = { onOpen(group) },
+        width = width,
+        cover = com.tmplayer.ui.components.rememberCover(media),
+        miniThumbnail = media.miniThumbnail,
+        thumbnailFileId = media.thumbnailFileId,
+        thumbnailKey = media.id,
+        progress = progress,
+    )
 }
 
 /** What a Continue watching line calls the video: the tile's name ([SeriesShelf.tileTitle]), the stored title when that reads blank. */

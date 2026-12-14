@@ -16,9 +16,16 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -72,14 +79,32 @@ class TvSearchReturnTest {
 
     @Test
     fun `back from a result's page the remote is on the poster it was opened from`() {
+        val titles = groups.map { GlobalSearch.titleOf(it) }
+        // Under the top card (T3.49) the second row of posters starts below the list's foot: the
+        // remote walks down to it, which scrolls it in.
+        val poster = { rule.onNodeWithContentDescription(titles[2]) }
+        openAndReturn("g3", scrollTo = "g3", node = poster)
+    }
+
+    @Test
+    fun `back from the top result's page the remote is on the top card`() {
+        // The strong title match is the top card, and its art is where the remote comes back to.
+        val title = GlobalSearch.titleOf(groups[0])
+        val top = {
+            rule.onNode(hasContentDescription(title, substring = true) and hasAnyAncestor(hasTestTag("search-top-result")) and hasClickAction())
+        }
+        openAndReturn("g1", scrollTo = null, node = top)
+    }
+
+    private val groups = (1L..15L).map { id -> ResultGroup(key = "g$id", copies = listOf(video(id, "Night.Harbour.Part.$id.2021.1080p.mkv"))) }
+
+    private fun openAndReturn(key: String, scrollTo: String?, node: () -> SemanticsNodeInteraction) {
         FormFactor.override(true)
         Motion.reduced = true
-        val groups = (1L..15L).map { id -> ResultGroup(key = "g$id", copies = listOf(video(id, "Night.Harbour.Part.$id.2021.1080p.mkv"))) }
         val state = GlobalSearchState(query = GlobalSearch.parse("night harbour"), groups = groups)
         val away = FocusRequester()
         var pageOpen by mutableStateOf(false)
         var opened = ""
-        val titles = groups.map { GlobalSearch.titleOf(it) }
         rule.setContent {
             TMPlayerTheme {
                 val ret = rememberTileReturn()
@@ -116,20 +141,31 @@ class TvSearchReturnTest {
             }
         }
         rule.waitForIdle()
-        val poster = rule.onNodeWithContentDescription(titles[2])
-        poster.requestFocus()
+        // Out of touch mode, as a television's screen is: the top card's art is a clickable, which
+        // the platform does not let take focus in touch mode.
+        val viewRoot = rule.activity.window.decorView.parent
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "ensureTouchMode",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
         rule.waitForIdle()
-        poster.assertIsFocused()
+        if (scrollTo != null) {
+            rule.onNodeWithTag("search-results").performScrollToKey(scrollTo)
+            rule.waitForIdle()
+        }
+        node().requestFocus()
+        rule.waitForIdle()
+        node().assertIsFocused()
 
-        poster.performKeyInput { pressKey(Key.DirectionCenter) }
+        node().performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
-        assertEquals("g3", opened)
+        assertEquals(key, opened)
         // The page has the remote now, not the poster.
         rule.runOnIdle { }
 
         pageOpen = false
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithContentDescription(titles[2]).assertIsFocused()
+        node().assertIsFocused()
     }
 }

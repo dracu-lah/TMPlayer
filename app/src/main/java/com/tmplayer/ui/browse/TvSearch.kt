@@ -33,6 +33,7 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -633,96 +634,21 @@ internal fun TvSearchScreen(
 
                 when {
                     text.isBlank() -> {
-                        if (browse.recentlyAdded.isNotEmpty()) {
-                            item(span = full, key = "browse-recent") {
-                                Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(s.homeRowRecent, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
-                                    LazyRow(
-                                        Modifier.testTag("search-browse-recent"),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                        contentPadding = PaddingValues(end = Tv.SafeH),
-                                    ) {
-                                        items(browse.recentlyAdded, key = { "ra-${it.id}" }) { media ->
-                                            val group = remember(media) { ResultGroup("video:${media.id}", listOf(media)) }
-                                            com.tmplayer.ui.components.WideTitleCard(
-                                                title = com.tmplayer.data.SeriesShelf.tileTitle(media).ifBlank { media.title },
-                                                onClick = { onOpenGroup(group) },
-                                                width = 240.dp,
-                                                cover = com.tmplayer.ui.components.rememberCover(media),
-                                                miniThumbnail = media.miniThumbnail,
-                                                thumbnailFileId = media.thumbnailFileId,
-                                                thumbnailKey = media.id,
-                                                progress = progress(media) ?: 0f,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        tvBrowseRow("browse-recent", s.homeRowRecent, "search-browse-recent", browse.recentlyAdded, { "ra-${it.id}" }) { media ->
+                            BrowseRecentCard(media, TV_BROWSE_CARD_WIDTH, progress(media) ?: 0f, onOpenGroup)
                         }
-                        if (browse.shows.isNotEmpty()) {
-                            item(span = full, key = "browse-shows") {
-                                Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(s.gridFilterShows, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
-                                    LazyRow(
-                                        Modifier.testTag("search-browse-shows"),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                        contentPadding = PaddingValues(end = Tv.SafeH),
-                                    ) {
-                                        items(browse.shows, key = { "bs-${it.key}" }) { group ->
-                                            val item = remember(group) { group.asItem() }
-                                            com.tmplayer.ui.components.WideTitleCard(
-                                                title = GlobalSearch.titleOf(group),
-                                                onClick = { onOpenGroup(group) },
-                                                width = 240.dp,
-                                                cover = com.tmplayer.ui.components.rememberCover(item),
-                                                miniThumbnail = item.miniThumbnail,
-                                                thumbnailFileId = item.thumbnailFileId,
-                                                thumbnailKey = item.id,
-                                                kindChip = s.gridFilterShows,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        tvBrowseRow("browse-shows", s.gridFilterShows, "search-browse-shows", browse.shows, { "bs-${it.key}" }) { group ->
+                            BrowseGroupCard(group, s.gridFilterShows, TV_BROWSE_CARD_WIDTH, onOpenGroup)
                         }
-                        if (browse.films.isNotEmpty()) {
-                            item(span = full, key = "browse-films") {
-                                Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(s.searchFilmsHeading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
-                                    LazyRow(
-                                        Modifier.testTag("search-browse-films"),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                        contentPadding = PaddingValues(end = Tv.SafeH),
-                                    ) {
-                                        items(browse.films, key = { "bf-${it.key}" }) { group ->
-                                            val item = remember(group) { group.asItem() }
-                                            com.tmplayer.ui.components.WideTitleCard(
-                                                title = GlobalSearch.titleOf(group),
-                                                onClick = { onOpenGroup(group) },
-                                                width = 240.dp,
-                                                cover = com.tmplayer.ui.components.rememberCover(item),
-                                                miniThumbnail = item.miniThumbnail,
-                                                thumbnailFileId = item.thumbnailFileId,
-                                                thumbnailKey = item.id,
-                                                kindChip = s.searchFilmsHeading,
-                                                copies = group.fileCount,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        tvBrowseRow("browse-films", s.searchFilmsHeading, "search-browse-films", browse.films, { "bf-${it.key}" }) { group ->
+                            BrowseGroupCard(group, s.searchFilmsHeading, TV_BROWSE_CARD_WIDTH, onOpenGroup, copies = group.fileCount)
                         }
                     }
                     state.tooShort -> Unit
                     state.filters.kind == SearchKind.Chats -> {
                         if (GlobalSearch.hasOtherKindResults(state.groups, state.filters, state.query, chatMatches.size)) {
                             item(span = full, key = "other-kinds") {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(s.searchOtherKinds, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                                    TvPill(s.searchShowAllKinds, null, chosen = true, modifier = Modifier.testTag("search-show-all-kinds")) {
-                                        onFilters(state.filters.copy(kind = SearchKind.All))
-                                    }
-                                }
+                                TvOtherKinds { onFilters(state.filters.copy(kind = SearchKind.All)) }
                             }
                         }
                     }
@@ -747,12 +673,7 @@ internal fun TvSearchScreen(
                                 modifier = Modifier.padding(bottom = 8.dp),
                             )
                             if (otherKinds) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(s.searchOtherKinds, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                                    TvPill(s.searchShowAllKinds, null, chosen = true, modifier = Modifier.testTag("search-show-all-kinds")) {
-                                        onFilters(state.filters.copy(kind = SearchKind.All))
-                                    }
-                                }
+                                TvOtherKinds { onFilters(state.filters.copy(kind = SearchKind.All)) }
                             }
                             if (hidden.isNotEmpty()) {
                                 hidden.forEach { Text(it.message(state), style = MaterialTheme.typography.titleMedium, color = Tone.text) }
@@ -789,6 +710,11 @@ internal fun TvSearchScreen(
                                     onClick = { onOpenGroup(best) },
                                     onPlay = { onPlayGroup(best) },
                                     modifier = Modifier.onFocusChanged { if (it.hasFocus) focusedGroup = best },
+                                    // One grid row tall beside the keyboard, so the count and the
+                                    // titles over it stay in the list (T3.49 on TV).
+                                    sideBySide = true,
+                                    // Back from its page lands on it, as on a poster (PL-7).
+                                    artModifier = Modifier.pageTile(pageTiles, best.key).returnTile(tileReturn, best.key),
                                 )
                             }
                         }
@@ -860,6 +786,43 @@ internal fun TvSearchScreen(
         )
     }
 }
+
+/** "Other kinds have results" with the one pill back to All (T3.53). */
+@Composable
+private fun TvOtherKinds(onShowAll: () -> Unit) {
+    val s = LocalStrings.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(s.searchOtherKinds, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+        TvPill(s.searchShowAllKinds, null, chosen = true, modifier = Modifier.testTag("search-show-all-kinds"), onClick = onShowAll)
+    }
+}
+
+/** One of the idle search's sideways rows (T3.52) under its heading, across the grid; nothing when [entries] is empty. */
+private fun <T> LazyGridScope.tvBrowseRow(
+    key: String,
+    heading: String,
+    tag: String,
+    entries: List<T>,
+    entryKey: (T) -> Any,
+    card: @Composable (T) -> Unit,
+) {
+    if (entries.isEmpty()) return
+    item(span = { GridItemSpan(maxLineSpan) }, key = key) {
+        Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(heading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+            LazyRow(
+                Modifier.testTag(tag),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(end = Tv.SafeH),
+            ) {
+                items(entries, key = entryKey) { card(it) }
+            }
+        }
+    }
+}
+
+/** The television's card width in the idle search's rows. */
+private val TV_BROWSE_CARD_WIDTH = 240.dp
 
 /**
  * Lays a row out [extra] wider than the cell it is in, the extra on the end side, so a row in the
