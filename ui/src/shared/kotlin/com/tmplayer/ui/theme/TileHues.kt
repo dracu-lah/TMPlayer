@@ -75,3 +75,11 @@ object SettingsHues {
     /** The intro's four pages, in order. */
     val intro: List<TileHue> = listOf(TileHue.Sky, TileHue.Orange, TileHue.Violet, TileHue.Indigo)
 }
+
+/**
+ * The colour of a section header's words: the [accent] where it reads on the [background] at AA
+ * (4.5:1), else the page's [text] colour. Not every accent does in every theme (Red in dark is
+ * 4.03:1), and a header must always be legible.
+ */
+fun headerTextColor(accent: Color, background: Color, text: Color): Color =
+    if (contrastRatio(accent, background) >= 4.5f) accent else text

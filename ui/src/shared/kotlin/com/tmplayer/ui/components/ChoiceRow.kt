@@ -46,10 +46,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.FormatFacts
-import com.tmplayer.ui.theme.LocalFocusStyle
-import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.LocalDarkTheme
+import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 
 /**
@@ -200,7 +200,7 @@ fun SettingTile(
             .background(hue.fill),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = hue.glyph, modifier = Modifier.size(if (size >= SettingTileSizeTv) 24.dp else 20.dp))
+        Icon(icon, contentDescription = null, tint = hue.glyph, modifier = Modifier.size(if (size >= SettingTileSizeTv) SettingTileGlyphTv else SettingTileGlyph))
     }
 }
 
@@ -209,6 +209,10 @@ val SettingTileSize = 36.dp
 
 /** The side of a [SettingTile] on the television. */
 val SettingTileSizeTv = 40.dp
+
+/** The glyph on a [SettingTile], and on the television's bigger one. */
+val SettingTileGlyph = 20.dp
+val SettingTileGlyphTv = 24.dp
 
 /** A disabled row's tile: a little dimmer than its text so it reads as part of the row. */
 const val SETTING_TILE_DISABLED_ALPHA = 0.38f

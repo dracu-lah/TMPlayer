@@ -1,7 +1,13 @@
 package com.tmplayer.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Accent
+import com.tmplayer.ui.components.SETTING_TILE_DISABLED_ALPHA
+import com.tmplayer.ui.components.SettingTileGlyph
+import com.tmplayer.ui.components.SettingTileGlyphTv
+import com.tmplayer.ui.components.SettingTileSize
+import com.tmplayer.ui.components.SettingTileSizeTv
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,16 +76,28 @@ class TileHuesContrastTest {
     }
 
     @Test
-    fun `the section header's accent reads as text on the page, or the header falls back to the text colour`() {
-        // Header text is Tone.accent on the background; where an accent misses AA the screen uses
-        // Tone.text, which is always readable. This pins which accents need the fallback.
+    fun `the section header's words read on the page in every accent and theme, falling back to the text colour`() {
+        var fellBack = 0
         for (accent in Accent.entries) {
             for ((mode, isDark, isBlack) in listOf(Triple("light", false, false), Triple("dark", true, false), Triple("black", true, true))) {
                 val s = TmSchemes.of(isDark, isBlack, accent)
-                val accentOk = contrastRatio(s.primary, s.background) >= 4.5f
-                val text = contrastRatio(s.onBackground, s.background)
-                assertTrue("$accent $mode: neither accent nor text reads ($text)", accentOk || text >= 4.5f)
+                val colour = headerTextColor(s.primary, s.background, s.onBackground)
+                val got = contrastRatio(colour, s.background)
+                assertTrue("$accent $mode: $got", got >= 4.5f)
+                if (colour == s.onBackground && colour != s.primary) fellBack++
             }
         }
+        assertTrue("some accent should need the fallback", fellBack > 0)
+        assertEquals(Color.Black, headerTextColor(Color.Yellow, Color.White, Color.Black))
+        assertEquals(Color.Blue, headerTextColor(Color.Blue, Color.White, Color.Black))
+    }
+
+    @Test
+    fun `the tile's sizes and alpha are the plan's`() {
+        assertEquals(36.dp, SettingTileSize)
+        assertEquals(40.dp, SettingTileSizeTv)
+        assertEquals(20.dp, SettingTileGlyph)
+        assertEquals(24.dp, SettingTileGlyphTv)
+        assertEquals(0.38f, SETTING_TILE_DISABLED_ALPHA, 0f)
     }
 }
