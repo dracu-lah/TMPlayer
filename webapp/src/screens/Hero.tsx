@@ -98,16 +98,29 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     onCleanup(() => motion.removeEventListener?.('change', onMotion))
     const still = () => (reduced(), reducedMotion())
     const paused = () => over() || within() || held() || touchStill()
-    const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && !paused() && seen() && awake()
+    // The bar is drawn while the carousel could run; a pause (or a hidden tab) freezes it where it is.
+    const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && awake()
+    const frozen = () => paused() || !seen()
+    // What is left of the page's dwell: a pause keeps it, so the timer resumes where the bar stopped.
+    let page = -1
+    let left = HERO_ADVANCE_MS
     createEffect(() => {
         const n = picks()?.length ?? 0
-        if (n < 2 || still() || stopped() || paused() || !seen() || !awake()) return
-        index()
+        const at = index()
+        if (at !== page) {
+            page = at
+            left = HERO_ADVANCE_MS
+        }
+        if (n < 2 || still() || stopped() || frozen() || !awake()) return
+        const startedAt = performance.now()
         const timer = window.setTimeout(() => {
             if (performance.now() - lastTouch() > IDLE_MS) return setAwake(false)
             go(index() + 1)
-        }, HERO_ADVANCE_MS)
-        onCleanup(() => clearTimeout(timer))
+        }, left)
+        onCleanup(() => {
+            clearTimeout(timer)
+            left = Math.max(0, left - (performance.now() - startedAt))
+        })
     })
     // A touch holds the carousel still for a while.
     let touchTimer = 0
@@ -283,7 +296,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
                                             role="tab"
                                             aria-selected={i() === index()}
                                             aria-label={t('home.featured_page', { index: i() + 1, count: picks()!.length })}
-                                            classList={{ on: i() === index(), filling: i() === index() && filling() }}
+                                            classList={{ on: i() === index(), filling: i() === index() && filling(), frozen: i() === index() && frozen() }}
                                             onClick={() => go(i())}
                                         />
                                     )}

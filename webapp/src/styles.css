@@ -1687,10 +1687,12 @@ html[data-motion="reduce"] .home-updating::after { animation: none; width: 100%;
 :root[data-form="desktop"] .hero-pause { position: static; width: 28px; height: 28px; margin-inline-end: 8px; }
 .hero-dots button { position: relative; width: 6px; height: 6px; padding: 0; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--fg) 40%, transparent); cursor: pointer; transition: width 200ms var(--ease), background var(--fast) var(--ease); }
 .hero-dots button.on { width: 22px; background: var(--fg); }
-/* The page up fills with the dwell (Motion.HeroAdvanceMs); whole while the carousel is paused, stopped or motion is reduced. */
+/* The page up fills with the dwell (Motion.HeroAdvanceMs); whole while the carousel is stopped or motion is reduced; frozen in place while paused. */
 .hero-dots button.on.filling { background: color-mix(in srgb, var(--fg) 40%, transparent); }
 .hero-dots button.on.filling::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--fg); transform: scaleX(0); transform-origin: 0 50%; animation: hero-dot-fill var(--hero-advance) linear forwards; }
 :dir(rtl) .hero-dots button.on.filling::before, [dir="rtl"] .hero-dots button.on.filling::before { transform-origin: 100% 50%; }
+/* A pause freezes the bar where it is; it carries on from there. */
+.hero-dots button.on.filling.frozen::before { animation-play-state: paused; }
 @keyframes hero-dot-fill { to { transform: scaleX(1); } }
 /* The mark is small; the target round it is not (at least 24 px each way, WCAG 2.5.8). */
 .hero-dots button::after { content: ''; position: absolute; inset: -12px -9px; }

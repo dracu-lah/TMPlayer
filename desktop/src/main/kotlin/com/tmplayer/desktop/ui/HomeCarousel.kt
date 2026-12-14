@@ -373,7 +373,8 @@ internal fun FeaturedCarousel(
             CarouselDots(
                 count = count,
                 current = pager.currentPage,
-                progress = if (auto && !paused) {
+                // A pause freezes the fill where it is; the clock carries on from there.
+                progress = if (auto) {
                     { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.value else 0f }
                 } else {
                     null
