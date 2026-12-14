@@ -12,8 +12,12 @@ import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.ScrubbingModeParameters
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import com.tmplayer.R
@@ -340,6 +344,18 @@ class PlayerControls(
     /** The viewer is dragging the scrub bar now. */
     val isScrubbing: Boolean get() = scrubbing
 
+    /**
+     * Whether dragging at [positionMs] can use Media3 live hardware frame scrubbing (local files
+     * or already-buffered byte ranges on non-low-end devices). Over unbuffered cloud ranges this
+     * returns false so TDLib is not hammered with mid-drag range seeks.
+     */
+    var canLiveScrub: (positionMs: Long) -> Boolean = { false }
+
+    private var liveScrubActive = false
+    private var liveScrubUsed = false
+    private var scrubStartPositionMs = C.TIME_UNSET
+    private var savedSeekParameters: SeekParameters? = null
+
     private val hide = Runnable { hideAnimated() }
 
     /** True once a stall has lasted [BUFFERING_SPOKEN_MS] and the play disc says so to a screen reader. */
@@ -474,22 +490,33 @@ class PlayerControls(
         timeBar.addListener(object : TimeBar.OnScrubListener {
             override fun onScrubStart(bar: TimeBar, position: Long) {
                 scrubbing = true
+                scrubStartPositionMs = player()?.currentPosition ?: C.TIME_UNSET
+                liveScrubUsed = false
                 if (!isTv) onGesture(timeBar, Haptic.GestureStart)
                 container.removeCallbacks(hide)
                 renderClock(position)
                 preview(position)
+                updateLiveScrub(position)
             }
 
             override fun onScrubMove(bar: TimeBar, position: Long) {
                 renderClock(position)
                 preview(position)
+                updateLiveScrub(position)
             }
 
             override fun onScrubStop(bar: TimeBar, position: Long, canceled: Boolean) {
                 scrubbing = false
+                val wasLiveUsed = liveScrubUsed
+                val startPos = scrubStartPositionMs
+                cancelLiveScrub()
                 if (!isTv) onGesture(timeBar, Haptic.GestureEnd)
                 hidePreview()
-                if (!canceled) player()?.seekTo(position)
+                if (!canceled) {
+                    player()?.seekTo(position)
+                } else if (wasLiveUsed && startPos >= 0L) {
+                    player()?.seekTo(startPos)
+                }
                 poke()
             }
         })
@@ -1657,8 +1684,42 @@ class PlayerControls(
         if (front && shown) glass.start() else glass.stop()
     }
 
+    private fun updateLiveScrub(position: Long) {
+        val exo = player() as? ExoPlayer ?: return
+        if (canLiveScrub(position)) {
+            if (!liveScrubActive) {
+                if (savedSeekParameters == null) savedSeekParameters = exo.getSeekParameters()
+                val tolerance = scrubbingTolerance(timeBar.width, container.resources.displayMetrics.density)
+                exo.setScrubbingModeParameters(buildScrubbingParameters(tolerance))
+                exo.setScrubbingModeEnabled(true)
+                liveScrubActive = true
+                liveScrubUsed = true
+            }
+            exo.seekTo(position)
+        } else if (liveScrubActive) {
+            exo.setScrubbingModeEnabled(false)
+            liveScrubActive = false
+        }
+    }
+
+    /** Leaves Media3 scrubbing mode and restores seek parameters if a drag ends or is interrupted. */
+    fun cancelLiveScrub() {
+        val exo = player() as? ExoPlayer
+        if (exo != null && (liveScrubActive || exo.isScrubbingModeEnabled())) {
+            val _ = runCatching { exo.setScrubbingModeEnabled(false) }
+        }
+        savedSeekParameters?.let { params ->
+            exo?.let { val _ = runCatching { it.setSeekParameters(params) } }
+        }
+        liveScrubActive = false
+        liveScrubUsed = false
+        scrubStartPositionMs = C.TIME_UNSET
+        savedSeekParameters = null
+    }
+
     /** The player is closing: the glass lets its frames go. */
     fun release() {
+        cancelLiveScrub()
         glass.release()
     }
 
@@ -1991,6 +2052,30 @@ class PlayerControls(
 
         /** The largest step the figure can carry: two digits fit the arrow's circle. */
         const val SEEK_STEP_MAX = 99
+
+        /** Target fractional seek tolerance width during live scrubbing: 2 dp on the scrub bar. */
+        const val SCRUB_TOLERANCE_DP = 2.0
+
+        /** Fallback fractional seek tolerance when the bar has not been laid out yet. */
+        const val DEFAULT_SCRUB_TOLERANCE = 0.005
+
+        /** Fractional seek tolerance proportional to 2 dp over the scrub bar width, clamped to [0, 1]. */
+        internal fun scrubbingTolerance(barWidthPx: Int, density: Float): Double {
+            if (barWidthPx <= 0 || density <= 0f) return DEFAULT_SCRUB_TOLERANCE
+            return (SCRUB_TOLERANCE_DP * density.toDouble() / barWidthPx.toDouble()).coerceIn(0.0, 1.0)
+        }
+
+        /** Media3 1.11 scrubbing parameters disabling non-video tracks and setting fractional tolerance. */
+        internal fun buildScrubbingParameters(tolerance: Double): ScrubbingModeParameters =
+            ScrubbingModeParameters.Builder()
+                .setDisabledTrackTypes(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_METADATA, C.TRACK_TYPE_TEXT))
+                .setFractionalSeekTolerance(tolerance, tolerance)
+                .setShouldIncreaseCodecOperatingRate(true)
+                .setAllowSkippingMediaCodecFlush(true)
+                .setAllowSkippingKeyFrameReset(true)
+                .setShouldEnableDynamicScheduling(true)
+                .setUseDecodeOnlyFlag(true)
+                .build()
 
         /** How long a stall lasts before a screen reader is told "Buffering": short ones stay silent. */
         const val BUFFERING_SPOKEN_MS = 500L

@@ -505,6 +505,11 @@ final class AppleEngine: NSObject, VideoEngine {
         })
     }
 
+    /// Keyframe tolerance for initial resume so AVPlayer lands on a nearby keyframe instead of
+    /// decoding an entire GOP before first frame; exact user scrub releases keep .zero/.zero.
+    private static let resumeToleranceBefore = CMTime(value: 3_000, timescale: 1000)
+    private static let resumeToleranceAfter = CMTime(value: 500, timescale: 1000)
+
     /// The file is ready: its tracks and chapters, opened, the languages asked for, the start.
     private func ready(item: AVPlayerItem, durationMs: Int64, startAtMs: Int64, options: EngineOpenOptions) {
         guard let asset else { return }
@@ -531,12 +536,19 @@ final class AppleEngine: NSObject, VideoEngine {
             self.reports?.opened(durationMs: durationMs)
             let begin = { [weak self] in
                 guard let self, self.item === item else { return }
-                self.reports?.seekLanded(positionMs: startAtMs)
+                let landedMs = startAtMs > 0
+                    ? Int64((item.currentTime().seconds.finiteOr(Double(startAtMs) / 1000.0) * 1000).rounded())
+                    : startAtMs
+                self.reports?.seekLanded(positionMs: landedMs)
                 NotificationCenter.default.post(name: .videoEngineStarted, object: nil)
                 if self.wantsPlaying { self.play() }
             }
             if startAtMs > 0 {
-                item.seek(to: CMTime(value: startAtMs, timescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+                item.seek(
+                    to: CMTime(value: startAtMs, timescale: 1000),
+                    toleranceBefore: AppleEngine.resumeToleranceBefore,
+                    toleranceAfter: AppleEngine.resumeToleranceAfter
+                ) { _ in
                     DispatchQueue.main.async(execute: begin)
                 }
             } else {

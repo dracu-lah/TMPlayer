@@ -22,6 +22,9 @@ const VERSION = '6.10.9.0'
 /** A module with one `memory.fill`: compiles only where bulk memory (Chromium 75) is there. */
 const BULK_MEMORY = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 5, 3, 1, 0, 1, 10, 13, 1, 11, 0, 65, 0, 65, 0, 65, 0, 252, 11, 0, 11])
 
+/** A module with one `i32x4.splat` + `v128.any_true`: compiles only where 128-bit WASM SIMD is supported. */
+const SIMD_128 = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])
+
 /** Whether this engine's wasm has bulk memory, sign extension and saturating conversions. */
 export function newerWasm(): boolean {
     try {
@@ -29,6 +32,49 @@ export function newerWasm(): boolean {
     } catch {
         return false
     }
+}
+
+/** Whether this engine supports 128-bit WebAssembly SIMD (`-msimd128`). */
+export function simdWasm(): boolean {
+    try {
+        return WebAssembly.validate(SIMD_128)
+    } catch {
+        return false
+    }
+}
+
+/** Resolves the custom wasm URL for `variant`, or undefined to use the default `.wasm.wasm`. */
+export function wasmUrlFor(variant: Variant, opts?: { simdAvailable?: boolean }): string | undefined {
+    if (!newerWasm()) return `${BASE}/libav-${VERSION}-${variant}.mvp.wasm`
+    if (opts?.simdAvailable && simdWasm()) return `${BASE}/libav-${VERSION}-${variant}.simd.wasm`
+    return undefined
+}
+
+const simdChecked = new Map<Variant, Promise<boolean>>()
+
+/** Checks once whether the optional `.simd.wasm` asset is served beside the default wasm; transient errors/5xx retry next open. */
+function hasSimdAsset(variant: Variant): Promise<boolean> {
+    let known = simdChecked.get(variant)
+    if (!known) {
+        const url = `${BASE}/libav-${VERSION}-${variant}.simd.wasm`
+        known =
+            typeof fetch === 'function'
+                ? fetch(url, { method: 'HEAD' })
+                      .then((res) => {
+                          if (res.status >= 500) {
+                              simdChecked.delete(variant)
+                              return false
+                          }
+                          return res.ok && !(res.headers.get('content-type') ?? '').includes('text/html')
+                      })
+                      .catch(() => {
+                          simdChecked.delete(variant)
+                          return false
+                      })
+                : Promise.resolve(false)
+        simdChecked.set(variant, known)
+    }
+    return known
 }
 
 type Frontend = { LibAV: (opts: object) => Promise<LibAV> }
@@ -59,5 +105,7 @@ export async function startLibav(variant: Variant = 'tmplayer'): Promise<LibAV> 
         throw e
     })
     const f = await frontend
-    return f.LibAV({ base: BASE, variant, ...(newerWasm() ? {} : { wasmurl: `${BASE}/libav-${VERSION}-${variant}.mvp.wasm` }) })
+    const simdAvailable = newerWasm() && simdWasm() ? await hasSimdAsset(variant) : false
+    const wasmurl = wasmUrlFor(variant, { simdAvailable })
+    return f.LibAV({ base: BASE, variant, ...(wasmurl ? { wasmurl } : {}) })
 }

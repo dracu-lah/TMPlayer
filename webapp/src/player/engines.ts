@@ -22,10 +22,10 @@ import {
 } from 'mediabunny'
 import type { MediaFile } from '../stream/reader'
 import type { HevcTranscoder, Transcoded } from './hevc'
-import { hevcAccepted, pictureNames, tvDecodesHevc, withHevc } from './hevcnames'
-import { tvServiceUp } from '../stream/tvservice'
-import { TV_BROWSER, tvNativeOff, tvPlaysNatively } from './tvnative'
-import { mpegAudioLayer, soundDecoderFor } from './libavframes'
+import { hevcAccepted, pictureNames, tvDecodesHevc, withHevc } from './hevcnames.ts'
+import { tvServiceUp } from '../stream/tvservice.ts'
+import { TV_BROWSER, tvNativeOff, tvPlaysNatively } from './tvnative.ts'
+import { mpegAudioLayer, soundDecoderFor } from './libavframes.ts'
 import type { FormatFacts } from './formatline'
 
 export interface Probe {
@@ -69,21 +69,90 @@ export type Why =
     | { kind: 'too-heavy'; codec: string }
 
 export class Unplayable extends Error {
-    constructor(readonly why: Why) {
+    readonly why: Why
+    constructor(why: Why) {
         super(`unplayable: ${JSON.stringify(why)}`)
+        this.why = why
     }
 }
 
-const debug = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+const debug = typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
 const mark = (label: string, since: number) => debug && console.debug('[remux]', label, Math.round(performance.now() - since), 'ms')
 
-/** How long a seek waits for the one before it to wind down, how long a drag must rest, and how long a seek may stall. */
+/** How long a seek waits for the one before it to wind down, how long a drag coalesces, and how long a seek may stall. */
 const PREVIOUS_RUN_WAIT_MS = 1500
 const SEEK_SETTLE_MS = 120
 const STALL_MS = 12_000
 
-const MS: typeof MediaSource | undefined = window.ManagedMediaSource ?? window.MediaSource
-const phone = matchMedia('(pointer: coarse)').matches
+/**
+ * Leading-edge + trailing-edge throttle for player seeks: fires the first seek immediately at
+ * 0 ms, coalesces rapid scrub updates within `windowMs`, and always commits the final target.
+ */
+export class SeekThrottle {
+    private readonly onSeek: (target: number) => void
+    private readonly windowMs: number
+    private readonly clock: () => number
+    private readonly scheduleTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
+    private readonly cancelTimer: (id: ReturnType<typeof setTimeout> | undefined) => void
+    private lastFiredAt = -Infinity
+    private pending: number | null = null
+    private timer: ReturnType<typeof setTimeout> | undefined
+    private gen = 0
+
+    constructor(
+        onSeek: (target: number) => void,
+        windowMs = SEEK_SETTLE_MS,
+        clock: () => number = () => Date.now(),
+        scheduleTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout> = (fn, ms) => setTimeout(fn, ms),
+        cancelTimer: (id: ReturnType<typeof setTimeout> | undefined) => void = (id) => clearTimeout(id),
+    ) {
+        this.onSeek = onSeek
+        this.windowMs = windowMs
+        this.clock = clock
+        this.scheduleTimer = scheduleTimer
+        this.cancelTimer = cancelTimer
+    }
+
+    schedule(target: number) {
+        const now = this.clock()
+        const elapsed = now - this.lastFiredAt
+        if (this.timer === undefined && elapsed >= this.windowMs) {
+            const gen = this.gen
+            this.lastFiredAt = now
+            this.pending = null
+            this.onSeek(target)
+            if (this.gen === gen) this.arm(this.windowMs)
+            return
+        }
+        this.pending = target
+        if (this.timer === undefined) {
+            this.arm(Math.max(0, this.windowMs - elapsed))
+        }
+    }
+
+    cancel() {
+        this.gen++
+        this.cancelTimer(this.timer)
+        this.timer = undefined
+        this.pending = null
+    }
+
+    private arm(delayMs: number) {
+        const gen = this.gen
+        this.timer = this.scheduleTimer(() => {
+            this.timer = undefined
+            if (this.gen !== gen || this.pending === null) return
+            const next = this.pending
+            this.pending = null
+            this.lastFiredAt = this.clock()
+            this.onSeek(next)
+            if (this.gen === gen) this.arm(this.windowMs)
+        }, delayMs)
+    }
+}
+
+const MS: typeof MediaSource | undefined = typeof window !== 'undefined' ? (window.ManagedMediaSource ?? window.MediaSource) : undefined
+const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
 const CODEC_NAMES: Record<string, string> = {
     avc: 'H.264',
@@ -445,7 +514,7 @@ export abstract class FeedEngine implements Engine {
     protected destroyed = false
     protected t0 = 0
     private wake: (() => void) | null = null
-    private seekTimer: ReturnType<typeof setTimeout> | undefined
+    private readonly seekThrottle = new SeekThrottle((t) => this.seekTo(t), SEEK_SETTLE_MS)
     private watchdog: ReturnType<typeof setTimeout> | undefined
     private retries = 0
     /** Set by a repack of HEVC this browser cannot decode: each fragment goes through it first. */
@@ -458,20 +527,21 @@ export abstract class FeedEngine implements Engine {
     protected tryNames: string[] = []
     /** Whether the transcoded fragments carry the (AAC) sound too. */
     protected transcodedSound = false
-    // A drag over the seek bar fires `seeking` dozens of times a second: only where it settles is
-    // fed, not every place it passed.
+    // The first seek fires at 0 ms; rapid scrub updates coalesce and commit the final target.
     private readonly onSeeking = () => {
-        clearTimeout(this.seekTimer)
-        this.seekTimer = setTimeout(() => this.seekTo(this.video.currentTime), SEEK_SETTLE_MS)
+        this.seekThrottle.schedule(this.video.currentTime)
     }
     private readonly onTick = () => this.wake?.()
 
-    constructor(
-        protected video: HTMLVideoElement,
-        private length: number,
-        protected ev: EngineEvents,
-    ) {
+    protected video: HTMLVideoElement
+    private length: number
+    protected ev: EngineEvents
+
+    constructor(video: HTMLVideoElement, length: number, ev: EngineEvents) {
         if (!MS) throw new Unplayable({ kind: 'no-mse' })
+        this.video = video
+        this.length = length
+        this.ev = ev
     }
 
     /** Starts feeding at `start` seconds; called once by the subclass when it is ready. */
@@ -545,7 +615,7 @@ export abstract class FeedEngine implements Engine {
         this.gen++
         this.wake?.()
         this.stop().catch(() => {})
-        clearTimeout(this.seekTimer)
+        this.seekThrottle.cancel()
         clearTimeout(this.watchdog)
         this.video.removeEventListener('seeking', this.onSeeking)
         this.video.removeEventListener('timeupdate', this.onTick)
@@ -822,15 +892,14 @@ export class RemuxEngine extends FeedEngine {
     private conversion: Conversion | null = null
     private keySink: EncodedPacketSink
 
+    private p: Probe
+    private audio: InputAudioTrack | null
+
     /** `audio` is a track `soundOf` said plays, or null to play without sound. */
-    constructor(
-        video: HTMLVideoElement,
-        private p: Probe,
-        private audio: InputAudioTrack | null,
-        start: number,
-        ev: EngineEvents,
-    ) {
+    constructor(video: HTMLVideoElement, p: Probe, audio: InputAudioTrack | null, start: number, ev: EngineEvents) {
         super(video, p.duration, ev)
+        this.p = p
+        this.audio = audio
         this.hevcAs = p.hevcAs
         this.hevcTrusted = p.hevcTrusted
         this.tryNames = p.tryNames
