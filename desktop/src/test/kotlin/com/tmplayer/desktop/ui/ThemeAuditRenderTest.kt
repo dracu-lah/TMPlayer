@@ -155,18 +155,6 @@ class ThemeAuditRenderTest {
                 }
             }
             shot("settings") { SettingsPage(shell, "2.0.0") }
-            shot("support") {
-                Box(Modifier.fillMaxSize()) {
-                    SettingsPage(shell, "2.0.0")
-                    SupportPopup(onClose = {})
-                }
-            }
-            shot("card") {
-                Box(Modifier.fillMaxSize()) {
-                    ChatsList()
-                    CoffeeDialog(counters = com.tmplayer.data.SupportReminder.Counters(completedWatches = 7, watchTimeMs = 11L * 60 * 60 * 1000), asking = true, onLater = {}, onNever = {})
-                }
-            }
             shot("signin", sidebar = false) { SignInScreen(AuthState.Phone()) }
             shot("playermenu", sidebar = false) {
                 PlayerTheme {

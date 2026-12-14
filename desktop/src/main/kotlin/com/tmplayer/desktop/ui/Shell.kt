@@ -62,7 +62,6 @@ import com.tmplayer.desktop.BuildInfo
 import com.tmplayer.desktop.DesktopConnectivity
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import com.tmplayer.data.SupportReminder
 import com.tmplayer.ui.components.UiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -137,10 +136,7 @@ fun DesktopShell(
     val offlineHome = rememberOfflineHome(offline, owner = state) {
         state.settings.downloadsNow().filter { com.tmplayer.desktop.DownloadIndex.state(it) == com.tmplayer.desktop.DownloadIndex.FileState.Present }
     }
-    // The sponsor flow's state (S4a): wired and drawn by SupportAskHost, opened by Settings and About.
-    val sponsor = remember(state) { com.tmplayer.ui.sponsor.SponsorHost(state.settings, com.tmplayer.platform.Background.scope) }
     CompositionLocalProvider(
-        com.tmplayer.ui.sponsor.LocalSponsor provides sponsor,
         com.tmplayer.ui.browse.LocalOfflineHome provides offlineHome,
         LocalBackStack provides state.backStack,
         LocalToastHost provides toasts,
@@ -402,7 +398,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     DisposableEffect(chats) { onDispose { chats.reset() } }
     LaunchedEffect(Unit) { chats.refreshIfStale() }
     LaunchedEffect(state) { state.settings.detailFirst.collect { state.detailFirst = it } }
-    // New videos in the starred chats and the sponsor reminder, for as long as the app runs.
+    // New videos in the starred chats and the other checks, for as long as the app runs.
     DesktopChecks(state)
     // "Only my folders" is retired, and the folders themselves moved into Add chats (HX29): the
     // old switch is read once and dropped, and nothing is hidden because of it.
@@ -449,12 +445,10 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // The mandatory chat choice (ChatsGate), after the setup: while it is up (or briefly waits for
     // the chat list) it covers the window, and no notice, tour or support prompt shows with it.
     val setupReplay by state.settings.setupReplay.collectAsState(initial = false)
-    // The first run's last page, the sponsor card, once the chats step is over.
-    val setupCard by state.settings.setupCard.collectAsState(initial = false)
     val gateMove = com.tmplayer.ui.browse.rememberChatsGate(chats, setupPending)
     // While the setup is armed it is the one question (SetupFlow), shown through the same gate
     // bookkeeping: the question is a shown gate, every wait a wait.
-    val setupFlow = com.tmplayer.ui.browse.rememberSetupFlow(chats, setupPending, setupReplay, card = setupCard)
+    val setupFlow = com.tmplayer.ui.browse.rememberSetupFlow(chats, setupPending, setupReplay)
     val chatsGate = if (setupPending) com.tmplayer.data.SetupFlow.toMove(setupFlow) else gateMove
     val gateUp = com.tmplayer.data.ChatsGate.up(chatsGate)
     // The Choose chats button and its key stand down while the setup or the gate (the chooser
@@ -703,9 +697,6 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 )
             }
         }
-        if (SupportReminder.asking && !setupPending && !gateUp) {
-            SupportAskHost(state)
-        }
         // The storage popups (StorageNudge): popups only, once after an update for an install that never chose
         // Stream, and "Make room" when the copies pass the drive's limit. Never over the player, the lock,
         // the kids lock, the setup, the tour or another window.
@@ -722,7 +713,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                     playing = state.playerUp,
                     locked = lockNow?.let { it.onOpen && !unlockedNow } ?: true,
                     kidsLock = kidsChats != null,
-                    anotherWindow = state.updatePopup || state.supportUp || lowStorageAsking != null || state.transientLayerOpen ||
+                    anotherWindow = state.updatePopup || lowStorageAsking != null || state.transientLayerOpen ||
                         state.shortcutsOpen || state.nowPlaying != null ||
                         crashAsking || conflictAsking != null,
                     offPage = state.destination != Destination.Home && state.destination != Destination.Chats,
@@ -823,15 +814,6 @@ private fun SetupOverlay(
             }
             com.tmplayer.data.SetupFlow.Next.Offline -> com.tmplayer.ui.browse.SetupOffline()
             com.tmplayer.data.SetupFlow.Next.Wait -> com.tmplayer.ui.browse.ChatsGateWaiting()
-            // The first run's last page (owner, 2026-12-08): the sponsor card, full screen, drawn by the desktop's sponsor layer.
-            com.tmplayer.data.SetupFlow.Next.Card -> {
-                val host = com.tmplayer.ui.sponsor.LocalSponsor.current
-                if (host != null) {
-                    WireDesktopSponsor(host)
-                    DesktopSponsorLayer(host, state.settings)
-                }
-                com.tmplayer.ui.sponsor.FirstRunSponsorStep(state.settings, host)
-            }
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Tone.accent) }
         }
     }

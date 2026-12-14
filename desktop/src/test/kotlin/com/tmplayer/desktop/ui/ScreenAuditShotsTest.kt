@@ -404,7 +404,6 @@ class ScreenAuditShotsTest {
                 AuditScreen("dlg-feedback") { over { FeedbackPopup(onClose = {}) }() },
                 AuditScreen("dlg-whatsnew") { over { WhatsNewPopup(onClose = {}) }() },
                 AuditScreen("dlg-language") { over { LanguagePopup(settings, onClose = {}) }() },
-                AuditScreen("dlg-support") { over { SupportPopup(onClose = {}) }() },
                 AuditScreen("dlg-fix") {
                     over { FixVideoDialog(com.tmplayer.ui.browse.rememberFixVideoState(fixFixture(), null, null, true), onSave = {}, onDismiss = {}) }()
                 },
