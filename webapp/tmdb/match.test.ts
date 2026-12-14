@@ -2,7 +2,7 @@
 // `pnpm test:tmdb` (node's own runner).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accepts, best, normalise, overlap, parseHints, score, trusted, type Ask, type Candidate } from './match.ts'
+import { accepts, best, normalise, overlap, parseHints, runtimeAgrees, score, trusted, type Ask, type Candidate } from './match.ts'
 
 const ask = (title: string, year: number | null, over: Partial<Ask> = {}): Ask => ({ title, year, kind: 'film', tmdbId: null, series: false, languages: [], ...over })
 const cand = (id: string, title: string, year: number | null, language = ''): Candidate => ({ id, names: [title, title], year, poster: `/${id}.jpg`, originalLanguage: language })
@@ -116,4 +116,19 @@ test('parseHints keeps up to four ISO 639-1 codes and drops the rest', () => {
     assert.deepEqual(parseHints('ml,ta'), ['ml', 'ta'])
     assert.deepEqual(parseHints('x'.repeat(100_000)), [])
     assert.deepEqual(parseHints(',,,,ta,,'), ['ta'])
+})
+
+test('runtimeAgrees and trusted back yearless films within 5% or 5 minutes and reject mismatches', () => {
+    assert.ok(runtimeAgrees(120, 125))
+    assert.ok(runtimeAgrees(160, 168))
+    assert.ok(!runtimeAgrees(120, 140))
+    assert.ok(!runtimeAgrees(0, 120))
+    assert.ok(!runtimeAgrees(120, null))
+    assert.ok(!runtimeAgrees(-10, 120))
+    assert.ok(!runtimeAgrees(NaN, 120))
+
+    assert.ok(trusted(ask('Night Train', null, { durationMin: 118 }), { kind: 'film', year: 2019, runtime: 116 }))
+    assert.ok(!trusted(ask('Night Train', null, { durationMin: 80 }), { kind: 'film', year: 2019, runtime: 116 }))
+    // A contradicted explicit year is never overridden by a matching runtime.
+    assert.ok(!trusted(ask('Night Train', 2015, { durationMin: 116 }), { kind: 'film', year: 2019, runtime: 116 }))
 })

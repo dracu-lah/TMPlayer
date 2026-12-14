@@ -437,4 +437,96 @@ class MetaExtrasTest {
             assertTrue("$original $asked", asked.size <= 5 && asked.size == asked.distinct().size && asked.all { Regex("^([a-z]{2,3}|null)$").matches(it) })
         }
     }
+
+    @Test
+    fun unfilteredRetryRunsWhenFilteredCandidatesHaveOnlyUnusableLogosAndSvgIsRasterizedAsPng() = runBlocking {
+        val show = MetaInfo(MetaProvider.Tmdb, "12", MetaKind.Show, "Arcane Nights", 2024, originalLanguage = "ml")
+        val tinyOnly = """{"logos":[{"file_path":"/tiny.png","iso_639_1":"en","width":90,"height":30,"aspect_ratio":3.0,"vote_average":8.0,"vote_count":5}]}"""
+        val unfilteredSvg = """{"logos":[{"file_path":"/ko_vec.svg","iso_639_1":"ko","width":500,"height":200,"aspect_ratio":2.5,"vote_average":7.0,"vote_count":4}]}"""
+        val local = object : HttpTransport {
+            val urls = mutableListOf<String>()
+            override suspend fun send(request: HttpRequest): HttpResponse {
+                urls += request.url
+                val body = if ("include_image_language" in request.url) tinyOnly else unfilteredSvg
+                return HttpResponse(200, body = body.toByteArray())
+            }
+        }
+        val online = OnlineMetadata(
+            buildKey = "build-key",
+            store = MetadataStore(File(dir, "m3.properties")).also { s -> s.update { it.copy(enabled = true) } },
+            cache = MetadataCache(File(dir, "cache3"), now = { clock }),
+            appVersion = "test",
+            http = local,
+            now = { clock },
+            sleep = { clock += it },
+            language = { "en" },
+            metaProxy = "",
+        )
+        assertEquals("https://image.tmdb.org/t/p/w500/ko_vec.png", online.logo(show))
+        assertEquals(2, local.urls.size)
+    }
+
+    @Test
+    fun anilistMatchesBridgeToTmdbForClearlogosViaSearchOrIdMap() = runBlocking {
+        val frieren = MetaInfo(MetaProvider.AniList, "154587", MetaKind.Show, "Sousou no Frieren", 2023, aliases = listOf("Frieren: Beyond Journey's End"))
+        http.on("search/tv") {
+            """{"results":[{"id":209867,"name":"Frieren: Beyond Journey's End","original_name":"葬送のフリーレン","first_air_date":"2023-09-29","original_language":"ja"}]}"""
+        }
+        http.on("tv/209867/images") { """{"logos":[${logoJson("/frieren.svg", "en")}]}""" }
+        val online = metadata()
+        assertEquals("https://image.tmdb.org/t/p/w500/frieren.png", online.logo(frieren))
+        assertEquals("https://image.tmdb.org/t/p/w500/frieren.png", online.peekLogo(frieren)?.url)
+
+        // When TMDB search finds nothing under the AniList spelling, IdMapApi bridges the id.
+        val odd = MetaInfo(MetaProvider.AniList, "99901", MetaKind.Show, "Unmapped Romaji Title", 2024)
+        val idMapHttp = FakeHttp().apply {
+            on("search/tv") { """{"results":[]}""" }
+            on("arm.haglund.dev/api/v2/ids?source=anilist&id=99901") { """{"themoviedb":77701,"myanimelist":55}""" }
+            on("tv/77701/images") { """{"logos":[${logoJson("/mapped_ja.png", "ja")}]}""" }
+        }
+        val mappedOnline = OnlineMetadata(
+            buildKey = "build-key",
+            store = MetadataStore(File(dir, "m4.properties")).also { s -> s.update { it.copy(enabled = true) } },
+            cache = MetadataCache(File(dir, "cache4"), now = { clock }),
+            appVersion = "test",
+            http = idMapHttp,
+            now = { clock },
+            sleep = { clock += it },
+            language = { "en" },
+            metaProxy = "",
+        )
+        assertEquals("https://image.tmdb.org/t/p/w500/mapped_ja.png", mappedOnline.logo(odd))
+    }
+
+    @Test
+    fun wikidataP154PiggybacksOnScoreQueryAndStandsInWhenTmdbHasNoLogo() = runBlocking {
+        assertTrue("commons.wikimedia.org" in OnlineMetadata.IMAGE_HOSTS)
+        assertTrue("upload.wikimedia.org" in OnlineMetadata.IMAGE_HOSTS)
+        val sparql = WikidataApi.query("tt0133093")
+        assertTrue("SPARQL deduplicates P154 via SAMPLE + GROUP BY: $sparql", "SAMPLE(?l) AS ?logo" in sparql && "GROUP BY ?item" in sparql)
+        assertEquals(
+            "https://commons.wikimedia.org/wiki/Special:FilePath/The_Matrix_logo.svg?width=500",
+            WikidataApi.commonsLogoUrl("http://commons.wikimedia.org/wiki/Special:FilePath/The%20Matrix%20logo.svg"),
+        )
+        assertEquals(
+            "https://commons.wikimedia.org/wiki/Special:FilePath/RRR_Title_Logo.png?width=500",
+            WikidataApi.commonsLogoUrl("File:RRR Title Logo.png"),
+        )
+        for (bad in listOf("", "https://evil.example/wiki/Special:FilePath/a.svg", "../../etc/passwd.png", "File:photo.jpg", "http://commons.wikimedia.org/wiki/Special:FilePath/%ZZ.svg")) {
+            assertNull(bad, WikidataApi.commonsLogoUrl(bad))
+        }
+
+        val matrix = MetaInfo(MetaProvider.Tmdb, "603", MetaKind.Film, "The Matrix", 1999)
+        http.on("movie/603/images") { """{"logos":[]}""" }
+        http.on("movie/603") { """{"id":603,"imdb_id":"tt0133093","runtime":136,"genres":[{"name":"Sci-Fi"}]}""" }
+        http.on("query.wikidata.org") {
+            """{"results":{"bindings":[{"logo":{"type":"uri","value":"http://commons.wikimedia.org/wiki/Special:FilePath/The%20Matrix%20logo.svg"}}]}}"""
+        }
+        val online = metadata()
+        val extras = online.extras(matrix)
+        assertEquals("https://commons.wikimedia.org/wiki/Special:FilePath/The_Matrix_logo.svg?width=500", extras?.wikidataLogo)
+        // Logo lookup hits TMDB (none), then uses the piggybacked Wikidata P154 logo with 0 extra Wikidata calls.
+        assertEquals("https://commons.wikimedia.org/wiki/Special:FilePath/The_Matrix_logo.svg?width=500", online.logo(matrix))
+        assertEquals(1, http.requests.count { "query.wikidata.org" in it.url })
+    }
 }

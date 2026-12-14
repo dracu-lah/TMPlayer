@@ -1,23 +1,30 @@
-// The title logo pick (MetaRules.logo) over TMDB's `images.logos`, and that a page with none, or
-// with only stacked, tiny, SVG or other-language ones, gets the name instead.
+// The title logo pick (MetaRules.logo) over TMDB's `images.logos`: 5-tier language ranking,
+// `.svg` rewritten to `.png`, community vote weighting (`>= 3`), and tier-5 stacked fallback.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applySplit, buildSplit, chooseGroup, episodeGroups, extras, logo, nextEpisode, seasonList, splitEpisode, splitNext } from './extras.ts'
 import { groupOf } from './anime-sources.ts'
 import { SEASONS_GROUP, air, page } from './split-fixtures.ts'
 
-const wide = (path: string, lang: string | null, votes = 5, width = 800) => ({ file_path: path, iso_639_1: lang, aspect_ratio: 3, width, height: width / 3, vote_average: votes, vote_count: 2 })
+const wide = (path: string, lang: string | null, votes = 5, width = 800, count = 2) => ({ file_path: path, iso_639_1: lang, aspect_ratio: 3, width, height: width / 3, vote_average: votes, vote_count: count })
 
-test('English comes before a logo with no words, then the most voted', () => {
+test('5-tier language ranking: UI language, English, wordless, same script, then other scripts', () => {
     assert.equal(logo([wide('/nowords000.png', null, 9), wide('/english00a.png', 'en', 4), wide('/english00b.png', 'en', 6)]), '/english00b.png')
     assert.equal(logo([wide('/nowords000.png', null), wide('/french0000.png', 'fr')]), '/nowords000.png')
+    assert.equal(logo([wide('/hindi00000.png', 'hi', 9), wide('/french0000.png', 'fr', 1)], 'en'), '/french0000.png')
+    assert.equal(logo([wide('/hindi00000.png', 'hi', 9), wide('/french0000.png', 'fr', 9)], 'ta'), '/hindi00000.png')
+    assert.equal(logo([wide('/malayalam0.png', 'ml', 5)], 'en'), '/malayalam0.png')
+    assert.equal(logo([wide('/english00a.png', 'en', 9), wide('/malayalam0.png', 'ml', 5)], 'ml-IN'), '/malayalam0.png')
 })
 
-test('stacked, small, SVG and other-language logos are not drawn', () => {
-    assert.equal(logo([{ ...wide('/stacked000.png', 'en'), aspect_ratio: 1 }]), null)
+test('SVGs rasterize as PNG, >= 3 votes beat single-vote uploads, and stacked logos are fallback tier 5', () => {
+    assert.equal(logo([wide('/vectorlogo.svg', 'en')]), '/vectorlogo.png')
+    assert.equal(logo([wide('/fanupload0.png', 'en', 10, 800, 1), wide('/official00.png', 'en', 6.5, 800, 15)]), '/official00.png')
+    // Stacked (0.75..1.19) loses to wide (>= 1.2), stands in when alone, and < 0.75 posters are rejected.
+    assert.equal(logo([{ ...wide('/stacked000.png', 'en', 10), aspect_ratio: 1 }, wide('/widelogo00.png', 'ml', 4)]), '/widelogo00.png')
+    assert.equal(logo([{ ...wide('/stacked000.png', 'en'), aspect_ratio: 0.9 }]), '/stacked000.png')
+    assert.equal(logo([{ ...wide('/poster0000.png', 'en'), aspect_ratio: 0.67 }]), null)
     assert.equal(logo([wide('/smalllogo0.png', 'en', 5, 120)]), null)
-    assert.equal(logo([wide('/vectorlogo.svg', 'en')]), null)
-    assert.equal(logo([wide('/german0000.png', 'de')]), null)
     assert.equal(logo([]), null)
 })
 

@@ -105,6 +105,8 @@ data class MetaExtras(
     val listedNext: MetaAiring? = null,
     /** The answer came with the show's episode groups, so a split was looked for; false in one kept from before. */
     val groupsRead: Boolean = false,
+    /** Wikidata's P154 logo image on Wikimedia Commons (`Special:FilePath/...?width=500`), piggybacked on [scores]. */
+    val wikidataLogo: String? = null,
 ) {
     val isEmpty: Boolean
         get() = genres.isEmpty() && runtimeMin == null && seasons == null && rating == null && certification == null &&
@@ -141,6 +143,7 @@ data class MetaExtras(
         .put("scoresAsked", scoresAsked)
         .put("scoresAt", scoresAt)
         .put("scoresFromOmdb", scoresFromOmdb)
+        .apply { if (!wikidataLogo.isNullOrBlank()) put("wikidataLogo", wikidataLogo) }
 
     companion object {
         private fun seasonsJson(list: List<MetaSeason>) =
@@ -192,6 +195,7 @@ data class MetaExtras(
                 listedSeasons = seasons("listedSeasons"),
                 listedNext = airing("listedNext"),
                 groupsRead = json.optBoolean("groupsRead"),
+                wikidataLogo = json.optString("wikidataLogo").takeIf { it.startsWith("https://") },
             )
         }.getOrNull()
     }
@@ -297,14 +301,15 @@ object MetaRules {
      */
     /**
      * The title logo to draw for a film or show from TMDB's `logos`: one in the UI language, else
-     * English, else one with no words, else one in another language, the UI language's script first (an Indian film's logo is
-     * often only in `hi`, `te` or `ml`), PNG only (an SVG would not decode), wide rather than tall
-     * (a logo set in a carousel's corner is a line of type), then by votes and width. Null when
-     * there is none worth drawing, and the carousel sets the name as text.
+     * English, else one with no words, else one in another language, the UI language's script first
+     * (an Indian film's logo is often only in `hi`, `te` or `ml`), wide (`>= 1.2`) before stacked
+     * (`0.75..1.19` fallback when no wide logo exists), PNG or CDN-rasterized SVG (`.svg` rewritten
+     * to `.png`), community-voted (`>= 3` votes) before single-vote uploads, then by average, vote
+     * count and width. Null when there is none worth drawing, and the carousel sets the name as text.
      */
     fun logo(logos: List<MetaPoster>, uiLanguage: String): MetaPoster? {
         val ui = uiLanguage.substringBefore('-').lowercase()
-        fun tier(p: MetaPoster): Int? {
+        fun langTier(p: MetaPoster): Int {
             val lang = p.language?.lowercase()?.takeIf { it.isNotBlank() && it != "xx" }
             return when {
                 lang != null && lang == ui -> 0
@@ -315,10 +320,15 @@ object MetaRules {
             }
         }
         return logos
-            .filter { it.path.startsWith("/") && it.path.endsWith(".png", ignoreCase = true) && it.aspect >= LOGO_MIN_ASPECT && it.width >= LOGO_MIN_WIDTH }
-            .mapNotNull { p -> tier(p)?.let { it to p } }
+            .mapNotNull { p ->
+                if (p.width < LOGO_MIN_WIDTH || p.aspect.isNaN() || p.aspect < LOGO_STACKED_MIN_ASPECT) return@mapNotNull null
+                val png = logoPngPath(p.path) ?: return@mapNotNull null
+                val tier = if (p.aspect >= LOGO_MIN_ASPECT) langTier(p) else LOGO_LANGUAGES + langTier(p)
+                tier to if (png == p.path) p else p.copy(path = png)
+            }
             .sortedWith(
                 compareBy<Pair<Int, MetaPoster>> { it.first }
+                    .thenByDescending { it.second.voteCount >= LOGO_MIN_VOTES }
                     .thenByDescending { it.second.voteAverage }
                     .thenByDescending { it.second.voteCount }
                     .thenByDescending { it.second.width },
@@ -326,6 +336,12 @@ object MetaRules {
             .firstOrNull()
             ?.second
     }
+
+    private val LOGO_FILE = Regex("""^/[A-Za-z0-9_-]{1,64}\.(png|svg)$""", RegexOption.IGNORE_CASE)
+
+    /** Normalises a TMDB `.png` or `.svg` logo path to `.png` so TMDB's CDN serves rasterized PNG bytes. */
+    private fun logoPngPath(path: String): String? =
+        if (LOGO_FILE.matches(path)) path.dropLast(4) + ".png" else null
 
     /**
      * The languages asked of TMDB for logos, at most [LOGO_LANGUAGES]: the UI language, English,
@@ -356,8 +372,12 @@ object MetaRules {
         "ru", "uk", "bg", "sr", "el", "ar", "fa", "he", "hy", "ka",
     )
 
-    /** A logo narrower than this for its height is a stacked badge that would tower over the buttons. */
+    /** Wide clearlogos sit at or above this aspect ratio; stacked marks (`0.75..1.19`) are fallback tier 5. */
     const val LOGO_MIN_ASPECT = 1.2
+    const val LOGO_STACKED_MIN_ASPECT = 0.75
+
+    /** Logos with at least this many votes outrank single-vote uploads in the same language tier. */
+    const val LOGO_MIN_VOTES = 3
 
     /** Smaller than this and a logo is soft at the carousel's size. */
     const val LOGO_MIN_WIDTH = 200

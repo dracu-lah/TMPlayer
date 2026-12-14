@@ -815,8 +815,10 @@ class WikidataApi(
     private val limiter: RateLimiter,
     private val userAgent: String,
 ) {
-    suspend fun scores(imdbId: String): MetaReply<List<MetaScore>> {
-        if (!IMDB_ID.matches(imdbId)) return MetaReply.Ok(emptyList())
+    data class Answer(val scores: List<MetaScore>, val logoUrl: String? = null)
+
+    suspend fun lookup(imdbId: String): MetaReply<Answer> {
+        if (!IMDB_ID.matches(imdbId)) return MetaReply.Ok(Answer(emptyList()))
         limiter.acquire()
         val url = "$BASE?format=json&query=${enc(query(imdbId))}"
         val headers = mapOf(
@@ -824,11 +826,20 @@ class WikidataApi(
             "User-Agent" to userAgent,
             "Api-User-Agent" to userAgent,
         )
-        return call(http, HttpRequest("GET", url, headers), DEFAULT_WAIT_MS) { read(it) }
+        return call(http, HttpRequest("GET", url, headers), DEFAULT_WAIT_MS) { readAnswer(it) }
+    }
+
+    suspend fun scores(imdbId: String): MetaReply<List<MetaScore>> = when (val r = lookup(imdbId)) {
+        is MetaReply.Ok -> MetaReply.Ok(r.value.scores)
+        MetaReply.Refused -> MetaReply.Refused
+        is MetaReply.Throttled -> r
+        is MetaReply.Failed -> r
     }
 
     companion object {
         const val BASE = "https://query.wikidata.org/sparql"
+        const val COMMONS_FILEPATH = "https://commons.wikimedia.org/wiki/Special:FilePath/"
+        const val LOGO_WIDTH = 500
         /** The service has no fixed rate for light use; one query a second stays well inside it. */
         const val GAP_MS = 1_000L
         const val DEFAULT_WAIT_MS = 60_000L
@@ -841,13 +852,110 @@ class WikidataApi(
         const val METASCORE = "Q106515043"
 
         private val IMDB_ID = Regex("tt\\d{5,10}")
+        private const val MAX_COMMONS_INPUT = 512
+        private const val MAX_COMMONS_FILE = 240
+        private val COMMONS_PREFIXES = listOf(
+            "https://commons.wikimedia.org/wiki/Special:FilePath/",
+            "http://commons.wikimedia.org/wiki/Special:FilePath/",
+            "https://commons.wikimedia.org/wiki/File:",
+            "http://commons.wikimedia.org/wiki/File:",
+        )
+        private val COMMONS_LOGO_EXT = Regex("""\.(svg|png|webp)$""", RegexOption.IGNORE_CASE)
+        private const val HEX = "0123456789ABCDEF"
 
-        /** Every Rotten Tomatoes and Metacritic review score of the title with [imdbId], with its date, method and rank. */
+        /** Every Rotten Tomatoes and Metacritic review score of [imdbId], plus one deduplicated P154 logo image when present. */
         fun query(imdbId: String): String =
-            "SELECT ?src ?score ?when ?method ?rank WHERE { ?item wdt:P345 \"$imdbId\" . " +
-                "?item p:P444 ?st . ?st ps:P444 ?score ; pq:P447 ?src ; wikibase:rank ?rank . " +
+            "SELECT ?src ?score ?when ?method ?rank ?logo WHERE { ?item wdt:P345 \"$imdbId\" . " +
+                "OPTIONAL { { SELECT ?item (SAMPLE(?l) AS ?logo) WHERE { " +
+                "?item wdt:P345 \"$imdbId\" ; wdt:P154 ?l . FILTER(REGEX(STR(?l), \"\\\\.(svg|png|webp)$\", \"i\")) " +
+                "} GROUP BY ?item } } " +
+                "OPTIONAL { ?item p:P444 ?st . ?st ps:P444 ?score ; pq:P447 ?src ; wikibase:rank ?rank . " +
                 "OPTIONAL { ?st pq:P585 ?when } OPTIONAL { ?st pq:P459 ?method } " +
-                "VALUES ?src { wd:$ROTTEN_TOMATOES wd:$METACRITIC } }"
+                "VALUES ?src { wd:$ROTTEN_TOMATOES wd:$METACRITIC } } }"
+
+        fun readAnswer(json: JSONObject): Answer = Answer(read(json), readLogo(json))
+
+        /**
+         * The first usable Wikimedia Commons P154 logo in one SPARQL answer, turned into a 500 px
+         * rasterized `Special:FilePath/<encoded>?width=500` URL (Commons rasterizes SVGs to PNG).
+         */
+        fun readLogo(json: JSONObject): String? {
+            val bindings = objects(json.optJSONObject("results")?.optJSONArray("bindings"))
+            return bindings.firstNotNullOfOrNull { b ->
+                b.optJSONObject("logo")?.optString("value")?.let(::commonsLogoUrl)
+            }
+        }
+
+        /**
+         * Turns a Wikidata P154 Commons URI or filename into `https://commons.wikimedia.org/wiki/Special:FilePath/<encoded>?width=500`,
+         * or null when [raw] is not a Commons SVG/PNG/WebP logo file.
+         */
+        fun commonsLogoUrl(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.length > MAX_COMMONS_INPUT) return null
+            val extracted = if ("://" in trimmed || trimmed.startsWith("http", ignoreCase = true)) {
+                val prefix = COMMONS_PREFIXES.firstOrNull { trimmed.startsWith(it, ignoreCase = true) } ?: return null
+                val tail = trimmed.drop(prefix.length).substringBefore('?').substringBefore('#')
+                percentDecode(tail) ?: return null
+            } else {
+                if ('?' in trimmed || '#' in trimmed || ':' in trimmed && !trimmed.startsWith("File:", ignoreCase = true)) return null
+                trimmed
+            }
+            val withoutNamespace = if (extracted.startsWith("File:", ignoreCase = true)) extracted.drop(5) else extracted
+            val file = withoutNamespace.trim().replace(' ', '_')
+            if (file.length !in 5..MAX_COMMONS_FILE || file.startsWith('.')) return null
+            if ('/' in file || '\\' in file || ".." in file || file.any { it.code < 0x20 || it.code == 0x7F }) return null
+            if (!COMMONS_LOGO_EXT.containsMatchIn(file)) return null
+            if (file.substringBeforeLast('.').isBlank()) return null
+            return "$COMMONS_FILEPATH${pathEncode(file)}?width=$LOGO_WIDTH"
+        }
+
+        private fun percentDecode(text: String): String? = runCatching {
+            val bytes = ByteArray(text.encodeToByteArray().size)
+            var out = 0
+            var i = 0
+            while (i < text.length) {
+                val c = text[i]
+                if (c == '%') {
+                    if (i + 2 >= text.length) return null
+                    val hi = hexDigit(text[i + 1])
+                    val lo = hexDigit(text[i + 2])
+                    if (hi < 0 || lo < 0) return null
+                    bytes[out++] = ((hi shl 4) or lo).toByte()
+                    i += 3
+                } else {
+                    if (c.code > 0x7F) {
+                        for (b in c.toString().encodeToByteArray()) bytes[out++] = b
+                    } else {
+                        bytes[out++] = c.code.toByte()
+                    }
+                    i++
+                }
+            }
+            bytes.decodeToString(0, out, throwOnInvalidSequence = true)
+        }.getOrNull()
+
+        private fun hexDigit(c: Char): Int = when (c) {
+            in '0'..'9' -> c.code - '0'.code
+            in 'a'..'f' -> c.code - 'a'.code + 10
+            in 'A'..'F' -> c.code - 'A'.code + 10
+            else -> -1
+        }
+
+        private fun pathEncode(file: String): String {
+            val out = StringBuilder(file.length + 16)
+            for (b in file.encodeToByteArray()) {
+                val c = b.toInt() and 0xFF
+                val unreserved = c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code || c in '0'.code..'9'.code ||
+                    c == '-'.code || c == '.'.code || c == '_'.code || c == '~'.code
+                if (unreserved) {
+                    out.append(c.toChar())
+                } else {
+                    out.append('%').append(HEX[c shr 4]).append(HEX[c and 15])
+                }
+            }
+            return out.toString()
+        }
 
         /**
          * The scores in one answer, in [ScoreSource] order: Rotten Tomatoes' Tomatometer (a

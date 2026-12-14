@@ -75,7 +75,7 @@
 // refused key is not asked with again for a day, a dropped call or a server error is tried once
 // more after a second, and none of these failures is ever cached. The title is the only thing
 // that leaves for TMDB: no chat, file or account.
-import { GROUP_ID, applySplit, buildSplit, chooseGroup, episodeGroups, extras, splitEpisode, type Extras, type SeasonStop } from './extras.ts'
+import { GROUP_ID, applySplit, buildSplit, chooseGroup, episodeGroups, extras, logo, splitEpisode, type Extras, type SeasonStop } from './extras.ts'
 import { mergeChoices } from './choices.ts'
 import { best, accepts, normalise, MATCHER_VERSION, parseHints, trusted, type Ask, type Candidate } from './match.ts'
 import * as guide from '../shared/animeGuide.ts'
@@ -129,6 +129,67 @@ const MISSING_TITLES_OK = 2
 const TMDB_NAMES = 4
 const SIZES = new Set(['w92', 'w154', 'w185', 'w300', 'w342', 'w500', 'w780', 'w1280'])
 const FILE = /^\/[A-Za-z0-9_-]{8,64}\.(jpg|png|webp)$/
+const COMMONS_FILEPATH = 'https://commons.wikimedia.org/wiki/Special:FilePath/'
+const COMMONS_PREFIXES = [
+    'https://commons.wikimedia.org/wiki/Special:FilePath/',
+    'http://commons.wikimedia.org/wiki/Special:FilePath/',
+    'https://commons.wikimedia.org/wiki/File:',
+    'http://commons.wikimedia.org/wiki/File:',
+]
+const COMMONS_EXT = /\.(svg|png|webp)$/i
+
+/** Allowed upstream picture hosts (OnlineMetadata.IMAGE_HOSTS subset served by the worker). */
+export const IMAGE_HOSTS = new Set(['image.tmdb.org', 's4.anilist.co', 'commons.wikimedia.org', 'upload.wikimedia.org'])
+
+function encodeCommonsFile(file: string): string {
+    return encodeURIComponent(file).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+}
+
+function cleanCommonsFile(decoded: string): string | null {
+    const withoutNs = /^file:/i.test(decoded) ? decoded.slice(5) : decoded
+    const file = withoutNs.trim().replace(/ /g, '_')
+    if (file.length < 5 || file.length > 240 || file.startsWith('.')) return null
+    if (file.includes('/') || file.includes('\\') || file.includes('..') || /[\x00-\x1f\x7f]/.test(file)) return null
+    if (!COMMONS_EXT.test(file) || !file.slice(0, file.lastIndexOf('.')).trim()) return null
+    return file
+}
+
+/** Turns a Wikidata P154 Commons URI or filename into a `/wm/<encoded>` path for `/tmdb/img/w500`, or null. */
+export function commonsLogoPath(raw: unknown): string | null {
+    if (typeof raw !== 'string') return null
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.length > 512) return null
+    let extracted: string
+    if (trimmed.includes('://') || /^http/i.test(trimmed)) {
+        const lower = trimmed.toLowerCase()
+        const prefix = COMMONS_PREFIXES.find((p) => lower.startsWith(p.toLowerCase()))
+        if (!prefix) return null
+        const tail = trimmed.slice(prefix.length).split('?')[0].split('#')[0]
+        try {
+            extracted = decodeURIComponent(tail)
+        } catch {
+            return null
+        }
+    } else {
+        if (trimmed.includes('?') || trimmed.includes('#') || (trimmed.includes(':') && !/^file:/i.test(trimmed))) return null
+        extracted = trimmed
+    }
+    const file = cleanCommonsFile(extracted)
+    return file ? `/wm/${encodeCommonsFile(file)}` : null
+}
+
+/** Resolves a `/wm/<tail>` path back to a rasterized 500 px Wikimedia Commons `Special:FilePath` URL, or null. */
+export function commonsAddress(tail: string): string | null {
+    if (!tail || tail.length > 512 || tail.includes('?') || tail.includes('#')) return null
+    let decoded: string
+    try {
+        decoded = decodeURIComponent(tail)
+    } catch {
+        return null
+    }
+    const file = cleanCommonsFile(decoded)
+    return file ? `${COMMONS_FILEPATH}${encodeCommonsFile(file)}?width=500` : null
+}
 
 /** Marks an answer of the route and the picture route as this server's own (core TmdbRoute checks it). */
 export const ROUTE_HEADER = 'X-TMPlayer-Route'
@@ -340,6 +401,10 @@ export function createHandler(deps: Deps) {
     }
 
     function candidate(film: boolean, o: any): Candidate {
+        const hasRuntime = film ? 'runtime' in o : 'episode_run_time' in o || 'last_episode_to_air' in o
+        const usual = Array.isArray(o.episode_run_time) ? o.episode_run_time.map(Number).find((n: number) => n > 0) : null
+        const rawRuntime = film ? Number(o.runtime) : (usual ?? Number(o.last_episode_to_air?.runtime))
+        const runtime = hasRuntime ? (Number.isFinite(rawRuntime) && rawRuntime > 0 ? Math.trunc(rawRuntime) : null) : undefined
         return {
             id: String(o.id),
             names: film ? [o.title ?? '', o.original_title ?? ''] : [o.name ?? '', o.original_name ?? ''],
@@ -348,6 +413,7 @@ export function createHandler(deps: Deps) {
             originalLanguage: o.original_language ?? '',
             overview: typeof o.overview === 'string' ? o.overview.trim() : '',
             backdrop: typeof o.backdrop_path === 'string' && FILE.test(o.backdrop_path) ? o.backdrop_path : null,
+            ...(runtime !== undefined ? { runtime } : {}),
         }
     }
 
@@ -482,12 +548,20 @@ export function createHandler(deps: Deps) {
         const anime = p.get('a') === '1'
         const imdb = p.get('i')
         const imdbId = id === null && imdb && /^tt\d{7,9}$/.test(imdb) ? imdb : null
-        return { title, year, kind, tmdbId: id, series: p.get('s') === '1', languages, ...(hints.length ? { hints } : {}), ...(imdbId ? { imdbId } : {}), ...(picked ? { picked } : {}), ...(anime ? { anime } : {}) }
+        const rawD = p.get('d')
+        const parsedD = rawD !== null && /^\d{1,5}$/.test(rawD) ? Number(rawD) : 0
+        const durationMin = parsedD >= 1 && parsedD <= 10_000 ? parsedD : null
+        return { title, year, kind, tmdbId: id, series: p.get('s') === '1', languages, ...(hints.length ? { hints } : {}), ...(imdbId ? { imdbId } : {}), ...(picked ? { picked } : {}), ...(anime ? { anime } : {}), ...(durationMin ? { durationMin } : {}) }
+    }
+
+    /** True when `d=` can change the poster verdict (a yearless film ask with no id, link or pick). */
+    function usesDuration(ask: Ask): boolean {
+        return !ask.picked && ask.year === null && !ask.series && ask.tmdbId === null && !ask.imdbId && !!ask.durationMin
     }
 
     /** What the cache files an answer under: the cleaned title, as MetaQuery.cacheKey does, never the raw one. */
     function cacheRequest(origin: string, ask: Ask, miss = false): Request {
-        const q = new URLSearchParams({ k: ask.kind, t: normalise(ask.title), y: String(ask.year ?? ''), id: String(ask.tmdbId ?? ''), s: ask.series ? '1' : '0', l: ask.languages.join(','), p: ask.picked ? '1' : '0', ...(ask.hints?.length && ask.tmdbId === null ? { h: [...ask.hints].sort().join(',') } : {}), ...(ask.imdbId ? { i: ask.imdbId } : {}), ...(ask.anime ? { a: '1' } : {}), ...(miss ? { m: String(MATCHER_VERSION) } : {}) })
+        const q = new URLSearchParams({ k: ask.kind, t: normalise(ask.title), y: String(ask.year ?? ''), id: String(ask.tmdbId ?? ''), s: ask.series ? '1' : '0', l: ask.languages.join(','), p: ask.picked ? '1' : '0', ...(ask.hints?.length && ask.tmdbId === null ? { h: [...ask.hints].sort().join(',') } : {}), ...(ask.imdbId ? { i: ask.imdbId } : {}), ...(ask.anime ? { a: '1' } : {}), ...(usesDuration(ask) ? { d: String(ask.durationMin) } : {}), ...(miss ? { m: String(MATCHER_VERSION) } : {}) })
         return new Request(`${origin}/tmdb/poster?${q}`)
     }
 
@@ -515,7 +589,29 @@ export function createHandler(deps: Deps) {
         if (outcome.kind === 'found') {
             const { film, candidate: c, linked: byLink, source } = outcome.found
             const kind = film ? 'film' : 'show'
-            if (byLink || trusted(ask, { kind, year: c.year })) {
+            let ok = Boolean(byLink) || trusted(ask, { kind, year: c.year, runtime: c.runtime })
+            if (!ok && (ask.year === null || c.year === null) && ask.durationMin && c.runtime === undefined) {
+                if (!source && key) {
+                    const detail = await retrying(key, `${film ? 'movie' : 'tv'}/${c.id}`, 'language=en-US')
+                    if (detail.kind !== 'ok' && detail.kind !== 'missing') {
+                        const out = stopped(detail)
+                        return unavailable(out.kind === 'blocked' ? out.reason : 'unavailable', out.kind === 'blocked' ? out.waitS : 30)
+                    }
+                    if (detail.kind === 'ok') {
+                        const det = candidate(film, detail.json)
+                        ok = trusted(ask, { kind, year: c.year, runtime: det.runtime ?? null })
+                    }
+                } else if (source === 'anilist') {
+                    if (now() < aniPausedUntil) return unavailable('throttled', (aniPausedUntil - now()) / 1000)
+                    const detail = await aniRetrying(EXTRAS_QUERY, { id: Number(c.id) })
+                    if (detail.kind === 'throttled') return unavailable('throttled', detail.waitMs / 1000)
+                    if (detail.kind === 'failed' || detail.kind === 'refused') return unavailable('unavailable')
+                    if (detail.kind === 'ok') {
+                        ok = trusted(ask, { kind, year: c.year, runtime: aniExtras(detail.json)?.runtime ?? null })
+                    }
+                }
+            }
+            if (ok) {
                 body = { match: true, id: c.id, kind, title: c.names.find((n) => n.trim()) ?? ask.title, year: c.year, poster: c.poster, backdrop: c.backdrop ?? null, overview: c.overview ?? '', ...(source ? { source } : {}) }
                 ttl = FOUND_TTL
             }
@@ -577,18 +673,86 @@ export function createHandler(deps: Deps) {
 
     /** What the cache files an extras answer under. */
     function extrasRequest(origin: string, q: { film: boolean; id: number; season: number | null; episode: number | null; region: string }): Request {
-        // v3: with the season split (v2: the title logo); answers kept before it are asked again rather than shown without.
-        const p = new URLSearchParams({ v: '3', k: q.film ? 'film' : 'show', id: String(q.id), s: String(q.season ?? ''), e: String(q.episode ?? ''), r: q.region })
+        // v4: unfiltered multi-language, SVG-as-PNG and stacked logos (v3: season split, v2: title logo).
+        const p = new URLSearchParams({ v: '4', k: q.film ? 'film' : 'show', id: String(q.id), s: String(q.season ?? ''), e: String(q.episode ?? ''), r: q.region })
         return new Request(`${origin}/tmdb/extras?${p}`)
     }
 
+    function numericIdOf(v: unknown): string | null {
+        if (typeof v === 'number') return Number.isInteger(v) && v >= 1 && v <= 999_999_999 ? String(v) : null
+        if (typeof v === 'string') {
+            const s = v.trim()
+            return /^\d{1,9}$/.test(s) && s !== '0' ? s : null
+        }
+        return null
+    }
+
+    function imdbIdOf(v: unknown): string | null {
+        if (typeof v !== 'string') return null
+        const s = v.trim()
+        return /^tt\d{5,10}$/.test(s) ? s : null
+    }
+
     /**
-     * AniListApi.extras: genres, episode length, score, main characters with their voice, trailer.
-     * AniList lists no episodes, so a show's episode asks nothing more (the apps' guide merges TMDB,
-     * Kitsu and Jikan, which the web does not yet).
+     * Bridges an AniList `id` to its TMDB id for clearlogo lookup: reuses `tmdbSide`'s cached id
+     * first, then `idmap` (`themoviedb` or `imdb`), and finally `animeRun` title search on TMDB.
      */
-    async function aniDetails(url: URL, id: number): Promise<Response> {
-        const cacheKey = new Request(`${url.origin}/tmdb/extras?${new URLSearchParams({ v: '2', a: '1', id: String(id) })}`)
+    async function aniTmdbLogoId(origin: string, id: number, film: boolean, key: string): Promise<{ id: string | null; complete: boolean }> {
+        const sid = String(id)
+        const partName = film ? 'tmdbfilm' : 'tmdbid'
+        const stored = await readPart<{ id: string | null }>(origin, partName, sid)
+        if (stored && ('id' in stored)) return { id: stored.id, complete: true }
+
+        let idmap = await readPart<{ mal: string | null; tmdb?: string | null; imdb?: string | null }>(origin, 'idmap', sid)
+        if (!idmap || (!('tmdb' in idmap) && !('imdb' in idmap))) {
+            const mapReply = await plain('idmap', `${skipSrc.IDMAP}/ids?source=anilist&id=${id}`, 'application/json')
+            if (mapReply.kind === 'ok' || mapReply.kind === 'missing') {
+                const raw = mapReply.kind === 'ok' && mapReply.json && typeof mapReply.json === 'object' ? mapReply.json : null
+                idmap = {
+                    mal: skipSrc.malOfIdMap(raw),
+                    tmdb: numericIdOf(raw?.themoviedb),
+                    imdb: imdbIdOf(raw?.imdb),
+                }
+                await savePart(origin, 'idmap', sid, idmap)
+            }
+        }
+        let found: string | null = idmap?.tmdb ?? null
+        if (!found && idmap?.imdb) {
+            const byImdb = await linked(key, idmap.imdb)
+            if (byImdb && byImdb.film === film) found = String(byImdb.id)
+        }
+        if (!found) {
+            const run = await animeRun(origin, id)
+            if (run instanceof Response) return { id: null, complete: false }
+            if (!('none' in run)) {
+                for (const name of run.names.filter(Boolean).slice(0, TMDB_NAMES)) {
+                    const reply = await retrying(key, `search/${film ? 'movie' : 'tv'}`, `query=${encodeURIComponent(name)}&include_adult=false&language=en-US`)
+                    if (reply.kind === 'missing') continue
+                    if (reply.kind !== 'ok') {
+                        stopped(reply)
+                        return { id: null, complete: false }
+                    }
+                    const results: unknown[] = Array.isArray(reply.json?.results) ? reply.json.results.slice(0, 40) : []
+                    const list = results.filter((o) => o && typeof o === 'object').map((o) => candidate(film, o))
+                    const pick = best({ title: name, year: null, kind: film ? 'film' : 'show', tmdbId: null, series: !film, languages: [] }, list, !film)
+                    if (pick) {
+                        found = pick.id
+                        break
+                    }
+                }
+            }
+        }
+        await savePart(origin, partName, sid, { id: found })
+        return { id: found, complete: true }
+    }
+
+    /**
+     * AniListApi.extras: genres, episode length, score, main characters with their voice, trailer,
+     * plus TMDB's clearlogo bridged via cached `tmdbid` / `IdMapApi` when `TMDB_API_KEY` is present.
+     */
+    async function aniDetails(url: URL, id: number, film: boolean, env: Env): Promise<Response> {
+        const key = env.TMDB_API_KEY?.trim() || null
+        const cacheKey = new Request(`${url.origin}/tmdb/extras?${new URLSearchParams({ v: '3', a: '1', k: film ? 'film' : 'show', id: String(id), ...(key ? { t: '1' } : {}) })}`)
         const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
         if (kept) {
             const headers = new Headers(kept.headers)
@@ -600,8 +764,31 @@ export function createHandler(deps: Deps) {
         if (reply.kind === 'throttled') return unavailable('throttled', reply.waitMs / 1000)
         if (reply.kind === 'failed' || reply.kind === 'refused') return unavailable('unavailable')
         const found = reply.kind === 'ok' ? aniExtras(reply.json) : null
-        const response = json(found ?? { found: false }, 200, { 'Cache-Control': `public, max-age=3600, s-maxage=${found ? FOUND_TTL : MISS_TTL}`, 'X-Poster-Cache': 'miss' })
-        if (deps.cache) deps.later?.(deps.cache.put(cacheKey, response.clone()).catch(() => {}))
+        let logoSettled = true
+        if (found && key) {
+            const tmdbBlocked = now() < pausedUntil || (refusedAt !== 0 && now() - refusedAt < REFUSED_RETRY)
+            if (tmdbBlocked) {
+                logoSettled = false
+            } else {
+                const bridged = await aniTmdbLogoId(url.origin, id, film, key)
+                if (!bridged.complete) {
+                    logoSettled = false
+                } else if (bridged.id && /^\d{1,9}$/.test(bridged.id)) {
+                    const imgReply = await retrying(key, `${film ? 'movie' : 'tv'}/${bridged.id}/images`, '')
+                    if (imgReply.kind === 'ok') {
+                        found.logo = logo(Array.isArray(imgReply.json?.logos) ? imgReply.json.logos : [])
+                    } else if (imgReply.kind !== 'missing') {
+                        stopped(imgReply)
+                        logoSettled = false
+                    }
+                }
+            }
+        }
+        const headers: Record<string, string> = logoSettled
+            ? { 'Cache-Control': `public, max-age=3600, s-maxage=${found ? FOUND_TTL : MISS_TTL}`, 'X-Poster-Cache': 'miss' }
+            : { 'Cache-Control': 'no-store', 'X-Poster-Cache': 'miss' }
+        const response = json(found ?? { found: false }, 200, headers)
+        if (deps.cache && logoSettled) deps.later?.(deps.cache.put(cacheKey, response.clone()).catch(() => {}))
         return response
     }
 
@@ -711,8 +898,8 @@ export function createHandler(deps: Deps) {
         const episode = num('e', 1, 99_999)
         const region = (p.get('r') ?? 'US').toUpperCase()
         if ((kind !== 'film' && kind !== 'show') || id === null || Number.isNaN(id) || Number.isNaN(season) || Number.isNaN(episode) || !/^[A-Z]{2}$/.test(region)) return json({ error: 'bad request' }, 400)
-        // A title AniList matched (the poster answer's `source`): its own page, no key.
-        if (p.get('a') === '1') return aniDetails(url, id)
+        // A title AniList matched (the poster answer's `source`): its own page, bridged to TMDB for logos when a key is present.
+        if (p.get('a') === '1') return aniDetails(url, id, kind === 'film', env)
         const key = env.TMDB_API_KEY?.trim()
         if (!key) return unavailable('no key', 300)
         const film = kind === 'film'
@@ -725,10 +912,9 @@ export function createHandler(deps: Deps) {
         }
         if (now() < pausedUntil) return unavailable('throttled', (pausedUntil - now()) / 1000)
         if (refusedAt && now() - refusedAt < REFUSED_RETRY) return unavailable('refused', (REFUSED_RETRY - (now() - refusedAt)) / 1000)
-        // MetaApis.extras: the title's own page with its credits, videos and age ratings appended; videos in English and with no language.
-        // The logos come with them (MetaApis.logos), English or wordless, so the page needs no second call.
+        // MetaApis.extras: the title's own page (TMDB defaults to en-US) with credits, videos, age ratings and unfiltered images appended.
         const append = film ? 'credits,videos,release_dates,images' : 'aggregate_credits,videos,content_ratings,external_ids,images,episode_groups'
-        const reply = await retrying(key, `${film ? 'movie' : 'tv'}/${id}`, `language=en-US&include_video_language=en,null&include_image_language=en,null&append_to_response=${append}`)
+        const reply = await retrying(key, `${film ? 'movie' : 'tv'}/${id}`, `include_video_language=en,null&append_to_response=${append}`)
         const blocked = (r: Reply) => {
             const out = stopped(r)
             return unavailable(out.kind === 'blocked' ? out.reason : 'unavailable', out.kind === 'blocked' ? out.waitS : 30)
@@ -1163,9 +1349,13 @@ export function createHandler(deps: Deps) {
     async function image(request: Request, url: URL): Promise<Response> {
         const [, , , size, ...rest] = url.pathname.split('/')
         const file = '/' + rest.join('/')
-        // "/al/<tail>" is an AniList picture (anilist.ts): one size only, from AniList's image host.
+        // "/al/<tail>" is an AniList picture; "/wm/<tail>" (at w500) is a Wikimedia Commons P154 logo.
         const aniAddress = rest[0] === 'al' ? imageAddress(rest.slice(1).join('/')) : null
-        if (!SIZES.has(size) || (rest[0] === 'al' ? !aniAddress : !FILE.test(file))) return new Response('Not found', { status: 404 })
+        const wmAddress = rest[0] === 'wm' && size === 'w500' ? commonsAddress(rest.slice(1).join('/')) : null
+        const externalAddress = aniAddress ?? wmAddress
+        if (!SIZES.has(size) || (rest[0] === 'al' || rest[0] === 'wm' ? !externalAddress : !FILE.test(file))) {
+            return new Response('Not found', { status: 404 })
+        }
         const wait = imageLimit.take(clientOf(request), now())
         if (wait > 0) return tooMany(wait)
         const cacheKey = new Request(`${url.origin}/tmdb/img/${size}${file}`)
@@ -1173,7 +1363,11 @@ export function createHandler(deps: Deps) {
         if (kept) return kept
         let upstream: Response
         try {
-            upstream = await deps.fetch(new Request(aniAddress ?? `${IMAGES}/${size}${file}`))
+            const target = externalAddress ?? `${IMAGES}/${size}${file}`
+            if (!IMAGE_HOSTS.has(new URL(target).hostname)) return new Response('Not found', { status: 404 })
+            upstream = await deps.fetch(
+                new Request(target, wmAddress ? { headers: { 'User-Agent': 'TMPlayer-web-posters (+https://tmplayer.org)' } } : undefined),
+            )
         } catch {
             return unavailable('unavailable')
         }
