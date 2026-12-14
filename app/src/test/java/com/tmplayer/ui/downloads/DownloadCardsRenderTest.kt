@@ -207,11 +207,16 @@ class DownloadCardsRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `on a television the auto-saved card has Watch and Keep as named buttons`() {
+    fun `on a television each row has a More button holding Keep and no button bar`() {
         show(tv = true, partial = true)
         shot("cards-tv-dark.png")
-        // The whole one and the part loaded one each have the button, named, as a remote needs it.
-        assertEquals(2, rule.onAllNodes(hasText(L.downloadsKeep)).fetchSemanticsNodes().size)
+        // No named buttons under the rows: Keep is behind each row's More, which a remote reaches with Right.
+        assertEquals(0, rule.onAllNodes(hasText(L.downloadsKeep)).fetchSemanticsNodes().size)
+        val more = rule.onAllNodesWithMore()
+        assertTrue("every finished row has a More button", more.size >= 2)
+        // The second row is the auto-saved one: its More holds Keep.
+        more[1].performClick()
+        rule.waitForIdle()
         rule.onAllNodes(hasText(L.downloadsKeep))[0].performClick()
         rule.waitForIdle()
         assertEquals(listOf("keep"), calls)

@@ -3,10 +3,11 @@
 import { onGlobal } from '../ui/globalInput'
 import { createEffect, createMemo, createResource, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js'
 import { A, useNavigate, useParams } from '@solidjs/router'
-import { CheckmarkCircle02Icon, Clock01Icon, History, LeftToRightListBulletIcon, PlayIcon, StarIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { CheckmarkCircle02Icon, Clock01Icon, History, LeftToRightListBulletIcon, MoreVerticalIcon, PlayIcon, StarIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { formatDate, t } from '../i18n'
 import { laterIds, laterKey, laterList, resumes, starredIds, watchedIds, watchedList, watchedTick } from '../store'
+import { openVideoMenu } from '../ui/CardMenu'
 import { Icon, type IconData } from '../ui/Icon'
 import { EmptyState } from '../ui/EmptyState'
 import { useObservedCovers } from './promo'
@@ -136,6 +137,8 @@ export function HistoryPage() {
     let anchor: string | null = null
     const order = createMemo(() => (entries.latest ?? []).map((e) => e.key))
     const tv = () => form() === 'tv'
+    // Continue watching's own wide cards on a phone, tablet and desktop; every other tab is the space-saving list.
+    const continueGrid = () => tab() === 'continue' && form() !== 'tv'
     const desktop = () => form() === 'desktop'
     const later = () => tab() === 'later'
     // The selection follows what is on the page: an item that vanished (removed, undone away, a tab change) is dropped.
@@ -285,7 +288,7 @@ export function HistoryPage() {
                             return (
                                 <section class="history-day">
                                     <h2 class="history-day-title">{label}</h2>
-                                    <div class="cards" classList={{ 'continue-cards': tab() === 'continue' && form() !== 'tv' }}>
+                                    <div class="cards" classList={{ 'continue-cards': continueGrid(), 'compact-list': !continueGrid() }}>
                                         <For each={dayKeys()}>
                                             {(id) => {
                                                 let keptEntry: Entry
@@ -293,7 +296,15 @@ export function HistoryPage() {
                                                 const entry = () => (keptEntry = entryByKey().get(id) ?? keptEntry)
                                                 const cardData = () => (keptCard = cardByKey().get(id) ?? keptCard)
                                                 const card = (
-                                                    <Show when={tab() === 'continue' && form() !== 'tv'} fallback={<Card card={cardData()} progress={progress(cardData().item)} direct={tab() === 'continue'} history={tab() !== 'later' && !tv()} />}>
+                                                    <Show when={tab() === 'continue' && form() !== 'tv'} fallback={
+                                                        <div class="list-card">
+                                                            <Card card={cardData()} progress={progress(cardData().item)} direct={tab() === 'continue'} history={tab() !== 'later' && !tv()} row />
+                                                            {/* More: the card's own menu (Play, Details, Remove from History and the rest), for whoever does not long press or right click. */}
+                                                            <button class="row-more-button" type="button" aria-label={t('common.more_options')} data-tip={t('common.more_options')} onClick={() => openVideoMenu(entry().item, tab() !== 'later' && !tv())}>
+                                                                <Icon icon={MoreVerticalIcon} size={22} />
+                                                            </button>
+                                                        </div>
+                                                    }>
                                                         <ContinueCard item={entry().item} left={leftOf(entry().item)} />
                                                     </Show>
                                                 )

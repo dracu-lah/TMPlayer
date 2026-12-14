@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.unit.Dp
 import com.tmplayer.data.MediaItem
-import com.tmplayer.ui.components.PosterArt
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Focus
@@ -1043,9 +1042,9 @@ private fun VideoRow(
 }
 
 /**
- * A video's small 2:3 poster, the one History's and a chat's rows wear (the phone's download cards
- * too): the provider's poster where the title is matched, else its picture, or the generated
- * cover with no name on it, since the title is beside it.
+ * A video's small 16:9 thumbnail with its length on the foot, the one History's and a list's rows
+ * wear: the provider's art where the title is matched, else its picture, or the generated cover
+ * with no name on it, since the title is beside it.
  */
 @Composable
 private fun Thumb(item: MediaItem, pick: Pick? = null) {
@@ -1055,13 +1054,15 @@ private fun Thumb(item: MediaItem, pick: Pick? = null) {
     Box(
         Modifier
             .width(THUMB_WIDTH)
-            .aspectRatio(2f / 3f)
+            .aspectRatio(16f / 9f)
             .clip(shape)
             .then(if (pick?.picked == true) Modifier.border(2.dp, Tone.accent, shape) else Modifier),
     ) {
-        val meta = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)
-        val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
-        PosterArt(item.miniThumbnail, item.thumbnailFileId, shown, own ?: meta?.posterUrl, Modifier.fillMaxSize(), compactCover = true)
+        com.tmplayer.ui.browse.VideoThumbArt(item, shown, Modifier.fillMaxSize())
+        com.tmplayer.ui.components.DurationBadge(
+            if (item.durationSec > 0) MediaMapper.formatDuration(item.durationSec) else "",
+            Modifier.align(Alignment.BottomEnd).padding(4.dp),
+        )
         if (pick != null && pick.shown) {
             val s = LocalStrings.current
             // The tick, on the poster as a photo grid has it: there under the pointer and once
@@ -1091,23 +1092,10 @@ private class Pick(val picked: Boolean, val shown: Boolean, val onPick: (Boolean
 @Composable
 private fun RowScope.Words(title: String, detail: String, detailColor: Color = Tone.muted, extra: @Composable () -> Unit = {}) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.titleSmall, color = Tone.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
         extra()
     }
-}
-
-/** The file's own name under a row's details: quieter still, one line, cut in the middle. */
-@Composable
-private fun FileNameLine(name: String) {
-    Text(
-        name,
-        style = MaterialTheme.typography.bodySmall,
-        color = Tone.muted.copy(alpha = 0.75f),
-        maxLines = 1,
-        // The end of a file name is its extension and release tags; the middle goes when it does not fit.
-        overflow = TextOverflow.MiddleEllipsis,
-    )
 }
 
 @Composable
@@ -1219,7 +1207,6 @@ private fun KeptRow(
     val playable = !missing && !partial
     val detail = buildString {
         append(MediaMapper.formatSize(record.sizeBytes))
-        if (record.durationSec > 0) append("  ·  ").append(MediaMapper.formatDuration(record.durationSec))
         if (record.chatTitle.isNotBlank()) append("  ·  ").append(record.chatTitle)
         when {
             missing -> append("  ·  ").append(if (folderGone) s.downloadsFolderGone else s.downloadsFileMissing)
@@ -1250,17 +1237,15 @@ private fun KeptRow(
         playable -> onPlay
         else -> null
     }
-    // The clean name the rest of the app uses, with the file's own name on a quieter line under it.
     val item = remember(record) { record.toMediaItem() }
     val name = com.tmplayer.ui.browse.rememberVideoName(item)
-    val fileName = remember(item, name) { com.tmplayer.ui.browse.fileNameLine(item, name) }
-    // A whole download plays on a click and keeps the rest behind More (and a right click): four
-    // icon buttons on every row were most of the page's clutter. A row with one thing to do (gone
-    // from the folder, or part downloaded) keeps that one word.
+    // A download plays on a click and keeps every other action behind More (and a right click): no
+    // row carries buttons, a row gone from the folder or part downloaded has Download again,
+    // Resume and Remove there.
     VideoRow(
         onClick = click,
         menu = menu,
-        more = playable,
+        more = true,
         onToggle = { onPick(!picked) },
         onRange = onPickRange,
         modifier = rowModifier,
@@ -1273,19 +1258,7 @@ private fun KeptRow(
             name,
             detail,
             detailColor = if (missing) Tone.danger else Tone.muted,
-        ) {
-            fileName?.let { FileNameLine(it) }
-            // The picture and the sound the file declares, where known (the one slot for format badges).
-            com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item), Modifier.padding(top = 4.dp))
-        }
-        when {
-            missing -> {
-                TextButton(onClick = onDownloadAgain) { Text(s.downloadsDownloadAgain) }
-                TextButton(onClick = onRemove) { Text(s.commonRemove) }
-            }
-            partial -> TextButton(onClick = onResume) { Text(s.downloadsResume) }
-            else -> Unit
-        }
+        )
     }
 }
 
@@ -1296,10 +1269,8 @@ private fun UnlistedRow(file: File, onKeep: () -> Unit, onDelete: () -> Unit) {
         RowMenuEntry(s.downloadsKeep, TmIcons.Check, action = onKeep),
         RowMenuEntry(s.commonDelete, TmIcons.Delete, danger = true, action = onDelete),
     )
-    VideoRow(onClick = null, menu = menu) {
+    VideoRow(onClick = null, menu = menu, more = true) {
         Words(file.name, s.downloadsUnlistedDetail(MediaMapper.formatSize(file.length())))
-        TextButton(onClick = onKeep) { Text(s.downloadsKeep) }
-        TextButton(onClick = onDelete) { Text(s.commonDelete, color = Tone.danger) }
     }
 }
 
@@ -1321,23 +1292,14 @@ private fun CachedRow(
     }
     val item = remember(record) { record.toMediaItem() }
     val name = com.tmplayer.ui.browse.rememberVideoName(item)
-    val fileName = remember(item, name) { com.tmplayer.ui.browse.fileNameLine(item, name) }
-    VideoRow(onClick = onPlay, menu = menu) {
+    VideoRow(onClick = onPlay, menu = menu, more = true) {
         Thumb(item.copy(title = correctedTitle(record.chatId, record.messageId, record.title)))
         Words(
             name,
             // The one word the list's note explains: an auto-saved video, kept for a faster start.
             listOf(s.downloadsAutoSaved, size, record.chatTitle).filter { it.isNotBlank() }.joinToString("  ·  "),
-        ) { fileName?.let { FileNameLine(it) } }
-        if (queued) {
-            Text(s.downloadsSaving, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(end = 12.dp))
-        } else {
-            TextButton(onClick = onKeep) {
-                Icon(TmIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(s.downloadsKeep, maxLines = 1)
-            }
-        }
+        )
+        if (queued) Text(s.downloadsSaving, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(end = 12.dp))
     }
 }
 
@@ -1347,8 +1309,8 @@ private fun CachedRow(
  */
 private val ROW_INSET = SETTING_INSET
 
-/** A row's poster: the width of History's and a chat's row posters on the desktop. */
-private val THUMB_WIDTH = 40.dp
+/** A row's thumbnail: the 16:9 width every compact video row has on a phone. */
+private val THUMB_WIDTH = 112.dp
 
 /** The widest the list grows: past it a title and its buttons drift too far apart to read as one row. */
 private val LIST_MAX = 920.dp

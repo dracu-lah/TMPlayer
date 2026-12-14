@@ -723,6 +723,8 @@ dialog.lock-cover::backdrop { background: var(--bg); }
   transition: transform var(--fast) var(--ease);
 }
 .continue-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: fade 200ms var(--ease-decelerate); }
+/* The picture glides inside the still frame as the card scrolls (cardParallax.ts sets --px, --py and --ps; under reduced motion it leaves them unset, so nothing moves). */
+.continue-art .continue-img { transform: translate(var(--px, 0px), var(--py, 0px)) scale(var(--ps, 1)); }
 .continue-img.cached { animation: none; }
 .continue-scrim { position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgba(0, 0, 0, .55) 45%, rgba(0, 0, 0, .85)); }
 .tile-badge {
@@ -1889,6 +1891,36 @@ button.trailer-close, .trailer-fallback a.button { min-height: 48px; min-width: 
 .list-actions .switch-row { display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; }
 .list-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .list-card > .link { align-self: flex-start; }
+
+/* The space-saving video list (Lists): a small 16:9 picture with its length, the name on two lines,
+   one line of facts and More at the end. No tall picture, no button bar. */
+.cards.compact-list { display: flex; flex-direction: column; gap: 4px; }
+.compact-list .list-card { position: relative; flex-direction: row; align-items: center; gap: 4px; }
+.compact-list .card {
+  position: relative; flex: 1; min-width: 0; padding: 6px; display: grid; align-content: center;
+  grid-template-columns: 112px minmax(0, 1fr); grid-template-areas: "art name" "art facts"; column-gap: 12px;
+}
+.compact-list .card-art { grid-area: art; aspect-ratio: 16 / 9; }
+.compact-list .card-poster { display: none; }
+.compact-list .card-name { grid-area: name; margin-top: 0; min-height: 0; align-self: end; }
+.compact-list .card-facts { grid-area: facts; margin-top: 2px; align-self: start; }
+.compact-list .card:hover .card-art, .compact-list .card:focus-visible .card-art { transform: none; }
+.row-duration {
+  grid-area: art; justify-self: end; align-self: end; margin: 4px; padding: 1px 6px; border-radius: 999px;
+  background: rgba(0, 0, 0, .64); color: #fff; font-size: 0.6875rem; line-height: 1rem; pointer-events: none;
+}
+.row-more { position: relative; flex: none; }
+.row-more-button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--muted); }
+.row-more-button:hover, .row-more-button:focus-visible { color: var(--fg); background: var(--surface-high); }
+.row-more > summary {
+  list-style: none; cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--muted);
+}
+.row-more > summary::-webkit-details-marker { display: none; }
+.row-more > summary:hover, .row-more > summary:focus-visible { color: var(--fg); background: var(--surface-high); }
+.row-more-menu {
+  position: absolute; right: 0; top: 100%; z-index: 5; min-width: 180px; padding: 4px; border-radius: var(--r-m);
+  background: var(--surface-high); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); display: flex; flex-direction: column;
+}
 .list-name { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; font-size: 0.8125rem; color: var(--muted); }
 .list-name input { height: 40px; padding: 0 12px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-size: 1rem; }
 .list-name input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -1841,6 +1841,8 @@ private fun <T : Any> ContinueSection(
                             finished = card.fraction >= 1f,
                             onClick = { resumeThis(record) },
                             onHold = { holdThis(record) },
+                            // More is the hold menu; while ticking, the tick has that corner.
+                            onMore = if (ticked == null) ({ holdThis(record) }) else null,
                             modifier = focusOf(record).pageTile(pageTiles, text(record).key).returnTile(tileReturn, text(record).key),
                         )
                     }

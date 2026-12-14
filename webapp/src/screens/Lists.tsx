@@ -4,12 +4,13 @@
 // (a show is one card), in the order added, each with Remove from list under it.
 import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
 import { A, useNavigate, useParams } from '@solidjs/router'
-import { Add01Icon, CheckmarkCircle02Icon, Delete02Icon, LeftToRightListBulletIcon, PlayIcon, ShuffleIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, CheckmarkCircle02Icon, Delete02Icon, LeftToRightListBulletIcon, MoreVerticalIcon, PlayIcon, ShuffleIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { chatGone, forgetGone } from '../goneVideos'
 import { t } from '../i18n'
 import { addToList, createList, deleteList, namedLists, removeFromList, renameList, setListHome, watchedIds } from '../store'
 import { Icon } from '../ui/Icon'
+import { openVideoMenu } from '../ui/CardMenu'
 import { showToast } from '../ui/Toast'
 import { askConfirm } from '../ui/Confirm'
 import { cleanName, lineKey, MAX_LISTS, NAME_MAX, type AddResult } from '../ui/lists'
@@ -263,7 +264,8 @@ export function ListsPage() {
                             </button>
                         </div>
                         <Show when={list().lines.length} fallback={<p class="muted">{t('lists.empty')}</p>}>
-                            <div class="cards">
+                            {/* Space-saving rows: a small 16:9 picture with its length, two lines of name, one of facts, and More at the end. */}
+                            <div class="cards compact-list">
                                 <For each={listCardKeys()}>
                                     {(key) => {
                                         let keptCard: CardData
@@ -272,8 +274,16 @@ export function ListsPage() {
                                         const tile = () => (keptTile = listTileByKey().get(key) ?? keptTile)
                                         return (
                                             <div class="list-card">
-                                                <Card card={card()} progress={progress(card().item)} />
-                                                <button class="link small" type="button" onClick={() => remove(tile())}>{t('lists.remove')}</button>
+                                                <Card card={card()} progress={progress(card().item)} row />
+                                                <details class="row-more">
+                                                    <summary aria-label={t('common.more_options')} data-tip={t('common.more_options')}>
+                                                        <Icon icon={MoreVerticalIcon} size={22} />
+                                                    </summary>
+                                                    <div class="row-more-menu">
+                                                        <button class="menu-row" type="button" onClick={() => openVideoMenu(card().item)}>{t('common.more_options')}</button>
+                                                        <button class="menu-row" type="button" onClick={() => remove(tile())}>{t('lists.remove')}</button>
+                                                    </div>
+                                                </details>
                                             </div>
                                         )
                                     }}

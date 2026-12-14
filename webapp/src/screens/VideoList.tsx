@@ -1,3 +1,4 @@
+import { trackCardParallax } from '../ui/cardParallax'
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show, untrack, useContext } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
 import { PlayCircleIcon, PlayIcon, StarIcon } from '@hugeicons/core-free-icons'
@@ -317,7 +318,7 @@ function cardLink(item: VideoItem, direct?: boolean, replace?: boolean, history?
 }
 
 /** One portrait card, which opens the video's page (or plays it, from Continue watching). */
-export function Card(props: { card: CardData; progress?: number; replace?: boolean; direct?: boolean; history?: boolean }) {
+export function Card(props: { card: CardData; progress?: number; replace?: boolean; direct?: boolean; history?: boolean; row?: boolean }) {
     const navigate = useNavigate()
     // The hover's Play: plays at once, past the video's page, as a double click does in the desktop app.
     const play = (e: MouseEvent) => {
@@ -331,6 +332,10 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
             {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
             <div class="card-name">{props.card.title}</div>
             <div class="card-facts">{props.card.facts}</div>
+            {/* A row's length, on the foot of its small picture (the compact list, CSS .compact-list). */}
+            <Show when={props.row && props.card.item.duration > 0}>
+                <span class="row-duration">{clock(props.card.item.duration)}</span>
+            </Show>
         </A>
     )
 }
@@ -526,7 +531,7 @@ export function ContinueCard(props: { item: VideoItem; left?: Left }) {
     const facts = () => [words().line, props.item.chat, size(props.item.size)].filter(Boolean).join(dot)
     return (
         <A class="card continue-card" {...cardLink(props.item, true, false, form() !== 'tv', undefined, props.item.name.includes(dot) ? null : props.item.name)}>
-            <div class="continue-art" ref={el} style={skipThumb() ? { background: coverBackground(props.item.title) } : undefined}>
+            <div class="continue-art" ref={(art) => ((el = art), trackCardParallax(art))} style={skipThumb() ? { background: coverBackground(props.item.title) } : undefined}>
                 <Show when={src() && !skipThumb()}>
                     <img class="continue-img" classList={{ cached: thumbCached() }} src={src()!} alt="" decoding="async" />
                 </Show>
