@@ -113,8 +113,9 @@ export function keepKey(keys: readonly string[], current: string | null): string
     return keys[0] ?? null
 }
 
-/** The Videos and Shows chips and Hide small clips (SearchFilters): this device's, screening an answer, never asking Telegram again. */
-export type KindFilter = 'all' | 'videos' | 'shows'
+/** The kind tabs (All, Shows, Films, Videos, Chats) and Hide small clips: device-local, screening an answer without asking Telegram again. */
+export type KindFilter = 'all' | 'shows' | 'films' | 'videos' | 'chats'
+export const KIND_FILTERS: readonly KindFilter[] = ['all', 'shows', 'films', 'videos', 'chats']
 export interface Filters {
     kind: KindFilter
     hideSmall: boolean
@@ -122,6 +123,7 @@ export interface Filters {
 export const DEFAULT_FILTERS: Filters = { kind: 'all', hideSmall: false }
 /** SizeFilter.CLIP_MIN: 50 MB. */
 export const CLIP_MIN = 50 * 1024 * 1024
+const FILM_MIN_SEC = 40 * 60
 
 export const filtersAreDefault = (f: Filters) => f.kind === 'all' && !f.hideSmall
 
@@ -129,21 +131,41 @@ export const filtersAreDefault = (f: Filters) => f.kind === 'all' && !f.hideSmal
 export function readFilters(raw: unknown): Filters {
     try {
         const v = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<Filters> | null
-        const kind = v?.kind === 'videos' || v?.kind === 'shows' ? v.kind : 'all'
+        const kind: KindFilter = v?.kind === 'shows' || v?.kind === 'films' || v?.kind === 'videos' || v?.kind === 'chats' ? v.kind : 'all'
         return { kind, hideSmall: v?.hideSmall === true }
     } catch {
         return DEFAULT_FILTERS
     }
 }
 
+/** Whether a tile counts under the Films tab (T3.51/T3.54): a non-show video with a year, feature length, or non-clip size. */
+export function isFilmTile(tile: Tile): boolean {
+    if (tile.kind !== 'file') return false
+    if (/\b(19\d\d|20\d\d)\b/.test(tile.title)) return true
+    if (tile.item.duration >= FILM_MIN_SEC) return true
+    return tile.item.duration <= 0 && (tile.item.size <= 0 || tile.item.size >= CLIP_MIN)
+}
+
 /** The cards the filters keep. A show has no size of its own, so Hide small clips never drops one. */
 export function filterTiles(tiles: readonly Tile[], f: Filters): Tile[] {
+    if (f.kind === 'chats') return []
     return tiles.filter((tile) => {
         if (f.kind === 'videos' && tile.kind !== 'file') return false
         if (f.kind === 'shows' && tile.kind !== 'show') return false
+        if (f.kind === 'films' && !isFilmTile(tile)) return false
         if (f.hideSmall && tile.kind === 'file' && tile.item.size < CLIP_MIN) return false
         return true
     })
+}
+
+/** Strong top-result match (T3.49/T3.54): first tile when there are at least 2 tiles and its folded title matches or starts with the folded query. */
+export function topMatchTile(tiles: readonly Tile[], query: string): Tile | null {
+    if (tiles.length < 2) return null
+    const q = fold(query)
+    if (q.length < 2) return null
+    const first = tiles[0]
+    const title = fold(first.title)
+    return title === q || title.startsWith(`${q} `) || title.startsWith(q) ? first : null
 }
 
 /** The words after a chat's name, as the desktop's row says them: its kind. */

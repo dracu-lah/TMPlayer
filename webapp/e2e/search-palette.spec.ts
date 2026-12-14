@@ -65,8 +65,11 @@ test.describe('the palette at the desktop layout', () => {
         await field(page).fill('Clip')
         await expect(page.getByRole('heading', { name: /^Videos? in your chats \(\d+\)$/ })).toBeVisible({ timeout: 20_000 })
         await expect(page.locator('.palette-chips').getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
-        // Shows hides plain files; Clear filters brings them back.
+        // Shows hides plain files; Films and Chats tabs are present; Clear filters brings them back.
+        await expect(page.locator('.palette-chips').getByRole('button', { name: 'Films', exact: true })).toBeVisible()
+        await expect(page.locator('.palette-chips').getByRole('button', { name: 'Chats', exact: true })).toBeVisible()
         await page.locator('.palette-chips').getByRole('button', { name: 'Shows' }).click()
+        await expect(page.locator('.search-other-kinds')).toBeVisible()
         await expect(page.locator('.palette-chips').getByRole('button', { name: 'Clear filters' })).toBeVisible()
         await page.locator('.palette-chips').getByRole('button', { name: 'Clear filters' }).click()
         await expect(page.locator('.palette-chips').getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')

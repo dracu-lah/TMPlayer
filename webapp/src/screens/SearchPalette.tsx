@@ -16,7 +16,7 @@ import { askOf } from './posters'
 import { CardArt, detailPath, tileCard, watchPath } from './VideoList'
 import { ChatPicture } from './ChatPicture'
 import { chatName } from './Chats'
-import { buildSections, DEFAULT_FILTERS, filterTiles, filtersAreDefault, flatten, keepKey, kindKey, moveKey, PAGE, PLACE_IDS, PLACE_PATH, placeMatches, readFilters, VIDEOS_FIRST, type ActionId, type Filters, type KindFilter, type PlaceId, type Row, type SectionId } from '../ui/searchPalette'
+import { buildSections, DEFAULT_FILTERS, filterTiles, filtersAreDefault, flatten, keepKey, KIND_FILTERS, kindKey, moveKey, PAGE, PLACE_IDS, PLACE_PATH, placeMatches, readFilters, topMatchTile, VIDEOS_FIRST, type ActionId, type Filters, type KindFilter, type PlaceId, type Row, type SectionId } from '../ui/searchPalette'
 import type { ChatItem, ChatsEvent, Tile } from '../tg/types'
 
 const FILTERS_KEY = 'tmplayer-search-filters'
@@ -48,7 +48,13 @@ function useFilters() {
 const PLACE_ICON: Record<PlaceId, IconData> = { home: Home03Icon, history: Clock01Icon, favourites: StarIcon, chats: Message01Icon, downloads: Download04Icon, settings: Settings01Icon }
 const placeLabel = (p: PlaceId) =>
     p === 'home' ? t('browse.tab_home') : p === 'history' ? t('browse.tab_history') : p === 'favourites' ? t('browse.tab_favourites') : p === 'chats' ? t('nav.chats') : p === 'downloads' ? t('nav.downloads') : t('nav.settings')
-const KIND_LABEL: Record<KindFilter, () => string> = { all: () => t('browse.filter_all'), videos: () => t('search.videos_heading'), shows: () => t('grid.filter_shows') }
+const KIND_LABEL: Record<KindFilter, () => string> = {
+    all: () => t('browse.filter_all'),
+    shows: () => t('grid.filter_shows'),
+    films: () => t('search.films_heading'),
+    videos: () => t('search.videos_heading'),
+    chats: () => t('search.chats_heading'),
+}
 const ACTION_LABEL: Record<ActionId, () => string> = { 'other-chats': () => t('search.other_chats'), 'add-chats': () => t('picker.add_more'), 'clear-filters': () => t('search.clear_filters') }
 
 export interface PaletteProps {
@@ -110,6 +116,8 @@ export function SearchPalette(props: PaletteProps) {
 
     const typed = () => props.text().trim()
     const tiles = createMemo(() => filterTiles(props.tiles(), filter()))
+    const topTile = createMemo(() => (filter().kind === 'chats' ? null : topMatchTile(tiles(), typed())))
+    const otherKindsHaveResults = createMemo(() => filter().kind !== 'all' && tiles().length === 0 && (props.tiles().length > 0 || (filter().kind !== 'chats' && matchingChats().length > 0)))
     const actions = createMemo<ActionId[]>(() => {
         if (!typed()) return []
         const out: ActionId[] = []
@@ -290,7 +298,7 @@ export function SearchPalette(props: PaletteProps) {
                                 {t('search.clear_filters')}
                             </button>
                         </Show>
-                        <For each={['all', 'videos', 'shows'] as const}>
+                        <For each={KIND_FILTERS}>
                             {(k) => (
                                 <button class="history-tab" type="button" aria-pressed={filter().kind === k} onClick={chip(() => setFilters({ ...filter(), kind: k }))}>
                                     {KIND_LABEL[k]()}
@@ -306,6 +314,34 @@ export function SearchPalette(props: PaletteProps) {
                     {props.error}
                     {props.progress}
                     {props.status}
+                    <Show when={topTile()}>
+                        {(top) => {
+                            const card = () => tileCard(top(), true)
+                            return (
+                                <section class="search-top-card" aria-label={t('search.sort_best')}>
+                                    <button type="button" class="search-top-main" onClick={() => { props.remember(typed()); navigate(detailPath(top().item), { state: { video: top().item } }) }}>
+                                        <span class="search-top-art">
+                                            <CardArt own={top().item} storyboard={top().item.storyboard} thumb={top().item.thumb} cover={top().item.cover} title={top().title} poster={askOf(top().item)} badge={null} bare />
+                                        </span>
+                                        <span class="search-top-meta">
+                                            <span class="search-top-kind">{top().kind === 'show' ? t('grid.filter_shows') : t('search.videos_heading')}</span>
+                                            <span class="search-top-title">{card().title}</span>
+                                            <Show when={card().facts}><span class="search-top-facts">{card().facts}</span></Show>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="primary search-top-play" onClick={() => { props.remember(typed()); navigate(watchPath(top().item), { state: { video: top().item } }) }}>
+                                        {t('common.play')}
+                                    </button>
+                                </section>
+                            )
+                        }}
+                    </Show>
+                    <Show when={otherKindsHaveResults()}>
+                        <div class="search-other-kinds">
+                            <span class="muted">{t('search.other_kinds')}</span>
+                            <button type="button" class="outline-button" onClick={chip(() => setFilters({ ...filter(), kind: 'all' }))}>{t('search.show_all_kinds')}</button>
+                        </div>
+                    </Show>
                     {props.topics}
                     <For each={sections()}>
                         {(section) => (

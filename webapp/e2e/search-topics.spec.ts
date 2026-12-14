@@ -165,8 +165,8 @@ test('keyboard: Tab from the field reaches the first topic, Enter opens it', asy
     await page.goto('/search')
     await field(page).fill('week')
     await expect(rows(page)).toHaveCount(2)
-    // The clear button takes the first Tab while the box holds words, the desktop's filter chips the next few; then the first topic.
-    for (let i = 0; i < 8 && !(await page.locator('.topic-row').first().evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+    // The clear button takes the first Tab while the box holds words, the kind tabs, the top card and the desktop's filter chips the next few; then the first topic.
+    for (let i = 0; i < 20 && !(await page.locator('.topic-row').first().evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
     await expect(page.locator('.topic-row').first()).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/chat\/-1011\?topic=/)
@@ -213,4 +213,21 @@ test.describe('on the TV', () => {
         await expect(page).toHaveURL(/\/search/)
         await expect(page.locator('.topic-row').nth(1)).toBeFocused()
     })
+})
+
+test('kind tabs filter the answer, the top card follows the words, and the words stay in the address', async ({ page, context }) => {
+    // The desktop layout shows the palette instead (its tabs are tested in search-palette).
+    test.skip((page.viewportSize()?.width ?? 0) > 700, 'phone layout only')
+    await fakeCase(context)
+    await noSizeFloor(page)
+    await page.goto('/search')
+    await field(page).fill('Clip')
+    const tabs = page.locator('.search-kind-tabs button')
+    await expect(tabs).toHaveCount(5)
+    await expect(tabs.first()).toHaveAttribute('aria-pressed', 'true')
+    await tabs.last().click()
+    await expect(tabs.last()).toHaveAttribute('aria-pressed', 'true')
+    // The Chats kind has no top video card.
+    await expect(page.locator('.search-top-card')).toHaveCount(0)
+    await expect(page).toHaveURL(/[?&]q=Clip/)
 })
