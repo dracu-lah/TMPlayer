@@ -650,27 +650,29 @@ fun DownloadsScreen(
      * @return whether it went, so a file that would not delete is said rather than left on the
      *   list without a word.
      */
-    suspend fun removeOne(row: DownloadRow): Boolean = withContext(Dispatchers.IO) {
-        val owner = com.tmplayer.data.Accounts.stamp
-        val record = row.record
-        // A download in the folder is deleted there, through the index; TDLib does not have it.
-        if (!row.cached && record.localPath != null) {
-            return@withContext LocalDownloads.delete(settings, record)
+    suspend fun removeOne(row: DownloadRow, owner: com.tmplayer.data.AccountStamp): Boolean =
+        withContext(Dispatchers.IO + com.tmplayer.data.AccountOwner(owner)) {
+            if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
+            val record = row.record
+            // A download in the folder is deleted there, through the index; TDLib does not have it.
+            if (!row.cached && record.localPath != null) {
+                return@withContext LocalDownloads.delete(settings, record)
+            }
+            // The same resolution [measure] reads with: the saved id stops answering after a restart,
+            // and a delete through it removes nothing while the row still leaves the list.
+            val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
+                .getOrDefault(record.fileId)
+            if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
+            val _ = runCatching { Td.deleteFile(fileId) }
+            val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+            if (left > 0) return@withContext false
+            if (row.cached) {
+                settings.forgetCachedVideo(record.chatId, record.messageId)
+            } else {
+                settings.forgetDownload(record.chatId, record.messageId, owner = owner)
+            }
+            true
         }
-        // The same resolution [measure] reads with: the saved id stops answering after a restart,
-        // and a delete through it removes nothing while the row still leaves the list.
-        val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
-            .getOrDefault(record.fileId)
-        val _ = runCatching { Td.deleteFile(fileId) }
-        val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
-        if (left > 0) return@withContext false
-        if (row.cached) {
-            withContext(com.tmplayer.data.AccountOwner(owner)) { settings.forgetCachedVideo(record.chatId, record.messageId) }
-        } else {
-            settings.forgetDownload(record.chatId, record.messageId, owner = owner)
-        }
-        true
-    }
 
     /**
      * Puts a video into the download queue: a cached one, which moves into Downloads straight away,
@@ -757,6 +759,7 @@ fun DownloadsScreen(
      */
     fun freeUp(picks: FreeUpReview.Picks) {
         if (freeUpBusy) return
+        val owner = com.tmplayer.data.Accounts.stamp
         val sections = reviewSections
         val keptRows = rows
         val recentRows = cachedRows
@@ -766,12 +769,14 @@ fun DownloadsScreen(
         freeUpBusy = true
         freeUpResult = null
         scope.launch {
-            val outcome = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+            val outcome = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO + com.tmplayer.data.AccountOwner(owner)) {
                 var freed = 0L
                 var skipped = 0
                 for (section in sections) {
+                    if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) break
                     when (section.group) {
                         FreeUpReview.Group.Unfinished -> FreeUpReview.picked(picks, section).forEach { item ->
+                            if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@forEach
                             val now = OfflineDownloads.active.value.values.firstOrNull { it.fileId.toString() == item.key }
                             when {
                                 now == null -> Unit
@@ -787,20 +792,22 @@ fun DownloadsScreen(
                         FreeUpReview.Group.Recent, FreeUpReview.Group.Downloads -> {
                             val pool = if (section.group == FreeUpReview.Group.Recent) recentRows else keptRows
                             FreeUpReview.picked(picks, section).forEach { item ->
+                                if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@forEach
                                 val row = pool.firstOrNull { it.key == item.key } ?: return@forEach
                                 when {
                                     com.tmplayer.data.WatchCache.isPlaying(row.fileId) -> skipped++
-                                    runCatching { removeOne(row) }.getOrDefault(false) -> freed += item.bytes
+                                    runCatching { removeOne(row, owner) }.getOrDefault(false) -> freed += item.bytes
                                     else -> skipped++
                                 }
                             }
                         }
                         FreeUpReview.Group.Unmatched -> FreeUpReview.picked(picks, section).forEach { item ->
+                            if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@forEach
                             val stray = strays.firstOrNull { it.path == item.key } ?: return@forEach
                             if (runCatching { com.tmplayer.data.WatchCache.forget(context, stray) }.getOrDefault(false)) freed += item.bytes else skipped++
                         }
                         // What the clear really gave back, measured again after it (Q2).
-                        FreeUpReview.Group.Pictures -> if (FreeUpReview.wholePicked(picks, section)) {
+                        FreeUpReview.Group.Pictures -> if (FreeUpReview.wholePicked(picks, section) && com.tmplayer.data.OwnedSessions.mayAct(owner)) {
                             freed += runCatching { com.tmplayer.data.StorageLedger.clearPictures() }.getOrDefault(0L)
                         }
                     }
@@ -816,8 +823,9 @@ fun DownloadsScreen(
     }
 
     fun delete(row: DownloadRow, done: () -> Unit = {}) {
+        val owner = com.tmplayer.data.Accounts.stamp
         scope.launch {
-            if (!removeOne(row)) toast(L.downloadsDeleteFailed(file = row.title), ToastKind.Error, byPress = true)
+            if (!removeOne(row, owner)) toast(L.downloadsDeleteFailed(file = row.title), ToastKind.Error, byPress = true)
             refresh(history)
             done()
         }
@@ -946,8 +954,9 @@ fun DownloadsScreen(
     }
 
     fun deleteMany(these: List<DownloadRow>) {
+        val owner = com.tmplayer.data.Accounts.stamp
         scope.launch {
-            val stuck = these.filterNot { removeOne(it) }
+            val stuck = these.filterNot { removeOne(it, owner) }
             stuck.firstOrNull()?.let { toast(L.downloadsDeleteFailed(file = it.title), ToastKind.Error, byPress = true) }
             leavePicking()
             refresh(history)
