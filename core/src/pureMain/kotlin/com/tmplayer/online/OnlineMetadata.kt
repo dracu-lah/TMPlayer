@@ -623,7 +623,12 @@ class OnlineMetadata(
             }
         }
         if (!isLeader) {
-            return deferred.await()
+            return try {
+                deferred.await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                deferred.cancel(e)
+                throw e
+            }
         }
         try {
             yield()

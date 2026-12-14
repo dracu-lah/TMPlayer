@@ -561,6 +561,27 @@ export function createResolveBatcher<T extends { match: boolean }>(deps: {
     }
 }
 
+/** True when a poster answer came from TVmaze rather than TMDB or AniList (so `/tmdb/extras` must not query TMDB with its ID). */
+export function isTvmazeAnswer(found: { provider?: string; source?: string } | null | undefined): boolean {
+    return found?.provider === 'tvmaze' || found?.source === 'tvmaze'
+}
+
+/** Builds `/tmdb/extras` URL for TMDB or AniList matches, or null when `found` is unmatched or from TVmaze. */
+export function extrasUrlFor(
+    found: { match?: boolean; id?: string; kind?: 'film' | 'show'; provider?: string; source?: string } | null | undefined,
+    episode: { season: number; episode: number } | null,
+    regionCode: string,
+): string | null {
+    if (!found?.match || !found.id || !found.kind || isTvmazeAnswer(found)) return null
+    const q = new URLSearchParams({ k: found.kind, id: found.id, r: regionCode })
+    if (found.source === 'anilist' || found.provider === 'anilist') q.set('a', '1')
+    if (found.kind === 'show' && episode) {
+        q.set('s', String(episode.season))
+        q.set('e', String(episode.episode))
+    }
+    return `/tmdb/extras?${q}`
+}
+
 /** One title the picker lists, as /tmdb/search answers it (tmdb/choices.ts). */
 export interface Choice {
     id: number
@@ -604,6 +625,7 @@ export async function loadChoices(a: Pick<PosterAsk, 'kind' | 'title' | 'year' |
 /** The worker's poster answer: the title it matched, and what MetaInfo keeps of it. */
 export interface Answer {
     match: boolean
+    provider?: 'tmdb' | 'anilist' | 'tvmaze'
     id?: string
     kind?: 'film' | 'show'
     title?: string
@@ -613,8 +635,8 @@ export interface Answer {
     backdrop?: string | null
     /** The overview, in English. */
     overview?: string
-    /** Set to "anilist" when AniList, not TMDB, matched the title (the anime provider): its id is AniList's, its extras are asked there. */
-    source?: 'anilist'
+    /** Set to "anilist" when AniList matched the title, or "tvmaze" for an unbridged TVmaze show. */
+    source?: 'anilist' | 'tvmaze'
 }
 
 /** The detail page's second helping (MetaExtras), as the worker's /tmdb/extras answers. */
@@ -967,10 +989,15 @@ export function loadFile(path: string, size: 'w185' | 'w780'): Promise<string | 
 
 /** The detail page's extras for the title `found` the poster answer matched, with the episode's own words for a show's episode. */
 export async function loadExtras(found: Answer, episode: { season: number; episode: number } | null): Promise<Extras> {
-    const extras = await ask<Extras>(extrasUrl(found, episode))
+    const url = extrasUrlFor(found, episode, region())
+    if (!url) return { found: false }
+    const extras = await ask<Extras>(url)
     // An episode's answer holds its show's facts too: kept under the show's own key as well, so
     // the show's card finds its score without a lookup of its own.
-    if (episode && extras.found) void keepTitleCopy(extrasUrl(found, null), extras)
+    if (episode && extras.found) {
+        const titleUrl = extrasUrlFor(found, null, region())
+        if (titleUrl) void keepTitleCopy(titleUrl, extras)
+    }
     return extras
 }
 
@@ -982,24 +1009,16 @@ async function keepTitleCopy(url: string, extras: Extras): Promise<void> {
     await cache.put(url, new Response(text, { headers: { 'Content-Type': 'application/json', 'x-saved': String(Date.now()) } })).then(() => touch(POSTERS, url, text.length), () => {})
 }
 
-function extrasUrl(found: Answer, episode: { season: number; episode: number } | null): string {
-    const q = new URLSearchParams({ k: found.kind!, id: found.id!, r: region() })
-    if (found.source === 'anilist') q.set('a', '1')
-    if (found.kind === 'show' && episode) {
-        q.set('s', String(episode.season))
-        q.set('e', String(episode.episode))
-    }
-    return `/tmdb/extras?${q}`
-}
-
 /**
  * The extras a page has already kept for `found`, for a screen too short to wait for them (the
  * opening loader): the episode's own, else the title's. Never the network; null when none are kept.
  */
 export async function keptExtras(found: Answer, episode: { season: number; episode: number } | null): Promise<Extras | null> {
-    if (!found.match || !found.id || !found.kind) return null
-    const own = episode ? await kept<Extras>(extrasUrl(found, episode)) : null
-    const body = own ?? (await kept<Extras>(extrasUrl(found, null)))
+    const titleUrl = extrasUrlFor(found, null, region())
+    if (!titleUrl) return null
+    const epUrl = episode ? extrasUrlFor(found, episode, region()) : null
+    const own = epUrl ? await kept<Extras>(epUrl) : null
+    const body = own ?? (await kept<Extras>(titleUrl))
     return body?.found ? body : null
 }
 
@@ -1011,7 +1030,7 @@ export async function keptExtras(found: Answer, episode: { season: number; episo
 export async function keptRating(a: PosterAsk): Promise<number | null> {
     const found = await kept<Answer>(`/tmdb/poster?${query(a)}`)
     // A card's mark is TMDB's: an AniList score is shown on the title's page, with its own name.
-    if (!found?.match || found.source === 'anilist') return null
+    if (!found?.match || found.source === 'anilist' || isTvmazeAnswer(found)) return null
     const rating = (await keptExtras(found, null))?.rating
     return typeof rating === 'number' && rating > 0 && rating <= 10 ? rating : null
 }
@@ -1036,7 +1055,7 @@ export async function keptDetails(a: PickedAsk): Promise<KeptDetails | null> {
     if (!found?.match) return null
     const extras = await keptExtras(found, null)
     // An AniList score is shown on the title's page with its own name, not as a TMDB mark.
-    const rating = found.source === 'anilist' ? null : extras?.rating
+    const rating = found.source === 'anilist' || isTvmazeAnswer(found) ? null : extras?.rating
     return { year: found.year, overview: found.overview, genres: extras?.genres, runtime: extras?.runtime, certification: extras?.certification, rating }
 }
 

@@ -64,7 +64,7 @@ function loadPostersPureHelpers() {
         .slice(0, src.indexOf('export interface Choice'))
         .replace(/^import .*$/gm, '')
         .replace(/^export /gm, '')
-    const js = `${stripTypeScriptTypes(cut)}\nconst noMatchOf = () => false; const pickOf = () => null; const withPick = (a) => a;\nreturn { askOf, query, posterKey, isPersonalClip, scrubResolveText, scrubChannelTitle, createResolveBatcher };`
+    const js = `${stripTypeScriptTypes(cut)}\nconst noMatchOf = () => false; const pickOf = () => null; const withPick = (a) => a;\nreturn { askOf, query, posterKey, isPersonalClip, scrubResolveText, scrubChannelTitle, isTvmazeAnswer, extrasUrlFor, createResolveBatcher };`
     return new Function(js)() as {
         askOf: (item: any) => any
         query: (ask: any) => string
@@ -72,6 +72,8 @@ function loadPostersPureHelpers() {
         isPersonalClip: (raw: string | null | undefined) => boolean
         scrubResolveText: (raw: string | null | undefined, max?: number) => string
         scrubChannelTitle: (chatId: number, title: string | null | undefined) => string | null
+        isTvmazeAnswer: (found: any) => boolean
+        extrasUrlFor: (found: any, episode: { season: number; episode: number } | null, region: string) => string | null
         createResolveBatcher: (deps: {
             fetch: (input: string, init: RequestInit) => Promise<Response>
             now: () => number
@@ -249,4 +251,47 @@ test('createResolveBatcher coalesces up to 8 items per chat, pauses on 503 Retry
     flushTimers()
     const recoveredRes = await recoveredP
     assert.equal(recoveredRes.status, 'ok')
+})
+
+test('TVmaze answers from /tmdb/resolve short-circuit loadExtras and keptExtras instead of querying TMDB by TVmaze ID', async () => {
+    const { isTvmazeAnswer, extrasUrlFor } = loadPostersPureHelpers()
+
+    // Pure URL builder checks
+    assert.equal(isTvmazeAnswer({ match: true, provider: 'tvmaze', id: '4455', kind: 'show' }), true)
+    assert.equal(isTvmazeAnswer({ match: true, source: 'tvmaze', id: '4455', kind: 'show' }), true)
+    assert.equal(isTvmazeAnswer({ match: true, provider: 'tmdb', id: '4455', kind: 'show' }), false)
+    assert.equal(isTvmazeAnswer({ match: true, provider: 'anilist', source: 'anilist', id: '4455', kind: 'show' }), false)
+
+    assert.equal(extrasUrlFor({ match: true, provider: 'tvmaze', id: '4455', kind: 'show' }, { season: 1, episode: 2 }, 'US'), null)
+    assert.equal(extrasUrlFor({ match: true, source: 'tvmaze', id: '4455', kind: 'show' }, null, 'US'), null)
+    assert.equal(extrasUrlFor({ match: false }, null, 'US'), null)
+    assert.equal(extrasUrlFor({ match: true, provider: 'tmdb', id: '1399', kind: 'show' }, { season: 1, episode: 2 }, 'US'), '/tmdb/extras?k=show&id=1399&r=US&s=1&e=2')
+    assert.equal(extrasUrlFor({ match: true, source: 'anilist', id: '154587', kind: 'show' }, null, 'GB'), '/tmdb/extras?k=show&id=154587&r=GB&a=1')
+
+    // End-to-end check on loadExtras and keptExtras body from posters.ts with mocked fetch/caches: 0 network calls for TVmaze.
+    const src = readFileSync(new URL('./posters.ts', import.meta.url), 'utf8')
+        .replace(/^import .*$/gm, '')
+        .replace(/^export /gm, '')
+    let fetchCount = 0
+    const fn = new Function(
+        'fetch',
+        `${stripTypeScriptTypes(src)}
+        const noMatchOf = () => false; const pickOf = () => null; const withPick = (a) => a;
+        const POSTERS = 'posters'; const touch = () => {}; const settings = () => ({ posters: true });
+        const fresh = () => true; const storable = () => true; const isPick = () => true;
+        const episodeFor = () => null; const overlay = (x) => x; const readAnswer = () => null; const readSkips = () => [];
+        return { loadExtras, keptExtras };`,
+    )
+    const { loadExtras, keptExtras } = fn(async () => {
+        fetchCount++
+        throw new Error('fetch must not be called for TVmaze extras')
+    }) as {
+        loadExtras: (found: any, ep: { season: number; episode: number } | null) => Promise<{ found: boolean }>
+        keptExtras: (found: any, ep: { season: number; episode: number } | null) => Promise<unknown>
+    }
+
+    const tvmazeMatch = { match: true, provider: 'tvmaze', id: '4455', kind: 'show', title: 'Harbour Notes', year: 2022 }
+    assert.deepEqual(await loadExtras(tvmazeMatch, { season: 1, episode: 1 }), { found: false })
+    assert.equal(await keptExtras(tvmazeMatch, { season: 1, episode: 1 }), null)
+    assert.equal(fetchCount, 0)
 })

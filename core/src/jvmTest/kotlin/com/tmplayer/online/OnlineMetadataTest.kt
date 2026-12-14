@@ -1074,6 +1074,24 @@ class OnlineMetadataTest {
         val batchSizes = resolveBodies.map { it.getJSONArray("items").length() }.sorted()
         assertEquals(listOf(2, 8), batchSizes)
         assertTrue(tenResults.all { it is MetaResult.Found })
+
+        // 5. A follower coroutine cancelled during the coalescing window cancels its waiter and is omitted from the batch POST.
+        resolveBodies.clear()
+        val chatC = -1_003_333_444_555L
+        val qKeep1 = query("Unmatched.BatchC.KeepOne.2024.1080p.mkv").withChat(chatC, "Third Channel")
+        val qCancel = query("Unmatched.BatchC.CancelledFollower.2024.1080p.mkv").withChat(chatC, "Third Channel")
+        val qKeep2 = query("Unmatched.BatchC.KeepTwo.2024.1080p.mkv").withChat(chatC, "Third Channel")
+        coroutineScope {
+            val d1 = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { online.lookup(qKeep1) }
+            val dCancel = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { online.lookup(qCancel) }
+            val d2 = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { online.lookup(qKeep2) }
+            dCancel.cancel()
+            assertTrue(d1.await() is MetaResult.Found)
+            assertTrue(d2.await() is MetaResult.Found)
+        }
+        assertEquals(1, resolveBodies.size)
+        assertEquals(2, resolveBodies[0].getJSONArray("items").length())
+        assertFalse("cancelled follower must not be sent in batch", resolveBodies[0].toString().contains("CancelledFollower"))
     }
 
     @Test
