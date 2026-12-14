@@ -13,7 +13,12 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.up
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FeaturedPick
@@ -103,6 +108,48 @@ class FeaturedCarouselDotsTest {
         }
         rule.waitForIdle()
         assertEquals(0, fills())
+    }
+
+    @Test
+    fun `a finger held on the carousel freezes the dot fill and the clock carries on from it`() {
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    if (shown) {
+                        Box(Modifier.size(411.dp, 500.dp).testTag("carouselBox")) {
+                            FeaturedCarousel(
+                                picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+            fun width() = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
+            val before = width()
+            assertTrue(before > 0f)
+            rule.onNodeWithTag("carouselBox").performTouchInput { down(Offset(center.x, 40f)) }
+            rule.mainClock.advanceTimeByFrame()
+            val held = width()
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
+            // No jump to full on the press, and no drift while it is held.
+            assertEquals(before, held, 1.5f)
+            assertEquals(held, width(), 0.5f)
+            rule.onNodeWithTag("carouselBox").performTouchInput { up() }
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals(held, width(), 2f)
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
+            assertTrue(width() > held + 1f)
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
     }
 
     @Test

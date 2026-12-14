@@ -196,8 +196,9 @@ internal fun FeaturedCarousel(
             }
         }
         // The page up's dot fills with its time; empty on the incoming dot until the turn settles,
-        // whole while a finger holds the carousel or it is not running.
-        val dotProgress: (() -> Float)? = if (auto && !paused) {
+        // frozen where it is while a finger holds the carousel (it carries on from there), whole only
+        // when the dwell is not running at all.
+        val dotProgress: (() -> Float)? = if (auto && active) {
             { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.value else 0f }
         } else {
             null
