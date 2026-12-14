@@ -345,6 +345,8 @@ object SettingsMap {
         // lock asking when the app opens, and the sensor enrolled (else the row says what is missing).
         row("biometric_unlock", lock, "settings.biometric_unlock", P, listOf("lock.biometric_row_detail", "lock.biometric_none"), SettingsNeed.State)
         row("kids_lock", lock, "lock.kids", PTD)
+        // 18+ pictures (LG6): off on every build, per profile; the blur and the reveal are LG7's.
+        row("show_sensitive", lock, "settings.show_sensitive", PTD, listOf("settings.show_sensitive_detail"))
         row("allowed_chats", lock, "lock.allowed_chats", PTD)
         row("remove_pin", lock, "lock.remove_pin", PTD, listOf("lock.remove_pin_detail"), SettingsNeed.State)
         row("privacy_page", lock, "about.privacy", PTD, listOf("settings.privacy_detail"), desktopTitle = "settings.privacy")

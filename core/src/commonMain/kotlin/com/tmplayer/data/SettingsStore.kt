@@ -120,6 +120,8 @@ private val LIGHTER_PICTURES = booleanPreferencesKey("lighter_pictures")
 private val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
 // The phone's floating bar as frosted glass over the page (user, 2026-12-12); on by default.
 private val BLUR = booleanPreferencesKey("blur")
+// 18+ media shown without blur (LG6): per profile, off on every build.
+private val SHOW_SENSITIVE = booleanPreferencesKey("show_sensitive")
 // T8: the television's focus ring thicker still with a contrasting outer line (HIGH_CONTRAST_FOCUS).
 private val HIGH_CONTRAST_FOCUS = booleanPreferencesKey("high_contrast_focus")
 private val DEVICE_CARD_DISMISSED = booleanPreferencesKey("device_card_dismissed")
@@ -1661,6 +1663,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setBlur(value: Boolean) {
         prefs.edit { it[BLUR] = value }
+    }
+
+    /**
+     * "Show sensitive media without blur": off by default on every build and for a profile that never
+     * set it (a settings file without the key reads off). This profile's own: see [AccountKeys.ACCOUNT].
+     */
+    val showSensitive: Flow<Boolean> = read { it[SHOW_SENSITIVE] ?: false }
+
+    suspend fun setShowSensitive(value: Boolean) {
+        prefs.edit { it[SHOW_SENSITIVE] = value }
     }
 
     /**

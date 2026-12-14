@@ -1090,6 +1090,7 @@ object HomeCache {
         .put("fn", fileName)
         .put("loc", locality.name)
         .put("save", canBeSaved)
+        .put("sens", sensitive)
         .put("cap", caption)
         .put("w", width)
         .put("h", height)
@@ -1125,6 +1126,7 @@ object HomeCache {
             onDevice = locality != MediaItem.Locality.Remote,
             locality = locality,
             canBeSaved = json.optBoolean("save", true),
+            sensitive = json.optBoolean("sens", false),
             caption = json.optString("cap"),
             width = json.optInt("w"),
             height = json.optInt("h"),
