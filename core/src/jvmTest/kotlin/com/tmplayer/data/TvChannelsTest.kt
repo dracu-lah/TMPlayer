@@ -12,7 +12,7 @@ class TvChannelsTest {
 
     private fun plainName(n: Long) = "Holiday " + ('a' + (n % 26).toInt()) + ('a' + (n / 26 % 26).toInt()) + ".mp4"
 
-    private fun video(chatId: Long, fileName: String = plainName(nextId), canBeSaved: Boolean = true) = MediaItem(
+    private fun video(chatId: Long, fileName: String = plainName(nextId), canBeSaved: Boolean = true, sensitive: Boolean = false) = MediaItem(
         chatId = chatId,
         messageId = nextId,
         fileId = nextId.toInt(),
@@ -25,6 +25,7 @@ class TvChannelsTest {
         date = (nextId++).toInt(),
         fileName = fileName,
         canBeSaved = canBeSaved,
+        sensitive = sensitive,
     )
 
     private fun chat(id: Long) = ChatSummary(id, "Chat $id", null, 0, ChatKind.Channel)
@@ -122,6 +123,16 @@ class TvChannelsTest {
         val rows = HomeRows.build(emptyList(), listOf(chat(1), chat(2)), emptyMap(), recent = listOf(open, closed))
         val programs = TvChannels.plan(rows, allowed = null, chatTitle = titles)!!
         assertEquals(listOf("recent:1_${open.messageId}"), ids(programs, Channel.Recent))
+    }
+
+    @Test
+    fun `a video Telegram marks 18+ stays off the home screen, in every channel`() {
+        val open = video(1)
+        val adult = video(2, sensitive = true)
+        val rows = HomeRows.build(emptyList(), listOf(chat(1), chat(2)), emptyMap(), recent = listOf(open, adult))
+        val programs = TvChannels.plan(rows, allowed = null, chatTitle = titles)!!
+        assertEquals(listOf("recent:1_${open.messageId}"), ids(programs, Channel.Recent))
+        assertTrue(programs.none { it.internalId.contains("2_${adult.messageId}") })
     }
 
     @Test

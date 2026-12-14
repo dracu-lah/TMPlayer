@@ -207,6 +207,8 @@ class App : Application() {
             // First, so the first frame finds the interface size without reading the file itself.
             launch { val _ = runCatching { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
             launch { store.lighterPictures.collect { Thumbnails.light = it } }
+            // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
+            launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
             launch { store.reduceMotion.collect { com.tmplayer.ui.theme.Motion.reduced = it } }
             launch { store.blur.collect { com.tmplayer.ui.theme.Frost.wanted = it } }
             // No glass under high contrast, the app's switch or the system's.

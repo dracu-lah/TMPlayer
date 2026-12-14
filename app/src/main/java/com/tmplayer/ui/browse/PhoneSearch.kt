@@ -595,7 +595,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
         items(continueWatching, key = { "empty-c-${it.chatId}_${it.messageId}" }, contentType = { "empty-continue" }) { record ->
             val item = continueArt(record)
             Row(
-                Modifier.fillMaxWidth().clickable { onResume(record) }.padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().clickable { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) { onResume(record) } }.padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -959,7 +959,7 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.ResultCardRow(
             .then(if (animate && !com.tmplayer.ui.theme.Motion.reduced) Modifier.animateItem(placementSpec = null, fadeOutSpec = null) else Modifier)
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable { onOpenGroup(group) },
+            .clickable { com.tmplayer.ui.components.SensitiveGate.openOrReveal(group.asItem()) { onOpenGroup(group) } },
         // A film with progress resumes from its card; a show's page picks its episode.
         trailing = if (group.isShow) null else {
             val copy = group.copies.firstOrNull { (progress(it) ?: 0f) > 0f }

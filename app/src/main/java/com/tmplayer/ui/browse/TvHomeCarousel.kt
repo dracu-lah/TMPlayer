@@ -364,7 +364,7 @@ private fun TvFeaturedArt(pick: FeaturedPick, chatTitle: (Long) -> String, watch
     // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
     val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
     val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover, promo) {
-        if (promo) BackdropSource(null, 0, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl) else BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl)
+        if (promo) BackdropSource(null, 0, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item) else BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item)
     }
     val title = remember(pick) { series?.title?.ifBlank { null } ?: pick.loneEpisode?.title ?: SeriesShelf.tileTitle(item) }
     val facts = remember(pick, chat, s) { featuredFacts(pick, title, chat, s) }

@@ -654,6 +654,16 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
         }
     }
     Action(s.lockAllowedChats, s.lockAllowedChatsDetail(count = appLock.kidsChats.size), TmIcons.List) { onKidsChats() }
+    // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); disabled with the reason when the account decides.
+    val showSensitive by settings.showSensitive.collectAsState(initial = false)
+    val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
+    Toggle(
+        s.settingsShowSensitive,
+        if (locked) s.settingsShowSensitiveAccount else s.settingsShowSensitiveDetail,
+        showSensitive && !locked,
+        icon = TmIcons.VisibilityOff,
+        enabled = !locked,
+    ) { on -> scope.launch { settings.setShowSensitive(on) } }
     if (appLock.pinSet) {
         Action(s.lockRemovePin, s.lockRemovePinDetail, TmIcons.Close) { onPin(DesktopPinFlow.Remove) }
     }

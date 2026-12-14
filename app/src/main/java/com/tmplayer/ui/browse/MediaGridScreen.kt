@@ -2690,7 +2690,8 @@ internal fun MediaCard(
     val named = if (poster) remember(item, renamed) { SeriesShelf.posterTitle(item) } else tileTitle(item)
     VideoTile(
         title = title ?: named,
-        onClick = onClick,
+        // An 18+ video: the first press reveals it, focus stays on the card, the next opens it (LG7).
+        onClick = remember(item, onClick) { { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item, onClick) } },
         onLongClick = onLongClick,
         onFocused = onFocused,
         dense = dense,
@@ -3134,30 +3135,33 @@ internal fun MediaArt(
     // The picture the viewer chose for this video ("Fix this video"), over any online poster.
     val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
     Box(modifier) {
-        if (poster) {
-            PosterArt(
-                item.miniThumbnail,
-                item.thumbnailFileId,
-                cover,
-                own ?: meta.value?.posterUrl,
-                Modifier.fillMaxSize(),
-                compactCover = compact,
-                showCoverTitle = false,
-                posterPending = meta.pending && own == null,
-                thumbnailKey = item.thumbnailKey,
-            )
-        } else {
-            // On Home, the show's or the film's own picture over the frame once a match arrives.
-            com.tmplayer.ui.online.OnlineArt(item, Modifier.fillMaxSize()) {
-                MediaPreview(
-                    miniThumbnail = item.miniThumbnail,
-                    thumbnailFileId = item.thumbnailFileId,
-                    fallbackLabel = item.title,
-                    modifier = Modifier.fillMaxSize(),
-                    cover = cover,
+        // An 18+ video stays a blurred minithumbnail until revealed (LG7): the picture below is not even composed.
+        com.tmplayer.ui.components.SensitiveShield(item) {
+            if (poster) {
+                PosterArt(
+                    item.miniThumbnail,
+                    item.thumbnailFileId,
+                    cover,
+                    own ?: meta.value?.posterUrl,
+                    Modifier.fillMaxSize(),
+                    compactCover = compact,
                     showCoverTitle = false,
+                    posterPending = meta.pending && own == null,
                     thumbnailKey = item.thumbnailKey,
                 )
+            } else {
+                // On Home, the show's or the film's own picture over the frame once a match arrives.
+                com.tmplayer.ui.online.OnlineArt(item, Modifier.fillMaxSize()) {
+                    MediaPreview(
+                        miniThumbnail = item.miniThumbnail,
+                        thumbnailFileId = item.thumbnailFileId,
+                        fallbackLabel = item.title,
+                        modifier = Modifier.fillMaxSize(),
+                        cover = cover,
+                        showCoverTitle = false,
+                        thumbnailKey = item.thumbnailKey,
+                    )
+                }
             }
         }
 

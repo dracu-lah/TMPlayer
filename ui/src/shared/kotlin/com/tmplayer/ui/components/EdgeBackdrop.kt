@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,18 +70,32 @@ fun EdgeBackdrop(
     overhang: Float = 0f,
     onPictured: (() -> Unit)? = null,
     drift: (GraphicsLayerScope.() -> Unit)? = null,
-) = EdgeBackdropOf(
-    cover = source.cover,
-    art = { width -> rememberBackdropArt(source, width) },
-    modifier = modifier,
-    share = share,
-    topFade = topFade,
-    topFadePx = topFadePx,
-    cornerShade = cornerShade,
-    overhang = overhang,
-    onPictured = onPictured,
-    drift = drift,
-)
+) {
+    val draw: @Composable (Modifier) -> Unit = { frame ->
+        EdgeBackdropOf(
+            cover = source.cover,
+            art = { width -> rememberBackdropArt(source, width) },
+            modifier = frame,
+            share = share,
+            topFade = topFade,
+            topFadePx = topFadePx,
+            cornerShade = cornerShade,
+            overhang = overhang,
+            onPictured = onPictured,
+            drift = drift,
+        )
+    }
+    val hidden = source.gated?.takeIf { SensitiveGate.hidden(it) }
+    if (hidden == null) {
+        draw(modifier)
+    } else {
+        // An 18+ video's hero says so: the label sits over the frame's top end corner.
+        androidx.compose.foundation.layout.Box(modifier) {
+            draw(Modifier.fillMaxSize())
+            SensitiveBackdropChip(hidden, Modifier.align(Alignment.TopEnd).padding(12.dp))
+        }
+    }
+}
 
 /**
  * [EdgeBackdrop]'s drawing, with the picture handed in: [art] is asked for the width the frame

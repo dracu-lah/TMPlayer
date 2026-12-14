@@ -353,10 +353,12 @@ internal fun Toggle(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     service: com.tmplayer.ui.components.Service? = null,
+    /** False for a switch another party decides (the Telegram account): drawn off, taking no press. */
+    enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
-    Setting(title, detail, modifier = modifier, icon = icon, service = service, onClick = { onChange(!checked) }, toggled = checked) {
-        Switch(checked = checked, onCheckedChange = null)
+    Setting(title, detail, modifier = modifier, icon = icon, service = service, onClick = { if (enabled) onChange(!checked) }, toggled = checked) {
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

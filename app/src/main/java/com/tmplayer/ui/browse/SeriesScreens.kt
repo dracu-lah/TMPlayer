@@ -62,7 +62,8 @@ internal fun SeriesCard(
     val summary = listOfNotNull(seriesSummary(series), seriesProgressLine(progress)).joinToString("  ·  ")
     VideoTile(
         title = series.title,
-        onClick = onClick,
+        // A show whose newest episode is 18+ reveals first, then opens (LG7).
+        onClick = remember(series.cover, onClick) { { com.tmplayer.ui.components.SensitiveGate.openOrReveal(series.cover, onClick) } },
         onFocused = onFocused,
         onLongClick = onLongClick ?: LocalSeriesHold.current?.let { hold -> { hold(series) } },
         dense = dense,

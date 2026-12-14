@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.layout.padding
+import com.tmplayer.data.MediaItem
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +98,9 @@ fun ArtBackdrop(
                 )
             }
         }
+        source.gated?.takeIf { SensitiveGate.hidden(it) }?.let {
+            SensitiveBackdropChip(it, Modifier.align(Alignment.TopEnd).padding(12.dp))
+        }
     }
 }
 
@@ -113,9 +119,16 @@ data class BackdropSource(
      * blurred field ([EdgeBackdrop]) rather than Telegram's 320 pixel thumbnail blown up.
      */
     val posterUrl: String? = null,
+    /**
+     * The video this backdrop is of, when it can be 18+ (LG7): while [SensitiveGate] hides it the
+     * backdrop is its minithumbnail alone, softened, with the "18+" label, and nothing sharp is
+     * fetched. A caller that has the video passes it; null draws as given.
+     */
+    val gated: MediaItem? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         other is BackdropSource &&
+            other.gated?.id == gated?.id &&
             other.thumbnailFileId == thumbnailFileId &&
             other.cover == cover &&
             other.wideUrl == wideUrl &&
@@ -123,7 +136,7 @@ data class BackdropSource(
             (other.miniThumbnail?.contentEquals(miniThumbnail) ?: (miniThumbnail == null))
 
     override fun hashCode(): Int =
-        (((thumbnailFileId * 31 + cover.hashCode()) * 31 + wideUrl.hashCode()) * 31 + posterUrl.hashCode()) * 31 + (miniThumbnail?.contentHashCode() ?: 0)
+        ((((thumbnailFileId * 31 + cover.hashCode()) * 31 + wideUrl.hashCode()) * 31 + posterUrl.hashCode()) * 31 + (miniThumbnail?.contentHashCode() ?: 0)) * 31 + gated?.id.hashCode()
 }
 
 
@@ -133,6 +146,21 @@ data class BackdropSource(
  */
 @Composable
 internal fun rememberBackdropArt(source: BackdropSource, drawn: Int): BackdropArt? {
+    val hidden = source.gated?.let { SensitiveGate.hidden(it) } == true
+    return if (hidden) rememberHiddenBackdropArt(source) else rememberOpenBackdropArt(source, drawn)
+}
+
+/** The backdrop of a video [SensitiveGate] hides: its minithumbnail, softened, and nothing fetched. */
+@Composable
+private fun rememberHiddenBackdropArt(source: BackdropSource): BackdropArt? {
+    val art by produceState<BackdropArt?>(null, source.miniThumbnail) {
+        value = BackdropArt(field = Thumbnails.backdrop(0, source.miniThumbnail))
+    }
+    return art
+}
+
+@Composable
+private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): BackdropArt? {
     val online = OnlineMetadata.current
     // Where the platform decodes at full size (the desktop), the online picture is fetched at the
     // width the frame is drawn, in steps, and only ever larger: a window being resized does not
