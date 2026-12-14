@@ -65,18 +65,18 @@ class VideosOnlyTest {
 
     @Test
     fun `music and voice messages are never a video`() {
-        assertNull(MediaMapper.fromMessage(message(1, music())))
-        assertNull(MediaMapper.fromMessage(message(2, voice())))
+        assertNull(MediaMapper.fromMessage(message(1, music()), chatProtected = false, chatSensitive = false))
+        assertNull(MediaMapper.fromMessage(message(2, voice()), chatProtected = false, chatSensitive = false))
         assertFalse(MediaMapper.isVideoContent(music()))
         assertFalse(MediaMapper.isVideoContent(voice()))
         // Even when the sender's client named the music like a video file.
-        assertNull(MediaMapper.fromMessage(message(3, music(name = "Song.mp4", mime = "video/mp4"))))
+        assertNull(MediaMapper.fromMessage(message(3, music(name = "Song.mp4", mime = "video/mp4")), chatProtected = false, chatSensitive = false))
     }
 
     @Test
     fun `audio sent as a file is never a video`() {
         audioDocuments.forEachIndexed { i, (name, mime) ->
-            assertNull("$name $mime", MediaMapper.fromMessage(message(10L + i, document(name, mime))))
+            assertNull("$name $mime", MediaMapper.fromMessage(message(10L + i, document(name, mime)), chatProtected = false, chatSensitive = false))
             assertFalse("$name $mime", MediaMapper.isVideoContent(document(name, mime)))
             assertFalse("$name $mime", MediaText.looksLikeVideo(name, mime))
         }
@@ -91,10 +91,10 @@ class VideosOnlyTest {
             message(4, document("Holiday.mkv", "application/octet-stream", id = 40)),
             message(5, document("Voice.ogg", "audio/ogg")),
         )
-        val listed = MediaMapper.screen(page, chatProtected = false).items
+        val listed = MediaMapper.screen(page, chatProtected = false, chatSensitive = false).items
         assertEquals(listOf(4L), listed.map { it.messageId })
         assertTrue(listed.none { it.mimeType.startsWith("audio/") })
         // The control: the same builder does make a tile of a video.
-        assertNotNull(MediaMapper.fromMessage(page[3]))
+        assertNotNull(MediaMapper.fromMessage(page[3], chatProtected = false, chatSensitive = false))
     }
 }

@@ -3815,6 +3815,7 @@
     "sensitive_press_ok": "Press OK to show",
     "sensitive_tap": "Tap to show",
     "show_sensitive": "Show sensitive media without blur",
+    "show_sensitive_account": "Controlled by your Telegram account. Change it in Telegram's privacy settings",
     "show_sensitive_detail": "Videos Telegram marks 18+ stay blurred until you tap them. Turn this on to show them as they are",
     "sign_out": "Sign out of Telegram",
     "sign_out_confirm": "Sign out",

@@ -33,7 +33,7 @@ object ChatVideoNotes {
     suspend fun page(td: TdlClient, chatId: Long, from: Long, limit: Int = PAGE): VideoPage = withContext(Dispatchers.IO) {
         val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
         val found = td.searchChatMessages(chatId, null, "", null, from, 0, limit, SearchMessagesFilterVideoNote()).value()
-        val items = MediaMapper.screen(found.messages.toList(), chatProtected).items
+        val items = MediaMapper.screen(found.messages.toList(), chatProtected, ChatSensitivity.of(td, chatId)).items
         VideoPage(items, found.nextFromMessageId, found.messages.isEmpty() || found.nextFromMessageId == 0L)
     }
 
@@ -90,7 +90,7 @@ object PostComments {
                 break
             }
             read += batch.size
-            found += MediaMapper.screen(batch, chatProtected).items
+            found += MediaMapper.screen(batch, chatProtected, ChatSensitivity.of(td, discussionId)).items
             cursor = batch.minOf { it.id }
         }
         VideoPage(found.distinctBy { it.id }.sortedByDescending { it.messageId }, cursor, done)
@@ -130,7 +130,7 @@ object PinnedPosts {
         if (!KidsLock.allows(ChatGate.awaitReady(), chatId)) return@withContext null
         val message = td.getChatPinnedMessage(chatId).valueOrNull ?: return@withContext null
         val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
-        val video = MediaMapper.fromMessage(message, chatProtected)
+        val video = MediaMapper.fromMessage(message, chatProtected, ChatSensitivity.of(td, chatId))
         val words = wordsOf(message)
         val urls = words?.entities?.mapNotNull { (it.type as? TextEntityTypeTextUrl)?.url }.orEmpty()
         decide(message.id, video, words?.text.orEmpty(), urls)

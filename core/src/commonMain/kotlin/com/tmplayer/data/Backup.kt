@@ -129,7 +129,8 @@ object Backups {
      * check's and the support card's bookkeeping, and every record of a cached or downloaded file,
      * which points at a file on this device's disk. The app lock and the kids lock stay behind too:
      * a PIN's hash has no place in a file that gets mailed around, and a restore must never be a
-     * way round a lock somebody set on this device.
+     * way round a lock somebody set on this device. "Show sensitive media without blur" travels
+     * the same way in one direction: a restore may turn it off, never on (see [settingsWrites]).
      *
      * A setting one device does not show still travels: a backup moved from a phone to a TV and on
      * to another phone keeps the phone's choice.
@@ -603,8 +604,12 @@ object Backups {
      * setting that differs, the favourites joined, the recent searches joined (this device's first),
      * memories this device lacks, and resume points it lacks or holds an older one of.
      */
+    private const val SHOW_SENSITIVE = "show_sensitive"
+
     fun settingsWrites(device: Map<String, Any>, backup: Backup): Map<String, Any> = buildMap {
         for ((name, value) in backup.settings) {
+            // Like the locks: a file that gets mailed around may switch the blur on, never off.
+            if (name == SHOW_SENSITIVE && value != false) continue
             if (SETTINGS[name]?.let { fits(value, it) } == true && device[name] != value) put(name, value)
         }
 

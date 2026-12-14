@@ -31,11 +31,11 @@ object MediaMapper {
      * [chatSensitive] is Telegram's 18+ mark on the chat; the message's own mark counts too
      * ([MediaItem.sensitive]). Neither hides the video, the screens blur it.
      */
-    fun fromMessage(message: Message, chatProtected: Boolean = false, chatSensitive: Boolean = false): MediaItem? =
+    fun fromMessage(message: Message, chatProtected: Boolean = false, chatSensitive: Boolean): MediaItem? =
         if (selfDestructs(message)) null else mapped(message, chatProtected, chatSensitive)
 
     /** A page of search results, with the self-destructing videos left out and counted. */
-    fun screen(messages: List<Message>, chatProtected: Boolean, chatSensitive: Boolean = false): ContentProtection.Screened {
+    fun screen(messages: List<Message>, chatProtected: Boolean, chatSensitive: Boolean): ContentProtection.Screened {
         val screened = ContentProtection.screen(messages, ::selfDestructs) { mapped(it, chatProtected, chatSensitive) }
         // An album's photo, where the page holds it (a history window does, a video search does not),
         // gives its videos a caption and a picture. See [AlbumPosts].

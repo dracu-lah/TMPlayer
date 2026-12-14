@@ -238,7 +238,7 @@ class ChatRepository(private val td: TdlClient) {
             val read = found.messages.size
             val messages = found.messages.filterNotNull()
             // The window's own photos are folded by screen; an album read by a listing before is folded too, with no read.
-            val items = AlbumPosts.complete(MediaMapper.screen(messages, chatProtected, chatSensitive(chatId)).items, albumReader, albumMemo, FileIdScope.token, maxReads = 0)
+            val items = AlbumPosts.complete(MediaMapper.screen(messages, chatProtected, ChatSensitivity.of(td, chatId)).items, albumReader, albumMemo, FileIdScope.token, maxReads = 0)
                 .let(MediaMapper::shareAlbumCaptions)
             ChatHistoryPage(items, read, messages.minOfOrNull { it.id } ?: 0L, messages.mapNotNull(MediaMapper::albumPhotoOf))
         }
@@ -282,7 +282,7 @@ class ChatRepository(private val td: TdlClient) {
                 }
             }.awaitAll()
             // Named as the grid names them where a listing read their album before; no read of its own.
-            val items = AlbumPosts.complete(MediaMapper.screen(answers.flatten(), chatProtected, chatSensitive(chatId)).items, albumReader, albumMemo, FileIdScope.token, maxReads = 0)
+            val items = AlbumPosts.complete(MediaMapper.screen(answers.flatten(), chatProtected, ChatSensitivity.of(td, chatId)).items, albumReader, albumMemo, FileIdScope.token, maxReads = 0)
             // Each search that still has posts on this side ends where it stopped; the page after
             // starts where the first of them did, so none is passed over.
             val edges = answers.mapNotNull { messages ->
@@ -311,7 +311,7 @@ class ChatRepository(private val td: TdlClient) {
             val photos = AlbumPosts.pick(messages.mapNotNull(MediaMapper::albumPhotoOf))
             // The anchor's own album: the window may hold the photos of the albums around it too.
             val album = messages.firstOrNull { it.id == anchorMessageId }?.mediaAlbumId ?: 0L
-            AlbumWindow(MediaMapper.screen(messages, chatProtected, chatSensitive(chatId)).items, photos[album], photos)
+            AlbumWindow(MediaMapper.screen(messages, chatProtected, ChatSensitivity.of(td, chatId)).items, photos[album], photos)
         }
     }
 
@@ -518,7 +518,7 @@ class ChatRepository(private val td: TdlClient) {
             val allowed = ChatGate.awaitBrowsing()
             found.filter { KidsLock.allows(allowed, it.chatId) }.groupBy { it.chatId }.flatMap { (chatId, messages) ->
                 val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
-                MediaMapper.screen(messages, chatProtected, chatSensitive(chatId)).items
+                MediaMapper.screen(messages, chatProtected, ChatSensitivity.of(td, chatId)).items
             }.distinctBy { it.id }
                 .sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId })
                 .also { com.tmplayer.online.KnownMedia.note(it) }
@@ -584,7 +584,7 @@ class ChatRepository(private val td: TdlClient) {
                 .filter { KidsLock.allows(allowed, it.chatId) }.mapNotNull(MediaMapper::albumPhotoOf)
             val myId = if (messages.isEmpty() && photoHits.isEmpty()) 0L else Td.myId()
             val screened = messages.groupBy { it.chatId }.flatMap { (chatId, inChat) ->
-                MediaMapper.screen(inChat, td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false, chatSensitive(chatId)).items
+                MediaMapper.screen(inChat, td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false, ChatSensitivity.of(td, chatId)).items
             }
             // One read of each hit's album, a few a page, never one per item.
             val items = (if (query.isBlank()) screened else AlbumPosts.enrich(screened, photoHits, albumReader)).distinctBy { it.id }
@@ -715,15 +715,6 @@ class ChatRepository(private val td: TdlClient) {
         (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item
 
     /**
-     * Whether Telegram marks the chat itself 18+: a channel or group carries the flag on its
-     * restriction info (the chat object has none). TDLib answers both reads from memory.
-     */
-    private suspend fun chatSensitive(chatId: Long): Boolean {
-        val type = td.getChat(chatId).valueOrNull?.type as? ChatTypeSupergroup ?: return false
-        return td.getSupergroup(type.supergroupId).valueOrNull?.restrictionInfo?.hasSensitiveContent ?: false
-    }
-
-    /**
      * One message as a video, or a plain answer about why it cannot be had ([StaleEntries]): gone
      * for good (deleted, its chat closed, edited into something else) or simply not answered. A
      * gone one is reported to [GoneVideos], which takes it out of what the viewer kept (HX21);
@@ -742,7 +733,7 @@ class ChatRepository(private val td: TdlClient) {
                     MediaMapper.selfDestructs(message) ||
                     !message.restrictionInfo?.restrictionReason.isNullOrEmpty() ||
                     message.schedulingState != null || message.sendingState != null
-                MediaMapper.fromMessage(message, chatProtected, chatSensitive(chatId))?.let { MessageLookup.Found(it) }
+                MediaMapper.fromMessage(message, chatProtected, ChatSensitivity.of(td, chatId))?.let { MessageLookup.Found(it) }
                     ?: if (heldBack) MessageLookup.Unreachable else MessageLookup.Gone(GoneReason.NotVideo)
             }
         }
@@ -896,7 +887,7 @@ class ChatRepository(private val td: TdlClient) {
             filter = filter,
         ).value()
 
-        val screened = MediaMapper.screen(found.messages.toList(), chatProtected, chatSensitive(chatId))
+        val screened = MediaMapper.screen(found.messages.toList(), chatProtected, ChatSensitivity.of(td, chatId))
         // nextFromMessageId is 0 once the chat has no older matches left.
         val done = found.messages.isEmpty() || found.nextFromMessageId == 0L
         // A document search also meets the chat's archives, which are kept for the listing's foot.

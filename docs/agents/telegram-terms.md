@@ -46,6 +46,14 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
   log or crash report (`ApiSecretScrub`), and a pair is whole or not used at all (`ApiPairRules`).
 - **Telegram's own restrictions stay on.** Never set TDLib's `ignore_platform_restrictions`, and
   keep `MediaMapper` skipping messages with a restriction reason.
+- **18+ is listed but blurred (LG6).** A post or chat Telegram marks 18+ (`hasSensitiveContent`) stays
+  in the lists and plays, drawn blurred by default on every build and revealed per tap. It is
+  unblurred only when the app setting "Show sensitive media without blur" is on AND the Telegram
+  account's own `ignore_sensitive_content_restrictions` option is true (`SensitivePolicy.reveal`);
+  the setting row says Telegram controls it when `can_ignore_sensitive_content_restrictions` is
+  false. A backup restore may turn the setting off, never on. A restriction reason other than the
+  sensitive mark still hides the video. Never set the `ignore_*` options: they are read only. The
+  chat's mark is read in `ChatSensitivity` and fails closed (blurred) when TDLib cannot answer.
 - **The loopback hand-off stays on the device.** The external player hand-off (to an app such as VLC)
   and the VLC engine (PR2, only in a build made with `-PtmVlc=true`, off by default) read a video from `LoopbackStream`: 127.0.0.1 only, a token per session, loopback clients
   only, closed when playback ends. The bytes are the same TDLib download the built-in player

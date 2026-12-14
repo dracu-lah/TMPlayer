@@ -12,6 +12,7 @@ import dev.g000sha256.tdl.dto.RestrictionInfo
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import com.tmplayer.data.ChatSensitivity.Read
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -44,7 +45,7 @@ class SensitiveMediaTest {
 
     @Test
     fun `the flag on the message marks the item`() {
-        val item = MediaMapper.fromMessage(message(RestrictionInfo("", true)))
+        val item = MediaMapper.fromMessage(message(RestrictionInfo("", true)), chatProtected = false, chatSensitive = false)
         assertNotNull(item)
         assertTrue(item!!.sensitive)
     }
@@ -57,19 +58,19 @@ class SensitiveMediaTest {
 
     @Test
     fun `both off leaves the item plain`() {
-        assertFalse(MediaMapper.fromMessage(message(null))!!.sensitive)
-        assertFalse(MediaMapper.fromMessage(message(RestrictionInfo("", false)))!!.sensitive)
+        assertFalse(MediaMapper.fromMessage(message(null), chatProtected = false, chatSensitive = false)!!.sensitive)
+        assertFalse(MediaMapper.fromMessage(message(RestrictionInfo("", false)), chatProtected = false, chatSensitive = false)!!.sensitive)
     }
 
     @Test
     fun `a restriction reason still hides the video, marked or not`() {
-        assertNull(MediaMapper.fromMessage(message(RestrictionInfo("all-ios: this video is not available", false))))
+        assertNull(MediaMapper.fromMessage(message(RestrictionInfo("all-ios: this video is not available", false)), chatProtected = false, chatSensitive = false))
         assertNull(MediaMapper.fromMessage(message(RestrictionInfo("all-ios: not available", true)), chatSensitive = true))
     }
 
     @Test
     fun `a saved Home keeps the mark`() {
-        val item = MediaMapper.fromMessage(message(RestrictionInfo("", true)))!!
+        val item = MediaMapper.fromMessage(message(RestrictionInfo("", true)), chatProtected = false, chatSensitive = false)!!
         val back = HomeCache.itemOf(HomeCache.itemJson(item), keepIds = false)!!
         assertTrue(back.sensitive)
         assertFalse(HomeCache.itemOf(HomeCache.itemJson(item.copy(sensitive = false)), keepIds = false)!!.sensitive)
@@ -115,5 +116,58 @@ class SensitiveMediaTest {
     fun `the setting is this profile's own and on the settings map`() {
         assertTrue("show_sensitive" in AccountKeys.ACCOUNT)
         assertNotNull(SettingsMap.row("show_sensitive"))
+    }
+
+    private fun backupWith(value: Boolean) = Backup(
+        createdAt = 0L, appVersion = "1", settings = mapOf("show_sensitive" to value), metadata = emptyMap(),
+        favourites = emptySet(), recentSearches = emptyList(), memory = emptyMap(), resume = emptyList(), watched = emptyList(),
+    )
+
+    private fun item() = MediaMapper.fromMessage(message(RestrictionInfo("", true)), chatProtected = false, chatSensitive = false)!!
+
+    @Test
+    fun `an item is shown plain only with the setting and the Telegram account both on`() {
+        val marked = item()
+        val plain = marked.copy(sensitive = false)
+        assertFalse(SensitivePolicy.reveal(marked, showSetting = false, accountAllows = false))
+        assertFalse(SensitivePolicy.reveal(marked, showSetting = true, accountAllows = false))
+        assertFalse(SensitivePolicy.reveal(marked, showSetting = false, accountAllows = true))
+        assertTrue(SensitivePolicy.reveal(marked, showSetting = true, accountAllows = true))
+        for (setting in listOf(false, true)) for (account in listOf(false, true)) {
+            assertTrue(SensitivePolicy.reveal(plain, setting, account))
+        }
+        assertTrue(SensitivePolicy.controlledByAccount(AccountSensitive(ignores = false, canIgnore = false)))
+        assertFalse(SensitivePolicy.controlledByAccount(AccountSensitive(ignores = false, canIgnore = true)))
+        assertFalse(SensitivePolicy.reveal(marked, true, AccountSensitive.BLURRED))
+    }
+
+    @Test
+    fun `a backup can turn the blur on never, and off`() {
+        val device = mapOf<String, Any>("show_sensitive" to true)
+        val on = Backups.settingsWrites(mapOf("show_sensitive" to false), backupWith(true))
+        assertFalse("show_sensitive" in on)
+        val off = Backups.settingsWrites(device, backupWith(false))
+        assertEquals(false, off["show_sensitive"])
+    }
+
+    @Test
+    fun `chat lookup garbage a supergroup without restriction info, failures fail closed and are not cached`() = runBlocking {
+        ChatSensitivity.forgetAll()
+        // Null restrictionInfo: not marked.
+        assertFalse(ChatSensitivity.of(1L, { 0L }, { Read.Ok(5L) }, { Read.Ok(null) }))
+        // A private chat: not marked.
+        assertFalse(ChatSensitivity.of(2L, { 0L }, { Read.Ok(null) }, { error("unused") }))
+        // The marked supergroup.
+        assertTrue(ChatSensitivity.of(3L, { 0L }, { Read.Ok(5L) }, { Read.Ok(RestrictionInfo("", true)) }))
+        // Either read failing counts as marked (fail closed), and the next call asks again.
+        assertTrue(ChatSensitivity.of(4L, { 0L }, { Read.Failed }, { error("unused") }))
+        assertTrue(ChatSensitivity.of(5L, { 0L }, { Read.Ok(5L) }, { Read.Failed }))
+        assertFalse(ChatSensitivity.of(4L, { 0L }, { Read.Ok(null) }, { error("unused") }))
+        // A good answer is cached per chat, then expires.
+        var reads = 0
+        repeat(3) { ChatSensitivity.of(6L, { 1_000L }, { reads++; Read.Ok(null) }, { error("unused") }) }
+        assertEquals(1, reads)
+        ChatSensitivity.of(6L, { 1_000L + 11 * 60_000L }, { reads++; Read.Ok(null) }, { error("unused") })
+        assertEquals(2, reads)
     }
 }

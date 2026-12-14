@@ -229,6 +229,14 @@ object Td {
     val premium: StateFlow<Boolean> = _premium.asStateFlow()
 
     /**
+     * The account's own 18+ choice, read from TDLib's options and never set by this app (LG6):
+     * `ignore_sensitive_content_restrictions` and `can_ignore_sensitive_content_restrictions`.
+     * Both read off until Telegram says otherwise, so a blur is the default.
+     */
+    private val _sensitiveOption = MutableStateFlow(AccountSensitive.BLURRED)
+    val accountSensitive: StateFlow<AccountSensitive> = _sensitiveOption.asStateFlow()
+
+    /**
      * When Telegram last said it is capping this account's download speed
      * (`updateSpeedLimitNotification`), or 0. See [speedLimitedNow].
      */
@@ -746,7 +754,7 @@ object Td {
                     // Only what a chat's grid lists: a round video or a link preview's video is
                     // found through its own entry (CP81), never added to the grid live.
                     if (!MediaMapper.isVideoContent(update.message.content)) return@collect
-                    MediaMapper.fromMessage(update.message)?.let { item ->
+                    MediaMapper.fromMessage(update.message, chatProtected = false, chatSensitive = ChatSensitivity.of(td, update.message.chatId))?.let { item ->
                         _videoChanges.tryEmit(VideoChange.Added(update.message.chatId, item))
                     }
                 }
@@ -776,6 +784,11 @@ object Td {
             val options = launch {
                 td.optionUpdates.collect { update ->
                     if (update.name == "is_premium") _premium.value = (update.value as? OptionValueBoolean)?.value == true
+                    val flag = (update.value as? OptionValueBoolean)?.value == true
+                    when (update.name) {
+                        AccountSensitive.IGNORE_OPTION -> _sensitiveOption.value = _sensitiveOption.value.copy(ignores = flag)
+                        AccountSensitive.CAN_IGNORE_OPTION -> _sensitiveOption.value = _sensitiveOption.value.copy(canIgnore = flag)
+                    }
                 }
             }
             val speedLimit = launch {
@@ -830,6 +843,7 @@ object Td {
             options.cancel()
             speedLimit.cancel()
             _premium.value = false
+            _sensitiveOption.value = AccountSensitive.BLURRED
             speedLimitedAt = 0L
             folders.cancel()
             _folders.value = emptyList()

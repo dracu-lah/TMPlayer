@@ -107,7 +107,7 @@ class TelegramLinkActions(private val td: TdlClient) {
         val chat = if (chatId != 0L) ChatRepository(td).summary(chatId) else null
         val message = info.message
         val chatProtected = if (chatId != 0L) td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false else false
-        val video = message?.let { MediaMapper.fromMessage(it, chatProtected) }
+        val video = message?.let { MediaMapper.fromMessage(it, chatProtected, if (chatId != 0L) ChatSensitivity.of(td, chatId) else false) }
         LinkRules.decide(
             kidsAllowed = allowed,
             chatId = chatId,
