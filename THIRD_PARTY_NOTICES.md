@@ -124,6 +124,13 @@ relinking note as libVLC, before it ships.
   Android 6 and 7: GNU General Public License version 2 with the Classpath Exception:
   <https://github.com/google/desugar_jdk_libs>
 
+### In-app APK installer (historical note)
+
+Earlier versions of TMPlayer's Android self-installer (`SelfInstaller.kt` and `SelfInstallRules.kt`,
+for sideloaded GitHub builds) followed design patterns from Morphe. Both files have been rewritten
+from scratch in a clean-room implementation against Android's public `PackageInstaller` SDK APIs,
+and the Google Play build (`-PtmPlay=true`) ships only a disabled stub with no self-installer code.
+
 ## Desktop (Windows, Linux and macOS)
 
 ### mediamp 0.5.2 and its mpv runtime

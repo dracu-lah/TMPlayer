@@ -689,6 +689,8 @@ androidComponents {
     // The reviewer demo's activities and service (CP35), declared in the Play build alone.
     if (playBuild) {
         onVariants { variant -> variant.sources.manifests.addStaticManifestFile("src/demo/AndroidManifest.xml") }
+    } else {
+        onVariants { variant -> variant.sources.manifests.addStaticManifestFile("src/noplay/AndroidManifest.xml") }
     }
     onVariants { variant ->
         // Only the builds that have a baseline profile compiled and an updater to install with.

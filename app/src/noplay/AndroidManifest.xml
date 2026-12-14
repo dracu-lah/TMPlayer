@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+          Receives PackageInstaller session status callbacks on Android 12+ via an explicit
+          ComponentName PendingIntent (required for FLAG_MUTABLE on Android 14+). Included in
+          non-Play builds only; Google Play builds do not ship self-installer code.
+        -->
+        <receiver
+            android:name=".data.SelfInstallReceiver"
+            android:exported="false" />
+    </application>
+</manifest>
