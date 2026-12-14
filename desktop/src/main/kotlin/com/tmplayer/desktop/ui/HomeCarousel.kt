@@ -438,7 +438,7 @@ private fun FeaturedBackdrop(pick: FeaturedPick, chatTitle: (Long) -> String, to
     val cover = rememberCover(item, chatTitle(item.chatId))
     // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
     val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
-    val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover) { BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl) }
+    val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover) { BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item) }
     EdgeBackdrop(source, Modifier.fillMaxSize(), topFade = topFade, overhang = if (BigScreen.on) com.tmplayer.ui.components.EDGE_OVERHANG else 0f, onPictured = com.tmplayer.ui.browse.HomeFirstPaint::markReady)
 }
 

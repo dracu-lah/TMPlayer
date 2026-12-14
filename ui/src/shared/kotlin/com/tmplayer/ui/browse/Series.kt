@@ -1541,13 +1541,16 @@ fun SeriesPanel(
                         point = watch.pointOf(episode),
                         finished = watch.finishedEpisode(episode),
                         upNext = next != null && episode.sameAs(next),
+                        // An 18+ episode that is still hidden is revealed by the first press (LG7).
                         onClick = {
-                            val open = onOpenEpisode
-                            if (open != null) {
-                                open(chosen) { val _ = runCatching { rowFocus.requestFocus() } }
-                            } else {
-                                if (episodeReturn) returnEpisode = episode.item.id
-                                onPlay(chosen)
+                            com.tmplayer.ui.components.SensitiveGate.openOrReveal(chosen) {
+                                val open = onOpenEpisode
+                                if (open != null) {
+                                    open(chosen) { val _ = runCatching { rowFocus.requestFocus() } }
+                                } else {
+                                    if (episodeReturn) returnEpisode = episode.item.id
+                                    onPlay(chosen)
+                                }
                             }
                         },
                         // The hold: this episode's own marks (HX108) where the show offers them, else the platform's menu.
@@ -1606,8 +1609,10 @@ fun SeriesPanel(
                         row.pack,
                         large = large,
                         onClick = {
-                            val open = onOpenEpisode
-                            if (open != null) open(row.pack.item) { val _ = runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
+                            com.tmplayer.ui.components.SensitiveGate.openOrReveal(row.pack.item) {
+                                val open = onOpenEpisode
+                                if (open != null) open(row.pack.item) { val _ = runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
+                            }
                         },
                         modifier = cardModifier,
                         focusRequester = packFocus,

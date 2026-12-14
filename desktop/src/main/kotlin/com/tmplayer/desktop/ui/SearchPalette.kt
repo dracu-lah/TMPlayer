@@ -314,7 +314,7 @@ internal fun BoxScope.SearchPalette(
         state.paletteOpen = false
     }
 
-    fun openVideo(group: ResultGroup, play: Boolean) {
+    fun openVideoNow(group: ResultGroup, play: Boolean) {
         search.remember()
         ui.chats.values.forEach { state.noteChatTitle(it.id, it.title) }
         if (group.isShow && !play) {
@@ -358,6 +358,10 @@ internal fun BoxScope.SearchPalette(
             search.submit(word)
         }, onAddChats = { close(); com.tmplayer.ui.browse.AddChatsRequest.ask() }, slow = slow, allTopics = allTopics)
     }
+
+    /** An 18+ video that is still hidden is revealed by the first press, as on a card (LG7); the next one opens it. */
+    fun openVideo(group: ResultGroup, play: Boolean) =
+        com.tmplayer.ui.components.SensitiveGate.openOrReveal(group.lead) { openVideoNow(group, play) }
 
     fun pick(row: PaletteRow, play: Boolean = false) {
         when (row) {
