@@ -171,6 +171,42 @@ class ManifestCrashGuardsTest {
         assertFalse(File("../ui/src/shared/kotlin/com/tmplayer/ui/components/BrandLoader.kt").readText().contains("splash_icon"))
     }
 
+    @Test
+    @Config(sdk = [34])
+    fun `base API 23 drawables avoid v24 aapt gradients while adaptive, round, monochrome and logo drawables draw cleanly`() {
+        for (base in listOf(
+            "drawable/ic_launcher_background.xml",
+            "drawable/ic_launcher_foreground.xml",
+            "drawable/ic_launcher_round_foreground.xml",
+            "drawable/ic_launcher_monochrome.xml",
+            "drawable/splash_icon.xml",
+            "drawable/ic_logo.xml",
+        )) {
+            val xml = File(res, base).readText()
+            assertFalse("$base must not require API 24 aapt:attr", xml.contains("aapt:attr"))
+        }
+        assertTrue(File(res, "drawable-v24/ic_launcher_background.xml").isFile)
+        assertTrue(File(res, "mipmap-anydpi-v26/ic_launcher_round.xml").readText().contains("@drawable/ic_launcher_round_foreground"))
+        assertTrue(File(res, "mipmap/ic_launcher_round.xml").readText().contains("@drawable/ic_launcher_round_foreground"))
+
+        val bitmap = android.graphics.Bitmap.createBitmap(108, 108, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        for (id in listOf(
+            R.mipmap.ic_launcher,
+            R.mipmap.ic_launcher_round,
+            R.drawable.ic_launcher_background,
+            R.drawable.ic_launcher_foreground,
+            R.drawable.ic_launcher_round_foreground,
+            R.drawable.ic_launcher_monochrome,
+            R.drawable.splash_icon,
+            R.drawable.ic_logo,
+        )) {
+            val drawable = checkNotNull(androidx.core.content.res.ResourcesCompat.getDrawable(context.resources, id, context.theme))
+            drawable.setBounds(0, 0, 108, 108)
+            drawable.draw(canvas)
+        }
+    }
+
     // Moved from StoreBillingFlavorTest: same tests, same assertions.
     /**
      * The open source builds (GitHub, F-Droid, preview) sell nothing (T10b): no BILLING permission and

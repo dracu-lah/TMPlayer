@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regenerates the desktop app icons from site/public/logo.svg, the same tile the site and the Android
-# adaptive icon use. Needs ImageMagick 7 with librsvg and Python 3 with Pillow.
+# Regenerates the desktop app icons from site/public/logo.svg and site/public/favicon.svg.
+# Needs ImageMagick 7 with librsvg and Python 3 with Pillow.
 #
 #   desktop/packaging/icons/generate.sh
 #
@@ -9,20 +9,25 @@
 #   hicolor/<n>x<n>.png      the Linux icon theme sizes
 #   tmplayer.png             512 px, the Compose Linux iconFile and the AppImage icon
 #   tmplayer.ico             Windows, 16 to 256 px
-#   tmplayer.icns            macOS, 16 to 1024 px: the tile rounded and inset on Apple's icon grid
+#   tmplayer.icns            macOS, 16 to 1024 px: the superellipse squircle on Apple's 824/1024 Dock grid
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-svg="$root/site/logo.svg"
+svg="$root/site/public/logo.svg"
+fav_svg="$root/site/public/favicon.svg"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# The SVG is 108 user units square at 96 dpi; this density makes librsvg rasterise it at exactly
-# the target size, so each bitmap comes straight from the vector.
+# Rasterise at 2x target resolution via librsvg and downsample to crisp 8-bit RGBA.
+# Sizes up to 32 px use the micro-optical favicon variant so small taskbar icons stay sharp.
 render() { # size out
-  local density
-  density="$(awk -v n="$1" 'BEGIN { printf "%.4f", 96 * n / 108 }')"
-  magick -background none -density "$density" "$svg" -resize "${1}x${1}!" "PNG32:$2"
+	local size="$1" out="$2" src="$svg" base=512 density
+	if ((size <= 32)); then
+		src="$fav_svg"
+		base=108
+	fi
+	density="$(awk -v n="$size" -v b="$base" 'BEGIN { printf "%.4f", 96 * (2 * n) / b }')"
+	magick -background none -density "$density" "$src" -resize "${size}x${size}!" -strip -depth 8 -define png:exclude-chunks=date,time "PNG32:$out"
 }
 
 cp "$svg" "$here/tmplayer.svg"
@@ -40,13 +45,8 @@ ico_sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 img(256).save(f"{here}/tmplayer.ico", format="ICO", sizes=[(n, n) for n in ico_sizes],
               append_images=[img(n) for n in ico_sizes if n != 256])
 
-# macOS draws no mask of its own: an app icon is a rounded square of 824 on a 1024 canvas, with
-# corners of about 185, and the transparent margin around it. The full bleed tile is drawn that way.
-from PIL import ImageDraw
+# macOS draws no mask of its own: an app icon is an 824 px squircle centered on a 1024 canvas.
 tile = img(1024).resize((824, 824), Image.LANCZOS)
-mask = Image.new("L", (824 * 4, 824 * 4), 0)
-ImageDraw.Draw(mask).rounded_rectangle((0, 0, 824 * 4 - 1, 824 * 4 - 1), radius=185 * 4, fill=255)
-tile.putalpha(Image.composite(tile.getchannel("A"), Image.new("L", (824, 824), 0), mask.resize((824, 824), Image.LANCZOS)))
 mac = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
 mac.paste(tile, (100, 100), tile)
 mac.save(f"{here}/tmplayer.icns", format="ICNS")

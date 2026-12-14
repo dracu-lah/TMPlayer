@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,35 +43,49 @@ object AppLogo {
             viewportWidth = 1024f,
             viewportHeight = 1024f,
         ).apply {
-            layer(0xFF1E1E28, TILE)
-            layer(0xFF0E0E12, SCREEN)
-            layer(0xFF3A3A46, TRACK)
-            layer(0xFF2AABEE, PROGRESS)
-            layer(0xFFEDEDF2, PLAYHEAD_AND_TRIANGLE)
+            addPath(
+                pathData = PathParser().parsePathString(TILE).toNodes(),
+                fill = Brush.linearGradient(
+                    colors = listOf(Color(0xFF3B4256), Color(0xFF2A3040)),
+                    start = Offset.Zero,
+                    end = Offset(1024f, 1024f),
+                ),
+            )
+            layer(0xFF0E1016, SCREEN)
+            layer(0xFFFFFFFF, TRACK, alpha = 0.23f)
+            layer(0xFF38B6FF, PROGRESS)
+            layer(0xFFFFFFFF, PLAYHEAD_AND_TRIANGLE)
         }.build()
     }
 
-    private fun ImageVector.Builder.layer(argb: Long, data: String) {
-        addPath(PathParser().parsePathString(data).toNodes(), fill = SolidColor(Color(argb)))
+    private fun ImageVector.Builder.layer(argb: Long, data: String, alpha: Float = 1f) {
+        addPath(
+            pathData = PathParser().parsePathString(data).toNodes(),
+            fill = SolidColor(Color(argb)),
+            fillAlpha = alpha,
+        )
     }
 
     private const val TILE =
-        "M960 1002.666667H64a42.666667 42.666667 0 0 1-42.666667-42.666667V64a42.666667 42.666667 0 0 1 " +
-            "42.666667-42.666667h896a42.666667 42.666667 0 0 1 42.666667 42.666667v896a42.666667 " +
-            "42.666667 0 0 1-42.666667 42.666667z"
-    private const val SCREEN = "M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z"
+        "M512,0 C830,0 926,16 968,58 C1008,98 1024,194 1024,512 C1024,830 1008,926 968,968 " +
+            "C926,1008 830,1024 512,1024 C194,1024 98,1008 58,968 C16,926 0,830 0,512 " +
+            "C0,194 16,98 58,58 C98,16 194,0 512,0 Z"
+    private const val SCREEN =
+        "M512,118.2 C767.6,118.2 845,130.8 873.8,159.6 C897.2,183 897.2,249.6 897.2,409.8 " +
+            "C897.2,570 897.2,636.6 873.8,660 C845,688.8 767.6,701.4 512,701.4 " +
+            "C256.4,701.4 179,688.8 150.2,660 C126.8,636.6 126.8,570 126.8,409.8 " +
+            "C126.8,249.6 126.8,183 150.2,159.6 C179,130.8 256.4,118.2 512,118.2 Z"
     private const val TRACK =
-        "M896 896H597.333333a21.333333 21.333333 0 1 1 0-42.666667h298.666667a21.333333 21.333333 0 1 1 " +
-            "0 42.666667z"
+        "M623.6,804.9 H834.2 A20.7,20.7 0 0 1 834.2,846.3 H623.6 A20.7,20.7 0 0 1 623.6,804.9 Z"
     private const val PROGRESS =
-        "M661.333333 896H128a21.333333 21.333333 0 1 1 0-42.666667h533.333333a21.333333 21.333333 0 1 1 " +
-            "0 42.666667z"
+        "M189.8,804.9 H623.6 A20.7,20.7 0 0 1 623.6,846.3 H189.8 A20.7,20.7 0 0 1 189.8,804.9 Z"
     private const val PLAYHEAD_AND_TRIANGLE =
-        "M640 960c-47.04 0-85.333333-38.293333-85.333333-85.333333s38.293333-85.333333 85.333333-85.333334 " +
-            "85.333333 38.293333 85.333333 85.333334-38.293333 85.333333-85.333333 85.333333zM426.666667 " +
-            "554.666667a21.269333 21.269333 0 0 1-21.333334-21.333334V277.333333a21.333333 21.333333 0 0 1 " +
-            "33.173334-17.749333l192 128a21.333333 21.333333 0 0 1 0 35.498667l-192 128A21.333333 21.333333 " +
-            "0 0 1 426.666667 554.666667z"
+        "M551.6,825.6 A72,72 0 1 1 695.6,825.6 A72,72 0 1 1 551.6,825.6 Z " +
+            "M641.13,423.38 C635.53,444.65 609.07,459.69 556.15,489.75 " +
+            "C504.99,518.82 479.41,533.35 458.8,527.51 C450.27,525.09 442.51,520.51 436.25,514.19 " +
+            "C421.1,498.9 421.1,469.26 421.1,409.98 C421.1,350.7 421.1,321.06 436.25,305.77 " +
+            "C442.51,299.46 450.27,294.87 458.8,292.45 C479.41,286.61 504.99,301.14 556.15,330.21 " +
+            "C609.07,360.27 635.53,375.31 641.13,396.58 C643.44,405.36 643.44,414.6 641.13,423.38 Z"
 }
 
 /**
@@ -149,7 +165,7 @@ fun BrandLockup(
                     Image(
                         AppLogo.Mark,
                         contentDescription = null,
-                        modifier = Modifier.size(size.mark).clip(RoundedCornerShape(size.mark * MARK_CORNER)),
+                        modifier = Modifier.size(size.mark).clip(LogoSquircleShape),
                     )
                 }
             },
@@ -221,6 +237,3 @@ fun BrandLockup(
         }
     }
 }
-
-/** The mark's corner as a share of its side, as the desktop has always clipped it. */
-private const val MARK_CORNER = TILE_CORNER

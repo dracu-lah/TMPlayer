@@ -63,7 +63,7 @@ fun AppTile(size: Dp, modifier: Modifier = Modifier) {
     Image(
         AppLogo.Mark,
         contentDescription = null,
-        modifier = modifier.size(size).clip(RoundedCornerShape(size * TILE_CORNER)),
+        modifier = modifier.size(size).clip(LogoSquircleShape),
     )
 }
 

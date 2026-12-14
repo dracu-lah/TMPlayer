@@ -8,12 +8,11 @@
 # Run it from anywhere: paths are resolved against the repository root.
 set -eu
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 
-# The PWA icon is the plain mark. A density of 512 over the 108 unit viewBox renders the vector at
-# its final size rather than upscaling a small raster.
-magick -background none -density 512 "$root/site/public/logo.svg" \
-    -resize 512x512 -strip "$root/site/public/icon-512.png"
+# The PWA icon is the plain mark, rendered at 2x (1024px) via librsvg and downsampled cleanly to 8-bit RGBA 512x512.
+magick -background none -density 192 "$root/site/public/logo.svg" \
+	-resize 512x512 -strip -depth 8 "PNG32:$root/site/public/icon-512.png"
 
 # The social card is drawn in HTML from the site's own stylesheet, so the type and the TV and phone
 # frames match the home page hero. It is served over a local web server because Chromium will not
@@ -27,12 +26,12 @@ server=$!
 trap 'kill "$server" 2>/dev/null; rm -rf "$tmp"' EXIT
 sleep 1
 card() {
-    chromium-browser --headless=new --disable-gpu --no-sandbox --hide-scrollbars \
-        --user-data-dir="$tmp/profile" \
-        --force-device-scale-factor=1 --force-prefers-reduced-motion --window-size=1200,630 \
-        --virtual-time-budget=6000 --screenshot="$tmp/og.png" \
-        "http://127.0.0.1:$port/scripts/$1" 2>/dev/null
-    magick "$tmp/og.png" -strip -depth 8 -define png:color-type=2 "$2"
+	chromium-browser --headless=new --disable-gpu --no-sandbox --hide-scrollbars \
+		--user-data-dir="$tmp/profile" \
+		--force-device-scale-factor=1 --force-prefers-reduced-motion --window-size=1200,630 \
+		--virtual-time-budget=6000 --screenshot="$tmp/og.png" \
+		"http://127.0.0.1:$port/scripts/$1" 2>/dev/null
+	magick "$tmp/og.png" -strip -depth 8 -define png:color-type=2 "$2"
 }
 card og-card.html "$root/site/public/og.png"
 echo "wrote site/public/icon-512.png and site/public/og.png"
