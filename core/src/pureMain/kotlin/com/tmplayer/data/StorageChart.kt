@@ -129,11 +129,11 @@ object StorageChart {
         val wholePercent: Int get() = (fraction * 100).roundToInt().coerceIn(0, 100)
     }
 
-    /** TMPlayer's share of the device's storage; null when the disk is not known or nothing is held. */
+    /** TMPlayer's share of the device's storage; null when the disk is not known. Nothing held gives 0 with [DeviceShare.tiny] set. */
     fun deviceShare(figures: Figures): DeviceShare? {
         if (figures.deviceTotal <= 0) return null
-        val raw = figures.bytes(Part.Downloads).toDouble() + figures.bytes(Part.Unfinished) +
-            figures.bytes(Part.Recent) + figures.bytes(Part.Unmatched) + figures.bytes(Part.Pictures)
+        val raw = listOf(Part.Downloads, Part.Unfinished, Part.Recent, Part.Unmatched, Part.Pictures)
+            .sumOf { figures.bytes(it).coerceAtLeast(0).toDouble() }
         val fraction = (raw / figures.deviceTotal).let { if (it.isNaN()) 0.0 else it.coerceIn(0.0, 1.0) }
         return DeviceShare(fraction, tiny = fraction < TINY_SHARE)
     }
@@ -147,7 +147,7 @@ object StorageChart {
     /**
      * Each of TMPlayer's parts as a per cent of its total. A part under 1 per cent is flagged
      * [AppPercent.underOne] (shown "<1%"); the others are rounded by largest remainder so they add
-     * up to the rounded share the "<1%" parts leave, and the list reads as 100.
+     * up to the rounded share the "<1%" parts leave: 100 when there are none, a little under otherwise.
      */
     fun appPercents(figures: Figures): Map<Part, AppPercent> {
         val parts = figures.shown.filter { it.mine }

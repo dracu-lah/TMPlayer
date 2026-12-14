@@ -121,7 +121,7 @@ class StorageChartTest {
     }
 
     @Test
-    fun `percents of the app total add up to 100 and tiny parts read under one`() {
+    fun `percents of the app total add up to 100 without tiny parts, and tiny parts read under one`() {
         val p = StorageChart.appPercents(figures(downloads = 1, unfinished = 1, recent = 1))
         assertEquals(100, p.values.sumOf { it.percent })
         val q = StorageChart.appPercents(figures(downloads = 10 * gb, recent = 10 * gb, pictures = 10 * gb))
@@ -132,6 +132,20 @@ class StorageChartTest {
         assertEquals(100, r.getValue(Part.Downloads).percent)
         val rows = StorageChart.appPercents(figures(downloads = 505, unfinished = 300, recent = 195))
         assertEquals(100, rows.values.sumOf { it.percent })
+    }
+
+    @Test
+    fun `a share exactly at the tiny line is not tiny`() {
+        val share = StorageChart.deviceShare(figures(pictures = 1000, total = 1_000_000, free = 0))
+        assertEquals(StorageChart.TINY_SHARE, share?.fraction ?: -1.0, 1e-12)
+        assertFalse(share?.tiny == true)
+    }
+
+    @Test
+    fun `under one parts leave the shown percents under 100`() {
+        val p = StorageChart.appPercents(figures(downloads = 496, unfinished = 496, recent = 8))
+        assertTrue(p.getValue(Part.Recent).underOne)
+        assertEquals(99, p.values.sumOf { it.percent })
     }
 
     @Test
