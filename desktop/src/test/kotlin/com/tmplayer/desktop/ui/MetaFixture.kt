@@ -65,6 +65,8 @@ internal object MetaFixture {
                 "search/movie" in url && "Big Buck Bunny" in url -> """{"results":[$BUNNY]}"""
                 "search/tv" in url && "Harbour Lights" in url -> """{"results":[$HARBOUR]}"""
                 "/movie/10378/images" in url -> """{"logos":[{"file_path":"/render-bbb-logo.png","iso_639_1":"en","aspect_ratio":3.6,"width":900,"height":250,"vote_average":5.3,"vote_count":3}]}"""
+                // The matcher's own details call (images appended) now repeats the search row's words.
+                "/movie/10378?" in url && "append_to_response=images" in url -> BUNNY_DETAILS
                 "/movie/10378?" in url -> BUNNY_EXTRAS
                 "/tv/7002?" in url -> HARBOUR_EXTRAS
                 "/tv/7002/season/" in url -> """{"name":"The Storm","overview":"The storm reaches the harbour, and Mara has to choose between the boat and the house.","still_path":null}"""
@@ -123,6 +125,8 @@ internal object MetaFixture {
     private const val BUNNY = """{"id":10378,"title":"Big Buck Bunny","original_title":"Big Buck Bunny","release_date":"2008-04-10",
         "overview":"A gentle giant of a rabbit wakes to a perfect spring morning, until three bored rodents start picking on the forest's smallest creatures. Patience runs out, and the bunny plans a comeback worthy of a cartoon.",
         "poster_path":"/render-bbb.webp","backdrop_path":"/render-bbb-wide.webp"}"""
+
+    private val BUNNY_DETAILS = BUNNY.trimEnd().removeSuffix("}") + "," + BUNNY_EXTRAS.trim().removePrefix("{")
 
     private const val HARBOUR = """{"id":7002,"name":"Harbour Lights","original_name":"Harbour Lights","first_air_date":"2023-02-01",
         "overview":"A lighthouse keeper's daughter takes over the family boatyard and finds the town's past in its ledgers.",
