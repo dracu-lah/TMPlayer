@@ -599,6 +599,8 @@ internal fun ReviewButton(
     enabled: Boolean = true,
     busy: Boolean = false,
     large: Boolean = false,
+    /** Shrinks a little under a finger, as a pill does (Storage use's Clear). */
+    press: Boolean = false,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
@@ -623,6 +625,7 @@ internal fun ReviewButton(
     Row(
         modifier
             .heightIn(min = 48.dp)
+            .then(if (press) Modifier.pressScale(interactions, Micro.PillPressScale) else Modifier)
             .clip(CircleShape)
             .focusRing(focused && kind != ButtonKind.Danger, CircleShape, rest = rest)
             .background(background)
@@ -652,4 +655,4 @@ internal fun ReviewButton(
     }
 }
 
-private val Tabular = TextStyle(fontFeatureSettings = "tnum")
+internal val Tabular = TextStyle(fontFeatureSettings = "tnum")

@@ -4289,7 +4289,15 @@
     "some_did_not_move": "Some downloads did not move",
     "the_default_folders": "the default folders",
     "title": "Storage",
-    "unreachable_at_start": "{folder} can't be reached, so default folders are used for now. Nothing was removed. Reconnect and restart."
+    "unreachable_at_start": "{folder} can't be reached, so default folders are used for now. Nothing was removed. Reconnect and restart.",
+    "usage_choose": "Choose videos",
+    "usage_clear": "Clear {size}",
+    "usage_clear_nothing": "Nothing ticked",
+    "usage_device_share": "TMPlayer uses {percent} of this device's storage",
+    "usage_device_share_tiny": "TMPlayer uses less than 0.1% of this device's storage",
+    "usage_empty": "Nothing stored yet. Videos you play or download show up here.",
+    "usage_share_under_one": "<1%",
+    "usage_title": "Storage use"
   },
   "submaker": {
     "ai_label": "AI translation",
