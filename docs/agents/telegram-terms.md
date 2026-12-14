@@ -54,6 +54,11 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
   false. A backup restore may turn the setting off, never on. A restriction reason other than the
   sensitive mark still hides the video. Never set the `ignore_*` options: they are read only. The
   chat's mark is read in `ChatSensitivity` and fails closed (blurred) when TDLib cannot answer.
+  Drawing (LG7): every picture of a video goes through `SensitiveGate` (`SensitiveShield`,
+  `BackdropSource.gated`, `rememberLoaderContent(gated)`); a hidden video draws its minithumbnail
+  only (blurred where the platform blurs), never the sharp thumbnail or an online poster, and the
+  first press reveals it for the session (`openOrReveal`). Nothing 18+ leaves the app: no Play next
+  entry, TV channel card, widget picture, notification or media session artwork.
 - **The loopback hand-off stays on the device.** The external player hand-off (to an app such as VLC)
   and the VLC engine (PR2, only in a build made with `-PtmVlc=true`, off by default) read a video from `LoopbackStream`: 127.0.0.1 only, a token per session, loopback clients
   only, closed when playback ends. The bytes are the same TDLib download the built-in player

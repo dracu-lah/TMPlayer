@@ -85,7 +85,15 @@ object WatchNextPublisher {
                     runCatching {
                         when (change) {
                             is WatchNext.Change.Remove -> existing[change.internalId]?.let { delete(context, it.id) }
-                            is WatchNext.Change.Upsert -> upsert(context, change.entry, existing[change.entry.internalId])
+                            is WatchNext.Change.Upsert -> {
+                                // An 18+ video never goes on the launcher (LG7): the home screen cannot blur it, and the
+                                // title and picture are the video's own. Any row it had comes out.
+                                if (isSensitive(change.entry.video.chatId, change.entry.video.messageId)) {
+                                    existing[change.entry.internalId]?.let { delete(context, it.id) }
+                                } else {
+                                    upsert(context, change.entry, existing[change.entry.internalId])
+                                }
+                            }
                         }
                     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else Log.w(TAG, "Play next row not written", it) }
                 }
@@ -120,6 +128,10 @@ object WatchNextPublisher {
                 for ((internalId, row) in wanting) {
                     runCatching {
                         val (chat, message) = idsOf(internalId) ?: return@runCatching
+                        if (isSensitive(chat, message)) {
+                            delete(context, row.id)
+                            return@runCatching
+                        }
                         val poster = posterFor(context, chat, message, fallback = false) ?: return@runCatching
                         val values = ContentValues().apply { putPoster(this, poster) }
                         // profile-notifications: under apply's OutsideWrites.mayWriteNow, or a removal
@@ -131,6 +143,14 @@ object WatchNextPublisher {
             }
         }
     }
+
+    /**
+     * Whether Telegram marks the video 18+ ([com.tmplayer.data.MediaItem.sensitive], which fails closed
+     * on a chat it cannot read). No answer at all (the message is gone, Telegram late) says no: such an
+     * entry is written with the app's mark in place of a picture, as before.
+     */
+    private suspend fun isSensitive(chat: Long, message: Long): Boolean =
+        withTimeoutOrNull(ART_TIMEOUT_MS) { mediaLookup(chat, message) }?.sensitive == true
 
     /** The video a launch from the home screen asks for, or null for any other launch. */
     fun videoFrom(intent: Intent?): WatchNext.Video? {

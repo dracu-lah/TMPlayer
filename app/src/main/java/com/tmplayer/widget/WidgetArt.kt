@@ -105,8 +105,8 @@ object WidgetArt {
         val key = keyOf(video)
         val item = withTimeoutOrNull(STEP_TIMEOUT_MS) { WatchNextPublisher.mediaLookup(video.chatId, video.messageId) }
             ?: return false
-        if (!item.canBeSaved) {
-            // A protected chat: no picture of it leaves the app, and the ones kept before go.
+        if (!item.canBeSaved || item.sensitive) {
+            // A protected chat, or a video Telegram marks 18+ (LG7): no picture of it leaves the app, and the ones kept before go.
             prune(context, keep = null)
             return false
         }
