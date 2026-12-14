@@ -1206,7 +1206,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * still in TDLib's cache has no path and goes, since signing out empties that cache anyway.
      */
     suspend fun clearEverything(keepDownloads: Boolean = false) {
-        prefs.edit { prefs ->
+        val updated = prefs.edit { prefs ->
             val theme = prefs[THEME_CHOICE]
             val pureBlack = prefs[PURE_BLACK]
             val accent = prefs[ACCENT]
@@ -1267,7 +1267,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         liveResume.clearFolder(activeWriteFolder())
-        notifyLaunchFlags(hasLockOnOpen = false, openLastChat = false)
+        notifyLaunchFlags(updated)
     }
 
     /**
@@ -1278,7 +1278,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * last profile.
      */
     suspend fun clearAccountData(keepDownloads: Boolean = false) {
-        prefs.edit { prefs ->
+        val updated = prefs.edit { prefs ->
             for ((key, value) in prefs.asMap().entries.toList()) {
                 val name = key.name
                 if (!AccountKeys.isAccount(name)) continue
@@ -1291,7 +1291,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         liveResume.clearFolder(activeWriteFolder())
-        notifyLaunchFlags(hasLockOnOpen = null, openLastChat = false)
+        notifyLaunchFlags(updated)
     }
 
     /**
@@ -1320,8 +1320,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     val openLastChat: Flow<Boolean> = read { it[OPEN_LAST_CHAT] ?: false }
 
     suspend fun setOpenLastChat(value: Boolean) {
-        prefs.edit { it[OPEN_LAST_CHAT] = value }
-        notifyLaunchFlags(hasLockOnOpen = null, openLastChat = value)
+        val updated = prefs.edit { it[OPEN_LAST_CHAT] = value }
+        notifyLaunchFlags(updated)
     }
 
     /**
@@ -3688,7 +3688,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(PIN_WAIT_LEFT)
             it.remove(PIN_WAIT_STAMP)
         }
-        notifyLaunchFlags(hasLockOnOpen = hasLockOnOpenOf(updated), openLastChat = null)
+        notifyLaunchFlags(updated)
     }
 
     /**
@@ -3696,7 +3696,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * lock. The chosen chats are kept, so setting a PIN and the lock again starts from them.
      */
     suspend fun removePin() {
-        prefs.edit {
+        val updated = prefs.edit {
             it.remove(APP_PIN)
             it.remove(PIN_FAILURES)
             it.remove(PIN_WAIT_LEFT)
@@ -3705,7 +3705,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(LOCK_BIOMETRIC)
             it.remove(KIDS_LOCK)
         }
-        notifyLaunchFlags(hasLockOnOpen = false, openLastChat = null)
+        notifyLaunchFlags(updated)
     }
 
     /**
@@ -3746,13 +3746,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // A fingerprint only opens the pad that asks when the app opens: with that off it goes too.
             if (!on) it.remove(LOCK_BIOMETRIC)
         }
-        notifyLaunchFlags(hasLockOnOpen = hasLockOnOpenOf(updated), openLastChat = null)
+        notifyLaunchFlags(updated)
     }
 
     /** The kids lock's switch. Ignored without a PIN ([KidsLock.inForce]). */
     suspend fun setKidsLock(on: Boolean) {
         val updated = prefs.edit { it[KIDS_LOCK] = on }
-        notifyLaunchFlags(hasLockOnOpen = hasLockOnOpenOf(updated), openLastChat = null)
+        notifyLaunchFlags(updated)
     }
 
     /** The chats the kids lock allows, replacing the last choice whole. */
@@ -3766,7 +3766,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * forgotten PIN) never passes through this app's own sign out, which clears them anyway.
      */
     suspend fun clearAppLock() {
-        prefs.edit {
+        val updated = prefs.edit {
             it.remove(APP_PIN)
             it.remove(PIN_FAILURES)
             it.remove(PIN_WAIT_LEFT)
@@ -3776,7 +3776,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(KIDS_LOCK)
             it.remove(KIDS_CHATS)
         }
-        notifyLaunchFlags(hasLockOnOpen = false, openLastChat = null)
+        notifyLaunchFlags(updated)
     }
 
     /**
@@ -4555,16 +4555,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         return (owner ?: ctx[AccountOwner]?.stamp)?.folder ?: Accounts.activeFolder.value
     }
 
-    private fun hasLockOnOpenOf(prefs: Preferences): Boolean {
-        val pinSet = prefs[APP_PIN] != null
-        return pinSet && (prefs[LOCK_ON_OPEN] == true || KidsLock.inForce(prefs[KIDS_LOCK] == true, pinSet))
-    }
-
-    private suspend fun notifyLaunchFlags(hasLockOnOpen: Boolean?, openLastChat: Boolean?) {
-        if (!liveResume.hasCrashFile()) return
+    /**
+     * Mirrors the launch flags of [updated], the store as an edit left it, for the shell's first
+     * frame ([onLaunchFlagsChanged]). Always recomputed from the whole store, never assumed from the
+     * edit, so a sign out that keeps the app lock keeps it mirrored too. Only the process's disk
+     * store ([openDataStore]) is mirrored: Demo mode's sandbox must not unlock the real launch.
+     */
+    private suspend fun notifyLaunchFlags(updated: Preferences) {
+        if (prefs !== mirroredStore) return
         val listener = onLaunchFlagsChanged ?: return
         val folder = activeWriteFolder()
-        val _ = runCatching { listener(folder, hasLockOnOpen, openLastChat) }
+        val _ = runCatching { listener(folder, launchLockedOf(updated), updated[OPEN_LAST_CHAT] ?: false) }
     }
 
     /**
@@ -5009,7 +5010,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
             evictOldestHistory(prefs)
         }
-        notifyLaunchFlags(hasLockOnOpen = hasLockOnOpenOf(updated), openLastChat = updated[OPEN_LAST_CHAT] ?: false)
+        notifyLaunchFlags(updated)
     }
 
     /**
@@ -5140,7 +5141,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
          * flags without waiting on DataStore during frame-1 startup.
          */
         @Volatile
-        var onLaunchFlagsChanged: ((folder: String?, hasLockOnOpen: Boolean?, openLastChat: Boolean?) -> Unit)? = null
+        var onLaunchFlagsChanged: ((folder: String?, hasLockOnOpen: Boolean, openLastChat: Boolean) -> Unit)? = null
+
+        /** The store [openDataStore] opened: the one whose launch flags are mirrored. */
+        @Volatile
+        private var mirroredStore: DataStore<Preferences>? = null
+
+        /** Whether the app asks for its PIN before Home shows: the lock on open, or the kids lock in force. */
+        fun launchLockedOf(prefs: Preferences): Boolean {
+            val pinSet = prefs[APP_PIN] != null
+            return (pinSet && prefs[LOCK_ON_OPEN] == true) || KidsLock.inForce(prefs[KIDS_LOCK] == true, pinSet)
+        }
 
         /** Whether the Tips card may show on Home: the tour was never taken or turned down. */
         fun tipsDue(state: TourState): Boolean = state == TourState.Never
@@ -5152,6 +5163,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
          */
         fun openDataStore(file: File): DataStore<Preferences> =
             AccountScopedDataStore.opened(openSafeDataStore(file)).also { store ->
+                mirroredStore = store
                 LiveResumeHeartbeat.bindCrashFile(
                     store,
                     File(file.parentFile ?: File("."), LiveResumeHeartbeat.FILE_NAME),

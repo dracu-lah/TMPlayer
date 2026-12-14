@@ -230,8 +230,6 @@ object LiveResumeHeartbeat {
             ensureFolderChecked(activeFolder)
         }
 
-        fun hasCrashFile(): Boolean = crashBaseFile != null
-
         /** Immediate in-memory overlay for [stamp], or null when none or [stamp] is no longer current. */
         fun overlayFor(stamp: AccountStamp = Accounts.stamp): LiveOverlay? {
             if (Accounts.stamp != stamp || Accounts.activeFolder.value != stamp.folder) return null

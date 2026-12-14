@@ -483,9 +483,8 @@ object HomeCache {
                 chats = chats,
                 rows = rows,
             )
-        } catch (_: CorruptBinaryCache) {
-            null
         } catch (_: Throwable) {
+            // CorruptBinaryCache from a lying count or length, or anything else garbage can cause.
             null
         }
     }
