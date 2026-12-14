@@ -16,6 +16,7 @@ import { detailPath, shortLength, tileCard, useProgress, watchPath } from './Vid
 import { cardMenu } from '../ui/CardMenu'
 import type { HomeRow, Tile } from '../tg/types'
 import { onGlobal } from '../ui/globalInput'
+import { blurredNow } from '../ui/sensitive'
 
 /** Nobody has touched the page for this long: the carousel stops on the page it is on. */
 const IDLE_MS = 60_000
@@ -335,7 +336,7 @@ function HeroPicture(props: { tile: Tile; first?: boolean }) {
         })
     })
     return (
-        <div class="hero-pic" style={{ background: src() ? undefined : coverBackground(tileCard(props.tile, true).title) }}>
+        <div class="hero-pic" classList={{ blurred: blurredNow(props.tile.item) }} style={{ background: src() ? undefined : coverBackground(tileCard(props.tile, true).title) }}>
             <Show when={src()}>
                 <For each={[src()!]}>
                     {(url) => (

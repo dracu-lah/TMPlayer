@@ -608,6 +608,7 @@ dialog.lock-cover::backdrop { background: var(--bg); }
 /* An 18+ video's pictures stay blurred until shown (LG8, ui/sensitive.ts); the veil names the mark and the way to show it. */
 .card-art.blurred img, .card-art.blurred .card-preview, .episode-still.blurred img, .pc-status-inner.blurred .pc-status-art, .pc-loader.blurred .pc-loader-art, .pc-loader.blurred .pc-loader-poster { filter: blur(26px); transform: scale(1.12); }
 .episode-still.blurred, .pc-status-inner.blurred .pc-status-art { overflow: hidden; }
+.hero-pic.blurred img, .tv-hero-art.blurred img { filter: blur(30px); transform: scale(1.12); }
 .detail-pic.blurred img { filter: blur(34px); transform: scale(1.12); }
 /* No Play over a picture that is still blurred: the press shows it first. */
 .blurred .card-hover { display: none; }
