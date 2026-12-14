@@ -209,14 +209,17 @@ object VideoCopies {
     const val SCALED_LENGTH = 0.05
 
     /**
-     * The languages a copy's name announces, as track codes ("ta", "hi"): the audio its uploader
-     * named. Empty for a name that names none, which is most of them.
+     * The languages a copy's name (else its caption or title) announces, as track codes ("ta", "hi"):
+     * the audio its uploader named. Empty when none is named, which is most of them.
      */
-    fun languagesOf(item: MediaItem): Set<String> = languagesIn(item.fileName.ifBlank { item.title })
+    fun languagesOf(item: MediaItem): Set<String> =
+        languagesIn(item.fileName)
+            .ifEmpty { languagesIn(item.caption) }
+            .ifEmpty { languagesIn(item.title) }
 
     /** [languagesOf] for a bare name. */
     fun languagesIn(name: String): Set<String> =
-        name.lowercase().split(NOT_WORD).mapNotNullTo(LinkedHashSet()) { LANGUAGES[it] }
+        if (name.isBlank()) emptySet() else name.lowercase().split(NOT_WORD).mapNotNullTo(LinkedHashSet()) { LANGUAGES[it] }
 
     /**
      * The picture a copy is, as a badge names it ("4K", "1080p"), read as the copies list reads it
@@ -228,11 +231,11 @@ object VideoCopies {
 
     /**
      * The picture's height a copy was made at, 2160 for 4K: from the name where it says ("1080p",
-     * "4K"), else from the size Telegram states, the shorter side. Null when neither says.
+     * "4K"), else from the size Telegram states, else from the caption. Null when none says.
      */
     fun heightOf(item: MediaItem): Int? {
         val name = item.fileName.ifBlank { item.title }
-        val marked = EpisodeCopies.markers(name).firstNotNullOfOrNull { it.toIntOrNull() }
+        val marked = markedHeightIn(name) ?: item.caption.takeIf { it.isNotBlank() }?.let(::markedHeightIn)
         // The size Telegram states decides the picture ([QualityRead], HX38): a name that says
         // 720p over a file 1920 wide is a 1080p. The name's own height stands where it agrees
         // with the size (1440 stays 1440), and the size's where it does not.
@@ -249,12 +252,17 @@ object VideoCopies {
         if (marked != null) return marked
         // "HDRip - 1080.mkv": the height with its "p" left off, which the release reader allows
         // where the rest of the name is release words.
-        return when (MediaText.qualityTags(name).firstOrNull()) {
-            "4K" -> 2160
-            "1080p" -> 1080
-            "720p" -> 720
-            else -> null
-        }
+        return tagHeightIn(name) ?: item.caption.takeIf { it.isNotBlank() }?.let(::tagHeightIn)
+    }
+
+    private fun markedHeightIn(text: String): Int? =
+        EpisodeCopies.markers(text).firstNotNullOfOrNull { it.toIntOrNull()?.takeIf { h -> h in 120..8640 } }
+
+    private fun tagHeightIn(text: String): Int? = when (MediaText.qualityTags(text).firstOrNull()) {
+        "4K" -> 2160
+        "1080p" -> 1080
+        "720p" -> 720
+        else -> null
     }
 
     /**
@@ -441,6 +449,234 @@ data class QualityHabit(val counts: Map<Int, Int> = emptyMap()) {
 
 /** The short name a copy goes by on a button: "1080p", "4K", else its size. */
 fun MediaItem.copyQuality(): String = VideoCopies.qualityLabel(this) ?: MediaText.formatSize(sizeBytes)
+
+/**
+ * Distinct version choices built from a video's [MediaItem.versions] (T3.41):
+ * - [tiles]: one quality tile per distinct known resolution (highest first), carrying the best
+ *   copy at that quality and its [QualityTile.sizeBytes];
+ * - [languages]: distinct ISO 639-1 audio-language codes read from each copy's file name, else its
+ *   caption or title;
+ * - [rows]: deduplicated version rows ordered best quality first, reading codec, source, audio and
+ *   subtitle hints from the file name first and falling back to the caption, with [VersionRow.postedDay]
+ *   populated only when [datesDiffer].
+ */
+data class VersionChoices(
+    val tiles: List<QualityTile>,
+    val languages: List<String>,
+    val rows: List<VersionRow>,
+    val datesDiffer: Boolean,
+) {
+    data class QualityTile(
+        val height: Int,
+        val label: String,
+        val best: MediaItem,
+        val sizeBytes: Long,
+        val count: Int,
+    )
+
+    data class VersionRow(
+        val lead: MediaItem,
+        val same: List<MediaItem>,
+        val height: Int?,
+        val quality: String?,
+        val videoCodec: String?,
+        val dynamicRange: String?,
+        val source: String?,
+        val languages: List<String>,
+        val audio: String?,
+        val hasSubtitles: Boolean,
+        val sizeBytes: Long,
+        val postedDay: Int?,
+    )
+
+    /** Picks the best copy at [height], preferring [language] (else [current]'s language) when present. */
+    fun pickQuality(height: Int, current: MediaItem? = null, language: String? = null): MediaItem? {
+        val matching = rows.filter { it.height == height }
+        if (matching.isEmpty()) return null
+        val wantLang = language ?: current?.let { cur -> VideoCopies.languagesOf(cur).firstOrNull() }
+        if (wantLang != null) {
+            matching.firstOrNull { wantLang in it.languages }?.let { return it.lead }
+        }
+        return matching.firstOrNull()?.lead
+    }
+
+    /** Picks the best copy carrying [language], preferring [current]'s quality height when present. */
+    fun pickLanguage(language: String, current: MediaItem? = null): MediaItem? {
+        val matching = rows.filter { language in it.languages }
+        if (matching.isEmpty()) return null
+        val wantHeight = current?.let(VideoCopies::heightOf)
+        if (wantHeight != null) {
+            matching.firstOrNull { it.height == wantHeight }?.let { return it.lead }
+        }
+        return matching.firstOrNull()?.lead
+    }
+
+    companion object {
+        fun of(
+            copies: List<MediaItem>,
+            currentId: String? = null,
+            allowed: Set<Long>? = ChatGate.browsing.value,
+        ): VersionChoices {
+            if (copies.isEmpty()) {
+                return VersionChoices(emptyList(), emptyList(), emptyList(), datesDiffer = false)
+            }
+            val files = VideoCopies.distinctFiles(copies, allowed)
+            if (files.isEmpty()) {
+                return VersionChoices(emptyList(), emptyList(), emptyList(), datesDiffer = false)
+            }
+            val sorted = files
+                .map { (lead, same) ->
+                    val chosen = if (currentId != null) same.firstOrNull { it.id == currentId } ?: lead else lead
+                    chosen to same
+                }
+                .sortedWith { a, b -> EpisodeVersions.byQuality.compare(a.first, b.first) }
+
+            val rawDays = sorted.mapNotNull { (copy, _) -> (copy.date / 86_400).takeIf { copy.date > 0 } }
+            val datesDiffer = rawDays.distinct().size > 1
+
+            val merged = LinkedHashMap<RowKey, VersionRow>()
+            for ((copy, same) in sorted) {
+                val parsed = readRowFacts(copy)
+                val day = if (datesDiffer && copy.date > 0) copy.date / 86_400 else null
+                val key = RowKey(
+                    chatId = copy.chatId,
+                    height = parsed.height,
+                    videoCodec = parsed.videoCodec,
+                    dynamicRange = parsed.dynamicRange,
+                    source = parsed.source,
+                    languages = parsed.languages,
+                    audio = parsed.audio,
+                    hasSubtitles = parsed.hasSubtitles,
+                    sizeBytes = copy.sizeBytes.coerceAtLeast(0L),
+                    durationSec = copy.durationSec.coerceAtLeast(0),
+                    postedDay = day,
+                    locality = copy.locality,
+                    canBeSaved = copy.canBeSaved,
+                )
+                val existing = merged[key]
+                if (existing == null) {
+                    merged[key] = VersionRow(
+                        lead = copy,
+                        same = same,
+                        height = parsed.height,
+                        quality = parsed.quality,
+                        videoCodec = parsed.videoCodec,
+                        dynamicRange = parsed.dynamicRange,
+                        source = parsed.source,
+                        languages = parsed.languages,
+                        audio = parsed.audio,
+                        hasSubtitles = parsed.hasSubtitles,
+                        sizeBytes = copy.sizeBytes.coerceAtLeast(0L),
+                        postedDay = day,
+                    )
+                } else {
+                    val combined = (existing.same + same).distinctBy { it.id }
+                    val nextLead = if (currentId != null && combined.any { it.id == currentId }) {
+                        combined.firstOrNull { it.id == currentId } ?: existing.lead
+                    } else {
+                        existing.lead
+                    }
+                    merged[key] = existing.copy(lead = nextLead, same = combined)
+                }
+            }
+
+            val rows = merged.values.toList()
+            val finalDatesDiffer = rows.mapNotNull { (it.lead.date / 86_400).takeIf { _ -> it.lead.date > 0 } }.distinct().size > 1
+            val finalRows = if (finalDatesDiffer == datesDiffer) {
+                rows
+            } else {
+                rows.map { it.copy(postedDay = null) }
+            }
+
+            val byHeight = LinkedHashMap<Int, MutableList<VersionRow>>()
+            val languageSet = LinkedHashSet<String>()
+            for (row in finalRows) {
+                row.height?.let { h -> byHeight.getOrPut(h) { mutableListOf() } += row }
+                languageSet.addAll(row.languages)
+            }
+            val tiles = byHeight.entries
+                .sortedByDescending { it.key }
+                .mapNotNull { (height, bucket) ->
+                    val bestRow = bucket.firstOrNull { !QualityRead.lowGrade(it.lead) } ?: bucket.firstOrNull() ?: return@mapNotNull null
+                    val label = if (height >= 2160) "4K" else "${height}p"
+                    QualityTile(
+                        height = height,
+                        label = label,
+                        best = bestRow.lead,
+                        sizeBytes = bestRow.sizeBytes,
+                        count = bucket.size,
+                    )
+                }
+
+            return VersionChoices(
+                tiles = tiles,
+                languages = languageSet.toList(),
+                rows = finalRows,
+                datesDiffer = finalDatesDiffer,
+            )
+        }
+
+        private fun readRowFacts(item: MediaItem): ParsedFacts {
+            val primaryText = item.fileName.ifBlank { item.title }
+            val fromName = MediaFacts.read(primaryText, item.width, item.height)
+            val fromCaption = item.caption.takeIf { it.isNotBlank() }?.let { MediaFacts.read(it, item.width, item.height) }
+            val height = VideoCopies.heightOf(item)
+            val quality = height?.let { if (it >= 2160) "4K" else "${it}p" }
+            val langs = LinkedHashSet<String>().apply {
+                addAll(fromName.languages)
+                addAll(VideoCopies.languagesIn(item.fileName))
+                if (isEmpty() && item.caption.isNotBlank()) {
+                    fromCaption?.languages?.let(::addAll)
+                    addAll(VideoCopies.languagesIn(item.caption))
+                }
+                if (isEmpty()) {
+                    addAll(VideoCopies.languagesIn(item.title))
+                }
+            }.toList()
+            val tracks = if (fromName.tracks.isNotEmpty()) fromName.tracks else fromCaption?.tracks.orEmpty()
+            return ParsedFacts(
+                height = height,
+                quality = quality,
+                videoCodec = fromName.videoCodec ?: fromCaption?.videoCodec,
+                dynamicRange = fromName.dynamicRange ?: fromCaption?.dynamicRange,
+                source = fromName.source ?: fromCaption?.source,
+                languages = langs,
+                audio = fromName.audio ?: fromCaption?.audio,
+                hasSubtitles = MediaFacts.Track.Subtitles in tracks || SUBTITLE_HINT.containsMatchIn(primaryText) ||
+                    (item.caption.isNotBlank() && SUBTITLE_HINT.containsMatchIn(item.caption)),
+            )
+        }
+
+        private val SUBTITLE_HINT = Regex("""(?i)(?<![a-z0-9])(?:esub|esubs|msub|msubs|subs?|subtitled)(?![a-z0-9])""")
+    }
+
+    private class ParsedFacts(
+        val height: Int?,
+        val quality: String?,
+        val videoCodec: String?,
+        val dynamicRange: String?,
+        val source: String?,
+        val languages: List<String>,
+        val audio: String?,
+        val hasSubtitles: Boolean,
+    )
+
+    private data class RowKey(
+        val chatId: Long,
+        val height: Int?,
+        val videoCodec: String?,
+        val dynamicRange: String?,
+        val source: String?,
+        val languages: List<String>,
+        val audio: String?,
+        val hasSubtitles: Boolean,
+        val sizeBytes: Long,
+        val durationSec: Int,
+        val postedDay: Int?,
+        val locality: MediaItem.Locality,
+        val canBeSaved: Boolean,
+    )
+}
 
 /**
  * The copies a page knew of, handed to the player it opens: a film's [MediaItem.versions], which
