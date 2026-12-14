@@ -101,11 +101,12 @@ class SettingsRootRenderTest {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
             val base = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(base.density, font),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                TMPlayerTheme {
+            TMPlayerTheme {
+                // Inside the theme, which sets the direction itself.
+                CompositionLocalProvider(
+                    LocalDensity provides Density(base.density, font),
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
                     Box(Modifier.fillMaxSize().background(Tone.background)) {
                         SettingsScreen(chats = emptyList(), onLoggedOut = {}, accountFolders = emptyList())
                     }
@@ -114,6 +115,17 @@ class SettingsRootRenderTest {
         }
         idle(1_500)
         assertTrue("the list names Playback", texts(activity).contains("Playback"))
+        val width = activity.window.decorView.width
+        val title = bounds(activity) { it == "Account" }
+        // Mirrored: the words of the first row start in the right half, else in the left third.
+        if (rtl) assertTrue("RTL mirrors the rows (left=${title.left})", title.left > width * 0.4f)
+        else assertTrue("LTR starts the words after the tile (left=${title.left})", title.left < width * 0.4f)
+        if (!tv && font == 1f && !rtl) {
+            // The section header starts at 32 dp: the card's 16 dp margin plus 16 dp.
+            val header = bounds(activity) { it == "Library" }
+            val expected = 32 * activity.resources.displayMetrics.density
+            assertTrue("header starts at 32 dp (left=${header.left}, want $expected)", kotlin.math.abs(header.left - expected) <= 2f)
+        }
         save(name, activity)
     }
 
@@ -137,6 +149,19 @@ class SettingsRootRenderTest {
         }
         walk(owner.semanticsOwner.unmergedRootSemanticsNode)
         return out
+    }
+
+    /** The bounds in the window of the first text node whose text satisfies [match]. */
+    private fun bounds(activity: ComponentActivity, match: (String) -> Boolean): androidx.compose.ui.geometry.Rect {
+        val view = checkNotNull(findCompose(activity.window.decorView))
+        val owner = view.getChildAt(0) as androidx.compose.ui.node.RootForTest
+        var found: androidx.compose.ui.geometry.Rect? = null
+        fun walk(node: SemanticsNode) {
+            if (found == null && node.config.getOrNull(SemanticsProperties.Text)?.any { match(it.text) } == true) found = node.boundsInRoot
+            node.children.forEach(::walk)
+        }
+        walk(owner.semanticsOwner.unmergedRootSemanticsNode)
+        return checkNotNull(found) { "no matching text" }
     }
 
     private fun findCompose(view: android.view.View): ComposeView? = when (view) {

@@ -1253,7 +1253,7 @@ fun SettingsScreen(
                     )
                 }
         }
-        settingsGroups { when (page) {
+        settingsGroups(page?.let { SettingsHues.of(it.group) }) { when (page) {
             // The setup's answers in the setup's order, each with the page it also lives on.
             SettingsPage.SetupChoices -> {
                 settingsNote {
@@ -1908,6 +1908,7 @@ fun SettingsScreen(
                             title = s.settingsForgetLastChat,
                             subtitle = s.settingsForgetLastChatDetail,
                             icon = TmIcons.Close,
+                            hue = TileHue.Red,
                             // This row deletes itself on success, so it needs a toast: otherwise the
                             // press reads as having been lost.
                             onClick = {
@@ -2045,6 +2046,7 @@ fun SettingsScreen(
                             modifier = Modifier.focusRequester(clearFavouritesRow),
                             subtitle = s.settingsClearFavouritesDetail(favorites.size),
                             icon = TmIcons.Close,
+                            hue = TileHue.Red,
                             // One prompt at a time: a second press while it is open does nothing.
                             onClick = { if (prompt == null) prompt = Prompt.ClearFavorites },
                         )
@@ -2059,6 +2061,7 @@ fun SettingsScreen(
                             modifier = Modifier.focusRequester(clearHistoryRow),
                             subtitle = s.browseClearHistoryDetail,
                             icon = TmIcons.Close,
+                            hue = TileHue.Red,
                             onClick = askClearHistory,
                         )
                     }
@@ -2308,7 +2311,7 @@ fun SettingsScreen(
                     // A fingerprint or face on the app lock's pad (WP-41): a phone's, and only while the lock asks
                     // when the app opens. Never for Settings, signing out or a profile's PIN.
                     if (form == DeviceForm.Phone && appLock.onOpen) {
-                        item(key = "biometric_unlock") { BiometricUnlockRow(settings) }
+                        switchItem(key = "biometric_unlock") { BiometricUnlockRow(settings) }
                     }
                 }
                 // The kids lock lists chats of an account: the demo has none.
@@ -2361,6 +2364,7 @@ fun SettingsScreen(
                             title = s.lockRemovePin,
                             subtitle = s.lockRemovePinDetail,
                             icon = TmIcons.Close,
+                            hue = TileHue.Red,
                             onClick = { pinFlow = PinFlow.Remove },
                         )
                     }
@@ -2535,6 +2539,7 @@ fun SettingsScreen(
                             title = s.settingsResumeSyncDelete,
                             subtitle = s.settingsResumeSyncDeleteDetail,
                             icon = TmIcons.Delete,
+                            hue = TileHue.Red,
                             onClick = { prompt = Prompt.DeleteResumeSync },
                         )
                     }
@@ -2915,10 +2920,14 @@ fun SettingsScreen(
                     }
                     hits.forEach { hit ->
                         item(key = "hit-${hit.row.id}") {
+                            // The tile of the page the row lives on, so a hit reads as that page's row.
+                            val hitPage = SettingsPage.of(hit.row.group)
                             ActionRow(
                                 title = hit.title,
                                 subtitle = hit.page,
-                                icon = TmIcons.Search,
+                                icon = if (hitPage != null) railIcon(hitPage) else TmIcons.Search,
+                                hue = SettingsHues.of(hit.row.group),
+                                chevron = true,
                                 onClick = { openHit(hit.row) },
                             )
                         }
@@ -4109,6 +4118,12 @@ internal fun ActionRow(
     onClick: () -> Unit,
 ) {
     val iconTint = if (tint == Color.Unspecified) Tone.accent else tint
+    // A row that opens something takes its page's tile and a chevron (UI refresh); an explicit hue,
+    // a tint, a mark or a service badge keeps what it asked for.
+    val pageHue = LocalPageHue.current
+    val inherits = hue == null && pageHue != null && tint == Color.Unspecified && mark == null && service == null && searchable
+    val hue = hue ?: if (inherits) pageHue else null
+    val chevron = chevron || (inherits && busy == null)
     val titleColor = if (hue == TileHue.Red) MaterialTheme.colorScheme.error else Tone.text
     FocusRow(
         modifier = (if (searchable) modifier.seekable(title) else modifier).let { if (stripEcho) it.detailOnFocus(subtitle) else it }

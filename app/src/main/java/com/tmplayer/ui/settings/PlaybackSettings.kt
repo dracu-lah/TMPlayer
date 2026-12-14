@@ -71,7 +71,7 @@ internal fun LazyListScope.playerRows(
     if (vlcShown) item { EngineRow(settings) }
     decoderRow()
     if (vlcShown) {
-        item {
+        switchItem {
             val s = LocalStrings.current
             val scope = rememberCoroutineScope()
             val on by settings.switchEngineOnError.collectAsStateWithLifecycle(initialValue = true)
@@ -99,7 +99,7 @@ internal fun LazyListScope.playerRows(
     // The television's own: frame-rate matching (Android 12 and later, where the display can be
     // asked) and tunneled playback. Not drawn on a phone, which has neither.
     if (!touch && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        item {
+        switchItem {
             val s = LocalStrings.current
             val scope = rememberCoroutineScope()
             val on by settings.frameRateMatching.collectAsStateWithLifecycle(initialValue = true)
@@ -135,7 +135,7 @@ internal fun LazyListScope.playerRows(
         // Audio passthrough (A2): on, Dolby and DTS go out as they are where the output takes
         // them; off, they are decoded here. A phone's speaker and the desktop's mpv only ever get
         // PCM, so the row is the television's. Read as a video opens: the next video follows it.
-        item {
+        switchItem {
             val s = LocalStrings.current
             val scope = rememberCoroutineScope()
             val on by settings.audioPassthrough.collectAsStateWithLifecycle(initialValue = true)
@@ -149,7 +149,7 @@ internal fun LazyListScope.playerRows(
         }
     }
     // Stored now; the overlay itself comes in a later version, which the row says.
-    item {
+    switchItem {
         val s = LocalStrings.current
         val scope = rememberCoroutineScope()
         val on by settings.playbackStats.collectAsStateWithLifecycle(initialValue = false)

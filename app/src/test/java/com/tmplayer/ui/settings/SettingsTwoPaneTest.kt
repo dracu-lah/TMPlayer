@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -439,7 +440,8 @@ class SettingsTwoPaneTest {
         shown = "settings"
         settle()
         assertEquals("", typed())
-        rule.onAllNodesWithText("Playback").onFirst().assertExists()
+        // The section header and the page row both say Playback.
+        rule.onAllNodesWithText("Playback").assertCountEquals(2)
     }
 
     @Test

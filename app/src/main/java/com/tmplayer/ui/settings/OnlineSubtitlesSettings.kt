@@ -34,6 +34,7 @@ import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Danger
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,8 +54,8 @@ enum class OnlineDialog { SignIn, SignOut, SubdlKey, SubMakerUrl }
 internal fun LazyListScope.onlineSubtitlesSection(onDialog: (OnlineDialog) -> Unit) {
     sectionTitle { LocalStrings.current.onlineTitle }
     item { AccountRow(onDialog) }
-    item { SuggestRow() }
-    item { MachineRow() }
+    switchItem { SuggestRow() }
+    switchItem { MachineRow() }
     item { SubdlRow(onDialog) }
     item { MsoneRow() }
     item { SubMakerRow(onDialog) }
@@ -224,6 +225,7 @@ private fun CacheRow() {
         title = s.onlineClearCache,
         subtitle = if (bytes > 0) s.onlineCacheDetail(Translator.messages.formatter.size(bytes)) else s.onlineCacheEmpty,
         icon = TmIcons.Delete,
+        hue = TileHue.Red,
         // Asked first: a subtitle fetched again is another download against the daily quota.
         onClick = { if (bytes > 0) asking = true else clear() },
     )
