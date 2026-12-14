@@ -103,6 +103,8 @@ import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.lock.PinPad
 import com.tmplayer.ui.lock.PinPurpose
 import com.tmplayer.ui.onboarding.SetupStep
+import com.tmplayer.ui.theme.SettingsHues
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -656,7 +658,7 @@ private fun CategoryList(
                 summary,
                 modifier = Modifier.focusRequester(focus.getValue(category)),
                 icon = category.icon,
-                iconTint = if (caution) Tone.caution else categoryTone(category),
+                hue = if (caution) TileHue.Amber else SettingsHues.of(category.group),
                 onClick = { onOpen(category) },
                 selected = category == selected,
                 detailMaxLines = 1,
@@ -679,24 +681,6 @@ private fun CategoryList(
  * Every page's rows, with what the pages share: the shell, the jump targets Setup choices
  * sends the viewer to, and the ways out to the PIN pad, the kids lock's picker and About.
  */
-/** Distinct semantic badge colors for root Settings categories, colorful even in Monochrome theme. */
-@Composable
-internal fun categoryTone(category: SettingsCategory): Color {
-    val dark = com.tmplayer.ui.theme.LocalDarkTheme.current
-    return when (category) {
-        SettingsCategory.Accounts -> if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-        SettingsCategory.Playback -> if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
-        SettingsCategory.Subtitles -> if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
-        SettingsCategory.Storage -> if (dark) Color(0xFF34D399) else Color(0xFF059669)
-        SettingsCategory.Appearance -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
-        SettingsCategory.Library -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-        SettingsCategory.Privacy -> if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
-        SettingsCategory.Notifications -> if (dark) Color(0xFFF472B6) else Color(0xFFDB2777)
-        SettingsCategory.Help, SettingsCategory.Troubleshooting, SettingsCategory.SetupChoices -> if (dark) Color(0xFFFACC15) else Color(0xFFCA8A04)
-        SettingsCategory.About -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-    }
-}
-
 internal class SettingsPages(
     val state: ShellState,
     val version: String,

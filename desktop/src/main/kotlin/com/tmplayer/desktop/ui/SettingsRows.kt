@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -71,14 +72,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tmplayer.ui.components.SettingIconChip
-import com.tmplayer.ui.components.SettingsSectionLabel
+import com.tmplayer.ui.components.SettingTile
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.LocalDarkTheme
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.headerTextColor
 
 /*
  * The pieces every settings page on the desktop is drawn from: the phone's row (an icon chip, the
@@ -140,9 +143,12 @@ internal fun Modifier.keyboardRing(interactions: InteractionSource, shape: Shape
  */
 @Composable
 internal fun Group(title: String) {
-    SettingsSectionLabel(
+    // Sentence case in the accent, above the card (UI refresh U-D3); a header falls back to the text colour where the accent misses AA.
+    Text(
         title,
-        Modifier.layoutId(SettingsPart.Label).padding(start = SETTING_INSET, end = SETTING_INSET, top = 16.dp),
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = headerTextColor(Tone.accent, Tone.background, Tone.text),
+        modifier = Modifier.layoutId(SettingsPart.Label).padding(start = SETTING_INSET, end = SETTING_INSET, top = 8.dp),
     )
 }
 
@@ -162,6 +168,8 @@ internal fun Setting(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     iconTint: Color = Tone.accent,
+    /** A solid tile in this hue takes the chip's place; a [toggled] row has no chip at all (U-D3). */
+    hue: TileHue? = null,
     onClick: (() -> Unit)? = null,
     toggled: Boolean? = null,
     /** The service the row is about: its badge takes the icon chip's place (HX93). */
@@ -185,7 +193,7 @@ internal fun Setting(
     }
     Box(
         Modifier
-            .layoutId(SettingsPart.Row)
+            .layoutId(if (toggled != null && service == null) SettingsPart.PlainRow else SettingsPart.Row)
             .then(modifier)
             .seekable(title)
             .fillMaxWidth()
@@ -199,8 +207,8 @@ internal fun Setting(
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                SettingIconChip(icon, tint = iconTint, service = service)
+            if (icon != null && (toggled == null || service != null)) {
+                if (hue != null && service == null) SettingTile(icon, hue, enabled = onClick != null) else SettingIconChip(icon, tint = iconTint, service = service)
                 Spacer(Modifier.width(16.dp))
             }
             WordsAndControl(
@@ -310,6 +318,7 @@ internal fun Action(
     modifier: Modifier = Modifier,
     titleColor: Color = Color.Unspecified,
     iconTint: Color = Tone.accent,
+    hue: TileHue? = null,
     value: String? = null,
     end: RowEnd = RowEnd.Chevron,
     enabled: Boolean = true,
@@ -323,6 +332,7 @@ internal fun Action(
         modifier = modifier,
         icon = icon,
         iconTint = iconTint,
+        hue = hue,
         service = service,
         onClick = if (enabled) onClick else null,
     ) { RowTail(value, end) }
@@ -433,7 +443,13 @@ internal fun RowButton(label: String, enabled: Boolean = true, color: Color = Co
 }
 
 /** What a child of a [SettingsColumn] is, which decides the gap above it and whether it is carded. */
-internal enum class SettingsPart { Label, Row }
+internal enum class SettingsPart {
+    Label,
+    Row,
+
+    /** A row with no chip (a switch): beside a row with one it is its own card, so the words do not zig-zag (D16). */
+    PlainRow,
+}
 
 /** How far a setting's words (or its chip) sit in from its card's edge, and the labels from the page's. */
 internal val SETTING_INSET = 16.dp
@@ -505,6 +521,8 @@ internal fun SettingsColumn(
         val kinds = measurables.map { it.layoutId as? SettingsPart }
         val gap = 8.dp.roundToPx()
         val labelGap = 16.dp.roundToPx()
+        val splitGap = 12.dp.roundToPx()
+        fun isRow(kind: SettingsPart?) = kind == SettingsPart.Row || kind == SettingsPart.PlainRow
         val ys = IntArray(placeables.size)
         val runs = mutableListOf<SettingsCard>()
         var y = 0
@@ -520,12 +538,14 @@ internal fun SettingsColumn(
             val previous = kinds.getOrNull(index - 1)
             if (index > 0) {
                 y += when {
-                    kind == SettingsPart.Row && previous == SettingsPart.Row -> 0
+                    isRow(kind) && kind == previous -> 0
+                    isRow(kind) && isRow(previous) -> splitGap
                     kind == SettingsPart.Label -> labelGap
                     else -> gap
                 }
             }
-            if (kind == SettingsPart.Row) {
+            if (isRow(kind)) {
+                if (isRow(previous) && kind != previous) closeRun(ys[index - 1] + placeables[index - 1].height)
                 if (runTop < 0) runTop = y else dividers += y
             } else {
                 if (index > 0) closeRun(ys[index - 1] + placeables[index - 1].height)

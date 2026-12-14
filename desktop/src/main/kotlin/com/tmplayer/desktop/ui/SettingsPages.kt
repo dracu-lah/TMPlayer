@@ -58,6 +58,8 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.settings.adviceLine
+import com.tmplayer.data.SettingsGroup
+import com.tmplayer.ui.theme.SettingsHues
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberUiScale
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +110,7 @@ internal fun AppearanceRows(state: ShellState) {
     }
     // Pure black, the usual switch under the theme: offered under System and Dark, folded away
     // under Light, where it would change nothing.
-    com.tmplayer.ui.components.RevealUnder(theme.offersPureBlack, Modifier.layoutId(SettingsPart.Row)) {
+    com.tmplayer.ui.components.RevealUnder(theme.offersPureBlack, Modifier.layoutId(SettingsPart.PlainRow)) {
         Toggle(s.settingsPureBlack, s.themeBlackDetail, pureBlack, icon = TmIcons.PureBlack) { on ->
             scope.launch { settings.setPureBlack(on) }
         }
@@ -849,7 +851,13 @@ internal fun ProfileRows(state: ShellState) {
         Action(s.profilesAdd, s.profilesAddDetail(count = com.tmplayer.data.AccountRules.MAX), TmIcons.PersonAdd) { flow?.add() }
     }
     if (several) {
-        Action(s.profilesRemoveAll, s.profilesRemoveAllDetail, TmIcons.Delete) { confirmRemoveAll = true }
+        Action(
+            s.profilesRemoveAll,
+            s.profilesRemoveAllDetail,
+            TmIcons.Delete,
+            titleColor = MaterialTheme.colorScheme.error,
+            hue = SettingsHues.ofRow("remove_all_accounts", SettingsGroup.Accounts),
+        ) { confirmRemoveAll = true }
     }
     if (confirmRemoveAll) {
         ConfirmDialog(
@@ -970,8 +978,8 @@ internal fun HelpRows(state: ShellState, onOpenPage: (SettingsCategory) -> Unit)
     }
     // The shell's keys, as the sheet "?" and F1 open (WP-51).
     Action(s.settingsKeyboardShortcuts, s.keysShellTitle, TmIcons.List) { state.shortcutsOpen = true }
-    Action(s.settingsRedoSetupChoices, s.setupChoicesSummary, TmIcons.Checklist) { onOpenPage(SettingsCategory.SetupChoices) }
-    Action(s.settingsPageTroubleshooting, s.settingsPageTroubleshootingSummary, TmIcons.Logs) { onOpenPage(SettingsCategory.Troubleshooting) }
+    Action(s.settingsRedoSetupChoices, s.setupChoicesSummary, TmIcons.Checklist, hue = SettingsHues.ofRow("setup_choices", SettingsGroup.Help)) { onOpenPage(SettingsCategory.SetupChoices) }
+    Action(s.settingsPageTroubleshooting, s.settingsPageTroubleshootingSummary, TmIcons.Logs, hue = SettingsHues.ofRow("troubleshooting", SettingsGroup.Help)) { onOpenPage(SettingsCategory.Troubleshooting) }
 
     if (whatsNew) WhatsNewPopup(onClose = { whatsNew = false })
     reporting?.let { kind -> FeedbackPopup(onClose = { reporting = null }, kind = kind) }
