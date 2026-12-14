@@ -135,28 +135,28 @@ class HomeSnapshotTest {
     @Test
     fun `another profile's file is never read as this one's`() {
         HomeCache.save(snapshot(2, 3))
-        val mine = base.readText()
+        val mine = base.readBytes()
         // The other profile's copy beside it, with other chats in it.
         val other = File(dir, "home-cache-p2.json")
-        other.writeText(HomeCache.encode(snapshot(chats = 1, perChat = 1).let { it.copy(loaded = mapOf(999L to it.loaded.getValue(1L))) }))
+        other.writeBytes(HomeCache.encodeBinary(snapshot(chats = 1, perChat = 1).let { it.copy(loaded = mapOf(999L to it.loaded.getValue(1L))) }))
         HomeCache.clearMemoryForTest()
         assertEquals(setOf(1L, 2L), HomeCache.load()?.loaded?.keys)
-        assertEquals(mine, base.readText())
-        assertFalse("p2's chat is nowhere in this profile's file", mine.contains("999"))
+        assertTrue(mine.contentEquals(base.readBytes()))
+        assertFalse("p2's chat is nowhere in this profile's file", 999L in HomeCache.decode(mine)!!.loaded.keys)
     }
 
     @Test
     fun `a write cut short leaves the old file as it was`() {
         HomeCache.save(snapshot(2, 3))
-        val good = base.readText()
+        val good = base.readBytes()
         // The app was killed half way through the next write: a torn temporary file beside the real one.
-        File(dir, "home-cache.json.tmp").writeText(good.take(good.length / 2))
+        File(dir, "home-cache.json.tmp").writeBytes(good.copyOf(good.size / 2))
         HomeCache.clearMemoryForTest()
         assertEquals(setOf(1L, 2L), HomeCache.load()?.loaded?.keys)
-        assertEquals(good, base.readText())
+        assertTrue(good.contentEquals(base.readBytes()))
         // The next write goes through the same temporary name, and the result is whole.
         HomeCache.save(snapshot(3, 3))
-        assertEquals(setOf(1L, 2L, 3L), HomeCache.decode(base.readText())?.loaded?.keys)
+        assertEquals(setOf(1L, 2L, 3L), HomeCache.decode(base.readBytes())?.loaded?.keys)
         assertFalse(File(dir, "home-cache.json.tmp").exists())
     }
 
@@ -220,7 +220,7 @@ class HomeSnapshotTest {
     @Test
     fun `saving writes the capped file`() {
         HomeCache.save(snapshot(chats = 30, perChat = 60, recent = 100))
-        val back = HomeCache.decode(base.readText())!!
+        val back = HomeCache.decode(base.readBytes())!!
         assertEquals(HomeCacheRules.RECENT_CARDS, back.recent!!.size)
         assertEquals(12, back.loaded.getValue(30L).size)
     }
@@ -242,9 +242,9 @@ class HomeSnapshotTest {
     @Test
     fun `a Home of empty rows alone leaves the last good copy on the disk`() {
         HomeCache.save(snapshot(chats = 2, perChat = 3))
-        val good = base.readText()
+        val good = base.readBytes()
         HomeCache.save(HomeCache.Snapshot(mapOf(1L to emptyList(), 2L to emptyList()), emptyList(), emptySet(), emptyMap(), 9L, listOf(chat(1), chat(2))))
-        assertEquals(good, base.readText())
+        assertTrue(good.contentEquals(base.readBytes()))
         HomeCache.clearMemoryForTest()
         assertEquals(setOf(1L, 2L), HomeCache.load()?.loaded?.keys)
     }

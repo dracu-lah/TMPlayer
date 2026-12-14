@@ -164,7 +164,7 @@ class HomeSlowTelegramTest {
         assertEquals(setOf(7L, 8L, 9L), model.loaded.value.keys)
         assertEquals(setOf(7L, 8L, 9L), model.ownChats.value.map { it.id }.toSet())
         // The next start draws all three: the file on the disk holds them.
-        val next = HomeCache.decode(File(dir, "home-cache.json").readText())
+        val next = HomeCache.decode(File(dir, "home-cache.json").readBytes())
         assertEquals(setOf(7L, 8L, 9L), next?.loaded?.keys)
         assertEquals(setOf(7L, 8L, 9L), next?.chats?.map { it.id }?.toSet())
     }

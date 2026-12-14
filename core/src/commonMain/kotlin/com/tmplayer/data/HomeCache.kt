@@ -2,33 +2,31 @@ package com.tmplayer.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.Base64
 
 /**
- * Home as it was last built, written to the disk so the next cold start draws it at once, with no
- * placeholder strips, and then brings it up to date in the background (user, 2026-10-21: "cache
- * once added; it's cached until refreshed").
+ * Home as it was last built, written to the disk in a versioned binary format (`TMHC`) so the next
+ * cold start draws built [HomeRow]s on frame 1 with no placeholder strips or filename re-parsing,
+ * and then brings them up to date quietly in the background.
  *
- * What is kept is what Telegram answered, before Home's rules ([HomeRows]) are applied: each
- * chat's newest videos, the search across chats, the chats that had more, and the videos behind
- * Continue watching and Watch later. The rules run again over it on every frame, so a video since
- * watched, a size limit since changed or a chat the kids lock now hides is right from the cached
- * copy too. The videos keep their blurred previews, so the first frame has pictures, and the
- * online posters are on the disk already ([com.tmplayer.online.MetadataCache]).
+ * Both the already-built [HomeRow]s and the raw per-chat items ([Snapshot.loaded], [Snapshot.recent],
+ * [Snapshot.partial], [Snapshot.art], [Snapshot.chats]) share a single deduplicated [MediaItem] pool
+ * in the binary file, so storing built rows adds negligible size while letting safety rules
+ * (kids lock, added chats, size limits, watched/continue changes) re-apply cleanly.
  *
  * TDLib's file ids are kept as they are for the video itself, and the player checks one against
  * the message's size before trusting it ([Td.fileIdFits]). The picture ids are kept only for the
  * client that wrote them ([sameClient], HX97): after a restart or a switch the same number names
  * another file. Telegram's stable id of each picture ([MediaItem.thumbnailKey]) is kept whoever
- * wrote it: it names a copy on the disk ([HomeThumbs]) that the first frame draws sharp. Telegram's lighter copies and seek thumbnails are left out; the refresh a
- * moment later brings them back.
+ * wrote it: it names a copy on the disk ([HomeThumbs]) that the first frame draws sharp.
  *
- * One JSON file, written whole through a temporary file (a write cut short leaves the old file
- * as it was), read once per process, capped to what the first screen needs ([HomeCacheRules]).
- * Forgotten on sign out ([clear]) and when Telegram says the session is gone, since it is one
- * account's videos; each profile has its own file, and it never travels in a backup or the sync
- * file (it is the device's, like the other caches).
+ * Written whole through a temporary file (a write cut short leaves the old file as it was), read
+ * once per process, capped to what the first screen needs ([HomeCacheRules]), and tolerant of older
+ * JSON files or corrupt/truncated bytes (falling back gracefully without crashing). Forgotten on
+ * sign out ([clear]) and profile removal, scoped per profile via [Accounts.scopedFile].
  */
 object HomeCache {
 
@@ -52,7 +50,7 @@ object HomeCache {
         }
     }
 
-    /** What Home had, ready to draw. */
+    /** What Home had, ready to draw on frame 1. */
     data class Snapshot(
         val loaded: Map<Long, List<MediaItem>>,
         val recent: List<MediaItem>?,
@@ -70,8 +68,10 @@ object HomeCache {
          * the caller passes in. A snapshot of a profile no longer open is never written or kept.
          */
         val stamp: AccountStamp = Accounts.stamp,
+        /** Already-built Home rows ready to render on frame 1 before live rebuilds run. */
+        val rows: List<HomeRow> = emptyList(),
     ) {
-        val isEmpty: Boolean get() = loaded.isEmpty() && recent == null && art.isEmpty()
+        val isEmpty: Boolean get() = loaded.isEmpty() && recent == null && art.isEmpty() && rows.isEmpty()
     }
 
     @Volatile
@@ -84,7 +84,7 @@ object HomeCache {
     /**
      * The last snapshot of the open profile, read off the disk the first time and from memory
      * after. Cheap to call from the main thread once [preload] has run; otherwise the first call
-     * (and the first after a switch) reads the file.
+     * (and the first after a switch) reads the compact binary file.
      */
     fun load(): Snapshot? {
         if (readFor == Accounts.stamp) return memory
@@ -92,28 +92,30 @@ object HomeCache {
             val stamp = Accounts.stamp
             if (readFor == stamp) return memory
             val target = file?.let { Accounts.scopedFile(it, stamp) }
-            val text = runCatching { target?.takeIf { it.isFile }?.readText() }.getOrNull()
-            memory = text?.let { runCatching { decode(it) }.getOrNull() }?.copy(stamp = stamp)
+            val raw = runCatching {
+                target?.takeIf { it.isFile && it.length() in 1..MAX_CACHE_BYTES.toLong() }?.readBytes()
+            }.getOrNull()
+            memory = raw?.let { runCatching { decode(it) }.getOrNull() }?.copy(stamp = stamp)
             readFor = stamp
-            if (target != null) PerfLog.note(readLine(memory, text, stamp))
+            if (target != null) PerfLog.note(readLine(memory, raw, stamp))
             return memory
         }
     }
 
     /** What [load] found, for `adb logcat -s tm-perf`: once per process and profile. */
-    private fun readLine(read: Snapshot?, text: String?, stamp: AccountStamp): String {
+    private fun readLine(read: Snapshot?, raw: ByteArray?, stamp: AccountStamp): String {
         val profile = stamp.folder ?: "main"
         return when {
-            text == null -> "home snapshot read: none for profile $profile"
-            read == null -> "home snapshot read: unreadable (${text.length} chars) for profile $profile"
+            raw == null -> "home snapshot read: none for profile $profile"
+            read == null -> "home snapshot read: unreadable (${raw.size} bytes) for profile $profile"
             else -> "home snapshot read (${describe(read)}, saved ${(System.currentTimeMillis() - read.savedAt) / 1_000} s ago) for profile $profile"
         }
     }
 
-    /** "7 chats, videos 12 12 8, recent 20, art 5": each row's count in Home's order. */
+    /** "7 chats, videos 12 12 8, recent 20, art 5, rows 9": each row's count in Home's order. */
     private fun describe(snapshot: Snapshot): String =
         "${snapshot.loaded.size} chats, videos ${snapshot.loaded.values.joinToString(" ") { it.size.toString() }.ifEmpty { "none" }}, " +
-            "recent ${snapshot.recent?.size?.toString() ?: "none"}, art ${snapshot.art.size}"
+            "recent ${snapshot.recent?.size?.toString() ?: "none"}, art ${snapshot.art.size}, rows ${snapshot.rows.size}"
 
     /** Reads the file now, off the main thread, so Home's first frame finds it in memory. */
     fun preload() {
@@ -121,28 +123,34 @@ object HomeCache {
     }
 
     /**
-     * Writes [whole] over the last one of its own profile. Skipped when nothing changed or nothing
-     * is left to draw once [HomeCacheRules.capped] has dropped the empty rows, and
-     * dropped when its profile is no longer the open one: checked under the lock the write holds,
-     * and the file is the snapshot's profile's, never the one open at the moment of writing.
+     * Writes [whole] over the last one of its own profile in versioned binary format. Skipped when
+     * nothing changed or nothing is left to draw once [HomeCacheRules.capped] has dropped the empty
+     * rows, and dropped when its profile is no longer the open one: checked under the lock the
+     * write holds, and the file is the snapshot's profile's, never the one open at the moment of writing.
      */
     fun save(whole: Snapshot) {
         val base = file ?: return
-        // Only what the first screen needs ([HomeCacheRules.capped]): a big account reads and
-        // writes as little as a small one.
-        val snapshot = HomeCacheRules.capped(whole)
-        // Nothing worth drawing (only rows still unanswered): the last good copy stays.
+        val cappedItems = HomeCacheRules.capped(whole)
+        val snapshot = capBuiltRows(cappedItems)
         if (snapshot.isEmpty) {
             PerfLog.note("home snapshot not saved: empty")
             return
         }
         val before = memory
-        if (before != null && before.stamp == snapshot.stamp && before.loaded == snapshot.loaded && before.recent == snapshot.recent &&
-            before.partial == snapshot.partial && before.art == snapshot.art && before.chats == snapshot.chats
+        if (
+            before != null &&
+            before.stamp == snapshot.stamp &&
+            before.loaded == snapshot.loaded &&
+            before.recent == snapshot.recent &&
+            before.partial == snapshot.partial &&
+            before.art == snapshot.art &&
+            before.chats == snapshot.chats &&
+            before.rows == snapshot.rows
         ) {
             PerfLog.note("home snapshot not saved: unchanged")
             return
         }
+        val encoded = runCatching { encodeBinary(snapshot) }.getOrNull() ?: return
         synchronized(this) {
             if (!snapshot.stamp.isCurrent) {
                 PerfLog.note("home snapshot not saved: stale profile ${snapshot.stamp.folder ?: "main"}")
@@ -154,7 +162,7 @@ object HomeCache {
             val written = runCatching {
                 target.parentFile?.mkdirs()
                 val temp = File(target.parentFile, target.name + ".tmp")
-                temp.writeText(encode(snapshot))
+                temp.writeBytes(encoded)
                 temp.renameTo(target) || run {
                     val _ = target.delete()
                     temp.renameTo(target)
@@ -165,7 +173,41 @@ object HomeCache {
                 return
             }
         }
-        PerfLog.note("home snapshot saved (${describe(snapshot)})")
+        PerfLog.note("home snapshot saved (${describe(snapshot)}, ${encoded.size / 1024} KiB)")
+    }
+
+    private fun capBuiltRows(snapshot: Snapshot): Snapshot {
+        if (snapshot.rows.isEmpty()) return snapshot
+        val kept = snapshot.rows
+            .filter { it.hasContent() }
+            .take(MAX_BUILT_ROWS)
+            .map { row ->
+                when (row) {
+                    is HomeRow.Continue -> if (row.more.size > HomeCacheRules.WHOLE_ROW_CARDS) {
+                        row.copy(more = row.more.take(HomeCacheRules.WHOLE_ROW_CARDS))
+                    } else {
+                        row
+                    }
+                    is HomeRow.Chat -> if (row.more.size > HomeCacheRules.WHOLE_ROW_CARDS) {
+                        row.copy(more = row.more.take(HomeCacheRules.WHOLE_ROW_CARDS))
+                    } else {
+                        row
+                    }
+                    is HomeRow.WatchLater -> if (row.more.size > HomeCacheRules.WHOLE_ROW_CARDS) {
+                        row.copy(more = row.more.take(HomeCacheRules.WHOLE_ROW_CARDS))
+                    } else {
+                        row
+                    }
+                    is HomeRow.Listed -> row
+                    is HomeRow.NewEpisodes -> row
+                    is HomeRow.Recent -> if (row.chatIds.size > MAX_LIST_ITEMS) {
+                        row.copy(chatIds = row.chatIds.take(MAX_LIST_ITEMS))
+                    } else {
+                        row
+                    }
+                }
+            }
+        return if (kept == snapshot.rows) snapshot else snapshot.copy(rows = kept)
     }
 
     /** Drops what was read, so the next [load] reads the file again: a new process, in a test. */
@@ -188,12 +230,778 @@ object HomeCache {
         val _ = runCatching { PreviewStore.clear(stamp.folder) }
     }
 
-    // ---- the format ---------------------------------------------------------------------------
+    // ---- binary format (TMHC v2) --------------------------------------------------------------
 
-    private const val VERSION = 1
+    private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
+    private const val BINARY_VERSION: Byte = 2
+    private const val BINARY_HEADER_BYTES = 9 // 4-byte magic + 1-byte version + 4-byte FNV-1a checksum
+
+    private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
+    private const val MAX_POOL_ITEMS = 8_192
+    private const val MAX_LIST_ITEMS = 2_048
+    private const val MAX_BUILT_ROWS = 64
+    private const val MAX_STRING_BYTES = 65_536
+    private const val MAX_MINI_BYTES = 65_536
+    private const val MAX_ITEM_DEPTH = 2
+
+    private const val ROW_CONTINUE = 1
+    private const val ROW_CHAT = 2
+    private const val ROW_WATCH_LATER = 3
+    private const val ROW_LISTED = 4
+    private const val ROW_NEW_EPISODES = 5
+    private const val ROW_RECENT = 6
+
+    private const val ENTRY_FILE = 1
+    private const val ENTRY_SHOW = 2
+
+    private object CorruptBinaryCache : RuntimeException(null, null) {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
+    private fun fnv1a32(bytes: ByteArray, from: Int, to: Int): Int {
+        var h = -0x7ee3623b
+        for (i in from until to) {
+            h = (h xor (bytes[i].toInt() and 0xFF)) * 0x01000193
+        }
+        return h
+    }
+
+    /** Encodes [snapshot] (including built [Snapshot.rows]) into versioned binary `TMHC` bytes. */
+    fun encodeBinary(snapshot: Snapshot): ByteArray {
+        val poolList = ArrayList<MediaItem>(256)
+        val poolIndex = LinkedHashMap<MediaItem, Int>(256)
+        fun intern(item: MediaItem): Int = poolIndex.getOrPut(item) {
+            val idx = poolList.size
+            poolList += item
+            idx
+        }
+        fun internEntry(entry: ShelfEntry) {
+            when (entry) {
+                is ShelfEntry.File -> {
+                    val _ = intern(entry.item)
+                }
+                is ShelfEntry.Show -> {
+                    entry.series.seasons.forEach { season ->
+                        season.episodes.forEach { ep ->
+                            val _ = intern(ep.item)
+                            ep.copies.forEach { val _ = intern(it) }
+                            ep.alsoIn.forEach { val _ = intern(it) }
+                        }
+                    }
+                    entry.series.packs.forEach { val _ = intern(it.item) }
+                }
+            }
+        }
+
+        snapshot.loaded.values.forEach { list -> list.forEach { val _ = intern(it) } }
+        snapshot.recent?.forEach { val _ = intern(it) }
+        snapshot.art.values.forEach { val _ = intern(it) }
+        snapshot.rows.forEach { row ->
+            when (row) {
+                is HomeRow.Chat -> {
+                    row.entries.forEach(::internEntry)
+                    row.more.forEach { val _ = intern(it) }
+                }
+                is HomeRow.Recent -> row.entries.forEach(::internEntry)
+                is HomeRow.NewEpisodes -> row.episodes.forEach { val _ = intern(it.item) }
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed -> Unit
+            }
+        }
+
+        val out = BinWriter(32 * 1024)
+        out.writeInt(BINARY_MAGIC)
+        out.writeByte(BINARY_VERSION.toInt())
+        out.writeInt(0) // checksum placeholder at offset 5..8
+
+        out.writeString(FileIdScope.token)
+        out.writeLong(snapshot.savedAt)
+
+        // MediaItem pool
+        out.writeInt(poolList.size)
+        for (item in poolList) {
+            out.writeMediaItem(item, depth = 0)
+        }
+
+        // loaded: Map<Long, List<MediaItem>>
+        out.writeInt(snapshot.loaded.size)
+        for ((chatId, items) in snapshot.loaded) {
+            out.writeLong(chatId)
+            out.writeInt(items.size)
+            for (item in items) out.writeInt(intern(item))
+        }
+
+        // recent: List<MediaItem>?
+        val recent = snapshot.recent
+        if (recent == null) {
+            out.writeByte(0)
+        } else {
+            out.writeByte(1)
+            out.writeInt(recent.size)
+            for (item in recent) out.writeInt(intern(item))
+        }
+
+        // partial: Set<Long>
+        out.writeInt(snapshot.partial.size)
+        for (chatId in snapshot.partial) out.writeLong(chatId)
+
+        // art: Map<String, MediaItem>
+        out.writeInt(snapshot.art.size)
+        for ((key, item) in snapshot.art) {
+            out.writeString(key)
+            out.writeInt(intern(item))
+        }
+
+        // chats: List<ChatSummary>
+        out.writeInt(snapshot.chats.size)
+        for (chat in snapshot.chats) {
+            out.writeLong(chat.id)
+            out.writeString(chat.title)
+            out.writeString(chat.kind.name)
+            out.writeBoolean(chat.isPinned)
+        }
+
+        // rows: List<HomeRow>
+        out.writeInt(snapshot.rows.size)
+        for (row in snapshot.rows) {
+            out.writeHomeRow(row, ::intern)
+        }
+
+        val bytes = out.toByteArray()
+        val checksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
+        ByteBuffer.wrap(bytes).putInt(5, checksum)
+        return bytes
+    }
+
+    /**
+     * Decodes a snapshot from disk bytes: handles versioned binary `TMHC` frames and falls back
+     * gracefully to legacy v1 UTF-8 JSON for seamless first-launch upgrades. Returns null on any
+     * corrupt, truncated, wrong-version, or garbage input without throwing.
+     */
+    fun decode(bytes: ByteArray): Snapshot? {
+        if (bytes.isEmpty() || bytes.size > MAX_CACHE_BYTES) return null
+        if (bytes.size >= BINARY_HEADER_BYTES && ByteBuffer.wrap(bytes, 0, 4).getInt() == BINARY_MAGIC) {
+            return decodeBinary(bytes)
+        }
+        val firstNonWs = bytes.firstOrNull { b ->
+            val c = b.toInt() and 0xFF
+            c != ' '.code && c != '\n'.code && c != '\r'.code && c != '\t'.code
+        }
+        if (firstNonWs == '{'.code.toByte()) {
+            return runCatching { decode(bytes.decodeToString()) }.getOrNull()
+        }
+        return null
+    }
+
+    /** Decodes a versioned binary `TMHC` snapshot, or null on any corruption/truncation/version mismatch. */
+    fun decodeBinary(bytes: ByteArray): Snapshot? {
+        if (bytes.size < BINARY_HEADER_BYTES || bytes.size > MAX_CACHE_BYTES) return null
+        return try {
+            val reader = BinReader(bytes)
+            if (reader.readInt() != BINARY_MAGIC) return null
+            if (reader.readByte() != BINARY_VERSION) return null
+            val expectedChecksum = reader.readInt()
+            val actualChecksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
+            if (expectedChecksum != actualChecksum) return null
+
+            val token = reader.readString()
+            val keepIds = token == FileIdScope.token
+            val savedAt = reader.readLong()
+
+            val poolCount = reader.readCount(MAX_POOL_ITEMS)
+            val pool = ArrayList<MediaItem>(poolCount)
+            repeat(poolCount) {
+                pool += reader.readMediaItem(keepIds, depth = 0)
+            }
+
+            val chatCount = reader.readCount(MAX_LIST_ITEMS)
+            val loaded = LinkedHashMap<Long, List<MediaItem>>(chatCount * 2)
+            repeat(chatCount) {
+                val chatId = reader.readLong()
+                val itemCount = reader.readCount(MAX_LIST_ITEMS)
+                val list = ArrayList<MediaItem>(itemCount)
+                repeat(itemCount) { list += reader.readPoolItem(pool) }
+                loaded[chatId] = list
+            }
+
+            val hasRecent = reader.readByte().toInt()
+            val recent: List<MediaItem>? = when (hasRecent) {
+                0 -> null
+                1 -> {
+                    val count = reader.readCount(MAX_LIST_ITEMS)
+                    val list = ArrayList<MediaItem>(count)
+                    repeat(count) { list += reader.readPoolItem(pool) }
+                    list
+                }
+                else -> return null
+            }
+
+            val partialCount = reader.readCount(MAX_LIST_ITEMS)
+            val partial = HashSet<Long>(partialCount * 2)
+            repeat(partialCount) { partial += reader.readLong() }
+
+            val artCount = reader.readCount(MAX_LIST_ITEMS)
+            val art = LinkedHashMap<String, MediaItem>(artCount * 2)
+            repeat(artCount) {
+                val key = reader.readString()
+                art[key] = reader.readPoolItem(pool)
+            }
+
+            val homeChatsCount = reader.readCount(MAX_LIST_ITEMS)
+            val chats = ArrayList<ChatSummary>(homeChatsCount)
+            repeat(homeChatsCount) {
+                val id = reader.readLong()
+                val title = reader.readString()
+                val kindName = reader.readString(64)
+                val pinned = reader.readBoolean()
+                val kind = ChatKind.entries.firstOrNull { it.name == kindName }
+                if (kind != null) {
+                    com.tmplayer.online.ChatLanguageHints.note(id, title)
+                    chats += ChatSummary(
+                        id = id,
+                        title = title,
+                        miniThumbnail = null,
+                        photoFileId = 0,
+                        kind = kind,
+                        isPinned = pinned,
+                    )
+                }
+            }
+
+            val rowCount = reader.readCount(MAX_BUILT_ROWS)
+            val rows = ArrayList<HomeRow>(rowCount)
+            repeat(rowCount) {
+                reader.readHomeRow(pool)?.let(rows::add)
+            }
+
+            if (reader.hasRemaining()) return null
+            Snapshot(
+                loaded = loaded,
+                recent = recent,
+                partial = partial,
+                art = art,
+                savedAt = savedAt,
+                chats = chats,
+                rows = rows,
+            )
+        } catch (_: CorruptBinaryCache) {
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private class BinWriter(initialSize: Int) {
+        private val stream = ByteArrayOutputStream(initialSize)
+        private val scratch = ByteArray(8)
+        private val scratchBuf = ByteBuffer.wrap(scratch)
+
+        fun writeByte(v: Int) = stream.write(v and 0xFF)
+        fun writeBoolean(v: Boolean) = writeByte(if (v) 1 else 0)
+
+        fun writeInt(v: Int) {
+            scratchBuf.putInt(0, v)
+            stream.write(scratch, 0, 4)
+        }
+
+        fun writeLong(v: Long) {
+            scratchBuf.putLong(0, v)
+            stream.write(scratch, 0, 8)
+        }
+
+        fun writeBytes(bytes: ByteArray?) {
+            if (bytes == null) {
+                writeInt(-1)
+                return
+            }
+            writeInt(bytes.size)
+            if (bytes.isNotEmpty()) stream.write(bytes, 0, bytes.size)
+        }
+
+        fun writeString(value: String) {
+            val encoded = value.encodeToByteArray()
+            writeInt(encoded.size)
+            if (encoded.isNotEmpty()) stream.write(encoded, 0, encoded.size)
+        }
+
+        fun writeNullableString(value: String?) {
+            if (value == null) writeInt(-1) else writeString(value)
+        }
+
+        fun writeMediaItem(item: MediaItem, depth: Int) {
+            writeLong(item.chatId)
+            writeLong(item.messageId)
+            writeInt(item.fileId)
+            writeString(item.title)
+            writeLong(item.sizeBytes)
+            writeInt(item.durationSec)
+            writeString(item.mimeType)
+            writeInt(item.thumbnailFileId)
+            writeBytes(item.miniThumbnail)
+            writeInt(item.date)
+            writeString(item.fileName)
+            writeString(item.locality.name)
+            writeBoolean(item.canBeSaved)
+            writeString(item.caption)
+            writeInt(item.width)
+            writeInt(item.height)
+            writeInt(item.topicId)
+            writeString(item.extra?.name.orEmpty())
+            writeLong(item.albumId)
+            writeInt(item.startSec)
+            writeInt(item.albumPhotoFileId)
+            writeBoolean(item.hasCover)
+            writeString(item.thumbnailKey)
+            if (depth >= MAX_ITEM_DEPTH) {
+                writeInt(0)
+                writeInt(0)
+                writeInt(0)
+            } else {
+                writeInt(item.versions.size)
+                for (v in item.versions) writeMediaItem(v, depth + 1)
+                writeInt(item.parts.size)
+                for (p in item.parts) writeMediaItem(p, depth + 1)
+                writeInt(item.pieces.size)
+                for (p in item.pieces) writeMediaItem(p, depth + 1)
+            }
+        }
+
+        fun writeResumeRecord(r: ResumeRecord) {
+            writeLong(r.chatId)
+            writeLong(r.messageId)
+            writeInt(r.fileId)
+            writeString(r.title)
+            writeString(r.chatTitle)
+            writeLong(r.sizeBytes)
+            writeInt(r.durationSec)
+            writeLong(r.positionMs)
+            writeLong(r.durationMs)
+            writeLong(r.updatedAt)
+            writeNullableString(r.localPath)
+            writeNullableString(r.state?.encode())
+            writeNullableString(r.fileName)
+            writeNullableString(r.caption)
+        }
+
+        fun writeWatchLaterRecord(r: WatchLaterRecord) {
+            writeLong(r.chatId)
+            writeLong(r.messageId)
+            writeInt(r.fileId)
+            writeString(r.title)
+            writeString(r.fileName)
+            writeString(r.chatTitle)
+            writeLong(r.sizeBytes)
+            writeInt(r.durationSec)
+            writeString(r.mimeType)
+            writeLong(r.addedAt)
+            writeString(r.series)
+        }
+
+        fun writeShelfEntry(entry: ShelfEntry, intern: (MediaItem) -> Int) {
+            when (entry) {
+                is ShelfEntry.File -> {
+                    writeByte(ENTRY_FILE)
+                    writeInt(intern(entry.item))
+                }
+                is ShelfEntry.Show -> {
+                    writeByte(ENTRY_SHOW)
+                    val s = entry.series
+                    writeString(s.key)
+                    writeString(s.title)
+                    writeInt(s.seasons.size)
+                    for (season in s.seasons) {
+                        writeInt(season.number)
+                        writeInt(season.episodes.size)
+                        for (ep in season.episodes) {
+                            writeInt(intern(ep.item))
+                            writeInt(ep.season)
+                            writeInt(ep.episode)
+                            writeInt(ep.part)
+                            writeInt(ep.copies.size)
+                            for (c in ep.copies) writeInt(intern(c))
+                            writeInt(ep.alsoIn.size)
+                            for (a in ep.alsoIn) writeInt(intern(a))
+                        }
+                    }
+                    writeInt(s.packs.size)
+                    for (pack in s.packs) {
+                        writeInt(intern(pack.item))
+                        writeInt(pack.season)
+                        val end = pack.seasonEnd
+                        if (end == null) {
+                            writeByte(0)
+                        } else {
+                            writeByte(1)
+                            writeInt(end)
+                        }
+                    }
+                }
+            }
+        }
+
+        fun writeHomeRow(row: HomeRow, intern: (MediaItem) -> Int) {
+            when (row) {
+                is HomeRow.Continue -> {
+                    writeByte(ROW_CONTINUE)
+                    writeBoolean(row.onPhone)
+                    writeInt(row.records.size)
+                    for (r in row.records) writeResumeRecord(r)
+                    writeInt(row.more.size)
+                    for (r in row.more) writeResumeRecord(r)
+                }
+                is HomeRow.Chat -> {
+                    writeByte(ROW_CHAT)
+                    writeLong(row.chatId)
+                    writeString(row.title)
+                    writeBoolean(row.loaded)
+                    writeBoolean(row.complete)
+                    writeInt(row.fetched)
+                    writeInt(row.entries.size)
+                    for (e in row.entries) writeShelfEntry(e, intern)
+                    writeInt(row.more.size)
+                    for (m in row.more) writeInt(intern(m))
+                }
+                is HomeRow.WatchLater -> {
+                    writeByte(ROW_WATCH_LATER)
+                    writeInt(row.records.size)
+                    for (r in row.records) writeWatchLaterRecord(r)
+                    writeInt(row.more.size)
+                    for (r in row.more) writeWatchLaterRecord(r)
+                }
+                is HomeRow.Listed -> {
+                    writeByte(ROW_LISTED)
+                    writeString(row.listId)
+                    writeString(row.name)
+                    writeInt(row.count)
+                    writeInt(row.records.size)
+                    for (r in row.records) writeWatchLaterRecord(r)
+                }
+                is HomeRow.NewEpisodes -> {
+                    writeByte(ROW_NEW_EPISODES)
+                    writeInt(row.episodes.size)
+                    for (ep in row.episodes) {
+                        writeInt(intern(ep.item))
+                        writeString(ep.show)
+                        writeString(ep.code)
+                    }
+                }
+                is HomeRow.Recent -> {
+                    writeByte(ROW_RECENT)
+                    writeBoolean(row.loaded)
+                    writeBoolean(row.starredOnly)
+                    writeBoolean(row.asRow)
+                    writeBoolean(row.noneChosen)
+                    writeInt(row.chatIds.size)
+                    for (id in row.chatIds) writeLong(id)
+                    writeInt(row.entries.size)
+                    for (e in row.entries) writeShelfEntry(e, intern)
+                }
+            }
+        }
+
+        fun toByteArray(): ByteArray = stream.toByteArray()
+    }
+
+    private class BinReader(private val bytes: ByteArray) {
+        private val buf = ByteBuffer.wrap(bytes)
+
+        fun hasRemaining(): Boolean = buf.hasRemaining()
+
+        private fun ensure(needed: Int) {
+            if (needed < 0 || buf.remaining() < needed) throw CorruptBinaryCache
+        }
+
+        fun readByte(): Byte {
+            ensure(1)
+            return buf.get()
+        }
+
+        fun readBoolean(): Boolean = when (readByte().toInt()) {
+            0 -> false
+            1 -> true
+            else -> throw CorruptBinaryCache
+        }
+
+        fun readInt(): Int {
+            ensure(4)
+            return buf.getInt()
+        }
+
+        fun readLong(): Long {
+            ensure(8)
+            return buf.getLong()
+        }
+
+        fun readCount(max: Int): Int {
+            val n = readInt()
+            if (n < 0 || n > max) throw CorruptBinaryCache
+            return n
+        }
+
+        fun readBytes(maxLen: Int): ByteArray? {
+            val len = readInt()
+            if (len == -1) return null
+            if (len < 0 || len > maxLen || buf.remaining() < len) throw CorruptBinaryCache
+            val out = ByteArray(len)
+            if (len > 0) buf.get(out)
+            return out
+        }
+
+        fun readString(maxBytes: Int = MAX_STRING_BYTES): String {
+            val len = readInt()
+            if (len < 0 || len > maxBytes || buf.remaining() < len) throw CorruptBinaryCache
+            if (len == 0) return ""
+            val start = buf.position()
+            buf.position(start + len)
+            return bytes.decodeToString(start, start + len)
+        }
+
+        fun readNullableString(maxBytes: Int = MAX_STRING_BYTES): String? {
+            val len = readInt()
+            if (len == -1) return null
+            if (len < 0 || len > maxBytes || buf.remaining() < len) throw CorruptBinaryCache
+            if (len == 0) return ""
+            val start = buf.position()
+            buf.position(start + len)
+            return bytes.decodeToString(start, start + len)
+        }
+
+        fun readPoolItem(pool: List<MediaItem>): MediaItem {
+            val idx = readInt()
+            if (idx !in pool.indices) throw CorruptBinaryCache
+            return pool[idx]
+        }
+
+        fun readMediaItem(keepIds: Boolean, depth: Int): MediaItem {
+            if (depth > MAX_ITEM_DEPTH) throw CorruptBinaryCache
+            val chatId = readLong()
+            val messageId = readLong()
+            val fileId = readInt()
+            val title = readString()
+            val sizeBytes = readLong()
+            val durationSec = readInt()
+            val mimeType = readString(256)
+            val rawThumbId = readInt()
+            val mini = readBytes(MAX_MINI_BYTES)
+            val date = readInt()
+            val fileName = readString()
+            val localityName = readString(64)
+            val canBeSaved = readBoolean()
+            val caption = readString()
+            val width = readInt()
+            val height = readInt()
+            val topicId = readInt()
+            val extraName = readString(64)
+            val albumId = readLong()
+            val startSec = readInt()
+            val rawAlbumPhotoId = readInt()
+            val hasCover = readBoolean()
+            val rawThumbKey = readString(512)
+
+            val versionsCount = readCount(MAX_LIST_ITEMS)
+            val versions = if (versionsCount == 0) emptyList() else List(versionsCount) { readMediaItem(keepIds, depth + 1) }
+            val partsCount = readCount(MAX_LIST_ITEMS)
+            val parts = if (partsCount == 0) emptyList() else List(partsCount) { readMediaItem(keepIds, depth + 1) }
+            val piecesCount = readCount(MAX_LIST_ITEMS)
+            val pieces = if (piecesCount == 0) emptyList() else List(piecesCount) { readMediaItem(keepIds, depth + 1) }
+
+            val locality = MediaItem.Locality.entries.firstOrNull { it.name == localityName } ?: MediaItem.Locality.Remote
+            val pictureKey = rawThumbKey.takeIf(HomeThumbs::validKey).orEmpty()
+            return MediaItem(
+                chatId = chatId,
+                messageId = messageId,
+                fileId = fileId,
+                title = title,
+                sizeBytes = sizeBytes,
+                durationSec = durationSec,
+                mimeType = mimeType,
+                thumbnailFileId = if (keepIds) rawThumbId else 0,
+                miniThumbnail = mini,
+                date = date,
+                fileName = fileName,
+                onDevice = locality != MediaItem.Locality.Remote,
+                locality = locality,
+                canBeSaved = canBeSaved,
+                caption = caption,
+                width = width,
+                height = height,
+                versions = versions,
+                topicId = topicId,
+                parts = parts,
+                extra = ExtraKind.entries.firstOrNull { it.name == extraName },
+                albumId = albumId,
+                pieces = pieces,
+                startSec = startSec,
+                albumPhotoFileId = if (keepIds) rawAlbumPhotoId else 0,
+                hasCover = hasCover,
+                pictureKey = pictureKey,
+            ).also {
+                if (!it.canBeSaved && it.pictureKey.isNotEmpty()) HomeThumbs.forget(it.pictureKey)
+            }
+        }
+
+        fun readResumeRecord(): ResumeRecord {
+            val chatId = readLong()
+            val messageId = readLong()
+            val fileId = readInt()
+            val title = readString()
+            val chatTitle = readString()
+            val sizeBytes = readLong()
+            val durationSec = readInt()
+            val positionMs = readLong()
+            val durationMs = readLong()
+            val updatedAt = readLong()
+            val localPath = readNullableString()
+            val stateEncoded = readNullableString(2_048)
+            val fileName = readNullableString()
+            val caption = readNullableString()
+            return ResumeRecord(
+                chatId = chatId,
+                messageId = messageId,
+                fileId = fileId,
+                title = title,
+                chatTitle = chatTitle,
+                sizeBytes = sizeBytes,
+                durationSec = durationSec,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                updatedAt = updatedAt,
+                localPath = localPath,
+                state = stateEncoded?.takeIf { it.isNotBlank() }?.let(ResumeState::decode),
+                fileName = fileName,
+                caption = caption,
+            )
+        }
+
+        fun readWatchLaterRecord(): WatchLaterRecord = WatchLaterRecord(
+            chatId = readLong(),
+            messageId = readLong(),
+            fileId = readInt(),
+            title = readString(),
+            fileName = readString(),
+            chatTitle = readString(),
+            sizeBytes = readLong(),
+            durationSec = readInt(),
+            mimeType = readString(256),
+            addedAt = readLong(),
+            series = readString(),
+        )
+
+        fun readShelfEntry(pool: List<MediaItem>): ShelfEntry? = when (readByte().toInt()) {
+            ENTRY_FILE -> ShelfEntry.File(readPoolItem(pool))
+            ENTRY_SHOW -> {
+                val key = readString()
+                val title = readString()
+                val seasonCount = readCount(MAX_LIST_ITEMS)
+                val seasons = ArrayList<SeriesSeason>(seasonCount)
+                repeat(seasonCount) {
+                    val number = readInt()
+                    val epCount = readCount(MAX_LIST_ITEMS)
+                    val episodes = ArrayList<SeriesEpisode>(epCount)
+                    repeat(epCount) {
+                        val epItem = readPoolItem(pool)
+                        val seasonNum = readInt()
+                        val epNum = readInt()
+                        val part = readInt()
+                        val copyCount = readCount(MAX_LIST_ITEMS)
+                        val copies = if (copyCount == 0) {
+                            listOf(epItem)
+                        } else {
+                            List(copyCount) { readPoolItem(pool) }
+                        }
+                        val alsoCount = readCount(MAX_LIST_ITEMS)
+                        val alsoIn = if (alsoCount == 0) emptyList() else List(alsoCount) { readPoolItem(pool) }
+                        episodes += SeriesEpisode(
+                            item = epItem,
+                            season = seasonNum,
+                            episode = epNum,
+                            copies = copies,
+                            alsoIn = alsoIn,
+                            part = part,
+                        )
+                    }
+                    if (episodes.isNotEmpty()) seasons += SeriesSeason(number, episodes)
+                }
+                val packCount = readCount(MAX_LIST_ITEMS)
+                val packs = ArrayList<SeriesPack>(packCount)
+                repeat(packCount) {
+                    val packItem = readPoolItem(pool)
+                    val season = readInt()
+                    val hasEnd = readBoolean()
+                    val seasonEnd = if (hasEnd) readInt() else null
+                    packs += SeriesPack(packItem, season, seasonEnd)
+                }
+                if (seasons.isEmpty()) null else ShelfEntry.Show(Series(key, title, seasons, packs))
+            }
+            else -> throw CorruptBinaryCache
+        }
+
+        fun readHomeRow(pool: List<MediaItem>): HomeRow? = when (readByte().toInt()) {
+            ROW_CONTINUE -> {
+                val onPhone = readBoolean()
+                val recCount = readCount(MAX_LIST_ITEMS)
+                val records = List(recCount) { readResumeRecord() }
+                val moreCount = readCount(MAX_LIST_ITEMS)
+                val more = if (moreCount == 0) emptyList() else List(moreCount) { readResumeRecord() }
+                if (records.isEmpty()) null else HomeRow.Continue(records, more, onPhone)
+            }
+            ROW_CHAT -> {
+                val chatId = readLong()
+                val title = readString()
+                val loaded = readBoolean()
+                val complete = readBoolean()
+                val fetched = readInt().coerceAtLeast(0)
+                val entryCount = readCount(MAX_LIST_ITEMS)
+                val entries = ArrayList<ShelfEntry>(entryCount)
+                repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
+                val moreCount = readCount(MAX_LIST_ITEMS)
+                val more = if (moreCount == 0) emptyList() else List(moreCount) { readPoolItem(pool) }
+                if (!loaded || entries.isEmpty()) null else HomeRow.Chat(chatId, title, entries, true, more, complete, fetched)
+            }
+            ROW_WATCH_LATER -> {
+                val recCount = readCount(MAX_LIST_ITEMS)
+                val records = List(recCount) { readWatchLaterRecord() }
+                val moreCount = readCount(MAX_LIST_ITEMS)
+                val more = if (moreCount == 0) emptyList() else List(moreCount) { readWatchLaterRecord() }
+                if (records.isEmpty()) null else HomeRow.WatchLater(records, more)
+            }
+            ROW_LISTED -> {
+                val listId = readString()
+                val name = readString()
+                val count = readInt().coerceAtLeast(0)
+                val recCount = readCount(MAX_LIST_ITEMS)
+                val records = List(recCount) { readWatchLaterRecord() }
+                if (records.isEmpty()) null else HomeRow.Listed(listId, name, records, count)
+            }
+            ROW_NEW_EPISODES -> {
+                val epCount = readCount(MAX_LIST_ITEMS)
+                val episodes = List(epCount) {
+                    NewEpisode(item = readPoolItem(pool), show = readString(), code = readString())
+                }
+                if (episodes.isEmpty()) null else HomeRow.NewEpisodes(episodes)
+            }
+            ROW_RECENT -> {
+                val loaded = readBoolean()
+                val starredOnly = readBoolean()
+                val asRow = readBoolean()
+                val noneChosen = readBoolean()
+                val chatIdCount = readCount(MAX_LIST_ITEMS)
+                val chatIds = if (chatIdCount == 0) emptyList() else List(chatIdCount) { readLong() }
+                val entryCount = readCount(MAX_LIST_ITEMS)
+                val entries = ArrayList<ShelfEntry>(entryCount)
+                repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
+                if ((!loaded || entries.isEmpty()) && !noneChosen) null
+                else HomeRow.Recent(entries, loaded, starredOnly, chatIds, asRow, noneChosen)
+            }
+            else -> throw CorruptBinaryCache
+        }
+    }
+
+    // ---- legacy JSON v1 format (upgrade fallback & ChatGridDisk item helpers) -----------------
+
+    private const val JSON_VERSION = 1
 
     fun encode(snapshot: Snapshot): String = JSONObject()
-        .put("v", VERSION)
+        .put("v", JSON_VERSION)
         .put("ids", FileIdScope.token)
         .put("saved", snapshot.savedAt)
         .put("chats", JSONArray(snapshot.loaded.map { (chatId, items) -> JSONObject().put("id", chatId).put("items", items.toJson()) }))
@@ -206,7 +1014,7 @@ object HomeCache {
     /** Anything unreadable is dropped: it is a cache, and Home builds itself from Telegram anyway. */
     fun decode(text: String): Snapshot? {
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
-        if (json.optInt("v") != VERSION) return null
+        if (json.optInt("v") != JSON_VERSION) return null
         val keepIds = sameClient(json)
         val loaded = LinkedHashMap<Long, List<MediaItem>>()
         objects(json.optJSONArray("chats")).forEach { chat ->
@@ -223,7 +1031,6 @@ object HomeCache {
         return Snapshot(loaded, recent, partial, art, json.optLong("saved"), chats)
     }
 
-    /** A chat as Home's rows need it: no picture, which the chat list brings once it is in. */
     private fun ChatSummary.toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("t", title)
@@ -243,7 +1050,7 @@ object HomeCache {
         )
     }
 
-    /** One video in this file's spelling, for the other caches on the disk ([ChatGridDisk]). */
+    /** One video in JSON spelling, for the other caches on the disk ([ChatGridDisk]). */
     internal fun itemJson(item: MediaItem): JSONObject = item.toJson()
 
     /**
@@ -253,11 +1060,7 @@ object HomeCache {
     internal fun itemOf(json: JSONObject, keepIds: Boolean): MediaItem? = item(json, keepIds)
 
     /**
-     * Whether the file ids in [json] were handed out by the client running now (HX97). A cache read
-     * back by a later run, or after a profile switch, holds another client's numbers, and the same
-     * number there names another file: the card of a video drew a chat's profile picture, and a
-     * chat's circle a video's frame. Such a cache keeps its inline previews (bytes, not ids), so the
-     * first frame still has pictures, and the refresh a moment later brings the sharp ones.
+     * Whether the file ids in [json] were handed out by the client running now (HX97).
      */
     internal fun sameClient(json: JSONObject): Boolean = json.optString("ids") == FileIdScope.token
 
@@ -285,10 +1088,8 @@ object HomeCache {
         .put("album", albumId)
         .put("start", startSec)
         .apply {
-            // Only for an album's video: most items never carry these keys, so a big cache stays as small as it was.
             if (albumPhotoFileId != 0) put("aph", albumPhotoFileId)
             if (hasCover) put("cov", true)
-            // Telegram's stable id of the picture, kept across restarts ([HomeThumbs]).
             if (thumbnailKey.isNotEmpty()) put("tk", thumbnailKey)
             if (versions.isNotEmpty()) put("versions", versions.toJson())
             if (parts.isNotEmpty()) put("parts", parts.toJson())
@@ -324,15 +1125,10 @@ object HomeCache {
             albumId = json.optLong("album"),
             pieces = items(json.optJSONArray("pieces"), keepIds),
             startSec = json.optInt("start"),
-            // A cache written before albums read as one post has neither key: both read as none.
             albumPhotoFileId = if (keepIds) json.optInt("aph") else 0,
             hasCover = json.optBoolean("cov"),
-            // Stable across restarts and profiles, unlike the ids above: kept whoever wrote it, and
-            // only ever used as a name once it reads as one ([HomeThumbs.validKey]).
             pictureKey = json.optString("tk").takeIf(HomeThumbs::validKey).orEmpty(),
         ).also {
-            // A row saved before protected content was kept off the disk: [MediaItem.thumbnailKey]
-            // reads empty for it, and a copy a past version kept is removed.
             if (!it.canBeSaved && it.pictureKey.isNotEmpty()) HomeThumbs.forget(it.pictureKey)
         }
     }.getOrNull()
