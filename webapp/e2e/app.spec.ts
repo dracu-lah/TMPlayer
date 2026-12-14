@@ -209,6 +209,8 @@ test('a browser that refuses storage still works, and Settings says so', async (
     await page.goto('/settings/appearance')
     await passGate()
     await page.locator('label').filter({ hasText: /^Dark$/ }).click()
+    // Reaching Dark scrolls down, which hides the nav pill; back at the top it shows again.
+    await page.evaluate(() => window.scrollTo(0, 0))
     await page.locator('nav a[href="/chats"]').click()
     await expect(page.getByRole('link', { name: /Test Clips/ }).first()).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
