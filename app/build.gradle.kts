@@ -470,6 +470,7 @@ android {
                         "com/tmplayer/demo/DemoShell*Shots*",
                         "com/tmplayer/ui/browse/SearchReview*Shots*",
                         "com/tmplayer/ui/onboarding/Onboarding*Shots*",
+                        "com/tmplayer/ui/auth/QrPaneShots*",
                         "com/tmplayer/ui/settings/AppearanceRenderTest*",
                         "com/tmplayer/ui/settings/SettingsRootRenderTest*",
                         "com/tmplayer/ui/browse/TileGridRenderTest*",
