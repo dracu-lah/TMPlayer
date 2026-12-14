@@ -31,8 +31,8 @@ import kotlinx.coroutines.withContext
  *   (a sign in on a device that had a setup) write nothing, so a choice made later is never
  *   overwritten.
  * - [SetupFlow.Next.UseAll] turns All chats on and ends the chats step in one write, after the
- *   device's recommendations; [SetupFlow.Next.Finish] ends it ([SettingsStore.finishChatsStep]: a first
- *   run goes on to the sponsor card, a replay is done; neither is cancelled by the screen going away
+ *   device's recommendations; [SetupFlow.Next.Finish] ends it ([SettingsStore.finishChatsStep]: the
+ *   setup is done; it is not cancelled by the screen going away
  *   under it, so the next start never asks again).
  */
 @Composable
