@@ -374,4 +374,82 @@ class VideoCopiesTest {
         assertEquals(2, group.fileCount)
         assertEquals(VideoCopies.distinctFiles(group.asItem().versions).size, group.fileCount)
     }
+
+    @Test
+    fun `VersionChoices folds 20 copies into 3 quality tiles and 2 audio languages while deduping identical rows`() {
+        val sameDay = 1_710_000_000
+        val copies = buildList {
+            // 4K copies (Malayalam & Tamil, plus reposts and identical-fact posts)
+            add(video(1, 100, "Night.Train.2019.2160p.WEB-DL.HEVC.Malayalam.ESub.mkv", size = 6_400L shl 20, date = sameDay))
+            add(video(1, 101, "Night.Train.2019.2160p.WEB-DL.HEVC.Malayalam.ESub.mkv", size = 6_400L shl 20, date = sameDay))
+            add(video(1, 102, "Night_Train_2019_2160p_WEB-DL_x265_Malayalam_ESub.mkv", size = 6_400L shl 20, date = sameDay))
+            add(video(1, 103, "Night.Train.2019.2160p.WEBRip.HEVC.Tamil.mkv", size = 5_100L shl 20, date = sameDay))
+            add(video(1, 104, "Night.Train.2019.2160p.WEBRip.HEVC.Tamil.mkv", size = 5_100L shl 20, date = sameDay))
+
+            // 1080p copies (best 1080p is 3.2 GB BluRay; plus caption-named language/quality and duplicates)
+            add(video(1, 110, "Night.Train.2019.1080p.BluRay.x264.Malayalam.ESub.mkv", size = 3_200L shl 20, date = sameDay))
+            add(video(2, 111, "Night.Train.2019.1080p.BluRay.x264.Malayalam.ESub.mkv", size = 3_200L shl 20, date = sameDay).copy(fileId = 110))
+            add(video(1, 112, "Night.Train.2019.1080p.WEB-DL.HEVC.Malayalam.mkv", size = 1_800L shl 20, date = sameDay))
+            add(video(1, 113, "Night_Train_2019_1080p_WEB-DL_x265_Malayalam.mkv", size = 1_800L shl 20, date = sameDay))
+            add(video(1, 114, "video_upload.mkv", size = 2_100L shl 20, date = sameDay).copy(caption = "Night Train (2019) 1080p WEB-DL Tamil ESub"))
+            add(video(1, 115, "Night.Train.2019.1080p.HDRip.x264.Tamil.mkv", size = 1_500L shl 20, date = sameDay))
+            add(video(1, 116, "Night.Train.2019.1080p.HDRip.x264.Tamil.mkv", size = 1_500L shl 20, date = sameDay))
+
+            // 720p copies (best 720p is 950 MB; plus reposts across 8 more messages to reach 20 total)
+            add(video(1, 120, "Night.Train.2019.720p.WEB-DL.x264.Malayalam.mkv", size = 950L shl 20, date = sameDay))
+            add(video(1, 121, "Night.Train.2019.720p.WEB-DL.x264.Tamil.mkv", size = 900L shl 20, date = sameDay))
+            for (extra in 122L..127L) {
+                add(video(1, extra, "Night_Train_2019_720p_WEB-DL_H264_Malayalam.mkv", size = 950L shl 20, date = sameDay))
+            }
+        }
+        assertEquals(20, copies.size)
+
+        val choices = VersionChoices.of(copies, allowed = null)
+        assertEquals(listOf("4K", "1080p", "720p"), choices.tiles.map { it.label })
+        assertEquals(listOf(6_400L shl 20, 3_200L shl 20, 950L shl 20), choices.tiles.map { it.sizeBytes })
+        assertEquals(setOf("ml", "ta"), choices.languages.toSet())
+        assertEquals(2, choices.languages.size)
+        // Same calendar day across all 20 posts: dates do not differ, so postedDay is omitted.
+        assertEquals(false, choices.datesDiffer)
+        assertEquals(true, choices.rows.all { it.postedDay == null })
+        // Identical rows were deduped (20 posts -> 8 distinct rows).
+        assertEquals(8, choices.rows.size)
+        // Caption-only upload resolved its 1080p quality, Tamil language and subtitle flag.
+        val fromCaption = choices.rows.first { it.lead.messageId == 114L }
+        assertEquals(1080, fromCaption.height)
+        assertEquals(listOf("ta"), fromCaption.languages)
+        assertEquals(true, fromCaption.hasSubtitles)
+
+        // Picking quality preserves language when available, and picking language preserves quality.
+        val tamil1080 = choices.pickLanguage("ta", current = copies.first { it.messageId == 110L })
+        assertEquals(1080, tamil1080?.let(VideoCopies::heightOf))
+        assertEquals(true, "ta" in VideoCopies.languagesOf(tamil1080!!))
+        val tamil720 = choices.pickQuality(720, current = tamil1080)
+        assertEquals(121L, tamil720?.messageId)
+    }
+
+    @Test
+    fun `VersionChoices handles unknown quality, differing dates, 300 copies and garbage names`() {
+        val dayOne = 1_710_000_000
+        val dayTwo = dayOne + 3 * 86_400
+        val unknownA = video(1, 1, "raw_clip_a.mp4", size = 300L shl 20, date = dayOne)
+        val unknownB = video(1, 2, "raw_clip_b.mp4", size = 450L shl 20, date = dayTwo)
+        val unknownChoices = VersionChoices.of(listOf(unknownA, unknownB), allowed = null)
+        assertEquals(emptyList<VersionChoices.QualityTile>(), unknownChoices.tiles)
+        assertEquals(true, unknownChoices.datesDiffer)
+        assertEquals(2, unknownChoices.rows.mapNotNull { it.postedDay }.distinct().size)
+
+        // 300 copies + garbage names never throw and stay deduplicated and ordered.
+        val threeHundred = (1L..300L).map { n ->
+            val q = when ((n % 3).toInt()) {
+                0 -> "2160p"
+                1 -> "1080p"
+                else -> ""
+            }
+            video(1, n, "??..Night--Train__${q}__#$n.mkv", size = (200L + (n % 25) * 40L) shl 20, date = dayOne + (n % 2).toInt() * 86_400)
+        }
+        val large = VersionChoices.of(threeHundred, allowed = null)
+        assertEquals(listOf("4K", "1080p"), large.tiles.map { it.label })
+        assertEquals(true, large.rows.isNotEmpty() && large.rows.size <= 300)
+    }
 }

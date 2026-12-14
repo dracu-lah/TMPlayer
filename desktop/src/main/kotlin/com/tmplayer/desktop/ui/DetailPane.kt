@@ -1,19 +1,26 @@
 package com.tmplayer.desktop.ui
 
 import com.tmplayer.ui.components.ToastKind
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import com.tmplayer.ui.browse.LocalImmediateFirstPaint
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.browse.tookFocus
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -94,44 +101,116 @@ import java.io.File
  * The sheet slides a little way in from the end edge as it fades in, and back out as it closes;
  * with less motion asked for it only fades.
  */
+internal const val DETAIL_PANE_SHEET_TAG = "detail-pane-sheet"
+internal val DetailPaneSlideOffsetPxKey = SemanticsPropertyKey<Float>("DetailPaneSlideOffsetPx")
+
+private const val PANEL_FRAME_NANOS = 16_000_000L
+private val VectorizedPanelEnter = tween<Float>(
+    com.tmplayer.ui.theme.Motion.Normal,
+    easing = com.tmplayer.ui.theme.Motion.Decelerate,
+).vectorize(Float.VectorConverter)
+private val PanelEnterFirstFrameValue: Float = VectorizedPanelEnter.getValueFromNanos(
+    playTimeNanos = PANEL_FRAME_NANOS,
+    initialValue = AnimationVector1D(0f),
+    targetValue = AnimationVector1D(1f),
+    initialVelocity = AnimationVector1D(0f),
+).value
+private val PanelEnterFirstFrameVelocity: Float = VectorizedPanelEnter.getVelocityFromNanos(
+    playTimeNanos = PANEL_FRAME_NANOS,
+    initialValue = AnimationVector1D(0f),
+    targetValue = AnimationVector1D(1f),
+    initialVelocity = AnimationVector1D(0f),
+).value
+
 @Composable
 fun BoxScope.DetailPaneHost(state: ShellState) {
     val request = state.detail
-    // The last request shown, so the sheet keeps its content while it leaves. Not state: it only
-    // ever changes along with [ShellState.detail], which already recomposes this.
+    // The last request shown, so the sheet keeps its content while it leaves.
     val last = remember { arrayOfNulls<DetailRequest>(1) }
     if (request != null) last[0] = request
     val shown = request ?: last[0]
     val open = request != null
     BackHandler(enabled = open) { state.closeDetail() }
     val still = com.tmplayer.ui.components.rememberLessMotion()
-    val fade = androidx.compose.animation.core.tween<Float>(com.tmplayer.ui.theme.Motion.Normal)
-    AnimatedVisibility(
-        visible = open,
-        modifier = Modifier.matchParentSize(),
-        enter = fadeIn(fade),
-        exit = fadeOut(fade),
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(FloatingTone.scrim)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.closeAllDetails() },
-        )
+    val wasOpen = remember { booleanArrayOf(open) }
+    val progress = remember { Animatable(if (open) 1f else 0f) }
+    val enteringFirstFrame = open && !wasOpen[0] && progress.value == 0f
+    val effectiveProgress = when {
+        still -> if (open) 1f else 0f
+        enteringFirstFrame -> PanelEnterFirstFrameValue
+        else -> progress.value
     }
+    LaunchedEffect(open, still) {
+        wasOpen[0] = open
+        if (open) {
+            if (still) {
+                progress.snapTo(1f)
+            } else {
+                val from = if (progress.value <= PanelEnterFirstFrameValue) {
+                    progress.snapTo(PanelEnterFirstFrameValue)
+                    PanelEnterFirstFrameValue
+                } else {
+                    progress.value
+                }
+                val remainingMs = ((1f - from) * com.tmplayer.ui.theme.Motion.Normal).roundToInt().coerceAtLeast(1)
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(remainingMs, easing = com.tmplayer.ui.theme.Motion.Decelerate),
+                    initialVelocity = if (from == PanelEnterFirstFrameValue) PanelEnterFirstFrameVelocity else 0f,
+                )
+            }
+        } else {
+            if (still) {
+                progress.snapTo(0f)
+            } else if (progress.value > 0f) {
+                val remainingMs = (progress.value * com.tmplayer.ui.theme.Motion.Normal).roundToInt().coerceAtLeast(1)
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(remainingMs, easing = com.tmplayer.ui.theme.Motion.Standard),
+                )
+            }
+            last[0] = null
+        }
+    }
+    val visible = shown != null && (open || effectiveProgress > 0f)
+    if (!visible) return
+
+    Box(
+        Modifier
+            .matchParentSize()
+            .graphicsLayer { alpha = effectiveProgress }
+            .background(FloatingTone.scrim)
+            .then(
+                if (open) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { state.closeAllDetails() }
+                } else {
+                    Modifier
+                },
+            ),
+    )
     BoxWithConstraints(Modifier.matchParentSize()) {
         val width = sheetWidth(maxWidth)
-        val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(
-            com.tmplayer.ui.theme.Motion.Normal,
-            easing = com.tmplayer.ui.theme.Motion.Standard,
-        )
-        AnimatedVisibility(
-            visible = open,
-            modifier = Modifier.align(Alignment.CenterEnd),
-            enter = fadeIn(fade) + if (still) EnterTransition.None else slideInHorizontally(slide) { it / 10 },
-            exit = fadeOut(fade) + if (still) ExitTransition.None else slideOutHorizontally(slide) { it / 10 },
-        ) {
-            shown?.let { PaneSheet(state, it, open, Modifier.width(width)) }
+        val density = LocalDensity.current
+        val slideSpanPx = with(density) { (width / 10f).toPx() }
+        val slideOffsetPx = if (still) 0f else (1f - effectiveProgress) * slideSpanPx
+        CompositionLocalProvider(LocalImmediateFirstPaint provides true) {
+            shown?.let { active ->
+                PaneSheet(
+                    state = state,
+                    request = active,
+                    open = open,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(width)
+                        .testTag(DETAIL_PANE_SHEET_TAG)
+                        .semantics { set(DetailPaneSlideOffsetPxKey, slideOffsetPx) }
+                        .offset { IntOffset(slideOffsetPx.roundToInt(), 0) }
+                        .graphicsLayer { alpha = effectiveProgress },
+                )
+            }
         }
     }
 }

@@ -49,6 +49,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import com.tmplayer.platform.Background
+import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.data.EpisodeGuide
 import com.tmplayer.ui.browse.seasonName
 import com.tmplayer.data.OfflineDownloads
@@ -258,9 +260,33 @@ internal fun SeriesPage(
         // A window wider than the content column keeps the words and the episodes in a centred
         // column with equal gutters, as a video's page does; the backdrop still runs full bleed.
         val gutter = maxOf(margin, (maxWidth - com.tmplayer.ui.browse.TitlePageContentMax) / 2)
+        // Fix match: the dialog of a video's page, over the show's first episode (the match is the show's).
+        val fixItem = series.episodes.firstOrNull()?.item
+        var fixing by remember { mutableStateOf(false) }
+        if (fixing && fixItem != null) {
+            val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+            val fixState = com.tmplayer.ui.browse.rememberFixVideoState(
+                fixItem,
+                corrections[fixItem.id],
+                com.tmplayer.ui.online.rememberMatched(fixItem)?.info,
+                canReportTitle = com.tmplayer.data.TitleReports.canReport(fixItem),
+            )
+            FixVideoDialog(
+                state = fixState,
+                onSave = {
+                    fixing = false
+                    Background.scope.launch {
+                        val fault = runCatching { com.tmplayer.ui.browse.saveFix(state.settings, fixState, state.chatTitleOf(fixItem.chatId).ifBlank { null }) }.getOrNull()
+                        if (fault != null) toast(s.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, s)), ToastKind.Error)
+                    }
+                },
+                onDismiss = { fixing = false },
+            )
+        }
         SeriesPanel(
             series = series,
             watch = watch,
+            onFixMatch = if (fixItem != null) ({ fixing = true }) else null,
             versions = if (groupVersions) {
                 remember(picks) {
                     com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { state.settings.setCopyPick(copy) } } }
@@ -283,8 +309,10 @@ internal fun SeriesPage(
             },
             contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + com.tmplayer.ui.components.LocalBottomChrome.current),
             modifier = Modifier.fillMaxSize(),
-            seasonPicker = { stops, selected, guide, onSelect ->
-                SeasonDropdown(stops, selected, guide, onSelect, startOpen)
+            seasonPicker = if (startOpen) {
+                { stops, selected, guide, onSelect -> SeasonDropdown(stops, selected, guide, onSelect, startOpen = true) }
+            } else {
+                null
             },
             // Every season the metadata knows, or only the viewer's own: kept for the next show too.
             onlyMine = onlyMine,

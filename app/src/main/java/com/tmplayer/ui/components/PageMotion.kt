@@ -55,7 +55,9 @@ internal class PageMotion(
         SideEffect {
             (view.parent as? DialogWindowProvider)?.window?.let { window ->
                 window.setWindowAnimations(0)
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 window.setDimAmount(0f)
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
             }
         }
 

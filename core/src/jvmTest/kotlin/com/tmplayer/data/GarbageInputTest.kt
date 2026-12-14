@@ -730,6 +730,20 @@ class GarbageInputTest {
             survive("PieceAlerts.decode", text) { PieceAlerts.decode(text) }
             survive("BookmarkCodec.decode", text) { BookmarkCodec.decode(1, 2, text) }
             survive("QualityHabit.decode", text) { QualityHabit.decode(text) }
+            survive("VersionChoices.of", text) {
+                fun copy(id: Long, name: String, caption: String, size: Long, date: Int) = MediaItem(
+                    chatId = id % 3, messageId = id, fileId = 0, title = name, sizeBytes = size, durationSec = text.length - 5,
+                    mimeType = text, thumbnailFileId = 0, miniThumbnail = null, date = date, fileName = name, caption = caption,
+                    width = text.length * 13, height = text.length - 20,
+                )
+                val choices = VersionChoices.of(
+                    listOf(copy(1, text, text, -5, -1), copy(2, "", text, Long.MAX_VALUE, Int.MAX_VALUE), copy(3, "$text 1080p Tamil", "", 0, 0)),
+                    currentId = text,
+                    allowed = null,
+                )
+                choices.pickQuality(1080)
+                choices.pickLanguage(text)
+            }
             survive("KeepNextShows.decode", text) { check(KeepNextShows.decode(text).size <= KeepNextShows.MAX_SHOWS) }
             survive("LessonSteps.read", text) { LessonSteps.read(text) }
             survive("TimeEntry.parse", text) { TimeEntry.parse(text, 3_600_000, 0); TimeEntry.parse(text, 0, -5) }

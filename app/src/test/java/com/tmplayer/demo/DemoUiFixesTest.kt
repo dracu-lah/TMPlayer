@@ -94,10 +94,13 @@ class DemoUiFixesTest {
         repeat(30) { Thread.sleep(100); rule.waitForIdle(); rule.mainClock.advanceTimeBy(100) }
     }
 
+    /** The round Download beside Play names itself in its content description, with no text under it. */
+    private fun shows(label: String) = hasText(label, substring = true) or hasContentDescription(label, substring = true)
+
     @Test
     fun `a clip's page says Downloaded once its download is saved`() {
         page(DemoDetailDownloads.State.Saved)
-        assertTrue(rule.onAllNodes(hasText(L.downloadsDownloaded, substring = true)).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodes(shows(L.downloadsDownloaded)).fetchSemanticsNodes().isNotEmpty())
         assertTrue("no Fix this video in the demo", rule.onAllNodes(hasText(L.fixTitle)).fetchSemanticsNodes().isEmpty())
         assertTrue("no Remove in the demo", rule.onAllNodes(hasText(L.gridRemoveDownload)).fetchSemanticsNodes().isEmpty())
     }
@@ -105,8 +108,8 @@ class DemoUiFixesTest {
     @Test
     fun `a clip's page shows the download coming down and offers to stop it`() {
         page(DemoDetailDownloads.State.Coming(0.4f))
-        assertTrue(rule.onAllNodes(hasText(L.gridCancelRunning)).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodes(hasText(L.downloadsDownloaded)).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodes(shows(L.gridCancelRunning)).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodes(shows(L.downloadsDownloaded)).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -125,7 +128,7 @@ class DemoUiFixesTest {
             }
         }
         repeat(30) { Thread.sleep(100); rule.waitForIdle(); rule.mainClock.advanceTimeBy(100) }
-        rule.onAllNodes(hasText(L.detailResumeAt("0:18"))).onFirst().performClick()
+        rule.onAllNodes(hasText(L.commonResume)).onFirst().performClick()
         rule.waitForIdle()
         assertEquals(1, played)
         assertTrue("Resume is not a restart", restarted.isEmpty())
@@ -138,7 +141,7 @@ class DemoUiFixesTest {
     @Test
     fun `a clip's page with no demo download offers Download`() {
         page(null)
-        assertTrue(rule.onAllNodes(hasText(L.gridDownload, substring = true)).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodes(shows(L.gridDownload)).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

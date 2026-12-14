@@ -49,7 +49,7 @@ class FixVideoDialogTest {
         }
         waitForIdle()
         onNodeWithTag("fix-name").assertIsFocused()
-        assertEquals("Night Train (2019)", state.fix.name)
+        assertEquals("Night Train", state.fix.name)
         onNodeWithTag("fix-auto").assertIsSelected()
         onNodeWithTag("fix-none").assertIsNotSelected()
         // Nothing new to send yet, so there is no tick to press.

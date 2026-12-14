@@ -8,10 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,11 +22,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -41,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -50,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -62,24 +70,36 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DetailAction
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.i18n.Messages
+import com.tmplayer.online.MetaProvider
+import com.tmplayer.online.MetaScore
+import com.tmplayer.online.ScoreSource
+import com.tmplayer.online.withProviderScore
 import com.tmplayer.ui.components.ArtBackdrop
 import com.tmplayer.ui.components.BackdropSource
+import com.tmplayer.ui.components.LocalSheetHost
 import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.SwapIcon
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.rememberHaptics
+import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberToggleTick
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Danger
+import com.tmplayer.ui.theme.Floating
+import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.focusFillOver
 import com.tmplayer.ui.theme.focusRing
 import com.tmplayer.ui.theme.focusRingOnSameFill
+import kotlin.math.roundToInt
 
 /*
  * The pieces a title page is built from, shared by a video's detail page and a show's page on
@@ -101,13 +121,20 @@ internal data class Fact(val text: String, val chip: Boolean = false, val accent
  * two copies of a film apart.
  */
 @Composable
-internal fun FactLine(facts: List<Fact>, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelLarge) {
-    if (facts.isEmpty()) return
+internal fun FactLine(
+    facts: List<Fact>,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+    centered: Boolean = false,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val cleanFacts = remember(facts) { facts.filter { it.text.isNotBlank() } }
+    if (cleanFacts.isEmpty() || maxLines <= 0) return
     val dot = Tone.muted
     Layout(
-        modifier = modifier,
+        modifier = modifier.then(if (centered) Modifier.fillMaxWidth() else Modifier),
         content = {
-            facts.forEach { fact ->
+            cleanFacts.forEach { fact ->
                 Box(Modifier.size(4.dp).clip(CircleShape).background(dot))
                 if (fact.chip) {
                     Text(
@@ -115,6 +142,7 @@ internal fun FactLine(facts: List<Fact>, modifier: Modifier = Modifier, style: T
                         style = style,
                         color = Tone.text,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .border(1.dp, Tone.muted.copy(alpha = 0.6f), RoundedCornerShape(Corner.ExtraSmall))
                             .padding(horizontal = 6.dp, vertical = 1.dp),
@@ -142,9 +170,11 @@ internal fun FactLine(facts: List<Fact>, modifier: Modifier = Modifier, style: T
         val xs = IntArray(texts.size)
         val dotted = BooleanArray(texts.size)
         var x = 0
-        texts.forEachIndexed { at, text ->
+        for (at in texts.indices) {
+            val text = texts[at]
             val lead = gap + dots[at].width + gap
             if (x > 0 && x + lead + text.width > max) {
+                if (lines.size >= maxLines) break
                 lines.add(mutableListOf())
                 x = 0
             }
@@ -154,18 +184,22 @@ internal fun FactLine(facts: List<Fact>, modifier: Modifier = Modifier, style: T
             lines.last().add(at)
         }
         val heights = lines.map { line -> line.maxOf { texts[it].height } }
-        val width = lines.maxOf { line -> line.maxOf { xs[it] + texts[it].width } }.coerceAtMost(max)
+        val rowWidths = lines.map { line -> line.maxOf { xs[it] + texts[it].width }.coerceAtMost(max) }
+        val contentWidth = rowWidths.maxOrNull() ?: 0
+        val width = if (centered && constraints.hasBoundedWidth) max else contentWidth.coerceAtMost(max)
         val height = heights.sum() + lineGap * (lines.size - 1)
         layout(width, height) {
             var y = 0
             lines.forEachIndexed { row, line ->
                 val h = heights[row]
+                val rowStart = if (centered) ((width - rowWidths[row]) / 2).coerceAtLeast(0) else 0
                 line.forEach { at ->
                     val text = texts[at]
-                    text.placeRelative(xs[at], y + (h - text.height) / 2)
+                    val px = rowStart + xs[at]
+                    text.placeRelative(px, y + (h - text.height) / 2)
                     if (dotted[at]) {
                         val d = dots[at]
-                        d.placeRelative(xs[at] - gap - d.width, y + (h - d.height) / 2)
+                        d.placeRelative(px - gap - d.width, y + (h - d.height) / 2)
                     }
                 }
                 y += h + lineGap
@@ -186,6 +220,7 @@ fun HeroPill(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     large: Boolean = false,
+    compact: Boolean = false,
 ) {
     HeroPill(
         label = label,
@@ -193,6 +228,7 @@ fun HeroPill(
         modifier = modifier.testTag(PLAY_PILL_TAG),
         focus = focusRequester,
         icon = icon,
+        compact = compact,
         large = large,
         showBusy = true,
     )
@@ -256,6 +292,7 @@ fun RoundAction(
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
     val shown by animateFloatAsState(if (ghost) 0f else 1f, Motion.standard(), label = "roundActionShown")
     val modifier = modifier
         .graphicsLayer { alpha = shown }
@@ -301,9 +338,13 @@ fun RoundAction(
     val tick = rememberToggleTick()
     // Switched on it rests in the accent, which is also the focus fill in the dark theme: it keeps the
     // fill and the ring shows focus (focusFillOver, focusRingOnSameFill).
-    val rest = if (on) Tone.accent else Tone.surfaceHigh
+    val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
     val fill by androidx.compose.animation.animateColorAsState(
-        if (focused) focusFillOver(rest) else rest,
+        when {
+            focused -> focusFillOver(rest)
+            hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
+            else -> rest
+        },
         Motion.standard(Motion.Fast),
         label = "roundActionFill",
     )
@@ -346,7 +387,7 @@ fun RoundAction(
         ) {
             // A switch's icon turns into its other one rather than blinking, so the press visibly
             // did something; on, it is filled in the accent, with the icon in its ink.
-            SwapIcon(icon, if (focused) Tone.onFocusFill else if (on) Tone.onAccent else ink, size = 22.dp)
+            SwapIcon(icon, if (focused) Tone.onFocusFill else if (on) Tone.onSelected else ink, size = 22.dp)
         }
         // Up to three lines, in type small enough for the longest word to fit the button's width:
         // in Malayalam "Mark as watched" ran past two lines, and German and French broke
@@ -490,23 +531,656 @@ fun Synopsis(
 }
 
 /**
- * Where the viewer stopped, at rest on the page: a short line of the share watched and "24 min
- * left" beside it. Nothing for a video never started or already finished (the facts line says
- * Watched for that).
+ * Where the viewer stopped, under Play (T3.33): a thin progress line, "31 min left", and an
+ * optional "Start over" text button. Nothing for a video never started, already finished, or
+ * lacking both a known duration and a restart action.
  */
 @Composable
-internal fun ResumeLine(watched: WatchPoint?, finished: Boolean, durationSec: Int, modifier: Modifier = Modifier) {
-    if (finished || watched == null || watched.fraction <= 0f) return
+internal fun ResumeLine(
+    watched: WatchPoint?,
+    finished: Boolean,
+    durationSec: Int,
+    modifier: Modifier = Modifier,
+    onStartOver: (() -> Unit)? = null,
+    centered: Boolean = false,
+) {
+    if (finished || watched == null || watched.positionMs <= 0L) return
     val s = LocalStrings.current
-    val leftSec = when {
-        watched.durationMs > 0 -> (watched.durationMs - watched.positionMs) / 1000
-        durationSec > 0 -> durationSec - watched.positionMs / 1000
+    val totalSec = when {
+        watched.durationMs > 0 -> watched.durationMs / 1000L
+        durationSec > 0 -> durationSec.toLong()
         else -> 0L
     }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProgressLine(watched.fraction, Modifier.width(RESUME_LINE))
-        if (leftSec > 0) {
-            Text(s.browseTimeLeft(s.formatter.duration(leftSec)), style = MaterialTheme.typography.labelLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
+    val leftSec = if (totalSec > 0L) (totalSec - watched.positionMs / 1000L).coerceAtLeast(1L) else 0L
+    val fraction = when {
+        watched.durationMs > 0 -> (watched.positionMs.toFloat() / watched.durationMs.toFloat()).coerceIn(0f, 1f)
+        durationSec > 0 -> (watched.positionMs.toFloat() / (durationSec * 1000f)).coerceIn(0f, 1f)
+        else -> 0f
+    }
+    if (totalSec <= 0L && onStartOver == null) return
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    if (centered) {
+        Column(
+            modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (totalSec > 0L && fraction > 0f) {
+                ProgressLine(fraction, Modifier.width(RESUME_LINE))
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                if (leftSec > 0L) {
+                    Text(
+                        s.browseTimeLeft(s.formatter.duration(leftSec)),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Tone.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (onStartOver != null) {
+                    if (leftSec > 0L) {
+                        Box(Modifier.size(4.dp).clip(CircleShape).background(Tone.muted))
+                    }
+                    Text(
+                        s.detailStartOver,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (focused) Tone.onFocusFill else Tone.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    focused -> Tone.focusFill
+                                    hovered -> Tone.hoverOverlay
+                                    else -> Color.Transparent
+                                },
+                            )
+                            .focusRing(focused, CircleShape)
+                            .clickable(interactionSource = interactions, role = Role.Button, onClick = onStartOver)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    } else {
+        Row(
+            modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (totalSec > 0L && fraction > 0f) {
+                ProgressLine(fraction, Modifier.width(RESUME_LINE))
+            }
+            if (leftSec > 0L) {
+                Text(
+                    s.browseTimeLeft(s.formatter.duration(leftSec)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Tone.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            if (onStartOver != null) {
+                Text(
+                    s.detailStartOver,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (focused) Tone.onFocusFill else Tone.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                focused -> Tone.focusFill
+                                hovered -> Tone.hoverOverlay
+                                else -> Color.Transparent
+                            },
+                        )
+                        .focusRing(focused, CircleShape)
+                        .clickable(interactionSource = interactions, role = Role.Button, onClick = onStartOver)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Primary label for the detail Play pill (T3.33): "Resume" (never carrying a clock inside),
+ * "Play again" for a finished video, or "Play".
+ */
+internal fun detailPrimaryLabel(
+    row: DetailRow,
+    watched: WatchPoint?,
+    finished: Boolean,
+    s: Messages,
+): String = when {
+    !row.enabled || row.action == DetailAction.PlayInTmPlayer -> row.label
+    !finished && (row.action == DetailAction.Resume || (watched != null && watched.positionMs > 0L)) -> s.commonResume
+    finished && row.action == DetailAction.Play -> s.browsePlayAgain
+    row.action == DetailAction.Play || row.action == DetailAction.Resume -> s.commonPlay
+    else -> row.label
+}
+
+/** Picks the one primary rating score for a compact detail badge row, or null when unscored. */
+internal fun primaryScoreOf(
+    extras: com.tmplayer.online.MetaExtras?,
+    provider: MetaProvider = MetaProvider.Tmdb,
+): MetaScore? {
+    extras ?: return null
+    val all = extras.withProviderScore(provider).scores
+    return all.firstOrNull { it.source == ScoreSource.Imdb }
+        ?: all.firstOrNull { it.source == ScoreSource.Tmdb }
+        ?: all.firstOrNull()
+}
+
+/**
+ * Single clean badge row for portrait phone detail: primary rating chip (e.g. `8.6`) + quality chip
+ * (e.g. `1080p`), holding a fixed 26 dp height while [hold] is active so late score arrival never
+ * shifts Play, and collapsing completely on lean unmatched videos.
+ */
+@Composable
+internal fun HeroBadgeRow(
+    score: MetaScore?,
+    quality: String?,
+    hold: Boolean,
+    waiting: Boolean,
+    modifier: Modifier = Modifier,
+    centered: Boolean = true,
+) {
+    if (score == null && quality == null && !hold) return
+    val s = LocalStrings.current
+    Row(
+        modifier
+            .then(if (centered) Modifier.fillMaxWidth() else Modifier)
+            .heightIn(min = 28.dp),
+        horizontalArrangement = Arrangement.spacedBy(
+            8.dp,
+            if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (score != null) {
+            val whole = score.value.roundToInt()
+            val percent = score.source == ScoreSource.RottenTomatoes || score.source == ScoreSource.AniList
+            val text = when {
+                percent -> s.formatter.percent((whole + 0.5) / 100.0)
+                score.outOfHundred -> s.formatter.number(whole)
+                else -> s.formatter.decimal(score.value, 1)
+            }
+            val site = when (score.source) {
+                ScoreSource.Imdb -> "IMDb"
+                ScoreSource.RottenTomatoes -> "Rotten Tomatoes"
+                ScoreSource.Metacritic -> "Metacritic"
+                ScoreSource.Tmdb -> "TMDB"
+                ScoreSource.AniList -> "AniList"
+                ScoreSource.TvMaze -> "TVmaze"
+            }
+            val spoken = when {
+                percent -> s.metadataScorePerCent(site = site, score = s.formatter.number(whole))
+                score.outOfHundred -> s.metadataScoreOutOfHundred(site = site, score = text)
+                else -> s.metadataScoreOutOfTen(site = site, score = text)
+            }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(RATING_BADGE_GREEN)
+                    .semantics(mergeDescendants = true) { contentDescription = spoken }
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                )
+            }
+        } else if (hold && waiting && quality == null) {
+            SkeletonBox(
+                rememberShimmer(),
+                Modifier.width(96.dp).height(22.dp),
+                RoundedCornerShape(6.dp),
+            )
+        }
+        if (quality != null) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Tone.surfaceHigh)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    quality,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Tone.text,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private val RATING_BADGE_GREEN = Color(0xFF1F8A3B)
+
+/**
+ * Round secondary icon button placed right beside [HeroPill] on compact touch detail (Download /
+ * Cancel / Downloaded), wearing the live download progress ring.
+ */
+@Composable
+internal fun SecondaryRoundIconButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    progress: Float? = null,
+    enabled: Boolean = true,
+    on: Boolean = false,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    val playHaptics = rememberHaptics()
+    val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
+    val fill by androidx.compose.animation.animateColorAsState(
+        when {
+            focused -> focusFillOver(rest)
+            hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
+            else -> rest
+        },
+        Motion.standard(Motion.Fast),
+        label = "secondaryRoundFill",
+    )
+    val ink = when {
+        focused -> Tone.onFocusFill
+        on -> Tone.onSelected
+        !enabled -> Tone.muted
+        else -> Tone.text
+    }
+    Box(
+        modifier
+            .size(HERO_COMPACT_HEIGHT)
+            .pressScale(interactions)
+            .downloadRing(progress)
+            .clip(CircleShape)
+            .background(fill)
+            .focusRingOnSameFill(focused, CircleShape, rest)
+            .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, CircleShape)
+            .clickable(
+                interactionSource = interactions,
+                indication = if (enabled) LocalIndication.current else null,
+                role = Role.Button,
+                onClick = {
+                    if (enabled) {
+                        playHaptics(Haptic.Tap)
+                        onClick()
+                    }
+                },
+            )
+            .semantics {
+                contentDescription = listOfNotNull(label, detail).joinToString(". ")
+                if (on) selected = true
+                if (!enabled) disabled()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        SwapIcon(icon, ink, size = 22.dp)
+    }
+}
+
+/** Test tag of each action of the bar below Play: this and the action's key ("more-overflow" for More). */
+const val PRIORITY_ACTION_TAG_PREFIX = "detail-action-"
+
+/** The most actions the bar below Play shows, More included: the rest live in the More sheet. */
+internal const val MAX_PRIORITY_ACTIONS = 4
+
+/** One item in [FlatPriorityActionRow]. */
+internal data class PriorityActionItem(
+    val key: Any,
+    val label: String,
+    val short: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+    val detail: String? = null,
+    val toggles: Boolean? = null,
+    val on: Boolean = false,
+    val enabled: Boolean = true,
+    val ghost: Boolean = false,
+    val waiting: Boolean = false,
+    /** Put on the action so focus can be handed back to it (More, once its sheet closes). */
+    val focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+)
+
+/**
+ * Single clean flat row of at most 4 top-priority actions right below Play (Requirement 2, T3.33):
+ * each action draws its icon above a single-line short label with equal weight or balanced spacing,
+ * staying on one horizontal line even at 1.3x font scale.
+ */
+@Composable
+internal fun FlatPriorityActionRow(
+    items: List<PriorityActionItem>,
+    modifier: Modifier = Modifier,
+    align: Alignment.Horizontal = Alignment.CenterHorizontally,
+) {
+    if (items.isEmpty()) return
+    val shown = remember(items) { items.take(MAX_PRIORITY_ACTIONS) }
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, align),
+        verticalAlignment = Alignment.Top,
+    ) {
+        shown.forEach { item ->
+            androidx.compose.runtime.key(item.key) {
+                FlatPriorityAction(
+                    item = item,
+                    modifier = Modifier.weight(1f, fill = false).widthIn(min = 68.dp, max = 92.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlatPriorityAction(
+    item: PriorityActionItem,
+    modifier: Modifier = Modifier,
+) {
+    if (item.ghost && item.waiting) {
+        Column(
+            modifier.padding(vertical = 6.dp).clearAndSetSemantics {},
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SkeletonBox(rememberShimmer(), Modifier.size(24.dp), CircleShape)
+            SkeletonBox(rememberShimmer(), Modifier.width(44.dp).height(10.dp), RoundedCornerShape(4.dp))
+        }
+        return
+    }
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    val tick = rememberToggleTick()
+    val shownAlpha by animateFloatAsState(if (item.ghost) 0f else 1f, Motion.standard(), label = "flatActionShown")
+    val ink = when {
+        focused -> Tone.onFocusFill
+        !item.enabled -> Tone.muted
+        else -> Tone.text
+    }
+    Column(
+        modifier
+            .graphicsLayer { alpha = shownAlpha }
+            .then(if (item.ghost) Modifier.clearAndSetSemantics {} else Modifier)
+            .then(item.focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+            .testTag(PRIORITY_ACTION_TAG_PREFIX + item.key)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(Corner.Medium))
+            .background(
+                when {
+                    focused -> Tone.focusFill
+                    hovered && item.enabled && !item.ghost -> Tone.hoverOverlay
+                    else -> Color.Transparent
+                },
+            )
+            .focusRing(focused, RoundedCornerShape(Corner.Medium))
+            .clickable(
+                interactionSource = interactions,
+                indication = if (item.enabled && !item.ghost) LocalIndication.current else null,
+                enabled = !item.ghost,
+                role = Role.Button,
+            ) {
+                if (item.enabled && !item.ghost) {
+                    item.toggles?.let(tick)
+                    item.onClick()
+                }
+            }
+            .then(
+                if (item.ghost) {
+                    Modifier
+                } else {
+                    Modifier.semantics {
+                        contentDescription = listOfNotNull(item.label, item.detail).joinToString(". ")
+                        if (item.on) selected = true
+                        if (!item.enabled) disabled()
+                    }
+                },
+            )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .pressScale(interactions)
+                .then(
+                    if (item.on && !focused) {
+                        Modifier.clip(CircleShape).background(Tone.selectedFill)
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            SwapIcon(
+                item.icon,
+                if (focused) Tone.onFocusFill else if (item.on) Tone.onSelected else ink,
+                size = if (item.on && !focused) 18.dp else 22.dp,
+            )
+        }
+        CapFontScale(ROUND_CAPTION_MAX_SCALE) {
+            Text(
+                item.short,
+                style = fitLongestWord(item.short, MaterialTheme.typography.labelMedium, 76.dp),
+                color = ink,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Overflow bottom sheet / dialog for Detail and Series secondary actions (`Add to list`,
+ * `Open in chat`, `Fix match`, `Not same`, `Open with`, `Only mine`, `Keep next`,
+ * `Download season`, `Report`, `File details`, etc.).
+ */
+@Composable
+internal fun DetailMoreSheet(
+    title: String,
+    rows: List<DetailRow>,
+    onDismiss: () -> Unit,
+    fileDetails: (@Composable () -> Unit)? = null,
+) {
+    val s = LocalStrings.current
+    val sheet = LocalSheetHost.current?.takeIf { isTouch() }
+    var showingDetails by remember { mutableStateOf(false) }
+    // A remote or a keyboard lands on the first line as the dialog opens; Back closes it ([onDismiss]).
+    val firstLine = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (sheet == null) {
+        LaunchedEffect(showingDetails) { requestFocusWhenReady(firstLine) }
+    }
+
+    val content: @Composable () -> Unit = {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    if (showingDetails) s.detailHeading else title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Tone.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (showingDetails) {
+                    Text(
+                        s.commonBack,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Tone.text,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { showingDetails = false }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            if (showingDetails && fileDetails != null) {
+                Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    fileDetails()
+                }
+            } else {
+                rows.forEachIndexed { index, row ->
+                    DetailMoreLine(
+                        modifier = if (index == 0) Modifier.focusRequester(firstLine) else Modifier,
+                        label = row.label,
+                        icon = row.roundIcon,
+                        detail = row.detail,
+                        destructive = row.destructive,
+                        enabled = row.enabled,
+                        on = row.on,
+                        onClick = {
+                            onDismiss()
+                            row.onSelect()
+                        },
+                    )
+                }
+                if (fileDetails != null) {
+                    DetailMoreLine(
+                        modifier = if (rows.isEmpty()) Modifier.focusRequester(firstLine) else Modifier,
+                        label = s.detailHeading,
+                        icon = TmIcons.Info,
+                        detail = null,
+                        destructive = false,
+                        enabled = true,
+                        on = false,
+                        onClick = { showingDetails = true },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+
+    if (sheet != null) {
+        sheet.Sheet(onDismiss = onDismiss, fullScreen = false) {
+            content()
+        }
+    } else {
+        val cardBody: @Composable () -> Unit = {
+            Column(
+                Modifier
+                    .widthIn(min = 280.dp, max = 440.dp)
+                    .heightIn(max = 560.dp)
+                    .clip(Floating.DialogShape)
+                    .background(FloatingTone.dialog)
+                    .border(floatingBorder(), Floating.DialogShape),
+            ) {
+                content()
+            }
+        }
+        if (LocalMenuCardInline.current) {
+            cardBody()
+        } else {
+            androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+                cardBody()
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailMoreLine(
+    modifier: Modifier = Modifier,
+    label: String,
+    icon: ImageVector,
+    detail: String?,
+    destructive: Boolean,
+    enabled: Boolean,
+    on: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(Corner.Medium)
+    val ink = when {
+        focused -> Tone.onFocusFill
+        !enabled -> Tone.muted
+        destructive -> Tone.danger
+        else -> Tone.text
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .background(
+                when {
+                    focused && destructive -> Danger
+                    focused -> Tone.focusFill
+                    hovered && enabled -> Tone.hoverOverlay
+                    else -> Color.Transparent
+                },
+            )
+            .focusRing(focused, shape)
+            .clickable(
+                interactionSource = interactions,
+                indication = if (enabled) LocalIndication.current else null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = listOfNotNull(label, detail).joinToString(". ")
+                if (on) selected = true
+                if (!enabled) disabled()
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (focused) ink.copy(alpha = 0.85f) else Tone.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (on) {
+            Icon(TmIcons.Check, contentDescription = null, tint = if (focused) ink else Tone.text, modifier = Modifier.size(18.dp))
         }
     }
 }

@@ -71,7 +71,19 @@ class KeepNextSwitchTest {
         (1..4).map { video("Harbour Notes S01E0$it.mp4", saved) },
     ).filterIsInstance<ShelfEntry.Show>().single().series
 
-    private val button = hasClickAction() and (hasContentDescription(L.downloadsKeepNext(count = KeepNextPlanner.DEFAULT_COUNT)) or hasText(L.downloadsKeepNextShort))
+    private val button = hasClickAction() and (
+        hasContentDescription(L.downloadsKeepNext(count = KeepNextPlanner.DEFAULT_COUNT), substring = true) or
+            hasText(L.downloadsKeepNext(count = KeepNextPlanner.DEFAULT_COUNT)) or
+            hasText(L.downloadsKeepNextShort)
+        )
+
+    private fun openMoreIfPresent() {
+        val mores = rule.onAllNodes(hasClickAction() and hasContentDescription(L.commonMore))
+        if (mores.fetchSemanticsNodes().isNotEmpty()) {
+            mores[0].performClick()
+            rule.waitForIdle()
+        }
+    }
 
     private fun page(saved: Boolean = true, finished: (MediaItem) -> Boolean = { false }, keepNext: KeepNextSwitch?) {
         FormFactor.override(false)
@@ -102,6 +114,7 @@ class KeepNextSwitchTest {
     fun `a press turns it on and the page passes it on`() {
         val asked = mutableListOf<Boolean>()
         page(keepNext = KeepNextSwitch(on = false) { asked += it })
+        openMoreIfPresent()
         rule.onNode(button, useUnmergedTree = false).assertIsEnabled().performClick()
         assertEquals(listOf(true), asked)
     }
@@ -110,6 +123,7 @@ class KeepNextSwitchTest {
     fun `on, a press turns it off even for a show watched to its end`() {
         val asked = mutableListOf<Boolean>()
         page(finished = { true }, keepNext = KeepNextSwitch(on = true) { asked += it })
+        openMoreIfPresent()
         rule.onNode(button).assertIsEnabled().performClick()
         assertEquals(listOf(false), asked)
     }
@@ -117,18 +131,21 @@ class KeepNextSwitchTest {
     @Test
     fun `a show watched to its end draws it off`() {
         page(finished = { true }, keepNext = KeepNextSwitch(on = false) {})
+        openMoreIfPresent()
         rule.onNode(button).assertIsNotEnabled()
     }
 
     @Test
     fun `a chat that restricts saving and a platform without the runner have no switch`() {
         page(saved = false, keepNext = KeepNextSwitch(on = false) {})
+        openMoreIfPresent()
         assertEquals(0, rule.onAllNodes(button).fetchSemanticsNodes().size)
     }
 
     @Test
     fun `no switch passed is no button`() {
         page(keepNext = null)
+        openMoreIfPresent()
         assertEquals(0, rule.onAllNodes(button).fetchSemanticsNodes().size)
     }
 

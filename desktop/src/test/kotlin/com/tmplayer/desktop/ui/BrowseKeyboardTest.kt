@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -162,7 +163,7 @@ class BrowseKeyboardTest {
         shell.detailFirst = true
         showWithPane()
         val card = hasText("Episode 2", substring = true) and hasClickAction()
-        onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(card)
+        onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(card)
         onNode(card).performClick()
         waitForIdle()
         assertEquals(102L, shell.detail?.item?.messageId)
@@ -186,7 +187,7 @@ class BrowseKeyboardTest {
         shell.detailFirst = false
         showWithPane()
         val card = hasText("Episode 3", substring = true) and hasClickAction()
-        onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(card)
+        onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(card)
         onNode(card).performClick()
         waitForIdle()
         assertEquals(null, shell.detail)
@@ -249,8 +250,9 @@ class BrowseKeyboardTest {
         onNode(poster(0)).performMouseInput { rightClick() }
         waitForIdle()
         onNodeWithText("Play").assertExists()
-        // Beside Play the everyday actions are round buttons, named by their descriptions.
-        onNode(androidx.compose.ui.test.hasContentDescription("Mark as watched")).assertExists()
+        // Under Play the everyday actions are the bar (Watch later, Watched, More), found by their tags.
+        onNodeWithTag(com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX + "MarkWatched").assertExists()
+        onNodeWithTag(com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX + "more-overflow").assertExists()
         for (gone in listOf("Download", "Copy link", "Copy Telegram link", "Open with", "Open in another player", "Select videos")) {
             onNodeWithText(gone, substring = true).assertDoesNotExist()
             onNode(androidx.compose.ui.test.hasContentDescription(gone, substring = true)).assertDoesNotExist()
