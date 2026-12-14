@@ -47,8 +47,8 @@ enum class SearchQuality(val tag: String?) {
 /** The order of the results. Only [BestMatch] is Telegram's question; the rest reorder what came back. */
 enum class SearchSort { BestMatch, Newest, BestQuality, Largest }
 
-/** Which cards the kind chip keeps: every card, the ones that are not a show's, or a show's episodes alone. */
-enum class SearchKind { All, Videos, Shows }
+/** Which cards the kind tab keeps: every card, shows, films, non-show videos, or chats alone. */
+enum class SearchKind { All, Shows, Films, Videos, Chats }
 
 /** The filter chips over the results. The defaults are what a search with no chip touched asks. */
 data class SearchFilters(
@@ -58,10 +58,21 @@ data class SearchFilters(
     val hideSmall: Boolean = false,
     /** On by default: somebody looking for a video does not care which list its chat was filed in. */
     val includeArchived: Boolean = true,
-    /** Videos or shows only (SRCH, 2026-12-06): screens the answer, never asks Telegram again. */
+    /** Kind tab (T3.51): screens the answer, never asks Telegram again. */
     val kind: SearchKind = SearchKind.All,
 ) {
     val isDefault: Boolean get() = this == SearchFilters()
+
+    /** How many filters in the Filters sheet (excluding the top kind tab) are non-default. */
+    fun sheetCount(sort: SearchSort = SearchSort.BestMatch): Int {
+        var count = 0
+        if (chatType != SearchChatType.All) count++
+        if (quality != SearchQuality.Any) count++
+        if (hideSmall) count++
+        if (!includeArchived) count++
+        if (sort != SearchSort.BestMatch) count++
+        return count
+    }
 
     /** What changes the question put to Telegram, as opposed to what only screens its answer. */
     val serverSide: Pair<SearchChatType, Boolean> get() = chatType to includeArchived
@@ -709,8 +720,10 @@ object GlobalSearch {
         val quality = filters.quality.takeIf { it != SearchQuality.Any } ?: query?.quality ?: SearchQuality.Any
         val kinds = when (filters.kind) {
             SearchKind.All -> groups
-            SearchKind.Videos -> groups.filter { it.show == null }
             SearchKind.Shows -> groups.filter { it.show != null }
+            SearchKind.Films -> groups.filter { isFilm(it) }
+            SearchKind.Videos -> groups.filter { it.show == null }
+            SearchKind.Chats -> emptyList()
         }
         if (quality == SearchQuality.Any && !filters.hideSmall) return kinds
         return kinds.mapNotNull { group ->
@@ -724,6 +737,48 @@ object GlobalSearch {
                 else -> group.copy(copies = kept)
             }
         }
+    }
+
+    /**
+     * Whether [group] is a film rather than a show or a short clip: not a show, not an extra, and
+     * either names a release year, lasts at least [FILM_MIN_SEC], or has unknown duration and is not
+     * a small clip.
+     */
+    fun isFilm(group: ResultGroup): Boolean {
+        if (group.show != null || group.extra) return false
+        val lead = group.lead
+        if (SeriesShelf.episodeOf(lead).year != null) return true
+        if (lead.durationSec >= FILM_MIN_SEC) return true
+        return lead.durationSec <= 0 && (lead.sizeBytes <= 0L || lead.sizeBytes >= SizeFilter.CLIP_MIN)
+    }
+
+    /** Minimum length (40 minutes) for a yearless non-show video to count under the Films tab. */
+    const val FILM_MIN_SEC = 40 * 60
+
+    /**
+     * True when the active kind tab hides everything, while another kind (or matching chats) has
+     * results for this query (T3.53 "Other kinds have results").
+     */
+    fun hasOtherKindResults(
+        groups: List<ResultGroup>,
+        filters: SearchFilters,
+        query: SearchQuery? = null,
+        chatMatchCount: Int = 0,
+    ): Boolean {
+        if (filters.kind == SearchKind.All) return false
+        val shownHere = if (filters.kind == SearchKind.Chats) chatMatchCount > 0 else filter(groups, filters, query).isNotEmpty()
+        if (shownHere) return false
+        val anyVideo = filter(groups, filters.copy(kind = SearchKind.All), query).isNotEmpty()
+        return anyVideo || (filters.kind != SearchKind.Chats && chatMatchCount > 0)
+    }
+
+    /**
+     * True when [raw] is a single non-CJK letter/digit: too short to ask Telegram yet, so the
+     * screen shows "Keep typing" rather than an empty state (T3.53).
+     */
+    fun isTooShort(raw: String): Boolean {
+        val text = clean(raw)
+        return text.isNotEmpty() && !searchable(text)
     }
 
     /**

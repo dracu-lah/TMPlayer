@@ -254,6 +254,27 @@ internal fun TvSearchScreen(
     // the remote was on stood cut in half above the strip. Now moving down into the results
     // scrolls the header away, and up from the first row brings it back.
     val shown = state.shown
+    val sections = resultSections(state)
+    val allowedChats by com.tmplayer.data.ChatGate.browsing.collectAsState()
+    val kidsLocked = com.tmplayer.data.ChatGate.allowed.collectAsState().value != null
+    val knownSnapshot = remember(allowedChats) { com.tmplayer.online.KnownMedia.all() }
+    val browse = remember(knownSnapshot, allowedChats) {
+        com.tmplayer.data.SearchSuggestions.browseRows(knownSnapshot, allowedChats)
+    }
+    val matchedPlaceholderTitles = remember(knownSnapshot, allowedChats) {
+        matchedPlaceholderTitles(knownSnapshot, allowedChats)
+    }
+    val tvContext = androidx.compose.ui.platform.LocalContext.current
+    val talkBackOn = remember(tvContext) {
+        val am = tvContext.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+        am?.isTouchExplorationEnabled == true
+    }
+    val placeholder = rememberRotatingSearchPlaceholder(
+        defaultHint = s.searchFieldHint,
+        matchedTitles = matchedPlaceholderTitles,
+        staticOnly = reduced || talkBackOn || kidsLocked || recentSearches.isEmpty(),
+    )
+    var filtersExpanded by remember { mutableStateOf(false) }
     val pills = recentSearches.take(GlobalSearch.RECENT_SHOWN).ifEmpty { suggestions }
     val showFilters = text.isNotBlank() &&
         (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch)
@@ -312,7 +333,7 @@ internal fun TvSearchScreen(
                         TvSearchField(
                             value = text,
                             onValueChange = onText,
-                            placeholder = s.searchFieldHint,
+                            placeholder = placeholder,
                             modifier = Modifier.weight(1f).focusRequester(fieldFocus),
                             onSubmit = { onSubmit(text) },
                             editRequests = keyboardRequests,
@@ -366,6 +387,7 @@ internal fun TvSearchScreen(
                     }
                 }
                 if (text.isNotBlank() && showFilters) {
+                    val sheetCount = state.filters.sheetCount(state.sort)
                     item(span = full, key = "filters") {
                         LazyRow(
                             Modifier.bleedEnd(Tv.SafeH),
@@ -374,38 +396,59 @@ internal fun TvSearchScreen(
                         ) {
                             // Clear filters first while one is on (SRCH): remembered on this TV, so
                             // never a filter hiding results without a pill that says so.
-                            if (!state.filters.isDefault) {
+                            if (!state.filters.isDefault || state.sort != SearchSort.BestMatch) {
                                 item(key = "clear") {
-                                    TvPill(s.searchClearFilters, TmIcons.Close, modifier = Modifier.testTag("search-clear-filters")) { onFilters(SearchFilters()) }
+                                    TvPill(s.searchClearFilters, TmIcons.Close, modifier = Modifier.testTag("search-clear-filters")) {
+                                        onFilters(SearchFilters())
+                                        if (state.sort != SearchSort.BestMatch) onSort(SearchSort.BestMatch)
+                                    }
                                 }
                             }
-                            // Videos or Shows only; OK on the chosen one goes back to both.
-                            items(listOf(SearchKind.Videos, SearchKind.Shows), key = { "kind-${it.name}" }) { kind ->
+                            // Top kind tabs: All, Shows, Films, Videos, Chats (T3.51).
+                            items(SearchKind.entries, key = { "kind-${it.name}" }) { kind ->
                                 TvPill(kind.label, null, chosen = state.filters.kind == kind, modifier = Modifier.testTag("search-kind-${kind.name}")) {
-                                    onFilters(state.filters.copy(kind = if (state.filters.kind == kind) SearchKind.All else kind))
+                                    onFilters(state.filters.copy(kind = kind))
                                 }
                             }
-                            items(SearchChatType.entries, key = { it.name }) { type ->
-                                TvPill(type.label, null, chosen = state.filters.chatType == type) { onFilters(state.filters.copy(chatType = type)) }
+                            // Rest in Filters with an active-filter count badge (T3.51).
+                            item(key = "filters-toggle") {
+                                TvPill(
+                                    label = if (sheetCount > 0) s.searchFiltersCount(sheetCount) else s.searchFilters,
+                                    icon = TmIcons.FilterHorizontal,
+                                    chosen = filtersExpanded || sheetCount > 0,
+                                    modifier = Modifier.testTag("search-filters-button"),
+                                ) { filtersExpanded = !filtersExpanded }
                             }
-                            item(key = "quality") {
-                                // OK steps through the qualities, which on a remote is one press per choice.
-                                TvPill(state.filters.quality.label, TmIcons.FilterHorizontal, chosen = state.filters.quality != SearchQuality.Any) {
-                                    val next = SearchQuality.entries[(state.filters.quality.ordinal + 1) % SearchQuality.entries.size]
-                                    onFilters(state.filters.copy(quality = next))
+                        }
+                    }
+                    if (filtersExpanded) {
+                        item(span = full, key = "filters-sheet") {
+                            LazyRow(
+                                Modifier.bleedEnd(Tv.SafeH),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(end = Tv.SafeH),
+                            ) {
+                                items(SearchChatType.entries, key = { it.name }) { type ->
+                                    TvPill(type.label, null, chosen = state.filters.chatType == type) { onFilters(state.filters.copy(chatType = type)) }
                                 }
-                            }
-                            item(key = "sort") {
-                                TvPill(state.sort.label, TmIcons.Sort, chosen = state.sort != SearchSort.BestMatch) {
-                                    onSort(SearchSort.entries[(state.sort.ordinal + 1) % SearchSort.entries.size])
+                                item(key = "quality") {
+                                    TvPill(state.filters.quality.label, TmIcons.FilterHorizontal, chosen = state.filters.quality != SearchQuality.Any) {
+                                        val next = SearchQuality.entries[(state.filters.quality.ordinal + 1) % SearchQuality.entries.size]
+                                        onFilters(state.filters.copy(quality = next))
+                                    }
                                 }
-                            }
-                            item(key = "small") {
-                                TvPill(s.searchFilterHideSmall, null, chosen = state.filters.hideSmall) { onFilters(state.filters.copy(hideSmall = !state.filters.hideSmall)) }
-                            }
-                            item(key = "archived") {
-                                TvPill(s.searchFilterIncludeArchived, TmIcons.Archive, chosen = state.filters.includeArchived) {
-                                    onFilters(state.filters.copy(includeArchived = !state.filters.includeArchived))
+                                item(key = "sort") {
+                                    TvPill(state.sort.label, TmIcons.Sort, chosen = state.sort != SearchSort.BestMatch) {
+                                        onSort(SearchSort.entries[(state.sort.ordinal + 1) % SearchSort.entries.size])
+                                    }
+                                }
+                                item(key = "small") {
+                                    TvPill(s.searchFilterHideSmall, null, chosen = state.filters.hideSmall) { onFilters(state.filters.copy(hideSmall = !state.filters.hideSmall)) }
+                                }
+                                item(key = "archived") {
+                                    TvPill(s.searchFilterIncludeArchived, TmIcons.Archive, chosen = state.filters.includeArchived) {
+                                        onFilters(state.filters.copy(includeArchived = !state.filters.includeArchived))
+                                    }
                                 }
                             }
                         }
@@ -589,7 +632,100 @@ internal fun TvSearchScreen(
                 }
 
                 when {
-                    text.isBlank() -> Unit
+                    text.isBlank() -> {
+                        if (browse.recentlyAdded.isNotEmpty()) {
+                            item(span = full, key = "browse-recent") {
+                                Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(s.homeRowRecent, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+                                    LazyRow(
+                                        Modifier.testTag("search-browse-recent"),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        contentPadding = PaddingValues(end = Tv.SafeH),
+                                    ) {
+                                        items(browse.recentlyAdded, key = { "ra-${it.id}" }) { media ->
+                                            val group = remember(media) { ResultGroup("video:${media.id}", listOf(media)) }
+                                            com.tmplayer.ui.components.WideTitleCard(
+                                                title = com.tmplayer.data.SeriesShelf.tileTitle(media).ifBlank { media.title },
+                                                onClick = { onOpenGroup(group) },
+                                                width = 240.dp,
+                                                cover = com.tmplayer.ui.components.rememberCover(media),
+                                                miniThumbnail = media.miniThumbnail,
+                                                thumbnailFileId = media.thumbnailFileId,
+                                                thumbnailKey = media.id,
+                                                progress = progress(media) ?: 0f,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (browse.shows.isNotEmpty()) {
+                            item(span = full, key = "browse-shows") {
+                                Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(s.gridFilterShows, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+                                    LazyRow(
+                                        Modifier.testTag("search-browse-shows"),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        contentPadding = PaddingValues(end = Tv.SafeH),
+                                    ) {
+                                        items(browse.shows, key = { "bs-${it.key}" }) { group ->
+                                            val item = remember(group) { group.asItem() }
+                                            com.tmplayer.ui.components.WideTitleCard(
+                                                title = GlobalSearch.titleOf(group),
+                                                onClick = { onOpenGroup(group) },
+                                                width = 240.dp,
+                                                cover = com.tmplayer.ui.components.rememberCover(item),
+                                                miniThumbnail = item.miniThumbnail,
+                                                thumbnailFileId = item.thumbnailFileId,
+                                                thumbnailKey = item.id,
+                                                kindChip = s.gridFilterShows,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (browse.films.isNotEmpty()) {
+                            item(span = full, key = "browse-films") {
+                                Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(s.searchFilmsHeading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+                                    LazyRow(
+                                        Modifier.testTag("search-browse-films"),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        contentPadding = PaddingValues(end = Tv.SafeH),
+                                    ) {
+                                        items(browse.films, key = { "bf-${it.key}" }) { group ->
+                                            val item = remember(group) { group.asItem() }
+                                            com.tmplayer.ui.components.WideTitleCard(
+                                                title = GlobalSearch.titleOf(group),
+                                                onClick = { onOpenGroup(group) },
+                                                width = 240.dp,
+                                                cover = com.tmplayer.ui.components.rememberCover(item),
+                                                miniThumbnail = item.miniThumbnail,
+                                                thumbnailFileId = item.thumbnailFileId,
+                                                thumbnailKey = item.id,
+                                                kindChip = s.searchFilmsHeading,
+                                                copies = group.fileCount,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    state.tooShort -> Unit
+                    state.filters.kind == SearchKind.Chats -> {
+                        if (GlobalSearch.hasOtherKindResults(state.groups, state.filters, state.query, chatMatches.size)) {
+                            item(span = full, key = "other-kinds") {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(s.searchOtherKinds, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                    TvPill(s.searchShowAllKinds, null, chosen = true, modifier = Modifier.testTag("search-show-all-kinds")) {
+                                        onFilters(state.filters.copy(kind = SearchKind.All))
+                                    }
+                                }
+                            }
+                        }
+                    }
                     // While later chats are still read after the first ones found nothing too: a
                     // row of placeholders, never an empty page with only "Still searching".
                     shown.isEmpty() && (state.searching || state.stillSearching) -> {
@@ -603,12 +739,21 @@ internal fun TvSearchScreen(
                     state.nothingFound -> item(span = full, key = "empty") {
                         Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             val hidden = state.hiddenBy
+                            val otherKinds = GlobalSearch.hasOtherKindResults(state.groups, state.filters, state.query, chatMatches.size)
                             // The empty pages' picture, never focusable: the remote stays on the keyboard
                             // and the pills below, in the order they always had.
                             com.tmplayer.ui.components.EmptyArt(
                                 if (hidden.isNotEmpty()) TmIcons.FilterHorizontal else TmIcons.SearchRemove,
                                 modifier = Modifier.padding(bottom = 8.dp),
                             )
+                            if (otherKinds) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(s.searchOtherKinds, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                    TvPill(s.searchShowAllKinds, null, chosen = true, modifier = Modifier.testTag("search-show-all-kinds")) {
+                                        onFilters(state.filters.copy(kind = SearchKind.All))
+                                    }
+                                }
+                            }
                             if (hidden.isNotEmpty()) {
                                 hidden.forEach { Text(it.message(state), style = MaterialTheme.typography.titleMedium, color = Tone.text) }
                                 TvPill(s.searchClearFilters, TmIcons.Close) { onFilters(SearchFilters()) }
@@ -635,7 +780,19 @@ internal fun TvSearchScreen(
                         }
                     }
                     else -> {
-                        items(shown, key = { it.key }) { group ->
+                        sections.best?.let { best ->
+                            item(span = full, key = "best-${best.key}") {
+                                TopResultCard(
+                                    group = best,
+                                    chats = briefs,
+                                    progress = progress,
+                                    onClick = { onOpenGroup(best) },
+                                    onPlay = { onPlayGroup(best) },
+                                    modifier = Modifier.onFocusChanged { if (it.hasFocus) focusedGroup = best },
+                                )
+                            }
+                        }
+                        items(sections.rest, key = { it.key }) { group ->
                             PosterCard(
                                 group = group,
                                 chats = briefs,
@@ -646,7 +803,7 @@ internal fun TvSearchScreen(
                                 onFocused = {
                                     focusedGroup = group
                                     // The next page well before the last row.
-                                    if (shown.indexOf(group) >= shown.size - COLUMNS * 2) onLoadMore()
+                                    if (sections.rest.indexOf(group) >= sections.rest.size - COLUMNS * 2) onLoadMore()
                                 },
                                 onClick = { onOpenGroup(group) },
                                 onHold = { if (!group.isShow) onPlayGroup(group) },
@@ -875,14 +1032,18 @@ private fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, p
     val fill by animateColorAsState(
         when {
             focused -> Tone.focusFill
-            chosen -> Tone.accent.copy(alpha = 0.22f)
+            chosen -> Tone.selectedFill
             plain -> Color.Transparent
             else -> Tone.surfaceHigh
         },
         Motion.standard(Motion.Fast),
         label = "tvPill",
     )
-    val ink = if (focused) Tone.onFocusFill else Tone.text
+    val ink = when {
+        focused -> Tone.onFocusFill
+        chosen -> Tone.onSelected
+        else -> Tone.text
+    }
     // The pill the remote lands on grows as every control does on a television (one scale, FocusStyle), so nothing draws past its bounds.
     val lessMotion = rememberReducedMotion() || Motion.reduced
     val scale by animateFloatAsState(if (focused && !lessMotion) focusScale else 1f, Motion.standard(Motion.Fast), label = "tvPillScale")
@@ -995,8 +1156,8 @@ private fun DetailsStrip(group: ResultGroup?, chats: Map<Long, ChatBrief>) {
     }
 }
 
-/** Three posters across beside the keyboard: the television's grid of films and shows. */
-private const val COLUMNS = 3
+/** Two 16:9 cards across beside the keyboard (T3.50). */
+private const val COLUMNS = 2
 
 /** The keyboard's column: six keys of about 40 dp across, with their gaps. */
 private val KEYBOARD_WIDTH = 288.dp

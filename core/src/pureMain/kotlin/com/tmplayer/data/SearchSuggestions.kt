@@ -56,4 +56,54 @@ object SearchSuggestions {
             .take(limit)
             .map { it.name }
     }
+
+    /**
+     * Up to [max] distinct matched titles (e.g. from TMDB, never raw file names) for the rotating
+     * search placeholder (T3.53). Returns empty when none are usable.
+     */
+    fun rotatingExamples(matchedTitles: List<String>, max: Int = 3): List<String> {
+        if (max <= 0 || matchedTitles.isEmpty()) return emptyList()
+        val seen = HashSet<String>()
+        val out = ArrayList<String>(max)
+        for (raw in matchedTitles.take(MAX_CANDIDATES)) {
+            val clean = raw.trim().take(MAX_NAME).trim()
+            if (clean.length < 2) continue
+            val key = Fuzzy.normalize(clean)
+            if (key.isEmpty() || !seen.add(key)) continue
+            out += clean
+            if (out.size >= max) break
+        }
+        return out
+    }
+
+    /**
+     * Browse-before-typing rows built from already-loaded Home/known items with zero extra Telegram
+     * RPCs (T3.52). Respects [allowedChats] (kids lock / added chats) and never returns duplicates.
+     */
+    data class BrowseRows(
+        val recentlyAdded: List<MediaItem> = emptyList(),
+        val shows: List<ResultGroup> = emptyList(),
+        val films: List<ResultGroup> = emptyList(),
+    )
+
+    fun browseRows(
+        known: List<MediaItem>,
+        allowedChats: Set<Long>? = null,
+        limit: Int = 10,
+    ): BrowseRows {
+        if (known.isEmpty() || limit <= 0) return BrowseRows()
+        val visible = known
+            .asSequence()
+            .filter { KidsLock.allows(allowedChats, it.chatId) }
+            .distinctBy { it.id }
+            .sortedByDescending { it.date }
+            .take(MAX_CANDIDATES)
+            .toList()
+        if (visible.isEmpty()) return BrowseRows()
+        val recentlyAdded = visible.take(limit)
+        val grouped = GlobalSearch.merge(emptyList(), visible, GlobalSearch.parse(""))
+        val shows = grouped.filter { it.show != null }.take(limit)
+        val films = grouped.filter { GlobalSearch.isFilm(it) }.take(limit)
+        return BrowseRows(recentlyAdded = recentlyAdded, shows = shows, films = films)
+    }
 }

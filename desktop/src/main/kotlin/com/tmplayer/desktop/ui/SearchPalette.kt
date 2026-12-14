@@ -156,6 +156,10 @@ private sealed interface PaletteRow {
         override val pickable get() = false
     }
 
+    data class TopVideo(val group: ResultGroup) : PaletteRow {
+        override val key get() = "top-${group.key}"
+    }
+
     data class Video(val group: ResultGroup) : PaletteRow {
         override val key get() = "v-${group.key}"
     }
@@ -378,6 +382,7 @@ internal fun BoxScope.SearchPalette(
                 }
             }
             is PaletteRow.MoreTopics -> allTopics = true
+            is PaletteRow.TopVideo -> openVideo(row.group, play)
             is PaletteRow.Video -> openVideo(row.group, play)
             is PaletteRow.Title -> row.hit.best?.let { openVideo(it, play) } ?: search.openWhereToWatch(row.hit.title)
             is PaletteRow.Action -> row.run()
@@ -474,7 +479,18 @@ internal fun BoxScope.SearchPalette(
                         decorationBox = { inner ->
                             Box {
                                 if (text.text.isEmpty()) {
-                                    Text(s.searchFieldHint, style = MaterialTheme.typography.titleMedium, color = Tone.muted, maxLines = 1)
+                                    val allowedChats by ChatGate.browsing.collectAsState()
+                                    val kidsLocked = ChatGate.allowed.collectAsState().value != null
+                                    val knownSnapshot = remember(allowedChats) { com.tmplayer.online.KnownMedia.all() }
+                                    val matchedTitles = remember(knownSnapshot, allowedChats) {
+                                        com.tmplayer.ui.browse.matchedPlaceholderTitles(knownSnapshot, allowedChats)
+                                    }
+                                    val placeholder = com.tmplayer.ui.browse.rememberRotatingSearchPlaceholder(
+                                        defaultHint = s.searchFieldHint,
+                                        matchedTitles = matchedTitles,
+                                        staticOnly = com.tmplayer.ui.components.rememberLessMotion() || kidsLocked || recents.isEmpty(),
+                                    )
+                                    Text(placeholder, style = MaterialTheme.typography.titleMedium, color = Tone.muted, maxLines = 1)
                                 }
                                 inner()
                             }
@@ -561,6 +577,16 @@ private fun buildRows(
             add(PaletteRow.Heading(s.browseRecentSearches))
             recents.take(GlobalSearch.RECENT_SHOWN).forEach { add(PaletteRow.Recent(it)) }
         }
+        val browse = com.tmplayer.data.SearchSuggestions.browseRows(
+            com.tmplayer.online.KnownMedia.all(),
+            ChatGate.browsing.value,
+            limit = 5,
+        )
+        val topChips = (browse.shows + browse.films).take(5).map { GlobalSearch.titleOf(it) }.distinct()
+        if (topChips.isNotEmpty()) {
+            add(PaletteRow.Heading(s.searchSuggestions))
+            topChips.forEach { add(PaletteRow.Suggestion(it)) }
+        }
         val recentChats = GlobalSearch.recentChats(chats, favourites, limit = RECENT_CHATS)
         if (recentChats.isNotEmpty()) {
             add(PaletteRow.Heading(s.searchChatsHeading))
@@ -575,7 +601,7 @@ private fun buildRows(
     val sections = com.tmplayer.ui.browse.resultSections(ui)
     sections.best?.let { best ->
         add(PaletteRow.Heading(s.searchSortBest))
-        add(PaletteRow.Video(best))
+        add(PaletteRow.TopVideo(best))
     }
     ui.suggestions.forEach { add(PaletteRow.Suggestion(it)) }
     val matching = GlobalSearch.localChats(chats, query.text, favourites)
@@ -621,10 +647,21 @@ private fun buildRows(
     }
     if (slow && ui.searching && videos.isEmpty() && ui.progress == null) add(PaletteRow.Note(com.tmplayer.ui.components.SlowAnswer.MESSAGE, retry = true))
     when {
+        ui.tooShort -> Unit
+        ui.filters.kind == com.tmplayer.data.SearchKind.Chats -> {
+            if (GlobalSearch.hasOtherKindResults(ui.groups, ui.filters, ui.query, matching.size)) {
+                add(PaletteRow.Note(s.searchOtherKinds))
+                add(PaletteRow.Action(s.searchShowAllKinds) { search.setFilters(ui.filters.copy(kind = com.tmplayer.data.SearchKind.All)) })
+            }
+        }
         videos.isNotEmpty() -> sections.rest.forEach { add(PaletteRow.Video(it)) }
         // Later chats still read after the first ones found nothing: placeholders, not an empty list.
         ui.searching || ui.stillSearching -> repeat(SKELETONS) { add(PaletteRow.Skeleton(it)) }
         ui.nothingFound -> {
+            if (GlobalSearch.hasOtherKindResults(ui.groups, ui.filters, ui.query, matching.size)) {
+                add(PaletteRow.Note(s.searchOtherKinds))
+                add(PaletteRow.Action(s.searchShowAllKinds) { search.setFilters(ui.filters.copy(kind = com.tmplayer.data.SearchKind.All)) })
+            }
             val hidden = ui.hiddenBy
             if (hidden.isEmpty()) {
                 // A pasted post link is answered by its own row; its words tidy away to nothing.
@@ -685,13 +722,21 @@ private fun PaletteLine(
             color = Tone.muted,
             modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
         )
+        is PaletteRow.TopVideo -> com.tmplayer.ui.browse.TopResultCard(
+            group = row.group,
+            chats = ui.chats,
+            progress = progress,
+            onClick = onClick,
+            onPlay = onClick,
+            modifier = pickable.padding(horizontal = 4.dp, vertical = 2.dp),
+        )
         is PaletteRow.Video -> SearchResultCard(
             group = row.group,
             chats = ui.chats,
             progress = progress,
             highlighted = selected,
             modifier = pickable,
-            posterWidth = 52.dp,
+            posterWidth = 96.dp,
         )
         is PaletteRow.Title -> com.tmplayer.ui.browse.SearchTitleCard(
             hit = row.hit,

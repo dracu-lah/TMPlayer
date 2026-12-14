@@ -201,6 +201,23 @@ enum class TitleLookup {
     Unavailable,
 }
 
+/** Distinct search failure causes so the screen can tell signed out, timeout and busy apart (T3.53). */
+enum class SearchErrorKind { SignedOut, Timeout, Busy, Other }
+
+/** Classifies a search exception into a user-facing cause without leaking raw server text. */
+fun classifySearchError(error: Throwable): SearchErrorKind {
+    if (error is kotlinx.coroutines.TimeoutCancellationException || error is java.net.SocketTimeoutException || error is java.io.InterruptedIOException) {
+        return SearchErrorKind.Timeout
+    }
+    val msg = error.message.orEmpty().lowercase()
+    return when {
+        "auth_key" in msg || "unauthorized" in msg || "session_revoked" in msg || "signed out" in msg || "logged out" in msg || "401" in msg -> SearchErrorKind.SignedOut
+        "timeout" in msg || "timed out" in msg -> SearchErrorKind.Timeout
+        Failures.floodWaitSeconds(error.message) != null || "flood_wait" in msg || "too_many_requests" in msg || "429" in msg || "busy" in msg -> SearchErrorKind.Busy
+        else -> SearchErrorKind.Other
+    }
+}
+
 /** The search across every chat, as the screens draw it. */
 data class GlobalSearchState(
     /** What was typed, read: see [GlobalSearch.parse]. */
@@ -239,6 +256,10 @@ data class GlobalSearchState(
     val floodWait: Int = 0,
     /** The search failed, in words; null when it did not. */
     val error: String? = null,
+    /** Distinct cause of [error] (signed out, timeout, busy, other), or null when no error. */
+    val errorKind: SearchErrorKind? = null,
+    /** True when the viewer typed a single non-CJK character: show "Keep typing" rather than an empty state (T3.53). */
+    val tooShort: Boolean = false,
     /**
      * Topics of groups whose names answer the words (U14), best first ([TopicSearch.rank]): a
      * group of its own over the videos, "Chat > Topic", the kids lock already applied.
@@ -1152,8 +1173,12 @@ class GlobalSearchViewModel(
 
     private fun startVideos(text: String, settle: Long, force: Boolean) {
         val query = GlobalSearch.parse(text)
+        val tooShort = GlobalSearch.isTooShort(text)
         val now = _state.value
-        if (!force && query == now.query) return
+        if (!force && query == now.query) {
+            if (now.tooShort != tooShort) _state.update { it.copy(tooShort = tooShort) }
+            return
+        }
         // The one-off search of every chat lasts for its own words only.
         if (everyChat && (query.isEmpty || query.server != everyChatWords)) everyChat = false
         // The kids lock and the added chats (HX27): search lists videos from the added chats alone.
@@ -1187,6 +1212,7 @@ class GlobalSearchViewModel(
                 addedOnly = addedOnlyNow(),
                 allChatsOn = allChatsNow(),
                 chatsFirst = now.chatsFirst,
+                tooShort = tooShort,
             )
             return
         }
@@ -1488,7 +1514,7 @@ class GlobalSearchViewModel(
             }
             asked = ""
             _state.update {
-                it.copy(searching = false, stillSearching = false, error = Failures.humanise(e))
+                it.copy(searching = false, stillSearching = false, error = Failures.humanise(e), errorKind = classifySearchError(e))
             }
         }
     }
