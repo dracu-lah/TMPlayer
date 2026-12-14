@@ -163,7 +163,7 @@ object Thumbnails {
         // decoded it while this one waited for the file.
         cache.get(key)?.let { return it }
         val decoded = withContext(decoding) {
-            runCatching { decodeTdImage(fileId, path, lighter(MAX_THUMBNAIL_WIDTH)) }.getOrNull()?.also { cache.put(key, it) }
+            runCatching { decodeTdImage(fileId, path, lighter(MAX_THUMBNAIL_WIDTH), softwarePixelsNeeded = true) }.getOrNull()?.also { cache.put(key, it) }
         } ?: return null
         noteSharp(fromDisk = false)
         // Only a picture that decoded is kept, and only for the profile it was fetched for.
@@ -177,7 +177,9 @@ object Thumbnails {
     /** [stableKey]'s copy on the disk ([HomeThumbs]), decoded; one that does not decode is dropped. */
     private suspend fun fromDisk(stableKey: String, stamp: AccountStamp): ImageBitmap? {
         val file = withContext(Dispatchers.IO) { runCatching { HomeThumbs.find(stableKey, stamp) }.getOrNull() } ?: return null
-        val decoded = withContext(decoding) { runCatching { decodeImageFile(file.path, lighter(MAX_THUMBNAIL_WIDTH)) }.getOrNull() }
+        val decoded = withContext(decoding) {
+            runCatching { decodeImageFile(file.path, lighter(MAX_THUMBNAIL_WIDTH), softwarePixelsNeeded = true) }.getOrNull()
+        }
         if (decoded == null) {
             withContext(Dispatchers.IO) { val _ = runCatching { HomeThumbs.forget(stableKey, stamp) } }
             return null
@@ -276,18 +278,18 @@ object Thumbnails {
      */
     fun peekSharp(url: String, pixels: Int, maxWidth: Int, sharper: (String, Int) -> String = ::sharperUrl): ImageBitmap? {
         val larger = sharper(url, lighter(pixels))
-        val width = lighter(maxWidth)
-        return (if (larger != url) cache.get(onlineKey(larger, width)) else null)
+        val decodeWidth = lighter(if (decodesFullSize) maxOf(maxWidth, pixels) else maxWidth)
+        return (if (larger != url) cache.get(onlineKey(larger, decodeWidth)) else null)
             // The copy [sharp] last decoded for [url], whatever width asked for it: a tile composed
             // again has not been measured yet, so [pixels] is its default and names a smaller copy
             // than the one its measured width fetched. Missing that, a poster scrolled back to
             // drew nothing on its first frame and faded in again although it was in memory.
-            ?: sharpOf.get(url)?.let { cache.get(onlineKey(it, width)) }
+            ?: sharpOf.get(url)?.let { (cachedUrl, cachedWidth) -> cache.get(onlineKey(cachedUrl, cachedWidth)) }
             ?: peekOnline(url, maxWidth)
     }
 
-    /** Which larger copy [sharp] last decoded for a named picture: the named address to the one fetched. */
-    private val sharpOf = SizedLru<String, String>(SHARP_INDEX_ENTRIES) { 1 }
+    /** Which larger copy [sharp] last decoded for a named picture: the named address to the fetched address and decode width. */
+    private val sharpOf = SizedLru<String, Pair<String, Int>>(SHARP_INDEX_ENTRIES) { 1 }
 
     /**
      * [online], at the size the picture is drawn: where the platform decodes at full size (the
@@ -305,16 +307,17 @@ object Thumbnails {
     ): ImageBitmap? {
         val larger = sharper(url, lighter(pixels))
         if (larger != url) {
-            online(larger, maxWidth) { fetch(larger) }?.let {
-                sharpOf.put(url, larger)
+            val decodeWidth = if (decodesFullSize) maxOf(maxWidth, pixels) else maxWidth
+            online(larger, decodeWidth) { fetch(larger) }?.let {
+                sharpOf.put(url, larger to lighter(decodeWidth))
                 return it
             }
         }
         return online(url, maxWidth) { fetch(url) }
     }
 
-    /** Where the platform decodes at full size one entry serves every width, so the width is not in the key. */
-    private fun onlineKey(url: String, maxWidth: Int): String = if (decodesFullSize) "online:$url" else "online:$maxWidth:$url"
+    /** Always keyed by [maxWidth] since every platform downsamples decoded files to the requested width. */
+    private fun onlineKey(url: String, maxWidth: Int): String = "online:$maxWidth:$url"
 
     /** How a picture is sampled when drawn at another size than its own: see the platform's `artFilter`. */
     val drawFilter: FilterQuality get() = artFilter
@@ -484,7 +487,7 @@ object Thumbnails {
  * rather than the colour around it.
  */
 internal fun shrink(source: ImageBitmap, width: Int): ImageBitmap {
-    var current = source
+    var current = source.asSoftware()
     while (current.width > width) {
         val nextWidth = maxOf(width, current.width / 2)
         val nextHeight = maxOf(1, (current.height.toLong() * nextWidth / current.width).toInt())

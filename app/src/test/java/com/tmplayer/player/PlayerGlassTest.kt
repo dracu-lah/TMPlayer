@@ -336,9 +336,36 @@ class PlayerGlassTest {
     fun `right to left, the buffering spinner keeps its size and place as the row goes and comes`() = spinnersMeet()
 
     @Test
-    fun `a television's copies come at half the pace`() {
+    fun `copies run at 15 fps on phones and half that pace on televisions`() {
+        assertEquals(66L, PlayerGlass.FRAME_MS)
         assertEquals(PlayerGlass.FRAME_MS, PlayerGlass.restMs(television = false))
         assertEquals(2 * PlayerGlass.FRAME_MS, PlayerGlass.restMs(television = true))
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `shared RenderNode blurs once per frame across all glass pieces and cleans up on release`() {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity)
+        val glass = PlayerGlass(root) { true }
+        val firstShot = Bitmap.createBitmap(120, 68, Bitmap.Config.ARGB_8888)
+        glass.setShotForTest(firstShot)
+        val node1 = glass.sharedNode(48f)
+        val node2 = glass.sharedNode(48f)
+        val node3 = glass.sharedNode(48f)
+        assertTrue("shared node created", node1 != null)
+        assertTrue("all views share the same RenderNode instance", node1 === node2 && node2 === node3)
+        assertEquals("recorded once for one frame", 1, glass.blurRecordings)
+
+        val secondShot = Bitmap.createBitmap(120, 68, Bitmap.Config.ARGB_8888)
+        glass.setShotForTest(secondShot)
+        val node4 = glass.sharedNode(48f)
+        assertTrue("reuses the same RenderNode across frames", node4 === node1)
+        assertEquals("re-recorded once when a new copy lands", 2, glass.blurRecordings)
+
+        glass.release()
+        assertEquals("cleared on release", null, glass.shot)
+        assertEquals("no node returned after release", null, glass.sharedNode(48f))
     }
 
     @Test

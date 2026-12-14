@@ -35,15 +35,15 @@ import com.tmplayer.ui.theme.Motion
  * over it can blur it as it draws: a [RenderEffect] only reaches what the window itself draws, and
  * the platform's blur of what lies behind (a window's background blur) blurs a whole window, not a
  * button. Instead, while the controls are up, the picture is copied ([PixelCopy]) at an eighth of
- * its size into one small frame of the window (black where the video is not), and each glass piece
- * draws its own patch of that frame through a [RenderEffect] blur of [Frost.Blur]. While the video
- * plays the copies follow it at about the video's own pace: the next is asked for [FRAME_MS] after
- * the last landed ([TV_FRAME_MS] on a television), one at a time, so a slow copy only spaces them
- * out and never queues them (a copy a quarter second old lagged visibly behind a moving picture);
- * one that never answers is given up after [STUCK_MS] ([CopyTurn]). Paused, a copy is taken when a new
- * frame is shown ([frameShown]: a seek, a step), so the glass matches the still frame. The copies
- * stop the moment the controls go or the window is put away. Below Android 12, where a blur is not
- * allowed or its radius is 0, the glass is its fill alone.
+ * its size into one small frame of the window (black where the video is not), blurred once into a
+ * single shared [RenderNode] with a [RenderEffect] of [Frost.Blur] scaled to that frame, and each
+ * glass piece clips and draws its own patch of that shared node. While the video plays the copies
+ * run at 15 fps ([FRAME_MS] after the last landed; [TV_FRAME_MS] on a television), one at a time,
+ * so a slow copy only spaces them out and never queues them; one that never answers is given up
+ * after [STUCK_MS] ([CopyTurn]). Paused, a copy is taken when a new frame is shown ([frameShown]:
+ * a seek, a step), so the glass matches the still frame. The copies stop the moment the controls go
+ * or the window is put away. Below Android 12, where a blur is not allowed or its radius is 0, the
+ * glass is its fill alone.
  */
 internal class PlayerGlass(private val root: View, private val playing: () -> Boolean) {
 
@@ -51,7 +51,7 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     var surface: () -> SurfaceView? = { null }
 
     private val hosts = ArrayList<View>()
-    private val layers = ArrayList<BlurBehind>()
+    private var shared: SharedBlur? = null
     private val main = Handler(Looper.getMainLooper())
     private var running = false
 
@@ -64,6 +64,7 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     /** The window at 1/[SCALE], black where there is no video; null until the first copy lands. */
     internal var shot: Bitmap? = null
         private set
+    private var shotVersion = 0
     private var frame: Bitmap? = null
 
     // One canvas over [shot], pointed at a new bitmap only when the window's size changes.
@@ -115,7 +116,6 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
             val layer = BlurBehind(view, this, oval(view))
             view.background = LayerDrawable(arrayOf(layer, own))
             hosts += view
-            layers += layer
         }
     }
 
@@ -152,18 +152,39 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     }
 
     /**
-     * For good: no more copies, the frames and each piece's render node let go. The pieces keep
+     * For good: no more copies, the frames and the shared render node let go. The pieces keep
      * their fill, and their blur layer draws nothing from here on.
      */
     fun release() {
         stop()
         shot = null
+        shotVersion = 0
         frame = null
         painter.setBitmap(null)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) for (layer in layers) layer.discard()
-        layers.clear()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            shared?.discard()
+            shared = null
+        }
         hosts.clear()
     }
+
+    /** Returns the single pre-blurred [RenderNode] for [shot], updating it only when [shot] or [blurPx] changes. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    internal fun sharedNode(blurPx: Float): RenderNode? {
+        val current = shot ?: return null
+        val holder = shared ?: SharedBlur().also { shared = it }
+        return holder.nodeFor(current, shotVersion, blurPx)
+    }
+
+    /** Installs a frame directly for unit tests without needing a live SurfaceView/PixelCopy. */
+    internal fun setShotForTest(bitmap: Bitmap) {
+        shot = bitmap
+        shotVersion += 1
+    }
+
+    /** How many times the shared [RenderNode] has been recorded (for unit tests). */
+    internal val blurRecordings: Int
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) shared?.recordings ?: 0 else 0
 
     /** Asks for one copy of the picture; false when there is nothing to copy now. */
     private fun copy(): Boolean {
@@ -196,6 +217,7 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
                     painter.drawColor(Color.BLACK)
                     painter.drawBitmap(small, null, at, FILTER)
                     shot = target
+                    shotVersion += 1
                     for (host in hosts) host.invalidate()
                 }
                 landed()
@@ -220,16 +242,15 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
 
         /**
          * The rest between one copy landing and the next being asked for while the video plays:
-         * about 30 copies a second, a video's own pace, so the blur moves with the picture.
+         * about 15 copies a second, keeping GPU blur work low so 120 Hz UI and video stay smooth.
          */
-        const val FRAME_MS = 33L
+        const val FRAME_MS = 66L
 
         /**
-         * The same rest on a television, half the pace: each copy redraws every piece's blur, which
-         * a stick cannot spare 30 times a second. ([Frost.allowed] keeps the blur off a television
-         * today; this holds if that changes.)
+         * The same rest on a television, half the pace ([Frost.allowed] keeps the blur off a
+         * television today; this holds if that changes).
          */
-        const val TV_FRAME_MS = 66L
+        const val TV_FRAME_MS = 132L
 
         /** A copy that has not answered by now never will (its surface torn down, the engine switched). */
         const val STUCK_MS = 500L
@@ -285,54 +306,83 @@ internal class CopyTurn(private val handler: Handler, private val onGiveUp: () -
 }
 
 /**
- * One glass piece's blur: its patch of [PlayerGlass.shot], blurred by [Frost.Blur] and clipped to
- * the piece's shape, drawn under the piece's fill. Draws nothing until a copy has landed, or on a
- * canvas that is not hardware drawn (where a RenderNode cannot go).
+ * Single pre-blurred [RenderNode] shared across all glass views in [PlayerGlass].
+ *
+ * Blurs [PlayerGlass.shot] once at its 1/[PlayerGlass.SCALE] resolution into a compositing layer
+ * when a new copy lands (or the blur radius changes), so every glass piece only clips and samples
+ * the already-blurred node instead of running its own Gaussian blur pass.
  */
 @RequiresApi(Build.VERSION_CODES.S)
-private class BlurBehind(private val host: View, private val glass: PlayerGlass, private val oval: Boolean) : Drawable() {
-    // Made on the first hardware draw: a software canvas (a test's, a screenshot's) never needs one.
+private class SharedBlur {
     private var node: RenderNode? = null
-    private val clip = Path()
-    private val box = RectF()
-    private val at = IntArray(2)
+    private var version = -1
     private var radius = -1f
+    private var width = 0
+    private var height = 0
 
-    /** Lets the render node and the frame it recorded go ([PlayerGlass.release]). */
+    var recordings = 0
+        private set
+
+    fun nodeFor(shot: Bitmap, shotVersion: Int, blurPx: Float): RenderNode? {
+        val scaledBlur = blurPx / PlayerGlass.SCALE
+        if (scaledBlur <= 0f || shot.width <= 0 || shot.height <= 0) return null
+        val current = node ?: RenderNode("player-glass").also {
+            it.setUseCompositingLayer(true, PlayerGlass.FILTER)
+            node = it
+        }
+        if (version != shotVersion || radius != scaledBlur || width != shot.width || height != shot.height) {
+            current.setPosition(0, 0, shot.width, shot.height)
+            if (radius != scaledBlur) {
+                current.setRenderEffect(RenderEffect.createBlurEffect(scaledBlur, scaledBlur, Shader.TileMode.CLAMP))
+                radius = scaledBlur
+            }
+            val recording = current.beginRecording(shot.width, shot.height)
+            recording.drawBitmap(shot, 0f, 0f, PlayerGlass.FILTER)
+            current.endRecording()
+            version = shotVersion
+            width = shot.width
+            height = shot.height
+            recordings += 1
+        }
+        return current
+    }
+
     fun discard() {
         node?.discardDisplayList()
         node = null
+        version = -1
+        radius = -1f
+        width = 0
+        height = 0
     }
+}
+
+/**
+ * One glass piece's blur: its clipped patch of [PlayerGlass]'s single shared blurred [RenderNode],
+ * drawn under the piece's fill. Draws nothing until a copy has landed, or on a canvas that is not
+ * hardware drawn (where a RenderNode cannot go).
+ */
+@RequiresApi(Build.VERSION_CODES.S)
+private class BlurBehind(private val host: View, private val glass: PlayerGlass, private val oval: Boolean) : Drawable() {
+    private val clip = Path()
+    private val box = RectF()
+    private val at = IntArray(2)
 
     override fun draw(canvas: Canvas) {
-        val shot = glass.shot ?: return
         val b = bounds
         if (!canvas.isHardwareAccelerated || b.isEmpty) return
         val blur = Frost.Blur.value * host.resources.displayMetrics.density
         // No radius (Blur at 0): the fill alone, as below Android 12.
         if (blur <= 0f) return
-        // The patch reaches a blur's width past the piece, so its edge blurs the picture beside it.
-        val reach = blur.toInt()
-        val width = b.width() + 2 * reach
-        val height = b.height() + 2 * reach
-        val node = node ?: RenderNode("glass").also { node = it }
-        node.setPosition(0, 0, width, height)
-        if (blur != radius) {
-            node.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP))
-            radius = blur
-        }
+        val node = glass.sharedNode(blur) ?: return
         host.getLocationInWindow(at)
-        val recording = node.beginRecording(width, height)
-        recording.translate(-(at[0] + b.left - reach).toFloat(), -(at[1] + b.top - reach).toFloat())
-        recording.scale(PlayerGlass.SCALE.toFloat(), PlayerGlass.SCALE.toFloat())
-        recording.drawBitmap(shot, 0f, 0f, PlayerGlass.FILTER)
-        node.endRecording()
         box.set(b)
         clip.reset()
         if (oval) clip.addOval(box, Path.Direction.CW) else clip.addRoundRect(box, box.height() / 2f, box.height() / 2f, Path.Direction.CW)
         val save = canvas.save()
         canvas.clipPath(clip)
-        canvas.translate((b.left - reach).toFloat(), (b.top - reach).toFloat())
+        canvas.translate(-at[0].toFloat(), -at[1].toFloat())
+        canvas.scale(PlayerGlass.SCALE.toFloat(), PlayerGlass.SCALE.toFloat())
         canvas.drawRenderNode(node)
         canvas.restoreToCount(save)
     }

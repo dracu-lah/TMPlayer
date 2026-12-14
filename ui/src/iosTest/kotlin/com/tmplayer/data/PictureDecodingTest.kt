@@ -52,13 +52,13 @@ class PictureDecodingTest {
     }
 
     @Test
-    fun aLargeOpaquePictureIsSampledToTheWidthAskedForIn16BitColour() {
+    fun aLargeOpaquePictureIsSampledToTheWidthAskedForIn32BitColour() {
         val file = picture(2160, 2880, EncodedImageFormat.JPEG)
         val bitmap = assertNotNull(decodeImageFile(file.path, 480))
         assertEquals(480, bitmap.width)
         assertEquals(640, bitmap.height)
-        assertEquals(ImageBitmapConfig.Rgb565, bitmap.config)
-        assertEquals(480 * 640 * 2, bitmap.byteCount())
+        assertEquals(ImageBitmapConfig.Argb8888, bitmap.config)
+        assertEquals(480 * 640 * 4, bitmap.byteCount())
         // The colours survive the sampling: red on the left, blue on the right.
         val pixel = IntArray(1)
         bitmap.readPixels(pixel, 60, 320, 1, 1)

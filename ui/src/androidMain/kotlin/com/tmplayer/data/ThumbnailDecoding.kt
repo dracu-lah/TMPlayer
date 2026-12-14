@@ -2,11 +2,18 @@ package com.tmplayer.data
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.tmplayer.ui.theme.Motion
+import java.io.File
 
-// Android's half of [Thumbnails]: BitmapFactory, as before the split.
+// Android's half of [Thumbnails]: ImageDecoder with hardware bitmaps on Android 9+ non-low-RAM
+// devices, falling back to software BitmapFactory (RGB_565 / ARGB_8888) on low-RAM devices,
+// API < 28, alpha/software-pixel-read paths, or environments where hardware allocation fails.
 
 /** An opaque picture from [argb], one Int per pixel, row by row ([MiniBlur]). */
 internal fun imageFromPixels(argb: IntArray, width: Int, height: Int): ImageBitmap =
@@ -15,12 +22,64 @@ internal fun imageFromPixels(argb: IntArray, width: Int, height: Int): ImageBitm
 internal fun decodeImage(data: ByteArray): ImageBitmap? =
     runCatching { BitmapFactory.decodeByteArray(data, 0, data.size) }.getOrNull()?.asImageBitmap()
 
-/** [alpha] keeps a clear ground (a title logo); everything else is opaque and decoded at half the memory. */
-internal fun decodeImageFile(path: String, maxWidth: Int, alpha: Boolean = false): ImageBitmap? {
+/**
+ * Whether a file decode may use [ImageDecoder.ALLOCATOR_HARDWARE]: Android 9+ (API 28+), not a
+ * low-RAM device ([Motion.lowEnd]), and no caller needs CPU pixel access ([softwarePixelsNeeded]
+ * or [alpha], which title logos read pixels from for tone detection).
+ */
+internal fun shouldUseHardwareBitmap(
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    lowRam: Boolean = Motion.lowEnd,
+    alpha: Boolean = false,
+    softwarePixelsNeeded: Boolean = false,
+): Boolean = sdkInt >= Build.VERSION_CODES.P && !lowRam && !alpha && !softwarePixelsNeeded
+
+/**
+ * Decodes [path] downsampled to [maxWidth]. Uses [ImageDecoder] with [ImageDecoder.ALLOCATOR_HARDWARE]
+ * when [shouldUseHardwareBitmap] allows it, and software [BitmapFactory] (`RGB_565` for opaque,
+ * `ARGB_8888` for [alpha]) otherwise or if hardware decoding fails.
+ */
+internal fun decodeImageFile(
+    path: String,
+    maxWidth: Int,
+    alpha: Boolean = false,
+    softwarePixelsNeeded: Boolean = false,
+): ImageBitmap? {
+    if (shouldUseHardwareBitmap(alpha = alpha, softwarePixelsNeeded = softwarePixelsNeeded) &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+    ) {
+        val hw = runCatching { decodeHardware(path, maxWidth) }
+        if (hw.isSuccess) return hw.getOrNull()
+    }
+    return decodeSoftware(path, maxWidth, alpha)
+}
+
+@RequiresApi(Build.VERSION_CODES.P)
+private fun decodeHardware(path: String, maxWidth: Int): ImageBitmap? {
+    val file = File(path)
+    if (!file.isFile || file.length() <= 0L) return null
+    val source = ImageDecoder.createSource(file)
+    val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_HARDWARE
+        decoder.isMutableRequired = false
+        val srcW = info.size.width
+        val srcH = info.size.height
+        if (maxWidth > 0 && srcW > maxWidth && srcH > 0) {
+            val targetH = ((srcH.toLong() * maxWidth + srcW / 2) / srcW).toInt().coerceAtLeast(1)
+            decoder.setTargetSize(maxWidth, targetH)
+        }
+    }
+    return bitmap.asImageBitmap()
+}
+
+private fun decodeSoftware(path: String, maxWidth: Int, alpha: Boolean): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
-    while (bounds.outWidth / sample > maxWidth * 2) sample *= 2
+    if (maxWidth > 0) {
+        while (bounds.outWidth / sample > maxWidth * 2) sample *= 2
+    }
     val sampled = bounds.outWidth / sample
     val options = BitmapFactory.Options().apply {
         inSampleSize = sample
@@ -36,6 +95,17 @@ internal fun decodeImageFile(path: String, maxWidth: Int, alpha: Boolean = false
     // prepareToDraw lets the render thread upload the texture while it is idle, ahead of the frame
     // that first shows the tile, rather than inside it: Coil and Glide do the same.
     return BitmapFactory.decodeFile(path, options)?.also { it.prepareToDraw() }?.asImageBitmap()
+}
+
+/**
+ * Ensures [this] is backed by a software bitmap so CPU pixel reads and software [Canvas] draws
+ * (such as [shrink] for backdrops) never fail on [Bitmap.Config.HARDWARE].
+ */
+internal fun ImageBitmap.asSoftware(): ImageBitmap {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return this
+    val android = asAndroidBitmap()
+    if (android.config != Bitmap.Config.HARDWARE) return this
+    return android.copy(Bitmap.Config.ARGB_8888, false)?.asImageBitmap() ?: this
 }
 
 internal fun ImageBitmap.byteCount(): Int = asAndroidBitmap().byteCount
@@ -64,4 +134,9 @@ internal val artFilter: androidx.compose.ui.graphics.FilterQuality = androidx.co
 
 /** TDLib's file [fileId], downloaded to [path], decoded as [decodeImageFile] does. */
 @Suppress("UNUSED_PARAMETER")
-internal suspend fun decodeTdImage(fileId: Int, path: String, maxWidth: Int): ImageBitmap? = decodeImageFile(path, maxWidth)
+internal suspend fun decodeTdImage(
+    fileId: Int,
+    path: String,
+    maxWidth: Int,
+    softwarePixelsNeeded: Boolean = false,
+): ImageBitmap? = decodeImageFile(path, maxWidth, softwarePixelsNeeded = softwarePixelsNeeded)
