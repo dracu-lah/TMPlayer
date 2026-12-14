@@ -11,6 +11,7 @@ import { LIBAV_FORMATS, LibavEngine } from './libav'
 import { MoviEngine, moviSupported } from './movi'
 import { storyboardFrames, type Frames } from './storyboard'
 import { OwnFrames } from './ownframes'
+import { blurredNow } from '../ui/sensitive'
 import { Chrome, variant } from './Chrome'
 import { OpeningLoader } from './loader'
 import { copyDetails, formatLine, type FormatFacts } from './formatline'
@@ -113,7 +114,7 @@ export function Player(props: {
     const [ownTick, setOwnTick] = createSignal(0)
     const ring = () => (ownTick(), own?.ring ?? null)
     onMount(() => {
-        if (settings().previewPictures && form() !== 'tv') own = new OwnFrames(video, () => setOwnTick((n) => n + 1))
+        if (settings().previewPictures && !blurredNow(item) && form() !== 'tv') own = new OwnFrames(video, () => setOwnTick((n) => n + 1))
     })
     onCleanup(() => own?.destroy())
     const [chapters, setChapters] = createSignal<Chapter[]>([])
@@ -541,7 +542,7 @@ export function Player(props: {
     // (the only thing ever fetched for a preview picture); not with Preview pictures off.
     let storyboardAsked = false
     const addStoryboard = async () => {
-        if (!settings().previewPictures || storyboardAsked || !item.storyboard) return
+        if (!settings().previewPictures || blurredNow(item) || storyboardAsked || !item.storyboard) return
         storyboardAsked = true
         setFramesComing(true)
         try {

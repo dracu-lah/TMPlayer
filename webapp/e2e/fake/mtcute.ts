@@ -176,6 +176,8 @@ interface Opts {
     duration?: number
     ttl?: number
     withheld?: boolean
+    /** Telegram's 18+ mark: a restriction reason "sensitive" (LG8). */
+    sensitive?: boolean
     /** What Telegram says the file is (a document's mime type), else it is told from the name. */
     mime?: string
     /** The forum topic it was posted in (0 or none: no topic). */
@@ -237,7 +239,7 @@ function build(id: number, chat: Peer, name: string, o: Opts, date: Date, thumbI
             _: 'message',
             noforwards: false,
             media: { _: 'messageMediaDocument', ttlSeconds: o.ttl, altDocuments: flags.has('storyboard') && o.video && o.file === 'h264-aac.mp4' ? storyboardDocs(id) : [] },
-            restrictionReason: o.withheld ? [{ platform: 'all', reason: 'test', text: 'withheld' }] : undefined,
+            restrictionReason: o.withheld ? [{ platform: 'all', reason: 'test', text: 'withheld' }] : o.sensitive ? [{ platform: 'all', reason: 'sensitive', text: '18+' }] : undefined,
         },
         isVideo: !!o.video,
     }
@@ -272,6 +274,8 @@ const messages = new Map<number, Msg[]>([
             msg(clips, 'Cut Clip.avi', { file: 'cut.avi' }),
             msg(clips, 'Burning Clip.mp4', { file: 'h264-aac.mp4', ttl: 30 }),
             msg(clips, 'Withheld Clip.mp4', { file: 'h264-aac.mp4', withheld: true }),
+            // `sensitive`: one more video Telegram marks 18+, listed blurred (LG8).
+            ...(flags.has('sensitive') ? [msg(clips, 'Sensitive Clip.mp4', { file: 'h264-aac.mp4', video: true, sensitive: true })] : []),
             msg(clips, 'Notes.pdf', { size: 20_000 }),
         ],
     ],
@@ -562,6 +566,8 @@ export class TelegramClient {
             return { _: 'upload.file', bytes: new Uint8Array(await res.arrayBuffer()) }
         }
         if (q._ === 'help.getNearestDc') return { country: 'GB' }
+        // The account's 18+ choice (LG8): on, and changeable, unless the case says `sensitiveoff`.
+        if (q._ === 'account.getContentSettings') return { _: 'account.contentSettings', sensitiveEnabled: !flags.has('sensitiveoff'), sensitiveCanChange: true }
         if (q._ === 'help.getCountriesList') return { _: 'help.countriesList', countries: [] }
         if (q._ === 'messages.getSponsoredMessages')
             return {

@@ -27,6 +27,7 @@ import { TmdbMark } from '../ui/TmdbMark'
 import { VersionFooter } from '../ui/VersionFooter'
 import { createFocusMap, resting } from './focus'
 import type { HomeRow, Tile } from '../tg/types'
+import { blurredNow } from '../ui/sensitive'
 import './tv.css'
 
 /** The four places the bar holds: their addresses, and which pages each stands for. */
@@ -426,7 +427,7 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
                         </div>
                     }
                 >
-                    <div class="tv-hero-art" classList={{ cover: !src() }} aria-hidden="true" style={src() ? undefined : { background: coverBackground(card()!.title) }}>
+                    <div class="tv-hero-art" classList={{ cover: !src(), blurred: blurredNow(card()!.item) }} aria-hidden="true" style={src() ? undefined : { background: coverBackground(card()!.title) }}>
                         <Show when={src()}>
                             {/* Keyed by address: a new page's picture comes in on its own. */}
                             <For each={[src()!]}>{(url) => <img src={url} alt="" decoding="async" />}</For>

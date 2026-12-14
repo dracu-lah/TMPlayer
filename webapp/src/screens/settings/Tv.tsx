@@ -10,6 +10,7 @@ import { msoneOn } from '../../msoneFlag'
 import { backupFresh, restoreBefore, setSyncOn, statusLine, syncAction, syncBackupAt, syncNow, syncOn, syncRunning, syncStatus } from '../../sync'
 import { openFeedback } from '../../ui/FeedbackForm'
 import { TmdbCredit, TvPanel, TvSwitch } from '../../ui/SettingsParts'
+import { accountContent } from '../../ui/sensitive'
 import { rowFor, type PageId } from '../../ui/settingsMap'
 import { AboutNews, rowDomId } from '../SettingsFind'
 import { HOME_SWITCHES, HomeOrder } from './Home'
@@ -136,6 +137,7 @@ export function TvSettings() {
                         </div>
                         <TvSwitch id="sync" row="resume_sync" title={t('syncplace.switch')} on={syncOn()} onText={t('settings.resume_sync_on')} offText={t('settings.resume_sync_off')} onPick={(on) => void setSyncOn(on)} />
                         <p class="muted small">{t('syncplace.privacy')}</p>
+                        <TvSwitch id="show-sensitive" row="show_sensitive" title={t('settings.show_sensitive')} on={settings().showSensitive} onText={accountContent()?.canChange === false ? t('settings.show_sensitive_account') : t('settings.show_sensitive_detail')} offText={t('settings.show_sensitive_detail')} onPick={(on) => setSetting('showSensitive', on)} />
                         <Show when={syncOn()}>
                             <p class="muted small" role="status">{statusLine()}</p>
                             <button class="outline-button" style={{ 'align-self': 'start' }} type="button" disabled={syncRunning()} onClick={() => void syncNow({ manual: true })}>{!syncRunning() && syncStatus()?.kind === 'failed' ? t('common.try_again') : syncAction()}</button>

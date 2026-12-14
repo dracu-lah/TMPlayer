@@ -8,6 +8,7 @@ import { clock } from './chrome/parts'
 import { t } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { settings } from '../store'
+import { blurredNow } from '../ui/sensitive'
 import type { VideoItem, WatchInfo } from '../tg/types'
 import { dot } from '../ui/dot'
 
@@ -87,7 +88,7 @@ export function OpeningLoader(props: { item: VideoItem; info: WatchInfo | null; 
     const progress = () => [0.12, 0.45, 0.85][Math.min(2, Math.max(0, props.stage))]
 
     return (
-        <div class="pc-loader" classList={{ pictured: !!art() }} role="status" aria-label={status()}>
+        <div class="pc-loader" classList={{ pictured: !!art(), blurred: blurredNow(item) }} role="status" aria-label={status()}>
             <Show when={art()} keyed>
                 {(src) => <img class="pc-loader-art" src={src} alt="" />}
             </Show>

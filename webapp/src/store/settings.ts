@@ -50,6 +50,8 @@ export interface Settings {
     homeOrder: string
     /** Preview pictures (the apps' Trickplay switch, owner 2026-12-08), on by default: frames over the seek bar and a tile's storyboard on hover or focus. Off, the bar shows the time alone and no storyboard is read. */
     previewPictures: boolean
+    /** Show 18+ videos as they are (the apps' `show_sensitive`, LG6/LG8): off by default, so their pictures are blurred until tapped. */
+    showSensitive: boolean
 }
 
 const MB = 1024 * 1024
@@ -76,6 +78,7 @@ export const DEFAULTS: Settings = {
     videoLayout: 'posters',
     homeOrder: '',
     previewPictures: true,
+    showSensitive: false,
 }
 
 const THEME_KEY = 'tmplayer-theme'

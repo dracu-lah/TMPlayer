@@ -74,6 +74,7 @@ const defs: MapRow[] = [
     // Account: who is signed in and resume on the other devices. Sign out stays beside every page (the list), and the account's menu.
     { id: 'resume_sync', page: 'account', core: true, title: 'syncplace.switch' },
     { id: 'resume_sync_delete', page: 'account', core: true, title: 'settings.resume_sync_delete', shown: (c) => c.sync || c.syncFile },
+    { id: 'show_sensitive', page: 'account', core: true, title: 'settings.show_sensitive', details: ['settings.show_sensitive_detail'] },
     { id: 'sign_out', page: null, core: true, title: 'settings.sign_out' },
 
     { id: 'resume_rewind', page: 'playback', core: true, title: 'settings.resume_rewind' },
