@@ -136,6 +136,7 @@ export function TvSettings() {
                         </div>
                         <TvSwitch id="sync" row="resume_sync" title={t('syncplace.switch')} on={syncOn()} onText={t('settings.resume_sync_on')} offText={t('settings.resume_sync_off')} onPick={(on) => void setSyncOn(on)} />
                         <p class="muted small">{t('syncplace.privacy')}</p>
+                        <TvSwitch id="show-sensitive" row="show_sensitive" title={t('settings.show_sensitive')} on={settings().showSensitive} onText={t('settings.show_sensitive_detail')} offText={t('settings.show_sensitive_detail')} onPick={(on) => setSetting('showSensitive', on)} />
                         <Show when={syncOn()}>
                             <p class="muted small" role="status">{statusLine()}</p>
                             <button class="outline-button" style={{ 'align-self': 'start' }} type="button" disabled={syncRunning()} onClick={() => void syncNow({ manual: true })}>{!syncRunning() && syncStatus()?.kind === 'failed' ? t('common.try_again') : syncAction()}</button>

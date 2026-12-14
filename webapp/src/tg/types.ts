@@ -91,6 +91,8 @@ export interface VideoItem extends FileRef {
     storyboard: Storyboard | null
     /** False under "restrict saving content" (the chat's or the message's): it streams, nothing is kept. */
     canBeSaved: boolean
+    /** Telegram marks the post or its chat 18+ (a "sensitive" restriction): its pictures are blurred until the viewer shows them. Absent in items kept before this existed. */
+    sensitive?: boolean
     /**
      * The one pill a poster tile wears ("720p", "1080p", "4K"...), from the size Telegram states
      * else a resolution word in the name, as the apps' FormatFacts.tileTag says; absent for SD or

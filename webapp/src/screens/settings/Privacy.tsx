@@ -1,9 +1,10 @@
 import { onMount, Show } from 'solid-js'
-import { Clock01Icon, CloudSyncIcon, Delete02Icon } from '@hugeicons/core-free-icons'
+import { Clock01Icon, CloudSyncIcon, Delete02Icon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { language, t } from '../../i18n'
 import { askConfirm } from '../../ui/Confirm'
 import { backupFresh, refreshBackup, restoreBefore, setSyncOn, statusLine, syncAction, syncBackupAt, syncHasFile, syncNow, syncOn, syncRunning, syncStatus, turnOffAndDelete } from '../../sync'
 import { showToast, type ToastKind } from '../../ui/Toast'
+import { settings, setSetting } from '../../store'
 import { ActionRow, ToggleRow } from '../../ui/SettingsParts'
 
 /**
@@ -52,6 +53,9 @@ export function Privacy() {
     }
     return (
         <>
+            <div class="set-card">
+                <ToggleRow id="show_sensitive" icon={ViewOffSlashIcon} title={t('settings.show_sensitive')} subtitle={t('settings.show_sensitive_detail')} on={settings().showSensitive} onChange={(on) => setSetting('showSensitive', on)} />
+            </div>
             <div class="set-card">
                 <ToggleRow id="resume_sync" icon={CloudSyncIcon} title={t('syncplace.switch')} subtitle={syncOn() ? t('settings.resume_sync_on') : t('settings.resume_sync_off')} on={syncOn()} onChange={change} />
                 <Show when={syncOn()}>
