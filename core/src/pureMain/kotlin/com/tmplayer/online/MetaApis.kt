@@ -863,10 +863,12 @@ class WikidataApi(
         private val COMMONS_LOGO_EXT = Regex("""\.(svg|png|webp)$""", RegexOption.IGNORE_CASE)
         private const val HEX = "0123456789ABCDEF"
 
-        /** Every Rotten Tomatoes and Metacritic review score of [imdbId], plus its P154 logo image when present. */
+        /** Every Rotten Tomatoes and Metacritic review score of [imdbId], plus one deduplicated P154 logo image when present. */
         fun query(imdbId: String): String =
             "SELECT ?src ?score ?when ?method ?rank ?logo WHERE { ?item wdt:P345 \"$imdbId\" . " +
-                "OPTIONAL { ?item wdt:P154 ?logo } " +
+                "OPTIONAL { { SELECT ?item (SAMPLE(?l) AS ?logo) WHERE { " +
+                "?item wdt:P345 \"$imdbId\" ; wdt:P154 ?l . FILTER(REGEX(STR(?l), \"\\\\.(svg|png|webp)$\", \"i\")) " +
+                "} GROUP BY ?item } } " +
                 "OPTIONAL { ?item p:P444 ?st . ?st ps:P444 ?score ; pq:P447 ?src ; wikibase:rank ?rank . " +
                 "OPTIONAL { ?st pq:P585 ?when } OPTIONAL { ?st pq:P459 ?method } " +
                 "VALUES ?src { wd:$ROTTEN_TOMATOES wd:$METACRITIC } } }"

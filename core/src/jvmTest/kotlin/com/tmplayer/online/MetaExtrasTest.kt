@@ -502,6 +502,8 @@ class MetaExtrasTest {
     fun wikidataP154PiggybacksOnScoreQueryAndStandsInWhenTmdbHasNoLogo() = runBlocking {
         assertTrue("commons.wikimedia.org" in OnlineMetadata.IMAGE_HOSTS)
         assertTrue("upload.wikimedia.org" in OnlineMetadata.IMAGE_HOSTS)
+        val sparql = WikidataApi.query("tt0133093")
+        assertTrue("SPARQL deduplicates P154 via SAMPLE + GROUP BY: $sparql", "SAMPLE(?l) AS ?logo" in sparql && "GROUP BY ?item" in sparql)
         assertEquals(
             "https://commons.wikimedia.org/wiki/Special:FilePath/The_Matrix_logo.svg?width=500",
             WikidataApi.commonsLogoUrl("http://commons.wikimedia.org/wiki/Special:FilePath/The%20Matrix%20logo.svg"),
