@@ -33,3 +33,8 @@ object FfmpegFormats {
 
 /** The extractors with libavformat added last: on iOS there is none to add, so they are the delegate's own. */
 class FfmpegExtractors(private val delegate: ExtractorsFactory) : ExtractorsFactory by delegate
+
+/** The JNI container reader stand-in on iOS: iOS has no FFmpeg Media3 demuxer. */
+object FfmpegDemuxNative {
+    fun available(): Boolean = false
+}

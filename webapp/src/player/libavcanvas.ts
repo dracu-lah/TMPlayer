@@ -7,15 +7,15 @@
 // resume point and the keys read: its properties and events are taken over while this engine runs
 // (as movi.ts does) and given back on destroy.
 import type * as LibAVTypes from '../../libav/libav.types'
-import type { MediaFile } from '../stream/reader'
-import { canvasPixels, chooseFrame, DecodeGauge, FrameRing, MasterClock, refilled, ringFrames, SoundTimeline, starved } from './canvasclock'
-import { startDrawing, type Drawing } from './canvasdraw'
-import { cueOverlay } from './cueoverlay'
-import { boostLevel, limiterBetween } from './boost'
-import { codecName, SeekThrottle, Unplayable, type Engine, type EngineEvents, type SoundTrack } from './engines'
-import { AV_PKT_FLAG_KEY, debug, phone, readHeader, toSeconds, type Header, type LibavSound, type Picture } from './libav'
-import { downmix, soundPlanes, yuvPlanes, type Planes } from './libavplanes'
-import { startLibav, type LibAV } from './libavload'
+import type { MediaFile } from '../stream/reader.ts'
+import { canvasPixels, chooseFrame, DecodeGauge, FrameRing, MasterClock, refilled, ringFrames, SoundTimeline, starved } from './canvasclock.ts'
+import { startDrawing, type Drawing } from './canvasdraw.ts'
+import { cueOverlay } from './cueoverlay.ts'
+import { boostLevel, limiterBetween } from './boost.ts'
+import { codecName, SeekThrottle, Unplayable, type Engine, type EngineEvents, type SoundTrack } from './engines.ts'
+import { AV_PKT_FLAG_KEY, debug, phone, readHeader, terminateLibav, toSeconds, type Header, type LibavSound, type Picture } from './libav.ts'
+import { downmix, soundPlanes, yuvPlanes, type Planes } from './libavplanes.ts'
+import { startLibav, type LibAV } from './libavload.ts'
 
 type Frame = LibAVTypes.Frame
 type Packet = LibAVTypes.Packet
@@ -39,7 +39,7 @@ interface Gathered {
 }
 
 /** Local testing hooks (the stats, ?canvas=2d, ?canvascap=): localhost and the end to end tests' address. */
-const LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+const LOCAL = typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
 const PICTURES_PER_CALL = 12
 const SOUND_PACKETS_PER_CALL = 64
 /** How far ahead of the clock sound is scheduled, seconds. */
@@ -50,19 +50,149 @@ const SLOW_REFRESH_MS = 34
 /** How often the timer looks at the screen while the display is slow, so a late refresh does not make the picture late. */
 const TIMER_STEP_MS = 10
 const SEEK_SETTLE_MS = 120
+const AUDIO_CLOSE_TIMEOUT_MS = 250
 
 /**
  * Whether this browser can run the canvas engine: WebAssembly and Workers for libav.js, and a
  * canvas to draw on. Web Audio is not needed (a file without it plays silent).
  */
 export function canvasSupported(): boolean {
-    return typeof WebAssembly === 'object' && typeof Worker === 'function' && !!document.createElement('canvas').getContext
+    return typeof document !== 'undefined' && typeof WebAssembly === 'object' && typeof Worker === 'function' && !!document.createElement('canvas').getContext
+}
+
+export interface ClosableWorkletNode {
+    onprocessorerror?: unknown
+    port?: {
+        onmessage?: unknown
+        onmessageerror?: unknown
+        postMessage?: (message: unknown) => void
+        close?: () => void
+    }
+    disconnect?: () => void
+}
+
+export interface ClosableAudioContext {
+    readonly state?: string
+    close?: () => Promise<void> | void
+}
+
+/**
+ * Tears down Web Audio nodes (scheduled buffer sources, any AudioWorkletNode port/processor,
+ * limiter and master gain) before closing `ctx`, and bounds `ctx.close()` so a WebKit context
+ * whose close promise hangs while suspended or interrupted never blocks stream-end or navigation
+ * teardown or leaks an unhandled rejection.
+ */
+export async function closeAudioContext(
+    ctx: ClosableAudioContext | null | undefined,
+    opts: {
+        sources?: Iterable<{ onended: unknown; stop: () => void; disconnect: () => void }>
+        worklets?: Iterable<ClosableWorkletNode>
+        limiter?: { set: (on: boolean) => void; node?: { disconnect: () => void } } | null
+        gain?: { disconnect: () => void } | null
+        timeoutMs?: number
+    } = {},
+): Promise<void> {
+    if (opts.sources) {
+        for (const s of opts.sources) {
+            s.onended = null
+            try {
+                s.stop()
+            } catch {
+                /* not started or already stopped */
+            }
+            try {
+                s.disconnect()
+            } catch {
+                /* already disconnected */
+            }
+        }
+    }
+    if (opts.worklets) {
+        for (const w of opts.worklets) {
+            w.onprocessorerror = null
+            if (w.port) {
+                w.port.onmessage = null
+                w.port.onmessageerror = null
+                try {
+                    w.port.postMessage?.({ type: 'close' })
+                } catch {
+                    /* closed port */
+                }
+                try {
+                    w.port.close?.()
+                } catch {
+                    /* closed port */
+                }
+            }
+            try {
+                w.disconnect?.()
+            } catch {
+                /* already disconnected */
+            }
+        }
+    }
+    try {
+        opts.limiter?.set(false)
+    } catch {
+        /* closing */
+    }
+    try {
+        opts.limiter?.node?.disconnect()
+    } catch {
+        /* already disconnected */
+    }
+    try {
+        opts.gain?.disconnect()
+    } catch {
+        /* already disconnected */
+    }
+    if (!ctx || ctx.state === 'closed' || typeof ctx.close !== 'function') return
+    let closed: Promise<void>
+    try {
+        closed = Promise.resolve(ctx.close()).catch(() => {})
+    } catch {
+        return
+    }
+    const ms = opts.timeoutMs ?? AUDIO_CLOSE_TIMEOUT_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+        closed,
+        new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, ms)
+        }),
+    ])
+    clearTimeout(timer)
+}
+
+/**
+ * Whether a drained canvas run (`eof && ringLength === 0`) has finished playing both picture and
+ * sound: once every scheduled `AudioBufferSourceNode` has ended (`activeSources === 0`), WebKit's
+ * `AudioContext.currentTime - latency` can stall slightly short of container `soundEnd`, so an
+ * empty source set counts as drained sound as soon as the last picture's frame time has elapsed.
+ */
+export function canvasStreamEnded(state: {
+    eof: boolean
+    ringLength: number
+    now: number
+    lastShown: number | null
+    frameLength: number
+    soundEnd: number
+    activeSources: number
+    silent: boolean
+    useContextClock: boolean
+}): boolean {
+    if (!state.eof || state.ringLength > 0) return false
+    const pictureEnd = state.lastShown === null ? 0 : state.lastShown + state.frameLength
+    if (state.now < pictureEnd - 0.02) return false
+    if (state.silent || !state.useContextClock || state.activeSources === 0) return true
+    return state.now >= state.soundEnd - 0.02
 }
 
 type AudioContextCtor = typeof AudioContext
 
 /** Whether sound can play here at all. */
 function audioContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null
     const C = (window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioContextCtor }).webkitAudioContext) as AudioContextCtor | undefined
     if (!C) return null
     try {
@@ -117,6 +247,8 @@ export class CanvasEngine implements Engine {
     private soundEnd = 0
     private waker: (() => void) | null = null
     private waitTimer: ReturnType<typeof setTimeout> | undefined
+    private startClockTimer: ReturnType<typeof setTimeout> | undefined
+    private readFailure: { error: unknown } = { error: null }
     private readonly seekThrottle = new SeekThrottle((to) => {
         if (this.seekingTo !== null) this.restart(to)
     }, SEEK_SETTLE_MS)
@@ -154,16 +286,21 @@ export class CanvasEngine implements Engine {
     private muted = false
     private rate = 1
 
+    private readonly video: HTMLVideoElement
+    private readonly ev: EngineEvents
+
     private constructor(
-        private readonly video: HTMLVideoElement,
+        video: HTMLVideoElement,
         h: Header,
         L: LibAV,
         size: number,
         canvas: HTMLCanvasElement,
         drawing: Drawing,
         ctx: AudioContext | null,
-        private readonly ev: EngineEvents,
+        ev: EngineEvents,
     ) {
+        this.video = video
+        this.ev = ev
         this.L = L
         this.fmt = h.fmt
         this.pic = h.pic
@@ -262,6 +399,7 @@ export class CanvasEngine implements Engine {
             canvas = made.canvas
             ctx = h.sounds.some((s) => s.decodable) ? audioContext() : null
             const engine = new CanvasEngine(video, h, L, file.size, canvas, made.drawing, ctx, ev)
+            engine.readFailure = failure
             engine.pkt = await L.av_packet_alloc()
             engine.attach(start)
             if (LOCAL) {
@@ -270,8 +408,8 @@ export class CanvasEngine implements Engine {
             }
             return engine
         } catch (e) {
-            ctx?.close().catch(() => {})
-            L.terminate()
+            void closeAudioContext(ctx)
+            terminateLibav(L)
             if (failure.error || e instanceof Unplayable) throw failure.error ?? e
             if (debug) console.debug('[canvas] could not open', e)
             throw new Unplayable({ kind: 'format', format: container })
@@ -473,25 +611,44 @@ export class CanvasEngine implements Engine {
 
     /** Stops the clock and the sound where they are. */
     private holdClock() {
+        clearTimeout(this.startClockTimer)
+        this.startClockTimer = undefined
         if (!this.clock.running) return
         this.clock.hold()
-        if (this.useContextClock && this.ctx) this.ctx.suspend().then(() => this.clock.settle(), () => {})
+        if (this.useContextClock && this.ctx && this.ctx.state === 'running') {
+            this.ctx.suspend().then(() => !this.destroyed && this.clock.settle(), () => {})
+        }
+    }
+
+    private switchToWallClock() {
+        const at = this.clock.position()
+        const wasRunning = this.clock.running
+        this.useContextClock = false
+        this.silent = true
+        this.soundEnd = 0
+        this.stopSources()
+        if (wasRunning) {
+            this.clock.hold()
+            this.clock.set(at)
+            this.clock.go(false)
+        } else {
+            this.clock.set(at)
+        }
     }
 
     private startClock() {
         this.buffering = false
+        clearTimeout(this.startClockTimer)
+        this.startClockTimer = undefined
         if (this.useContextClock && this.ctx) {
             this.ctx.resume().catch(() => {})
             this.clock.go(true)
             // A browser that wants a tap before it plays sound: the picture goes on without it.
             const gen = this.gen
-            setTimeout(() => {
+            this.startClockTimer = setTimeout(() => {
+                this.startClockTimer = undefined
                 if (gen !== this.gen || this.destroyed || this.paused || !this.useContextClock || !this.ctx || this.ctx.state === 'running') return
-                const at = this.clock.position()
-                this.useContextClock = false
-                this.silent = true
-                this.stopSources()
-                this.clock.set(at)
+                this.switchToWallClock()
                 if (debug) console.debug('[canvas] no sound: the audio context would not start')
             }, 1500)
         } else this.clock.go(false)
@@ -566,7 +723,14 @@ export class CanvasEngine implements Engine {
         const ring = this.ring
         if (this.restartPending) return
         // The first picture goes up as soon as there is one, played or not.
-        if (!this.shownOnce && this.seekingTo === null && ring.length) this.draw(ring.take(0)!)
+        if (!this.shownOnce && this.seekingTo === null) {
+            if (ring.length) this.draw(ring.take(0)!)
+            else if (this.eof) {
+                if (this.startAt > 0) this.finish()
+                else this.ev.onError?.(new Unplayable({ kind: 'picture', codec: this.videoCodec }))
+                return
+            }
+        }
         if (this.seekingTo !== null) {
             const first = ring.peek(0)
             if (!first) {
@@ -581,6 +745,9 @@ export class CanvasEngine implements Engine {
             if (!this.shownOnce || !refilled(ring.length, ring.maxFrames, this.eof)) return
             this.startClock()
         }
+        if (this.useContextClock && this.ctx && this.ctx.state !== 'running' && this.startClockTimer === undefined) {
+            this.switchToWallClock()
+        }
         const now = this.clock.position()
         // The clock ran on while the page was hidden (no drawing then): what is late is dropped, not drawn.
         const choice = chooseFrame(ring.times(), now)
@@ -594,7 +761,21 @@ export class CanvasEngine implements Engine {
             this.underrun()
             return
         }
-        if (this.eof && ring.length === 0 && now >= Math.max((this.lastShown ?? 0) + this.frameLength, this.soundEnd) - 0.02) return this.finish()
+        if (
+            canvasStreamEnded({
+                eof: this.eof,
+                ringLength: ring.length,
+                now,
+                lastShown: this.lastShown,
+                frameLength: this.frameLength,
+                soundEnd: this.soundEnd,
+                activeSources: this.sources.size,
+                silent: this.silent,
+                useContextClock: this.useContextClock,
+            })
+        ) {
+            return this.finish()
+        }
         const t = performance.now()
         if (t - this.lastTimeEvent >= TIME_EVENT_MS) {
             this.lastTimeEvent = t
@@ -653,6 +834,15 @@ export class CanvasEngine implements Engine {
         if (this.ended) return
         this.ended = true
         this.paused = true
+        clearTimeout(this.startClockTimer)
+        this.startClockTimer = undefined
+        clearTimeout(this.loopTimer)
+        this.loopTimer = undefined
+        if (this.raf) {
+            cancelAnimationFrame(this.raf)
+            this.raf = 0
+        }
+        this.stopSources()
         this.holdClock()
         this.fire('timeupdate')
         this.fire('pause')
@@ -823,9 +1013,15 @@ export class CanvasEngine implements Engine {
             // Room for pictures (the ring) and not too much sound scheduled ahead of the clock.
             await this.until(gen, () => this.ring.full || (this.clock.running && !!this.ctx && !this.silent && (this.timeline.end ?? 0) - this.ctx.currentTime > SOUND_AHEAD))
             if (gen !== this.gen) return
+            this.readFailure.error = null
             const [res, packets] = await L.ff_read_frame_multi(this.fmt, this.pkt, { limit: 128 * 1024 })
-            if (gen !== this.gen) return
-            const end = res === L.AVERROR_EOF
+            if (gen !== this.gen || this.destroyed) return
+            if (this.readFailure.error) {
+                const readErr = this.readFailure.error
+                this.readFailure.error = null
+                throw readErr
+            }
+            const end = res === L.AVERROR_EOF || (res < 0 && res !== -L.EAGAIN && (this.shownOnce || this.ring.length > 0))
             if (res < 0 && !end && res !== -L.EAGAIN) throw new Error(`libav read ${res}`)
             let vp: Packet[] = packets[pic.index] ?? []
             const ap: Packet[] = sound && this.adec ? (packets[sound.index] ?? []) : []
@@ -914,18 +1110,25 @@ export class CanvasEngine implements Engine {
         this.gen++
         this.wake()
         clearTimeout(this.waitTimer)
+        clearTimeout(this.startClockTimer)
+        this.startClockTimer = undefined
         this.seekThrottle.cancel()
         clearTimeout(this.loopTimer)
-        if (this.raf) cancelAnimationFrame(this.raf)
+        this.loopTimer = undefined
+        if (this.raf) {
+            cancelAnimationFrame(this.raf)
+            this.raf = 0
+        }
         this.styleWatch?.disconnect()
         this.restoreVideo()
         this.overlay?.remove()
-        this.stopSources()
+        const sources = [...this.sources]
+        this.sources.clear()
         this.ring.clear()
         this.drawing.destroy()
         this.canvas.remove()
-        this.ctx?.close().catch(() => {})
+        void closeAudioContext(this.ctx, { sources, limiter: this.limiter, gain: this.gain })
         // Whatever libav.js was doing is dropped with its worker.
-        this.L.terminate()
+        terminateLibav(this.L)
     }
 }

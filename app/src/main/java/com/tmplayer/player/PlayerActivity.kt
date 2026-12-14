@@ -1365,6 +1365,32 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Whether this video's picture tracks were looked at yet ([pictureUnplayable]). */
     private var pictureChecked = false
 
+    /** Whether this video open already retried once with [com.tmplayer.player.demux.FfmpegExtractor] first. */
+    private var ffmpegExtractorRetried = false
+
+    private fun retryWithFfmpegExtractor(reason: String): Boolean {
+        if (ffmpegExtractorRetried || sideEngine != null || castUp()) return false
+        if (!com.tmplayer.player.demux.FfmpegDemuxNative.available()) return false
+        val exo = player ?: return false
+        val currentUri = exo.currentMediaItem?.localConfiguration?.uri ?: return false
+        if (currentUri.fragment == FFMPEG_FIRST_URI_FRAGMENT) return false
+        ffmpegExtractorRetried = true
+        val retryUri = withFfmpegExtractorFirst(currentUri)
+        val positionMs = maxOf(exo.currentPosition.coerceAtLeast(0L), resumeMs.coerceAtLeast(0L))
+        val wasPlayWhenReady = exo.playWhenReady
+        exo.playWhenReady = false
+        Log.i("TMPlayer", "Extractor fallback ($reason): reopening with FFmpeg extractor first (file $fileId)")
+        loopHandler.post {
+            if (player !== exo || isFinishing || isDestroyed) return@post
+            subtitleFiles.metadata = sessionMetadata()
+            exo.setMediaItem(subtitleFiles.item(retryUri))
+            if (positionMs > 0L) exo.seekTo(positionMs)
+            exo.prepare()
+            exo.playWhenReady = wasPlayWhenReady
+        }
+        return true
+    }
+
     /**
      * True, with the failure sheet up, when the video has a picture and this device can decode none
      * of it: no decoder for the format at all (VC-1, an HEVC profile, AV1 on an older chip).
@@ -2768,6 +2794,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         saveDataAtOpen = false
         softwareSwapTried = false
         softwareChecked = false
+        ffmpegExtractorRetried = false
         softwareNote = null
         softwareNoteUp = false
         watch.restart()
@@ -5914,8 +5941,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val trackSelector = DefaultTrackSelector(appContext)
         val extractors = DolbyVisionBaseLayer(
             appContext,
-            CuelessMatroskaSeek(
-                com.tmplayer.player.demux.FfmpegExtractors(
+            com.tmplayer.player.demux.FfmpegExtractors(
+                CuelessMatroskaSeek(
                     MatroskaWebVtt(
                         DefaultExtractorsFactory()
                             .setConstantBitrateSeekingEnabled(true)
@@ -5925,8 +5952,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                             )
                             .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES),
                     ),
+                    durationHintUs = { binding.host?.durationHintUs() ?: C.TIME_UNSET },
                 ),
-                durationHintUs = { binding.host?.durationHintUs() ?: C.TIME_UNSET },
             ),
         )
         val mediaSourceFactory = DefaultMediaSourceFactory(
@@ -6342,6 +6369,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         hideSkipPill()
         creditsSkipped = false
         pictureChecked = false
+        ffmpegExtractorRetried = false
         soundNotice.newVideo()
         hideNextUp()
         nextUpShown = false
@@ -6409,6 +6437,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * a phone, and the file's defaults on a series being watched for the first time.
          */
         override fun onTracksChanged(tracks: Tracks) {
+            if (sideEngine == null && !castUp() &&
+                shouldRetryWithFfmpegExtractor(
+                    tracks = tracks,
+                    mimeType = mediaMime,
+                    fileName = mediaFileName,
+                    alreadyRetried = ffmpegExtractorRetried,
+                ) &&
+                retryWithFfmpegExtractor("missing track in built-in extractor")
+            ) return
             controls?.setSubtitlesOn(tracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected })
             if (!tracks.isEmpty) markStart("tracks known", STAGE_TRACKS)
             // What the file declares, for the badges on its details page (T8). Cheap, once per listing.
@@ -6670,6 +6707,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val starved = starvedStall(error)
             if (starved && answerStarvedStall()) return
             if (retryWithoutTunneling(error)) return
+            if ((error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED) &&
+                isExpectedVideoItem(mediaMime, mediaFileName) &&
+                retryWithFfmpegExtractor(error.errorCodeName)
+            ) return
             // The remedy ladder first (RL6): another decoder, the app's, the other engine, once each.
             if (remedies.onPlayerError(error)) return
             if (switchDecoderByItself(error)) return
@@ -13456,5 +13498,63 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     ).filter { it.isNotEmpty() }.joinToString("  ·  "),
                 )
             }
+
+        private const val FFMPEG_FIRST_URI_FRAGMENT = "tm-ffmpeg"
+
+        private val AUDIO_ONLY_ITEM_EXTENSIONS = setOf(
+            "aac", "aif", "aiff", "amr", "ape", "au", "caf", "flac", "m4a", "mka",
+            "mp3", "oga", "opus", "qcp", "ra", "ram", "tta", "voc", "w64", "wav", "wma", "wv",
+        )
+
+        private val MPEG_PS_ITEM_EXTENSIONS = setOf("mpeg", "mpg", "m2p", "ps", "vob")
+
+        internal fun isExpectedVideoItem(mimeType: String, fileName: String): Boolean {
+            val mime = mimeType.trim()
+            if (mime.startsWith("audio/", ignoreCase = true)) return false
+            if (mime.startsWith("video/", ignoreCase = true)) return true
+            val ext = fileName.trim().substringAfterLast('.', "").lowercase()
+            return ext !in AUDIO_ONLY_ITEM_EXTENSIONS
+        }
+
+        internal fun withFfmpegExtractorFirst(uri: android.net.Uri): android.net.Uri =
+            if (uri.fragment == FFMPEG_FIRST_URI_FRAGMENT) uri else android.net.Uri.parse("$uri#$FFMPEG_FIRST_URI_FRAGMENT")
+
+        internal fun shouldRetryWithFfmpegExtractor(
+            tracks: Tracks,
+            mimeType: String,
+            fileName: String,
+            alreadyRetried: Boolean,
+        ): Boolean {
+            if (alreadyRetried || tracks.isEmpty || !isExpectedVideoItem(mimeType, fileName)) return false
+            var fromFfmpeg = false
+            var hasVideo = false
+            var hasAudio = false
+            var isMpegPs = mimeType.equals("video/mpeg", ignoreCase = true) ||
+                mimeType.equals("video/mp2p", ignoreCase = true) ||
+                fileName.trim().substringAfterLast('.', "").lowercase() in MPEG_PS_ITEM_EXTENSIONS
+            for (group in tracks.groups) {
+                for (i in 0 until group.length) {
+                    val format = group.getTrackFormat(i)
+                    if (com.tmplayer.player.demux.FfmpegFormats.demuxerOf(format.containerMimeType) != null) {
+                        fromFfmpeg = true
+                    }
+                    if (format.containerMimeType.equals("video/mp2p", ignoreCase = true) ||
+                        format.containerMimeType.equals("video/mpeg", ignoreCase = true)
+                    ) {
+                        isMpegPs = true
+                    }
+                    if (group.type == C.TRACK_TYPE_VIDEO && format.sampleMimeType?.startsWith("image/") != true) {
+                        hasVideo = true
+                    }
+                    if (group.type == C.TRACK_TYPE_AUDIO) {
+                        hasAudio = true
+                    }
+                }
+            }
+            if (fromFfmpeg) return false
+            if (!hasVideo) return true
+            if (isMpegPs && !hasAudio) return true
+            return false
+        }
     }
 }

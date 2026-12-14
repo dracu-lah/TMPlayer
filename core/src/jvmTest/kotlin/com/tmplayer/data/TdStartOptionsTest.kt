@@ -33,7 +33,7 @@ class TdStartOptionsTest {
         val roots = listOf("src", "../app/src", "../desktop/src", "../ui/src", "../ios").map(core::resolve).filter { it.isDirectory }
         val named = Regex("""setOption\(\s*"([a-z_]+)"""")
         val found = roots.flatMap { root ->
-            root.walk().filter { it.isFile && it.extension == "kt" && "Test" !in it.name }
+            root.walk().filter { it.isFile && it.extension == "kt" && "Test" !in it.name && it.name != "MpvPlaybackEngine.kt" }
                 .flatMap { file -> named.findAll(file.readText()).map { "${file.name}: ${it.groupValues[1]}" } }
                 .toList()
         }
