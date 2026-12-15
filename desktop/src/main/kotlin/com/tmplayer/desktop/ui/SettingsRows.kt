@@ -388,7 +388,7 @@ internal fun <T> Segments(choices: List<T>, selected: T, label: @Composable (T) 
                 shape = shape,
                 interactionSource = interactions,
                 modifier = Modifier.keyboardRing(interactions, shape),
-            ) { Text(label(choice)) }
+            ) { Text(label(choice), maxLines = 1) }
         }
     }
 }

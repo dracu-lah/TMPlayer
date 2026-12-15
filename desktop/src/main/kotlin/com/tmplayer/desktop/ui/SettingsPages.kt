@@ -134,7 +134,7 @@ internal fun AppearanceRows(state: ShellState) {
     // Off also writes the shared flag, so a backup and the phone's row say the same; Follow leaves it.
     val reduceMotion by settings.reduceMotion.collectAsState(initial = false)
     val systemChoices = listOf<Boolean?>(null, true, false)
-    val systemLabel: @Composable (Boolean?) -> String = { if (it == null) s.settingsFollowSystemContrast else if (it) s.commonOn else s.commonOff }
+    val systemLabel: @Composable (Boolean?) -> String = { if (it == null) s.themeSystem else if (it) s.commonOn else s.commonOff }
     Setting(s.settingsHighContrast, s.settingsHighContrastDetail, icon = TmIcons.Visibility) {
         Segments(systemChoices, SystemDefaults.shown(desktop.highContrast, highContrast), systemLabel) { picked ->
             state.extras.prefs.update { it.copy(highContrast = picked) }
