@@ -3845,6 +3845,7 @@
     "sign_out_did_not_finish": "Signing out did not finish. Try again, and if it keeps happening, use Send logs.",
     "sign_out_downloads_stay": "Your downloads stay unless you tick the box.",
     "sign_out_loses": "Favourites, history and the watched list go with it. Downloads stay unless you say otherwise",
+    "sign_out_menu": "Sign out",
     "sign_out_message": "You will be signed out. Recently played videos, favourites, watched list and progress go with it.",
     "sign_out_offline": "No connection. You will be signed out on this device, and the session stays in Telegram's Devices until you end it there.",
     "sign_out_title": "Sign out of Telegram?",

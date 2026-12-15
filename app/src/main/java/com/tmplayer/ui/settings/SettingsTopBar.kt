@@ -195,7 +195,7 @@ private fun MoreButton(canAddAccount: Boolean, canSignOut: Boolean, onAddAccount
             if (canSignOut) {
                 val error = MaterialTheme.colorScheme.error
                 DropdownMenuItem(
-                    text = { Text(s.settingsSignOut, style = MaterialTheme.typography.bodyLarge, color = error) },
+                    text = { Text(s.settingsSignOutMenu, style = MaterialTheme.typography.bodyLarge, color = error) },
                     leadingIcon = { Icon(TmIcons.SignOut, contentDescription = null, tint = error, modifier = Modifier.size(24.dp)) },
                     onClick = {
                         open = false
