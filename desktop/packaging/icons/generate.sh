@@ -13,11 +13,11 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-svg="$root/site/logo.svg"
+svg="$root/site/public/logo.svg"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# The SVG is 108 user units square at 96 dpi; this density makes librsvg rasterise it at exactly
+# The SVG is declared 108 px square at 96 dpi (its viewBox is 1024 units); this density makes librsvg rasterise it at exactly
 # the target size, so each bitmap comes straight from the vector.
 render() { # size out
   local density
