@@ -814,6 +814,18 @@ summary {
 /* Stacked, under 1080 px, the words keep the page's start edge, the same x as the logo, the
    sections below and the footer (user, 2026-12-10: one content edge), with the devices under them. */
 
+/* On a phone (under 768 px) the words above the devices are centred (user, 2026-12-15): the pill,
+   headline, sentence, figures and download box sit on the page's middle line. Text-align centres
+   the wrapped lines, align-items centres the boxes, and every box is held to the column so a
+   long translation wraps instead of pushing one side out. Logical properties, so it reads the
+   same in RTL. From 768 px the stacked words keep the start edge. */
+@media (max-width: 767px) {
+  .hero-inner { align-items: center; text-align: center; }
+  .hero h1, .hero .lede { max-width: 100%; overflow-wrap: break-word; }
+  .hero .stats li { align-items: center; text-align: center; }
+  .hero .stat-label { text-wrap: balance; }
+}
+
 /* The one primary control: a command box rather than a plain button. The whole
    surface is the link, and the pill on the right is where the eye lands. */
 .palette {
