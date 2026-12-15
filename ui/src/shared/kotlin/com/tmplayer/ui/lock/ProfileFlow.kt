@@ -843,9 +843,23 @@ class ProfileFlow(
         confirmSignOutWith(list.activeId, deleteDownloads, done)
     }
 
-    private fun confirmSignOutWith(id: String, deleteDownloads: Boolean, done: (SignOutResult) -> Unit) {
+    private fun confirmSignOutWith(id: String, deleteDownloads: Boolean, outer: (SignOutResult) -> Unit) {
         val name = nameOf(id)
-        work(L.profilesSwitching(name = name), failure = { signOutFailed(name) }, onFailed = { done(SignOutResult.Unknown) }) {
+        // Told exactly once, whichever way the work ends (a cut short wait included): the caller's
+        // "Signing out" page lifts on this answer and must never be left up.
+        var told = false
+        val done: (SignOutResult) -> Unit = { result ->
+            if (!told) {
+                told = true
+                outer(result)
+            }
+        }
+        work(
+            L.profilesSwitching(name = name),
+            failure = { signOutFailed(name) },
+            onFailed = { done(SignOutResult.Unknown) },
+            onEnd = { done(SignOutResult.Unknown) },
+        ) {
             try {
                 // Settings' sign out too: the profile's long jobs stop and are waited for first.
                 stopFirst()
@@ -1144,15 +1158,37 @@ private fun AddingPanel(flow: ProfileFlow, onCancel: (() -> Unit)? = null) {
 @Composable
 internal fun SlowSignOutOffer() {
     val waiting by com.tmplayer.data.Td.logOutWaiting.collectAsState()
+    val connected by com.tmplayer.data.Td.connected.collectAsState()
+    val pageOwnsIt by SlowSignOut.heldByPage.collectAsState()
+    val slow = rememberSignOutSlow(waiting, offline = !connected)
+    if (slow && !pageOwnsIt) SlowSignOutPanel(onSkip = com.tmplayer.data.Td::skipLogOut)
+}
+
+/** The slow sign out's offer, shared by the gate's panel and a busy page that draws its own. */
+object SlowSignOut {
+    /**
+     * A full-screen sign out page (the phone's and the TV's busy page) shows "Sign out here anyway"
+     * itself: the gate's panel stays away, so the remote never meets two of them.
+     */
+    val heldByPage = kotlinx.coroutines.flow.MutableStateFlow(false)
+}
+
+/**
+ * Whether "Sign out here anyway" is offered now: the logout has waited [com.tmplayer.data.LogOutWait.OFFER_SKIP_MS]
+ * for Telegram, or it waits with no connection, where it is offered at once (D23). False while no logout waits.
+ */
+@Composable
+fun rememberSignOutSlow(waiting: Boolean, offline: Boolean): Boolean {
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(waiting) {
         slow = false
         if (waiting) {
-            kotlinx.coroutines.delay(com.tmplayer.data.LogOutWait.OFFER_SKIP_MS)
+            // Read as the wait starts: a line that comes back during it does not take the offer away.
+            kotlinx.coroutines.delay(com.tmplayer.data.LogOutWait.offerSkipAfterMs(offline))
             slow = true
         }
     }
-    if (waiting && slow) SlowSignOutPanel(onSkip = com.tmplayer.data.Td::skipLogOut)
+    return waiting && slow
 }
 
 /** [SlowSignOutOffer]'s panel as plain values, for a test to draw it and press it. */
