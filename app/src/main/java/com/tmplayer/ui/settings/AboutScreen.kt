@@ -107,6 +107,7 @@ fun AboutScreen(onBack: () -> Unit) {
         .collectAsState(initial = com.tmplayer.data.SupportReminder.Counters())
     // The sponsor sheet and medal (S3a, a dialog on a television since S4c); null where the shell is not drawn.
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    val supportShown = com.tmplayer.ui.about.rememberSupportGroupShown()
     val first = remember { FocusRequester() }
     // The rows that open a dialog, which the remote goes back to when it closes (WP-15).
     val coffeeRow = remember { FocusRequester() }
@@ -153,7 +154,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 }
             }
 
-            About.groups(Updates.installedVersion, supporter = supporter.supporter).forEachIndexed { index, group ->
+            About.groups(Updates.installedVersion, support = supportShown, supporter = supporter.supporter).forEachIndexed { index, group ->
                 item { SectionTitle(group.title) }
                 group.note?.let { note ->
                     item {

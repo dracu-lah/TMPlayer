@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * Asking for support: the one switch that turns every donation link off, and the rules for the
@@ -246,9 +247,32 @@ object SupportReminder {
     suspend fun claimNudgeRung(store: SettingsStore, now: Long, localHour: Int = localHourOf(now)): NudgeRung? {
         if (!asking || !notify || !store.sponsorRemindersNow()) return null
         val rung = nudgeRung(store.supportCountersNow())
-        val gates = SponsorGates(localHour = localHour)
+        val gates = gatesNow(localHour)
         if (!store.claimSponsorAsk(SponsorPlace.Notification, now, gates, nudge = true, star = rung == NudgeRung.Star)) return null
         return rung
+    }
+
+    /**
+     * The gates the notification is judged by: the kids lock and the open profile's PIN, each
+     * counted as on while it has not been read (fails closed, so no reminder and no Buy me a
+     * coffee action goes out for a kids or PIN profile), and the hour.
+     */
+    suspend fun gatesNow(localHour: Int): SponsorGates {
+        val allowed = runCatching { ChatGate.awaitReady() }.getOrNull()
+        val kids = allowed != null || !ChatGate.loaded.value
+        val pin = runCatching { ProfileUnlock.activeHasPin().first() }.getOrDefault(true)
+        return SponsorGates(kidsLock = kids, pinProfile = pin, localHour = localHour)
+    }
+
+    /**
+     * Whether a pressed notification button may open the support page: asking is on and neither
+     * the kids lock nor a PIN profile is (or may be) in force now, so a notice posted before the
+     * profile changed cannot link out.
+     */
+    suspend fun mayLinkOut(): Boolean {
+        if (!asking) return false
+        val gates = gatesNow(localHour = 12)
+        return !gates.kidsLock && !gates.pinProfile
     }
 
     /** The notification, if due: recorded as sent at once, so a second check cannot repeat it. */

@@ -266,14 +266,15 @@ internal fun WireDesktopSponsor(host: SponsorHost) {
     val india = remember { desktopOrder().first == SupportRegion.Method.Upi }
     val way = remember(india, s) { SponsorWays.of(SupportReminder.links, india, s) }
     val lock by ChatGate.allowed.collectAsState()
+    val lockRead by ChatGate.loaded.collectAsState()
     // Null until the profile answered: nothing that pays shows before it is known.
     val pin by remember { ProfileUnlock.activeHasPin() }.collectAsState(initial = null)
     val undo = rememberActionToast()
     SideEffect {
         host.way = way
-        host.kidsLock = lock != null
+        host.kidsLock = com.tmplayer.ui.sponsor.kidsLockReading(lock, lockRead)
         host.pinProfile = pin ?: true
-        host.gatesRead = pin != null
+        host.gatesRead = pin != null && lockRead
         host.onDeclined = { decline -> undo(SponsorCopy.decline(s, decline), s.supportDeclineUndo) { host.undo(decline) } }
     }
 }

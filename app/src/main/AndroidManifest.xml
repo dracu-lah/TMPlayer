@@ -59,7 +59,7 @@
     -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!--
-      Keeps the two background checks (new videos in starred chats, the sponsor reminder) scheduled
+      Keeps the two background checks (new videos in starred chats, the sponsor reminder, low storage) scheduled
       across a restart: JobScheduler drops a persisted job without it. Nothing runs at boot itself.
     -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

@@ -140,13 +140,19 @@ private suspend fun askForSupport(state: ShellState, notices: DesktopNotices, ru
                 },
             )
         } else if (!star) {
-            add(NoticeButton(L.supportBuyCoffee) { OpenExternal.browse(About.COFFEE) })
+            add(NoticeButton(L.supportBuyCoffee) {
+                Background.scope.launch { if (SupportReminder.mayLinkOut()) OpenExternal.browse(About.COFFEE) }
+            })
         }
         if (SupportReminder.offersStar(counters, rung)) {
             add(
                 NoticeButton(L.supportStarGithub) {
-                    OpenExternal.browse(About.SOURCE)
-                    Background.scope.launch { val _ = runCatching { state.settings.markSupportStarred() } }
+                    Background.scope.launch {
+                        if (SupportReminder.mayLinkOut()) {
+                            OpenExternal.browse(About.SOURCE)
+                            val _ = runCatching { state.settings.markSupportStarred() }
+                        }
+                    }
                 },
             )
         }

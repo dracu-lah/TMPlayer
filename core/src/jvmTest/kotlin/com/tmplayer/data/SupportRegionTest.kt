@@ -18,6 +18,12 @@ import java.nio.file.Files
  */
 class SupportRegionTest {
 
+    @org.junit.Before
+    fun gatesRead() {
+        ChatGate.set(null)
+        Accounts.resetForTest(AccountBook(AccountStore(java.io.File(Files.createTempDirectory("gate").toFile(), Accounts.FILE_NAME))))
+    }
+
     @After
     fun reset() {
         SupportReminder.enabled = true
