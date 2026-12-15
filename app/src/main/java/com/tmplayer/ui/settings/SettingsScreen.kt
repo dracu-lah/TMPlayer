@@ -3315,6 +3315,8 @@ fun SettingsScreen(
             list(page, null)
             // Only a page long enough to need it shows the handle.
             FastScroller(listState)
+            // Rows scroll under the status bar and the buttons: a fade keeps their text off them.
+            SettingsTopScrim(visible = listMoved && !searchOpen, modifier = Modifier.align(Alignment.TopStart))
             SettingsTopBar(
                 searching = searchOpen,
                 query = searchQuery,

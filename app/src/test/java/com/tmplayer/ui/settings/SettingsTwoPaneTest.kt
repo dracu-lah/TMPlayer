@@ -235,7 +235,7 @@ class SettingsTwoPaneTest {
 
     private fun picture(name: String) {
         val bitmap: Bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
-        val file = File("../design/phone-header/$name").absoluteFile
+        val file = File((if (name.startsWith("topbar-")) "../design/ui-refresh-2026-12-15/settings/$name" else "../design/phone-header/$name")).absoluteFile
         file.parentFile?.mkdirs()
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue(file.length() > 0)
@@ -326,6 +326,32 @@ class SettingsTwoPaneTest {
         scrollList(VERSION_MARK_TAG)
         checkBar(1f)
     }
+
+    private fun checkScrolledBar(fontScale: Float) {
+        phoneHeaderShow(null, fontScale = fontScale)
+        val tag = "topbar-font-${fontScale}"
+        rule.onAllNodes(hasTestTag(SETTINGS_SCRIM_TAG)).assertCountEquals(0)
+        picture("$tag-top.png")
+        scrollList(VERSION_MARK_TAG)
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        // The fade is there and covers the status bar and all three buttons, so no row text reads under them.
+        val scrim = bounds(SETTINGS_SCRIM_TAG)
+        listOf(SETTINGS_BAR_BACK_TAG, SETTINGS_BAR_SEARCH_TAG, SETTINGS_BAR_MORE_TAG).forEach {
+            val b = bounds(it)
+            assertTrue("the scrim $scrim covers $it $b", scrim.top <= b.top && scrim.bottom >= b.bottom && scrim.left <= b.left && scrim.right >= b.right)
+        }
+        checkBar(fontScale)
+        picture("$tag-scrolled.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")
+    fun `scrolled, a fade sits under the buttons (font 1)`() = checkScrolledBar(1f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")
+    fun `scrolled, a fade sits under the buttons (font 2)`() = checkScrolledBar(2f)
 
     @Test
     @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")

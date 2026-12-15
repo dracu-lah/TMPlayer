@@ -113,17 +113,19 @@ object SettingsSearch {
             }
             // One word of the text: letters and digits, with apostrophes inside it as [words] reads them.
             var end = i
-            while (end < text.length && (fold(text[end].lowercaseChar()).isLetterOrDigit() || ((text[end] == '\'' || text[end] == '’') && end + 1 < text.length && fold(text[end + 1].lowercaseChar()).isLetterOrDigit()))) end++
-            val folded = text.substring(i, end).filter { it != '\'' && it != '’' }.map { fold(it.lowercaseChar()) }.joinToString("")
+            while (end < text.length && (fold(text[end].lowercaseChar()).isLetterOrDigit() || isMark(text[end]) || ((text[end] == '\'' || text[end] == '’') && end + 1 < text.length && fold(text[end + 1].lowercaseChar()).isLetterOrDigit()))) end++
+            val folded = text.substring(i, end).filter { it != '\'' && it != '’' && !isMark(it) }.map { fold(it.lowercaseChar()) }.joinToString("")
             val longest = wanted.filter { folded.startsWith(it) }.maxOfOrNull { it.length }
             if (longest != null) {
                 // The mark runs over [longest] letters, stepping across any apostrophe.
                 var count = 0
                 var stop = i
                 while (stop < end && count < longest) {
-                    if (text[stop] != '\'' && text[stop] != '’') count++
+                    if (text[stop] != '\'' && text[stop] != '’' && !isMark(text[stop])) count++
                     stop++
                 }
+                // A vowel mark right after the last letter belongs to it.
+                while (stop < end && isMark(text[stop])) stop++
                 marks += i until stop
             }
             i = end
@@ -142,8 +144,8 @@ object SettingsSearch {
             val folded = fold(ch.lowercaseChar())
             if (folded.isLetterOrDigit()) {
                 word.append(folded)
-            } else if (ch == '\'' || ch == '’') {
-                // "wallpaper's" is one word, as somebody types it.
+            } else if (ch == '\'' || ch == '’' || isMark(ch)) {
+                // "wallpaper's" is one word, as somebody types it; vowel marks are left off as people type.
                 continue
             } else if (word.isNotEmpty()) {
                 add(word.toString())
@@ -152,6 +154,9 @@ object SettingsSearch {
         }
         if (word.isNotEmpty()) add(word.toString())
     }
+
+    /** Arabic harakat (U+064B to U+065F, U+0670) and Hebrew niqqud (U+0591 to U+05C7): typed without, so ignored. */
+    private fun isMark(ch: Char): Boolean = ch.code in 0x064B..0x065F || ch.code == 0x0670 || ch.code in 0x0591..0x05C7
 
     private val PLACEHOLDER = Regex("""\{[^}]*\}""")
 

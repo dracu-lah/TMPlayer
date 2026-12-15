@@ -69,4 +69,14 @@ class SettingsSearchHighlightTest {
         val marks = SettingsSearch.highlight(hit.title, "log out")
         assertEquals(listOf("out"), marks.map { hit.title.substring(it) })
     }
+
+    @Test
+    fun arabicHarakatAndHebrewNiqqudAreIgnored() {
+        // "كَتَبَ" (with fatha) found by the bare letters, and the mark stays inside the range.
+        assertEquals(listOf("\u0643\u064E\u062A\u064E\u0628\u064E".indices), SettingsSearch.highlight("\u0643\u064E\u062A\u064E\u0628\u064E", "\u0643\u062A\u0628"))
+        val hebrew = "\u05E9\u05B8\u05C1\u05DC\u05D5\u05B9\u05DD"
+        assertEquals(listOf(hebrew.indices), SettingsSearch.highlight(hebrew, "\u05E9\u05DC\u05D5\u05DD"))
+        assertEquals(listOf("\u05E9\u05DC\u05D5\u05DD"), SettingsSearch.words("\u05E9\u05B8\u05C1\u05DC\u05D5\u05B9\u05DD"))
+        assertEquals(listOf("\u0643\u062A\u0628"), SettingsSearch.words("\u0643\u064E\u062A\u064E\u0628\u064E"))
+    }
 }

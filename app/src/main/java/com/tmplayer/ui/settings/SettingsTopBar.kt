@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +61,7 @@ internal const val SETTINGS_BAR_TAG = "settings-top-bar"
 internal const val SETTINGS_BAR_BACK_TAG = "settings-bar-back"
 internal const val SETTINGS_BAR_SEARCH_TAG = "settings-bar-search"
 internal const val SETTINGS_BAR_MORE_TAG = "settings-bar-more"
+internal const val SETTINGS_SCRIM_TAG = "settings-top-scrim"
 internal const val SETTINGS_MENU_ADD_TAG = "settings-menu-add"
 internal const val SETTINGS_MENU_SIGN_OUT_TAG = "settings-menu-sign-out"
 
@@ -115,6 +118,31 @@ internal fun SettingsTopBar(
                 }
             }
         }
+    }
+}
+
+/**
+ * The fade under the status bar and the bar's buttons once the list has scrolled (UR-14): the page
+ * background down to clear, so no row text reads through the buttons. In over [Motion.Normal] on
+ * [Motion.Standard], at once when motion is off.
+ */
+@Composable
+internal fun SettingsTopScrim(visible: Boolean, modifier: Modifier = Modifier) {
+    val allowed = com.tmplayer.ui.theme.rememberMotionAllowed()
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.fadeIn(if (allowed) androidx.compose.animation.core.tween(com.tmplayer.ui.theme.Motion.Normal, easing = com.tmplayer.ui.theme.Motion.Standard) else androidx.compose.animation.core.snap()),
+        exit = androidx.compose.animation.fadeOut(if (allowed) androidx.compose.animation.core.tween(com.tmplayer.ui.theme.Motion.Normal, easing = com.tmplayer.ui.theme.Motion.Standard) else androidx.compose.animation.core.snap()),
+        modifier = modifier,
+    ) {
+        val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(top + SETTINGS_BAR_HEIGHT + 16.dp)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0.6f to Tone.background, 1f to Tone.background.copy(alpha = 0f)))
+                .testTag(SETTINGS_SCRIM_TAG),
+        )
     }
 }
 
