@@ -12,9 +12,12 @@ marker=private/.triage-last-check
 since=$(cat "$marker" 2>/dev/null || echo "never")
 sel='.[]'
 [ "$since" != "never" ] && sel=".[]|select(.updatedAt>\"$since\")"
-# "#N (trusted)" for the repo owner, members and collaborators; "#N (untrusted)" for anyone else
-open=$(timeout 4 gh issue list --state open --limit 50 --json number,updatedAt,authorAssociation \
-  --jq "$sel|\"#\(.number) (\(if .authorAssociation==\"OWNER\" or .authorAssociation==\"MEMBER\" or .authorAssociation==\"COLLABORATOR\" then \"trusted\" else \"untrusted\" end))\"" 2>/dev/null | tr '\n' ' ')
+# trusted = the repo owner and collaborators (gh api, 4 s cap); if that call fails everyone counts as untrusted
+trusted=$(timeout 4 gh api 'repos/{owner}/{repo}/collaborators' --jq '.[].login' 2>/dev/null | tr '\n' ' ')
+open=$(timeout 4 gh issue list --state open --limit 50 --json number,updatedAt,author \
+  --jq "$sel|\"\(.number) \(.author.login)\"" 2>/dev/null | while read -r num login; do
+    case " $trusted " in *" $login "*) echo "#$num (trusted)";; *) echo "#$num (untrusted)";; esac
+  done | tr '\n' ' ')
 if [ "$since" = "never" ]; then logs=$(find issues-logs -type f 2>/dev/null | head -20)
 else logs=$(find issues-logs -type f -newermt "$since" 2>/dev/null | head -20); fi
 [ -z "$open" ] && [ -z "$logs" ] && exit 0 # nothing new (or gh unavailable): inject nothing, no tokens
