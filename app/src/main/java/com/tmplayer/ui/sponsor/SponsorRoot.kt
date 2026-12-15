@@ -137,13 +137,14 @@ internal fun WireSponsor(host: SponsorHost, onDeclined: (SponsorDecline) -> Unit
     val india = remember(context) { DeviceCountry.supportOrder(context).first == SupportRegion.Method.Upi }
     val way = remember(india, s) { SponsorWays.of(SupportReminder.links, india, s) }
     val lock by ChatGate.allowed.collectAsStateWithLifecycle()
+    val lockRead by ChatGate.loaded.collectAsStateWithLifecycle()
     // Null until the profile answered: nothing that pays shows before it is known (never fails open).
     val pin by remember { ProfileUnlock.activeHasPin() }.collectAsStateWithLifecycle(initialValue = null)
     SideEffect {
         host.way = way
-        host.kidsLock = lock != null
+        host.kidsLock = kidsLockReading(lock, lockRead)
         host.pinProfile = pin ?: true
-        host.gatesRead = pin != null
+        host.gatesRead = pin != null && lockRead
         host.onDeclined = onDeclined
     }
 }

@@ -118,6 +118,25 @@ class SponsorHostTest {
     }
 
     @Test
+    fun aKidsLockNotReadYetCountsAsOnSoNothingPaysOnAKidsProfile() {
+        assertTrue(kidsLockReading(null, loaded = false))
+        assertTrue(kidsLockReading(setOf(1L), loaded = true))
+        assertFalse(kidsLockReading(null, loaded = true))
+        // The wiring sets the host from it: unread, the host is locked and nothing shows or counts.
+        host.kidsLock = kidsLockReading(null, loaded = false)
+        host.pinProfile = false
+        host.gatesRead = false
+        host.way = SponsorWay.Coffee()
+        realUse()
+        assertFalse(host.available)
+        assertFalse(runBlocking { host.showFirstRun() })
+        assertFalse(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        assertFalse(runBlocking { host.claimCard(SponsorPlace.Home) })
+        host.openFromSettings()
+        assertNull(host.ask)
+    }
+
+    @Test
     fun nothingPaysBeforeTheGatesAreRead() {
         host.way = SponsorWay.Coffee()
         assertFalse(host.available)

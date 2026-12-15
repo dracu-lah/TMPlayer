@@ -255,6 +255,7 @@ class BackgroundChecks : JobService() {
          * now. Pressing it opens the window.
          */
         suspend fun checkSponsorNudge(context: Context) {
+            if (!SupportReminder.asking || !SupportReminder.notify) return
             if (FormFactor.isTv(context) || App.inFront || !canNotify(context)) return
             val settings = SettingsStore(context)
             val rung = SupportReminder.claimNudgeRung(settings, System.currentTimeMillis()) ?: return

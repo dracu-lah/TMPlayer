@@ -47,6 +47,16 @@ class SupportGateTest {
     }
 
     @Test
+    fun theSupportSearchHitsFollowTheFlag() {
+        val needs = com.tmplayer.ui.settings.SettingsNeeds(vlc = false, pictureInPicture = false, logInbox = false, playNext = false, channels = false)
+        val rows = com.tmplayer.data.SettingsMap.on(com.tmplayer.data.DeviceForm.Phone)
+        for (id in listOf("support", "sponsor_reminders")) {
+            val row = rows.first { it.id == id }
+            assertEquals(id, BuildConfig.SUPPORT_ENABLED, needs.met(row))
+        }
+    }
+
+    @Test
     fun aBuildWithTheFlagOnOffersTheWaysToPay() {
         assumeTrue(BuildConfig.SUPPORT_ENABLED)
         val s = Translator.english()

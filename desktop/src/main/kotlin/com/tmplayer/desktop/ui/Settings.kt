@@ -754,6 +754,7 @@ private fun desktopSearchRows(state: ShellState): List<SettingsRow> {
                 SettingsNeed.CrashReports -> com.tmplayer.desktop.DesktopCrashReports.available
                 SettingsNeed.OnlineSubtitles -> OnlineSubtitles.current?.inBuild == true
                 SettingsNeed.OnlineMetadata -> com.tmplayer.online.OnlineMetadata.current != null
+                SettingsNeed.Support -> com.tmplayer.data.SupportReminder.asking
                 // The phone's and the television's, and what the viewer has.
                 else -> false
             }

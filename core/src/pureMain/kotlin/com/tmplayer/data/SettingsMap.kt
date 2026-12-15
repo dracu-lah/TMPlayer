@@ -110,6 +110,9 @@ enum class SettingsNeed {
     /** The launcher has channels. */
     LauncherChannels,
 
+    /** A build with the support surfaces on (`-PtmSupport`, [SupportReminder.asking]): off in the Play build. */
+    Support,
+
     /** Shown for what the viewer has or has switched on: never searched for. */
     State,
 }
@@ -297,7 +300,7 @@ object SettingsMap {
         row("alert_new_videos", n, "settings.new_videos", PD, listOf("settings.new_videos_detail"))
         row("alert_pieces", n, "settings.alert_pieces", PD, listOf("settings.alert_pieces_detail"))
         row("alert_update", n, "settings.alert_update", PD, listOf("settings.alert_update_detail"), SettingsNeed.UpdateFeed)
-        row("sponsor_reminders", n, "settings.sponsor_reminders", PD, need = SettingsNeed.State)
+        row("sponsor_reminders", n, "settings.sponsor_reminders", PD, need = SettingsNeed.Support)
 
         val a = SettingsGroup.Appearance
         // Language is the first row (WP-08): a page called Appearance and language opens on it, so on a
@@ -428,7 +431,7 @@ object SettingsMap {
         row("test_versions", ab, "settings.test_versions", PTD, onOff("settings.test_versions"), SettingsNeed.UpdateFeed)
         row("auto_install", ab, "settings.auto_install", PT, onOff("settings.auto_install"), SettingsNeed.AutoInstall)
         row("lawful_use", ab, "about.lawful_use", PTD, listOf("about.lawful_use_detail"), desktopTitle = "settings.lawful_use")
-        row("support", ab, "about.support_title", PTD, listOf("settings.support_detail"), SettingsNeed.State, drawnAs = listOf("about.support_thanks_title"))
+        row("support", ab, "about.support_title", PTD, listOf("settings.support_detail"), SettingsNeed.Support, drawnAs = listOf("about.support_thanks_title"))
         row("about", ab, "settings.about", PTD)
     }
 

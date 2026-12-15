@@ -1543,7 +1543,7 @@ private fun Root() {
             if (com.tmplayer.ui.components.StorageNudgeSession.up || !SupportReminder.takeOpenRequest()) return@LaunchedEffect
             // No payment screen under the kids lock or on a PIN profile; unknown counts as locked.
             val gates = com.tmplayer.data.SponsorGates(
-                kidsLock = runCatching { com.tmplayer.data.ChatGate.awaitReady() != null }.getOrDefault(true),
+                kidsLock = runCatching { com.tmplayer.ui.sponsor.kidsLockReading(com.tmplayer.data.ChatGate.awaitReady(), com.tmplayer.data.ChatGate.loaded.value) }.getOrDefault(true),
                 pinProfile = runCatching { com.tmplayer.data.ProfileUnlock.activeHasPin().first() }.getOrDefault(true),
             )
             ensureActive()

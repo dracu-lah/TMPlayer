@@ -87,6 +87,12 @@ data class SponsorScan(val link: String, val label: String?, val place: SponsorP
  * - **Payment return:** after a UPI app or the Buy Me a Coffee page opened ([linkedOut]) the next
  *   return to the app shows "Did it go through?" ([resumed]).
  */
+/**
+ * Whether the kids lock counts as on: it is on, or not read yet (fails closed, so no sponsor or
+ * payment surface shows on a kids profile before the stored lock has been read).
+ */
+fun kidsLockReading(allowed: Set<Long>?, loaded: Boolean): Boolean = allowed != null || !loaded
+
 @Stable
 class SponsorHost(
     private val settings: SettingsStore,
