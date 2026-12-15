@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -17,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -39,7 +41,7 @@ import com.tmplayer.ui.theme.VideoGlass
 @Stable
 class Backdrop internal constructor(internal val layer: GraphicsLayer) {
     /** Where the page stands in the window, for a surface to find its own place on it. */
-    internal var origin = Offset.Zero
+    internal var origin by mutableStateOf(Offset.Zero)
 
     /** Counts the page's frames, so every surface over it redraws when it does. */
     internal var frame by mutableIntStateOf(0)
@@ -95,10 +97,12 @@ fun Modifier.frosted(fill: Color, shape: Shape): Modifier {
         .drawBehind {
             // Read, so the surface redraws with every frame of the page under it.
             val frame = backdrop.frame
+            // Both places are state read here, in the draw phase: a bar sliding in on a spring
+            // moves without a new frame of the page, and must still redraw its glass.
             val shift = backdrop.origin - glass.at
             // The blur is recorded again only when the page under it, or this surface's place on
             // it, has moved: a press or a ripple on the surface redraws it over the same glass.
-            if (glass.stale(frame, shift, radius)) {
+            if (glass.stale(frame, shift, radius, size)) {
                 blur.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
                 blur.record { translate(shift.x, shift.y) { drawLayer(backdrop.layer) } }
             }
@@ -118,14 +122,21 @@ fun Modifier.videoGlass(shape: Shape): Modifier =
 
 /** Where a frosted surface stands, and what its blur was last recorded from. */
 internal class Glass {
-    var at = Offset.Zero
+    var at by mutableStateOf(Offset.Zero)
     private var frame = -1
+    private var size = Size.Unspecified
     private var shift = Offset.Unspecified
     private var radius = -1f
 
-    /** True, and remembered, when the page's [frame], the [shift] onto it or the [radius] changed. */
-    fun stale(frame: Int, shift: Offset, radius: Float): Boolean {
-        if (frame == this.frame && shift == this.shift && radius == this.radius) return false
+    /** How many times the blur was recorded: for tests. */
+    var records = 0
+        private set
+
+    /** True, and remembered, when the page's [frame], the [shift] onto it, the [radius] or the surface's [size] changed. */
+    fun stale(frame: Int, shift: Offset, radius: Float, size: Size): Boolean {
+        if (frame == this.frame && shift == this.shift && radius == this.radius && size == this.size) return false
+        this.size = size
+        records++
         this.frame = frame
         this.shift = shift
         this.radius = radius
