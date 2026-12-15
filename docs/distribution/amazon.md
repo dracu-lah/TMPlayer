@@ -52,7 +52,7 @@ Fire TV):
 >
 > Private by design: TMPlayer talks directly to Telegram from your device. There is no TMPlayer account and no server in between. No ads of its own and no analytics. Crash reports are sent only if you agree. Optional lookups for posters, subtitles and skip times send only a title or an id, never your videos or anything from Telegram.
 >
-> Free and open source under the GPL-3.0 licence: https://github.com/dracu-lah/TMPlayer
+> Free and open source under the GPL-3.0 licence: https://github.com/dracu-lah/TMPlayer. Free. Optional support for the developer, through Buy Me a Coffee, GitHub Sponsors or UPI: it unlocks nothing and hides nothing.
 >
 > TMPlayer is an unofficial app. It is not made by, affiliated with or endorsed by Telegram. It uses the Telegram API through TDLib and needs your own Telegram account. As Telegram's API terms require, Telegram's own sponsored messages can appear in large public channels; TMPlayer adds no ads of its own.
 
@@ -83,7 +83,11 @@ what it plays.
 
 ## Pricing and availability
 
-- Free, all marketplaces the user wants. No in-app purchases, no subscriptions.
+- Free, all marketplaces the user wants. No in-app purchases, no subscriptions. Optional support is
+  links only (Buy Me a Coffee, GitHub Sponsors, UPI), outside Amazon's in-app purchasing, like the
+  F-Droid build (user, 2026-12-15, Q5: the Amazon file is the `-PtmFdroid=true` build, support on).
+  Amazon's monetization policy and IAP FAQ accept a donation outside IAP; if review objects, build
+  the file with `-PtmSupport=off` (no code edit).
 - **Amazon DRM: No.** The app is GPL-3.0; DRM wrapping is pointless and would complicate
   verification of the file.
 - **Amazon re-signing:** Amazon signs apps with an Amazon key unless the developer opts to keep
@@ -150,7 +154,7 @@ listed.
 | Collects personal information | No (see note) | No TMPlayer account or server. The Telegram session stays on the device. |
 | Advertising | No ads of its own; note Telegram sponsored messages | The API terms (3.3) require Telegram's sponsored messages in large public channels. Mention it in the free text box if there is one. |
 | In-app purchases | No | None. |
-| Links to external sites | Yes | The GitHub and site links in About. No donation or sponsor links anywhere. |
+| Links to external sites | Yes | The GitHub and site links in About, and the optional support links (Buy Me a Coffee, GitHub Sponsors, UPI). |
 | Data collection, crash reporting | Opt-in only | Sentry crash reports, off by default, sent only after the user turns them on in Settings or agrees to send one when the app asks after a crash. |
 
 Expect an outcome around "Guidance Suggested" or a teen rating because of user generated content

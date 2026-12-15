@@ -4,11 +4,12 @@ Trademarks belong to their owners. Their marks here only name the way to pay; th
 that either company endorses TMPlayer. Files are kept exactly as received: not recoloured, not
 re-encoded, not compressed.
 
-## Site removal (2026-12-14)
+## Support UI (restored 2026-12-15)
 
-All donation and payment UI (`gpay-mark.png`, `upi-qr.svg`, `bmc-cup-on-yellow.svg`, `/support/`,
-and related dialogs) was removed from `site/`. TMPlayer is distributed free and non-commercial,
-with no purchases or donations.
+The donation and support UI (`upi-qr.svg`, `bmc-cup-on-yellow.svg`, `/support/` and its dialogs)
+was removed on 2026-12-14 and is back. `gpay-mark.png` stays removed: the UPI button is plain text.
+TMPlayer is free: "Free. Optional support for the developer." Nothing is sold and nothing is
+unlocked by supporting; the Google Play build shows no support surface.
 
 ## Buy Me a Coffee (`bmc/`)
 

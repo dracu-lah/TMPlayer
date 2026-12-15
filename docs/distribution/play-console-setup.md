@@ -10,9 +10,10 @@ confirmed against the console on the day of writing.
 ## What the Play build sells (and what it does not)
 
 - **Nothing is sold.** The Play build has no in-app products, no Play Billing and no donation link.
-  Every feature is free in every build. The Supporter purchase and every donation surface were
-  removed 2026-12-14 (user decision: no donations at all), so the console needs no merchant
-  setup and no products.
+  Every feature is free in every build. The Supporter purchase was removed 2026-12-14 and stays
+  removed; the support links (U1, 2026-12-15) exist in non-Play builds only and the Play build
+  shows none, so the console needs no merchant setup and no products. Write no support line in
+  any Play text.
 - **Telegram's sponsored messages stay on for everyone.** The user once asked (2026-12-05) for a
   paid way to hide them. Telegram's API terms 3.3 say an app that shows channel
   content "must include support for official sponsored messages" and "may not interfere with this
