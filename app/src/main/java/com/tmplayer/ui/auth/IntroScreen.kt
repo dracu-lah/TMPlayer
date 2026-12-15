@@ -570,9 +570,9 @@ private val GLOSS_ANGLE = (100.0 * kotlin.math.PI / 180.0).toFloat()
 
 /**
  * The page as it looked before the theme toggle, held over the new theme while a circle from the
- * toggle uncovers it (450 ms FastOutSlowIn; a 200 ms crossfade with motion off). Process wide: on
- * Android 12 and later a night mode change recreates the activity ([com.tmplayer.data.AppNightMode]),
- * and the reveal carries on in the new one from where it was.
+ * toggle uncovers it (450 ms FastOutSlowIn; a 200 ms crossfade with motion off). Process wide, so a
+ * reveal survives the activity being recreated for another reason (the activity itself handles the
+ * night mode change, see [com.tmplayer.data.AppNightMode]) and carries on from where it was.
  */
 internal object ThemeReveal {
     var old by mutableStateOf<ImageBitmap?>(null)
