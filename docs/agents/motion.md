@@ -38,7 +38,7 @@ per form factor: `design/ux-system/index.html`.
 | `Motion.HeroTurn` | `Springs.slowSpatial` | the carousel's page change, auto and after a fling |
 | `Motion.Parallax` | 0.4 | the art layer against the page; the words move 1:1 |
 | `Motion.ArtLeadMs` | 50 | the words trail the art on a page's entry |
-| `Motion.PillSlide` | `Springs.fastSpatial` | the nav pill, the carousel's dot pill |
+| `Motion.PillSlide` | `Springs.fastSpatial` | the carousel's dot pill |
 | `Motion.HeroAdvanceMs` | 7 s (first advance 12 s) | the one dwell on phone, television, desktop and web |
 
   Continue watching cards: the picture glides inside the still frame as the card scrolls, sideways in
