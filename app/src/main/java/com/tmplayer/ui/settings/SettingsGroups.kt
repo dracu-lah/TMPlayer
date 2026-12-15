@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.components.GroupPlace
 import com.tmplayer.ui.components.groupedCard
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.theme.TileHue
 
 /**
  * Lays the items [build] adds out as grouped cards: every run of rows between two section titles
@@ -32,7 +33,7 @@ import com.tmplayer.ui.components.isTouch
  * A television keeps one card per row instead: there a row fills with the focus colour, and a
  * block of colour inside a larger card reads less clearly from a sofa than a card of its own.
  */
-internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
+internal fun LazyListScope.settingsGroups(pageHue: TileHue? = null, build: LazyListScope.() -> Unit) {
     val collected = GroupCollector(this).apply(build).entries
     // The heading each row sits under, for the television's breadcrumb (WP-07): null above the first.
     var section: (@Composable () -> String)? = null
@@ -52,7 +53,7 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
         if (entry.section != null) section = entry.section
         if (entry.breaks) {
             item(entry.key, entry.contentType) {
-                OutsidePaneSpec {
+                CompositionLocalProvider(LocalPageHue provides pageHue) { OutsidePaneSpec {
                     if (entry.section != null || LocalSettingsBreadcrumb.current == null) {
                         entry.content(this)
                     } else {
@@ -60,7 +61,7 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
                         // remote coming into it brings the whole note in, as the pane draws whole items only.
                         Box(Modifier.wholeWhenFocused(), propagateMinConstraints = true) { entry.content(this@item) }
                     }
-                }
+                } }
             }
             return@forEachIndexed
         }
@@ -68,13 +69,15 @@ internal fun LazyListScope.settingsGroups(build: LazyListScope.() -> Unit) {
         val sectionStart = starts.lastOrNull { it <= index } ?: index
         val nextSection = starts.firstOrNull { it > index } ?: -1
         val previousSection = starts.lastOrNull { it < sectionStart } ?: -1
+        // A switch row has no chip and a page row has one, so a run that mixes them is two cards
+        // (D16): the words would otherwise start at two different edges.
         val place = GroupPlace(
-            first = collected.getOrNull(index - 1)?.breaks ?: true,
-            last = collected.getOrNull(index + 1)?.breaks ?: true,
+            first = collected.getOrNull(index - 1)?.let { it.breaks || it.isSwitch != entry.isSwitch } ?: true,
+            last = collected.getOrNull(index + 1)?.let { it.breaks || it.isSwitch != entry.isSwitch } ?: true,
         )
         // A key of its own for a row with none: the pane finds the row again by it (WP-75).
         item(entry.key ?: settingsRowKey(index), entry.contentType) {
-            CompositionLocalProvider(LocalGroupPlace provides place) { OutsidePaneSpec {
+            CompositionLocalProvider(LocalGroupPlace provides place, LocalPageHue provides pageHue) { OutsidePaneSpec {
                 if (isTouch()) {
                     Box(
                         Modifier
@@ -130,6 +133,14 @@ internal fun LazyListScope.sectionTitle(text: @Composable () -> String) {
     }
 }
 
+/**
+ * A row that is a switch ([ToggleRow]): plain, without a chip. A run of them sits in a card of
+ * its own, apart from the rows that open something.
+ */
+internal fun LazyListScope.switchItem(key: Any? = null, content: @Composable LazyItemScope.() -> Unit) {
+    item(key = key, contentType = SwitchRow, content = content)
+}
+
 /** Small print under a group, outside its card. */
 internal fun LazyListScope.settingsNote(key: Any? = null, content: @Composable LazyItemScope.() -> Unit) {
     item(key = key, contentType = GroupBreak, content = content)
@@ -140,6 +151,15 @@ internal fun LazyListScope.settingsNote(key: Any? = null, content: @Composable L
  * its own panel). [GroupPlace.Alone] outside [settingsGroups].
  */
 internal val LocalGroupPlace = staticCompositionLocalOf { GroupPlace.Alone }
+
+/**
+ * The tile hue of the Settings page being drawn, or null on the category list: a row that opens
+ * something takes it unless it asks for another ([ActionRow]).
+ */
+internal val LocalPageHue = staticCompositionLocalOf<TileHue?> { null }
+
+/** The content type of a switch row, which [settingsGroups] keeps in a card apart from the other rows. */
+private object SwitchRow
 
 /** The content type that marks an item as outside the cards: a note. */
 private object GroupBreak
@@ -161,6 +181,8 @@ private class Entry(
     val section: (@Composable () -> String)? = null,
 ) {
     val breaks: Boolean get() = contentType === GroupBreak || contentType === SectionBreak
+
+    val isSwitch: Boolean get() = contentType === SwitchRow
 }
 
 /**

@@ -32,6 +32,7 @@ IzzyOnDroid was decided against (see PLAN); Obtainium installs straight from the
 
 - `fastlane/metadata/android/en-US/`: title, short and full description, the icon and
   `changelogs/<versionCode>.txt`, one per release. F-Droid style clients read this.
+- [fdroid.md](fdroid.md): the F-Droid text rules and the `Donate:` lines for the fdroiddata YAML.
 
 ## iPhone and iPad
 

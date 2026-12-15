@@ -85,7 +85,7 @@ export function SizeLimits() {
                     )}
                 </Show>
                 <Show when={!atDefault()}>
-                    <ActionRow row="size_reset" icon={Refresh01Icon} title={t('settings.size_reset')} onClick={reset} />
+                    <ActionRow row="size_reset" icon={Refresh01Icon} bare title={t('settings.size_reset')} onClick={reset} />
                 </Show>
             </div>
             <Show when={choices()}>
@@ -100,7 +100,7 @@ function SelectRow(props: { row: string; title: string; sub: string; options: { 
     const id = `${props.row}-select`
     return (
         <label class="set-row" id={rowDomId(props.row)} for={id}>
-            <RowBody icon={FilterHorizontalIcon} title={props.title} subtitle={props.sub} />
+            <RowBody icon={FilterHorizontalIcon} bare title={props.title} subtitle={props.sub} />
             <select
                 id={id}
                 class="size-select"

@@ -161,6 +161,15 @@ object FreeUpReview {
             0
         }
 
+    /** Whether the group holds items but every one is locked: its row is muted and cannot be ticked. */
+    fun allLocked(section: Section): Boolean = section.byItem && section.items.none { it.free }
+
+    /** What the Clear button frees: the ticked total. Zero reads "Nothing ticked" and stays off. */
+    fun clearBytes(picks: Picks, sections: List<Section>): Long = bytes(picks, shown(sections))
+
+    /** Whether Clear can be pressed: something ticked that holds bytes. */
+    fun canClear(picks: Picks, sections: List<Section>): Boolean = clearBytes(picks, sections) > 0
+
     /** The ticked items of a group that is ticked by item, for the page to remove. */
     fun picked(picks: Picks, section: Section): List<Item> =
         section.items.filter { it.free && id(section.group, it.key) in picks.ids }

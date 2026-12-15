@@ -12,7 +12,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 # The PWA icon is the plain mark. A density of 512 over the 108 unit viewBox renders the vector at
 # its final size rather than upscaling a small raster.
-magick -background none -density 512 "$root/site/public/logo.svg" \
+magick -background none -density 512 "$root/art/icon-square.svg" \
     -resize 512x512 -strip "$root/site/public/icon-512.png"
 
 # The social card is drawn in HTML from the site's own stylesheet, so the type and the TV and phone

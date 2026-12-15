@@ -393,9 +393,11 @@ private fun EndTile(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(Corner.Small))) {
-            OnlineArt(item, Modifier.fillMaxSize()) {
-                MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), showCoverTitle = false) {
-                    GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
+            com.tmplayer.ui.components.SensitiveShield(item) {
+                OnlineArt(item, Modifier.fillMaxSize()) {
+                    MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), showCoverTitle = false) {
+                        GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
+                    }
                 }
             }
             if (item.durationSec > 0) {

@@ -85,9 +85,12 @@ fun ContinueCardArt(record: ResumeRecord, item: MediaItem, modifier: Modifier = 
  */
 @Composable
 fun VideoThumbArt(item: MediaItem, cover: com.tmplayer.ui.components.Cover = rememberCover(item), modifier: Modifier = Modifier) {
-    OnlineArt(item, modifier) {
-        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey) {
-            GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
+    // An 18+ video is its blurred minithumbnail until revealed (LG7).
+    com.tmplayer.ui.components.SensitiveShield(item, modifier) {
+        OnlineArt(item, modifier) {
+            MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey) {
+                GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
+            }
         }
     }
 }

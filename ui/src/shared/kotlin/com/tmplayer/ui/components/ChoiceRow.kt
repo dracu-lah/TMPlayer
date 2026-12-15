@@ -5,6 +5,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
+import com.tmplayer.ui.theme.headerTextColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.tmplayer.ui.theme.focusRing
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.LocalDarkTheme
+import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 
 /**
@@ -175,6 +178,47 @@ fun SettingIconChip(
 val SettingIconChipSize = 36.dp
 
 /**
+ * The tile that leads a settings row (UI refresh): [icon] in white on a solid [hue], rounded to
+ * [Corner.Medium]. 36 dp on a phone and a desktop, 40 dp on the television ([LocalFocusStyle]),
+ * the glyph 20 dp, or 24 dp on the television's tile. One fill in every theme, and it is not
+ * inverted under focus: the row's focus fill sits around it, and every hue holds 3:1 on the card.
+ * A row that is not [enabled] dims to [SETTING_TILE_DISABLED_ALPHA]. [size] overrides the side
+ * (the glyph follows: 24 dp from 40 dp up).
+ */
+@Composable
+fun SettingTile(
+    icon: ImageVector,
+    hue: TileHue,
+    modifier: Modifier = Modifier,
+    size: Dp = if (LocalFocusStyle.current.tv) SettingTileSizeTv else SettingTileSize,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier
+            .size(size)
+            .alpha(if (enabled) 1f else SETTING_TILE_DISABLED_ALPHA)
+            .clip(RoundedCornerShape(Corner.Medium))
+            .background(hue.fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = hue.glyph, modifier = Modifier.size(if (size >= SettingTileSizeTv) SettingTileGlyphTv else SettingTileGlyph))
+    }
+}
+
+/** The side of a [SettingTile] on a phone and a desktop. */
+val SettingTileSize = 36.dp
+
+/** The side of a [SettingTile] on the television. */
+val SettingTileSizeTv = 40.dp
+
+/** The glyph on a [SettingTile], and on the television's bigger one. */
+val SettingTileGlyph = 20.dp
+val SettingTileGlyphTv = 24.dp
+
+/** A disabled row's tile: a little dimmer than its text so it reads as part of the row. */
+const val SETTING_TILE_DISABLED_ALPHA = 0.38f
+
+/**
  * The label over a group of settings: small, bold, muted and spaced out, in capitals where the
  * language has them. Upper-casing follows the app's own locale, so a Turkish "i" keeps its dot,
  * and a script with no case (Arabic, Malayalam, Chinese) is left exactly as written.
@@ -189,6 +233,25 @@ fun SettingsSectionLabel(
         text.uppercase(java.util.Locale.forLanguageTag(Locale.current.toLanguageTag())),
         style = style.copy(fontWeight = FontWeight.Bold, letterSpacing = SECTION_TRACKING),
         color = Tone.muted,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The heading over a card of settings (UI refresh): sentence case, semibold, in the accent where
+ * it reads on the page at 4.5:1 and in the text colour where it does not ([headerTextColor]).
+ * [SettingsSectionLabel] stays for the lists that still use the small capitals.
+ */
+@Composable
+fun SettingsSectionHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleSmall,
+) {
+    Text(
+        text,
+        style = style.copy(fontWeight = FontWeight.SemiBold),
+        color = headerTextColor(Tone.accent, Tone.background, Tone.text),
         modifier = modifier,
     )
 }

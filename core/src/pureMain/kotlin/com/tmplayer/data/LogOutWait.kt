@@ -36,6 +36,18 @@ object LogOutWait {
     const val OFFER_SKIP_MS = 4_000L
 
     /**
+     * Telegram's time to answer when there is no connection as the logout is sent (D23): the
+     * request cannot get through, so the local half of the sign out goes on after a short wait.
+     */
+    const val OFFLINE_ANSWER_MS = 3_000L
+
+    /** How long the logout waits for Telegram: [OFFLINE_ANSWER_MS] with no connection, else [ANSWER_MS]. */
+    fun answerMs(offline: Boolean): Long = if (offline) OFFLINE_ANSWER_MS else ANSWER_MS
+
+    /** When "Sign out here anyway" shows after the wait starts: at once with no connection, else after [OFFER_SKIP_MS]. */
+    fun offerSkipAfterMs(offline: Boolean): Long = if (offline) 0L else OFFER_SKIP_MS
+
+    /**
      * Sends [request] (true when Telegram answered ok) at once, whatever the caller's state, and
      * waits for it, for [skip], or for [timeoutMs]. The request is never awaited past that: a late
      * answer lands nowhere. Never throws except for the caller's own cancellation.

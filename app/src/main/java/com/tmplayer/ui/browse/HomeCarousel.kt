@@ -196,8 +196,9 @@ internal fun FeaturedCarousel(
             }
         }
         // The page up's dot fills with its time; empty on the incoming dot until the turn settles,
-        // whole while a finger holds the carousel or it is not running.
-        val dotProgress: (() -> Float)? = if (auto && !paused) {
+        // frozen where it is while a finger holds the carousel (it carries on from there), whole only
+        // when the dwell is not running at all.
+        val dotProgress: (() -> Float)? = if (auto && active) {
             { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.value else 0f }
         } else {
             null
@@ -388,7 +389,7 @@ private fun FeaturedPage(
     // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
     val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
     val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover, promo) {
-        if (promo) BackdropSource(null, 0, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl) else BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl)
+        if (promo) BackdropSource(null, 0, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item) else BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item)
     }
     val title = remember(pick) { series?.title?.ifBlank { null } ?: pick.loneEpisode?.title ?: SeriesShelf.tileTitle(item) }
     val facts = remember(pick, chat, s) { featuredFacts(pick, title, chat, s) }

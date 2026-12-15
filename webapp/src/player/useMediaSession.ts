@@ -19,7 +19,7 @@ export function useMediaSession(video: () => HTMLVideoElement, item: VideoItem, 
         // Under "restrict saving content" the OS gets the words only, never the picture.
         set([])
         let gone = false
-        if (item.thumb && item.canBeSaved)
+        if (item.thumb && item.canBeSaved && !item.sensitive)
             loadThumb(item.thumb).then(
                 (url) => !gone && set(artworkFor(url, item.canBeSaved)),
                 () => {},

@@ -90,6 +90,7 @@ internal class SettingsNeeds(
         SettingsNeed.LogInbox -> logInbox
         SettingsNeed.LauncherPlayNext -> playNext
         SettingsNeed.LauncherChannels -> channels
+        SettingsNeed.Support -> com.tmplayer.data.SupportReminder.asking
         // What the viewer has (favourites to clear, a PIN to change): the row is not always there
         // to be taken to, so the search leaves it out.
         SettingsNeed.State -> false

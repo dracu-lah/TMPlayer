@@ -8,7 +8,7 @@
 // the account menu is a bottom sheet (a modal dialog, so Back and the swipe back close it, WP-54);
 // on wider windows it is a card over the bar.
 import { onGlobal } from './globalInput'
-import { createEffect, createResource, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
+import { createResource, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
 import { A, useLocation, useNavigate } from '@solidjs/router'
 import {
     Clock01Icon,
@@ -72,15 +72,8 @@ export function Nav() {
     // "Account, Asha", or "Account" while no name is known: what a screen reader and the tooltip say.
     const label = () => (name() ? t('nav.account_named', { name: name() }) : t('nav.account'))
     const [open, setOpen] = createSignal(false)
-    const [hidden, setHidden] = createSignal(false)
     let you!: HTMLButtonElement
     const navigate = useNavigate()
-    // Reset bar visibility on route change or when the account menu opens.
-    createEffect(() => {
-        location.pathname
-        open()
-        setHidden(false)
-    })
     // The desktop's Settings key, as the "You" menu says it.
     const onKey = (e: KeyboardEvent) => {
         if ((e.ctrlKey || e.metaKey) && e.key === ',' && !e.altKey) {
@@ -89,51 +82,14 @@ export function Nav() {
             navigate('/settings')
         }
     }
-    onMount(() => {
-        onCleanup(onGlobal(document, 'keydown', onKey))
-        let lastY = window.scrollY
-        let acc = 0
-        const onScroll = () => {
-            if (open() || form() === 'tv') {
-                setHidden(false)
-                lastY = window.scrollY
-                acc = 0
-                return
-            }
-            const y = window.scrollY
-            if (y <= 8) {
-                setHidden(false)
-                acc = 0
-                lastY = y
-                return
-            }
-            const dy = y - lastY
-            lastY = y
-            if (dy > 0) {
-                acc = acc > 0 ? acc + dy : dy
-                if (acc >= 24) setHidden(true)
-            } else if (dy < 0) {
-                acc = acc < 0 ? acc + dy : dy
-                if (acc <= -12) setHidden(false)
-            }
-        }
-        window.addEventListener('scroll', onScroll, { passive: true })
-        onCleanup(() => window.removeEventListener('scroll', onScroll))
-    })
+    onMount(() => onCleanup(onGlobal(document, 'keydown', onKey)))
     return (
-        <nav class="nav" classList={{ 'nav-hidden': hidden() }} id="main-nav" aria-label="TMPlayer">
+        <nav class="nav" id="main-nav" aria-label="TMPlayer">
             <div class="nav-cells nav-pill" style={{ '--i': Math.max(0, chosen()) }}>
                 <span class="nav-highlight" classList={{ shown: chosen() >= 0 }} aria-hidden="true" />
                 <For each={PLACES}>
                     {(p, i) => (
-                        <A
-                            class="nav-cell"
-                            classList={{ active: chosen() === i() }}
-                            href={p.href}
-                            aria-current={chosen() === i() ? 'page' : undefined}
-                            aria-label={p.label()}
-                            title={shortcutTitle(p.label(), p.key)}
-                        >
+                        <A class="nav-cell" href={p.href} aria-current={chosen() === i() ? 'page' : undefined} title={shortcutTitle(p.label(), p.key)}>
                             <span class="nav-glyph">
                                 <Icon icon={p.icon} size={22} selected={chosen() === i()} />
                             </span>

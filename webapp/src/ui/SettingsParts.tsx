@@ -1,4 +1,5 @@
 import { For, Show, type JSX } from 'solid-js'
+import { useLocation } from '@solidjs/router'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { rowDomId } from '../screens/SettingsFind'
@@ -6,6 +7,7 @@ import { Icon, type IconData } from './Icon'
 import { TmdbMark } from './TmdbMark'
 import { BADGE_SIZE, ServiceBadge, ServiceBadgeRow } from './ServiceBadge'
 import type { ServiceId } from './services'
+import { PAGE_HUES, pageHueOf, type TileHueName } from './tileHues'
 
 // The parts Settings is built from: its rows, the switch, the choices and the TV's panels.
 // `row` is a row's id in ui/settingsMap, which the search over Settings jumps to (rowDomId).
@@ -15,14 +17,32 @@ export function Chevron() {
     return <Icon icon={ArrowRight01Icon} size={20} class="set-chevron" />
 }
 
-export function RowBody(props: { icon: IconData; service?: ServiceId; cat?: string; title: string; subtitle?: string; note?: string }) {
+/** The page the row is on (its tile's hue), or null outside the pages. */
+function currentPageHue(): TileHueName | null {
+    try {
+        return pageHueOf(useLocation().pathname)
+    } catch {
+        return null
+    }
+}
+
+/**
+ * A row's tile: `cat` is a page of the list (that page's hue), `tile` is a row inside a page: 'page'
+ * for one that opens something (the page's hue), 'red' for one that removes. No tile value, no hue:
+ * the quiet accent chip. `bare`: no chip at all (switch rows, D16; a service badge stays).
+ */
+export function RowBody(props: { icon: IconData; service?: ServiceId; cat?: string; tile?: 'page' | 'red'; bare?: boolean; title: string; subtitle?: string; note?: string }) {
+    const pageHue = props.tile === 'page' ? currentPageHue() : null
+    const hue = () => (props.service ? undefined : props.tile === 'red' ? 'red' : props.cat ? PAGE_HUES[props.cat] : pageHue ?? undefined)
     return (
         <>
-            <span class="set-icon" data-cat={props.cat}>
-                <Show when={props.service} fallback={<Icon icon={props.icon} size={22} />}>
-                    <ServiceBadge service={props.service!} size={BADGE_SIZE.row} />
-                </Show>
-            </span>
+            <Show when={!props.bare || props.service}>
+                <span class="set-icon" data-hue={hue()}>
+                    <Show when={props.service} fallback={<Icon icon={props.icon} size={22} />}>
+                        <ServiceBadge service={props.service!} size={BADGE_SIZE.row} />
+                    </Show>
+                </span>
+            </Show>
             <span class="set-text">
                 <span class="set-title">{props.title}</span>
                 <Show when={props.subtitle}>
@@ -45,11 +65,15 @@ export function ActionRow(props: {
     note?: string
     busy?: boolean
     chevron?: boolean
+    /** A row that removes something: a Red tile. */
+    destructive?: boolean
+    /** A plain action with no chip (a reset next to switches). */
+    bare?: boolean
     onClick: (button: HTMLButtonElement) => void
 }) {
     return (
-        <button type="button" class="set-row" id={props.row && rowDomId(props.row)} aria-busy={props.busy} onClick={(e) => props.onClick(e.currentTarget)}>
-            <RowBody icon={props.icon} title={props.title} subtitle={props.subtitle} note={props.note} />
+        <button type="button" class="set-row" id={props.row && rowDomId(props.row)} aria-busy={props.busy} data-destructive={props.destructive || undefined} onClick={(e) => props.onClick(e.currentTarget)}>
+            <RowBody icon={props.icon} tile={props.destructive ? 'red' : props.chevron ? 'page' : undefined} bare={props.bare} title={props.title} subtitle={props.subtitle} note={props.note} />
             <Show when={props.chevron}>
                 <Chevron />
             </Show>
@@ -61,7 +85,7 @@ export function ActionRow(props: {
 export function LinkRow(props: { row?: string; href: string; icon: IconData; title: string; subtitle?: string; sameTab?: boolean }) {
     return (
         <a class="set-row" id={props.row && rowDomId(props.row)} href={props.href} target={props.sameTab ? undefined : '_blank'} rel={props.sameTab ? undefined : 'noopener'}>
-            <RowBody icon={props.icon} title={props.title} subtitle={props.subtitle} />
+            <RowBody icon={props.icon} tile="page" title={props.title} subtitle={props.subtitle} />
             <Chevron />
         </a>
     )
@@ -71,7 +95,7 @@ export function LinkRow(props: { row?: string; href: string; icon: IconData; tit
 export function ToggleRow(props: { id?: string; icon: IconData; service?: ServiceId; title: string; subtitle: string; on: boolean; onChange: (on: boolean) => void }) {
     return (
         <button type="button" role="switch" class="set-row" id={props.id && rowDomId(props.id)} aria-checked={props.on} onClick={() => props.onChange(!props.on)}>
-            <RowBody icon={props.icon} service={props.service} title={props.title} subtitle={props.subtitle} />
+            <RowBody icon={props.icon} service={props.service} bare title={props.title} subtitle={props.subtitle} />
             <span class="switch" aria-hidden="true" />
         </button>
     )

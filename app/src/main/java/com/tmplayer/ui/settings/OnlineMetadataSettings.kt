@@ -31,6 +31,7 @@ import com.tmplayer.ui.components.confirmFieldKeys
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,10 +51,10 @@ internal fun LazyListScope.onlineMetadataSection(
     sectionTitle { LocalStrings.current.metadataTitle }
     // Keyed, so a row above that removes itself (Library's Clear history, WP-06) does not dispose
     // these with their positions and drop the remote it has just handed to the posters switch.
-    item(key = "metadata_toggle") { MetadataToggleRow(toggleModifier) }
-    item(key = "metadata_trailers") { TrailersInAppToggleRow() }
-    item(key = "metadata_skip_times") { SkipTimesToggleRow() }
-    item(key = "metadata_search_only_mine") { SearchOnlyMineToggleRow() }
+    switchItem(key = "metadata_toggle") { MetadataToggleRow(toggleModifier) }
+    switchItem(key = "metadata_trailers") { TrailersInAppToggleRow() }
+    switchItem(key = "metadata_skip_times") { SkipTimesToggleRow() }
+    switchItem(key = "metadata_search_only_mine") { SearchOnlyMineToggleRow() }
     // The four kinds of skip are one Skip buttons row in Playback now (WP-08); this switch and its
     // privacy line stay with the lookups they ride on.
     item(key = "metadata_tmdb_key") { MetadataKeyRow(onEditKey) }
@@ -189,6 +190,7 @@ private fun MetadataCacheRow() {
         title = s.metadataClearCache,
         subtitle = if (bytes > 0) s.metadataCacheDetail(Translator.messages.formatter.size(bytes)) else s.metadataCacheEmpty,
         icon = TmIcons.Delete,
+        hue = TileHue.Red,
         onClick = { if (bytes > 0) asking = true else clear() },
     )
     if (asking) {

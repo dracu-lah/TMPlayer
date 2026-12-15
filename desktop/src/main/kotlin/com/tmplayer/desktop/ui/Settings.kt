@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -65,7 +64,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.AppLockSettings
 import com.tmplayer.data.DeviceForm
@@ -80,6 +78,7 @@ import com.tmplayer.ui.settings.seekable
 import com.tmplayer.data.DiskInfo
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.StorageRelocationPlan
+import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.ThemeChoice
 import com.tmplayer.data.UpdateWords
 import com.tmplayer.data.Updates
@@ -103,6 +102,7 @@ import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.lock.PinPad
 import com.tmplayer.ui.lock.PinPurpose
 import com.tmplayer.ui.onboarding.SetupStep
+import com.tmplayer.ui.theme.SettingsHues
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -221,6 +221,7 @@ fun SettingsPage(
     // every other page, rather than in Settings' place.
     var aboutView by remember { mutableStateOf(initialAbout) }
     val settings = state.settings
+    val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
     val scope = rememberCoroutineScope()
     val toast = rememberToast()
     // The app lock (CP57): a PIN being set, changed or removed takes the page's place.
@@ -370,7 +371,13 @@ fun SettingsPage(
         val listed = open?.parent ?: open
         val aboutBack: () -> Unit = { aboutView = if (aboutView == AboutView.Notices) AboutView.Links else null }
         val aboutPage: @Composable (AboutView) -> Unit = { view ->
-            AboutContent(view, version, onRead = { aboutView = AboutView.Notices })
+            AboutContent(
+                view,
+                version,
+                supporter = supportCounters.supporter,
+                onRead = { aboutView = AboutView.Notices },
+                supporterSince = supportCounters.supporterSince,
+            )
         }
         val closePage: () -> Unit = {
             val back = cameFromStep
@@ -656,11 +663,15 @@ private fun CategoryList(
                 summary,
                 modifier = Modifier.focusRequester(focus.getValue(category)),
                 icon = category.icon,
-                iconTint = if (caution) Tone.caution else categoryTone(category),
+                hue = SettingsHues.of(category.group),
                 onClick = { onOpen(category) },
                 selected = category == selected,
                 detailMaxLines = 1,
-            ) { if (selected == null) RowTail(null, RowEnd.Chevron) }
+            ) {
+                // A waiting update is a dot at the end, not a tile colour: status colours are never tile fills (D15).
+                if (caution) Box(Modifier.padding(end = 8.dp).size(8.dp).background(Tone.caution, CircleShape))
+                if (selected == null) RowTail(null, RowEnd.Chevron)
+            }
             }
         }
     }
@@ -679,24 +690,6 @@ private fun CategoryList(
  * Every page's rows, with what the pages share: the shell, the jump targets Setup choices
  * sends the viewer to, and the ways out to the PIN pad, the kids lock's picker and About.
  */
-/** Distinct semantic badge colors for root Settings categories, colorful even in Monochrome theme. */
-@Composable
-internal fun categoryTone(category: SettingsCategory): Color {
-    val dark = com.tmplayer.ui.theme.LocalDarkTheme.current
-    return when (category) {
-        SettingsCategory.Accounts -> if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-        SettingsCategory.Playback -> if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
-        SettingsCategory.Subtitles -> if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
-        SettingsCategory.Storage -> if (dark) Color(0xFF34D399) else Color(0xFF059669)
-        SettingsCategory.Appearance -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
-        SettingsCategory.Library -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-        SettingsCategory.Privacy -> if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
-        SettingsCategory.Notifications -> if (dark) Color(0xFFF472B6) else Color(0xFFDB2777)
-        SettingsCategory.Help, SettingsCategory.Troubleshooting, SettingsCategory.SetupChoices -> if (dark) Color(0xFFFACC15) else Color(0xFFCA8A04)
-        SettingsCategory.About -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-    }
-}
-
 internal class SettingsPages(
     val state: ShellState,
     val version: String,
@@ -723,7 +716,7 @@ internal class SettingsPages(
                 onJump = onJump,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            else -> SettingsColumn(Modifier.padding(vertical = 4.dp)) {
+            else -> androidx.compose.runtime.CompositionLocalProvider(LocalPageHue provides SettingsHues.of(category.group)) { SettingsColumn(Modifier.padding(vertical = 4.dp)) {
                 // For one release, the rows that left this page say where they went (WP-08, WP-77).
                 MovedToRows(state, category, onMoved)
                 when (category) {
@@ -749,7 +742,7 @@ internal class SettingsPages(
                     SettingsCategory.About -> AboutRows(state, version, onShowAbout)
                     SettingsCategory.SetupChoices -> Unit
                 }
-            }
+            } }
         }
     }
 }
@@ -769,6 +762,7 @@ private fun desktopSearchRows(state: ShellState): List<SettingsRow> {
                 SettingsNeed.CrashReports -> com.tmplayer.desktop.DesktopCrashReports.available
                 SettingsNeed.OnlineSubtitles -> OnlineSubtitles.current?.inBuild == true
                 SettingsNeed.OnlineMetadata -> com.tmplayer.online.OnlineMetadata.current != null
+                SettingsNeed.Support -> com.tmplayer.data.SupportReminder.asking
                 // The phone's and the television's, and what the viewer has.
                 else -> false
             }
@@ -915,26 +909,13 @@ private fun KidsChatsDialog(
     )
 }
 
-/**
- * The signed in account over the list, as the phone's Settings opens: the picture, with the name
- * and @username beside it, on the page's own ground rather than in a card.
- */
+/** The signed in account over the list as the compact row (64 dp picture, name, number, username; UR-13, D19). */
 @Composable
 private fun AccountHeader(account: com.tmplayer.data.Account) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = SETTING_INSET, end = SETTING_INSET, top = 4.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        ChatAvatar(account.miniThumbnail, account.photoFileId, account.name, 56.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(account.name, style = MaterialTheme.typography.titleMedium, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (account.username.isNotBlank()) {
-                // Isolated left to right, or an Arabic or Persian interface draws "name@".
-                Text("⁦@${account.username}⁩", style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1)
-            }
-        }
-    }
+    com.tmplayer.ui.components.CompactAccountRow(
+        account,
+        Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 4.dp, bottom = 12.dp),
+    )
 }
 
 /** Sign out at the end of Account and security: full width, in the danger colour. It still asks first. */

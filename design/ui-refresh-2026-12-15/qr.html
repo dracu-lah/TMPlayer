@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=412">
+<title>Phone QR sign in</title>
+<link rel="stylesheet" href="kit.css">
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+<style>
+  .col { display: flex; flex-direction: column; align-items: center; padding: 0 24px; text-align: center; }
+  .col h1 { margin: 8px 0 20px; }
+  /* QR plate: 200 dp white, Corner.Large, 12 dp quiet zone, 1 dp outline in daylight; tap to enlarge */
+  .plate { width: 200px; height: 200px; background: #FFFFFF; border-radius: 16px; padding: 12px; position: relative; border: 0; box-shadow: 0 0 0 1px var(--card-line);
+    transition: transform var(--fast) var(--standard); }
+  .plate:active { transform: scale(.97); }
+  .plate img { width: 176px; height: 176px; display: block; image-rendering: pixelated; }
+  .grow-link { width: auto; margin-top: 4px; font-size: calc(14px * var(--fs)); }
+  .grow-link svg.icon { width: 18px; height: 18px; }
+  .steps { list-style: none; margin: 12px 0 0; padding: 4px 0; width: 100%; text-align: start; background: var(--surface); border-radius: 16px; box-shadow: 0 0 0 1px var(--card-line); }
+  .steps li { display: flex; align-items: center; gap: 14px; min-height: calc(52px * var(--fs)); padding: 6px 16px; }
+  .steps .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--step-disc); color: var(--on-step-disc); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .steps .t { flex: 1; }
+  .steps svg.icon { color: var(--muted); width: 22px; height: 22px; }
+  .private { display: flex; align-items: center; gap: 6px; justify-content: center; margin-top: 14px; }
+  .private svg.icon { width: 16px; height: 16px; }
+  .foot { padding: 0 24px 8px; text-align: center; }
+</style>
+</head>
+<body>
+<main class="phone">
+  <div class="status">12:00</div>
+  <header class="topbar"><button class="iconbtn" aria-label="Back"><i data-icon="ArrowBack"></i></button></header>
+  <div class="col">
+    <h1 class="headline-s">Scan with Telegram</h1>
+    <button class="plate" aria-label="Sign in code. Tap to show it larger">
+      <img src="qr.svg" alt="Sign in code">
+    </button>
+    <button class="btn text grow-link label-l"><i data-icon="Fullscreen"></i>Show the code larger</button>
+    <ol class="steps body-l">
+      <li><span class="n" aria-hidden="true">1</span><span class="t">Open Telegram on your other phone</span><i data-icon="SmartPhone"></i></li>
+      <li><span class="n" aria-hidden="true">2</span><span class="t">Settings › Devices</span><i data-icon="Settings01"></i></li>
+      <li><span class="n" aria-hidden="true">3</span><span class="t">Link Desktop Device</span><i data-icon="QrCode"></i></li>
+    </ol>
+    <div class="private body-s muted"><i data-icon="Lock"></i>Only Telegram can read this code</div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="foot">
+    <button class="btn tonal">Use my phone number</button>
+    <p class="label-s muted" style="margin:12px 0 0">TMPlayer is an unofficial app that uses the Telegram API. It is not made by Telegram.</p>
+  </div>
+  <div class="gesture"></div>
+</main>
+</body>
+</html>

@@ -65,6 +65,12 @@ class FeedbackReportTest {
     }
 
     @Test
+    fun `joiners stay in a message, zero width space and direction marks go`() {
+        val report = assertNotNull(FeedbackReport.of(id, FeedbackReport.Kind.Problem, "a\u200cb\u200dc\u200bd\u200ee\u200ff", null, null, facts))
+        assertEquals("a\u200cb\u200dcdef", report.message)
+    }
+
+    @Test
     fun `a report reads back as itself, and garbage reads as none`() {
         val report = assertNotNull(FeedbackReport.of(id, FeedbackReport.Kind.Feature, "Idea", "@me", "TMP-7K3Q", facts))
         assertEquals(report, FeedbackReport.parse(report.toJson()))

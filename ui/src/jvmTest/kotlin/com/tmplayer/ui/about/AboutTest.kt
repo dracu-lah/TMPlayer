@@ -1,7 +1,9 @@
 package com.tmplayer.ui.about
 
+import com.tmplayer.data.SupportReminder
 import com.tmplayer.ui.about.About.Block
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,10 +62,42 @@ class AboutTest {
     }
 
     @Test
-    fun `About offers no donation link`() {
-        val urls = About.groups("1.22.1").flatMap { it.links }.map { it.url.lowercase() }
-        for (banned in listOf("buymeacoffee", "upi://", "github.com/sponsors", "tmplayer.org/support")) {
-            assertTrue("$banned is offered", urls.none { it.contains(banned) })
+    fun `the support group follows the one switch`() {
+        assertEquals(About.SUPPORT_TITLE, About.groups("1.22.1").last().title)
+        assertEquals(listOf(About.supportUrl("about")), About.groups("1.22.1").last().links.map { it.url })
+        assertEquals("https://tmplayer.org/support/?utm_source=about&utm_medium=app", About.supportUrl("about"))
+        assertTrue(About.groups("1.22.1", support = false).none { it.support })
+        try {
+            SupportReminder.enabled = false
+            assertTrue(About.groups("1.22.1").none { it.support })
+        } finally {
+            SupportReminder.enabled = true
         }
+    }
+
+    @Test
+    fun `a supporter is thanked in the heading`() {
+        val group = About.groups("1.22.1", supporter = true).last()
+        assertTrue(group.support)
+        assertEquals(About.SUPPORT_THANKS_TITLE, group.title)
+        assertEquals(About.SUPPORT_THANKS_NOTE, group.note)
+    }
+
+    @Test
+    fun `the support group needs the lock read and off, no PIN, and the build asking`() {
+        assertTrue(supportGroupShown(true, null, true, false))
+        assertFalse("kids lock", supportGroupShown(true, setOf(1L), true, false))
+        assertFalse("lock not read yet", supportGroupShown(true, null, false, false))
+        assertFalse("PIN profile", supportGroupShown(true, null, true, true))
+        assertFalse("profile not read yet", supportGroupShown(true, null, true, null))
+        assertFalse("build off", supportGroupShown(false, null, true, false))
+    }
+
+    @Test
+    fun `no support rows when the group is not shown`() {
+        val shown = About.groups("1.0.0", support = true).any { it.support }
+        val hidden = About.groups("1.0.0", support = false).any { it.support }
+        assertTrue(shown)
+        assertFalse(hidden)
     }
 }

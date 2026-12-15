@@ -271,4 +271,20 @@ class HomeCacheTest {
         HomeCache.clearMemoryForTest()
         assertEquals(listOf(1L), HomeCache.load()?.loaded?.get(7L)?.map { it.messageId })
     }
+
+    @Test
+    fun theBinaryFrameKeepsTheSensitiveMark() {
+        val marked = item(5L, 12L, "Marked", "Marked.2020.mp4").copy(sensitive = true)
+        val plain = item(5L, 13L, "Plain", "Plain.2020.mp4")
+        val bytes = HomeCache.encodeBinary(
+            HomeCache.Snapshot(
+                loaded = mapOf(5L to listOf(marked, plain)), recent = null, partial = emptySet(), art = emptyMap(), savedAt = 10L,
+            ),
+        )
+        val back = HomeCache.decodeBinary(bytes)!!.loaded.getValue(5L)
+        assertEquals(listOf(true, false), back.map { it.sensitive })
+        // A frame of the previous format (version 2) is discarded, to be rebuilt.
+        val old = bytes.copyOf()
+        assertNull(HomeCache.decodeBinary(old.also { it[4] = 2 }))
+    }
 }

@@ -183,6 +183,8 @@ interface PlayerMoreHost {
 
     /** The playback details' heading and lines, or null before there is a player. */
     fun playbackDetails(): Pair<String, List<String>>?
+    /** The decoder line's value ("Auto HW", "SW"...) while the line is offered. */
+    fun decoderDetail(): String? = null
     fun onPhoneEntry(entry: PhoneMenuEntry)
     fun onTvEntry(entry: PlayerMenuEntry)
     fun setShape(scale: VideoScale)
@@ -474,7 +476,7 @@ class PlayerMorePanel(
         LockScreen, PictureInPicture, AirPlay, PlaybackDetails, StartOver, PictureShape, ZoomOut, ZoomIn, ResetZoom, RotatePicture, Stereo, Speed,
         PlayerVolume, Brightness, VolumeBoost, NightMode, PassthroughOff, EvenVolume, SleepTimer, AbLoop, RepeatVideo, Chapters, NextChapter, PreviousChapter,
         NextFrame, PreviousFrame, SaveFrame, AddBookmark, Bookmarks, MarkIntro, RemoveIntroMark, OpenInAnotherApp,
-        CopyLinkAtTime, LoadSubtitleFile, SaveToDownloads, MarkWatched, AddToList, ReportStutter, ReportWrongPicture, RemoteKeys,
+        CopyLinkAtTime, LoadSubtitleFile, SaveToDownloads, MarkWatched, AddToList, ReportStutter, ReportWrongPicture, Decoder, RemoteKeys,
     }
 
     private class Line(val kind: Kind, val label: String, val icon: ImageVector, val detail: String?)
@@ -567,6 +569,7 @@ class PlayerMorePanel(
             Kind.PictureInPicture -> Line(kind, s.playerPictureInPicture, ImageVector.vectorResource(R.drawable.ic_pip), null)
             Kind.AirPlay -> Line(kind, s.playerAirplay, ImageVector.vectorResource(R.drawable.ic_airplay), null)
             Kind.PlaybackDetails -> Line(kind, s.playerPlaybackDetails, TmIcons.Info, null)
+            Kind.Decoder -> Line(kind, s.playerEngineDecoder, TmIcons.Chip, host.decoderDetail())
             Kind.StartOver -> Line(kind, s.playerStartOver, TmIcons.Refresh, null)
             Kind.PictureShape -> Line(kind, s.playerPictureShape, TmIcons.AspectRatio, host.shape().label)
             Kind.ResetZoom -> Line(kind, s.playerResetZoom, TmIcons.FullscreenExit, host.zoomDetail())

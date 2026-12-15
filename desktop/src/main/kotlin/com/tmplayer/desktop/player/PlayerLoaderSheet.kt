@@ -110,7 +110,8 @@ internal fun BoxScope.LoaderSheet(
     val shown = last[0] ?: return
 
     val thumbnail by produceState(thumbnailOverride, item.thumbnailFileId) {
-        if (value != null || item.thumbnailFileId <= 0) return@produceState
+        // An 18+ video's frame is not even fetched while it is hidden (LG7).
+        if (value != null || item.thumbnailFileId <= 0 || com.tmplayer.ui.components.SensitiveGate.hidden(item)) return@produceState
         val frame = runCatching { Thumbnails.full(item.thumbnailFileId) }.getOrNull() ?: return@produceState
         // A square or upright thumbnail is, as a rule, the channel's logo: never shown big.
         if (frame.height > 0 && frame.width.toFloat() / frame.height >= 1.3f) value = frame
@@ -229,6 +230,7 @@ internal fun BoxScope.LoaderSheet(
                 durationSec = item.durationSec,
                 thumbnail = thumbnail,
                 screenWidthPx = widthPx,
+                gated = item,
             )
             PlayerLoader(content = content, progress = progress, status = status, note = note)
             if (stalledOverride ?: stalled) {

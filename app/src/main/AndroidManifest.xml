@@ -59,7 +59,7 @@
     -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!--
-      Keeps the two background checks (new videos in starred chats, low storage) scheduled
+      Keeps the two background checks (new videos in starred chats, the sponsor reminder, low storage) scheduled
       across a restart: JobScheduler drops a persisted job without it. Nothing runs at boot itself.
     -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -143,7 +143,7 @@
         <activity
             android:name=".MainActivity"
             android:theme="@style/Theme.TMPlayer.Starting"
-            android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:configChanges="locale|layoutDirection|screenSize|smallestScreenSize|screenLayout|orientation|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
@@ -318,6 +318,18 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!--
+          The support notification's buttons (NoticeActions): Buy me a coffee and Star on GitHub
+          open the page in the browser through an activity with no window, Not now only takes the
+          notification down. Reached by this app's own notifications alone.
+        -->
+        <activity
+            android:name=".data.NoticeLinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!--
           The layout switch (HX78): a process of its own that ends the app's and opens it again,
           so the TV or phone layout is decided afresh. Draws nothing. See FormRestart.
         -->
@@ -327,6 +339,9 @@
             android:exported="false"
             android:process=":restart"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver
+            android:name=".data.NoticeDismissReceiver"
+            android:exported="false" />
 
         <!--
           The Continue watching home screen widget (phone only, see ContinueWidgetProvider). Exported

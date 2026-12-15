@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Intro motion strips</title>
+<link rel="stylesheet" href="kit.css">
+<script src="kit.js"></script>
+<script src="intro-stage.js"></script>
+<style>
+  /* Review strips (not runtime assets): 12 frames of one motion, drawn by the same functions as intro.html.
+     ?m=in-1 | turn-12 | turn-23 | turn-34 | turn-21 | scrub-12 | idle-1..4 | gloss | dots | toggle  (&theme=light) */
+  body { padding: 16px 16px 8px; width: max-content; }
+  h1 { margin: 0 0 2px; } .sub { margin: 0 0 14px; max-width: 1290px; }
+  .grid { display: grid; grid-template-columns: repeat(6, 208px); gap: 8px; }
+  .grid.wide { grid-template-columns: repeat(4, 316px); }
+  figure { margin: 0; background: var(--surface); border-radius: 12px; padding: 4px 4px 6px; }
+  figure svg { display: block; width: 200px; height: 200px; overflow: visible; }
+  figcaption { text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); }
+  figcaption b { color: var(--text); font-weight: 600; }
+  .mini { width: 308px; padding: 20px 0; }
+  .mini .btn { position: relative; overflow: hidden; isolation: isolate; }
+  .mini .band { position: absolute; top: 0; bottom: 0; left: 0; width: 45%; z-index: -1; pointer-events: none;
+    background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,0) 20%, rgba(255,255,255,var(--gloss-a)) 50%, rgba(255,255,255,0) 80%, transparent 100%); }
+  :root { --gloss-a: .16; } :root[data-theme="light"] { --gloss-a: .12; }
+  .dotrow { position: relative; width: 66px; height: 24px; margin: 88px auto; transform: scale(2.2); }
+  .dotrow i { position: absolute; top: 9px; width: 6px; height: 6px; border-radius: 3px; background: var(--text); opacity: .5; }
+  .dotrow span { position: absolute; top: 9px; height: 6px; border-radius: 3px; background: var(--text); }
+  .tog { width: 200px; height: 200px; display: grid; place-items: center; color: var(--accent); }
+  .tog svg { width: 96px; height: 96px; }
+</style>
+</head>
+<body>
+<h1 class="title-l" id="title"></h1>
+<p class="sub body-m muted" id="sub"></p>
+<div class="grid" id="grid"></div>
+<script>
+(function () {
+  const S = window.IntroStage;
+  S.init();
+  const m = new URLSearchParams(location.search).get("m") || "turn-12";
+  const grid = document.getElementById("grid");
+  const NS = "http://www.w3.org/2000/svg";
+  function cell(caption) {
+    const f = document.createElement("figure");
+    const c = document.createElement("figcaption"); c.className = "label-l"; c.innerHTML = caption;
+    grid.appendChild(f); return [f, c];
+  }
+  function stageCell(frame, caption) {
+    const [f, c] = cell(caption); const svg = document.createElementNS(NS, "svg"); f.appendChild(svg); f.appendChild(c);
+    S.mount(svg).draw(frame);
+  }
+  const head = (t, s) => { document.getElementById("title").textContent = t; document.getElementById("sub").textContent = s; };
+  const idleFrame = (n, t) => S.frameAt(n, { tauOf: (k) => (k === n ? t : null), idleW: () => 1 });
+
+  if (m === "in-1") {
+    head("Page 1: the app's own mark (ic_logo), its entrance and the start of its idle", "Cold open only (after the loader's mark the logo is already there): fades in and grows 0.92 to 1 over 200 ms Decelerate. The idle starts 300 ms after: the playhead runs from 2/3 to the end at 0.2 of the bar per second. Caption: time since open.");
+    for (const t of [0, 25, 50, 75, 100, 150, 200]) stageCell(S.morphIn(t), `<b>${t} ms</b>`);
+    for (const t of [500, 900, 1300, 1700, 2167]) stageCell(idleFrame(0, t - 500), `<b>${t} ms</b> · idle`);
+  } else if (/^turn-\d\d$/.test(m)) {
+    const a = +m[5] - 1, b = +m[6] - 1, sign = b > a ? 1 : -1;
+    head(`Page ${a + 1} to ${b + 1} after a tap, key or release at rest`, "The pager turns on Motion.HeroTurn (spring 0.9 / 300); the stage follows the pager position through a critically damped spring (stiffness 200) and draws the pose for that position, tilting up to 7 degrees (clockwise going forward in LTR: it lags the finger). Caption: time and stage position.");
+    for (let i = 0; i < 12; i++) { const t = i * 40; const r = S.turnAt(a, b, t); stageCell(S.frameAt(r.stage, { sign }), `<b>${t} ms</b> · stage ${r.stage.toFixed(2)}`); }
+  } else if (m === "scrub-12") {
+    head("Drag-scrub, page 1 to 2", "The finger sets the position; each part moves inside its window of the swipe (body 10 to 75 %, panel 18 to 85 %, parts 28 to 95 %); leaving parts fade by 45 %, arriving parts grow from 0.6 after 50 %. Caption: share of the swipe.");
+    for (let i = 0; i < 12; i++) { const p = i / 11; stageCell(S.frameAt(p, { sign: 1 }), `<b>${Math.round(p * 100)} %</b>`); }
+  } else if (/^idle-\d$/.test(m)) {
+    const n = +m[5] - 1, I = S.IDLE[n];
+    const times = { 0: [0, 500, 1000, 1500, 1900, 2000, 2100, 2200, 2300, 3000, 4200, 5400], 1: [0, 100, 200, 400, 600, 800, 1200, 1800, 2600, 3000, 3100, 3300], 2: [1400, 2650, 2700, 2740, 2770, 2800, 2840, 2880, 2950, 4200, 5600, 7000], 3: [0, 200, 400, 600, 800, 1200, 1275, 1350, 1500, 2450, 2550, 2700] }[n];
+    const names = ["the scrub bar plays", "chunks arrive ahead of the playhead", "the subtitle and its language chip change", "your videos travel the link to you"];
+    head(`Page ${n + 1} idle loop: ${names[n]}`, `Period ${I.period} ms; starts 300 ms after the page settles, at cycle time ${I.phase0} ms (the base pose); ends on the base pose once 20 s pass without a touch. Caption: cycle time.`);
+    for (const t of times) stageCell(idleFrame(n, t), `<b>${t} ms</b>`);
+  } else if (m === "gloss") {
+    grid.className = "grid wide";
+    head("CTA gloss, one pass", "A band 45 % of the pill wide, white at 0.16 (dark) or 0.12 (light) at its centre, from -100 % to 222 % of its own width (just off the pill at both ends) over 1100 ms cubic-bezier(.45, 0, .55, 1), every 5600 ms, first at 1600 ms. Paused while pressed or off screen; none when motion is off.");
+    const sweep = (t) => { const x = t / 1100; return bez(x); };
+    for (let i = 0; i < 12; i++) {
+      const t = Math.round((i / 11) * 1100);
+      const [f, c] = cell(`<b>${t} ms</b>`); const box = document.createElement("div"); box.className = "mini";
+      const btn = document.createElement("div"); btn.className = "btn"; btn.textContent = "Get started";
+      const band = document.createElement("span"); band.className = "band"; band.style.transform = `translateX(${(-100 + 322 * sweep(t)).toFixed(1)}%)`;
+      btn.appendChild(band); box.appendChild(btn); f.appendChild(box); f.appendChild(c);
+    }
+  } else if (m === "dots") {
+    head("Dots: the pill stretches to the next slot", "Dots 6 px, the pill 24 px, 8 px between every pair of neighbours (row 66 wide, even gaps at rest). From page i to i+1 at share f of the swipe: pill trailing edge L + 14 x max(0, 2f - 1), leading edge L + 24 + 14 x min(1, 2f), L = the pill slot's start (38 wide at half way); dots i and i+1 slide linearly from their page-i to their page-i+1 places; the others never move. Follows the pager position; jumps when motion is off.");
+    const layout = (a) => { const o = []; let x = 0; for (let j = 0; j < 4; j++) { const w = j === a ? 24 : 6; o.push(x + w / 2); x += w + 8; } return o; };
+    for (let i = 0; i < 12; i++) {
+      const p = i / 11; const [f, c] = cell(`<b>${Math.round(p * 100)} %</b>`);
+      const row = document.createElement("div"); row.className = "dotrow";
+      const A = layout(0), B = layout(1);
+      for (let k = 0; k < 4; k++) { const d = document.createElement("i"); d.style.left = (A[k] + (B[k] - A[k]) * p - 3) + "px"; row.appendChild(d); }
+      const L0 = A[0] - 12, lead = L0 + 24 + 14 * Math.min(1, 2 * p), trail = L0 + 14 * Math.max(0, 2 * p - 1);
+      const pill = document.createElement("span"); pill.style.left = trail + "px"; pill.style.width = (lead - trail) + "px"; row.appendChild(pill);
+      f.appendChild(row); f.appendChild(c);
+    }
+  } else if (m === "toggle") {
+    head("Theme toggle: sun to moon (dark to light)", "Filled shapes, accent colour, 24 dp: the rays shrink and fade one after another (stagger 0.075 of the move), the core grows 5 to 8.8, a bite circle (r 7) slides in from the end side (centre x 28 to 18.5), the whole turns -45 degrees so the bite lands at the top end; 300 ms Motion.Standard, reversed for light to dark. The page reveal runs at the same time (450 ms circle from the button).");
+    for (let i = 0; i < 12; i++) {
+      const t = Math.round((i / 11) * 300); const mm = S.EASE.standard(t / 300);
+      const [f, c] = cell(`<b>${t} ms</b>`); const box = document.createElement("div"); box.className = "tog";
+      const svg = document.createElementNS(NS, "svg"); box.appendChild(svg); f.appendChild(box); f.appendChild(c);
+      S.mountToggle(svg).draw(mm);
+    }
+  }
+  // cubic-bezier(.45, 0, .55, 1) for the gloss sweep
+  function bez(x) { const cx = 3 * 0.45, bx = 3 * (0.55 - 0.45) - cx, ax = 1 - cx - bx, cy = 0, by = 3 * (1 - 0) - cy, ay = 1 - cy - by; let t = x; for (let i = 0; i < 20; i++) { const X = ((ax * t + bx) * t + cx) * t - x, d = (3 * ax * t + 2 * bx) * t + cx; if (Math.abs(X) < 1e-6) break; t -= X / d; } return ((ay * t + by) * t + cy) * t; }
+})();
+</script>
+</body>
+</html>

@@ -1,10 +1,12 @@
 ---
-// The last band of a guide: where to read on.
+// The last bands of a guide: where to read on, then the "Support TMPlayer" offer as its own band
+// (GiveBand), the last thing on the page; the star sits partway down the guide (StarBand).
 // `download` puts the download card under the links, for a guide with no download button of its
 // own: its value is the card's second link (DownloadCard's `more`). `tonal` keeps the bands
 // alternating on a guide with an odd number of bands before it.
 import Band from '../Band.astro';
 import DownloadCard from '../DownloadCard.astro';
+import GiveBand from '../GiveBand.astro';
 import { text } from '../../i18n/t';
 
 interface Props { download?: { href: string; label: string }; tonal?: boolean }
@@ -15,3 +17,5 @@ const { download, tonal = false } = Astro.props;
 
   {download && <DownloadCard more={download} />}
 </Band>
+
+<GiveBand wave tonal={!tonal} />

@@ -213,6 +213,32 @@ object Thumbnails {
         if (fileId <= 0) null else withContext(Dispatchers.IO) { runCatching { downloadThumbnail(fileId) }.getOrNull() }
 
     /**
+     * TDLib's big profile photo [fileId] decoded [px] wide and no wider, for the Settings header: the
+     * picture is drawn at the size it is decoded at, so it is sharp, and not shrunk by the Lighter
+     * pictures setting (one photo of this size is a few hundred KiB). Kept under the profile and
+     * client like every thumbnail; null when there is none or it did not arrive.
+     */
+    suspend fun profileBig(fileId: Int, px: Int): ImageBitmap? {
+        if (fileId <= 0 || px <= 0) return null
+        val stamp = Accounts.stamp
+        cache.get(bigKey(fileId, px, stamp = stamp))?.let { return it }
+        val session = Td.awaitAuthorizedSession()
+        val key = bigKey(fileId, px, session.generation, stamp)
+        cache.get(key)?.let { return it }
+        val path = withContext(Dispatchers.IO) { runCatching { downloadThumbnail(fileId, session, HERO_PRIORITY, heroGate) }.getOrNull() } ?: return null
+        return withContext(decoding) {
+            runCatching { decodeImageFile(path, px) }.getOrNull()?.also { cache.put(key, it) }
+        }
+    }
+
+    /** [profileBig]'s picture when it is already decoded, for the first frame. */
+    fun peekProfileBig(fileId: Int, px: Int): ImageBitmap? =
+        if (fileId > 0) cache.get(bigKey(fileId, px)) else null
+
+    private fun bigKey(fileId: Int, px: Int, generation: Long = FileIdScope.generation, stamp: AccountStamp = Accounts.stamp): String =
+        "${fileKey(fileId, generation, stamp)}:big:$px"
+
+    /**
      * A thumbnail already decoded, for the first frame, so a tile scrolled back to does not fade in
      * again: by its file id, or by Telegram's stable id ([full]'s stableKey), so a tile drawn from
      * the disk keeps its picture when the live row brings the file id.
@@ -376,7 +402,16 @@ object Thumbnails {
         Semaphore(if (com.tmplayer.ui.theme.Motion.television) DOWNLOADS_AT_ONCE_TV else DOWNLOADS_AT_ONCE)
     }
 
-    private suspend fun downloadThumbnail(fileId: Int, session: TdSession? = null): String? {
+    /** The shared thumbnail gate (HX54) and the header photo's own one: a profile photo never waits behind a scroll's thumbnails. */
+    internal val thumbnailGate: Semaphore get() = downloads
+    internal val heroGate: Semaphore by lazy { Semaphore(1) }
+
+    private suspend fun downloadThumbnail(
+        fileId: Int,
+        session: TdSession? = null,
+        priority: Int = THUMBNAIL_PRIORITY,
+        gate: Semaphore = downloads,
+    ): String? {
         val td = (session ?: Td.awaitAuthorizedSession()).client
         val file = td.getFile(fileId).valueOrNull ?: return null
         if (file.local.isDownloadingCompleted && !file.local.path.isNullOrEmpty()) {
@@ -399,7 +434,7 @@ object Thumbnails {
             // are asked of TDLib at once (HX54), the rest wait here and are dropped, unasked,
             // when their card has gone, instead of queueing behind Home's own reads. The wait is
             // not part of the timeout below.
-            inSlot(downloads, onCancelled = { Td.cancelDownloadInBackground(fileId) }) {
+            inSlot(gate, onCancelled = { Td.cancelDownloadInBackground(fileId) }) {
             withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
                 coroutineScope {
                     val completion = async(start = CoroutineStart.UNDISPATCHED) {
@@ -411,7 +446,7 @@ object Thumbnails {
                     // Thumbnails are small and plentiful; low priority keeps them behind playback.
                     val started = td.downloadFile(
                         fileId = fileId,
-                        priority = THUMBNAIL_PRIORITY,
+                        priority = priority,
                         offset = 0,
                         limit = 0,
                         synchronous = false,
@@ -471,6 +506,10 @@ object Thumbnails {
     /** The narrowest a picture is decoded at under [light]. */
     private const val LIGHT_MIN_WIDTH = 160
     private const val THUMBNAIL_PRIORITY = 4
+
+    /** The header photo is one picture the viewer is looking at: above every thumbnail, below playback's streaming. */
+    internal const val HERO_PRIORITY = 16
+    internal const val THUMB_PRIORITY = THUMBNAIL_PRIORITY
     private const val DECODE_PARALLELISM = 3
     private const val DECODE_PARALLELISM_TV = 2
     private const val DOWNLOAD_TIMEOUT_MS = 20_000L

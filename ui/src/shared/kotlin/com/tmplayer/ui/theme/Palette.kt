@@ -76,6 +76,9 @@ object Avatar {
 
     /** The television's chat card, where the picture is the card. */
     val Card = 64.dp
+
+    /** The signed in account's picture at the top of Settings on a phone or tablet (UR-13); TDLib's big photo is drawn at this size. */
+    val Hero = 104.dp
 }
 
 /**

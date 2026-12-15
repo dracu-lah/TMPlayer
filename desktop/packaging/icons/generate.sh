@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the desktop app icons from site/public/logo.svg, the same tile the site and the Android
+# Regenerates the desktop app icons from art/icon-square.svg, the same square the site and the Android
 # adaptive icon use. Needs ImageMagick 7 with librsvg and Python 3 with Pillow.
 #
 #   desktop/packaging/icons/generate.sh
@@ -13,7 +13,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-svg="$root/site/logo.svg"
+svg="$root/art/icon-square.svg"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 

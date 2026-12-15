@@ -42,7 +42,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -227,6 +229,14 @@ object Td {
     /** Whether the signed in account has Telegram Premium (the `is_premium` option). */
     private val _premium = MutableStateFlow(false)
     val premium: StateFlow<Boolean> = _premium.asStateFlow()
+
+    /**
+     * The account's own 18+ choice, read from TDLib's options and never set by this app (LG6):
+     * `ignore_sensitive_content_restrictions` and `can_ignore_sensitive_content_restrictions`.
+     * Both read off until Telegram says otherwise, so a blur is the default.
+     */
+    private val _sensitiveOption = MutableStateFlow(AccountSensitive.BLURRED)
+    val accountSensitive: StateFlow<AccountSensitive> = _sensitiveOption.asStateFlow()
 
     /**
      * When Telegram last said it is capping this account's download speed
@@ -746,7 +756,7 @@ object Td {
                     // Only what a chat's grid lists: a round video or a link preview's video is
                     // found through its own entry (CP81), never added to the grid live.
                     if (!MediaMapper.isVideoContent(update.message.content)) return@collect
-                    MediaMapper.fromMessage(update.message)?.let { item ->
+                    MediaMapper.fromMessage(update.message, chatProtected = false, chatSensitive = ChatSensitivity.of(td, update.message.chatId))?.let { item ->
                         _videoChanges.tryEmit(VideoChange.Added(update.message.chatId, item))
                     }
                 }
@@ -776,6 +786,11 @@ object Td {
             val options = launch {
                 td.optionUpdates.collect { update ->
                     if (update.name == "is_premium") _premium.value = (update.value as? OptionValueBoolean)?.value == true
+                    val flag = (update.value as? OptionValueBoolean)?.value == true
+                    when (update.name) {
+                        AccountSensitive.IGNORE_OPTION -> _sensitiveOption.value = _sensitiveOption.value.copy(ignores = flag)
+                        AccountSensitive.CAN_IGNORE_OPTION -> _sensitiveOption.value = _sensitiveOption.value.copy(canIgnore = flag)
+                    }
                 }
             }
             val speedLimit = launch {
@@ -830,6 +845,7 @@ object Td {
             options.cancel()
             speedLimit.cancel()
             _premium.value = false
+            _sensitiveOption.value = AccountSensitive.BLURRED
             speedLimitedAt = 0L
             folders.cancel()
             _folders.value = emptyList()
@@ -999,16 +1015,31 @@ object Td {
             // neither a retry nor a restart could replace it. The link itself arrives as an update.
             AuthAction.RequestQrCode -> {
                 scope.launch {
-                    val result = td.requestQrCodeAuthentication(longArrayOf())
-                    // A client being replaced answers its open requests with an error; that is the
-                    // retry working, not the sign in failing.
-                    if (result is TdlResult.Failure && td === current && td !== retiring) {
+                    val retry = TransientRetry()
+                    while (true) {
+                        val result = td.requestQrCodeAuthentication(longArrayOf())
+                        // A client being replaced answers its open requests with an error; that is the
+                        // retry working, not the sign in failing.
+                        if (result !is TdlResult.Failure || td !== current || td === retiring) break
+                        // A temporary failure ("Request aborted", a timeout, a short flood wait) is
+                        // tried again quietly: the screen keeps its connecting state, never an error.
+                        val error = RuntimeException(result.message)
+                        val flood = Failures.floodWaitSeconds(result.message) ?: 0
+                        // Past the tries it keeps waiting at the cap while the failure stays temporary.
+                        val wait = retry.nextWaitMs(error)
+                            ?: TransientRetry.CAP_MS.takeIf { TransientRetry.isTransient(error) && flood <= TransientRetry.MAX_FLOOD_WAIT_S }
+                        if (wait != null) {
+                            delay(wait)
+                            if (td !== current || td === retiring) break
+                            continue
+                        }
                         // A flood wait carries its length, which the screen counts down before it
                         // offers the code again, rather than a Try again that fails the same way.
                         _auth.value = AuthState.Failed(
                             Failures.humanise(result.message),
                             Failures.floodWaitSeconds(result.message) ?: 0,
                         )
+                        break
                     }
                 }
             }
@@ -1049,6 +1080,25 @@ object Td {
     }
 
     /**
+     * Runs a sign-in request and waits for TDLib's answer, however long it takes (no timeout, no
+     * error): with no line the request stays queued in TDLib and the screen stays in its sending
+     * state until TDLib moves on, either answering this request or moving the sign-in to its
+     * next step. Null when the step moved on before an answer; the caller then has nothing to say.
+     */
+    private suspend fun <T> submitting(block: suspend () -> TdlResult<T>): TdlResult<T>? = coroutineScope {
+        val from = _auth.value::class
+        val call = async { block() }
+        val moved = async { _auth.first { it::class != from } }
+        val answer = select<TdlResult<T>?> {
+            call.onAwait { it }
+            moved.onAwait { null }
+        }
+        call.cancel()
+        moved.cancel()
+        answer
+    }
+
+    /**
      * Sends the phone number Telegram should text. Returns null on success, an error otherwise.
      *
      * The settings argument is left at TDLib's own default: flash calls and the SMS retriever both
@@ -1059,8 +1109,8 @@ object Td {
         // With no line to Telegram the request waits for one, and the button waited with it. The
         // request stays with TDLib, so if the line comes back the code is still sent and the code
         // screen follows; the viewer is told now, rather than never.
-        val result = withTimeoutOrNull(SUBMIT_TIMEOUT_MS) { td.setAuthenticationPhoneNumber(phoneNumber) }
-            ?: return L.errorsNoAnswer
+        val result = submitting { td.setAuthenticationPhoneNumber(phoneNumber) }
+            ?: return null
         return when (result) {
             is TdlResult.Success -> null
             is TdlResult.Failure -> {
@@ -1100,8 +1150,8 @@ object Td {
      */
     suspend fun submitEmailAddress(address: String): String? {
         val td = current ?: return L.errorsNotConnected
-        val result = withTimeoutOrNull(SUBMIT_TIMEOUT_MS) { td.setAuthenticationEmailAddress(address.trim()) }
-            ?: return L.errorsNoAnswer
+        val result = submitting { td.setAuthenticationEmailAddress(address.trim()) }
+            ?: return null
         return when (result) {
             is TdlResult.Success -> null
             is TdlResult.Failure -> {
@@ -1115,9 +1165,9 @@ object Td {
     suspend fun submitEmailCode(code: String): String? {
         val td = current ?: return L.errorsNotConnected
         val asked = _auth.value as? AuthState.EmailCode ?: AuthState.EmailCode("")
-        val result = withTimeoutOrNull(SUBMIT_TIMEOUT_MS) {
+        val result = submitting {
             td.checkAuthenticationEmailCode(EmailAddressAuthenticationCode(code.trim()))
-        } ?: return L.errorsNoAnswer
+        } ?: return null
         return when (result) {
             is TdlResult.Success -> null
             is TdlResult.Failure -> {
@@ -1249,8 +1299,8 @@ object Td {
     suspend fun submitPassword(password: String): String? {
         val td = current ?: return L.errorsNotConnected
         val asked = _auth.value as? AuthState.Password ?: AuthState.Password("")
-        val result = withTimeoutOrNull(SUBMIT_TIMEOUT_MS) { td.checkAuthenticationPassword(password) }
-            ?: return L.errorsNoAnswer
+        val result = submitting { td.checkAuthenticationPassword(password) }
+            ?: return null
         return when (result) {
             is TdlResult.Success -> null
             is TdlResult.Failure -> {
@@ -1269,8 +1319,8 @@ object Td {
         val td = current ?: return L.errorsNotConnected
         val asked = _auth.value as? AuthState.Password ?: return null
         val pattern = asked.recoveryEmail ?: return L.loginRecoveryNoEmail
-        val result = withTimeoutOrNull(SUBMIT_TIMEOUT_MS) { td.requestAuthenticationPasswordRecovery() }
-            ?: return L.errorsNoAnswer
+        val result = submitting { td.requestAuthenticationPasswordRecovery() }
+            ?: return null
         return when (result) {
             is TdlResult.Success -> {
                 _auth.value = AuthState.PasswordRecovery(pattern)
@@ -1285,8 +1335,8 @@ object Td {
         val td = current ?: return L.errorsNotConnected
         val asked = _auth.value as? AuthState.PasswordRecovery ?: return null
         val clean = code.trim()
-        val result = withTimeoutOrNull(SUBMIT_TIMEOUT_MS) { td.checkAuthenticationPasswordRecoveryCode(clean) }
-            ?: return L.errorsNoAnswer
+        val result = submitting { td.checkAuthenticationPasswordRecoveryCode(clean) }
+            ?: return null
         return when (result) {
             is TdlResult.Success -> {
                 _auth.value = asked.copy(code = clean, wrong = false)
@@ -1307,9 +1357,9 @@ object Td {
         val td = current ?: return L.errorsNotConnected
         val asked = _auth.value as? AuthState.PasswordRecovery ?: return null
         val code = asked.code ?: return null
-        val result = withTimeoutOrNull(SUBMIT_TIMEOUT_MS) {
+        val result = submitting {
             td.recoverAuthenticationPassword(code, newPassword, if (newPassword.isEmpty()) "" else hint.trim())
-        } ?: return L.errorsNoAnswer
+        } ?: return null
         return when (result) {
             is TdlResult.Success -> null
             is TdlResult.Failure -> Failures.humanise(result.message)
@@ -1328,8 +1378,8 @@ object Td {
      */
     suspend fun resetEmailAddress(): String? {
         val td = current ?: return L.errorsNotConnected
-        val result = withTimeoutOrNull(SUBMIT_TIMEOUT_MS) { td.resetAuthenticationEmailAddress() }
-            ?: return L.errorsNoAnswer
+        val result = submitting { td.resetAuthenticationEmailAddress() }
+            ?: return null
         return when (result) {
             is TdlResult.Success -> null
             is TdlResult.Failure -> Failures.humanise(result.message)
@@ -1365,9 +1415,10 @@ object Td {
      * Logs the live client out of Telegram, and always comes back (GitHub #25): the answer is waited
      * for [timeoutMs] at most, or until [skipLogOut]. Anything but [LogOutEnd.Done] means Telegram
      * did not confirm: the account may still be signed in on its side (Devices ends it), and the
-     * caller goes on signing out on this device only.
+     * caller goes on signing out on this device only. With no connection to Telegram as it is sent,
+     * the wait is the short offline one (D23), so a sign out with no network never hangs.
      */
-    suspend fun logOut(timeoutMs: Long = LogOutWait.ANSWER_MS): LogOutEnd {
+    suspend fun logOut(timeoutMs: Long = LogOutWait.answerMs(offline = !_connected.value)): LogOutEnd {
         logOutAsked = true
         _auth.value = AuthState.Connecting
         val skip = CompletableDeferred<Unit>()
@@ -2133,15 +2184,12 @@ object Td {
     suspend fun me(session: TdSession): Account? {
         val user = session.client.getMe().valueOrNull ?: return null
         if (!session.isCurrent()) return null
-        val name = listOf(user.firstName, user.lastName)
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-            .ifBlank { "Telegram" }
-        return Account(
-            name = name,
+        return Account.of(
+            firstName = user.firstName,
+            lastName = user.lastName,
             username = user.usernames?.activeUsernames?.firstOrNull().orEmpty(),
-            miniThumbnail = user.profilePhoto?.minithumbnail?.data,
-            photoFileId = user.profilePhoto?.small?.id ?: 0,
+            phoneNumber = user.phoneNumber,
+            photo = user.profilePhoto,
         )
     }
 
@@ -2181,8 +2229,6 @@ object Td {
     /** How long the line must stay up before the "can't reach Telegram" banner goes: a blink does not clear it. */
     private const val UNREACHABLE_CLEAR_MS = 3_000L
 
-    /** How long a typed answer (a number, an email) waits for Telegram before the screen says so. */
-    private const val SUBMIT_TIMEOUT_MS = 20_000L
 
     /** Past this a proxy is not answering, whatever TDLib is still doing about it. */
     private const val PING_TIMEOUT_MS = 15_000L
@@ -2244,9 +2290,32 @@ data class Account(
     val username: String,
     val miniThumbnail: ByteArray?,
     val photoFileId: Int,
+    /** TDLib's big profile photo (640 px), 0 with none: the Settings header draws this one, never [photoFileId] scaled up. */
+    val bigPhotoFileId: Int = 0,
+    /** The number as TDLib gives it (digits, no plus), empty when Telegram hides it. */
+    val phoneNumber: String = "",
 ) {
     override fun equals(other: Any?) = other is Account && other.name == name &&
-        other.username == username && other.photoFileId == photoFileId
+        other.username == username && other.photoFileId == photoFileId &&
+        other.bigPhotoFileId == bigPhotoFileId && other.phoneNumber == phoneNumber
 
-    override fun hashCode() = name.hashCode() * 31 + photoFileId
+    override fun hashCode() = (name.hashCode() * 31 + photoFileId) * 31 + bigPhotoFileId
+
+    companion object {
+        /** The account of a TDLib user's fields; the file ids are 0 when the user has no profile photo. */
+        fun of(
+            firstName: String,
+            lastName: String,
+            username: String,
+            phoneNumber: String,
+            photo: dev.g000sha256.tdl.dto.ProfilePhoto?,
+        ): Account = Account(
+            name = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Telegram" },
+            username = username,
+            miniThumbnail = photo?.minithumbnail?.data,
+            photoFileId = photo?.small?.id ?: 0,
+            bigPhotoFileId = photo?.big?.id ?: 0,
+            phoneNumber = phoneNumber,
+        )
+    }
 }

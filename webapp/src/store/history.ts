@@ -3,6 +3,7 @@
 import { createSignal } from 'solid-js'
 import { cleanResume, parseLast } from '../ui/stored'
 import { names, writesOpen } from '../accounts'
+import { noteWatchFinished } from '../ui/sponsor'
 import { all, allEntries, id, read, remove, write } from './kv'
 
 export interface Resume {
@@ -30,6 +31,8 @@ export function saveResume(r: Omit<Resume, 'time'>, also: readonly { chatId: num
         remove(`resume:${key}`)
         write(`watched:${key}`, Date.now())
         keepLast({ key, watched: Date.now() })
+        // Counted once per video per run (a video near its end saves again every few seconds): the sponsor sheet's "after N finished watches".
+        noteWatchFinished(key)
         for (const v of also.slice(0, ALSO_MAX)) {
             const other = id(v.chatId, v.messageId)
             if (other !== key) write(`watched:${other}`, Date.now())

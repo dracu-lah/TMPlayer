@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=412">
+<title>Settings, main list</title>
+<link rel="stylesheet" href="kit.css">
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+<style>
+  /* Top bar over the content: back on the start side, search and more on the end side. */
+  .bar { position: absolute; top: 32px; left: 0; right: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; z-index: 3; }
+  .bar .end { display: flex; }
+  /* Profile header: picture 104 dp, name headlineSmall, number and username bodyMedium muted */
+  .who { display: flex; flex-direction: column; align-items: center; padding: 0 32px 20px; margin-top: -40px; text-align: center; }
+  .avatar { width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; position: relative; flex: none;
+    background: linear-gradient(135deg, #1F4A7E, #183A66); /* NameColour pair */
+    color: #FFFFFF; font-family: Manrope, sans-serif; font-weight: 700; font-size: 32px; letter-spacing: .5px; }
+  .avatar::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+  .avatar.photo { background: repeating-linear-gradient(45deg, var(--surface-high) 0 8px, var(--surface-highest) 8px 16px); color: var(--muted); font: 500 11px/1.3 Roboto, "Noto Sans", sans-serif; letter-spacing: 0; padding: 12px; }
+  .who .name { margin-top: 12px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Number and username: one line when it fits, else the username drops to its own line (no bullet), never cut */
+  .who .line { margin-top: 2px; max-width: 100%; display: flex; flex-wrap: wrap; justify-content: center; column-gap: .35em; }
+  .who .line span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .line .sep { display: var(--sep, inline); }
+  /* Main list subtitles: one line up to font scale 1.3, two above it */
+  :root { --sub-lines: 1; }
+  .switcher { margin-top: 14px; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 8px; border-radius: 20px; border: 0; background: var(--tonal); color: var(--on-tonal); font: inherit; }
+  .switcher .minis { display: flex; }
+  .switcher .minis span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 11px Manrope, sans-serif; color: #fff; box-shadow: 0 0 0 2px var(--tonal); }
+  .switcher .minis span + span { margin-left: -6px; }
+  .switcher svg.icon { width: 18px; height: 18px; }
+  .menu { top: 84px; right: 8px; }
+  /* Compact height (phone landscape, height under 480 dp): the header becomes one row, a 72 dp picture
+     beside the name, inside a 600 dp column, so the first rows stay on screen. */
+  @media (max-height: 480px) {
+    .phone { width: 100vw; min-height: 100vh; padding-inline: calc((100vw - 600px) / 2); }
+    .bar { padding-inline: 12px; }
+    .who { flex-direction: row; text-align: start; gap: 16px; margin-top: -48px; padding: 0 16px 16px 16px; }
+    .who .avatar { width: 72px; height: 72px; font-size: 24px; }
+    .who .words { min-width: 0; flex: 1; }
+    .who .name { margin-top: 0; }
+    .who .switcher { margin-top: 0; flex: none; }
+    .who .line { justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+<main class="phone">
+  <div class="status">12:00</div>
+  <div style="height:64px; flex:none"></div>
+  <div class="bar">
+    <button class="overbtn" aria-label="Back"><span><i data-icon="ArrowBack"></i></span></button>
+    <div class="end">
+      <button class="overbtn" aria-label="Search settings"><span><i data-icon="Search"></i></span></button>
+      <button class="overbtn" aria-label="More options"><span><i data-icon="MoreVert"></i></span></button>
+    </div>
+  </div>
+
+  <section class="who" aria-label="Your Telegram account">
+    <div class="avatar" id="avatar" role="img" aria-label="Profile photo">A</div>
+    <div class="words" style="max-width:100%">
+      <div class="name headline-s" id="name">Alex Rivera</div>
+      <div class="line body-m muted tabular" id="line"><span>+44 7700 900123</span><span class="sep" aria-hidden="true">•</span><span id="user">@alex_rivera</span></div>
+    </div>
+    <button class="switcher label-l" id="switcher" hidden>
+      <span class="minis"><span style="background:linear-gradient(135deg,#145A5A,#10494A)">M</span><span style="background:linear-gradient(135deg,#6A2A5E,#54214B)">K</span></span>
+      Switch profile<i data-icon="ChevronRight"></i>
+    </button>
+  </section>
+
+  <div class="card">
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-blue)"><i data-icon="Account"></i></span>
+      <span class="words"><span class="title-m one">Account</span><span class="body-m muted one">Profiles, devices and sign out</span></span>
+    </div>
+  </div>
+
+  <h2 class="section title-s">Playback</h2>
+  <div class="card">
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-pink)"><i data-icon="Play"></i></span>
+      <span class="words"><span class="title-m one">Playback</span><span class="body-m muted one">Autoplay, player and controls</span></span>
+    </div>
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-violet)"><i data-icon="Subtitles"></i></span>
+      <span class="words"><span class="title-m one">Subtitles and audio</span><span class="body-m muted one">Medium · White · Outline · Bottom, languages and audio</span></span>
+    </div>
+  </div>
+
+  <h2 class="section title-s">Library</h2>
+  <div class="card">
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-green)"><i data-icon="PieChart"></i></span>
+      <span class="words"><span class="title-m one">Downloads and data</span><span class="body-m muted one tabular">41.2 GB free of 128 GB</span></span>
+    </div>
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-amber)"><i data-icon="Palette"></i></span>
+      <span class="words"><span class="title-m one">Appearance and language</span><span class="body-m muted one">Dark  ·  English</span></span>
+    </div>
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-teal)"><i data-icon="Home"></i></span>
+      <span class="words"><span class="title-m one">Home and library</span><span class="body-m muted one">Home rows, posters and limits</span></span>
+    </div>
+  </div>
+
+  <h2 class="section title-s">App</h2>
+  <div class="card">
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-indigo)"><i data-icon="Lock"></i></span>
+      <span class="words"><span class="title-m one">Privacy and lock</span><span class="body-m muted one">App lock and crash reports</span></span>
+    </div>
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-orange)"><i data-icon="Bell"></i></span>
+      <span class="words"><span class="title-m one">Notifications</span><span class="body-m muted one">Downloads and new videos</span></span>
+    </div>
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-cyan)"><i data-icon="Help"></i></span>
+      <span class="words"><span class="title-m one">Help</span><span class="body-m muted one">Guides and troubleshooting</span></span>
+    </div>
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-slate)"><i data-icon="Info"></i></span>
+      <span class="words"><span class="title-m one">About</span><span class="body-m muted one">v1.29.1, updates and licences</span></span>
+    </div>
+  </div>
+  <div style="flex:1; min-height:24px"></div>
+  <div class="gesture"></div>
+
+  <div id="menuLayer" hidden>
+    <div class="menu body-l" role="menu">
+      <div class="item" role="menuitem"><i data-icon="Account"></i>Add account</div>
+      <hr>
+      <div class="item danger" role="menuitem"><i data-icon="SignOut"></i>Sign out of Telegram</div>
+    </div>
+  </div>
+</main>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get("photo") === "1") { const a = document.getElementById("avatar"); a.classList.add("photo"); a.textContent = "Telegram photo, big size, 640 px"; }
+  if (q.get("long") === "1") {
+    document.getElementById("name").textContent = "Alexandria Konstantinopoulou-Rivera de la Fuente";
+    document.getElementById("user").textContent = "@alexandria_konstantinopoulou";
+  }
+  // Drop the bullet when the username wrapped below the number
+  addEventListener("load", () => { const l = document.getElementById("line"); const [a, , c] = l.children; if (c.offsetTop > a.offsetTop) l.style.setProperty("--sep", "none"); });
+  if (parseFloat(q.get("fs") || "1") > 1.3) document.querySelectorAll(".row .one.muted").forEach((e) => { e.classList.remove("one"); e.style.cssText = "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden"; });
+  if (q.get("multi") === "1") { document.getElementById("switcher").hidden = false; }
+  if (q.get("menu") === "1") document.getElementById("menuLayer").hidden = false;
+</script>
+</body>
+</html>

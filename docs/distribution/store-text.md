@@ -34,7 +34,7 @@ Dolby, DTS and HDR names appear only as words describing what a file declares.
 ## Full description
 
 The F-Droid file `fastlane/metadata/android/en-US/full_description.txt` is the master (3,916
-characters of 4,000). Play takes it as it is. Microsoft Store takes it too: it asks for a line per
+characters of 4,000). Play does not take it: it has its own file below. Microsoft Store takes it too: it asks for a line per
 feature, so use the bullets below.
 
 ## What's new (500 characters, one per release, the release job copies the tag's list)
@@ -70,8 +70,11 @@ two lines are enough.
 
 ## Money line
 
-No store text carries a donation, sponsor or payment line: the app sells nothing and has no
-donation link (removed 2026-12-14). "Free, with no ads of its own" is the whole sentence.
+Decided 2026-12-15 (DONATIONS-RESTORE, U1 and U3). Google Play: no support line of any kind (the
+Play build has no support surface); only Telegram's sponsored messages are named. F-Droid, GitHub,
+Amazon and AltStore: "Free. Optional support for the developer, through Buy Me a Coffee, GitHub
+Sponsors or UPI: it unlocks nothing and hides nothing." plus Telegram's sponsored messages (terms
+3.2: every monetisation method). Never "no donations" or "non-commercial".
 
 ## Google Play description (T10c, 2026-12-05)
 
@@ -93,7 +96,8 @@ Every store text must stay true to the allow list in
 - Ads: "no ads of its own" is true everywhere; Play adds Telegram's sponsored messages and answers
   "Contains ads: Yes". Never write that anything hides them or makes the app
   "ad-free" (Telegram's API terms 3.3 forbid interfering with them).
-- Nothing is sold: never write a price, a purchase, a badge or a donation line.
+- Nothing is sold: never write a price, a purchase or a badge. A support line goes in the
+  non-Play texts only, worded as above; a Play text never has one.
 
 ## Microsoft Store description (if the user ever lists it)
 

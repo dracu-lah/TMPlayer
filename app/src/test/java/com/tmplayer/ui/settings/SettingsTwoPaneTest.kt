@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -64,6 +65,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.key
@@ -233,7 +235,7 @@ class SettingsTwoPaneTest {
 
     private fun picture(name: String) {
         val bitmap: Bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
-        val file = File("../design/phone-header/$name").absoluteFile
+        val file = File((if (name.startsWith("topbar-")) "../design/ui-refresh-2026-12-15/settings/$name" else "../design/phone-header/$name")).absoluteFile
         file.parentFile?.mkdirs()
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue(file.length() > 0)
@@ -299,32 +301,63 @@ class SettingsTwoPaneTest {
         }
     }
 
-    @Test
-    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")
-    fun `the list has a fixed header, and after a scroll no row is under Back`() {
-        phoneHeaderShow(null)
-        checkHeader(L.commonBack, 1f)
-        assertTrue("the title has the tile", rule.onAllNodes(hasTestTag(SETTINGS_ICON_TAG), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        // At the top there is nothing under the header to divide from.
-        assertTrue(rule.onAllNodes(hasTestTag(PAGE_HEADER_HAIRLINE_TAG)).fetchSemanticsNodes().isEmpty())
-        picture("settings-top.png")
-        scrollList(VERSION_MARK_TAG)
-        rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithTag(PAGE_HEADER_HAIRLINE_TAG).assertExists()
-        checkHeader(L.commonBack, 1f)
-        checkNothingUnderBack()
-        picture("settings-scrolled.png")
+    /** The bar's parts hold: 48 dp targets, Back at the start, Search and More at the end, all inside the window. */
+    private fun checkBar(fontScale: Float) {
+        val window = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val back = bounds(SETTINGS_BAR_BACK_TAG)
+        val search = bounds(SETTINGS_BAR_SEARCH_TAG)
+        val more = bounds(SETTINGS_BAR_MORE_TAG)
+        val dp = rule.density.density
+        listOf(back, search, more).forEach {
+            assertEquals("a full 48 dp target wide at font $fontScale", 48f * dp, it.width, 1f)
+            assertEquals("a full 48 dp target high at font $fontScale", 48f * dp, it.height, 1f)
+            assertTrue("inside the window", it.left >= window.left && it.right <= window.right + 1f)
+        }
+        assertTrue("Back is at the start", back.right <= search.left)
+        assertTrue("Search is beside More", search.right <= more.left + 1f)
+        assertEquals("the buttons share one row", back.top, more.top, 1f)
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")
-    fun `the header stays whole at font 1_3`() {
-        phoneHeaderShow(null, fontScale = 1.3f)
-        checkHeader(L.commonBack, 1.3f)
+    fun `the list has Back, Search and More over it, and rows scroll under them`() {
+        phoneHeaderShow(null)
+        checkBar(1f)
         scrollList(VERSION_MARK_TAG)
-        checkHeader(L.commonBack, 1.3f)
-        checkNothingUnderBack()
-        picture("settings-scrolled-font-1.3.png")
+        checkBar(1f)
+    }
+
+    private fun checkScrolledBar(fontScale: Float) {
+        phoneHeaderShow(null, fontScale = fontScale)
+        val tag = "topbar-font-${fontScale}"
+        rule.onAllNodes(hasTestTag(SETTINGS_SCRIM_TAG)).assertCountEquals(0)
+        picture("$tag-top.png")
+        scrollList(VERSION_MARK_TAG)
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        // The fade is there and covers the status bar and all three buttons, so no row text reads under them.
+        val scrim = bounds(SETTINGS_SCRIM_TAG)
+        listOf(SETTINGS_BAR_BACK_TAG, SETTINGS_BAR_SEARCH_TAG, SETTINGS_BAR_MORE_TAG).forEach {
+            val b = bounds(it)
+            assertTrue("the scrim $scrim covers $it $b", scrim.top <= b.top && scrim.bottom >= b.bottom && scrim.left <= b.left && scrim.right >= b.right)
+        }
+        checkBar(fontScale)
+        picture("$tag-scrolled.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")
+    fun `scrolled, a fade sits under the buttons (font 1)`() = checkScrolledBar(1f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")
+    fun `scrolled, a fade sits under the buttons (font 2)`() = checkScrolledBar(2f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")
+    fun `the bar stays whole at font 1_3`() {
+        phoneHeaderShow(null, fontScale = 1.3f)
+        checkBar(1.3f)
     }
 
     @Test
@@ -352,7 +385,7 @@ class SettingsTwoPaneTest {
     @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-xxhdpi")
     fun `pressing Back on the list leaves Settings`() {
         phoneHeaderShow(null)
-        rule.onNodeWithTag(PAGE_HEADER_BACK_TAG).performClick()
+        rule.onNodeWithTag(SETTINGS_BAR_BACK_TAG).performClick()
         rule.waitForIdle()
         assertEquals(1, backs)
     }
@@ -364,7 +397,7 @@ class SettingsTwoPaneTest {
         rule.onNodeWithTag(PAGE_HEADER_BACK_TAG).performClick()
         rule.waitForIdle()
         assertEquals("the page closed, Settings did not", 0, backs)
-        rule.onNodeWithTag(SETTINGS_TITLE_TAG, useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag(SETTINGS_BAR_TAG).assertExists()
     }
 
     // Moved from SettingsSearchLeaveTest: same tests, same assertions.
@@ -416,9 +449,15 @@ class SettingsTwoPaneTest {
 
     private fun row(title: String) = rule.onNode(hasText(title) and hasClickAction())
 
-    /** The words in the box, or "" while it shows its hint. */
-    private fun typed(): String = rule.onNodeWithTag(SEARCH_TAG).fetchSemanticsNode().config
-        .getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+    /** The phone's bar turns into the field when Search is pressed (UR-14). */
+    private fun openSearch() {
+        rule.onNodeWithTag(SETTINGS_BAR_SEARCH_TAG).performClick()
+        rule.waitForIdle()
+    }
+
+    /** The words in the box, or "" while it shows its hint or the bar is closed. */
+    private fun typed(): String = rule.onAllNodes(hasTestTag(SEARCH_TAG)).fetchSemanticsNodes().firstOrNull()?.config
+        ?.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
 
     private fun settle() {
         rule.waitForIdle()
@@ -430,6 +469,7 @@ class SettingsTwoPaneTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `leaving Settings and returning finds the box empty`() {
         host()
+        openSearch()
         rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
         rule.waitForIdle()
         shown = "elsewhere"
@@ -438,13 +478,15 @@ class SettingsTwoPaneTest {
         shown = "settings"
         settle()
         assertEquals("", typed())
-        rule.onNodeWithText("Playback").assertExists()
+        // The section header and the page row both say Playback.
+        rule.onAllNodesWithText("Playback").assertCountEquals(2)
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `a page opened from a result keeps the words for Back, and leaving from the list clears them`() {
         host()
+        openSearch()
         rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
         rule.waitForIdle()
         row("Preferred audio language").performClick()
@@ -473,6 +515,7 @@ class SettingsTwoPaneTest {
     fun `turning the screen keeps the words`() {
         val restoration = StateRestorationTester(rule)
         host(restoration)
+        openSearch()
         rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
         rule.waitForIdle()
         restoration.emulateSavedInstanceStateRestore()
@@ -484,6 +527,7 @@ class SettingsTwoPaneTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `Back clears the words first and only then leaves`() {
         host()
+        openSearch()
         rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
         rule.waitForIdle()
         rule.activity.onBackPressedDispatcher.onBackPressed()
@@ -499,6 +543,7 @@ class SettingsTwoPaneTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `the clear control empties the box and the focus stays in it`() {
         host()
+        openSearch()
         rule.onNodeWithTag(SEARCH_TAG).performTextInput("audio lang")
         rule.onNodeWithTag(SEARCH_TAG).requestFocus()
         rule.waitForIdle()
@@ -558,7 +603,6 @@ class SettingsTwoPaneTest {
     @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-night-xhdpi")
     fun `the phone's list ends with the tile and the number, the title has the tile, and the old line is gone`() {
         settings(tv = false)
-        rule.onNodeWithTag(SETTINGS_ICON_TAG, useUnmergedTree = true).assertExists()
         assertTrue("no long sentence", rule.onAllNodes(hasText(L.aboutVersionBuild(com.tmplayer.BuildConfig.VERSION_NAME, com.tmplayer.BuildConfig.VERSION_CODE.toString()), substring = true)).fetchSemanticsNodes().isEmpty())
         scrollToVersion()
         val mark = rule.onNodeWithTag(VERSION_MARK_TAG)

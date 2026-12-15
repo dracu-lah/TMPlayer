@@ -385,7 +385,7 @@ fun ToastKind.pressHaptic(): Haptic = when (this) {
 /**
  * [Toaster] with an action (Undo): the plain three argument call, or one that also names the
  * [ToastKind]. [post] gets the "caused by a press" flag as its fourth argument, true only through the
- * byPress overload, so a system raised message never buzzes.
+ * byPress overload, so a system raised message (a sponsor line after a download) never buzzes.
  */
 class ActionToaster(private val post: (String, String, ToastKind, Boolean, () -> Unit) -> Unit) : (String, String, () -> Unit) -> Unit {
     override fun invoke(message: String, action: String, onAction: () -> Unit) = post(message, action, ToastKind.Info, false, onAction)

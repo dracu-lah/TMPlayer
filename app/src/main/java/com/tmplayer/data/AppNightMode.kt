@@ -14,7 +14,8 @@ import com.tmplayer.platform.Logger
  * ground until the first frame and in every View. [UiModeManager.setApplicationNightMode] makes the
  * resources follow the choice too, with no AppCompat (the app has none, so `setDefaultNightMode` would
  * do nothing). Android keeps it per app across restarts, so a call with the mode already in force
- * changes nothing; a real change recreates the activity once, as any night mode change does.
+ * changes nothing. MainActivity handles `uiMode` itself, so a real change does not recreate it: the
+ * theme toggle's circular reveal runs over the same window, with no blank frame in between.
  *
  * Below Android 12 there is no such call: the window ground mirrored in `MainActivity` is what covers
  * the first frame there. A television is always dark and has no theme choice, so it is left alone.

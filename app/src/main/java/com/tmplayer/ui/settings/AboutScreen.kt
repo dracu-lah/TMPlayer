@@ -80,6 +80,7 @@ import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusRing
 import com.tmplayer.ui.update.LinkQrDialog
 import com.tmplayer.ui.update.openLink
+import com.tmplayer.ui.update.readableUrl
 import kotlinx.coroutines.launch
 
 /**
@@ -101,7 +102,16 @@ fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val touch = isTouch()
     var qr by remember { mutableStateOf<About.Link?>(null) }
+    var coffee by remember { mutableStateOf(false) }
+    val supporter by remember { com.tmplayer.data.SettingsStore(context).supportCounters }
+        .collectAsState(initial = com.tmplayer.data.SupportReminder.Counters())
+    // The sponsor sheet and medal (S3a, a dialog on a television since S4c); null where the shell is not drawn.
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    val supportShown = com.tmplayer.ui.about.rememberSupportGroupShown()
     val first = remember { FocusRequester() }
+    // The rows that open a dialog, which the remote goes back to when it closes (WP-15).
+    val coffeeRow = remember { FocusRequester() }
+    val openSponsor = sponsor?.let { com.tmplayer.ui.sponsor.rememberSponsorRowOpen(it, coffeeRow, tv = !touch) }
     val linkRows = remember { HashMap<String, FocusRequester>() }
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val open = { link: About.Link -> if (!openLink(context, link.url)) qr = link }
@@ -128,8 +138,23 @@ fun AboutScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 10.dp),
         ) {
             item { Masthead() }
+            if (sponsor != null) {
+                // "I already support" only changes the row's heading: no badge, no medal, no perk.
+                val gave = supporter.supporter
+                if (sponsor.available) {
+                    item(key = "sponsor") {
+                        ActionRow(
+                            title = if (gave) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                            subtitle = s.supportPlaceCard,
+                            icon = TmIcons.Favorite,
+                            modifier = Modifier.focusRequester(coffeeRow),
+                            onClick = openSponsor ?: sponsor::openFromSettings,
+                        )
+                    }
+                }
+            }
 
-            About.groups(Updates.installedVersion).forEachIndexed { index, group ->
+            About.groups(Updates.installedVersion, support = supportShown, supporter = supporter.supporter).forEachIndexed { index, group ->
                 item { SectionTitle(group.title) }
                 group.note?.let { note ->
                     item {
@@ -163,6 +188,31 @@ fun AboutScreen(onBack: () -> Unit) {
                         )
                     }
                 }
+                // Buy Me a Coffee first, then GitHub Sponsors, then the codes and the page that lists
+                // every way to help. A phone has BMC's own yellow button; a television has the same
+                // row as the others, with the cup on a yellow tile (nothing on a remote grows, WP-03).
+                if (group.support) {
+                    // On a phone the sponsor sheet above carries Buy Me a Coffee.
+                    if (sponsor == null) item {
+                        if (touch) {
+                            CoffeeButton(
+                                onClick = { open(About.Link(s.supportBuyCoffee, "", About.COFFEE)) },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        } else {
+                            CoffeeRow(onClick = { coffee = true }, modifier = Modifier.focusRequester(coffeeRow))
+                        }
+                    }
+                    item {
+                        ActionRow(
+                            title = s.supportSponsorGithub,
+                            subtitle = readableUrl(About.SPONSORS),
+                            icon = TmIcons.Favorite,
+                            onClick = { open(About.Link(s.supportSponsorGithub, "", About.SPONSORS)) },
+                        )
+                    }
+                }
+                // No Support QR row here (WP-08): Settings has one Support row, and its dialog shows the codes.
                 items(group.links, key = { it.url + it.title }) { link ->
                     ActionRow(
                         title = link.title,
@@ -214,6 +264,9 @@ fun AboutScreen(onBack: () -> Unit) {
     }
 
     val scope = rememberCoroutineScope()
+    val coffeeDone = { coffee = false; if (!touch) scope.launch { coffeeRow.settle() } }
+    if (coffee) CoffeeDialog(supporter, asking = false, onLater = coffeeDone, onNever = coffeeDone)
+
     qr?.let { link ->
         LinkQrDialog(url = link.url, what = link.title.replaceFirstChar { it.lowercase() }.let { s.aboutLinkQrWhat(it) }) {
             qr = null
@@ -293,6 +346,7 @@ private fun Masthead() {
 
 private fun iconFor(group: String): ImageVector = when (group) {
     L.aboutContact -> TmIcons.Email
+    About.SUPPORT_TITLE, About.SUPPORT_THANKS_TITLE -> TmIcons.Favorite
     L.aboutDataAndLaw -> TmIcons.Lock
     else -> TmIcons.Info
 }

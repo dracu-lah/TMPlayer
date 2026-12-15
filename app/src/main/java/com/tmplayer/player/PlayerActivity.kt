@@ -14,6 +14,7 @@ import android.util.Rational
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import com.tmplayer.ui.components.SensitiveGate
 import com.tmplayer.ui.components.haptic
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -150,6 +151,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -277,6 +280,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The file's type, as the chat gave it. */
     private var mediaMime = ""
+
+    /**
+     * Telegram marked the video 18+ (LG7): its pictures stay off the loader and the media session
+     * while [SensitiveGate] hides it. Unknown counts as marked until the message is read.
+     */
+    private val sensitiveMark = SensitiveMark()
 
     /** The forum topic the post is in, or 0, for the speed remembered per topic. */
     private var mediaTopicId = 0
@@ -2146,7 +2155,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var nextUpShown = false
     private var nextUpDismissed = false
 
-    /** The end screen ("The end", Watch again) is up. */
+    /** The sponsor card in the same corner once the last video has ended (place 5, S3b). See [PlayerSponsor]. */
+    private var playerSponsor: PlayerSponsor? = null
+
+    /** The end screen ("The end", Watch again) is up: what the sponsor card waits for and stands beside. */
     private var finishedShown = false
 
     /** The next episode was started from the credits, so the real end of the file does not start it again. */
@@ -2302,6 +2314,61 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val _ = FormFactor.uiModeOverride(newBase)?.let { runCatching { applyOverrideConfiguration(it) } }
     }
 
+    /**
+     * The window the tap opens (T3.36): the title's art behind everything, before the first frame,
+     * so the tap frame already shows the video's picture rather than the system's own open
+     * animation over a black window. The content fades through over it ([fadeContentThrough]).
+     */
+    private fun openOnTheTap() {
+        window.setBackgroundDrawable(openingBackdrop(intent.getByteArrayExtra(EXTRA_MINI_THUMBNAIL)))
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
+    /**
+     * The minithumbnail (in memory, inside the message) blurred across the window at the strength
+     * the status sheet draws it ([ART_ALPHA]), on black; black alone for a video without one.
+     */
+    private fun openingBackdrop(miniBytes: ByteArray?): android.graphics.drawable.Drawable {
+        val black = android.graphics.drawable.ColorDrawable(Color.BLACK)
+        val mini = runCatching { Thumbnails.mini(miniBytes)?.asAndroidBitmap() }.getOrNull() ?: return black
+        val art = android.graphics.drawable.BitmapDrawable(resources, mini)
+        art.setAlpha((ART_ALPHA * 255).toInt())
+        return android.graphics.drawable.LayerDrawable(arrayOf(black, art))
+    }
+
+    /**
+     * The video covers [openingBackdrop] from its first frame on: plain black behind it from then,
+     * so the art's bitmap is not held for the session nor seen around a picture zoomed out.
+     */
+    private fun dropOpeningBackdrop() {
+        if (backdropDropped) return
+        backdropDropped = true
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
+    }
+
+    private var backdropDropped = false
+
+    /**
+     * The player's views fade in over [openingBackdrop] in [OPEN_FADE_MS]. Where motion is not
+     * allowed (Reduce motion, animations off, a low-end device) they are there at once.
+     */
+    private fun fadeContentThrough() {
+        val motion = com.tmplayer.ui.theme.Motion.allowed(
+            appReduced = com.tmplayer.ui.theme.Motion.reduced,
+            systemReduced = !com.tmplayer.ui.theme.systemAnimatorsEnabled(this),
+            lowEnd = com.tmplayer.ui.theme.Motion.lowEnd,
+        )
+        if (!motion) return
+        val content = findViewById<View>(android.R.id.content)
+        content.alpha = 0f
+        content.animate().alpha(1f).setDuration(OPEN_FADE_MS).start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Fragments are not restored. A restored playback fragment comes back before the player is
         // rebuilt, so it would attach with nothing behind it and no transport controls. A clean
@@ -2327,7 +2394,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // lurch the viewer sees. Almost every video is landscape, so landscape is what the loader
         // opens in, and a portrait clip turns once, later.
         applyOrientation()
+        BrightnessCarry.restore(window, savedInstanceState)
+        openOnTheTap()
         setContentView(R.layout.activity_player)
+        // A rebuilt player (the process back, a change it does not handle) is no tap: no fade again.
+        if (savedInstanceState == null) fadeContentThrough()
         // The views follow the app's language, not the device's: Arabic mirrors the words and the
         // top bar, on an Android too old for a per-app language as well (see player_controls.xml).
         findViewById<View>(android.R.id.content).layoutDirection = layoutDirectionFor(Translator.messages.rtl)
@@ -2337,6 +2408,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // letterbox of system chrome, and so the insets read below are real.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         allowDrawingUnderTheCutout()
+        turnSeamlessly()
         setSystemBarsHidden(true)
 
         settings = SettingsStore(this)
@@ -2475,10 +2547,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             holdControls()
             if (FormFactor.isTv(this)) {
                 controls?.show()
-                // Back from the engine sheet lands on the chip that opened it (T9).
-                if (engineSheetOpen) controls?.focusEngineChip() else controls?.focusRow()
+                // Back from the list the chip opened lands on the chip again.
+                if (copiesFromChip) controls?.focusEngineChip() else controls?.focusRow()
             }
-            engineSheetOpen = false
+            copiesFromChip = false
         }
         episodesList = PlayerEpisodes(
             activity = this,
@@ -2555,7 +2627,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // "Remember brightness" (WP-27): this video starts where the last one was left. Off by default.
             if (touchPrefs.rememberBrightness && !FormFactor.isTv(this@PlayerActivity)) {
                 val saved = runCatching { settings.playerBrightnessNow() }.getOrDefault(TouchPrefs.BRIGHTNESS_SYSTEM)
-                if (saved >= TouchPrefs.BRIGHTNESS_MIN) {
+                // Only on a window still at the system's level: a level carried across a rebuild
+                // ([BrightnessCarry]) or dragged while the disk was read is newer than the saved one.
+                if (saved >= TouchPrefs.BRIGHTNESS_MIN && window.attributes.screenBrightness < 0f) {
                     window.attributes = window.attributes.also { it.screenBrightness = saved / 100f }
                 }
             }
@@ -2710,7 +2784,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onEnded() = onVideoEnded()
 
         override fun onCasting(casting: Boolean) {
+            // The chip hides while a cast runs, and the remote's Up link to it goes with it.
+            refreshCopyChip()
             reportWatching()
+            steadyRate()
             if (casting) {
                 hideStatus()
                 controls?.hideNow()
@@ -2793,6 +2870,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         mediaFileName = from.getStringExtra(EXTRA_FILE_NAME).orEmpty()
         mediaCaption = from.getStringExtra(EXTRA_CAPTION).orEmpty()
         mediaMime = from.getStringExtra(EXTRA_MIME).orEmpty()
+        sensitiveMark.opened(if (from.hasExtra(EXTRA_SENSITIVE)) from.getBooleanExtra(EXTRA_SENSITIVE, true) else null)
         mediaTopicId = from.getIntExtra(EXTRA_TOPIC_ID, 0)
         chatTitle = from.getStringExtra(EXTRA_CHAT_TITLE).orEmpty()
         fileSizeBytes = from.getLongExtra(EXTRA_SIZE, 0)
@@ -2803,6 +2881,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         carriedQualities = qualitiesFrom(from)
         postItem = null
         playingQuality = 0
+        refreshCopyChip()
         uploadFileId = 0
         uploadSizeBytes = 0
         qualityPickedWhy = null
@@ -2886,6 +2965,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         findDatacenter()
         // Telegram's lighter copies and storyboard (CP80), for the quality list and the scrub bar.
         if (hasMessage()) itemScope.launch { afterOpening(); Td.awaitAuthorizedSession(); readPost() }
+        // A reveal on the loader, or the setting or the account changed while this video is up.
+        itemScope.launch { snapshotFlow { SensitiveGate.hidden(currentItem()) }.drop(1).collect { applySensitivity() } }
 
         // Reading the saved position is a disk hit; do it off the main thread and seek once it
         // lands. Under "download the whole video first" there is no player to seek yet, so
@@ -3211,7 +3292,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         if (side != null) engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.PickUnavailable)
         startExoPlayback(client)
-        refreshEngineChip()
+        refreshCopyChip()
     }
 
     /**
@@ -3342,7 +3423,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 carry?.let { resumeMs = it.positionMs; pendingCarry = it }
                 pickSoftware = false
                 startExoPlayback(client)
-                refreshEngineChip()
+                refreshCopyChip()
                 return@launch
             }
             val (vlc, source) = built
@@ -3367,7 +3448,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             castClient = client
             attachMediaSession(vlc.player)
             attachSurface(vlc.player)
-            refreshEngineChip()
+            refreshCopyChip()
         }
     }
 
@@ -3497,7 +3578,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             resumeMs = carry.positionMs
             pendingCarry = carry
             startExoPlayback(client)
-            refreshEngineChip()
+            refreshCopyChip()
         }
         watchEngineStart(previous, target, reason, carry)
     }
@@ -3660,22 +3741,45 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         EnginePick.System -> L.playerEngineSystem
     }
 
+    /** Whether the decoder is the viewer's to pick here: not on a cast, which the TV at the other end decodes. */
+    private fun decoderOffered(): Boolean = !(castUp() || castClient == null && sideEngine == null && player == null)
+
+    /** The decoder's short words ("HW", "Auto SW"...): the More line's value. */
+    private fun decoderWords(): String = EngineChip.label(enginePickVideo, enginePlaying(), L.playerEngineAuto)
+
     /**
-     * The chip on the top bar (the television's top right corner): the video's pick ("HW", "SW"),
-     * else Auto and what decodes the picture now ("Auto HW", "Auto SW"). Hidden while a cast runs:
-     * the TV at the other end decodes then.
+     * The chip on the top bar (the television's top right corner): the version playing, "1080p ·
+     * Malayalam" (T3.38; it said "EXO HW"), the language that of the audio track playing. Hidden while both are unknown and during a cast. With
+     * other copies to switch to it is a button with an arrow that opens the list; with one it is only
+     * the words. The decoder moved into More ([decoderWords]).
      */
-    private fun refreshEngineChip() {
+    private fun refreshCopyChip() {
         val chips = controls ?: return
-        if (castUp() || castClient == null && sideEngine == null && player == null) {
-            chips.setEngineChip(null, "") {}
+        if (!decoderOffered()) {
+            chips.setEngineChip(null, "", null)
             return
         }
-        val pick = enginePickVideo
-        val playing = enginePlaying()
-        val label = EngineChip.label(pick, playing, L.playerEngineAuto)
-        val spoken = if (pick == null) "${L.playerEngineAuto}, ${engineName(playing)}" else engineName(pick)
-        chips.setEngineChip(label, L.playerEngineChip(engine = spoken)) { openEnginePopover() }
+        val here = currentItem()
+        val playing = copies.firstOrNull { it.id == here.id } ?: here
+        val quality = if (playingQuality != 0) {
+            com.tmplayer.data.TelegramQualities.label(playingQuality)
+        } else {
+            playing.copyQuality() ?: postItem?.copyQuality()
+        }
+        // The audio track playing, else what the copy's name and caption say.
+        val language = player?.let { CopyChip.selectedAudioLanguage(it.currentTracks) }
+            ?: VideoCopies.languagesOf(playing).firstOrNull()?.let { CopyChip.languageName(it) }
+        val label = CopyChip.label(quality, language)
+        if (label == null) {
+            chips.setEngineChip(null, "", null)
+            return
+        }
+        val switchable = copies.size > 1 || telegramQualities().isNotEmpty()
+        chips.setEngineChip(
+            label,
+            if (switchable) L.playerCopyChipChange(version = label) else L.playerCopyChip(version = label),
+            if (switchable) ({ copiesFromChip = true; openCopies() }) else null,
+        )
     }
 
     /** What the popover's other engines are drawn from: this build, this device and this video. */
@@ -3692,28 +3796,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .filter { EngineCrashWatch.crashCount(this, it) >= EngineCrashes.AUTOMATIC_LIMIT }.toSet(),
     )
 
-    /** The engine popover is up, so closing it puts the remote back on the chip. */
-    private var engineSheetOpen = false
+    /** The copies list was opened from the top chip, so closing it puts the remote back on the chip. */
+    private var copiesFromChip = false
 
-    /** The chip's popover ([EnginePopover]): Auto, HW and SW for this video, grown out of the chip. */
+    /** The decoder popover ([EnginePopover]) from More: Auto, HW and SW for this video, centred. */
     private fun openEnginePopover() {
         if (castClient == null) return
-        engineSheetOpen = true
         controls?.poke()
         sheets?.showEngine(
             choices = EngineSwitch.popover(engineSheetFacts()),
             current = enginePickVideo,
-            chip = engineChipOnScreen(),
+            chip = null,
             onPick = ::applyEnginePick,
         )
-    }
-
-    /** The engine chip's bounds on the screen, the phone's or the television's, whichever shows; null when neither does. */
-    private fun engineChipOnScreen(): androidx.compose.ui.geometry.Rect? {
-        val chip = listOf(R.id.control_engine_tv, R.id.control_engine)
-            .firstNotNullOfOrNull { id -> findViewById<View>(id)?.takeIf { it.isShown && it.width > 0 } } ?: return null
-        val at = IntArray(2).also { chip.getLocationOnScreen(it) }
-        return androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + chip.width).toFloat(), (at[1] + chip.height).toFloat())
     }
 
     /**
@@ -3745,7 +3840,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             pickSoftware = null
             remedies.viewerReleasedDecoder()
             // Nothing was forced for this video: the picture already plays the way Auto has it.
-            if (sideEngine == null && pickedBefore == null) return refreshEngineChip()
+            if (sideEngine == null && pickedBefore == null) return refreshCopyChip()
             moveToEngine(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VideoPick, L.playerEngineNow(engine = L.playerEngineAuto))
             return
         }
@@ -3754,12 +3849,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             remedies.viewerPickedDecoder(pick.software, heavy = pick.software && pictureHeavyInSoftware())
             if (pick == before) {
                 feedback?.message(L.playerEngineNow(engine = engineName(pick)), holdMs = SEEK_NOTICE_MS)
-                return refreshEngineChip()
+                return refreshCopyChip()
             }
             moveToEngine(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
             return
         }
-        if (pick == before || !vlcCanTake()) return refreshEngineChip()
+        if (pick == before || !vlcCanTake()) return refreshCopyChip()
         pickSoftware = null
         moveToEngine(pick.engine, EngineReason.VideoPick, L.playerEngineNow(engine = engineName(pick)))
     }
@@ -4061,6 +4156,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) view.post { renderShape() }
         }
+        (view.videoSurfaceView as? android.view.SurfaceView)?.holder?.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) = Unit
+            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
+                view.post(::redrawPausedPipeline)
+            }
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = Unit
+        })
         renderShape()
 
         if (!FormFactor.isTv(this)) {
@@ -4151,6 +4253,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val side = SideInsets.of(safe.left, safe.right, root.layoutDirection == View.LAYOUT_DIRECTION_RTL)
             corner?.updatePaddingRelative(end = side.end, top = safe.top + underTheBar)
             nextUpCard?.view?.updateLayoutParams<FrameLayout.LayoutParams> {
+                SideInsets.atEnd(this, side.end + NextUpCard.marginPx(root))
+                bottomMargin = safe.bottom + NextUpCard.bottomPx(root)
+            }
+            playerSponsor?.view?.updateLayoutParams<FrameLayout.LayoutParams> {
                 SideInsets.atEnd(this, side.end + NextUpCard.marginPx(root))
                 bottomMargin = safe.bottom + NextUpCard.bottomPx(root)
             }
@@ -4381,6 +4487,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
+     * Turns the screen without the system's rotation animation. While that animation ran, an
+     * HDR10 picture lost its HDR brightness and the panel ramped down and back up. A seamless
+     * turn keeps the video layer on screen as it is, with only the controls laid out again. The
+     * system still uses its own animation where it cannot turn seamlessly (a window shared with
+     * another app, some upside down turns).
+     */
+    private fun turnSeamlessly() {
+        if (FormFactor.isTv(this) || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        window.attributes = window.attributes.also {
+            it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
+        }
+    }
+
+    /**
      * Hides the status and navigation bars while the picture is up, and puts them back with the
      * transport row.
      *
@@ -4509,6 +4629,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (all.size > 1 || qualities.isNotEmpty()) L.playerCopiesCount(all.size + qualities.size) else null,
             playingNow,
         )
+        refreshCopyChip()
     }
 
     /** The chat a copy is in, by name, for the copies list and for the player it opens. */
@@ -4585,7 +4706,35 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun onPostRead(fresh: MediaItem) {
         setCopies(copies)
         startStoryboard(fresh)
-        if (!artworkShown) showArtwork(fresh.miniThumbnail, fresh.thumbnailFileId)
+        if (sensitiveMark.postRead(fresh.sensitive)) {
+            applySensitivity()
+        } else if (!artworkShown) {
+            showArtwork(fresh.miniThumbnail, fresh.thumbnailFileId)
+        }
+    }
+
+    /**
+     * The video's pictures and the media session again, after the 18+ mark or [SensitiveGate]'s
+     * answer for it changed: hidden, the sharp frame leaves the loader and the session; shown, it
+     * is fetched for both.
+     */
+    private fun applySensitivity() {
+        val post = postItem
+        val mini = post?.miniThumbnail ?: intent.getByteArrayExtra(EXTRA_MINI_THUMBNAIL)
+        val thumbnailId = post?.thumbnailFileId ?: intent.getIntExtra(EXTRA_THUMBNAIL_ID, 0)
+        loaderHost?.gated = currentItem()
+        if (SensitiveGate.hidden(currentItem())) {
+            artworkFetch?.cancel()
+            sessionArtwork = null
+            loaderHost?.thumbnail = null
+            // The poster and the backdrop may hold the sharp frame: the minithumbnail again, or nothing.
+            statusPoster?.setImageDrawable(null)
+            statusArt?.setImageDrawable(null)
+            showArtwork(mini, 0)
+        } else {
+            showArtwork(mini, thumbnailId)
+        }
+        refreshSessionMetadata()
     }
 
     /** The video's pictures are up or on their way, from the intent or the message read again. */
@@ -4653,6 +4802,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         fileId = chosen.fileId
         if (chosen.sizeBytes > 0) fileSizeBytes = chosen.sizeBytes
         playingQuality = chosen.height
+        refreshCopyChip()
         qualityPickedWhy?.let { why ->
             val label = com.tmplayer.data.TelegramQualities.label(chosen.height)
             val text = when (why) {
@@ -4701,6 +4851,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         fileName = mediaFileName,
         caption = mediaCaption,
         topicId = mediaTopicId,
+        sensitive = sensitiveMark.sensitive,
     )
 
     /**
@@ -4964,9 +5115,45 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun effectiveOrientation(): ScreenOrientation =
         if (orientationHonoured()) orientation else ScreenOrientation.Follow
 
+    /**
+     * One refresh rate through every turn ([SteadyRefreshRate]): the switch at a turn was the flash
+     * the viewer saw. Held only while this player fills a screen the viewer sees with its own
+     * picture, paused or playing; let go when stopped, in the corner window, in a split screen and
+     * while casting.
+     */
+    private fun steadyRate() {
+        val n = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
+        val hold = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            !inPictureInPicture && !(n && (isInPictureInPictureMode || isInMultiWindowMode)) &&
+            cast?.casting != true
+        if (hold) SteadyRefreshRate.hold(this) else SteadyRefreshRate.release(window)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        steadyRate()
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        steadyRate()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        BrightnessCarry.save(window, outState)
+    }
+
     /** The rotate button comes and goes with the window: a fold, a split screen, a resize. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // A fold or unfold is another panel with other modes: asked again for this one.
+        steadyRate()
+        // A player closing behind its turn back ([turnBackFirst]) closes on it, with nothing redone for the upright window.
+        if (turningToLeave) {
+            if (newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) finish()
+            return
+        }
         if (FormFactor.isTv(this)) return
         // The corner window is a window shared with others: going in and out of it wrote Follow
         // and then the viewer's choice again, which could turn a phone twice on the way out
@@ -5319,6 +5506,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         sentShapeBox = box
         runCatching { exo.setVideoEffects(pipelineEffects()) }
             .onFailure { Log.w("TMPlayer", "Picture shape: the effects pipeline refused the change", it) }
+        redrawPausedPipeline()
+    }
+
+    /**
+     * Draws a paused picture again where it passes through the effects pipeline. The pipeline
+     * draws only when a frame comes in, and a paused player sends none, so a turn of the screen
+     * (a new surface size) or a new shape left the paused picture black. Media3's redraw does
+     * nothing in a player without the pipeline, so it never turns the pipeline on.
+     */
+    private fun redrawPausedPipeline() {
+        val exo = player ?: return
+        if (!stereoPipeline || exo.isPlaying) return
+        val _ = runCatching { exo.setVideoEffects(androidx.media3.common.VideoFrameProcessor.REDRAW) }
     }
 
     /** The speed button: every speed to pick from at once, rather than stepping through them. */
@@ -6051,7 +6251,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun sessionMetadata(): MediaMetadata {
         // Every field is set, blank where there is nothing to say: Media3 fills an unset one
         // from the file's own tags, which with the lock on is exactly what must not show.
-        if (sessionPrivate) {
+        if (sessionNeutral(sessionPrivate, currentItem())) {
             return MediaMetadata.Builder()
                 .setTitle(applicationInfo.loadLabel(packageManager))
                 .setDisplayTitle("")
@@ -6458,6 +6658,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * a phone, and the file's defaults on a series being watched for the first time.
          */
         override fun onTracksChanged(tracks: Tracks) {
+            // A pick of another audio track changes the language the chip names.
+            refreshCopyChip()
             if (sideEngine == null && !castUp() &&
                 shouldRetryWithFfmpegExtractor(
                     tracks = tracks,
@@ -6504,6 +6706,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onRenderedFirstFrame() {
             loadGate?.onFirstFrameRendered()
             pictureShown = true
+            dropOpeningBackdrop()
             // Also after every seek: a paused picture's glass blurs the frame it moved to.
             controls?.onFrameShown()
             previewClock.rendered()
@@ -6519,7 +6722,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             hintStereo()
             // The decoder is known by now: FFmpeg's frames skip the pipeline, so the shape moves.
             renderShape()
-            refreshEngineChip()
+            refreshCopyChip()
             if (videoBackAskedAt == 0L) return
             Log.i("TMPlayer", "Background audio: picture back in ${SystemClock.elapsedRealtime() - videoBackAskedAt} ms")
             videoBackAskedAt = 0L
@@ -7940,6 +8143,37 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Set once [playEpisode] has written the place and stopped the player: nothing later saves. */
     private var savedForHandOver = false
 
+    /** Set while a closing player waits for the screen to turn back ([turnBackFirst]); a second close goes at once. */
+    private var turningToLeave = false
+
+    private val leaveAfterTurn = Runnable { if (!isFinishing && !isDestroyed) finish() }
+
+    /**
+     * Hands the screen back to the phone's own orientation before the player closes, so Home is
+     * never laid out sideways under it (T3.36, [ScreenOrientation.turnBackBeforeLeaving]). The close
+     * follows the turn ([onConfigurationChanged]) or [ScreenOrientation.TURN_BACK_WAIT_MS], whichever
+     * comes first. False when no turn is due, and the close goes ahead now.
+     */
+    private fun turnBackFirst(): Boolean {
+        if (handingOver || isFinishing || isChangingConfigurations) return false
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
+        val resolver = contentResolver
+        val due = ScreenOrientation.turnBackBeforeLeaving(
+            landscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            honoured = orientationHonoured(),
+            pictureInPicture = inPictureInPicture ||
+                (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInPictureInPictureMode),
+            autoRotate = android.provider.Settings.System.getInt(resolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, 1) != 0,
+            userRotation = android.provider.Settings.System.getInt(resolver, android.provider.Settings.System.USER_ROTATION, 0),
+            smallestWidthDp = resources.configuration.smallestScreenWidthDp,
+        )
+        if (!due) return false
+        turningToLeave = true
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        loopHandler.postDelayed(leaveAfterTurn, ScreenOrientation.TURN_BACK_WAIT_MS)
+        return true
+    }
+
     /**
      * An episode started from the corner window lands in the window's own task, not the app's,
      * and once the window is opened full screen again Back from it went to the launcher rather
@@ -7947,6 +8181,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * bring the app's own task back as they leave.
      */
     override fun finish() {
+        // Once: a second Back while the screen turns back, then the turn landing, closed twice and
+        // could bring the app's task forward twice.
+        if (isFinishing) return
+        if (!turningToLeave && turnBackFirst()) return
+        loopHandler.removeCallbacks(leaveAfterTurn)
         // Only with the player on screen: one closed out of sight (the X on the mini player, the
         // paused notification swiped away) has nothing to bring back, and must not pop the app up.
         val stranded = !handingOver && isTaskRoot && !isChangingConfigurations &&
@@ -8017,6 +8256,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
                 BackgroundPlayback.AtTheEnd.Finished -> {
                     showFinished()
+                    offerSponsor(hasNext = next != null, autoplay = autoplay)
                     return@launch
                 }
                 BackgroundPlayback.AtTheEnd.AskFirst -> {
@@ -8085,6 +8325,54 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         openedByAutoplay = true
         playEpisode(next)
+    }
+
+    /**
+     * The sponsor card beside the end screen (place 5, S3b), once the end has settled: only after a
+     * real end with nothing starting by itself, seen, and with nothing else up. The shared rule then
+     * decides (real use, the 7 day clock, the ladder, the badge, the kids lock, a PIN profile).
+     */
+    private fun offerSponsor(hasNext: Boolean, autoplay: Boolean) {
+        val sponsor = playerSponsor ?: return
+        val playAll = playAllMode != com.tmplayer.data.PlayAll.Mode.Off
+        lifecycleScope.launch {
+            delay(SPONSOR_CARD_DELAY_MS)
+            val moment = PlayerSponsorRule.Moment(
+                finished = finishedShown && statusOverlay.visibility == View.VISIBLE,
+                hasNext = hasNext,
+                autoplay = autoplay,
+                playAll = playAll,
+                piecesMissing = piecesIncomplete,
+                unseen = inBackgroundAudio,
+                pictureInPicture = inPictureInPicture,
+                casting = cast?.casting == true,
+                locked = locked,
+                // On a television the shared end screen (HX107) keeps the D-pad for its rows: the card's
+                // Right or Down would take it from them, so it waits for a plain end there.
+                otherUp = sheets?.isOpen == true || morePanel?.isOpen == true || pickerOpen || episodesOpen ||
+                    menuOpen || detailsOpen || TrackPickerFragment.isOpen(supportFragmentManager) ||
+                    (FormFactor.isTv(this@PlayerActivity) && endHost?.shown == true),
+            )
+            val shown = sponsor.offer(moment) { finishedShown && !isFinishing && !locked && !inPictureInPicture }
+            // Over the shared end screen (HX107) on a phone or tablet, which is drawn above the corner it stands in.
+            if (shown && endHost?.shown == true) sponsor.view.bringToFront()
+        }
+    }
+
+    /** A decline from the sponsor card or its sheet: the warm line, with Undo for 10 s. */
+    private fun sponsorDeclined(decline: com.tmplayer.data.SponsorDecline) {
+        // Answered from the store's write, off the main thread.
+        runOnUiThread {
+            val host = playerSponsor?.host ?: return@runOnUiThread
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            feedback?.offer(
+                com.tmplayer.ui.about.SponsorCopy.decline(Translator.messages, decline),
+                Translator.messages.supportDeclineUndo,
+                holdMs = com.tmplayer.data.SponsorPrompt.UNDO_MS,
+                // A television's remote reaches Undo at once; it goes back to Watch again with the line.
+                focus = FormFactor.isTv(this),
+            ) { host.undo(decline) }
+        }
     }
 
     /** The end of the last video there is: the picture stays, with a way to watch it again. */
@@ -8652,6 +8940,29 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 PlayerRemoteKeys.NextUpKey.Pass -> return super.dispatchKeyEvent(event)
                 PlayerRemoteKeys.NextUpKey.Release -> nextUpEngaged = false
                 PlayerRemoteKeys.NextUpKey.Ignore -> Unit
+            }
+        }
+
+        // The sponsor card beside the end screen on a television (S3b) does not take the remote as
+        // it appears: Watch again keeps the focus and OK. Right or Down walks onto it, then OK is its
+        // Sponsor; Left or Up walks back. Back puts it away, counted as Remind me; the next Back leaves.
+        playerSponsor?.takeIf { FormFactor.isTv(this) && it.isShown && finishedShown }?.let { card ->
+            when (PlayerSponsorRule.key(event.keyCode, card.engaged)) {
+                PlayerSponsorRule.Key.Dismiss -> {
+                    if (event.repeatCount == 0) card.dismiss()
+                    return true
+                }
+                PlayerSponsorRule.Key.Engage -> {
+                    if (event.repeatCount == 0) card.engage()
+                    return true
+                }
+                PlayerSponsorRule.Key.Release -> {
+                    card.release()
+                    return true
+                }
+                PlayerSponsorRule.Key.Stay -> return true
+                PlayerSponsorRule.Key.Pass -> return super.dispatchKeyEvent(event)
+                PlayerSponsorRule.Key.Ignore -> Unit
             }
         }
 
@@ -9565,6 +9876,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             hideSkipPill()
             undoChip?.hide()
         }
+        steadyRate()
         subtitleView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         subtitleTwin?.visibility = subtitleView.visibility
         downloadChip.visibility = View.GONE
@@ -9637,6 +9949,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private val moreHost = object : PlayerMoreHost {
         override val tv: Boolean get() = FormFactor.isTv(this@PlayerActivity)
         override fun title() = mediaTitle
+        override fun decoderDetail() = if (decoderOffered()) decoderWords() else null
         override fun sideways() = sheetGoesSideways()
         override fun phoneEntries() = PlayerMenu.phoneEntries(
             pictureInPicture = hasPictureInPicture(),
@@ -9662,6 +9975,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             playerVolume = !castUp(),
             brightness = !castUp(),
             addToList = hasMessage(),
+            decoder = decoderOffered(),
             // Not where the chat restricts saving (the cast rule), not before that is known, and not
             // for a stream while offline (a saved video plays from the phone).
             airPlay = hasAirPlay() && savable == true &&
@@ -9694,6 +10008,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             rotatePicture = stereoOffered(),
             playerVolume = !castUp(),
             addToList = hasMessage(),
+            decoder = decoderOffered(),
             // A television always has the line: the system picker where there is one, else the browser.
             loadSubtitleFile = documentPickerAvailable(this@PlayerActivity) || FormFactor.isTv(this@PlayerActivity),
             passthroughOff = passthroughOffOffered(),
@@ -9791,6 +10106,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PhoneMenuEntry.CopyLinkAtTime -> copyLinkAtTime()
             PhoneMenuEntry.MarkIntro -> markIntroTap()
             PhoneMenuEntry.RemoveIntroMark -> removeIntroMark()
+            PhoneMenuEntry.Decoder -> openEnginePopover()
             // Pages of the panel itself, opened there.
             PhoneMenuEntry.PictureShape, PhoneMenuEntry.Stereo, PhoneMenuEntry.Speed, PhoneMenuEntry.SleepTimer,
             PhoneMenuEntry.RotatePicture, PhoneMenuEntry.PlayerVolume, PhoneMenuEntry.Brightness,
@@ -9805,6 +10121,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         when (entry) {
             PlayerMenuEntry.LockScreen -> lockScreen()
             PlayerMenuEntry.PlaybackDetails -> showPlaybackDetails()
+            PlayerMenuEntry.Decoder -> openEnginePopover()
             PlayerMenuEntry.StartOver -> startOver()
             PlayerMenuEntry.Stereo -> showStereo()
             PlayerMenuEntry.PictureInPicture -> enterPictureInPictureNow()
@@ -11104,6 +11421,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             tv = FormFactor.isTv(this),
             onAction = { suggestAction?.invoke() },
         )
+        playerSponsor = PlayerSponsor(
+            activity = this,
+            root = findViewById(R.id.player_root),
+            below = findViewById(R.id.overlay_container),
+            tv = FormFactor.isTv(this),
+            onFocusBack = { if (finishedShown) statusRetry?.requestFocus() },
+            onDeclined = ::sponsorDeclined,
+        )
         watchForTheEnd()
     }
 
@@ -11621,28 +11946,41 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             revealArtwork()
         }
 
-        if (thumbnailId <= 0) return
-        itemScope.launch {
-            val frame = runCatching { Thumbnails.full(thumbnailId) }.getOrNull() ?: return@launch
-            // The loader takes the thumbnail only when it is shaped like a frame of the film. A
-            // square or upright one is, as a rule, the channel's logo, and a logo blown up across
-            // the screen is exactly what the loader is not to show.
-            if (frame.height > 0 && frame.width.toFloat() / frame.height >= REAL_FRAME_ASPECT) {
-                loaderHost?.thumbnail = frame
-            }
-            val full = frame.asAndroidBitmap()
-            statusPoster?.setImageBitmap(full)
-            // Where there was a minithumbnail the backdrop keeps it: stretching a real thumbnail
-            // across 1080p is a soft, ugly photograph, while stretching a forty-pixel one is a
-            // blur. Where there was not, a soft backdrop still beats a flat sheet.
-            if (mini == null) statusArt?.setImageBitmap(full)
-            revealArtwork()
-            // The notification's and the lock screen's picture too: an image encode, which a
-            // television leaves until the video is up ([afterOpening]).
-            afterOpening()
-            sessionArtwork = if (tinyHeap) null else withContext(Dispatchers.Default) { artworkOf(full) }
-            refreshSessionMetadata()
+        loaderHost?.gated = currentItem()
+        // An 18+ video that is still hidden keeps its sharp frame off the poster and the session.
+        if (thumbnailId <= 0 || SensitiveGate.hidden(currentItem())) return
+        artworkFetch?.cancel()
+        artworkFetch = itemScope.launch {
+            fetchWhileShown(::currentItem, { runCatching { Thumbnails.full(thumbnailId) }.getOrNull() }) { frame -> useFrame(frame, mini) }
         }
+    }
+
+    /** The sharp frame on its way ([showArtwork]), cancelled when the video is hidden ([applySensitivity]). */
+    private var artworkFetch: Job? = null
+
+    /** Telegram's full thumbnail, fetched while the video is shown: on the loader, the poster and the session. */
+    private suspend fun useFrame(frame: androidx.compose.ui.graphics.ImageBitmap, mini: android.graphics.Bitmap?) {
+        // The loader takes the thumbnail only when it is shaped like a frame of the film. A
+        // square or upright one is, as a rule, the channel's logo, and a logo blown up across
+        // the screen is exactly what the loader is not to show.
+        if (frame.height > 0 && frame.width.toFloat() / frame.height >= REAL_FRAME_ASPECT) {
+            loaderHost?.thumbnail = frame
+        }
+        val full = frame.asAndroidBitmap()
+        statusPoster?.setImageBitmap(full)
+        // Where there was a minithumbnail the backdrop keeps it: stretching a real thumbnail
+        // across 1080p is a soft, ugly photograph, while stretching a forty-pixel one is a
+        // blur. Where there was not, a soft backdrop still beats a flat sheet.
+        if (mini == null) statusArt?.setImageBitmap(full)
+        revealArtwork()
+        // The notification's and the lock screen's picture too: an image encode, which a
+        // television leaves until the video is up ([afterOpening]).
+        afterOpening()
+        val art = if (tinyHeap) null else withContext(Dispatchers.Default) { artworkOf(full) }
+        // Hidden while it waited (the message read again said 18+): the session stays neutral.
+        if (SensitiveGate.hidden(currentItem())) return
+        sessionArtwork = art
+        refreshSessionMetadata()
     }
 
     /**
@@ -12585,9 +12923,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         finish()
     }
 
-    /** Watch again, another video, a question or a failure: the end screen goes (HX107). */
+    /** Watch again, another video, a question or a failure: the end screen goes (HX107), and its sponsor card with it. */
     private fun leaveEndScreen() {
         finishedShown = false
+        playerSponsor?.hide()
         endHost?.hide()
     }
 
@@ -12711,6 +13050,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     override fun onStop() {
         super.onStop()
+        steadyRate()
         controls?.cancelLiveScrub()
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
@@ -13131,6 +13471,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private const val EXTRA_THUMBNAIL_ID = "thumbnail_id"
         private const val EXTRA_MINI_THUMBNAIL = "mini_thumbnail"
         private const val EXTRA_CAN_BE_SAVED = "can_be_saved"
+        private const val EXTRA_SENSITIVE = "sensitive"
         private const val EXTRA_MIME = "mime_type"
         private const val EXTRA_QUALITY_FILES = "quality_files"
         private const val EXTRA_QUALITY_WIDTHS = "quality_widths"
@@ -13298,6 +13639,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** The artwork's way in: long enough to read as a fade, short enough not to be a wait. */
         private const val ART_FADE_MS = 320L
 
+        /** The player's views fading through over the art on the way in (T3.36), Material's short fade. */
+        private const val OPEN_FADE_MS = 150L
+
         /**
          * How strongly the backdrop is drawn.
          *
@@ -13322,6 +13666,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** Long enough to read the next title and to stop it; short enough not to be a wait. */
         private const val AUTOPLAY_COUNTDOWN_SEC = 8
+
+        /** The end screen is read first; the sponsor card comes after it, never with the last frame. */
+        private const val SPONSOR_CARD_DELAY_MS = 1_500L
 
         /**
          * Four attempts over roughly twelve seconds. Enough to ride out a moved download window or
@@ -13416,6 +13763,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 putExtra(EXTRA_THUMBNAIL_ID, item.thumbnailFileId)
                 putExtra(EXTRA_MINI_THUMBNAIL, item.miniThumbnail)
                 putExtra(EXTRA_CAN_BE_SAVED, item.canBeSaved)
+                putExtra(EXTRA_SENSITIVE, item.sensitive)
                 putExtra(EXTRA_MIME, item.mimeType)
                 // Telegram's copies as the list read them, so the player need not read the message
                 // again before the first request to choose among them.

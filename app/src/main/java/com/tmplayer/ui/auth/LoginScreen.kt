@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
@@ -59,6 +64,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.onFillData
 import androidx.compose.ui.semantics.semantics
@@ -92,9 +101,14 @@ import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.dpadLeavesField
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.paneAction
+import com.tmplayer.ui.components.GroupPlace
+import com.tmplayer.ui.components.PhonePad
 import com.tmplayer.ui.components.PressIconButton
+import com.tmplayer.ui.components.groupedCard
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import kotlinx.coroutines.Dispatchers
@@ -915,6 +929,8 @@ private fun PaneHeader(onBack: () -> Unit) {
 @Composable
 private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRefresh: () -> Unit) {
     val s = LocalStrings.current
+    val deviceContext = LocalContext.current
+    StartCountryPrefetch { DeviceCountry.code(deviceContext) }
     if (isTouch()) BackHandler(onBack = onUsePhone)
 
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = link) {
@@ -924,20 +940,18 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
     // could not renew it (no line).
     val life = rememberQrClock(link)
 
-    // The code itself gets a white plate; contrast is what makes it scannable across a room.
-    // A fixed 300dp square is fine on a television and wider than the content column on the
-    // narrowest phones, where it would be clipped: the plate is square either way, but on touch it
-    // takes the width it is given rather than the width it wants.
-    val plateSize = if (isTouch()) {
-        Modifier.fillMaxWidth().widthIn(max = PLATE).aspectRatio(1f)
-    } else {
-        Modifier.size(PLATE)
+    // A phone has its own, smaller pane: three short steps and a tap that enlarges the code.
+    if (isTouch()) {
+        PhoneQrPane(bitmap, scanned, life, onUsePhone, onRefresh)
+        return
     }
 
+    // The code itself gets a white plate; contrast is what makes it scannable across a room.
     val plate: @Composable () -> Unit = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isTouch()) 10.dp else 0.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                plateSize
+                Modifier
+                    .size(PLATE)
                     .clip(RoundedCornerShape(Corner.ExtraLarge))
                     .background(Color.White),
                 contentAlignment = Alignment.Center,
@@ -958,14 +972,10 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
                 // A code TDLib could not renew (no line) is veiled, never left looking usable.
                 QrExpiredVeil(life.phase == QrPhase.Expired && !scanned, onRefresh, Modifier.matchParentSize())
             }
-            // On a television the cue hangs under the plate without taking height, so the plate
-            // itself is what the row centres, on the same axis as the text column beside it. (The
-            // cue's reserved caption line had lifted the plate about 10 dp above that axis.)
+            // The cue hangs under the plate without taking height, so the plate itself is what the
+            // row centres, on the same axis as the text column beside it.
             if (!scanned) {
-                QrLifeCue(
-                    life,
-                    Modifier.widthIn(max = PLATE).fillMaxWidth().then(if (isTouch()) Modifier else Modifier.noHeight(10.dp)),
-                )
+                QrLifeCue(life, Modifier.widthIn(max = PLATE).fillMaxWidth().noHeight(10.dp))
             }
         }
     }
@@ -987,22 +997,7 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
         )
     }
 
-    // Side by side is a television's shape: wide, and read from a sofa. A phone held upright has
-    // no room beside a 300dp plate for a paragraph, so the same parts stack instead.
-    if (isTouch()) {
-        Pane(horizontalAlignment = Alignment.CenterHorizontally) {
-            PaneHeader(onBack = onUsePhone)
-            plate()
-            words()
-            Spacer(Modifier.height(8.dp))
-            TmSecondaryButton(onClick = onUsePhone, modifier = Modifier.paneAction()) {
-                Text(s.loginUsePhone)
-            }
-            QrRefreshButton(onRefresh)
-        }
-        return
-    }
-
+    // Side by side is a television's shape: wide, and read from a sofa.
     val first = remember { FocusRequester() }
     Row(
         Modifier.fillMaxSize().padding(horizontal = Tv.SafeH, vertical = Tv.SafeV),
@@ -1038,6 +1033,227 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
     }
     // The remote starts on a button, not nowhere, so the first press does something.
     LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
+}
+
+/**
+ * The phone's QR pane: a smaller code that opens large on a tap, three numbered steps in one card,
+ * and the way to the number at the foot. A phone cannot scan its own screen, so the steps say
+ * "your other phone". The television keeps its own words and layout ([QrPane]).
+ */
+@Composable
+private fun PhoneQrPane(
+    bitmap: androidx.compose.ui.graphics.ImageBitmap?,
+    scanned: Boolean,
+    life: QrLife,
+    onUsePhone: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val s = LocalStrings.current
+    var enlarged by rememberSaveable { mutableStateOf(false) }
+    val config = LocalConfiguration.current
+    val landscape = config.screenHeightDp < QR_LANDSCAPE_BELOW_DP && config.screenWidthDp > config.screenHeightDp
+    val tablet = !landscape && config.screenWidthDp >= QR_TABLET_FROM_DP
+    val side = when {
+        landscape -> 180.dp
+        tablet -> 240.dp
+        else -> 200.dp
+    }
+    val column = when {
+        landscape -> 640.dp
+        tablet -> 400.dp
+        else -> 360.dp
+    }
+    val expired = life.phase == QrPhase.Expired && !scanned
+
+    val plate: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            QrPlate(bitmap, scanned, expired, side, onRefresh, onEnlarge = { enlarged = true })
+            EnlargeButton(onClick = { enlarged = true }, enabled = !scanned && !expired)
+        }
+    }
+    val steps: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().groupedCard(GroupPlace.Alone)) {
+            QrStep(1, s.loginQrPhoneStepOpen, TmIcons.Phone)
+            QrStep(2, s.loginQrPhoneStepDevices, TmIcons.Settings)
+            QrStep(3, s.loginQrPhoneStepLink, TmIcons.QrCode)
+        }
+        Row(
+            Modifier.padding(top = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            androidx.compose.material3.Icon(TmIcons.Lock, contentDescription = null, tint = Tone.muted, modifier = Modifier.size(16.dp))
+            Text(s.loginQrPhonePrivate, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+        }
+    }
+    val usePhone: @Composable () -> Unit = {
+        TmSecondaryButton(onClick = onUsePhone, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(s.loginUsePhone) }
+    }
+    val title: @Composable (Modifier) -> Unit = {
+        Text(
+            s.loginQrPhoneTitle,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+            modifier = it.fillMaxWidth(),
+        )
+    }
+
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = column).fillMaxHeight().padding(horizontal = PhonePad.Side)) {
+            PaneHeader(onBack = onUsePhone)
+            if (landscape) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        plate()
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            title(Modifier.padding(bottom = 16.dp))
+                            steps()
+                            Spacer(Modifier.height(16.dp))
+                            usePhone()
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    title(Modifier.padding(top = 8.dp, bottom = 20.dp))
+                    plate()
+                    RenewalLine(life)
+                    steps()
+                }
+                Column(Modifier.padding(top = 12.dp, bottom = 8.dp)) { usePhone() }
+            }
+        }
+    }
+
+    if (enlarged) {
+        QrEnlarged(
+            bitmap = bitmap,
+            scanned = scanned,
+            expired = expired,
+            onRefresh = onRefresh,
+            onClose = { enlarged = false },
+        )
+    }
+}
+
+/**
+ * One quiet line under the code in its last seconds, so a code that changes under the camera is
+ * expected. It sits in the 12 dp gap above the steps, which grows by a few dp while it shows.
+ */
+@Composable
+private fun RenewalLine(life: QrLife) {
+    val s = LocalStrings.current
+    val text = when (life.phase) {
+        QrPhase.ExpiringSoon -> s.loginQrExpiresSoon
+        QrPhase.Renewing -> s.loginQrRenewing
+        QrPhase.Fresh, QrPhase.Expired -> ""
+    }
+    Box(Modifier.fillMaxWidth().heightIn(min = 12.dp), contentAlignment = Alignment.Center) {
+        if (text.isNotEmpty()) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.muted,
+                maxLines = 1,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+/** The white plate with the code: a button that opens it large, veiled when scanned or out of date. */
+@Composable
+private fun QrPlate(
+    bitmap: androidx.compose.ui.graphics.ImageBitmap?,
+    scanned: Boolean,
+    expired: Boolean,
+    side: Dp,
+    onRefresh: () -> Unit,
+    onEnlarge: () -> Unit,
+) {
+    val s = LocalStrings.current
+    val shape = RoundedCornerShape(Corner.Large)
+    val source = remember { MutableInteractionSource() }
+    // The plate is white on a white page in the light theme, so it gets a hairline there.
+    val outline = if (LocalDarkTheme.current) Modifier else Modifier.border(1.dp, M3.colorScheme.outlineVariant, shape)
+    Box(
+        Modifier
+            .size(side)
+            .pressScale(source, PLATE_PRESS)
+            .clip(shape)
+            .background(Color.White)
+            .then(outline)
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                enabled = !scanned && !expired,
+                role = Role.Button,
+                onClickLabel = s.loginQrEnlarge,
+                onClick = onEnlarge,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap == null) {
+            BigLoader(null)
+        } else {
+            Image(
+                bitmap = bitmap,
+                contentDescription = s.loginQrDescription,
+                // The quiet zone a scanner needs to find the corners.
+                modifier = Modifier.fillMaxSize().padding(12.dp),
+            )
+        }
+        QrScannedVeil(scanned, Modifier.matchParentSize())
+        QrExpiredVeil(expired, onRefresh, Modifier.matchParentSize())
+    }
+}
+
+@Composable
+private fun EnlargeButton(onClick: () -> Unit, enabled: Boolean) {
+    val s = LocalStrings.current
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Tone.accent),
+    ) {
+        androidx.compose.material3.Icon(TmIcons.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(s.loginQrEnlarge, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** One step of the phone's card: number disc, the words, and a quiet glyph at the end. */
+@Composable
+private fun QrStep(number: Int, text: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    // As big as its number: a fixed 28 dp disc cut the digit at twice the font.
+    val disc = with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(28.dp, 28.sp.toDp()) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            Modifier.size(disc).clip(CircleShape).background(M3.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "$number",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = M3.colorScheme.onPrimaryContainer,
+            )
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = Tone.muted, modifier = Modifier.size(22.dp))
+    }
 }
 
 /** Measured at its own size, placed [gap] below, and reported as no height: it overhangs the space under it. */
@@ -1483,6 +1699,13 @@ private const val PENDING_CEILING_MS = 8_000L
 private const val QR_PIXELS = 560
 
 private val PLATE = 300.dp
+
+/** The phone plate sinks this far under a finger. */
+private const val PLATE_PRESS = 0.97f
+
+/** A phone on its side is shorter than this; a tablet is at least this wide. */
+private const val QR_LANDSCAPE_BELOW_DP = 480
+private const val QR_TABLET_FROM_DP = 600
 
 /**
  * Wide enough for "+888", which is the longest code Telegram issues, and now also for the floating

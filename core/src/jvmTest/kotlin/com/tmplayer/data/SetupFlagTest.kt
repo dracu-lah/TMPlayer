@@ -268,13 +268,24 @@ class SetupFlagTest {
     }
 
     @Test
-    fun `a first run ends at the chats step and is done at once`() = runBlocking {
+    fun `a first run goes from the chats step to the sponsor card to done, and stays pending in between`() = runBlocking {
         val settings = store()
         settings.armSetup()
+        assertFalse(settings.setupCard.first())
         settings.finishChatsStep(allChats = true)
-        assertFalse(settings.setupPending.first())
+        // The card is still part of the setup: nothing else of the shell may show.
+        assertTrue(settings.setupPending.first())
+        assertTrue(settings.setupCard.first())
         assertFalse(settings.setupReplay.first())
         assertEquals(AddedMode.All, settings.addedChats.first().mode)
+        // A second call (a late effect) does not skip the card.
+        settings.finishChatsStep()
+        assertTrue(settings.setupCard.first())
+        // The card's end, shown or skipped, ends the setup and keeps the first ask at day 3.
+        settings.markSetupDone()
+        assertFalse(settings.setupPending.first())
+        assertFalse(settings.setupCard.first())
+        assertTrue(settings.supportCountersNow().armedAt >= System.currentTimeMillis() + 2 * 24L * 60 * 60 * 1000)
         // A late chats step after it changes nothing (the tour offer, a replay's answer).
         settings.finishChatsStep(allChats = true)
         assertFalse(settings.setupPending.first())
@@ -287,13 +298,16 @@ class SetupFlagTest {
         settings.replaySetup()
         settings.finishChatsStep(allChats = true)
         assertFalse(settings.setupPending.first())
+        assertFalse(settings.setupCard.first())
         assertEquals(AddedChoice(AddedMode.Picked, listOf(AddedChat(2, "Two"))), settings.addedChats.first())
+        assertEquals("a replay never moves the first ask", 0L, settings.supportCountersNow().armedAt)
     }
 
     @Test
-    fun `an install that never armed the setup is not given All chats`() = runBlocking {
+    fun `an install that never armed the setup is not walked into the card or given All chats`() = runBlocking {
         val settings = store()
         settings.finishChatsStep(allChats = true)
+        assertFalse(settings.setupCard.first())
         assertFalse(settings.setupPending.first())
         assertEquals(AddedMode.Unanswered, settings.addedChats.first().mode)
     }

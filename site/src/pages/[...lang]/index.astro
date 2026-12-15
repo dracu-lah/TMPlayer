@@ -17,6 +17,7 @@ import Trust from '../../components/home/Trust.astro';
 import SetupSteps from '../../components/home/SetupSteps.astro';
 import FaqTeaser from '../../components/home/FaqTeaser.astro';
 import JsonLd from '../../components/JsonLd.astro';
+import GiveBand from '../../components/GiveBand.astro';
 import { langPaths } from '../../i18n/paths';
 import { format, text } from '../../i18n/t';
 import { DOWNLOADS, LANGUAGES, LATEST, PLATFORMS, compact } from '../../lib/stats';
@@ -238,6 +239,7 @@ const ld2 = {
   <SetupSteps />
   <!-- The page's one quiet ask, once the reader has seen what setting it up takes (user,
        2026-12-10: one ask per page, no star band partway down). -->
+  <GiveBand between />
   <FaqTeaser />
 
 

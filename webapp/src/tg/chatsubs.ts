@@ -6,6 +6,7 @@
 import type { Message, TelegramClient } from '@mtcute/web'
 import { rules } from '../rules'
 import { files } from './media'
+import { restrictions } from './sensitive.ts'
 import type { ChatSubtitle } from './types'
 
 /** Documents asked for in the one search: half older than the video, half newer. */
@@ -31,7 +32,7 @@ function docOf(msg: Message) {
         date: Math.floor(msg.date.getTime() / 1000),
         albumId: msg.groupedId ? msg.groupedId.toString() : null,
         replyToMessageId: reply?.replyToMsgId ?? 0,
-        withheld: !!raw?.restrictionReason?.length || !!raw?.fromScheduled || !!(raw?.media?._ === 'messageMediaDocument' && raw.media.ttlSeconds),
+        withheld: restrictions(raw?.restrictionReason).withheld || !!raw?.fromScheduled || !!(raw?.media?._ === 'messageMediaDocument' && raw.media.ttlSeconds),
         canBeSaved: !raw?.noforwards && !(msg.chat.raw as { noforwards?: boolean }).noforwards,
         key: m.uniqueFileId,
         message: msg,

@@ -6,31 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
-import com.tmplayer.ui.theme.Corner
-import com.tmplayer.ui.theme.Tone
-import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
-import com.tmplayer.ui.theme.focusFillOver
-import com.tmplayer.ui.theme.focusRing
+import com.tmplayer.ui.about.SupportButton
 
 /** One quiet answer of a dialog or sheet: Not now, Later, Don't ask again, Skip. Never a destructive one. */
 @Immutable
@@ -52,7 +28,7 @@ class QuietAnswer(val label: String, val onClick: () -> Unit, val modifier: Modi
  * - Only quiet answers belong here: a destructive answer (Delete, Sign out) stays its own button.
  *
  * [button] draws one answer; it must fill the width it is given. The default is the quiet
- * [QuietAnswerButton] (no fill at rest, the focus fill under a remote or a keyboard); the Android app's
+ * [SupportButton] (no fill at rest, the focus fill under a remote or a keyboard); the Android app's
  * own dialogs pass their text button.
  */
 @Composable
@@ -60,7 +36,7 @@ fun QuietAnswerRow(
     answers: List<QuietAnswer>,
     modifier: Modifier = Modifier,
     button: @Composable (QuietAnswer, Modifier) -> Unit = { answer, m ->
-        QuietAnswerButton(answer.label, answer.onClick, m.then(answer.modifier))
+        SupportButton(answer.label, answer.onClick, m.then(answer.modifier), quiet = true)
     },
 ) {
     if (answers.isEmpty()) return
@@ -96,33 +72,5 @@ fun QuietAnswerRow(
                 y += rowHeights[r] + gapPx
             }
         }
-    }
-}
-
-/**
- * A quiet text button: no fill at rest, the focus fill and ring under a remote or a keyboard, a press
- * sinks it. 48 dp tall on a phone or a computer, 56 on a television.
- */
-@Composable
-internal fun QuietAnswerButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusVisibleAsState()
-    val shape = RoundedCornerShape(Corner.Medium)
-    val rest = Color.Transparent
-    Row(
-        modifier
-            .heightIn(min = if (isTouch()) 48.dp else 56.dp)
-            .pressScale(interactions)
-            .clip(shape)
-            .background(if (focused) focusFillOver(rest) else rest)
-            .focusRing(focused, shape, rest = rest)
-            .hoverable(interactions)
-            .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (focused) Tone.onFocusFill else Tone.muted, textAlign = TextAlign.Center)
     }
 }

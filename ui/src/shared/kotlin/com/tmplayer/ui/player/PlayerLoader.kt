@@ -114,6 +114,8 @@ data class LoaderContent(
     val extras: MetaExtras? = null,
     /** The title logo, only one already decoded on this device; the name in type without. */
     val logo: TitleLogo? = null,
+    /** An 18+ video that is still hidden (LG7): no picture of it is drawn, the loader wears the "18+" label. */
+    val sensitive: Boolean = false,
 )
 
 /** A wide TMDB picture at a size fit for [screenWidthPx]: w780 up to a phone or a 1080p stick, w1280 past that. */
@@ -142,7 +144,10 @@ fun rememberLoaderContent(
     thumbnail: ImageBitmap?,
     screenWidthPx: Int,
     chatId: Long = 0L,
+    /** The video being opened, when it can be 18+: while [com.tmplayer.ui.components.SensitiveGate] hides it, no picture of it is fetched or drawn. */
+    gated: com.tmplayer.data.MediaItem? = null,
 ): LoaderContent {
+    val hidden = gated?.let { com.tmplayer.ui.components.SensitiveGate.hidden(it) } == true
     val s = LocalStrings.current
     val parsed = remember(fileName, caption) { MediaName.parse(fileName.ifBlank { fallbackTitle }, caption) }
     val meta = rememberMeta(fileName.ifBlank { fallbackTitle }, caption)
@@ -150,14 +155,14 @@ fun rememberLoaderContent(
     val words = remember(meta, extras, parsed, durationSec, fallbackTitle, s) {
         loaderWords(meta, parsed.title, parsed.episodeCode, parsed.year, s.formatter.duration(durationSec.toLong()), fallbackTitle, extras?.genres.orEmpty())
     }
-    val backdropUrl = (meta?.backdropUrl ?: meta?.episode?.stillUrl)?.let { backdropUrlFor(it, screenWidthPx) }
+    val backdropUrl = if (hidden) null else (meta?.backdropUrl ?: meta?.episode?.stillUrl)?.let { backdropUrlFor(it, screenWidthPx) }
     val backdrop = rememberOnlinePicture(backdropUrl, screenWidthPx.coerceIn(320, 1280))
-    val poster = rememberOnlinePicture(meta?.posterUrl, POSTER_DECODE_WIDTH)
+    val poster = rememberOnlinePicture(if (hidden) null else meta?.posterUrl, POSTER_DECODE_WIDTH)
     val cover = remember(chatId, fileName, caption, fallbackTitle) {
         CoverArt.of(chatId, fileName.ifBlank { fallbackTitle }, caption, fallbackTitle = fallbackTitle)
     }
     val logo = rememberCachedTitleLogo(meta)
-    return LoaderContent(words, backdrop ?: thumbnail, poster, cover, meta, extras, logo)
+    return LoaderContent(words, if (hidden) null else backdrop ?: thumbnail, poster, cover, meta, extras, logo, sensitive = hidden)
 }
 
 /**
@@ -393,6 +398,10 @@ fun PlayerLoader(
                 val track = (if (content.poster != null) posterWidth + side + measure else measure).coerceAtMost(w - start - end)
                 Progress(progress, status, note, labelSp, Modifier.width(track).padding(top = gap * 1.4f))
             }
+        }
+        // An 18+ video that is still hidden says so, whatever the art.
+        if (content.sensitive) {
+            com.tmplayer.ui.components.SensitiveChip(Modifier.align(Alignment.TopEnd).padding(top = vertical + insets.calculateTopPadding(), end = end))
         }
     }
 }

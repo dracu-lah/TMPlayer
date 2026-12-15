@@ -256,6 +256,17 @@ internal fun HomePane(
     val onOpenWatchLater = remember(offlineHome, onOpenWatchLater, onDetails) { HomeWarmup.gateLater(offlineHome.gateLater(onOpenWatchLater, onDetails)) }
     // On a phone the page runs up under the status bar (see LocalUnderStatusBar).
     val under = if (touch) LocalUnderStatusBar.current else 0.dp
+    // The slim sponsor card under Continue watching (place 2), on a phone and a tablet: let in by
+    // the shared rule once Home has rows (after 3 days of use, one ask a week at most), it counts
+    // as that week's ask. Its X is Remind me; a press opens the sheet. A television has none here.
+    val sponsor = if (touch) com.tmplayer.ui.sponsor.LocalSponsor.current else null
+    val homeHasRows = rows.isNotEmpty()
+    if (sponsor != null) {
+        LaunchedEffect(sponsor, homeHasRows, rowsReady) {
+            if (homeHasRows && rowsReady) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
+        }
+    }
+    val sponsorCard = sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
     if (rows.isEmpty() && allOff) {
         LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
         val focus = remember { FocusRequester() }
@@ -835,7 +846,7 @@ internal fun HomePane(
                                     VideoTile(
                                         // The name under the picture, then Telegram's facts; none on the picture.
                                         title = lines.title,
-                                        onClick = { onResume(record) },
+                                        onClick = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) { onResume(record) } },
                                         // The detail panel, as on every other tile here: it already
                                         // offers Resume, Start over and Mark watched for a video with
                                         // a saved place.
@@ -928,6 +939,16 @@ internal fun HomePane(
                                 }
                                 ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance) { opened.open(it) }
                             }
+                        }
+                        // Under Continue watching, or under the first row when there is none.
+                        if (sponsorCard && sponsor != null && row === (listed.firstOrNull { it is HomeRow.Continue } ?: listed.firstOrNull())) {
+                            com.tmplayer.ui.about.SponsorCard(
+                                text = s.supportPlaceCard,
+                                onOpen = { sponsor.open(com.tmplayer.data.SponsorPlace.Home) },
+                                onDismiss = { sponsor.remindLater(com.tmplayer.data.SponsorPlace.Home) },
+                                modifier = Modifier.padding(start = start, end = rowEnd, top = 12.dp),
+                                art = androidx.compose.ui.res.painterResource(com.tmplayer.R.drawable.clay_sponsor),
+                            )
                         }
                     }
                 }

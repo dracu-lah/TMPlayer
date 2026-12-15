@@ -33,6 +33,15 @@ class SignOutTimeoutTest {
     }
 
     @Test
+    fun `with no connection the wait is short and the skip is offered at once (D23)`() {
+        assertEquals(3_000L, LogOutWait.answerMs(offline = true))
+        assertEquals(LogOutWait.ANSWER_MS, LogOutWait.answerMs(offline = false))
+        assertEquals(0L, LogOutWait.offerSkipAfterMs(offline = true))
+        assertEquals(LogOutWait.OFFER_SKIP_MS, LogOutWait.offerSkipAfterMs(offline = false))
+        assertTrue(LogOutWait.OFFLINE_ANSWER_MS < LogOutWait.ANSWER_MS)
+    }
+
+    @Test
     fun `an answer in time is Done, a refusal is Failed`() = runBlocking {
         assertEquals(LogOutEnd.Done, LogOutWait.run(1_000, skip()) { true })
         assertEquals(LogOutEnd.Failed, LogOutWait.run(1_000, skip()) { false })

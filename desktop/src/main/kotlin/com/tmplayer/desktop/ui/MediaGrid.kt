@@ -1000,9 +1000,11 @@ private fun ContinueTile(
 @Composable
 private fun ContinueArt(item: MediaItem) {
     val cover = rememberCover(item)
-    OnlineArt(item, Modifier.fillMaxSize()) {
-        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey) {
-            GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
+    com.tmplayer.ui.components.SensitiveShield(item) {
+        OnlineArt(item, Modifier.fillMaxSize()) {
+            MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey) {
+                GeneratedCover(cover, Modifier.fillMaxSize(), showTitle = false)
+            }
         }
     }
 }
@@ -1013,7 +1015,9 @@ private fun ContinueArt(item: MediaItem) {
  */
 @Composable
 internal fun RecordArt(item: MediaItem) {
-    MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = rememberCover(item), showCoverTitle = false)
+    com.tmplayer.ui.components.SensitiveShield(item) {
+        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = rememberCover(item), showCoverTitle = false)
+    }
 }
 
 /** A video in a chat's grid. */
@@ -1076,12 +1080,14 @@ internal fun MediaTile(
             val meta = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)
             val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
             Box(Modifier.fillMaxSize()) {
-                if (poster) {
-                    PosterArt(item.miniThumbnail, item.thumbnailFileId, rememberCover(item), own ?: meta?.posterUrl, Modifier.fillMaxSize(), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
-                } else {
-                    // On Home, the show's or the film's own picture over the frame once a match arrives.
-                    com.tmplayer.ui.online.OnlineArt(item, Modifier.fillMaxSize()) {
-                        MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = rememberCover(item), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
+                com.tmplayer.ui.components.SensitiveShield(item) {
+                    if (poster) {
+                        PosterArt(item.miniThumbnail, item.thumbnailFileId, rememberCover(item), own ?: meta?.posterUrl, Modifier.fillMaxSize(), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
+                    } else {
+                        // On Home, the show's or the film's own picture over the frame once a match arrives.
+                        com.tmplayer.ui.online.OnlineArt(item, Modifier.fillMaxSize()) {
+                            MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = rememberCover(item), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
+                        }
                     }
                 }
                 // The title's one score at the bottom end, only when it is already on the device;
@@ -1219,8 +1225,12 @@ internal fun Poster(
         state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = { val _ = runCatching { requester.requestFocus() } }))
     }
     val detailFirst = state.detailFirst
-    val click: () -> Unit = {
+    val open: () -> Unit = {
         if (needsInternet && !(picking && selection != null) && !ticksOnClick) play() else if (onOpen != null && !(picking && selection != null) && !ticksOnClick) onOpen() else if (detailFirst && !(picking && selection != null) && !ticksOnClick) page() else play()
+    }
+    // An 18+ video: a click or Enter reveals it first, the next opens it (LG7). Ticking a selection is not opening.
+    val click: () -> Unit = {
+        if (picking && selection != null) open() else com.tmplayer.ui.components.SensitiveGate.openOrReveal(item, open)
     }
     val openMenu: () -> Unit = {
         if (details != null) {

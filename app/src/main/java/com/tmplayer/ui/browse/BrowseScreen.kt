@@ -66,6 +66,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.semantics
@@ -1247,15 +1248,20 @@ internal fun BrowseScreen(
                 onDispose { TvBarSignals.statusWork.value = PageWork(WorkStatus.Idle, false) }
             }
             val homeScrolled by TvBarSignals.homeScrolled.collectAsState()
-            val barGround by androidx.compose.animation.core.animateFloatAsState(
+            // The ground comes in at once when the rows run up under the bar (a fade let the first row's
+            // title and cards show through the bar's words on a busy TV, Mi TV 2026-12-15) and fades out on return.
+            val barGroundFade by androidx.compose.animation.core.animateFloatAsState(
                 if (underBar && homeScrolled) 1f else 0f,
                 com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
                 label = "barGround",
             )
+            val barGround = if (underBar && homeScrolled) 1f else barGroundFade
             Column(
                 Modifier
                     .fillMaxSize()
                     .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = if (homeShown) 0.dp else Tv.SafeH)
+                    // Every page below the bar is clipped at the bar's foot, never drawn up under it.
+                    .then(if (underBar) Modifier else Modifier.clipToBounds())
                     // The bar is read first, then this page as one group (WP-90).
                     .semantics { isTraversalGroup = true; traversalIndex = 0f }
                     // A held arrow from a header pill or a row would run down the whole page otherwise.
@@ -2039,10 +2045,12 @@ private fun ContinueArt(text: VideoCardText, modifier: Modifier = Modifier, badg
     val item = rememberRecordItem(text.item.chatId, text.item.messageId, text.item)
     Box(modifier.clip(RoundedCornerShape(Corner.Small)), contentAlignment = Alignment.Center) {
         CompositionLocalProvider(LocalOnlineArt provides true) {
-            OnlineArt(item, Modifier.fillMaxSize()) {
-                MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize()) {
-                    // No title on the cover: the card prints it beside or under the art already.
-                    GeneratedCover(cover, Modifier.fillMaxSize(), compact = true, showTitle = false)
+            com.tmplayer.ui.components.SensitiveShield(item) {
+                OnlineArt(item, Modifier.fillMaxSize()) {
+                    MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize()) {
+                        // No title on the cover: the card prints it beside or under the art already.
+                        GeneratedCover(cover, Modifier.fillMaxSize(), compact = true, showTitle = false)
+                    }
                 }
             }
         }
@@ -2848,6 +2856,11 @@ internal fun ChatSection(
             ) {
                 if (starring) {
                     item(key = "star-mode", contentType = "star-mode") { StarModeBar(onStarDone, Modifier.padding(horizontal = insets.start)) }
+                } else if (rowsAreFullBleed) {
+                    // The sponsor flow's quiet line at the top of Chats (place 7): a phone's and a tablet's only.
+                    item(key = "sponsor-quiet", contentType = "sponsor-quiet") {
+                        com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
                 }
                 if (recent.isNotEmpty()) {
                     item(key = "recent-strip") { strip() }

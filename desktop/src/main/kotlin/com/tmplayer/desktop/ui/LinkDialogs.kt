@@ -207,11 +207,10 @@ internal fun MoreVideosDialog(
                         modifier = Modifier.fillMaxWidth().pointerHoverIcon(PointerIcon.Hand),
                     ) {
                         Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            com.tmplayer.ui.components.MediaArt(
-                                item.miniThumbnail,
-                                item.thumbnailFileId,
-                                Modifier.size(48.dp).clip(if (round) CircleShape else MaterialTheme.shapes.small),
-                            )
+                            val art = Modifier.size(48.dp).clip(if (round) CircleShape else MaterialTheme.shapes.small)
+                            com.tmplayer.ui.components.SensitiveShield(item, art) {
+                                com.tmplayer.ui.components.MediaArt(item.miniThumbnail, item.thumbnailFileId, art)
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)

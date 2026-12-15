@@ -116,6 +116,10 @@ test('the message keeps its line breaks, two blank lines at most, no control cha
     assert.equal(cleanMessage('x\u202ey\u0000z\u200b'), 'xyz')
 })
 
+test('joiners stay in a message, zero width space and direction marks go', () => {
+    assert.equal(cleanMessage('a\u200cb\u200dc\u200bd\u200ee\u200ff'), 'a\u200cb\u200dcdef')
+})
+
 test('a stored or received report is parsed with garbage in every field', () => {
     const good = toJson(makeReport(ID, 'problem', 'hi', null, FACTS)!)
     assert.ok(parseReport(good))

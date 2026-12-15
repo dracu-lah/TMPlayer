@@ -1,5 +1,7 @@
 package com.tmplayer.data
 
+import kotlin.math.roundToInt
+
 /**
  * The storage chart's arithmetic, shared by the phone, the television and the desktop: what each
  * part of the device holds, as slices of one ring.
@@ -102,6 +104,64 @@ object StorageChart {
             val slice = Slice(part, figures.bytes(part), at.toFloat(), sweeps[i].toFloat())
             at += sweeps[i]
             slice
+        }
+    }
+
+    /**
+     * The slices of TMPlayer's own parts only, for the big donut: "other apps" and "free" are left
+     * to [deviceShare]. Same min sweep rule as [slices]; sweeps add up to 360 when anything is held.
+     */
+    fun appSlices(figures: Figures, minSweepDeg: Float = MIN_SWEEP_DEG): List<Slice> {
+        val parts = figures.shown.filter { it.mine }
+        if (parts.isEmpty()) return emptyList()
+        val sweeps = sweeps(parts.map { figures.bytes(it).toDouble() }, minSweepDeg.toDouble())
+        var at = 0.0
+        return parts.mapIndexed { i, part ->
+            val slice = Slice(part, figures.bytes(part), at.toFloat(), sweeps[i].toFloat())
+            at += sweeps[i]
+            slice
+        }
+    }
+
+    /** TMPlayer's share of the device: [fraction] 0 to 1, and [tiny] when it is under 0.1 per cent. */
+    data class DeviceShare(val fraction: Double, val tiny: Boolean) {
+        /** The share as a whole per cent, 0 to 100, for the line when it is not [tiny]. */
+        val wholePercent: Int get() = (fraction * 100).roundToInt().coerceIn(0, 100)
+    }
+
+    /** TMPlayer's share of the device's storage; null when the disk is not known. Nothing held gives 0 with [DeviceShare.tiny] set. */
+    fun deviceShare(figures: Figures): DeviceShare? {
+        if (figures.deviceTotal <= 0) return null
+        val raw = listOf(Part.Downloads, Part.Unfinished, Part.Recent, Part.Unmatched, Part.Pictures)
+            .sumOf { figures.bytes(it).coerceAtLeast(0).toDouble() }
+        val fraction = (raw / figures.deviceTotal).let { if (it.isNaN()) 0.0 else it.coerceIn(0.0, 1.0) }
+        return DeviceShare(fraction, tiny = fraction < TINY_SHARE)
+    }
+
+    /** Under this share of the device the line says "less than 0.1%". */
+    const val TINY_SHARE = 0.001
+
+    /** A part's per cent of TMPlayer's own total: [percent] whole, or [underOne] for "<1%". */
+    data class AppPercent(val percent: Int, val underOne: Boolean)
+
+    /**
+     * Each of TMPlayer's parts as a per cent of its total. A part under 1 per cent is flagged
+     * [AppPercent.underOne] (shown "<1%"); the others are rounded by largest remainder so they add
+     * up to the rounded share the "<1%" parts leave: 100 when there are none, a little under otherwise.
+     */
+    fun appPercents(figures: Figures): Map<Part, AppPercent> {
+        val parts = figures.shown.filter { it.mine }
+        val total = parts.sumOf { figures.bytes(it).toDouble() }
+        if (parts.isEmpty() || total <= 0) return emptyMap()
+        val exact = parts.associateWith { figures.bytes(it) / total * 100 }
+        val (small, big) = parts.partition { exact.getValue(it) < 1.0 }
+        val target = exact.filterKeys { it in big }.values.sum().roundToInt()
+        val floors = big.associateWith { exact.getValue(it).toInt() }
+        val left = target - floors.values.sum()
+        val extra = big.sortedByDescending { exact.getValue(it) - floors.getValue(it) }
+            .take(left.coerceAtLeast(0)).toSet()
+        return parts.associateWith { part ->
+            if (part in small) AppPercent(0, underOne = true) else AppPercent(floors.getValue(part) + if (part in extra) 1 else 0, underOne = false)
         }
     }
 

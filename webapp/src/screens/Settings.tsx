@@ -23,6 +23,8 @@ import { SignOut } from './settings/SignOut'
 import { ProfileMenuButton, RemoveAllButton } from '../ui/Profiles'
 import { LayoutChoices, LookChoices, ThemeChoices } from './settings/shared'
 import { StoragePage } from './settings/Storage'
+import { Support } from './settings/Support'
+import { paymentsOff } from '../ui/sponsor'
 import { TvSettings } from './settings/Tv'
 import { dot } from '../ui/dot'
 import { VersionFooter, VersionMark } from '../ui/VersionFooter'
@@ -57,6 +59,7 @@ function rowContext(): RowContext {
         syncFile: syncHasFile(),
         installable: !installed() && !!(installPrompt() || iosBrowser),
         storageEstimate: typeof navigator !== 'undefined' && typeof navigator.storage?.estimate === 'function',
+        noPayments: paymentsOff(),
     }
 }
 
@@ -253,6 +256,7 @@ function PageBody(props: { id: PageId }) {
                     <Help />
                 </Match>
                 <Match when={props.id === 'about'}>
+                    <Support />
                     <About />
                 </Match>
             </Switch>

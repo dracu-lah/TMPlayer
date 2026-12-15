@@ -2,6 +2,7 @@
 // bytes are, so the page can ask for them by key.
 import type { FileLocation, Message, tl } from '@mtcute/web'
 import type { PosterAsk, RawPhoto, RawVideo, Video } from '../rules'
+import { restrictions, type Reasons } from './sensitive.ts'
 import type { FileRef, Storyboard, VideoCopy, VideoItem } from './types'
 
 /** Where a Telegram document's bytes are. */
@@ -57,7 +58,7 @@ const VIDEO_NAME = /\.(mkv|mp4|m4v|mov|webm|avi|ts|m2ts|wmv|flv|3gp)$/i
 
 /** A message's video, posted as a video or as a file, or null. Restricted messages are skipped. */
 export function toItem(msg: Message): VideoItem | null {
-    if ((msg.raw as { restrictionReason?: unknown[] }).restrictionReason?.length) return null
+    if (restrictions((msg.raw as { restrictionReason?: Reasons }).restrictionReason).withheld) return null
     const m = msg.media
     if (!m || (m.type !== 'video' && m.type !== 'document')) return null
     if (m.type === 'video' && (m.isRound || m.isAnimation)) return null
@@ -129,9 +130,16 @@ export function itemOf(
         zip: (ZIP_NAME.test(m.fileName ?? '') && !RAR_VOLUME.test(m.fileName ?? '')) || undefined,
         ...alternatives(msg, raw?.media),
         canBeSaved: !raw?.noforwards && !chatProtects(msg),
+        ...(sensitiveOf(msg) ? { sensitive: true } : {}),
         poster: poster ?? null,
         ...(tile ? { tile } : {}),
     }
+}
+
+/** Telegram's 18+ mark on the post or on its chat: the page blurs the video's pictures until the viewer shows them. */
+export function sensitiveOf(msg: Message): boolean {
+    const raw = msg.raw._ === 'message' ? msg.raw : null
+    return restrictions(raw?.restrictionReason).sensitive || restrictions((msg.chat.raw as { restrictionReason?: Reasons } | undefined)?.restrictionReason).sensitive
 }
 
 /** The forum topic a message was posted in, 0 for a chat with no topics or a message in General. */
@@ -166,7 +174,7 @@ export function rawOf(msg: Message, chatProtected: boolean): RawVideo | null {
         albumId: msg.groupedId ? msg.groupedId.toString() : null,
         canBeSaved: !chatProtected && !raw?.noforwards,
         selfDestructs: !!media?.ttlSeconds,
-        withheld: !!raw?.restrictionReason?.length || !!raw?.fromScheduled,
+        withheld: restrictions(raw?.restrictionReason).withheld || !!raw?.fromScheduled,
     }
 }
 
@@ -185,7 +193,7 @@ export function rawPhotoOf(msg: Message): RawPhoto | null {
     const m = msg.media
     if (!m || m.type !== 'photo' || !msg.groupedId) return null
     const raw = msg.raw._ === 'message' ? msg.raw : null
-    if (raw?.restrictionReason?.length || raw?.fromScheduled) return null
+    if (restrictions(raw?.restrictionReason).withheld || raw?.fromScheduled) return null
     return {
         chatId: msg.chat.id,
         messageId: msg.id,

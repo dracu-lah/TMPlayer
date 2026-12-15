@@ -16,6 +16,7 @@ import { addAccount, changePin, forgetVerified, pinOpened, pinsWork, pinVerified
 import { me } from '../session'
 import { t } from '../i18n'
 import { form } from '../form'
+import { ActionRow } from './SettingsParts'
 import { askConfirm } from './Confirm'
 import { closeModal, holdClose, openModal } from './confirmCore'
 import { showToast } from './Toast'
@@ -560,12 +561,21 @@ export function RemoveAllButton() {
     }
     return (
         <Show when={many()}>
-            <button class="danger-button set-signout set-remove-all" type="button" onClick={() => void start()}>
-                <Icon icon={Logout05Icon} size={20} />
-                <span class="set-text">
-                    <span>{t('accounts.remove_all')}</span>
-                </span>
-            </button>
+            <Show
+                when={form() !== 'tv'}
+                fallback={
+                    <button class="danger-button set-signout set-remove-all" type="button" onClick={() => void start()}>
+                        <Icon icon={Logout05Icon} size={20} />
+                        <span class="set-text">
+                            <span>{t('accounts.remove_all')}</span>
+                        </span>
+                    </button>
+                }
+            >
+                <div class="set-card">
+                    <ActionRow row="remove_all_accounts" icon={Logout05Icon} destructive title={t('accounts.remove_all')} onClick={() => void start()} />
+                </div>
+            </Show>
         </Show>
     )
 }

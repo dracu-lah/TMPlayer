@@ -1,0 +1,27 @@
+---
+// The one quiet sponsor ask that closes a content page (user, 2026-12-10): the slim support card
+// (SupportSlim), no heading, so the page's outline stays its own topics. It shows only while the
+// shared snooze ladder allows an ask (Base.astro's head script), so somebody who declined or gave
+// sees nothing here and keeps the footer's link. `talk` adds the community links as one line.
+// `wave`, `tonal` and `between` are accepted for the pages that still pass them.
+import Icon from './Icon.astro';
+import SupportSlim from './support/SupportSlim.astro';
+import { text } from '../i18n/t';
+
+interface Props { tonal?: boolean; wave?: boolean; talk?: boolean; between?: boolean }
+const t = (k: string) => text(Astro.locals.lang, k);
+const { talk = false } = Astro.props;
+---
+<section class="band band-ask" aria-label={t('home.support_tmplayer')}>
+  <div class="wrap">
+    <SupportSlim />
+    {talk && (
+      <p class="ask-talk muted small">
+        <a href="https://t.me/tmplayer_chat/1376" rel="noopener"><Icon name="telegram-btn" /> {t('home.telegram_channel')}</a>
+        <a href="https://t.me/tmplayer_chat" rel="noopener"><Icon name="telegram-btn" /> Telegram group</a>
+        <a href="https://github.com/dracu-lah/TMPlayer/discussions" rel="noopener"><Icon name="github" /> {t('home.github_discussions')}</a>
+        <a href="mailto:hello@tmplayer.org"><Icon name="mail-btn" /> hello@tmplayer.org</a>
+      </p>
+    )}
+  </div>
+</section>

@@ -233,10 +233,10 @@ object HomeCache {
         val _ = runCatching { PreviewStore.clear(stamp.folder) }
     }
 
-    // ---- binary format (TMHC v2) --------------------------------------------------------------
+    // ---- binary format (TMHC v3) --------------------------------------------------------------
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
-    private const val BINARY_VERSION: Byte = 2
+    private const val BINARY_VERSION: Byte = 3
     private const val BINARY_HEADER_BYTES = 9 // 4-byte magic + 1-byte version + 4-byte FNV-1a checksum
 
     private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
@@ -561,6 +561,7 @@ object HomeCache {
             writeInt(item.albumPhotoFileId)
             writeBoolean(item.hasCover)
             writeString(item.thumbnailKey, 512)
+            writeBoolean(item.sensitive)
             if (depth >= MAX_ITEM_DEPTH) {
                 writeInt(0)
                 writeInt(0)
@@ -806,6 +807,7 @@ object HomeCache {
             val rawAlbumPhotoId = readInt()
             val hasCover = readBoolean()
             val rawThumbKey = readString(512)
+            val sensitive = readBoolean()
 
             val versionsCount = readCount(MAX_LIST_ITEMS)
             val versions = if (versionsCount == 0) emptyList() else List(versionsCount) { readMediaItem(keepIds, depth + 1) }
@@ -844,6 +846,7 @@ object HomeCache {
                 albumPhotoFileId = if (keepIds) rawAlbumPhotoId else 0,
                 hasCover = hasCover,
                 pictureKey = pictureKey,
+                sensitive = sensitive,
             ).also {
                 if (!it.canBeSaved && it.pictureKey.isNotEmpty()) HomeThumbs.forget(it.pictureKey)
             }
@@ -1090,6 +1093,7 @@ object HomeCache {
         .put("fn", fileName)
         .put("loc", locality.name)
         .put("save", canBeSaved)
+        .put("sens", sensitive)
         .put("cap", caption)
         .put("w", width)
         .put("h", height)
@@ -1125,6 +1129,7 @@ object HomeCache {
             onDevice = locality != MediaItem.Locality.Remote,
             locality = locality,
             canBeSaved = json.optBoolean("save", true),
+            sensitive = json.optBoolean("sens", false),
             caption = json.optString("cap"),
             width = json.optInt("w"),
             height = json.optInt("h"),

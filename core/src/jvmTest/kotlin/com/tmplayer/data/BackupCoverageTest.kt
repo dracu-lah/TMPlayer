@@ -55,6 +55,8 @@ class BackupCoverageTest {
         // Hints, walkthroughs and notices already seen.
         "device_card_dismissed", "dismissed_cards", "device_hint_shown", "first_video_tip_dismissed", "online_meta_invite_seen",
         "online_meta_notice_dismissed", "player_hint_seen", "tv_browse_hint_seen", "setup", "tour",
+        // The intro carousel before the first sign in (UR-10): this device's first open, never carried.
+        "intro_seen",
         // The first run's removed steps (read by nothing, deleted on launch), and whether the TV home screen
         // question was answered: this device's, never carried.
         "onboarding_steps", "engine_step_seen", "watch_next_asked",
@@ -65,11 +67,21 @@ class BackupCoverageTest {
         "hints_seen",
         // The retired mini player switch (T12): removed on first read, never carried.
         "mini_player",
-        // The update check's bookkeeping.
+        // The update check's and the support card's bookkeeping.
         "update_last_check", "update_popup_shown", "update_skipped_version", "update_snoozed_until",
+        "support_asked", "support_first_seen", "support_never", "support_recent", "support_snoozed_until",
+        "support_supporter", "support_watches", "support_watch_ms", "support_asked_at", "support_windows",
+        "support_nudged_at",
+        // The sponsor flow's shared clock (2026-12-07): the "Remind me" step, the setup's day 3, when
+        // the badge was earned, finished downloads, how often each place was shown, and the clock's
+        // version. All this device's, like the counters above.
+        "support_snooze_step", "support_armed_at", "support_supporter_since", "support_downloads",
+        "support_places", "support_clock",
         // Which video each starred chat had at the last new videos check, and whether the offer
         // after a star was made: this account on this device, started afresh on another.
         "new_video_seen", "new_video_offered",
+        // The star rung's bookkeeping (CP76), with the support card's above.
+        "support_star_asked_at", "support_starred",
         // What the CP76 notifications already said and where each chat check got to: this
         // device's, started afresh on another.
         "episode_alert_seen", "episode_alert_told", "low_storage_alert", "piece_gaps", "update_alerted_version",

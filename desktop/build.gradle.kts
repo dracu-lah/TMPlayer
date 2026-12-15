@@ -66,6 +66,15 @@ val localProps = Properties().apply {
 // Set below, where the pins are read; the build info task reads it lazily.
 var linuxNativesId = ""
 
+// The support surfaces (the first-run card, the Settings and About rows, the sponsor sheet and cards,
+// the reminder notification): the same -PtmSupport property as :app. There is no Play build here, so
+// the default is on; `./gradlew :desktop:run -PtmSupport=off` hides them all.
+val supportEnabled: Boolean = when (val flag = (findProperty("tmSupport") as String?)?.trim()?.lowercase()) {
+    null, "", "on" -> true
+    "off" -> false
+    else -> throw GradleException("-PtmSupport must be on or off, not '$flag'")
+}
+
 // Credentials and version reach the app as a generated object, the desktop's BuildConfig.
 val generateBuildInfo = tasks.register("generateBuildInfo") {
     val out = layout.buildDirectory.dir("generated/buildinfo")
@@ -97,6 +106,7 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
     // and the question after a rename; an address that is not https counts as none.
     val logUploadUrl = (localProps.getProperty("LOG_UPLOAD_URL") ?: System.getenv("LOG_UPLOAD_URL") ?: "").trim()
     inputs.property("logUploadUrl", logUploadUrl)
+    inputs.property("supportEnabled", supportEnabled)
     inputs.property("version", desktopVersion)
     inputs.property("installerVersion", installerVersion)
     inputs.property("nativesId", providers.provider { linuxNativesId })
@@ -119,6 +129,7 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
             |    const val SENTRY_DSN = "$sentryDsn"
             |    const val LOG_UPLOAD_URL = "$logUploadUrl"
             |    const val NATIVES_ID = "$linuxNativesId"
+            |    const val SUPPORT_ENABLED = $supportEnabled
             |}
             |""".trimMargin(),
         )
