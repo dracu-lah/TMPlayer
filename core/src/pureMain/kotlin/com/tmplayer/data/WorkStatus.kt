@@ -39,6 +39,15 @@ sealed interface WorkStatus {
      */
     data class Failed(val message: String, val keptAt: Long? = null) : WorkStatus
 
+    /**
+     * The line to Telegram is not up yet, and the work waits for it or tries again by itself
+     * (Telegram's own app does the same): a quiet status, never an error. [phase] follows the
+     * connection state. A failed try that will be repeated is this, not [Failed].
+     */
+    data class Connecting(val phase: Phase = Phase.Connecting) : WorkStatus {
+        enum class Phase { WaitingForNetwork, Connecting, Updating }
+    }
+
     /** Settled offline, with what is on screen fresh as of [keptAt]. The offline banner says it. */
     data class Offline(val keptAt: Long? = null) : WorkStatus
 
@@ -62,6 +71,18 @@ sealed interface WorkStatus {
             if (now > Long.MAX_VALUE - seconds * 1000L) return null
             return RateLimited(now + seconds * 1000L)
         }
+
+        /**
+         * The status that follows the connection state while a load waits or retries:
+         * [networkUp] false is waiting for a network, [connected] false is connecting, else updating.
+         */
+        fun following(networkUp: Boolean, connected: Boolean): Connecting = Connecting(
+            when {
+                !networkUp -> Connecting.Phase.WaitingForNetwork
+                !connected -> Connecting.Phase.Connecting
+                else -> Connecting.Phase.Updating
+            },
+        )
 
         /**
          * What a failed call's [raw] error text (from TDLib or the network) comes to: a wait when
@@ -101,7 +122,7 @@ sealed interface WorkStatus {
 
         /**
          * One status for a page fed by two sources. The one the viewer must act on or wait for
-         * wins: Failed, then RateLimited, Offline, Partial, Loading, Syncing, Updated and Idle.
+         * wins: Failed, then RateLimited, Offline, Partial, Connecting, Loading, Syncing, Updated and Idle.
          * Two of a kind are joined: their counts added, the oldest kept time, the longest wait.
          */
         fun merge(a: WorkStatus, b: WorkStatus): WorkStatus {
@@ -134,6 +155,7 @@ sealed interface WorkStatus {
                     Syncing(what = a.what.ifBlank { other.what }, done = done, total = total)
                 }
                 is Updated -> Updated(maxOf(a.at, (b as Updated).at))
+                is Connecting -> Connecting(maxOf(a.phase, (b as Connecting).phase))
                 Idle -> Idle
             }
         }
@@ -146,10 +168,11 @@ sealed interface WorkStatus {
             is Updated -> 1
             is Syncing -> 2
             is Loading -> 3
-            is Partial -> 4
-            is Offline -> 5
-            is RateLimited -> 6
-            is Failed -> 7
+            is Connecting -> 4
+            is Partial -> 5
+            is Offline -> 6
+            is RateLimited -> 7
+            is Failed -> 8
         }
 
         /** The older kept time when both sources kept content; null when either kept none. */
@@ -195,6 +218,11 @@ object WorkStatusWords {
                 }
             }
             is WorkStatus.Updated -> L.stateUpdated
+            is WorkStatus.Connecting -> when (status.phase) {
+                WorkStatus.Connecting.Phase.WaitingForNetwork -> L.stateWaitingNetwork
+                WorkStatus.Connecting.Phase.Connecting -> L.stateConnectingShort
+                WorkStatus.Connecting.Phase.Updating -> L.stateUpdating
+            }
             is WorkStatus.Partial -> status.what.ifBlank { L.chatsSomeNotLoaded }
             is WorkStatus.Failed -> {
                 val kept = status.keptAt
