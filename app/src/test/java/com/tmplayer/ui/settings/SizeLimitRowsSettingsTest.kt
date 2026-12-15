@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -101,6 +102,16 @@ class SizeLimitRowsSettingsTest {
         }
     }
 
+    /** Drags the smallest thumb of the two-thumb slider (a phone) to [bytes], as TalkBack's set-progress does. */
+    private fun moveSmallestTo(bytes: Long) {
+        val ladder = com.tmplayer.data.SizeLadder.of(smallest(), largest())
+        val to = ladder.stops.indexOf(bytes)
+        assertTrue("$bytes is a stop", to >= 0)
+        rule.onNode(hasContentDescription(L.settingsSmallest))
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(to.toFloat()) }
+        rule.waitForIdle()
+    }
+
     private fun smallest() = settings.let { runBlocking { it.minSizeBytes.first() } }
     private fun largest() = settings.let { runBlocking { it.maxSizeBytes.first() } }
 
@@ -144,7 +155,7 @@ class SizeLimitRowsSettingsTest {
     fun `a phone 393 wide, a step changes the smallest, Reset appears and puts the defaults back`() {
         show(tv = false)
         checkDrawn()
-        rule.onAllNodes(hasContentDescription(L.settingsStepUp)).onFirst().performClick()
+        moveSmallestTo(100 * SizeFilter.MB)
         waitFor("one step up from 50 MB is 100 MB") { smallest() == 100 * SizeFilter.MB }
         rule.waitForIdle()
         assertTrue("Reset is there off the defaults", rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isNotEmpty())
@@ -161,7 +172,7 @@ class SizeLimitRowsSettingsTest {
         runBlocking { settings.setMinSizeBytes(500 * SizeFilter.MB) }
         show(tv = false)
         // 500 MB to 1 GB is the largest itself: refused, nothing written.
-        rule.onAllNodes(hasContentDescription(L.settingsStepUp)).onFirst().performClick()
+        moveSmallestTo(SizeFilter.GB)
         rule.waitForIdle()
         assertEquals(500 * SizeFilter.MB, smallest())
         assertEquals(SizeFilter.GB, largest())

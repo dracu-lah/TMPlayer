@@ -2444,6 +2444,8 @@ private fun SeriesPortraitActions(
                     },
                     enabled = buttons.state == SeasonDownload.State.Fetch,
                     on = buttons.state == SeasonDownload.State.Done,
+                    caption = dlLabel,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }
