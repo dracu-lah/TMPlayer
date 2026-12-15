@@ -174,7 +174,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.snapshotFlow
 import com.tmplayer.data.guardedLifecycleScope as lifecycleScope
 import kotlinx.coroutines.launch
@@ -1885,6 +1887,9 @@ private fun Root() {
                 }
             },
     ) {
+        // The intro shows again after a sign out (UR-10), once no profile is left signed in: signing
+        // out of one of several opens the next instead (IntroRules). One shot, until it is finished.
+        var introAfterSignOut by rememberSaveable { mutableStateOf(false) }
         // Sign out (WP-02), composed first and before every gate below (the app lock, the setup, the
         // chat choice), whose early returns would otherwise take the host, its backup job and its
         // prompt with them. It asks the app lock's PIN when Settings' own gate is shut.
@@ -1896,6 +1901,7 @@ private fun Root() {
             onLoggedOut = {
                 settingsPage = null
                 screen = Screen.Chats
+                introAfterSignOut = true
             },
             settingsUnlocked = settingsUnlocked,
             severalProfiles = severalProfiles,
@@ -1954,16 +1960,40 @@ private fun Root() {
         val demoProfiles by (demoBook?.list ?: remember { kotlinx.coroutines.flow.MutableStateFlow<com.tmplayer.data.AccountList?>(null) })
             .collectAsStateWithLifecycle(initialValue = null)
         val demoEntry = com.tmplayer.data.Store.demo
+        // The intro carousel before the sign in (UR-10): touch only, first open or after the last
+        // sign out. Decided only once the stored flags are read, the loader holding until then, so
+        // neither the intro nor the sign in flashes first.
+        val introSeenStored by remember(settings) {
+            settings.introSeen
+                .map<Boolean, Boolean?> { it }
+                // An unreadable store never holds up the sign in.
+                .catch { emit(true) }
+        }.collectAsStateWithLifecycle(initialValue = null)
+        var introDone by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(reached) {
+            if (!reached) return@LaunchedEffect
+            introAfterSignOut = false
+            introDone = false
+        }
+        val introDecision = com.tmplayer.data.IntroRules.decide(
+            form = if (FormFactor.isTv(context)) com.tmplayer.data.DeviceForm.Tv else com.tmplayer.data.DeviceForm.Phone,
+            seen = introSeenStored?.let { it || introDone },
+            anySignedIn = if (demoBook == null) false else demoProfiles?.profiles?.any { it.signedIn },
+            afterLastSignOut = introAfterSignOut && !introDone,
+            demo = false,
+            ready = reached || earlyHome,
+        )
+        val introUp = introDecision == com.tmplayer.data.IntroRules.Decision.Show
         val tryDemo: (() -> Unit)? = if (demoEntry != null && com.tmplayer.ui.auth.demoLinkShown(demoProfiles?.profiles)) {
             { (context as? android.app.Activity)?.let(demoEntry::open) }
         } else {
             null
         }
         com.tmplayer.ui.components.BrandLoaderHandOff(
-            label = if (earlyHome) {
-                null
-            } else {
-                com.tmplayer.ui.auth.loaderLabel(shownAuth, LocalStrings.current)
+            label = when {
+                earlyHome || introUp -> null
+                introDecision == com.tmplayer.data.IntroRules.Decision.Wait -> LocalStrings.current.loginGettingReady
+                else -> com.tmplayer.ui.auth.loaderLabel(shownAuth, LocalStrings.current)
                     ?: if (holdForHome) LocalStrings.current.loginGettingReady else null
             },
             modifier = Modifier.zIndex(1f),
@@ -2005,69 +2035,83 @@ private fun Root() {
             // The sign in screens, with the line Telegram's API terms ask a third party client to
             // show before sign in under them (the tour that carried it before sign in is gone,
             // CP67). Put away while the keyboard is up, where the room is the field's.
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-                val keyboard = WindowInsets.isImeVisible
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .then(if (keyboard) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars)),
-                ) {
-                    LoginScreen(
-                        state = shownAuth,
-                        submitError = signInError,
-                        onSubmitPassword = { password ->
-                            signInError = null
-                            scope.launch { signInError = Td.submitPassword(password) }
-                        },
-                        onStartOver = {
-                            signInError = null
-                            scope.launch { Td.restartSignIn() }
-                        },
-                        onChooseMethod = { method ->
-                            signInError = null
-                            scope.launch { Td.chooseSignInMethod(method) }
-                        },
-                        onRefreshQr = {
-                            signInError = null
-                            scope.launch { Td.refreshQrCode() }
-                        },
-                        onSubmitPhoneNumber = { number ->
-                            signInError = null
-                            scope.launch { signInError = Td.submitPhoneNumber(number) }
-                        },
-                        onSubmitCode = { code ->
-                            signInError = null
-                            scope.launch { signInError = Td.submitCode(code) }
-                        },
-                        onCancelPhoneEntry = {
-                            signInError = null
-                            scope.launch { Td.cancelPhoneEntry() }
-                        },
-                        onResendCode = {
-                            signInError = null
-                            scope.launch { signInError = Td.resendCode() }
-                        },
-                        onSubmitEmailAddress = { address ->
-                            signInError = null
-                            scope.launch { signInError = Td.submitEmailAddress(address) }
-                        },
-                        onSubmitEmailCode = { code ->
-                            signInError = null
-                            scope.launch { signInError = Td.submitEmailCode(code) }
-                        },
-                        onRun = { block ->
-                            signInError = null
-                            scope.launch { signInError = block() }
-                        },
-                    )
+            if (introUp) {
+                // The intro covers Connecting too, so the first connect waits behind it; Get started
+                // while still connecting lands on the loader, then the number pane.
+                com.tmplayer.ui.auth.IntroScreen(
+                    onGetStarted = {
+                        introDone = true
+                        introAfterSignOut = false
+                        scope.launch { runCatching { settings.markIntroSeen() } }
+                    },
+                    onThemeChoice = { choice -> scope.launch { runCatching { settings.setThemeChoice(choice) } } },
+                    footer = { com.tmplayer.ui.auth.SignInFooter(onTryDemo = tryDemo) },
+                )
+            } else if (introDecision != com.tmplayer.data.IntroRules.Decision.Wait) {
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                    val keyboard = WindowInsets.isImeVisible
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .then(if (keyboard) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars)),
+                    ) {
+                        LoginScreen(
+                            state = shownAuth,
+                            submitError = signInError,
+                            onSubmitPassword = { password ->
+                                signInError = null
+                                scope.launch { signInError = Td.submitPassword(password) }
+                            },
+                            onStartOver = {
+                                signInError = null
+                                scope.launch { Td.restartSignIn() }
+                            },
+                            onChooseMethod = { method ->
+                                signInError = null
+                                scope.launch { Td.chooseSignInMethod(method) }
+                            },
+                            onRefreshQr = {
+                                signInError = null
+                                scope.launch { Td.refreshQrCode() }
+                            },
+                            onSubmitPhoneNumber = { number ->
+                                signInError = null
+                                scope.launch { signInError = Td.submitPhoneNumber(number) }
+                            },
+                            onSubmitCode = { code ->
+                                signInError = null
+                                scope.launch { signInError = Td.submitCode(code) }
+                            },
+                            onCancelPhoneEntry = {
+                                signInError = null
+                                scope.launch { Td.cancelPhoneEntry() }
+                            },
+                            onResendCode = {
+                                signInError = null
+                                scope.launch { signInError = Td.resendCode() }
+                            },
+                            onSubmitEmailAddress = { address ->
+                                signInError = null
+                                scope.launch { signInError = Td.submitEmailAddress(address) }
+                            },
+                            onSubmitEmailCode = { code ->
+                                signInError = null
+                                scope.launch { signInError = Td.submitEmailCode(code) }
+                            },
+                            onRun = { block ->
+                                signInError = null
+                                scope.launch { signInError = block() }
+                            },
+                        )
+                    }
+                    if (!keyboard) com.tmplayer.ui.auth.SignInFooter(onTryDemo = tryDemo)
                 }
-                if (!keyboard) com.tmplayer.ui.auth.SignInFooter(onTryDemo = tryDemo)
             }
             // Telegram ended the session (HX23): why the sign in is back, where a banner about the
             // line would otherwise go.
-            if (!com.tmplayer.ui.connect.signInBannerShown()) {
+            if (!introUp && !com.tmplayer.ui.connect.signInBannerShown()) {
                 com.tmplayer.ui.connect.SessionEndedNote(
                     Modifier
                         .align(Alignment.TopCenter)
@@ -2085,7 +2129,7 @@ private fun Root() {
                     .padding(bottom = if (FormFactor.isTv(context)) com.tmplayer.ui.theme.Tv.SafeV else 20.dp),
             )
             // A sign in pane with no line to Telegram yet: say so before a number goes nowhere.
-            if (com.tmplayer.ui.connect.signInBannerShown()) {
+            if (!introUp && com.tmplayer.ui.connect.signInBannerShown()) {
                 com.tmplayer.ui.connect.ConnectBanner(
                     onOpenProxies = { com.tmplayer.ui.connect.ProxyScreenState.open = true },
                     modifier = Modifier
