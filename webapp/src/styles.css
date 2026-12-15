@@ -817,6 +817,7 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
   display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 12px 16px; border: 0; background: none;
   color: inherit; text-align: start; text-decoration: none; font: inherit; cursor: pointer; transition: background var(--fast) var(--ease);
 }
+.set-row[data-destructive] .set-title { color: var(--error); }
 .set-row:hover { background: var(--hover-layer); }
 .set-row:active { background: var(--press-layer); }
 .set-row[aria-current=page] { background: color-mix(in srgb, var(--accent) 14%, transparent); }

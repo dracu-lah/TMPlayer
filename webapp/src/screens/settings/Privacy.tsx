@@ -72,16 +72,20 @@ export function Privacy() {
                         </div>
                     </div>
                 </Show>
-                <Show when={syncOn() && backupFresh(syncBackupAt())}>
-                    <ActionRow row="sync_restore_before" icon={Clock01Icon} title={t('syncplace.conflict_restore')} subtitle={t('syncplace.conflict_restore_detail', { time: backupWhen() })} onClick={() => !syncRunning() && restore()} />
-                </Show>
-                <Show when={syncOn() || syncHasFile()}>
-                    <ActionRow row="resume_sync_delete" icon={Delete02Icon} title={t('settings.resume_sync_delete')} subtitle={t('settings.resume_sync_delete_detail')} onClick={() => void erased()} />
-                </Show>
                 <div class="set-block">
                     <p class="muted small">{t('syncplace.privacy')}</p>
                 </div>
             </div>
+            <Show when={syncOn() || syncHasFile()}>
+                <div class="set-card">
+                <Show when={syncOn() && backupFresh(syncBackupAt())}>
+                    <ActionRow row="sync_restore_before" icon={Clock01Icon} title={t('syncplace.conflict_restore')} subtitle={t('syncplace.conflict_restore_detail', { time: backupWhen() })} onClick={() => !syncRunning() && restore()} />
+                </Show>
+                <Show when={syncOn() || syncHasFile()}>
+                    <ActionRow row="resume_sync_delete" icon={Delete02Icon} destructive title={t('settings.resume_sync_delete')} subtitle={t('settings.resume_sync_delete_detail')} onClick={() => void erased()} />
+                </Show>
+                </div>
+            </Show>
             <dialog class="confirm" ref={enable} aria-labelledby="sync-enable-title">
                 <h2 id="sync-enable-title">{t('settings.resume_sync_enable_title')}</h2>
                 <p class="muted">{t('settings.resume_sync_enable_message')}</p>

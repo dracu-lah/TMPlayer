@@ -174,9 +174,11 @@ export function Library() {
             <SizeLimits />
             <div class="set-card">
                 <A class="set-row" id={rowDomId('chosen_chats')} href="/added-chats">
-                    <RowBody icon={Message01Icon} title={t('picker.row_title')} subtitle={chosenDetail()} />
+                    <RowBody icon={Message01Icon} tile="page" title={t('picker.row_title')} subtitle={chosenDetail()} />
                     <Chevron />
                 </A>
+            </div>
+            <div class="set-card">
                 <ToggleRow
                     id="posters"
                     icon={Image01Icon}
@@ -216,7 +218,7 @@ export function Library() {
             </div>
             <div class="set-card">
                 {/* One row for Continue watching and Watched together; Watch later is kept. Done at once, with Undo. */}
-                <ActionRow row="clear_history" icon={Delete02Icon} title={t('browse.clear_history')} subtitle={t('browse.clear_history_detail')} onClick={() => void clearHistoryWithUndo()} />
+                <ActionRow row="clear_history" icon={Delete02Icon} destructive title={t('browse.clear_history')} subtitle={t('browse.clear_history_detail')} onClick={() => void clearHistoryWithUndo()} />
             </div>
         </>
     )
