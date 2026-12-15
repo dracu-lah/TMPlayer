@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=412">
+<title>Storage use</title>
+<link rel="stylesheet" href="kit.css">
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+<style>
+  .hero { display: flex; flex-direction: column; align-items: center; padding: 4px 24px 8px; text-align: center; }
+  .donut { width: 176px; height: 176px; position: relative; }
+  .donut svg { width: 176px; height: 176px; transform: rotate(-90deg); }
+  .donut circle { fill: none; stroke-width: 28; }
+  .donut .seg { transition: stroke-dasharray var(--slow) var(--standard), stroke-dashoffset var(--slow) var(--standard), opacity var(--normal) var(--standard);
+    animation: sweep var(--slow) var(--decelerate) both; }
+  .donut .seg.off { opacity: .3; }
+  @keyframes sweep { from { stroke-dasharray: 0 999; } }
+  /* The figure in the hole keeps to font scale 1.3 at most, so it fits the 120 dp hole at 2.0 */
+  .donut .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; --fs: min(var(--fs-root, 1), 1.3); }
+  .donut .mid .unit { font-family: Manrope, sans-serif; font-weight: 700; font-size: calc(16px * var(--fs)); margin-left: 2px; }
+  .share { margin-top: 16px; }
+  .meter { width: 200px; height: 4px; border-radius: 2px; background: var(--surface-highest); margin: 10px auto 0; overflow: hidden; }
+  .meter span { display: block; height: 100%; width: 3%; min-width: 4px; border-radius: 2px; background: var(--accent); }
+  .part { display: flex; align-items: center; gap: 16px; min-height: calc(56px * var(--fs)); padding: 8px 16px; }
+  .part + .part { border-top: 1px solid var(--outline); }
+  .tick { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; }
+  .tick svg.icon { width: 16px; height: 16px; stroke-width: 2.5; }
+  .tick.off { background: none !important; box-shadow: inset 0 0 0 2px var(--h); }
+  .tick.off svg { display: none; }
+  .part .words { flex: 1; min-width: 0; }
+  .part .pct { color: var(--muted); display: block; }
+  .part .size { font-variant-numeric: tabular-nums; color: var(--muted); text-align: end; flex: none; }
+  .part.locked .tick { opacity: .38; }
+  .actions { padding: 16px 16px 0; }
+  .link { display: block; text-align: center; color: var(--accent); padding: 12px; }
+  .kv { display: flex; justify-content: space-between; gap: 16px; align-items: center; min-height: calc(56px * var(--fs)); padding: 8px 16px; }
+  .kv + .kv { border-top: 1px solid var(--outline); }
+  .kv .v { color: var(--muted); text-align: end; }
+</style>
+</head>
+<body>
+<main class="phone">
+  <div class="status">12:00</div>
+  <header class="topbar">
+    <button class="iconbtn" aria-label="Back"><i data-icon="ArrowBack"></i></button>
+    <h1 class="title-l" style="margin-left:8px">Storage use</h1>
+  </header>
+
+  <section class="hero" aria-label="Storage use">
+    <div class="donut" role="img" aria-label="TMPlayer uses 3.4 GB">
+      <svg viewBox="0 0 176 176" id="ring"><circle cx="88" cy="88" r="74" stroke="var(--surface-high)"/></svg>
+      <div class="mid"><div><span class="display-s tabular">3.4</span><span class="unit">GB</span></div></div>
+    </div>
+    <div class="share body-m muted">TMPlayer uses 2.7% of this phone's storage</div>
+    <div class="meter"><span></span></div>
+  </section>
+
+  <div class="card" style="margin-top:16px" id="parts"></div>
+
+  <div class="actions">
+    <button class="btn" id="clear">Clear 3.1 GB</button>
+    <a class="link label-l">Choose videos</a>
+  </div>
+  <p class="note body-s" style="margin-top:0">Nothing is removed from Telegram. You can play or download any of it again.</p>
+
+  <h2 class="section title-s">Keeps itself tidy</h2>
+  <div class="card">
+    <div class="row" tabindex="0"><span class="words"><span class="title-m">Space for recently played</span><span class="body-m muted tabular">10 GB</span></span></div>
+    <div class="row"><span class="words"><span class="title-m">Pictures and posters</span><span class="body-m muted">Removed after 30 days unused</span></span></div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="gesture"></div>
+</main>
+<script>
+  // Parts: Recent Blue, Unfinished Amber, Unmatched Pink, Pictures Teal, Downloads Violet.
+  const parts = [
+    { name: "Recently played", size: 1.9, hue: "--hue-blue", on: true },
+    { name: "Unfinished downloads", size: 0.82, hue: "--hue-amber", on: true },
+    { name: "Pictures and posters", size: 0.31, hue: "--hue-teal", on: true },
+    { name: "Unmatched video files", size: 0.07, hue: "--hue-pink", on: true },
+    { name: "Downloads", size: 0.3, hue: "--hue-violet", on: false },
+  ];
+  const q = new URLSearchParams(location.search);
+  if (q.get("empty") === "1") parts.forEach((p) => (p.size = 0));
+  const sum = parts.reduce((a, p) => a + p.size, 0);
+  const total = sum || 1;
+  if (!sum) {
+    // Empty: the track only, 0 B, one line, no list and no button
+    document.querySelector(".donut .mid").innerHTML = '<div><span class="display-s tabular">0</span><span class="unit">B</span></div>';
+    document.querySelector(".share").textContent = "Nothing stored yet. Videos you play or download show up here.";
+    document.querySelector(".meter").hidden = true;
+    ["parts"].forEach((id) => (document.getElementById(id).hidden = true));
+    document.querySelector(".actions").hidden = true;
+    document.querySelector(".note").hidden = true;
+  }
+  const C = 2 * Math.PI * 74, GAP = 2;
+  const ring = document.getElementById("ring");
+  let at = 0;
+  parts.forEach((p, i) => {
+    const len = (p.size / total) * C;
+    if (len <= 0) return;
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", 88); c.setAttribute("cy", 88); c.setAttribute("r", 74);
+    c.setAttribute("class", "seg" + (p.on ? "" : " off"));
+    c.style.stroke = `var(${p.hue})`;
+    c.style.strokeDasharray = `${Math.max(len - GAP, 1)} ${C}`;
+    c.style.strokeDashoffset = -at;
+    c.style.animationDelay = `${i * 30}ms`;
+    ring.appendChild(c);
+    at += len;
+  });
+  const fmt = (gb) => (gb >= 1 ? gb.toFixed(1) + " GB" : Math.round(gb * 1000) + " MB");
+  const box = document.getElementById("parts");
+  parts.forEach((p) => {
+    const pct = (p.size / total) * 100;
+    const row = document.createElement("div");
+    row.className = "part";
+    row.setAttribute("role", "checkbox");
+    row.setAttribute("aria-checked", String(p.on));
+    row.tabIndex = 0;
+    row.innerHTML = `<span class="tick${p.on ? "" : " off"}" style="background:var(${p.hue}); --h:var(${p.hue})"><i data-icon="Check"></i></span>
+      <span class="words body-l">${p.name}</span>
+      <span class="size body-m"><span style="color:var(--text)">${fmt(p.size)}</span><span class="pct body-s tabular">${pct < 1 ? "<1%" : Math.round(pct) + "%"}</span></span>`;
+    box.appendChild(row);
+  });
+</script>
+</body>
+</html>

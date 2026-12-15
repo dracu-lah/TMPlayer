@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=412">
+<title>Privacy and lock</title>
+<link rel="stylesheet" href="kit.css">
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+<style>
+  /* Switch rows stay plain: text at 16 dp, the switch at the end. Rows that open a page carry the tile and a chevron. */
+  .row .chev { color: var(--muted); width: 20px; height: 20px; }
+  .row.danger .title-m { color: var(--danger-text); }
+</style>
+</head>
+<body>
+<main class="phone">
+  <div class="status">12:00</div>
+  <header class="topbar">
+    <button class="iconbtn" aria-label="Back"><i data-icon="ArrowBack"></i></button>
+    <h1 class="title-l" style="margin-left:8px">Privacy and lock</h1>
+  </header>
+
+  <h2 class="section title-s">App lock</h2>
+  <div class="card">
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-indigo)"><i data-icon="Lock"></i></span>
+      <span class="words"><span class="title-m">Change the PIN</span><span class="body-m muted">Asks for the current PIN first</span></span>
+      <i data-icon="ChevronRight" class="chev"></i>
+    </div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="row" tabindex="0" role="switch" aria-checked="true">
+      <span class="words"><span class="title-m">Ask when the app opens</span><span class="body-m muted">TMPlayer asks for the PIN each time it is opened</span></span>
+      <span class="switch on"></span>
+    </div>
+    <div class="row" tabindex="0" role="switch" aria-checked="false">
+      <span class="words"><span class="title-m">Allowed chats only</span><span class="body-m muted">Browsing shows every chat. Turn on to limit it to the chats you choose</span></span>
+      <span class="switch"></span>
+    </div>
+  </div>
+
+  <h2 class="section title-s">Privacy</h2>
+  <div class="card">
+    <div class="row" tabindex="0" role="switch" aria-checked="false">
+      <span class="words"><span class="title-m">Show sensitive media without blur</span></span>
+      <span class="switch"></span>
+    </div>
+    <div class="row" tabindex="0" role="switch" aria-checked="false">
+      <span class="words"><span class="title-m">Send crash reports</span><span class="body-m muted">Off: nothing is sent. Turn it on to send any crash, so it can be fixed</span></span>
+      <span class="switch"></span>
+    </div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="row" tabindex="0">
+      <span class="tile" style="background:var(--hue-slate)"><i data-icon="Visibility"></i></span>
+      <span class="words"><span class="title-m">Privacy</span><span class="body-m muted">What stays on this phone and which services TMPlayer contacts</span></span>
+      <i data-icon="ChevronRight" class="chev"></i>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:24px">
+    <div class="row danger" tabindex="0">
+      <span class="tile" style="background:var(--hue-red)"><i data-icon="Delete"></i></span>
+      <span class="words"><span class="title-m">Remove the PIN</span><span class="body-m muted">Also turns off asking on open and the kids lock</span></span>
+    </div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="gesture"></div>
+</main>
+</body>
+</html>

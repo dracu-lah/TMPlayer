@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=412">
+<title>Settings search</title>
+<link rel="stylesheet" href="kit.css">
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+<style>
+  .field { flex: 1; display: flex; align-items: center; gap: 8px; height: 48px; border-radius: 24px; background: var(--surface-high); padding: 0 4px 0 16px; margin-right: 8px; }
+  .field input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; caret-color: var(--accent); }
+  .field .clear { width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); }
+  .count { margin: 8px 32px 8px; }
+  .crumb { display: flex; align-items: center; gap: 4px; }
+  .crumb svg.icon { width: 14px; height: 14px; }
+  .empty { padding: 48px 32px; text-align: center; }
+</style>
+</head>
+<body>
+<main class="phone">
+  <div class="status">12:00</div>
+  <header class="topbar">
+    <button class="iconbtn" aria-label="Back"><i data-icon="ArrowBack"></i></button>
+    <label class="field body-l"><input id="q" value="subtitle" aria-label="Search settings"><span class="clear" aria-label="Clear the search"><i data-icon="Close"></i></span></label>
+  </header>
+  <div id="out"></div>
+  <div style="flex:1"></div>
+  <div class="gesture"></div>
+</main>
+<script>
+  // The in-memory index: every row's title, subtitle, page and synonyms (settings.keywords_*), no network.
+  const INDEX = [
+    { t: "Subtitles and audio", s: "Medium · White · Outline · Bottom", page: "Settings", hue: "--hue-violet", icon: "Subtitles" },
+    { t: "Show subtitles", s: "When a video has them", page: "Subtitles and audio", hue: "--hue-violet", icon: "Subtitles" },
+    { t: "Subtitle size", s: "Medium", page: "Subtitles and audio", hue: "--hue-violet", icon: "Subtitles" },
+    { t: "Subtitle style", s: "White · Outline", page: "Subtitles and audio", hue: "--hue-violet", icon: "Subtitles" },
+    { t: "Subtitle position", s: "Bottom", page: "Subtitles and audio", hue: "--hue-violet", icon: "Subtitles" },
+    { t: "Preferred subtitle language", s: "English", page: "Subtitles and audio", hue: "--hue-violet", icon: "Subtitles" },
+    { t: "Sign out of Telegram", s: "", page: "Account", hue: "--hue-blue", icon: "Account", k: "log out logout log off sign off leave exit account" },
+  ];
+  const esc = (x) => x.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  function hl(text, q) {
+    const i = text.toLowerCase().indexOf(q.toLowerCase());
+    return i < 0 ? esc(text) : esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length));
+  }
+  function run() {
+    const q = document.getElementById("q").value.trim();
+    const hits = INDEX.filter((r) => (r.t + " " + r.s + " " + (r.k || "")).toLowerCase().includes(q.toLowerCase()));
+    const out = document.getElementById("out");
+    if (!hits.length) {
+      out.innerHTML = `<p class="empty body-l muted">Nothing in Settings matches “${esc(q)}”. Try another word, or open a page below.</p>`;
+      return;
+    }
+    out.innerHTML = `<p class="count body-m muted" role="status">${hits.length === 1 ? "1 result" : hits.length + " results"}</p><div class="card">` + hits.map((r) => `
+      <div class="row" tabindex="0">
+        <span class="tile" style="background:var(${r.hue})"><i data-icon="${r.icon}"></i></span>
+        <span class="words"><span class="title-m one">${hl(r.t, q)}</span>
+        <span class="body-m muted crumb one">${r.page === "Settings" ? hl(r.s, q) : esc(r.page) + (r.s ? " · " + hl(r.s, q) : "")}</span></span>
+      </div>`).join("") + "</div>";
+    tmIcons(out);
+  }
+  const qp = new URLSearchParams(location.search);
+  if (qp.get("q") !== null) document.getElementById("q").value = qp.get("q");
+  document.getElementById("q").addEventListener("input", run);
+  document.addEventListener("DOMContentLoaded", run);
+</script>
+</body>
+</html>

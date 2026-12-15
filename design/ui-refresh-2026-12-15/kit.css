@@ -1,0 +1,162 @@
+/*
+ * UI refresh mocks (2026-12-15). Every value here is copied from the app, not invented:
+ * colours from TmSchemes.Dark / Light (ui/.../theme/Palette.kt) through the Tone roles (Tone.kt),
+ * type from TmTouchTypography (Palette.kt:458-470) with Manrope on display, headline and titleLarge
+ * (DisplayFont.kt), shapes from Corner (Palette.kt:90-105), motion from Motion.kt.
+ * The body face on Android is the system Roboto; these mocks fall back to Noto Sans where Roboto
+ * is not installed. The tile hues are the proposal (TileHues, plan item 2), measured in tiles.md.
+ */
+@font-face { font-family: "Manrope"; src: url(fonts/Manrope-600.ttf); font-weight: 600; }
+@font-face { font-family: "Manrope"; src: url(fonts/Manrope-700.ttf); font-weight: 700; }
+@font-face { font-family: "Manrope"; src: url(fonts/Manrope-800.ttf); font-weight: 800; }
+
+:root {
+  --fs: 1;
+  /* Tone roles, dark (TmSchemes.Dark) */
+  --bg: #0C0E10;            /* Tone.background */
+  --surface: #15181B;       /* Tone.surface = surfaceContainerLow */
+  --surface-mid: #1A1D20;   /* surfaceContainer */
+  --surface-high: #23272A;  /* Tone.surfaceHigh */
+  --surface-highest: #2D3134;
+  --text: #F2F4F5;          /* onSurface */
+  --muted: #AEB5BB;         /* onSurfaceVariant */
+  --accent: #79D0F5;        /* primary */
+  --outline: #2E3337;       /* Tone.outline = outlineVariant */
+  --outline-strong: #8A9297;/* outline */
+  --btn: #004D64;           /* TmButton dark: primaryContainer */
+  --on-btn: #BEE9FF;        /* onPrimaryContainer */
+  --tonal: #354A53;         /* secondaryContainer */
+  --on-tonal: #D0E6F2;
+  --step-disc: #004D64;     /* primaryContainer */
+  --on-step-disc: #BEE9FF;
+  --switch-on: #79D0F5; --switch-on-thumb: #003546; --switch-off-track: #2D3134; --switch-off-thumb: #8A9297;
+  --card-line: transparent; /* daylight adds a hairline round the group (groupedCard) */
+
+  /* Tile hues (proposal): one fill per hue in both themes, white glyph >= 4.5:1 */
+  --hue-blue: #1A72E8; --hue-sky: #1D7EAD; --hue-cyan: #1E8192; --hue-teal: #1E847A;
+  --hue-green: #23891A; --hue-amber: #A26A1B; --hue-orange: #BD5A1B; --hue-red: #E42628;
+  --hue-pink: #D33490; --hue-violet: #9550EC; --hue-indigo: #6566EC; --hue-slate: #6A7888;
+
+  /* Motion.kt */
+  --fast: 100ms; --normal: 200ms; --slow: 300ms;
+  --standard: cubic-bezier(.2, 0, 0, 1);
+  --decelerate: cubic-bezier(.05, .7, .1, 1);
+  --accelerate: cubic-bezier(.3, 0, .8, .15);
+}
+:root[data-theme="light"] {
+  --bg: #F6FAFD; --surface: #F0F4F8; --surface-mid: #EAEEF2; --surface-high: #E4E9EC; --surface-highest: #DEE3E7;
+  --text: #171C1F; --muted: #40484C; --accent: #00677F; --outline: #C0C8CD; --outline-strong: #70787D;
+  --btn: #00677F; --on-btn: #FFFFFF; --tonal: #CFE6F1; --on-tonal: #071E26;
+  --step-disc: #B6EAFF; --on-step-disc: #001F28;
+  --switch-on: #00677F; --switch-on-thumb: #FFFFFF; --switch-off-track: #DEE3E7; --switch-off-thumb: #70787D;
+  --card-line: #C0C8CD;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font-family: Roboto, "Noto Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-size: calc(16px * var(--fs)); line-height: 1.5;
+}
+::selection { background: var(--accent); color: var(--bg); }
+.phone { width: 412px; min-height: 915px; position: relative; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
+.status { height: 32px; flex: none; display: flex; align-items: center; padding: 0 24px; font-size: 14px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.gesture { height: 24px; flex: none; display: flex; justify-content: center; align-items: center; }
+.gesture::after { content: ""; width: 108px; height: 4px; border-radius: 2px; background: var(--text); opacity: .45; }
+
+/* Type: TmTouchTypography */
+.display-s { font-family: Manrope, sans-serif; font-weight: 800; font-size: calc(32px * var(--fs)); line-height: 1.125; letter-spacing: -0.5px; }
+.headline-m { font-family: Manrope, sans-serif; font-weight: 600; font-size: calc(28px * var(--fs)); line-height: 1.29; }
+.headline-s { font-family: Manrope, sans-serif; font-weight: 700; font-size: calc(24px * var(--fs)); line-height: 1.33; letter-spacing: -0.01em; }
+.title-l { font-family: Manrope, sans-serif; font-weight: 700; font-size: calc(22px * var(--fs)); line-height: 1.27; }
+.title-m { font-size: calc(16px * var(--fs)); line-height: 1.5; font-weight: 500; }
+.title-s { font-size: calc(14px * var(--fs)); line-height: 1.43; font-weight: 600; }
+.body-l { font-size: calc(16px * var(--fs)); line-height: 1.5; }
+.body-m { font-size: calc(14px * var(--fs)); line-height: 1.43; }
+.body-s { font-size: calc(12px * var(--fs)); line-height: 1.33; }
+.label-l { font-size: calc(14px * var(--fs)); line-height: 1.43; font-weight: 500; }
+.label-s { font-size: calc(11px * var(--fs)); line-height: 1.45; font-weight: 500; }
+.muted { color: var(--muted); }
+.tabular { font-variant-numeric: tabular-nums; }
+
+svg.icon { width: 24px; height: 24px; flex: none; display: block; }
+
+/* Top bar (incumbent phone header: back, mark, title) */
+.topbar { display: flex; align-items: center; gap: 4px; height: 64px; padding: 0 8px; flex: none; }
+.iconbtn { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--text); background: none; border: 0; }
+.iconbtn:active { transform: scale(.92); transition: transform var(--fast) var(--standard); }
+.topbar .mark { width: 32px; height: 32px; margin: 0 8px 0 4px; }
+.topbar h1 { margin: 0; }
+
+.search { margin: 8px 16px 8px; min-height: calc(56px * var(--fs)); border: 1px solid var(--outline-strong); border-radius: 16px; display: flex; align-items: center; gap: 16px; padding: 0 16px; color: var(--muted); }
+
+/* Section header (proposal): above the card, accent, sentence case */
+.section { color: var(--accent); margin: 24px 32px 8px; }
+.section:first-child { margin-top: 8px; }
+
+/* Grouped card (groupedCard): Corner.Large outer corners, full width dividers */
+.card { margin: 0 16px; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--card-line); }
+.row { display: flex; align-items: center; gap: 16px; min-height: calc(72px * var(--fs)); padding: 12px 16px; position: relative; }
+.row + .row { border-top: 1px solid var(--outline); }
+.row .words { flex: 1; min-width: 0; }
+.row .words .title-m, .row .words .body-m { display: block; }
+.row .words .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row:active { background: color-mix(in srgb, var(--text) 10%, transparent); }
+
+/* Tiles: solid hue, white glyph (proposal) */
+.tile { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; color: #FFFFFF; flex: none; }
+.tile svg.icon { width: 20px; height: 20px; }
+/* Quiet chip for switch and info rows: neutral, no hue */
+.chip { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; color: var(--muted); background: var(--surface-high); flex: none; }
+.chip svg.icon { width: 20px; height: 20px; }
+
+/* M3 switch */
+.switch { width: 52px; height: 32px; border-radius: 16px; position: relative; flex: none; background: var(--switch-off-track); box-shadow: inset 0 0 0 2px var(--switch-off-thumb); }
+.switch::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; top: 8px; left: 8px; background: var(--switch-off-thumb); }
+.switch.on { background: var(--switch-on); box-shadow: none; }
+.switch.on::after { width: 24px; height: 24px; top: 4px; left: 24px; background: var(--switch-on-thumb); }
+
+/* Buttons */
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 999px; font: inherit; font-weight: 500; font-size: calc(16px * var(--fs)); min-height: 52px; padding: 0 24px; width: 100%; background: var(--btn); color: var(--on-btn); transition: transform var(--fast) var(--standard); }
+.btn:active { transform: scale(.97); }
+.btn[disabled] { background: color-mix(in srgb, var(--text) 12%, transparent); color: color-mix(in srgb, var(--text) 38%, transparent); }
+.btn.tonal { background: var(--tonal); color: var(--on-tonal); min-height: 48px; }
+.btn.text { background: none; color: var(--accent); min-height: 48px; }
+
+.note { margin: 12px 32px 0; color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+}
+/* still=1: the settled frame, for screenshots (no animation at all, so nothing waits on a timeline) */
+:root[data-still] *, :root[data-still] *::before, :root[data-still] *::after { animation: none !important; transition: none !important; }
+
+/* Floating (Surfaces.kt): menu Corner.ExtraSmall on FloatingTone.menu, dialog Corner.ExtraLarge on
+   surfaceContainerHigh, scrim black at 0.6, shadow 3 dp */
+:root { --menu: #15181B; --dialog: #23272A; --scrim: rgba(0,0,0,.6); --danger: #FFB4AB; --on-danger: #690005; --danger-text: #FFB4AB; } /* M3 error / onError */
+:root[data-theme="light"] { --menu: #FFFFFF; --dialog: #E4E9EC; --danger-text: #BA1A1A; --danger: #BA1A1A; --on-danger: #FFFFFF; }
+.menu { position: absolute; background: var(--menu); border-radius: 4px; padding: 8px 0; min-width: 224px; box-shadow: 0 3px 10px rgba(0,0,0,.28), 0 0 0 1px var(--card-line); z-index: 5; }
+.menu .item { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px 0 12px; }
+.menu .item.danger { color: var(--danger-text); }
+.menu hr { border: 0; border-top: 1px solid var(--outline); margin: 8px 0; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 4; }
+.dialog { position: absolute; left: 24px; right: 24px; top: 50%; transform: translateY(-50%); background: var(--dialog); border-radius: 28px; padding: 24px; z-index: 5; }
+.dialog h2 { margin: 0 0 16px; }
+.dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
+.dialog .actions .btn { width: auto; min-height: 40px; padding: 0 16px; }
+.btn.danger { background: var(--danger); color: var(--on-danger); }
+.check { width: 20px; height: 20px; border-radius: 4px; border: 2px solid var(--outline-strong); flex: none; display: grid; place-items: center; }
+.check.on { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.check.on svg.icon { width: 16px; height: 16px; stroke-width: 2.5; }
+/* Round icon button over the content (Settings top bar): 48 target, 40 disc */
+.overbtn { width: 48px; height: 48px; display: grid; place-items: center; background: none; border: 0; color: var(--text); padding: 0; }
+.overbtn > span { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--surface-high) 86%, transparent); }
+.overbtn:active > span { transform: scale(.92); transition: transform var(--fast) var(--standard); }
+.spinner { width: 48px; height: 48px; }
+.spinner circle { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 90 150; transform-origin: 50% 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+mark { background: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+[hidden] { display: none !important; }

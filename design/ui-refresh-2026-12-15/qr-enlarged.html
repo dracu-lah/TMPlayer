@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=412">
+<title>QR code, enlarged</title>
+<link rel="stylesheet" href="kit.css">
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+<style>
+  /* Always white, whatever the theme: a camera reads dark on light best. Brightness raised while open. */
+  .full { position: absolute; inset: 0; background: #FFFFFF; color: #171C1F; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
+    animation: open var(--normal) var(--decelerate) both; }
+  @keyframes open { from { opacity: 0; transform: scale(.9); } }
+  .full img { width: min(calc(100vw - 48px), calc(100vh - 48px), 520px); aspect-ratio: 1; image-rendering: pixelated; }
+  .x { position: absolute; top: 40px; right: 12px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #EAEEF2; color: #171C1F; border: 0; }
+  .hint { color: #40484C; }
+</style>
+</head>
+<body>
+<main class="phone">
+  <div class="full" role="dialog" aria-label="Sign in code">
+    <button class="x" aria-label="Close"><i data-icon="Close"></i></button>
+    <img src="qr.svg" alt="Sign in code">
+    <p class="hint body-m">Tap anywhere to close</p>
+  </div>
+</main>
+</body>
+</html>

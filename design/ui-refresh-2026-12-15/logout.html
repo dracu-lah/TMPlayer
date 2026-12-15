@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=412">
+<title>Sign out</title>
+<link rel="stylesheet" href="kit.css">
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+<style>
+  .under { position: absolute; inset: 0; opacity: 1; }
+  .under iframe { border: 0; width: 412px; height: 915px; pointer-events: none; }
+  .tickrow { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; }
+  .tickrow .check { margin-top: 2px; }
+  /* Blocking state: full screen, page colour, spinner and one line; the skip appears after 15 s (LogOutWait.ANSWER_MS) */
+  .busy { position: absolute; inset: 0; background: var(--bg); z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px; text-align: center;
+    animation: fade var(--normal) var(--standard) both; }
+  @keyframes fade { from { opacity: 0; } }
+  .busy .slow { margin-top: 12px; max-width: 320px; }
+  .busy .slow .btn { margin-top: 16px; }
+</style>
+</head>
+<body>
+<main class="phone">
+  <div class="under"><iframe id="under" src="settings-main.html" title=""></iframe></div>
+
+  <div id="ask" hidden>
+    <div class="scrim"></div>
+    <div class="dialog" role="alertdialog" aria-labelledby="t">
+      <h2 class="headline-s" id="t">Sign out of Telegram as Alex Rivera?</h2>
+      <p class="body-m muted" style="margin:0">You will be signed out. Recently played videos, favourites, watched list and progress go with it.</p>
+      <label class="tickrow body-m"><span class="check on"><i data-icon="Check"></i></span>Save my settings backup to my Saved Messages first</label>
+      <label class="tickrow body-m"><span class="check"></span>Also delete my downloads (1.2 GB)</label>
+      <div class="actions">
+        <button class="btn text" autofocus>Cancel</button>
+        <button class="btn danger">Sign out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="busy" id="busy" hidden role="status" aria-live="polite">
+    <svg class="spinner" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/></svg>
+    <p class="title-m" style="margin:0" id="busyLine">Signing out…</p>
+    <div class="slow" id="slow" hidden>
+      <p class="body-m muted" style="margin:0">Telegram is not answering. Sign out here only? The session stays until you end it in Telegram's Devices.</p>
+      <button class="btn tonal">Sign out here anyway</button>
+    </div>
+  </div>
+</main>
+<script>
+  const q = new URLSearchParams(location.search);
+  const theme = q.get("theme") || "dark";
+  document.getElementById("under").src = "settings-main.html?theme=" + theme + "&fs=" + (q.get("fs") || "1");
+  const st = q.get("state") || "ask";
+  if (st === "ask") document.getElementById("ask").hidden = false;
+  if (st === "busy" || st === "slow") document.getElementById("busy").hidden = false;
+  if (st === "slow") document.getElementById("slow").hidden = false;
+  if (st === "switch") { document.getElementById("busy").hidden = false; document.getElementById("busyLine").textContent = "Opening Maya"; }
+</script>
+</body>
+</html>

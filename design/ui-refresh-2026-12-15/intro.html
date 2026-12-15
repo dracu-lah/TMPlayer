@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=412">
+<title>Intro carousel</title>
+<link rel="stylesheet" href="kit.css">
+<script src="kit.js"></script>
+<script src="intro-stage.js"></script>
+<style>
+  /* Intro, round 2 (2026-12-15): one fixed stage morphs between the pages (intro-stage.js); only the words
+     slide. Every figure is in the plan, UR-10 "Intro stage spec". Query: theme, fs, dir=rtl, page=1..4,
+     pos=0..3 (freeze the pager), t=ms (freeze the idle clock), still=1, reduce=1, land=1, w= and h= (screen size). */
+  :root { --reveal: 450ms; --reveal-ease: cubic-bezier(.4, 0, .2, 1); --gloss-period: 5600ms; --stage: 200px; }
+  .phone { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .phone:not(.land) { height: 915px; min-height: 0; }
+  .top { height: 56px; flex: none; display: flex; justify-content: flex-end; align-items: center; padding: 0 8px; } /* the toggle only: page 1's big logo carries the brand */
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand img { width: 28px; height: 28px; }
+  .toggle { width: 48px; height: 48px; border-radius: 50%; border: 0; background: none; color: var(--accent); display: grid; place-items: center; padding: 0; cursor: pointer; transition: transform var(--fast) var(--standard); }
+  .toggle:active { transform: scale(.92); }
+  .toggle svg { width: 24px; height: 24px; }
+
+  .middle { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; cursor: grab; }
+  .middle.dragging { cursor: grabbing; }
+  .stage-box { width: var(--stage); height: var(--stage); margin: 0 auto 40px; position: relative; flex: none; }
+  .stage-box svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .stage-box svg + svg { opacity: 0; }
+  .viewport.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); } /* more words below: a 24 px fade is the cue */
+  .stage-box.gone { display: none; } /* under 112 of room the words get the space */
+  .viewport { overflow-x: hidden; overflow-y: auto; position: relative; flex: 0 1 auto; min-height: 0; }
+  .track { display: flex; will-change: transform; }
+  .page { flex: none; width: 100%; padding: 0 32px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+  /* Android 14+ scales large text less (nonlinear font scaling): the 24 sp title grows about half as fast. */
+  .page h1.headline-s { font-size: calc(24px * var(--fs-h, 1)); }
+  .page h1 { margin: 0 0 12px; min-height: calc(64px * var(--fs-h, 1)); display: flex; align-items: flex-end; justify-content: center; text-wrap: balance; }
+  .page p { margin: 0; color: var(--muted); max-width: 320px; text-wrap: pretty; }
+  .page p b { color: var(--text); font-weight: 600; }
+
+  /* Dots: 6 px dots and a 24 px pill, 8 px between every pair of neighbours (row 66 wide); the pill stretches to the next slot during a swipe. */
+  .dots { position: relative; width: 66px; height: 24px; flex: none; margin: 24px auto 0; }
+  .dots i { position: absolute; top: 9px; width: 6px; height: 6px; border-radius: 3px; background: var(--text); opacity: .5; }
+  .dots .pill { position: absolute; top: 9px; height: 6px; border-radius: 3px; background: var(--text); left: 0; width: 24px; }
+  :root[dir="rtl"] .dots { transform: scaleX(-1); }
+
+  .cta { padding: 0 24px; flex: none; margin-top: 24px; }
+  .cta .btn { max-width: 360px; margin: 0 auto; }
+  .cta .btn { position: relative; overflow: hidden; isolation: isolate; cursor: pointer; }
+  .cta .btn::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; pointer-events: none; z-index: -1;
+    background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,0) 20%, rgba(255,255,255,var(--gloss-a)) 50%, rgba(255,255,255,0) 80%, transparent 100%);
+    transform: translateX(-100%); animation: gloss var(--gloss-period) cubic-bezier(.45, 0, .55, 1) 1600ms infinite; }
+  :root { --gloss-a: .16; } :root[data-theme="light"] { --gloss-a: .12; }
+  .cta .btn:active::after, .cta.paused .btn::after { animation-play-state: paused; }
+  .cta.rest .btn::after { animation: none; } /* 20 s without a touch: the gloss stops; a touch restarts it */
+  @keyframes gloss { 0% { transform: translateX(-100%); } 19.64%, 100% { transform: translateX(222%); } } /* 1100 of 5600 ms */
+  .foot { padding: 12px 24px 4px; text-align: center; flex: none; }
+
+  /* Landscape (height under 480): stage in the start 40 %, words, dots and button in the rest. */
+  .phone.land { width: 915px; min-height: 412px; height: 412px; display: grid; grid-template-columns: 40% 60%;
+    grid-template-rows: 32px 56px 1fr auto auto auto 24px; grid-template-areas: "s s" "t t" "a w" "a d" "a c" "a f" "g g"; }
+  .land .status { grid-area: s; } .land .top { grid-area: t; } .land .middle { display: contents; }
+  .land .stage-box { grid-area: a; align-self: center; margin: 0 auto; }
+  .land .viewport { grid-area: w; align-self: center; } .land .dots { grid-area: d; margin: 8px auto 4px; }
+  .land .cta { margin-top: 8px; }
+  .land .cta { grid-area: c; } .land .foot { grid-area: f; padding-top: 8px; } .land .gesture { grid-area: g; }
+
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: reveal var(--reveal) var(--reveal-ease) both; }
+  @keyframes reveal { from { clip-path: circle(0 at var(--rx) var(--ry)); } to { clip-path: circle(var(--rr) at var(--rx) var(--ry)); } }
+  @keyframes xfade { from { opacity: 0; } }
+  :root[data-reduce] ::view-transition-new(root) { animation: xfade var(--normal) var(--standard) both; }
+  :root[data-reduce] .cta .btn::after, :root[data-still] .cta .btn::after { display: none; }
+  @media (prefers-reduced-motion: reduce) { .cta .btn::after { display: none; } ::view-transition-new(root) { animation: xfade var(--normal) var(--standard) both !important; } }
+</style>
+</head>
+<body>
+<main class="phone" id="phone">
+  <div class="status">12:00</div>
+  <div class="top">
+    <button class="toggle" id="toggle" aria-label="Switch to light theme"><svg id="toggleIcon"></svg></button>
+  </div>
+  <div class="middle" id="mid">
+    <div class="stage-box" id="stageBox"><svg id="stageA"></svg><svg id="stageB"></svg></div>
+    <div class="viewport" id="vp" aria-roledescription="carousel">
+      <div class="track" id="track">
+        <section class="page" aria-roledescription="slide" aria-label="1 of 4">
+          <h1 class="headline-s">TMPlayer</h1>
+          <p class="body-l">A player for the <b>videos already in your Telegram chats</b> and channels.</p>
+        </section>
+        <section class="page" aria-roledescription="slide" aria-label="2 of 4">
+          <h1 class="headline-s">Starts while it loads</h1>
+          <p class="body-l">A video plays as it arrives, so even <b>a large file starts in seconds</b>.</p>
+        </section>
+        <section class="page" aria-roledescription="slide" aria-label="3 of 4">
+          <h1 class="headline-s">Your subtitles, your languages</h1>
+          <p class="body-l">Pick <b>audio and subtitle tracks</b>, or add a subtitle file of your own.</p>
+        </section>
+        <section class="page" aria-roledescription="slide" aria-label="4 of 4">
+          <h1 class="headline-s">Just you and Telegram</h1>
+          <p class="body-l">You sign in to Telegram directly, and your videos <b>come straight from it</b>.</p>
+        </section>
+      </div>
+    </div>
+    <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="pill" id="pill"></span></div>
+  </div>
+  <div class="cta" id="cta"><button class="btn">Get started</button></div>
+  <p class="foot label-s muted">TMPlayer is an unofficial app that uses the Telegram API. It is not made by Telegram.</p>
+  <div class="gesture"></div>
+</main>
+<script>
+(function () {
+  const S = window.IntroStage, N = 4;
+  const q = new URLSearchParams(location.search);
+  const root = document.documentElement;
+  if (q.get("reduce") === "1") root.dataset.reduce = "";
+  if (q.get("land") === "1") document.getElementById("phone").classList.add("land");
+  if (q.has("w")) { const ph = document.getElementById("phone"); ph.style.width = parseInt(q.get("w"), 10) + "px"; ph.style.height = parseInt(q.get("h") || "915", 10) + "px"; }
+  const rtl = root.dir === "rtl";
+  const frozenPos = q.has("pos") ? parseFloat(q.get("pos")) : null;
+  const frozenT = q.has("t") ? parseFloat(q.get("t")) : null;
+  const isStill = () => root.hasAttribute("data-still");
+  const reduced = () => root.hasAttribute("data-reduce") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const mid = document.getElementById("mid"), vp = document.getElementById("vp"), track = document.getElementById("track");
+  const pages = [...track.children], dots = [...document.querySelectorAll(".dots i")], pill = document.getElementById("pill");
+  const box = document.getElementById("stageBox"), svgA = document.getElementById("stageA"), svgB = document.getElementById("stageB");
+
+  let settled = Math.min(N - 1, Math.max(0, (parseInt(q.get("page") || "1", 10) || 1) - 1));
+  let pos = frozenPos != null ? frozenPos : settled;
+  let spring = null, drag = null, settledAt = performance.now(), lastInput = performance.now(), openAt = null;
+  let shownPage = Math.round(pos), fade = null;
+  const stage = { x: pos, v: 0 }; // the stage's own position, following the pager (IntroStage.FOLLOW)
+
+  // Stage size: whatever the words, dots and button leave, between 112 and 200 (240 on a tablet column).
+  function sizeStage() {
+    if (document.getElementById("phone").classList.contains("land")) {
+      box.style.setProperty("--stage", Math.max(112, Math.min(200, 412 - 32 - 56 - 24 - 48)) + "px"); return;
+    }
+    box.classList.remove("gone"); box.style.setProperty("--stage", "200px");
+    const dotsH = 48, room = mid.clientHeight - vp.scrollHeight - dotsH - 40 - 16;
+    box.style.setProperty("--stage", Math.max(112, Math.min(200, room)) + "px");
+    box.classList.toggle("gone", room < 112);
+  }
+
+  // Idle: starts 300 ms after a page settles, from its base pose; stops (at the end of a cycle, back on the
+  // base pose) once 20 s have passed without a touch. Weight 1 when settled, 0 from a quarter of a swipe.
+  const IDLE_DELAY = 300, IDLE_FOR = 20000;
+  function tauOf(n, now) {
+    if (frozenT != null) return n === settled ? frozenT + S.IDLE[n].phase0 : null;
+    if (reduced() || isStill() || n !== settled) return null;
+    const run = now - settledAt - IDLE_DELAY;
+    if (run <= 0) return null;
+    const I = S.IDLE[n];
+    const stopAfter = Math.max(0, lastInput + IDLE_FOR - settledAt - IDLE_DELAY);
+    const cycles = Math.ceil(stopAfter / I.period);
+    if (run >= cycles * I.period) return null; // rested on the base pose
+    return I.phase0 + run;
+  }
+  const idleW = (n) => Math.max(0, 1 - 4 * Math.abs(stage.x - n));
+
+  const A = (S.init(), S.mount(svgA)), B = S.mount(svgB);
+  const tog = S.mountToggle(document.getElementById("toggleIcon"));
+  let toggleM = root.dataset.theme === "light" ? 1 : 0, toggleAnim = null;
+
+  { const fs = parseFloat(getComputedStyle(root).getPropertyValue("--fs")) || 1; root.style.setProperty("--fs-h", String(1 + (fs - 1) * 0.5)); }
+  const cue = () => vp.classList.toggle("more", vp.scrollTop + vp.clientHeight < vp.scrollHeight - 2);
+  vp.addEventListener("scroll", cue);
+  function W() { return vp.clientWidth; }
+  function renderWords() {
+    const x = (rtl ? 1 : -1) * pos * W();
+    track.style.transform = `translateX(${x}px)`;
+    pages.forEach((p, j) => { p.style.opacity = Math.max(0, Math.min(1, 1 - Math.abs(j - pos) / 0.6)).toFixed(3); p.inert = Math.abs(j - pos) > 0.5; });
+  }
+  function renderDots() {
+    // Rest layout with page a active: slots 6 wide, the active one 24, 8 between neighbours.
+    const layout = (a) => { const o = []; let x = 0; for (let j = 0; j < N; j++) { const w = j === a ? 24 : 6; o.push(x + w / 2); x += w + 8; } return o; };
+    const p = reduced() ? Math.round(pos) : Math.min(N - 1, Math.max(0, pos));
+    const i = Math.min(N - 2, Math.floor(p)), f = p - i, A = layout(i), B = layout(i + 1);
+    dots.forEach((d, k) => { d.style.left = (A[k] + (B[k] - A[k]) * f - 3) + "px"; }); // dots i and i+1 slide; the rest stay
+    const L0 = A[i] - 12; // left edge of the pill's slot
+    const lead = L0 + 24 + 14 * Math.min(1, 2 * f), trail = L0 + 14 * Math.max(0, 2 * f - 1);
+    pill.style.left = trail + "px"; pill.style.width = (lead - trail) + "px";
+  }
+  function renderStage(now) {
+    if (openAt != null && !reduced() && !isStill()) {
+      const t = now - openAt;
+      if (t < S.MORPH_IN.hold + S.MORPH_IN.dur && Math.abs(pos) < 1e-3) { A.draw(S.morphIn(t)); return true; }
+      openAt = null;
+    }
+    if (reduced()) {
+      // No scrub, no tilt, no idle: the nearest page's pose, crossfaded over 200 ms when it changes.
+      const n = Math.round(Math.min(N - 1, Math.max(0, pos)));
+      if (n !== shownPage) { B.draw(S.frameAt(shownPage)); fade = { from: now }; shownPage = n; }
+      A.draw(S.frameAt(n));
+      if (fade) {
+        const k = Math.min(1, (now - fade.from) / 200);
+        svgB.style.opacity = (1 - S.EASE.standard(k)).toFixed(3); svgA.style.opacity = S.EASE.standard(k).toFixed(3);
+        if (k >= 1) { fade = null; svgB.style.opacity = 0; svgA.style.opacity = 1; }
+        return !!fade;
+      }
+      return false;
+    }
+    const sign = (stage.x >= settled ? 1 : -1) * (rtl ? -1 : 1);
+    A.draw(S.frameAt(stage.x, { tauOf: (n) => tauOf(n, now), idleW, sign }));
+    if (frozenT != null || isStill()) return false;
+    return tauOf(settled, now) != null || now - settledAt < IDLE_DELAY + 50;
+  }
+  function renderToggle(now) {
+    if (toggleAnim) {
+      const k = Math.min(1, (now - toggleAnim.from) / (reduced() ? 1 : 300));
+      toggleM = toggleAnim.a + (toggleAnim.b - toggleAnim.a) * S.EASE.standard(k);
+      if (k >= 1) toggleAnim = null;
+    }
+    tog.draw(toggleM);
+    return !!toggleAnim;
+  }
+
+  let raf = 0;
+  function frame(now) {
+    raf = 0;
+    let busy = false;
+    if (spring) {
+      const dt = Math.min(48, now - spring.last); spring.last = now;
+      S.springStep(spring, spring.target, Math.max(1, Math.round(dt)));
+      pos = spring.x;
+      if (Math.abs(spring.x - spring.target) < 5e-4 && Math.abs(spring.v) < 5e-3) { pos = spring.target; spring = null; onSettle(); }
+      busy = true;
+    }
+    const dts = Math.max(1, Math.min(48, Math.round(now - (stage.last || now)))); stage.last = now;
+    if (reduced() || isStill() || frozenPos != null) { stage.x = pos; stage.v = 0; }
+    else { S.springStep(stage, pos, dts, S.FOLLOW); if (Math.abs(stage.x - pos) > 5e-4 || Math.abs(stage.v) > 5e-3) busy = true; else { stage.x = pos; stage.v = 0; } }
+    renderWords(); renderDots();
+    busy = renderStage(now) || busy;
+    busy = renderToggle(now) || busy;
+    if (busy || drag) kick();
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+
+  function onSettle() {
+    const n = Math.round(pos);
+    if (n !== settled) { settled = n; if (navigator.vibrate) navigator.vibrate(8); } // Haptic.Tick on a new page, never mid drag
+    settledAt = performance.now();
+    kick();
+  }
+  function goTo(n, v0) {
+    const target = Math.min(N - 1, Math.max(0, n));
+    lastInput = performance.now();
+    if (reduced()) { pos = target; spring = null; onSettle(); kick(); return; }
+    spring = { x: pos, v: v0 || 0, target, last: performance.now() };
+    kick();
+  }
+
+  // Drag: the words follow the finger 1:1 and the stage scrubs; release snaps on HeroTurn.
+  function down(e) {
+    if (e.button !== 0 || e.target.closest("button") || frozenPos != null) return;
+    if (drag) return; // a second finger is ignored
+    spring = null; openAt = null;
+    drag = { id: e.pointerId, x0: e.clientX, p0: pos, from: Math.round(pos), hist: [[e.timeStamp, e.clientX]] };
+    e.currentTarget.setPointerCapture(e.pointerId); mid.classList.add("dragging"); lastInput = performance.now(); kick();
+  }
+  function move(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = (e.clientX - drag.x0) * (rtl ? -1 : 1);
+    let p = drag.p0 - dx / W();
+    if (p < 0) p = -0.25 * Math.min(0.6, -p);           // resistance past the first page
+    if (p > N - 1) p = N - 1 + 0.25 * Math.min(0.6, p - N + 1); // and past the last
+    pos = Math.max(drag.from - 1, Math.min(drag.from + 1, p)); // one page per gesture
+    drag.hist.push([e.timeStamp, e.clientX]); if (drag.hist.length > 6) drag.hist.shift();
+    lastInput = performance.now(); kick();
+  }
+  function up(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const h = drag.hist, a = h[0], b = h[h.length - 1];
+    const vx = b[0] > a[0] ? ((b[1] - a[1]) / (b[0] - a[0])) * 1000 * (rtl ? -1 : 1) : 0; // px per second
+    const v = -vx / W(); // pages per second
+    let n = drag.from;
+    if (Math.abs(vx) > 400) n = drag.from + (vx < 0 ? 1 : -1);          // a fling past 400 dp/s turns the page
+    else if (pos - drag.from > 0.5) n = drag.from + 1; else if (drag.from - pos > 0.5) n = drag.from - 1;
+    drag = null; mid.classList.remove("dragging");
+    goTo(n, v);
+  }
+  for (const t of [mid, document.getElementById("stageBox")]) {
+    t.addEventListener("pointerdown", down); t.addEventListener("pointermove", move);
+    t.addEventListener("pointerup", up); t.addEventListener("pointercancel", up);
+  }
+  document.addEventListener("keydown", (e) => {
+    const fwd = rtl ? "ArrowLeft" : "ArrowRight", back = rtl ? "ArrowRight" : "ArrowLeft";
+    if (e.key === fwd) goTo(Math.round(pos) + 1); if (e.key === back) goTo(Math.round(pos) - 1);
+  });
+
+  // Gloss pauses when the button is off screen or the page is hidden
+  const cta = document.getElementById("cta");
+  new IntersectionObserver(([en]) => cta.classList.toggle("paused", !en.isIntersecting)).observe(cta);
+  document.addEventListener("visibilitychange", () => cta.classList.toggle("paused", document.hidden));
+  setInterval(() => cta.classList.toggle("rest", performance.now() - lastInput > IDLE_FOR), 1000);
+  addEventListener("pointerdown", () => {
+    const now = performance.now();
+    if (tauOf(settled, now) == null && now - settledAt > IDLE_DELAY) settledAt = now; // a rested loop restarts from its base pose
+    lastInput = now; cta.classList.remove("rest"); kick();
+  }, true);
+
+  // Theme toggle: the icon morphs (sun on dark, moon on light: the theme you get), the page reveals in a circle.
+  const toggle = document.getElementById("toggle");
+  function label() { toggle.setAttribute("aria-label", root.dataset.theme === "light" ? "Switch to dark theme" : "Switch to light theme"); }
+  toggle.addEventListener("click", () => {
+    const r = toggle.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    root.style.setProperty("--rx", cx + "px"); root.style.setProperty("--ry", cy + "px");
+    root.style.setProperty("--rr", Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy)) + "px");
+    const toLight = root.dataset.theme !== "light";
+    toggleAnim = { from: performance.now(), a: toggleM, b: toLight ? 1 : 0 };
+    const flip = () => { root.dataset.theme = toLight ? "light" : "dark"; label(); };
+    if (document.startViewTransition) document.startViewTransition(flip); else flip();
+    if (navigator.vibrate) navigator.vibrate(8); // Haptic.Tap
+    kick();
+  });
+  label();
+
+  addEventListener("resize", () => { sizeStage(); cue(); kick(); });
+  document.fonts.ready.then(() => {
+    sizeStage(); cue();
+    if (settled === 0 && frozenPos == null && frozenT == null && q.get("open") !== "0") openAt = performance.now();
+    kick();
+  });
+  sizeStage(); kick();
+})();
+</script>
+</body>
+</html>
