@@ -56,6 +56,8 @@ when unset) is the only setting an app build has. The key is the Pages secret `O
 scripts/check-16kb.sh app/build/outputs/apk/release/app-universal-release.apk   # 16 KB page-size gate
 ```
 
+Agents run any of these through `~/.claude/bin/qbuild <command>`: the full log goes to a file and only pass or fail, test counts, the first error with `file:line` and the log path are printed.
+
 ## The desktop app
 
 The `:desktop` module is a Compose Desktop app over the shared `:core` and `:ui` modules, playing
