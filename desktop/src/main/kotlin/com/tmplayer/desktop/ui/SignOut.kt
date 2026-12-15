@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +34,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressTonalButton
 import com.tmplayer.ui.components.TmAlertDialog
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.layout.height
@@ -264,7 +264,7 @@ internal fun SignOutConfirmDialog(
             }
         },
         confirmButton = {
-            Button(
+            PressButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
@@ -342,7 +342,7 @@ internal fun SignOutBusyOverlay(line: String, offline: Boolean, waiting: StateFl
                     )
                 }
                 if (offerSkip) {
-                    FilledTonalButton(
+                    PressTonalButton(
                         onClick = {
                             // One press only: after it the choice is gone and the overlay just says it is working.
                             if (!pressed) {
