@@ -102,6 +102,7 @@ private fun Links(version: String, supporter: Boolean, supporterSince: Long, onR
     var supporting by remember { mutableStateOf(false) }
     if (supporting) SupportPopup(onClose = { supporting = false })
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    val supportShown = com.tmplayer.ui.about.rememberSupportGroupShown()
 
     // The mark and the name, then the version and the licence under them, in line with the rows.
     Column(
@@ -142,7 +143,7 @@ private fun Links(version: String, supporter: Boolean, supporterSince: Long, onR
         Text(About.WARRANTY, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
     }
     SettingsColumn(Modifier.padding(vertical = 4.dp)) {
-        About.groups(version, supporter = supporter).forEachIndexed { index, group ->
+        About.groups(version, support = supportShown, supporter = supporter).forEachIndexed { index, group ->
             Group(group.title)
             // TMDB's logo with its notice, smaller than TMPlayer's own mark; the support group's
             // note says it is voluntary. Both sit over the group's card, in line with its words.

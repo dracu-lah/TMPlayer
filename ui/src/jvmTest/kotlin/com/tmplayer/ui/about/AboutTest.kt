@@ -3,6 +3,7 @@ package com.tmplayer.ui.about
 import com.tmplayer.data.SupportReminder
 import com.tmplayer.ui.about.About.Block
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -80,5 +81,23 @@ class AboutTest {
         assertTrue(group.support)
         assertEquals(About.SUPPORT_THANKS_TITLE, group.title)
         assertEquals(About.SUPPORT_THANKS_NOTE, group.note)
+    }
+
+    @Test
+    fun `the support group needs the lock read and off, no PIN, and the build asking`() {
+        assertTrue(supportGroupShown(true, null, true, false))
+        assertFalse("kids lock", supportGroupShown(true, setOf(1L), true, false))
+        assertFalse("lock not read yet", supportGroupShown(true, null, false, false))
+        assertFalse("PIN profile", supportGroupShown(true, null, true, true))
+        assertFalse("profile not read yet", supportGroupShown(true, null, true, null))
+        assertFalse("build off", supportGroupShown(false, null, true, false))
+    }
+
+    @Test
+    fun `no support rows when the group is not shown`() {
+        val shown = About.groups("1.0.0", support = true).any { it.support }
+        val hidden = About.groups("1.0.0", support = false).any { it.support }
+        assertTrue(shown)
+        assertFalse(hidden)
     }
 }

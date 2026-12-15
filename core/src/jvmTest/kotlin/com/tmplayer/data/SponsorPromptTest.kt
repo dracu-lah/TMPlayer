@@ -28,6 +28,8 @@ class SponsorPromptTest {
 
     @Before
     fun fresh() {
+        ChatGate.set(null)
+        Accounts.resetForTest(AccountBook(AccountStore(java.io.File(java.nio.file.Files.createTempDirectory("gate").toFile(), Accounts.FILE_NAME))))
         SupportReminder.resetSession()
     }
 

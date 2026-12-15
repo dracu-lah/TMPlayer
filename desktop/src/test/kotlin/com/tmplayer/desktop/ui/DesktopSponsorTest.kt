@@ -74,6 +74,7 @@ class DesktopSponsorTest {
 
     @Before
     fun before() {
+        com.tmplayer.data.ChatGate.set(null)
         SupportReminder.resetSession()
         SupportReminder.asking = true
         SupportReminder.links = true

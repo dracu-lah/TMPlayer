@@ -845,8 +845,6 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
   margin: 8px 0 -4px; padding: 0 16px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600;
   color: var(--accent);
 }
-/* Google Pay's mark is its own artwork on white, so its tile is white in either theme. */
-.set-icon-plain { background: #fff; border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
 .set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .set-title { font-size: 1rem; line-height: 1.5rem; }
 .set-sub { font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
@@ -1335,8 +1333,6 @@ input.chat-tick[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 
 .confirm[open] { display: flex; flex-direction: column; gap: 16px; }
 .confirm::backdrop { background: rgb(0 0 0 / .5); }
 .confirm h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; }
-.upi-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
-.upi-id { text-align: center; font-size: 1rem; overflow-wrap: anywhere; user-select: all; }
 .upi-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .upi-id { text-align: center; font-size: 1rem; overflow-wrap: anywhere; user-select: all; }
 .confirm-buttons { display: flex; justify-content: flex-end; align-items: center; gap: 16px; }

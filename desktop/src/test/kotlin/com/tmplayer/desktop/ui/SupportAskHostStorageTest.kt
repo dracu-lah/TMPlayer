@@ -53,6 +53,7 @@ class SupportAskHostStorageTest {
 
     @Before
     fun before() {
+        com.tmplayer.data.ChatGate.set(null)
         SupportReminder.resetSession()
         SupportReminder.forcedRung = 1
         StorageNudgeSession.up = false

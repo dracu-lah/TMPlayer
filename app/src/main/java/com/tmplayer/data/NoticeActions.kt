@@ -77,9 +77,19 @@ class NoticeLinkActivity : Activity() {
             val store = SettingsStore(applicationContext)
             App.backgroundScope.launch { val _ = runCatching { store.markSupportStarred() } }
         }
-        if (url != null) {
-            val _ = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        if (url == null) {
+            finish()
+            return
         }
-        finish()
+        // The link is gated again now, in case the profile became a kids or PIN one since the notice was posted.
+        App.backgroundScope.launch {
+            val allowed = SupportReminder.mayLinkOut()
+            runOnUiThread {
+                if (allowed) {
+                    val _ = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+                finish()
+            }
+        }
     }
 }

@@ -4,6 +4,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +29,8 @@ class SupportReminderTest {
 
     @Before
     fun fresh() {
+        ChatGate.set(null)
+        Accounts.resetForTest(AccountBook(AccountStore(java.io.File(Files.createTempDirectory("gate").toFile(), Accounts.FILE_NAME))))
         SupportReminder.resetSession()
     }
 
@@ -340,5 +344,45 @@ class SupportReminderTest {
         assertFalse(SupportReminder.takeMoment(System.currentTimeMillis()))
         watched.markWatched(record)
         assertTrue(SupportReminder.takeMoment(System.currentTimeMillis()))
+    }
+
+    /** A profile whose reminder would otherwise be due. */
+    private suspend fun dueStore(): SettingsStore {
+        val store = SettingsStore(SettingsStore.openDataStore(Files.createTempDirectory("tm-gates").resolve(SettingsStore.FILE_NAME).toFile()))
+        store.noteSupportFirstSeen(start - 20 * day)
+        repeat(9) { store.noteSupportCompleted("g$it", start - (9 - it) * 2 * day) }
+        return store
+    }
+
+    @Test
+    fun `a kids profile, a PIN profile and an unread lock get no reminder`() = runBlocking {
+        ChatGate.set(setOf(1L))
+        assertNull("kids lock", SupportReminder.claimNudgeRung(dueStore(), start, localHour = 12))
+
+        ChatGate.set(null)
+        val own = AccountBook(AccountStore(java.io.File(Files.createTempDirectory("pin").toFile(), Accounts.FILE_NAME)))
+        Accounts.resetForTest(own)
+        own.update { it.replace(ProfilePin.set(it.active!!, "1234")!!) }
+        assertNull("PIN profile", SupportReminder.claimNudgeRung(dueStore(), start, localHour = 12))
+
+        Accounts.resetForTest(AccountBook(AccountStore(java.io.File(Files.createTempDirectory("plain").toFile(), Accounts.FILE_NAME))))
+        ChatGate.unreadForTest()
+        assertNull("lock not read yet", SupportReminder.claimNudgeRung(dueStore(), start, localHour = 12))
+
+        ChatGate.set(null)
+        assertNotNull("an ordinary profile still gets it", SupportReminder.claimNudgeRung(dueStore(), start, localHour = 12))
+    }
+
+    @Test
+    fun `a notification link opens only for an ordinary read profile`() = runBlocking {
+        assertTrue(SupportReminder.mayLinkOut())
+        ChatGate.set(setOf(1L))
+        assertFalse("kids lock", SupportReminder.mayLinkOut())
+        ChatGate.set(null)
+        ChatGate.unreadForTest()
+        assertFalse("lock not read yet", SupportReminder.mayLinkOut())
+        ChatGate.set(null)
+        SupportReminder.asking = false
+        assertFalse("asking off", SupportReminder.mayLinkOut())
     }
 }

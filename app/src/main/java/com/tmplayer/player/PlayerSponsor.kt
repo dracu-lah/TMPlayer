@@ -104,7 +104,7 @@ object PlayerSponsorRule {
  *
  * It has its own [SponsorHost] (the shell's lives in another activity), wired like the shell's, so
  * the card is let in through the same one store edit and the sheet it opens is the same sheet:
- * Google Play's prices in the Play build (no UPI, no Buy Me a Coffee there), a dialog the remote
+ * the Play build has no support surface at all (SUPPORT_ENABLED is off, no Billing), and the sheet is a dialog the remote
  * walks on a television. The card never takes focus by itself; the activity routes a television's
  * keys to it ([PlayerSponsorRule.key]) and puts the focus back with [onFocusBack].
  *
