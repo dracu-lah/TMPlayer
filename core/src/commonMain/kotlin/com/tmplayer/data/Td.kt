@@ -2147,15 +2147,12 @@ object Td {
     suspend fun me(session: TdSession): Account? {
         val user = session.client.getMe().valueOrNull ?: return null
         if (!session.isCurrent()) return null
-        val name = listOf(user.firstName, user.lastName)
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-            .ifBlank { "Telegram" }
-        return Account(
-            name = name,
+        return Account.of(
+            firstName = user.firstName,
+            lastName = user.lastName,
             username = user.usernames?.activeUsernames?.firstOrNull().orEmpty(),
-            miniThumbnail = user.profilePhoto?.minithumbnail?.data,
-            photoFileId = user.profilePhoto?.small?.id ?: 0,
+            phoneNumber = user.phoneNumber,
+            photo = user.profilePhoto,
         )
     }
 
@@ -2258,9 +2255,32 @@ data class Account(
     val username: String,
     val miniThumbnail: ByteArray?,
     val photoFileId: Int,
+    /** TDLib's big profile photo (640 px), 0 with none: the Settings header draws this one, never [photoFileId] scaled up. */
+    val bigPhotoFileId: Int = 0,
+    /** The number as TDLib gives it (digits, no plus), empty when Telegram hides it. */
+    val phoneNumber: String = "",
 ) {
     override fun equals(other: Any?) = other is Account && other.name == name &&
-        other.username == username && other.photoFileId == photoFileId
+        other.username == username && other.photoFileId == photoFileId &&
+        other.bigPhotoFileId == bigPhotoFileId && other.phoneNumber == phoneNumber
 
-    override fun hashCode() = name.hashCode() * 31 + photoFileId
+    override fun hashCode() = (name.hashCode() * 31 + photoFileId) * 31 + bigPhotoFileId
+
+    companion object {
+        /** The account of a TDLib user's fields; the file ids are 0 when the user has no profile photo. */
+        fun of(
+            firstName: String,
+            lastName: String,
+            username: String,
+            phoneNumber: String,
+            photo: dev.g000sha256.tdl.dto.ProfilePhoto?,
+        ): Account = Account(
+            name = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Telegram" },
+            username = username,
+            miniThumbnail = photo?.minithumbnail?.data,
+            photoFileId = photo?.small?.id ?: 0,
+            bigPhotoFileId = photo?.big?.id ?: 0,
+            phoneNumber = phoneNumber,
+        )
+    }
 }
