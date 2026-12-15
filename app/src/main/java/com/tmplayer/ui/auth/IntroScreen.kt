@@ -51,6 +51,10 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import com.tmplayer.ui.theme.focusRing
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -331,10 +335,16 @@ private fun WordsPager(parts: IntroParts, modifier: Modifier, top: Dp) {
         snapPositionalThreshold = 0.5f,
     )
     val pageLabel = s.homeFeaturedPage(pager.currentPage + 1, IntroStageGeometry.PAGES)
+    var focused by remember { mutableStateOf(false) }
+    val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     HorizontalPager(
         state = pager,
         modifier = modifier
             .semantics { stateDescription = pageLabel }
+            // The arrows turn the pages from here, so a keyboard or a remote sees where it is. The
+            // pager takes focus as the screen opens, so the ring waits for a key: never on touch.
+            .focusRing(focused && keys, M3.shapes.large, filled = false)
+            .onFocusChanged { focused = it.isFocused }
             .focusRequester(parts.pagerFocus)
             .focusable()
             .testTag(PAGER_TAG),

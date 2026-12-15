@@ -1975,10 +1975,25 @@ private fun Root() {
             introAfterSignOut = false
             introDone = false
         }
+        val signedInMark by remember(settings) {
+            settings.signedInMark
+                .map<Boolean, Boolean?> { it }
+                .catch { emit(false) }
+        }.collectAsStateWithLifecycle(initialValue = null)
+        val anySignedIn = com.tmplayer.data.IntroRules.anySignedIn(
+            profiles = demoProfiles?.profiles?.any { it.signedIn },
+            bookOpen = demoBook != null,
+            mark = signedInMark,
+        )
+        LaunchedEffect(introSeenStored, anySignedIn, reached) {
+            if (com.tmplayer.data.IntroRules.markSeen(introSeenStored, anySignedIn, reached)) {
+                runCatching { settings.markIntroSeen() }
+            }
+        }
         val introDecision = com.tmplayer.data.IntroRules.decide(
             form = if (FormFactor.isTv(context)) com.tmplayer.data.DeviceForm.Tv else com.tmplayer.data.DeviceForm.Phone,
             seen = introSeenStored?.let { it || introDone },
-            anySignedIn = if (demoBook == null) false else demoProfiles?.profiles?.any { it.signedIn },
+            anySignedIn = anySignedIn,
             afterLastSignOut = introAfterSignOut && !introDone,
             demo = false,
             ready = reached || earlyHome,

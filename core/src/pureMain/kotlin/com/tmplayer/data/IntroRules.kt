@@ -37,4 +37,26 @@ object IntroRules {
         seen -> Decision.Skip
         else -> Decision.Show
     }
+
+    /**
+     * Whether a profile on this device has signed in, from both records of it: the profile list
+     * ([profiles], a profile with a Telegram id) and the device's signed in mark ([mark], set on
+     * every ready sign in since HX23 and cleared by Sign out). An update from a version before
+     * profiles adopts the old session as a profile with no Telegram id until it is ready again, so
+     * the mark is what keeps the intro from such a viewer. Null while either is still being read.
+     *
+     * @param bookOpen the profile list exists on this platform; without it only the mark counts.
+     */
+    fun anySignedIn(profiles: Boolean?, bookOpen: Boolean, mark: Boolean?): Boolean? = when {
+        profiles == true || mark == true -> true
+        mark == null || (bookOpen && profiles == null) -> null
+        else -> false
+    }
+
+    /**
+     * Whether to store `intro_seen` now without the intro: once a profile exists or Telegram is
+     * ready, so a later open never has to wait on the profile list to know the intro is done.
+     */
+    fun markSeen(seen: Boolean?, anySignedIn: Boolean?, ready: Boolean): Boolean =
+        seen == false && (anySignedIn == true || ready)
 }

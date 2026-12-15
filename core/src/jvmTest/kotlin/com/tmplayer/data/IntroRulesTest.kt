@@ -63,4 +63,36 @@ class IntroRulesTest {
         assertEquals(Decision.Wait, decide(anySignedIn = null))
         assertEquals(Decision.Wait, decide(seen = null, anySignedIn = null))
     }
+
+    @Test
+    fun `an update with a signed in profile and no intro_seen skips it and stores it as seen`() {
+        // The old session adopted as a profile with no Telegram id yet; the device's mark says it
+        // signed in.
+        val signedIn = IntroRules.anySignedIn(profiles = false, bookOpen = true, mark = true)
+        assertEquals(true, signedIn)
+        assertEquals(Decision.Skip, decide(seen = false, anySignedIn = signedIn))
+        assertEquals(true, IntroRules.markSeen(seen = false, anySignedIn = signedIn, ready = false))
+        // A profile with a Telegram id counts alone, the mark not read yet.
+        assertEquals(true, IntroRules.anySignedIn(profiles = true, bookOpen = true, mark = null))
+    }
+
+    @Test
+    fun `signed in is unknown until both records are read, and false only when both say no`() {
+        assertEquals(null, IntroRules.anySignedIn(profiles = false, bookOpen = true, mark = null))
+        assertEquals(null, IntroRules.anySignedIn(profiles = null, bookOpen = true, mark = false))
+        assertEquals(false, IntroRules.anySignedIn(profiles = false, bookOpen = true, mark = false))
+        // No profile list on this platform: the mark decides.
+        assertEquals(false, IntroRules.anySignedIn(profiles = null, bookOpen = false, mark = false))
+        assertEquals(true, IntroRules.anySignedIn(profiles = null, bookOpen = false, mark = true))
+        assertEquals(null, IntroRules.anySignedIn(profiles = null, bookOpen = false, mark = null))
+    }
+
+    @Test
+    fun `intro_seen is stored once a profile exists or the sign in is done, and only once`() {
+        assertEquals(true, IntroRules.markSeen(seen = false, anySignedIn = false, ready = true))
+        assertEquals(false, IntroRules.markSeen(seen = true, anySignedIn = true, ready = true))
+        assertEquals(false, IntroRules.markSeen(seen = null, anySignedIn = true, ready = false))
+        assertEquals(false, IntroRules.markSeen(seen = false, anySignedIn = false, ready = false))
+        assertEquals(false, IntroRules.markSeen(seen = false, anySignedIn = null, ready = false))
+    }
 }

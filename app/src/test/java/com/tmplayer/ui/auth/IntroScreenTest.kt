@@ -61,6 +61,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 
 /**
@@ -168,6 +169,23 @@ class IntroScreenTest {
         rule.onNodeWithTag(PAGER_TAG).performKeyInput { pressKey(Key.DirectionLeft) }
         rule.waitForIdle()
         assertEquals(pageOf(2), page())
+    }
+
+    @Test
+    fun `the pager shows a focus ring for keys, never on touch`() {
+        intro()
+        val edge = { rule.onNodeWithTag(PAGER_TAG).captureToImage().asAndroidBitmap().let { it.getPixel(it.width / 2, 1) } }
+        val touch = edge()
+        ReflectionHelpers.callInstanceMethod<Any>(
+            rule.activity.window.decorView.parent, "ensureTouchMode",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
+        rule.waitForIdle()
+        rule.onNodeWithTag(PAGER_TAG).requestFocus()
+        rule.onNodeWithTag(PAGER_TAG).performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        assertTrue("the pager kept focus", rule.onNodeWithTag(PAGER_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true)
+        assertTrue("no ring after a key", edge() != touch)
     }
 
     @Test

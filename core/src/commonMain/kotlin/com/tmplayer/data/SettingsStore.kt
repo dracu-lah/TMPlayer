@@ -3574,6 +3574,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** Whether [markSignedIn] was set and not yet cleared by Sign out or [forgetSignedIn]. */
     suspend fun wasSignedIn(): Boolean = prefs.data.first()[SIGNED_IN] == true
 
+    /** [wasSignedIn] as it changes, for the intro (UR-10), which must never show to a signed in viewer. */
+    val signedInMark: Flow<Boolean> = read { it[SIGNED_IN] == true }
+
     /** The session that ended elsewhere has been dealt with. */
     suspend fun forgetSignedIn() {
         prefs.edit { it.remove(SIGNED_IN) }
