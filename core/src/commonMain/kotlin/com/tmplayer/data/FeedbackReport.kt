@@ -78,7 +78,7 @@ class FeedbackReport private constructor(
 
         // Control characters, but not the line break and the tab a message may hold; and the
         // invisible marks that turn text around.
-        private val CONTROL = Regex("[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]")
+        private val CONTROL = Regex("[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]")
         private val SPACES = Regex("\\s+")
         private val TRAILING = Regex("[ \\t]+$", RegexOption.MULTILINE)
         private val BLANK_RUN = Regex("\\n{4,}")
