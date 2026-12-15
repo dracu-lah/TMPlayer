@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.tmplayer.ui.components.CardCloseButton
 import com.tmplayer.ui.components.EmptyArt
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.icons.TmIcons
@@ -140,10 +139,10 @@ fun HomeEmptyCard(onOpenSaved: () -> Unit, modifier: Modifier = Modifier, focus:
 /**
  * The quiet card under Home's rows when no chat is starred: a star in an icon chip and how to
  * add one. Without [onChoose] (the television) it is never focusable: the remote has nothing to
- * do here, and the way to star a chat is in the chat list, which the words name. With [onChoose]
+ * do here but dismiss it, and the way to star a chat is in the chat list, which the words name. With [onChoose]
  * (the phone) a button takes the viewer to the chats to star them, so the card is not an
- * instruction to find a gesture (Raju 4.4). With [onDismiss] it has a close button at the end of
- * its first line, which the remote reaches too.
+ * instruction to find a gesture (Raju 4.4). With [onDismiss] it has a "Not now" button, laid out as
+ * [KeepPlaceCard]'s, which the remote reaches too.
  */
 @Composable
 fun FavouritesHintCard(
@@ -155,14 +154,23 @@ fun FavouritesHintCard(
     onChoose: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null,
 ) {
+    val s = com.tmplayer.ui.i18n.LocalStrings.current
     val touch = isTouch()
+    // As [KeepPlaceCard]: the card goes the moment a button is pressed, so the remote moves up
+    // to the row above first (or lets go).
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    fun leave() {
+        if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) focusManager.clearFocus()
+    }
+    val choose = onChoose?.let { go -> { leave(); go() } }
+    val notNow = onDismiss?.let { go -> { leave(); go() } }
     Column(
         modifier
             .fillMaxWidth()
             .padding(start = start, end = end)
             .clip(RoundedCornerShape(Corner.Large))
             .background(Tone.surface)
-            .padding(start = 16.dp, end = if (onDismiss != null) 4.dp else 16.dp, top = if (touch) 14.dp else 18.dp, bottom = if (touch) 14.dp else 18.dp),
+            .padding(horizontal = 16.dp, vertical = if (touch) 16.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 18.dp)) {
@@ -173,10 +181,23 @@ fun FavouritesHintCard(
                 color = Tone.muted,
                 modifier = Modifier.weight(1f),
             )
-            if (onDismiss != null) CardCloseButton(onDismiss)
         }
-        if (onChoose != null && buttonLabel != null) {
-            HeroPill(label = buttonLabel, onClick = onChoose, icon = TmIcons.StarOutline)
+        val chooseLabel = buttonLabel
+        if ((choose != null && chooseLabel != null) || notNow != null) {
+            // Stacked and as wide as the card where it is narrow; side by side where there is room.
+            androidx.compose.foundation.layout.BoxWithConstraints {
+                if (maxWidth < 480.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (choose != null && chooseLabel != null) HeroPill(label = chooseLabel, onClick = choose, stretch = true, icon = TmIcons.StarOutline)
+                        if (notNow != null) HeroPill(label = s.homeFavouritesNotNow, onClick = notNow, stretch = true, icon = null, calm = true)
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (choose != null && chooseLabel != null) HeroPill(label = chooseLabel, onClick = choose, icon = TmIcons.StarOutline)
+                        if (notNow != null) HeroPill(label = s.homeFavouritesNotNow, onClick = notNow, icon = null, calm = true)
+                    }
+                }
+            }
         }
     }
 }
