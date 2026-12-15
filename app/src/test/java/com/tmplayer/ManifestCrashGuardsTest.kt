@@ -112,12 +112,12 @@ class ManifestCrashGuardsTest {
 
     @Test
     @Config(sdk = [34])
-    fun `the splash theme is the window colour, the still mark, and hands over to the app theme`() {
+    fun `the splash theme is the soft white ground, the still mark, and hands over to the app theme`() {
         val theme = context.resources.newTheme()
         theme.applyStyle(R.style.Theme_TMPlayer_Starting, true)
         val value = TypedValue()
         assertTrue(theme.resolveAttribute(androidx.core.splashscreen.R.attr.windowSplashScreenBackground, value, true))
-        assertEquals(context.getColor(R.color.window_background), value.data)
+        assertEquals(context.getColor(R.color.splash_background), value.data)
         assertTrue(theme.resolveAttribute(androidx.core.splashscreen.R.attr.windowSplashScreenAnimatedIcon, value, true))
         assertEquals(R.drawable.splash_icon, value.resourceId)
         assertTrue(theme.resolveAttribute(androidx.core.splashscreen.R.attr.postSplashScreenTheme, value, true))
