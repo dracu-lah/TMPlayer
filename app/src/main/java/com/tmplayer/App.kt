@@ -17,6 +17,7 @@ import com.tmplayer.data.Td
 import com.tmplayer.data.start
 import com.tmplayer.data.Thumbnails
 import com.tmplayer.data.trim
+import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.Updates
 import com.tmplayer.data.configureForAndroid
 import com.tmplayer.data.WatchCache
@@ -78,17 +79,15 @@ class App : Application() {
         Updates.configureForAndroid(this)
         Updates.enabled = BuildConfig.UPDATE_CHECK
         // The Google Play build is updated by the Play Store itself: no in-app prompt, no feed check.
-        // The Supporter record the removed purchase cached on this device (T10b) is deleted, if it is there.
-        backgroundScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val _ = runCatching {
-                java.io.File(noBackupFilesDir, "supporter").delete()
-                java.io.File(noBackupFilesDir, "supporter.tmp").delete()
-            }
-        }
         // The reviewer demo (CP35), Google Play only: anything a demo left on disk when the process
         // ended inside it goes before any screen can open.
         com.tmplayer.data.Store.demo = com.tmplayer.data.createDemoEntry()
         com.tmplayer.data.Store.demo?.sweep(this)
+        // The sponsor flow's three gates (S1), one build flag (-PtmSupport): the Play build turns all
+        // three off (no card, no link, no notification), every other build has them on.
+        SupportReminder.asking = BuildConfig.SUPPORT_ENABLED
+        SupportReminder.links = BuildConfig.SUPPORT_ENABLED
+        SupportReminder.notify = BuildConfig.SUPPORT_ENABLED
         // The UI language: the Settings choice, else the system's list, else English. Before the
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a
         // debug build may pick the en-XA pseudo-locale.
@@ -401,8 +400,8 @@ class App : Application() {
         // change or a switch; nothing by itself, and not in safe mode. Phone and tablet only for
         // now: a TV has no switch for it, so a phone's list restored there keeps nothing.
         if (!safe && !com.tmplayer.data.FormFactor.isTv(this)) { val _ = runCatching { com.tmplayer.ui.browse.KeepNextDownloads.start(this) } }
-        // The checks a phone makes while the app is closed (new videos in starred chats, low
-        // storage), scheduled or cancelled to match the settings.
+        // The checks a phone makes while the app is closed (new videos in starred chats, the
+        // sponsor reminder), scheduled or cancelled to match the settings.
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.BackgroundChecks.schedule(this@App) } }
         // The Continue watching home screen widget (phone only), kept current while the app runs and
         // a widget is placed: at most one redraw a minute, nothing read with none placed.
@@ -504,7 +503,7 @@ class App : Application() {
 
         /**
          * Whether one of this app's activities is on screen, for the background checks: a new
-         * videos notification is not posted over the app itself.
+         * videos or sponsor notification is not posted over the app itself.
          */
         @Volatile
         var inFront: Boolean = false

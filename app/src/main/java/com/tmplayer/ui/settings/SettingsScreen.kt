@@ -161,6 +161,7 @@ import com.tmplayer.data.RestorePlan
 import com.tmplayer.data.ResumeRewind
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.StorageSplit
+import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.Td
 import com.tmplayer.data.ThemeChoice
 import com.tmplayer.data.UiScale
@@ -227,13 +228,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Settings in the reviewer demo (CP35, Google Play build): Account says Demo mode and offers
  * [onSignIn], which leaves the demo, and the sample videos' [credits]; the rows that need a Telegram
- * account or a store (sync, devices, profiles, the chat picker, the kids lock's chats, backups)
- * and the online subtitle accounts and keys are left out, from the search too.
+ * account or a store (sync, devices, profiles, the chat picker, the kids lock's chats, backups,
+ * Supporter and sponsor) and the online subtitle accounts and keys are left out, from the search too.
  */
 class DemoSettings(val onSignIn: () -> Unit, val credits: String) {
     companion object {
         /** The search's rows the demo leaves out, besides the whole Account page. */
-        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "allowed_chats", "msone")
+        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "allowed_chats", "support", "sponsor_reminders", "msone")
     }
 }
 
@@ -582,6 +583,12 @@ fun SettingsScreen(
     var showUpdate by remember { mutableStateOf(false) }
     // A link a TV cannot open, shown as a QR code instead: the address and what it is.
     var qrLink by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var supporting by remember { mutableStateOf(false) }
+    // The sponsor sheet (S3a, a dialog on a television since S4c); null where the shell is not drawn.
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    // The Support row, which the remote goes back to when its dialog closes (WP-15).
+    val supportRow = remember { FocusRequester() }
+    val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
     // The language picker, the "What's new" sheet and "Report a problem", each over the list.
     var pickingLanguage by remember { mutableStateOf(false) }
     var pickingLayout by remember { mutableStateOf(false) }
@@ -853,6 +860,8 @@ fun SettingsScreen(
     val touch = isTouch()
     // These rows describe the machine they are running on, and half of them name it.
     val device = if (touch) "phone" else "tv"
+    // The Support row's press: the sheet, and on a television the remote back on the row after it.
+    val openSponsor = sponsor?.let { com.tmplayer.ui.sponsor.rememberSponsorRowOpen(it, supportRow, tv = !touch) }
 
     // The search box over the category list (U20): a phone's only, past 25 rows. The query is
     // kept while a page found by it is open, so Back comes back to the results.
@@ -2198,6 +2207,9 @@ fun SettingsScreen(
                     add(Triple(Notice.NewVideos, s.settingsNewVideos, s.settingsNewVideosDetail))
                     add(Triple(Notice.MissingPieces, s.settingsAlertPieces, s.settingsAlertPiecesDetail))
                     if (Updates.enabled) add(Triple(Notice.UpdateReady, s.settingsAlertUpdate, s.settingsAlertUpdateDetail))
+                    if (SupportReminder.asking && SupportReminder.notify && !supportCounters.finished) {
+                        add(Triple(Notice.Support, s.settingsSponsorReminders, s.settingsSponsorRemindersDetail))
+                    }
                 }
                 // Android 13's permission refused for good, or the app's notifications off in the system
                 // settings (WP-38): the card says so and opens them; the switches below are drawn off
@@ -2977,6 +2989,44 @@ fun SettingsScreen(
                     )
                 }
 
+                if (demo != null) {
+                    // No sponsor rows in the reviewer demo.
+                } else if (sponsor != null) {
+                    // The sponsor sheet: left out under the kids lock or a PIN on the profile, and
+                    // while nothing can be offered (the Play build, -PtmSupport=off, offers nothing).
+                    if (sponsor.available) {
+                        item(key = "sponsor") {
+                            ActionRow(
+                                title = if (supportCounters.supporter) {
+                                    About.SUPPORT_THANKS_TITLE
+                                } else {
+                                    About.SUPPORT_TITLE
+                                },
+                                subtitle = s.supportPlaceCard,
+                                icon = TmIcons.Favorite,
+                                hue = TileHue.Pink,
+                                chevron = true,
+                                modifier = Modifier.focusRequester(supportRow),
+                                onClick = openSponsor ?: sponsor::openFromSettings,
+                            )
+                        }
+                    }
+                } else if (com.tmplayer.BuildConfig.SUPPORT_ENABLED && SupportReminder.enabled) {
+                    item {
+                        ActionRow(
+                            title = if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                            subtitle = s.settingsSupportDetail,
+                            icon = TmIcons.Favorite,
+                            hue = TileHue.Pink,
+                            chevron = true,
+                            modifier = Modifier.focusRequester(supportRow),
+                            onClick = { supporting = true },
+                        )
+                    }
+                    // The occasional support notification's switch lives on the Notifications
+                    // page with the rest (CP76).
+                }
+
                 item {
                     ActionRow(
                         title = s.settingsAbout,
@@ -3502,6 +3552,7 @@ fun SettingsScreen(
     }
 
     qrLink?.let { (url, what) -> LinkQrDialog(url = url, what = what, onClose = { qrLink = null }) }
+    if (supporting) SupportDialog(onClose = { supporting = false; if (!touch) scope.launch { supportRow.settle() } })
     if (pickingLanguage) LanguageDialog(settings, onClose = { pickingLanguage = false; if (!touch) scope.launch { landing.settle() } })
     if (pickingLayout) LayoutSheet(onClose = { pickingLayout = false })
     if (sizeTrialStart != 0L) {
@@ -4238,8 +4289,8 @@ internal fun ActionRow(
     /** The service the row is about: its badge (HX93) takes the icon chip's place. */
     service: com.tmplayer.ui.components.Service? = null,
     /**
-     * A leading mark of its own in the chip's place, [markSize] square (a service logo on
-     * its own tile, WP-03). The words still start where the chip's would: the gap after it
+     * A leading mark of its own in the chip's place, [markSize] square (the Buy Me a Coffee cup on
+     * its yellow tile, WP-03). The words still start where the chip's would: the gap after it
      * shrinks by what the mark is wider than the chip.
      */
     mark: (@Composable () -> Unit)? = null,

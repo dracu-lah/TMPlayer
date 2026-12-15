@@ -33,7 +33,7 @@ object ProfileNotifications {
         /** A result or an alert with the profile's titles: taken down when the profile hides. */
         Result,
 
-        /** The device's (an update, low storage): never changed. */
+        /** The device's (an update, low storage, the sponsor card): never changed. */
         Device,
     }
 
@@ -135,8 +135,8 @@ object ProfileNotifications {
         return builder.build()
     }
 
-    /** The device's channels: updates and low storage. Nothing of a profile is ever in them. */
-    internal val DEVICE_CHANNELS = setOf(AppNotices.CHANNEL_UPDATES, AppNotices.CHANNEL_LOW_STORAGE)
+    /** The device's channels: updates, low storage, the sponsor card. Nothing of a profile is ever in them. */
+    internal val DEVICE_CHANNELS = setOf(AppNotices.CHANNEL_UPDATES, AppNotices.CHANNEL_LOW_STORAGE, BackgroundChecks.CHANNEL_NEWS)
 
     internal const val DEVICE_EXTRA = "com.tmplayer.device"
 

@@ -40,8 +40,8 @@ import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
 /**
- * WP-15: a dialog or a picker closes and the remote is on the row that opened it, and the language list
- * opens on the chosen language with two rows above it showing.
+ * WP-15: a dialog or a picker closes and the remote is on the row that opened it (About's Buy Me a
+ * Coffee), and the language list opens on the chosen language with two rows above it showing.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -83,18 +83,40 @@ class ReturnFromDialogsTest {
     }
 
     @Test
-    fun `About has no donation row however far Down goes`() {
+    fun `About, Buy Me a Coffee opens its window and Back leaves the remote on that row`() {
         FormFactor.override(true)
         Motion.reduced = true
         rule.setContent { TMPlayerTheme { Box(Modifier.fillMaxSize().background(Tone.background)) { AboutScreen(onBack = {}) } } }
         windowTakesKeys()
-        repeat(40) {
-            rule.onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        val coffee = "Buy me a coffee"
+        if (!com.tmplayer.BuildConfig.SUPPORT_ENABLED) {
+            // The Play build links out to no donation page: About has no such row, however far Down goes.
+            repeat(40) {
+                rule.onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+                idle()
+            }
+            rule.onAllNodes(androidx.compose.ui.test.hasText(coffee, substring = true)).assertCountEquals(0)
+            return
+        }
+        // The row is below the first screen: walk Down to it as the remote does.
+        var presses = 0
+        while (presses++ < 40) {
+            val on = rule.onNode(androidx.compose.ui.test.isFocused())
+            val reached = runCatching { rule.onNode(androidx.compose.ui.test.hasText(coffee, substring = true) and androidx.compose.ui.test.isFocused()).assertExists() }.isSuccess
+            if (reached) break
+            on.performKeyInput { pressKey(Key.DirectionDown) }
             idle()
         }
-        for (banned in listOf("Buy me a coffee", "UPI", "GitHub Sponsors")) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText(banned, substring = true)).assertCountEquals(0)
-        }
+        val row = rule.onNode(androidx.compose.ui.test.hasText(coffee, substring = true) and androidx.compose.ui.test.isFocused())
+        row.assertIsFocused()
+        row.performKeyInput { pressKey(Key.DirectionCenter) }
+        idle()
+        windowTakesKeys()
+        assertTrue("the support window is up", ShadowDialog.getLatestDialog() != null)
+        ShadowDialog.getLatestDialog().onBackPressed()
+        idle()
+        windowTakesKeys()
+        rule.onNode(androidx.compose.ui.test.hasText(coffee, substring = true) and androidx.compose.ui.test.isFocused()).assertIsFocused()
     }
 
     @Test

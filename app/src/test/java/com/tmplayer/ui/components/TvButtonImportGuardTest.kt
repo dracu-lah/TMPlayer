@@ -6,8 +6,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * TV Material's clickables grow 1.1 times under focus unless told not to (WP-03: a button on the About page
- * spilled past its list, and every `TmButton` on a television grew past its column). So the only place that may use one is [TmButton].kt, which names `scale =` on every call,
+ * TV Material's clickables grow 1.1 times under focus unless told not to (WP-03: the About page's
+ * Buy me a coffee button spilled past its list, and every `TmButton` on a television grew past its
+ * column). So the only place that may use one is [TmButton].kt, which names `scale =` on every call,
  * and every other screen goes through `TmButton`, `TmSecondaryButton` or a row of its own.
  *
  * Reads `app/src/main` (and the shared `ui` sources, which never import TV Material) as text, so
