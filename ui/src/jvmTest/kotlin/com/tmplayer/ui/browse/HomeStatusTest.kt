@@ -145,7 +145,7 @@ class HomeStatusTest {
         // Recently added alone failing is no chat count, but with every chat failed it is all of Home.
         assertEquals(WorkStatus.Idle, HomeViewModel.statusOf(false, setOf("recent"), 3, 0))
         val all = HomeViewModel.statusOf(true, setOf("chat:1", "chat:2", "recent"), 3, 42)
-        assertEquals(WorkStatus.Failed(com.tmplayer.data.Failures.DEFAULT, keptAt = 42), all)
+        assertEquals(WorkStatus.Failed(com.tmplayer.i18n.L.stateFailed, keptAt = 42), all)
         assertEquals(null, (HomeViewModel.statusOf(false, setOf("chat:1"), 1, 0) as WorkStatus.Failed).keptAt)
         // A failure beats a refresh running.
         assertTrue(HomeViewModel.statusOf(true, setOf("chat:1"), 3, 0) is WorkStatus.Partial)

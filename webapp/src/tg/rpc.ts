@@ -4,6 +4,7 @@ import { createSignal } from 'solid-js'
 import type { Api, Ctx } from './worker'
 import type { RpcError } from './types'
 import { failure } from '../errors'
+import { retrying } from '../retry'
 import { showCrashCard } from '../crash'
 import { createFloodClock, floodSeconds } from './flood'
 import { noteNames } from '../logs'
@@ -225,9 +226,16 @@ export function call<M extends keyof Api>(method: M, args: Args<Api[M]>, opts: C
     })
 }
 
+/** The calls that only read a list: safe to ask again. */
+const QUIET_READS = new Set<string>(['chats', 'search', 'topics'])
+
 /** The worker's calls as plain functions: `api.chats(60)`. */
 export const api = new Proxy({} as { [M in keyof Api]: (...args: Args<Api[M]>) => Promise<Result<Api[M]>> }, {
-    get: (_, method: string) => (...args: unknown[]) => call(method as keyof Api, args as never),
+    get: (_, method: string) => (...args: unknown[]) =>
+        // The reads that fill a list are tried again quietly (retry.ts) before the page shows an error.
+        QUIET_READS.has(method)
+            ? retrying(() => call(method as keyof Api, args as never))
+            : call(method as keyof Api, args as never),
 })
 
 // Local testing only: the calls in the console.

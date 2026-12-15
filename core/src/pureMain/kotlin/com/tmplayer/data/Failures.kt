@@ -38,6 +38,17 @@ object Failures {
         return raw.isNotEmpty() && known(raw) == OFFLINE
     }
 
+    /**
+     * Whether [humanise] would fall back to "Telegram didn't answer" for [message]: blank, or text
+     * no mapping knows (usually TDLib's "Request aborted", a client closed under the request).
+     * Player parser text is not one: it is not a Telegram failure at all.
+     */
+    fun isNoAnswer(message: String?): Boolean {
+        val raw = message?.trim().orEmpty()
+        if (raw.isEmpty()) return true
+        return !isPlayerParserText(raw) && known(raw) == null
+    }
+
     /** [raw]'s sentence when it is a failure this knows, null for anything else. */
     private fun known(raw: String): String? {
         floodWaitSeconds(raw)?.let { return floodMessage(it) }

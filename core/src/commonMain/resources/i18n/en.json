@@ -4191,7 +4191,8 @@
     "sync_stopped_tv": "Sync stopped. Turn it on again in Settings: {name}.",
     "updated": "Up to date",
     "updating": "Updating…",
-    "updating_tv": "Updating"
+    "updating_tv": "Updating",
+    "waiting_network": "Waiting for network…"
   },
   "storage": {
     "adopt": "Use what is already there",
