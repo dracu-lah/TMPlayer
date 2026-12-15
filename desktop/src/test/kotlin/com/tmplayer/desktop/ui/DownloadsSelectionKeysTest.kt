@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performMultiModalInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
@@ -102,7 +103,14 @@ class DownloadsSelectionKeysTest {
     private fun androidx.compose.ui.test.ComposeUiTest.picked(n: Int) =
         waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("$n selected", substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun androidx.compose.ui.test.ComposeUiTest.row(title: String) = onNode(hasText(title, substring = true) and androidx.compose.ui.test.hasClickAction())
+    /** The storage card above the list is taller now, so an old row can sit below the 768 px window: scroll the list to it first. */
+    private fun androidx.compose.ui.test.ComposeUiTest.row(title: String): androidx.compose.ui.test.SemanticsNodeInteraction {
+        val scrollers = onAllNodes(androidx.compose.ui.test.hasScrollAction())
+        if (scrollers.fetchSemanticsNodes().isNotEmpty()) {
+            scrollers[0].performScrollToNode(hasText(title, substring = true))
+        }
+        return onNode(hasText(title, substring = true) and androidx.compose.ui.test.hasClickAction())
+    }
 
     /**
      * The key a click is held with to toggle a row: Cmd on a Mac, where Ctrl+click is the right
