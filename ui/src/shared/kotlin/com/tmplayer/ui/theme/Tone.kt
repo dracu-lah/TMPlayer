@@ -160,6 +160,17 @@ object Tone {
             if (LocalFocusStyle.current.tv) M3.colorScheme.outlineVariant.copy(alpha = TV_REST_OUTLINE_ALPHA)
             else M3.colorScheme.outlineVariant
 
+    /**
+     * The edge of a button whose fill is only a step off the page (a secondary, tonal or outlined button, a TV control at
+     * rest): the scheme's `outline`, 3:1 or better against every ground a button sits on in light and dark. The fills
+     * themselves are 1.1 to 1.3:1 against the page, so without this edge a light theme drew them as bare words (Downloads,
+     * Download a season, 2026-12-15). [outline] is the faint hairline for cards and dividers, not for a control.
+     */
+    val buttonEdge: Color
+        @Composable @ReadOnlyComposable get() = buttonEdgeOf(M3.colorScheme)
+
+    fun buttonEdgeOf(scheme: ColorScheme): Color = scheme.outline
+
     /** Something failed, or the press about to happen cannot be taken back. */
     val danger: Color
         @Composable @ReadOnlyComposable get() =

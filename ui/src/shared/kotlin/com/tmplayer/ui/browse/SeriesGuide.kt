@@ -185,7 +185,7 @@ fun GapRow(
             .alpha(if (focused) 1f else GAP_ALPHA)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surface)
-            .border(1.dp, if (focused) Color.Transparent else Tone.outline, shape)
+            .border(1.dp, if (focused) Color.Transparent else Tone.buttonEdge, shape)
             .then(if (control) Modifier.focusRing(focused, shape) else Modifier)
             .then(if (control && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .semantics(mergeDescendants = true) {
@@ -307,7 +307,7 @@ internal fun PackRow(
             .heightIn(min = if (tv || large) 72.dp else 64.dp)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surface)
-            .border(1.dp, if (focused) Color.Transparent else Tone.outline, shape)
+            .border(1.dp, if (focused) Color.Transparent else Tone.buttonEdge, shape)
             .focusRing(focused, shape)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .semantics(mergeDescendants = true) { role = Role.Button }

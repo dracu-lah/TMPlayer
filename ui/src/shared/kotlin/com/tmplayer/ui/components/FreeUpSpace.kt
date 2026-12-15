@@ -628,7 +628,7 @@ internal fun ReviewButton(
             .background(background)
             // A quiet button keeps an edge, so it still reads as a button on a fill of its own
             // colour (Low storage mode's box in the review).
-            .then(if ((kind != ButtonKind.Primary || off) && !focused) Modifier.border(1.dp, Tone.outline, CircleShape) else Modifier)
+            .then(if ((kind != ButtonKind.Primary || off) && !focused) Modifier.border(1.dp, Tone.buttonEdge, CircleShape) else Modifier)
             .clickable(interactionSource = interactions, indication = LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
             .alpha(if (off) 0.6f else 1f)
             .padding(horizontal = 20.dp, vertical = 10.dp),

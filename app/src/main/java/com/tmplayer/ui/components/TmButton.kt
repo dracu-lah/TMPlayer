@@ -103,6 +103,7 @@ fun TmButton(
         onClick = pressed,
         modifier = modifier,
         enabled = enabled && !loading,
+        border = if (!destructive && LocalDarkTheme.current) ButtonEdge.stroke(enabled) else null,
         colors = when {
             // Nothing in the scheme is "the destructive button", so this is the one place a phone
             // still states a colour: error, taken from the scheme rather than from a hex.
@@ -161,8 +162,9 @@ private fun TvButtonBase(
         interactionSource = interactions,
         colors = colors,
         scale = TvButtonDefaults.scale(focusedScale = 1f, pressedScale = PRESSED_SCALE),
+        // A control at rest is a step off the page, 1.2:1 in daylight: its edge is what makes it a button there.
         border = TvButtonDefaults.border(
-            border = Border.None,
+            border = Border(ButtonEdge.stroke(enabled)),
             focusedBorder = Border.None,
             pressedBorder = Border.None,
             disabledBorder = Border.None,

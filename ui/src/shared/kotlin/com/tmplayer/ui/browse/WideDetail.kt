@@ -546,7 +546,7 @@ internal fun WideIconAction(
                     .downloadRing(progress)
                     .clip(CircleShape)
                     .background(fill)
-                    .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, CircleShape)
+                    .border(1.dp, if (focused || on) Color.Transparent else Tone.buttonEdge, CircleShape)
                     .clickable(interactionSource = interactions, indication = if (enabled) LocalIndication.current else null, onClick = if (enabled) onClick else ({}))
                     .semantics {
                         contentDescription = label
@@ -596,7 +596,7 @@ fun WideTextAction(label: String, icon: ImageVector, onClick: () -> Unit, destru
             .heightIn(min = if (deviceForm() == DeviceForm.Phone) 48.dp else 40.dp)
             .clip(CircleShape)
             .background(fill)
-            .border(1.dp, if (focused) Color.Transparent else Tone.outline, CircleShape)
+            .border(1.dp, if (focused) Color.Transparent else Tone.buttonEdge, CircleShape)
             .clickable(interactionSource = interactions, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(start = 14.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1418,7 +1418,7 @@ a.primary-link {
   font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; text-decoration: none;
 }
 button.tonal {
-  background: var(--accent-container); color: var(--on-accent-container); border: 0; border-radius: 999px;
+  background: var(--accent-container); color: var(--on-accent-container); border: 1px solid var(--field-line); border-radius: 999px;
   min-height: 40px; padding: 10px 20px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; white-space: nowrap;
 }
 button.tonal:active { transform: scale(.96); }

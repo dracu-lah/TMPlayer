@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.theme.Tone
 
 /*
  * The native buttons with the one press feel (MI5, owner 2026-12-08): Material's own filled, tonal
@@ -68,7 +70,7 @@ fun PressTonalButton(
     shape: Shape = ButtonDefaults.filledTonalShape,
     colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
     elevation: ButtonElevation? = ButtonDefaults.filledTonalButtonElevation(),
-    border: BorderStroke? = null,
+    border: BorderStroke? = ButtonEdge.stroke(enabled),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
@@ -97,7 +99,7 @@ fun PressOutlinedButton(
     shape: Shape = ButtonDefaults.outlinedShape,
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(),
     elevation: ButtonElevation? = null,
-    border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
+    border: BorderStroke? = ButtonEdge.stroke(enabled),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
@@ -136,4 +138,13 @@ fun PressIconButton(
         interactionSource = source,
         content = content,
     )
+}
+
+/** The 1 dp edge of a secondary, tonal or outlined button ([Tone.buttonEdge]), faint when disabled like the control itself. */
+object ButtonEdge {
+    @Composable
+    fun stroke(enabled: Boolean = true): BorderStroke =
+        BorderStroke(1.dp, if (enabled) Tone.buttonEdge else Tone.buttonEdge.copy(alpha = DISABLED_ALPHA))
+
+    private const val DISABLED_ALPHA = 0.38f
 }
