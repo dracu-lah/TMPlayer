@@ -3828,6 +3828,7 @@
     "search": "Search settings",
     "search_clear": "Clear the search",
     "search_none": "Nothing in Settings matches {query}. Try another word, or open a page below.",
+    "search_results": "{count, plural, one {# result} other {# results}}",
     "section_on_top": "{page}, {section}",
     "seek_gesture": "Swipe sideways to seek",
     "seek_gesture_detail": "Drag across the picture to travel through the video",
