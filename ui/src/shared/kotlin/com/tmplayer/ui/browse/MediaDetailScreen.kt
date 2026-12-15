@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,6 +101,7 @@ import com.tmplayer.ui.online.rememberTitleLogoReady
 import com.tmplayer.ui.online.rememberTrailerLauncher
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.focusRingOnHighContrast
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import kotlinx.coroutines.launch
 
@@ -261,7 +263,13 @@ fun MediaDetailScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 topEndAction?.invoke()
-                CloseButton(onClose)
+                CloseButton(
+                    onClose,
+                    // Nothing lies below it on its side of the page, so the geometric search
+                    // found nothing and Down stood still: it goes to the page's first action.
+                    // Left or right with the Cast button is a plain move in the row.
+                    if (tv && firstAction != null) Modifier.focusProperties { down = firstAction } else Modifier,
+                )
             }
         }
     }
@@ -905,12 +913,21 @@ fun PageDiscButton(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
-    val fill = when {
+    val still = com.tmplayer.ui.components.rememberLessMotion()
+    // The same focus as the other round TV buttons ([ChooseChatsButton]): the fill and the scale
+    // ease over Fast, and the scale is skipped under reduced motion.
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (!tv || still || !focused) 1f else com.tmplayer.ui.theme.focusScale,
+        animationSpec = com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
+        label = "pageDiscScale",
+    )
+    val fillTarget = when {
         focused -> Tone.focusFill
         active -> Tone.hero
         hovered && !tv -> Color.Black.copy(alpha = 0.72f)
         else -> Color.Black.copy(alpha = 0.55f)
     }
+    val fill by androidx.compose.animation.animateColorAsState(fillTarget, com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast), label = "pageDiscFill")
     val tint = when {
         focused -> Tone.onFocusFill
         active -> Tone.onHero
@@ -921,9 +938,14 @@ fun PageDiscButton(
             Box(
                 Modifier
                     .pressScale(interactions)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(fill)
+                    .focusRingOnHighContrast(focused, CircleShape)
                     .clickable(interactionSource = interactions, indication = if (tv) null else androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
                     .semantics {
                         contentDescription = label
