@@ -4308,6 +4308,8 @@
     "the_default_folders": "the default folders",
     "tidy_pictures": "Pictures and posters",
     "tidy_pictures_value": "Removed after 30 days unused",
+    "tidy_recent": "Last video played",
+    "tidy_recent_value": "Until you play the next",
     "tidy_title": "Keeps itself tidy",
     "title": "Storage",
     "unreachable_at_start": "{folder} can't be reached, so default folders are used for now. Nothing was removed. Reconnect and restart.",

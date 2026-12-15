@@ -243,6 +243,12 @@ fun DownloadsScreen(
      */
     openFreeUp: Boolean = false,
     /**
+     * Settings' Storage ticked these groups and pressed Clear: they are cleared whole, as the review
+     * would with them ticked, as soon as the page has measured, then [onCleared] goes back.
+     */
+    clearGroups: Set<FreeUpReview.Group> = emptySet(),
+    onCleared: (() -> Unit)? = null,
+    /**
      * A video was refused for room ("Not enough space"), so the device counts as short and the
      * review leads with Low storage mode while it is off. False when Settings asked for the review.
      */
@@ -758,7 +764,7 @@ fun DownloadsScreen(
      * since the sheet was drawn is left and counted as left. Once started it runs to the end even
      * if the page goes, so a file is never half handled; the line it leaves says what it freed.
      */
-    fun freeUp(picks: FreeUpReview.Picks) {
+    fun freeUp(picks: FreeUpReview.Picks, done: (String) -> Unit = {}) {
         if (freeUpBusy) return
         val owner = com.tmplayer.data.Accounts.stamp
         val sections = reviewSections
@@ -818,8 +824,21 @@ fun DownloadsScreen(
             refresh(history)
             freeUpBusy = false
             freeUpResult = com.tmplayer.ui.components.freeUpResult(outcome)
+            done(freeUpResult.orEmpty())
             // The button the remote was on may be off now (nothing left to free): back to the tab.
             deleted++
+        }
+    }
+
+    // Settings' Clear: the ticked groups through the run above, once, then the line it left and back.
+    var clearedFromSettings by remember { mutableStateOf(false) }
+    LaunchedEffect(counted) {
+        if (!counted || clearGroups.isEmpty() || clearedFromSettings) return@LaunchedEffect
+        clearedFromSettings = true
+        val picks = FreeUpReview.Picks(reviewSections.filter { it.group in clearGroups }.flatMap { it.ids }.toSet())
+        freeUp(picks) { line ->
+            toast(line)
+            onCleared?.invoke()
         }
     }
 

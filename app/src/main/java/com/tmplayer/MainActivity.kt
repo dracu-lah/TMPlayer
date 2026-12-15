@@ -1382,6 +1382,8 @@ private fun Root() {
     // which is where "Not enough space" sends the viewer: straight to what can go, not to a tab
     // to work it out from. A count, so a second refusal while the page is up opens it again.
     var downloadsFreeUp by remember { mutableStateOf(0) }
+    // The groups Settings' Storage ticked and cleared: the Downloads page runs the clear on arrival and comes back.
+    var downloadsClear by remember { mutableStateOf<Set<com.tmplayer.data.FreeUpReview.Group>>(emptySet()) }
     // Whether that ask came from a video refused for room, which makes the review lead with Low
     // storage mode, or from Settings' Storage, whose Free up space is the same review.
     var downloadsAskedForRoom by remember { mutableStateOf(true) }
@@ -2375,6 +2377,7 @@ private fun Root() {
                 )
             }
             downloadsFreeUp = 0
+            downloadsClear = emptySet()
             screen = Screen.Downloads
         }
         // "Add chats" from Settings' Library, a chat list or Home with nothing added (AddChatsRequest):
@@ -2672,8 +2675,10 @@ private fun Root() {
                 )
                 // Keyed on the ask, so a second "Not enough space" while the page is up opens the
                 // sheet again rather than finding it already spent.
-                key(downloadsFreeUp) {
+                key(downloadsFreeUp, downloadsClear) {
                     DownloadsScreen(
+                        clearGroups = downloadsClear,
+                        onCleared = { downloadsClear = emptySet(); screen = Screen.Settings },
                         onPlay = { record -> resumeMedia(record) },
                         onBack = leaveDownloads,
                         openFreeUp = downloadsFreeUp > 0,
@@ -2741,6 +2746,12 @@ private fun Root() {
                         downloadsCameFrom = Screen.Settings
                         downloadsFreeUp += 1
                         downloadsAskedForRoom = false
+                        screen = Screen.Downloads
+                    },
+                    onClearStorage = { groups ->
+                        downloadsCameFrom = Screen.Settings
+                        downloadsFreeUp = 0
+                        downloadsClear = groups
                         screen = Screen.Downloads
                     },
                     onOpenAbout = { screen = Screen.About },
