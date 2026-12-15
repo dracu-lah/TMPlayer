@@ -85,7 +85,10 @@ class SignOutFlowTest {
             answer()
         },
         warmUpAfterMs = 600_000L,
+        giveUpAfterMs = giveUpAfterMs,
     )
+
+    private var giveUpAfterMs = SignOutWorld.GIVE_UP_MS
 
     @Before
     fun setUp() {
@@ -289,6 +292,20 @@ class SignOutFlowTest {
         settle { told.isNotEmpty() }
         assertEquals(2, runs)
         assertEquals(listOf("after:false", "loggedOut"), told)
+    }
+
+    @Test
+    fun `a sign out that never answers still lifts the page by the hard timeout, with Try again`() {
+        answer = { awaitCancellation() }
+        giveUpAfterMs = 300L
+        show()
+        ask()
+        confirm()
+        settle { busy() }
+        settle { has(L.settingsSignOutDidNotFinish) }
+        assertFalse(busy())
+        assertTrue("nothing moves on", told.isEmpty())
+        assertTrue(has(L.commonTryAgain))
     }
 
     @Test

@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /** Where a sign out is: nothing, the first question, or past it (the backup, the failure, the sign out itself). */
@@ -124,12 +125,20 @@ internal class SignOutWorld(
     val ready: suspend () -> Unit = { Td.auth.first { it is com.tmplayer.data.AuthState.Ready } },
     /** How long after Telegram is ready the downloads are first measured, so the first question opens at its final size. */
     val warmUpAfterMs: Long = DOWNLOADS_WARM_UP_MS,
+    /** The longest the busy page waits for the sign out to answer before it says it did not finish. */
+    val giveUpAfterMs: Long = GIVE_UP_MS,
 ) {
     companion object {
         val Live = SignOutWorld()
 
         /** Late enough to stay out of Home's first rows and posters. */
         const val DOWNLOADS_WARM_UP_MS = 20_000L
+
+        /**
+         * Above every bounded step of a sign out added up: the profile's long jobs stopping (30 s),
+         * Telegram's logout (15 s) and the new session (30 s), and the next profile opening.
+         */
+        const val GIVE_UP_MS = 120_000L
     }
 }
 
@@ -456,8 +465,12 @@ internal fun SignOutHostWith(
             }
             var end: SignOutEnd = SignOutEnd.Stayed
             try {
-                end = world.run?.invoke(deleteDownloads, asked)
-                    ?: signOutForReal(context, settings, watchedStore, state, deleteDownloads, asked)
+                // A sign out that never answers (the profiles' work stuck) still ends: the page lifts
+                // into "did not finish" with Try again instead of holding the app for good.
+                end = withTimeoutOrNull(world.giveUpAfterMs) {
+                    world.run?.invoke(deleteDownloads, asked)
+                        ?: signOutForReal(context, settings, watchedStore, state, deleteDownloads, asked)
+                } ?: SignOutEnd.Failed.also { Logger.w("SignOutHost", "the sign out did not answer in ${world.giveUpAfterMs} ms; the page lifts") }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
