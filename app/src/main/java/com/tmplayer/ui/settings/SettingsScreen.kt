@@ -11,6 +11,9 @@ import com.tmplayer.ui.settings.SettingsSeek
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.SubtitlePreview
 import com.tmplayer.ui.components.SubtitleSliderRow
+import com.tmplayer.ui.components.ChoiceSliderRow
+import com.tmplayer.ui.components.ChoiceRangeRow
+import com.tmplayer.data.ChoiceScale
 import com.tmplayer.ui.settings.seekable
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.keepTopInSight
@@ -1091,31 +1094,29 @@ fun SettingsScreen(
                         )
                     }
                     item {
-                        val choices = TouchPrefs.DOUBLE_TAP_CHOICES_MS
-                        StepperRow(
+                        val choices = ChoiceScale.including(TouchPrefs.DOUBLE_TAP_CHOICES_MS, touchPrefs.doubleTapMs, compareBy { it })
+                        ChoiceSliderRow(
                             title = s.settingsDoubleTap,
-                            subtitle = s.settingsDoubleTapDetail,
-                            value = s.settingsDoubleTapSeconds(touchPrefs.doubleTapMs / 1000),
+                            detail = s.settingsDoubleTapDetail,
                             icon = ImageVector.vectorResource(R.drawable.ic_player_forward),
-                            canDecrease = touchPrefs.doubleTapMs != choices.first(),
-                            canIncrease = touchPrefs.doubleTapMs != choices.last(),
-                            onStep = { direction ->
-                                update { it.copy(doubleTapMs = TouchPrefs.step(choices, it.doubleTapMs, direction)) }
-                            },
+                            count = choices.size,
+                            position = ChoiceScale.positionOf(choices, touchPrefs.doubleTapMs),
+                            labelAt = { s.settingsDoubleTapSeconds(choices[it] / 1000) },
+                            onCommit = { at -> update { it.copy(doubleTapMs = choices[at]) } },
+                            modifier = Modifier.seekable(s.settingsDoubleTap),
                         )
                     }
                     item {
-                        val choices = TouchPrefs.HOLD_CHOICES
-                        StepperRow(
+                        val choices = ChoiceScale.including(TouchPrefs.HOLD_CHOICES, touchPrefs.holdSpeed, compareBy { it })
+                        ChoiceSliderRow(
                             title = s.settingsHoldSpeed,
-                            subtitle = s.settingsHoldSpeedDetail,
-                            value = TouchPrefs.holdLabel(touchPrefs.holdSpeed),
+                            detail = s.settingsHoldSpeedDetail,
                             icon = ImageVector.vectorResource(R.drawable.ic_speed),
-                            canDecrease = touchPrefs.holdSpeed != choices.first(),
-                            canIncrease = touchPrefs.holdSpeed != choices.last(),
-                            onStep = { direction ->
-                                update { it.copy(holdSpeed = TouchPrefs.step(choices, it.holdSpeed, direction)) }
-                            },
+                            count = choices.size,
+                            position = ChoiceScale.positionOf(choices, touchPrefs.holdSpeed),
+                            labelAt = { TouchPrefs.holdLabel(choices[it]) },
+                            onCommit = { at -> update { it.copy(holdSpeed = choices[at]) } },
+                            modifier = Modifier.seekable(s.settingsHoldSpeed),
                         )
                     }
                     item {
@@ -1408,7 +1409,26 @@ fun SettingsScreen(
                 // many words for segments across a phone, and Left and Right already mean "change
                 // this" on a TV. The whole screen, this row included, grows or shrinks as it moves.
                 item(key = "interface_size") {
-                    StepperRow(
+                    if (touch) ChoiceSliderRow(
+                        title = s.interfaceSize,
+                        detail = s.interfaceSizeDetail,
+                        icon = TmIcons.TextSize,
+                        count = UiScale.entries.size,
+                        position = uiScale.ordinal,
+                        labelAt = { UiScale.entries[it].label },
+                        // Applied when the thumb lifts, not while it is dragged, or the screen would resize under
+                        // the finger; then "Keep this size?" follows, as with the arrows (WP-10).
+                        onCommit = { at ->
+                            val next = UiScale.entries[at]
+                            if (next != uiScale) {
+                                scope.launch {
+                                    settings.tryUiScale(next, uiScale)
+                                    sizeTrialStart = android.os.SystemClock.elapsedRealtime()
+                                }
+                            }
+                        },
+                        modifier = Modifier.seekable(s.interfaceSize),
+                    ) else StepperRow(
                         title = s.interfaceSize,
                         subtitle = s.interfaceSizeDetail,
                         value = uiScale.label,
@@ -1680,7 +1700,22 @@ fun SettingsScreen(
                     // A television shows (and steps from) its own 5 s default until a choice is made.
                     val tv = remember { com.tmplayer.data.FormFactor.isTv(context) }
                     val shown = touchPrefs.timeoutFor(tv)
-                    StepperRow(
+                    // "Never" (0) is the last stop, as the stepper had it; a value kept from before is added in its place.
+                    val stops = ChoiceScale.including(choices, shown, compareBy { if (it <= 0L) Long.MAX_VALUE else it })
+                    if (touch) ChoiceSliderRow(
+                        title = s.settingsControlsTimeout,
+                        detail = s.settingsControlsTimeoutDetail,
+                        icon = TmIcons.VisibilityOff,
+                        count = stops.size,
+                        position = ChoiceScale.positionOf(stops, shown),
+                        labelAt = { TouchPrefs.timeoutLabel(stops[it]) },
+                        onCommit = { at ->
+                            scope.launch {
+                                settings.updateTouchPrefs { it.copy(controlsTimeoutMs = stops[at], controlsTimeoutStored = true) }
+                            }
+                        },
+                        modifier = Modifier.seekable(s.settingsControlsTimeout),
+                    ) else StepperRow(
                         title = s.settingsControlsTimeout,
                         subtitle = s.settingsControlsTimeoutDetail,
                         value = TouchPrefs.timeoutLabel(shown),
@@ -1707,7 +1742,17 @@ fun SettingsScreen(
                 // Off, 3, 5 or 10 seconds, stepped like the timeout above so the remote needs no sheet.
                 item {
                     val choices = ResumeRewind.CHOICES_MS
-                    StepperRow(
+                    val stops = ChoiceScale.including(choices, resumeRewindMs, compareBy { it })
+                    if (touch) ChoiceSliderRow(
+                        title = s.settingsResumeRewind,
+                        detail = s.settingsResumeRewindDetail,
+                        icon = TmIcons.History,
+                        count = stops.size,
+                        position = ChoiceScale.positionOf(stops, resumeRewindMs),
+                        labelAt = { ResumeRewind.label(stops[it]) },
+                        onCommit = { at -> scope.launch { settings.setResumeRewindMs(stops[at]) } },
+                        modifier = Modifier.seekable(s.settingsResumeRewind),
+                    ) else StepperRow(
                         title = s.settingsResumeRewind,
                         subtitle = s.settingsResumeRewindDetail,
                         value = ResumeRewind.label(resumeRewindMs),
@@ -1942,7 +1987,44 @@ fun SettingsScreen(
                 item(key = "size_min") {
                     val choices = com.tmplayer.data.SizeFilter.minChoices(minSizeBytes)
                     val at = choices.indexOf(minSizeBytes).coerceAtLeast(0)
-                    StepperRow(
+                    if (touch) {
+                        // One slider with two thumbs on a phone: the smallest and the largest video shown. Each
+                        // thumb stops only where its own row offered (SizeLadder), so what is stored is unchanged.
+                        val ladder = remember(minSizeBytes, maxSizeBytes) { com.tmplayer.data.SizeLadder.of(minSizeBytes, maxSizeBytes) }
+                        ChoiceRangeRow(
+                            title = s.settingsSmallest,
+                            detail = s.settingsSizeSmallestDetail,
+                            icon = TmIcons.FilterHorizontal,
+                            count = ladder.stops.size,
+                            start = ladder.minPosition(minSizeBytes),
+                            end = ladder.maxPosition(maxSizeBytes),
+                            startName = s.settingsSmallest,
+                            endName = s.settingsLargest,
+                            labelAt = { i -> if (i == ladder.stops.lastIndex) com.tmplayer.data.SizeFilter.maxLabel(ladder.stops[i]) else com.tmplayer.data.SizeFilter.minLabel(ladder.stops[i]) },
+                            snapStart = ladder::snapMin,
+                            snapEnd = ladder::snapMax,
+                            onCommit = { from, to ->
+                                scope.launch {
+                                    val newMin = ladder.stops[from]
+                                    val newMax = ladder.stops[to]
+                                    // One thumb moves at a time, so one of these writes; each is checked against the other limit by the store.
+                                    suspend fun writeMin() {
+                                        if (newMin != com.tmplayer.data.SizeFilter.effectiveMin(minSizeBytes)) {
+                                            settings.setMinSizeBytes(newMin).refusal?.let { toast(it, ToastKind.Warning, byPress = true) }
+                                        }
+                                    }
+                                    suspend fun writeMax() {
+                                        if (newMax != com.tmplayer.data.SizeFilter.effectiveMax(maxSizeBytes)) {
+                                            settings.setMaxSizeBytes(newMax).refusal?.let { toast(it, ToastKind.Warning, byPress = true) }
+                                        }
+                                    }
+                                    writeMin()
+                                    writeMax()
+                                }
+                            },
+                            modifier = Modifier.seekable(s.settingsSmallest).seekable(s.settingsLargest),
+                        )
+                    } else StepperRow(
                         title = s.settingsSmallest,
                         subtitle = s.settingsSizeSmallestDetail,
                         value = com.tmplayer.data.SizeFilter.minLabel(minSizeBytes),
@@ -1958,7 +2040,8 @@ fun SettingsScreen(
                         repeatStepMs = 250L,
                     )
                 }
-                item(key = "size_max") {
+                // The phone's slider above holds both limits; the largest row is the television's.
+                if (!touch) item(key = "size_max") {
                     val choices = com.tmplayer.data.SizeFilter.maxChoices(maxSizeBytes)
                     val at = choices.indexOf(maxSizeBytes).coerceAtLeast(0)
                     StepperRow(
