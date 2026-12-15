@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.unit.Density
 import com.tmplayer.data.FormFactor
+import com.tmplayer.data.SupportReminder
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
@@ -53,6 +54,41 @@ class SettingsLargeFontTest {
     @After
     fun tearDown() {
         FormFactor.override(false)
+    }
+
+    private val counters = SupportReminder.Counters(completedWatches = 7, watchTimeMs = 11L * 60 * 60 * 1000)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp-port-night-xhdpi")
+    fun `the support window keeps its buttons on the screen at a 200 percent font`() {
+        FormFactor.override(false)
+        rule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 2f)) {
+                TMPlayerTheme {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        CoffeeDialog(counters, asking = true, onLater = {}, onNever = {})
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val words = com.tmplayer.i18n.L
+        val labels = listOf(words.supportSponsorGithub, words.supportStarGithub, words.supportDontShow, words.supportMaybeLater)
+        val width = rule.activity.resources.displayMetrics.widthPixels.toFloat()
+        val rects = labels.map { label ->
+            val node = rule.onAllNodesWithText(label).onFirst().fetchSemanticsNode()
+            node.boundsInRoot
+        }
+        rects.forEachIndexed { i, r ->
+            assertTrue("${labels[i]} $r runs off the left", r.left >= 0f)
+            assertTrue("${labels[i]} $r runs off the right of $width", r.right <= width)
+            assertTrue("${labels[i]} has a width", r.width > 0f)
+        }
+        // Sponsor and Star: one beside the other or one under the other, never over each other.
+        assertTrue("Sponsor and Star overlap", !rects[0].overlaps(rects[1]))
+        assertTrue("the last two overlap", !rects[2].overlaps(rects[3]))
+        assertEquals(4, rects.size)
     }
 
     private fun cards(content: @androidx.compose.runtime.Composable () -> Unit) {

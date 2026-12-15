@@ -52,8 +52,9 @@ val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBool
 //
 //     ./gradlew :app:bundleRelease -PtmPlay=true
 //
-// No build sells anything or links to a donation page (2026-12-14): the Play build has no Play
-// Billing library and no BILLING permission either.
+// Play does not allow donation links or payment prompts that bypass its billing
+// (docs/distribution/play.md), so that build has no support surface at all (-PtmSupport, below) and
+// no build sells anything: no Play Billing library, no BILLING permission.
 //
 // Play also bans an app updating itself any other way than through Play, and
 // REQUEST_INSTALL_PACKAGES without a declared core use. So in this build UPDATE_CHECK is false (no
@@ -62,6 +63,20 @@ val fdroidBuild: Boolean = (findProperty("tmFdroid") as String?)?.trim()?.toBool
 // the Play Store's own updates (no in-app update prompt, no Play update library). Off, which is
 // every other build, nothing changes.
 val playBuild: Boolean = (findProperty("tmPlay") as String?)?.trim()?.toBoolean() ?: false
+
+// The support surfaces (the first-run card, the Settings and About rows, the sponsor sheet and cards,
+// the player end card and the reminder notification), one switch for every build:
+//
+//     ./gradlew :app:assembleRelease -PtmSupport=off
+//
+// Default: off in the Play build, on in every other. `-PtmPlay=true -PtmSupport=on` fails the build,
+// because Play rejects external donation links. It is read into BuildConfig.SUPPORT_ENABLED.
+val supportEnabled: Boolean = when (val flag = (findProperty("tmSupport") as String?)?.trim()?.lowercase()) {
+    null, "" -> !playBuild
+    "on" -> true
+    "off" -> false
+    else -> throw GradleException("-PtmSupport must be on or off, not '$flag'")
+}
 
 // libVLC as a second engine (PR2), with the system player and mpv beside it: off in every build
 // since 2026-12-12 (user: "remove vlc from next releases"), so the player offers only Auto, HW and
@@ -75,6 +90,10 @@ val playBuild: Boolean = (findProperty("tmPlay") as String?)?.trim()?.toBoolean(
 // shows no VLC and the player no other engine. See docs/distribution/libvlc-spike.md.
 val vlcBuild: Boolean = !fdroidBuild && ((findProperty("tmVlc") as String?)?.trim()?.toBoolean() ?: false)
 
+if (playBuild && supportEnabled) throw GradleException(
+    "-PtmPlay=true with -PtmSupport=on is not allowed: Google Play rejects donation links and payment " +
+        "prompts outside its billing (docs/distribution/play.md). Drop -PtmSupport=on, or build another store's file.",
+)
 if (playBuild && fdroidBuild) throw GradleException("-PtmPlay and -PtmFdroid are different stores: pass one")
 
 // versionCode from the version name, under the release numbering (docs/RELEASING.md, and
@@ -243,6 +262,10 @@ android {
         buildConfigField("boolean", "UPDATE_CHECK", "${!fdroidBuild && !playBuild}")
         // True in the Play build only (it carries the reviewer demo); no in-app update library.
         buildConfigField("boolean", "STORE_UPDATES", "$playBuild")
+
+        // The support surfaces and the reminder notification (SupportReminder.asking, .links, .notify):
+        // -PtmSupport, off by default in the Play build (see supportEnabled above).
+        buildConfigField("boolean", "SUPPORT_ENABLED", "$supportEnabled")
 
         // libVLC is in this build (see vlcBuild above); whether it loads on the device is
         // EngineAvailability's question.
@@ -471,11 +494,13 @@ android {
                         "com/tmplayer/ui/browse/SearchReview*Shots*",
                         "com/tmplayer/ui/onboarding/Onboarding*Shots*",
                         "com/tmplayer/ui/auth/QrPaneShots*",
+                        "com/tmplayer/ui/settings/SupportCardsRenderTest*",
                         "com/tmplayer/ui/settings/AppearanceRenderTest*",
                         "com/tmplayer/ui/settings/SettingsRootRenderTest*",
                         "com/tmplayer/ui/settings/ProfileHeaderRenderTest*",
                         "com/tmplayer/ui/browse/TileGridRenderTest*",
                         "com/tmplayer/ui/downloads/StorageChartRenderTest*",
+                        "com/tmplayer/ui/settings/CoffeeDialogRenderTest*",
                         "com/tmplayer/ui/browse/TvFocusPicturesTest*",
                         "com/tmplayer/ui/connect/ConnectHelpRenderTest*",
                         "com/tmplayer/ui/settings/SyncChannelRenderTest*",

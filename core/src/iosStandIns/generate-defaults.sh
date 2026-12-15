@@ -28,7 +28,7 @@ generate public kotlin com.tmplayer.cast com.tmplayer.data com.tmplayer.online c
 generate public ../../../ui/src/iosStandIns/kotlin com.tmplayer.ui.about com.tmplayer.ui.auth \
   com.tmplayer.ui.browse com.tmplayer.ui.components com.tmplayer.ui.connect com.tmplayer.ui.i18n \
   com.tmplayer.ui.icons com.tmplayer.ui.lock com.tmplayer.ui.nav com.tmplayer.ui.onboarding \
-  com.tmplayer.ui.online com.tmplayer.ui.player com.tmplayer.ui.settings com.tmplayer.ui.theme
+  com.tmplayer.ui.online com.tmplayer.ui.player com.tmplayer.ui.settings com.tmplayer.ui.sponsor com.tmplayer.ui.theme
 
 # :ios's packages that neither has; nothing builds on :ios, so internal is enough.
 generate internal ../../../ios/src/iosStandIns/kotlin com.tmplayer com.tmplayer.ui.downloads com.tmplayer.ui.profiles com.tmplayer.ui.update \

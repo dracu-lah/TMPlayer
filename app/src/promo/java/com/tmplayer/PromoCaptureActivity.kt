@@ -88,6 +88,8 @@ import androidx.compose.foundation.layout.padding
 import com.tmplayer.ui.settings.AboutScreen
 import com.tmplayer.ui.settings.SettingsPage
 import com.tmplayer.ui.settings.SettingsScreen
+import com.tmplayer.ui.settings.CoffeeDialog
+import com.tmplayer.ui.settings.SupportDialog
 import com.tmplayer.ui.settings.LanguageDialog
 import com.tmplayer.ui.settings.LanguageNoticeCard
 import com.tmplayer.ui.settings.WhatsNewDialog
@@ -111,7 +113,9 @@ import com.tmplayer.ui.theme.Tv
  * screens of their own: `chats-first` (the first chat list, with its tip, and after fifteen seconds
  * the slow-answer line), and `media` with `--es variant empty-hidden|empty-more|slow|recent`.
  * `--es variant menu` opens the first video's menu over the grid, with its "x GB free" line, and
- * `--es screen downloads` is the Downloads screen. Add
+ * `--es screen downloads` is the Downloads screen, `--es screen support` the support codes over
+ * Settings, and `--ei support_rung 1` to `3` (or `--ez support_reminder true`) the support card over the chat list,
+ * and `--ez support_thanks true` the thank you state in Settings and About. Add
  * `--ez tv true` to capture the television layout on a phone panel resized to 1920x1080, which is
  * how the TV shots on the site are taken now that the stick is not the only device this app has to look right on.
  *
@@ -205,6 +209,12 @@ class PromoCaptureActivity : ComponentActivity() {
         // `--es online <state>` gives Settings an online subtitles section in that state.
         PromoOnline.install(applicationContext, intent.getStringExtra("online"))
 
+        // `--ez support_thanks true` marks this build's viewer as a supporter, so Settings and About
+        // show the thank you state; `--ei support_rung N` is the card of the Nth ask.
+        if (intent.getBooleanExtra("support_thanks", false)) {
+            runBlocking { SettingsStore(applicationContext).markSupporter() }
+        }
+
         // `--ez firsttip true` shows the chat list's first-run tip (forward a video to Saved
         // Messages); without it the tip stays away, so the usual chat list shots are unchanged.
         com.tmplayer.ui.browse.FirstVideoTipOverride.show = intent.getBooleanExtra("firsttip", false)
@@ -274,7 +284,14 @@ class PromoCaptureActivity : ComponentActivity() {
         setContent {
             // The fixture navigates, so one recording can walk from the chat list into a chat and
             // back out the way a viewer would, rather than being three unrelated clips cut together.
-            var screen by remember { mutableStateOf(start) }
+            // `--es screen support` is Settings with the "Support TMPlayer" codes open over it, and
+            // `--ez support_reminder true` puts the support card over the chat list.
+            var screen by remember { mutableStateOf(if (start == "support") "settings" else start) }
+            var supporting by remember { mutableStateOf(start == "support") }
+            var supportRung by remember {
+                mutableStateOf(intent.getIntExtra("support_rung", if (intent.getBooleanExtra("support_reminder", false)) 1 else 0))
+            }
+            val promoCounters = remember { com.tmplayer.data.SupportReminder.Counters(completedWatches = 7, watchTimeMs = 11L * 60 * 60 * 1000) }
             // `--ez confirm true` puts the sign out prompt over whatever screen is open, so the
             // confirm dialog can be captured beside the other modals.
             var confirming by remember { mutableStateOf(intent.getBooleanExtra("confirm", false)) }
@@ -395,6 +412,15 @@ class PromoCaptureActivity : ComponentActivity() {
                             section = intent.getStringExtra("section"),
                         )
                     }
+                    if (supportRung > 0 && screen == "chats") {
+                        CoffeeDialog(
+                            counters = promoCounters,
+                            asking = true,
+                            onLater = { supportRung = 0 },
+                            onNever = { supportRung = 0 },
+                        )
+                    }
+                    if (supporting) SupportDialog(onClose = { supporting = false })
                     // `--ez update_dialog true` opens the update popup over the screen, offering
                     // whatever the site's live feed names (this build calls itself x.y.z-promo).
                     if (updateDialog) {

@@ -115,9 +115,8 @@ relinking note as libVLC, before it ships.
 - Google Play services Auth API Phone 18.3.1 (SMS User Consent, which offers the sign in code from
   an SMS after the viewer allows it), in the APKs published on GitHub only, like the Cast
   framework above, and under the same Google terms
-- Google Play Billing Library 9.1.0 (the optional one-time Supporter purchase) and Google Play
-  In-App Updates 2.1.0 (updates through Play), in the Google Play build only: the GitHub, F-Droid
-  and preview builds are made without them. Google's terms: the Play Core Software Development Kit
+- Google Play In-App Updates 2.1.0 (updates through Play), in the Google Play build only: the
+  GitHub, F-Droid and preview builds are made without it. No build contains the Play Billing Library. Google's terms: the Play Core Software Development Kit
   Terms of Service <https://developer.android.com/guide/playcore#license> and the Android Software
   Development Kit License <https://developer.android.com/studio/terms>
 - Android desugared library (`desugar_jdk_libs_nio`) 2.1.5, which brings newer Java APIs to
@@ -416,7 +415,7 @@ and credited in About.
 - OMDb, the Open Movie Database (<https://www.omdbapi.com>): the IMDb, Rotten Tomatoes and
   Metacritic scores on a detail page, asked by IMDb id with the build's key or the viewer's own.
   OMDb's data is CC BY-NC 4.0 (<https://creativecommons.org/licenses/by-nc/4.0/>); TMPlayer is
-  free and non-commercial.
+  free to use, with optional support for the developer outside the Google Play build.
 - Wikidata (<https://www.wikidata.org>): the Rotten Tomatoes and Metacritic scores on a detail
   page when OMDb cannot answer, and a title's logo when TMDB and fanart.tv have none, asked by
   IMDb id on the Wikidata Query Service. Wikidata's data is CC0 1.0

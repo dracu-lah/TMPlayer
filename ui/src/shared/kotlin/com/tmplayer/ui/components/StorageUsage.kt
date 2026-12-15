@@ -104,6 +104,8 @@ fun StorageUsage(
     landscape: Boolean = false,
     onRetry: (() -> Unit)? = null,
     clearFocus: FocusRequester? = null,
+    /** Where the remote lands when Clear cannot be pressed (nothing ticked): the first part. */
+    firstRowFocus: FocusRequester? = null,
     below: @Composable ColumnScope.() -> Unit = {},
 ) {
     val s = LocalStrings.current
@@ -143,7 +145,7 @@ fun StorageUsage(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp).liveMessage(),
             )
-            else -> Parts(figures, rows, picks, onPicks, onClear, onChoose, form, busy, result, clearFocus)
+            else -> Parts(figures, rows, picks, onPicks, onClear, onChoose, form, busy, result, clearFocus, firstRowFocus)
         }
         below()
     }
@@ -283,6 +285,7 @@ private fun Parts(
     busy: Boolean,
     result: String?,
     clearFocus: FocusRequester?,
+    firstRowFocus: FocusRequester?,
 ) {
     val s = LocalStrings.current
     val percents = remember(figures) { StorageChart.appPercents(figures) }
@@ -296,6 +299,7 @@ private fun Parts(
                 place = GroupPlace(first = index == 0, last = index == rows.lastIndex),
                 form = form,
                 onToggle = { onPicks(FreeUpReview.toggleGroup(picks, section)) },
+                focus = if (index == 0) firstRowFocus else null,
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -358,6 +362,7 @@ private fun PartRow(
     place: GroupPlace,
     form: StorageForm,
     onToggle: () -> Unit,
+    focus: FocusRequester? = null,
 ) {
     val s = LocalStrings.current
     val f = s.formatter
@@ -383,6 +388,7 @@ private fun PartRow(
         Modifier
             .fillMaxWidth()
             .testTag("usage-row")
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .groupedCard(place, dividerStart = 56.dp)
             .focusRing(focused, shape)
             .then(if (lit) Modifier.background(Tone.focusFill) else Modifier)

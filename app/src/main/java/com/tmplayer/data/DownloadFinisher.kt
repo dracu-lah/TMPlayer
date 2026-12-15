@@ -127,6 +127,11 @@ class DownloadFinisher(
         // Recorded at the size it landed at, which is what the file is checked against later:
         // the size a message advertises can be an estimate.
         record(request.item().copy(sizeBytes = target.length()), request, target.absolutePath)
+        // Counted first, so the sponsor line's rule (the third download) reads it when the moment comes.
+        val _ = runCatching { settings.noteSupportDownloadFinished() }
+        val landedAt = System.currentTimeMillis()
+        val _ = runCatching { SupportReminder.downloadFinished(landedAt) }
+        SponsorMoments.downloadFinished(landedAt)
         DownloadsLanded.note()
         // Played before it was downloaded: the cache's record of it would have the next play
         // delete a file that is no longer the cache's.
@@ -230,6 +235,11 @@ class DownloadFinisher(
             return failed(request, failure, inTree = true, sizeBytes = size, label = runCatching { picked.label }.getOrNull())
         }
         record(request.item().copy(sizeBytes = size), request, uri)
+        // Counted first, so the sponsor line's rule (the third download) reads it when the moment comes.
+        val _ = runCatching { settings.noteSupportDownloadFinished() }
+        val landedAt = System.currentTimeMillis()
+        val _ = runCatching { SupportReminder.downloadFinished(landedAt) }
+        SponsorMoments.downloadFinished(landedAt)
         DownloadsLanded.note()
         val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
         // Only for the profile whose file it is (HX88).

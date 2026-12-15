@@ -6,9 +6,12 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
 
 - **Telegram API terms.** The app's own `api_id` from secrets, never a sample one. No "Telegram"
   in any app or store title and no paper plane logo; "unofficial, not affiliated with Telegram" in
-  every description. Telegram's sponsored messages stay shown in channels, for everyone: a paid
-  Supporter included (terms 3.3 "may not interfere", checked 2026-12-05), so no purchase or
-  setting of ours ever hides them. Every store description names every monetisation method (3.2). Nothing is done on the
+  every description. Telegram's sponsored messages stay shown in channels, for everyone: a
+  supporter included (terms 3.3 "may not interfere", checked 2026-12-05), so no payment or
+  setting of ours ever hides them. Every store description names every monetisation method (3.2):
+  Play names only the sponsored messages (it has no support surface); the F-Droid, GitHub, Amazon
+  and AltStore texts also say "Free. Optional support for the developer." and name Buy Me a
+  Coffee, GitHub Sponsors and UPI. Nothing is done on the
   user's behalf without them knowing, and read state is never faked or hidden.
 - **What TMPlayer writes to Telegram (user, 2026-12-05): a closed allow list.** TMPlayer does not
   manipulate the user's Telegram: it never sends a message of its own, forwards, joins, leaves,
@@ -31,10 +34,10 @@ change touches sign in, what is shown from a chat, the manifest, the updater or 
   `webapp/src/tg/writesPolicy.test.ts` (mtcute calls and raw TL methods). A new write fails them
   until it is added there on purpose, and then it must be added to the privacy page, the legal page,
   `docs/FEATURES.md` and the store texts in the same change. Never describe the app as "read only".
-- **Sponsored messages are shown for everyone, Supporters included (2026-12-05).** Terms 3.3: an app
+- **Sponsored messages are shown for everyone, supporters included (2026-12-05).** Terms 3.3: an app
   that shows channel content "must include support for official sponsored messages" and "may not
   interfere" with them; <https://core.telegram.org/api/sponsored-messages> says apps that do not
-  show them will be disconnected. So the Supporter purchase hides nothing and no setting, build or
+  show them will be disconnected. So supporting the developer hides nothing and no setting, build or
   text may suppress them or call the app ad-free. The Play listing answers "Contains ads: yes" and
   names them (terms 3.1 and 3.2: every monetisation method is stated). Telegram Premium hides them,
   decided by Telegram's servers (`sponsored_premium`).

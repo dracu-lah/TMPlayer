@@ -272,6 +272,7 @@ class SettingsPaneTvFocusTest {
         // Nothing measured and nothing to free is the state after the storage was cleared: the page has no Free up space
         // button, and the remote used to be sent to Remove after watching, a row the lazy list had not composed, so the
         // request failed and Right did nothing (user, 2026-12-07).
+        java.io.File(com.tmplayer.data.AndroidPaths.cacheDir(RuntimeEnvironment.getApplication()), "videos").deleteRecursively()
         show()
         rail(SettingsPage.Playback).press(Key.DirectionDown)
         settle()
@@ -309,8 +310,11 @@ class SettingsPaneTvFocusTest {
         settle(1_500)
         rail(SettingsPage.Storage).press(Key.DirectionRight)
         settle()
-        rule.onNode(isFocused()).press(Key.DirectionDown)
-        settle()
+        // Clear, Choose videos and Remove after watching come first.
+        repeat(3) {
+            rule.onNode(isFocused()).press(Key.DirectionDown)
+            settle()
+        }
         assertTrue("on Storage location: ${focusedText()}", focusedText().contains("Storage location"))
         rule.onNode(isFocused()).press(Key.DirectionDown)
         settle()
@@ -331,15 +335,15 @@ class SettingsPaneTvFocusTest {
     }
 
     @Test
-    fun `Settings opened straight onto Downloads and data with something to free lands on Free up space (back from the sheet)`() {
+    fun `Settings opened straight onto Downloads and data with something to free lands on Clear (back from the review)`() {
         somethingToFree()
         show(SettingsPage.Storage)
         settle(1_500)
-        assertTrue("the return lands on Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+        assertTrue("the return lands on Clear: ${focusedText()}", focusedText().contains("Clear"))
     }
 
     @Test
-    fun `Downloads and data with something to free, Right lands on Free up space on every visit, Up and Down walk it and Storage location in order`() {
+    fun `Downloads and data with something to free, Right lands on Clear on every visit, Up and Down walk Choose videos and Storage location in order`() {
         // Mi TV, 2026-12-07: on later visits Right landed on Storage location (the row used last) and Up from Storage
         // location skipped the enabled Free up space and went to Find a setting.
         somethingToFree()
@@ -351,17 +355,20 @@ class SettingsPaneTvFocusTest {
         rail(SettingsPage.Storage).assertIsFocused()
         rail(SettingsPage.Storage).press(Key.DirectionRight)
         settle()
-        assertTrue("the first visit lands on Free up space: ${focusedText()}", focusedText().contains("Free up space"))
-        // Down to Storage location, the row used last, then out to the rail and in again.
+        assertTrue("the first visit lands on Clear: ${focusedText()}", focusedText().contains("Clear"))
+        // Down to Choose videos, then Remove after watching, then out to the rail and in again.
         rule.onNode(isFocused()).press(Key.DirectionDown)
         settle()
-        assertTrue("Down from Free up space is Storage location: ${focusedText()}", focusedText().contains("Storage location"))
+        assertTrue("Down from Clear is Choose videos: ${focusedText()}", focusedText().contains("Choose videos"))
+        rule.onNode(isFocused()).press(Key.DirectionDown)
+        settle()
+        assertTrue("Down from Choose videos is Remove after watching: ${focusedText()}", focusedText().contains("Remove after watching"))
         rule.onNode(isFocused()).press(Key.DirectionLeft)
         settle()
         rail(SettingsPage.Storage).assertIsFocused()
         rail(SettingsPage.Storage).press(Key.DirectionRight)
         settle()
-        assertTrue("a later visit lands on Free up space too: ${focusedText()}", focusedText().contains("Free up space"))
+        assertTrue("a later visit lands on Clear too: ${focusedText()}", focusedText().contains("Clear"))
         // Out to another page and back: the same.
         rule.onNode(isFocused()).press(Key.DirectionLeft)
         settle()
@@ -371,20 +378,22 @@ class SettingsPaneTvFocusTest {
         settle()
         rail(SettingsPage.Storage).press(Key.DirectionRight)
         settle()
-        assertTrue("back from another page, Free up space again: ${focusedText()}", focusedText().contains("Free up space"))
-        // Up from Storage location is Free up space, and only Up from there is Find a setting.
-        rule.onNode(isFocused()).press(Key.DirectionDown)
-        settle()
+        assertTrue("back from another page, Clear again: ${focusedText()}", focusedText().contains("Clear"))
+        // Down to Storage location, then Up retraces: Remove after watching, Choose videos, Clear.
+        repeat(3) {
+            rule.onNode(isFocused()).press(Key.DirectionDown)
+            settle()
+        }
         assertTrue(focusedText().contains("Storage location"))
         rule.onNode(isFocused()).press(Key.DirectionUp)
         settle()
-        assertTrue("Up from Storage location is Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+        assertTrue("Up from Storage location is Remove after watching: ${focusedText()}", focusedText().contains("Remove after watching"))
         rule.onNode(isFocused()).press(Key.DirectionUp)
         settle()
-        rule.onNodeWithTag(FIND_BUTTON_TAG).assertIsFocused()
-        rule.onNodeWithTag(FIND_BUTTON_TAG).press(Key.DirectionDown)
+        assertTrue("Up from Remove after watching is Choose videos: ${focusedText()}", focusedText().contains("Choose videos"))
+        rule.onNode(isFocused()).press(Key.DirectionUp)
         settle()
-        assertTrue("Down from Find a setting is Free up space: ${focusedText()}", focusedText().contains("Free up space"))
+        assertTrue("Up from Choose videos is Clear: ${focusedText()}", focusedText().contains("Clear"))
     }
 
     /** The pane's list: the node under the pane that scrolls. */

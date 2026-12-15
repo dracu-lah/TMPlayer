@@ -162,9 +162,10 @@ play, and the user generated content rules. A removal can also come without a st
 - **Don't keep the updater or `REQUEST_INSTALL_PACKAGES`** in the Play flavor (the updater and the
   permission are gone since T10a: a check is `bundletool dump manifest`). Play policy bans self
   updates and outside payment prompts. Build it with `-PtmPlay=true`.
-- **Don't sell anything, and never hide Telegram's sponsored messages.** There is no purchase, no
-  Play Billing and no donation link in any build (removed 2026-12-14, user decision: no donations
-  at all; `ManifestCrashGuardsTest` holds it). Telegram's API terms 3.3: an app showing channels
+- **Don't sell anything, and never hide Telegram's sponsored messages.** There is no purchase and no
+  Play Billing in any build, and the Play build has no support surface or donation link (user,
+  2026-12-15, U1: `-PtmSupport` is off with `-PtmPlay=true`; `SupportGateTest` and
+  `ManifestCrashGuardsTest` hold it). Telegram's API terms 3.3: an app showing channels
   "may not interfere" with sponsored messages; the sponsored messages page says apps that do not
   show them get disconnected. The console steps, the Data safety
   answers and the checklist are in [play-console-setup.md](play-console-setup.md).
