@@ -331,13 +331,14 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
 
 /**
  * The figures and the one Free up space, as the Downloads page and Settings' Storage both show
- * them: the shared [com.tmplayer.ui.components.StorageOverview] (the small ring, what TMPlayer
- * uses, what is free, the button), then each drive's free space.
+ * them: the shared [com.tmplayer.ui.components.StorageUsage] in its summary form (the donut, the parts, one
+ * button to the review), then each drive's free space.
  */
 @Composable
 internal fun StorageCard(
     figures: StorageFigures?,
     nothingToFree: Boolean,
+    sections: List<com.tmplayer.data.FreeUpReview.Section>,
     busy: Boolean = false,
     result: String? = null,
     onFreeUp: () -> Unit,
@@ -346,11 +347,16 @@ internal fun StorageCard(
     val freeUp = LocalStrings.current.downloadsFreeUpSpace
     Surface(shape = RoundedCornerShape(Corner.Large), color = Tone.surface, modifier = Modifier.seekable(freeUp).fillMaxWidth().padding(vertical = 4.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            com.tmplayer.ui.components.StorageOverview(
+            com.tmplayer.ui.components.StorageUsage(
                 figures = figures?.chart() ?: com.tmplayer.data.StorageChart.Figures(0, 0, 0, 0, 0, 0, 0),
                 measured = figures != null,
-                nothingToFree = nothingToFree,
-                onFreeUp = onFreeUp,
+                sections = sections,
+                picks = com.tmplayer.data.FreeUpReview.Picks(emptySet()),
+                onPicks = {},
+                onClear = {},
+                onChoose = { if (!nothingToFree) onFreeUp() },
+                summary = true,
+                form = com.tmplayer.ui.components.StorageForm.Desktop,
                 busy = busy,
                 result = result,
             )
