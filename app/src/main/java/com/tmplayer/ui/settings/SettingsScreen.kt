@@ -2901,8 +2901,9 @@ fun SettingsScreen(
             null -> {
                 // Who is signed in, first, on the page's own background: a header, not one more
                 // row to press. A large centred photo, or one row on a phone on its side (UR-13);
-                // the Switch profile pill only with two or more profiles.
-                if (account != null) {
+                // the Switch profile pill only with two or more profiles. Touch only: a television
+                // has no category list (its rail is always beside a page) and keeps the compact row.
+                if (account != null && touch) {
                     settingsNote(key = "profile_header") {
                         val list = profileList
                         val faces = if (severalProfiles && list != null) {

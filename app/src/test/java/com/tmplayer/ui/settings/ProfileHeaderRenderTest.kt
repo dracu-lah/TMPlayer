@@ -167,6 +167,30 @@ class ProfileHeaderRenderTest {
         assertTrue("the pill is on the row's end", r.pill.top < r.photo.bottom)
     }
 
+    @Test
+    @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun television_neverDrawsTheBigHeader() {
+        com.tmplayer.ui.theme.Motion.reduced = true
+        runBlocking { settings.setThemeChoice(ThemeChoice.Dark) }
+        com.tmplayer.data.FormFactor.override(true)
+        try {
+            val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+            activity.setContent {
+                TMPlayerTheme {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        SettingsScreen(chats = emptyList(), onLoggedOut = {}, account = asha, accountFolders = emptyList())
+                    }
+                }
+            }
+            idle(1_500)
+            val tagged = runCatching { tagBounds(activity, com.tmplayer.ui.components.PHOTO_TAG) }.isSuccess
+            assertTrue("a television never reaches the touch header", !tagged)
+            assertTrue("the rail still draws", texts(activity).contains("Playback"))
+        } finally {
+            com.tmplayer.data.FormFactor.override(false)
+        }
+    }
+
     private class Result(
         val photo: androidx.compose.ui.geometry.Rect,
         val name: androidx.compose.ui.geometry.Rect,

@@ -163,11 +163,14 @@ object AccountLines {
     private const val LTR_ISOLATE = '⁦'
     private const val POP_ISOLATE = '⁩'
 
-    /** "+447700900123" in an isolate, so a right to left interface never moves the plus; empty with no number (Telegram hides it). */
-    fun phone(account: Account): String {
+    /** The number as "+digits" for [com.tmplayer.data.PhoneFormat.formatInternational]; empty with no number (Telegram hides it). */
+    fun raw(account: Account): String {
         val digits = account.phoneNumber.filter { it.isDigit() }
-        return if (digits.isEmpty()) "" else "$LTR_ISOLATE+$digits$POP_ISOLATE"
+        return if (digits.isEmpty()) "" else "+$digits"
     }
+
+    /** [formatted] ("+44 7700 900123", or [raw] when no dial code is known) in an isolate, so a right to left interface never moves the plus; empty with no number. */
+    fun phone(formatted: String): String = if (formatted.isEmpty()) "" else "$LTR_ISOLATE$formatted$POP_ISOLATE"
 
     /** "@asha" in an isolate (an Arabic interface otherwise draws "name@"); empty with no username. */
     fun username(account: Account): String =
@@ -175,7 +178,7 @@ object AccountLines {
 
     /** What a screen reader says for the header: name, number, username, whichever exist. */
     fun description(account: Account): String =
-        listOf(account.name, phone(account).filter { it != LTR_ISOLATE && it != POP_ISOLATE }, account.username.takeIf { it.isNotBlank() }?.let { "@$it" })
+        listOf(account.name, raw(account), account.username.takeIf { it.isNotBlank() }?.let { "@$it" })
             .filter { !it.isNullOrBlank() }
             .joinToString(", ")
 }
@@ -193,13 +196,23 @@ private fun HeaderName(name: String, align: TextAlign) {
     )
 }
 
+/** The number laid out as sign in does ([com.tmplayer.data.PhoneFormat.formatInternational], Telegram's country list and layout); "+digits" until those are known. */
+@Composable
+private fun rememberPhoneText(account: Account): String {
+    val raw = AccountLines.raw(account)
+    if (raw.isEmpty()) return ""
+    val countries = com.tmplayer.ui.auth.rememberSignInCountries()
+    val (_, pattern) = com.tmplayer.ui.auth.rememberInternational(raw, countries)
+    return com.tmplayer.data.PhoneFormat.formatInternational(raw, countries, pattern)
+}
+
 /**
  * "phone * @username" on one line; the username alone on the next, no bullet, when the pair would
  * not fit the width. Either alone is that one. Nothing when both are empty.
  */
 @Composable
 private fun AccountLine(account: Account, align: TextAlign) {
-    val phone = AccountLines.phone(account)
+    val phone = AccountLines.phone(rememberPhoneText(account))
     val user = AccountLines.username(account)
     if (phone.isEmpty() && user.isEmpty()) return
     val style = MaterialTheme.typography.bodyMedium
@@ -225,10 +238,12 @@ private fun fits(measurer: TextMeasurer, text: String, style: TextStyle, maxWidt
     !measurer.measure(text, style, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = maxWidth)).didOverflowWidth
 
 /**
- * TDLib's big profile photo at [size], decoded at exactly the drawn pixels. Until it is on disk
- * (or with none) the initial on the name's colour is drawn, and the photo fades in over 200 ms;
- * never the small photo or the minithumbnail scaled up. Re-keyed on the active profile (HX88), so
- * a switch while Settings is open never shows the last one's picture.
+ * TDLib's big profile photo at [size], decoded at exactly the drawn pixels. Under it, in the same
+ * fixed frame (no layout jump), the blurred minithumbnail and then the small photo once cached
+ * ([MediaArt]); the initial on the name's colour only when the account has no photo at all. The
+ * big photo fades in over 200 ms when ready. A failed fetch while online is tried twice more with
+ * a growing wait ([HeroRetry]), the small photo staying up meanwhile. Re-keyed on the active
+ * profile (HX88), so a switch while Settings is open never shows the last one's picture.
  */
 @Composable
 private fun HeroPhoto(account: Account, size: Dp) {
@@ -238,7 +253,7 @@ private fun HeroPhoto(account: Account, size: Dp) {
     var photo by remember(id, px, profile) { mutableStateOf<ImageBitmap?>(Thumbnails.peekProfileBig(id, px)) }
     LaunchedEffect(id, px, profile) {
         if (id <= 0 || photo != null) return@LaunchedEffect
-        photo = Thumbnails.profileBig(id, px)
+        photo = HeroRetry.run(online = { Td.connected.value }) { Thumbnails.profileBig(id, px) }
         if (photo != null) return@LaunchedEffect
         // Offline at first: asked again when the line comes back.
         Td.connected.collectLatest { connected ->
@@ -252,12 +267,51 @@ private fun HeroPhoto(account: Account, size: Dp) {
         animationSpec = tween(if (motion) Motion.Normal else 0, easing = Motion.Standard),
         label = "heroPhoto",
     )
-    Box(Modifier.size(size).testTag(PHOTO_TAG).clip(CircleShape)) {
+    val hasPhoto = id > 0 || account.photoFileId > 0 || account.miniThumbnail?.isNotEmpty() == true
+    val initials: @Composable () -> Unit = {
         // The letter is sized in dp, so a larger font never pushes it past the disc.
         ProfileAvatar(account.name, null, size, letterSize = with(LocalDensity.current) { (size * LETTER_SHARE).toSp() })
+    }
+    Box(Modifier.size(size).testTag(PHOTO_TAG).clip(CircleShape)) {
+        if (hasPhoto) {
+            MediaArt(
+                miniThumbnail = account.miniThumbnail,
+                thumbnailFileId = account.photoFileId,
+                modifier = Modifier.size(size),
+                fallback = initials,
+            )
+        } else {
+            initials()
+        }
         if (shown != null) {
             Image(shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).alpha(alpha))
         }
+    }
+}
+
+/** The big photo's fetch with its retries: kept apart from the screen so the policy is tested without one. */
+object HeroRetry {
+    /** Tries after the first one. */
+    const val RETRIES = 2
+
+    /** The wait before retry n (1 based): 2 s, then 4 s. */
+    fun backoffMs(retry: Int): Long = 2_000L * retry
+
+    /**
+     * [block] once, and again up to [RETRIES] times with [backoffMs] while it gives null and the
+     * line is [online]; offline it stops at once (the caller waits for the line). Null when all fail.
+     */
+    suspend fun <T : Any> run(
+        online: () -> Boolean,
+        wait: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+        block: suspend () -> T?,
+    ): T? {
+        for (attempt in 0..RETRIES) {
+            block()?.let { return it }
+            if (!online() || attempt == RETRIES) return null
+            wait(backoffMs(attempt + 1))
+        }
+        return null
     }
 }
 
