@@ -55,6 +55,8 @@ class BackupCoverageTest {
         // Hints, walkthroughs and notices already seen.
         "device_card_dismissed", "dismissed_cards", "device_hint_shown", "first_video_tip_dismissed", "online_meta_invite_seen",
         "online_meta_notice_dismissed", "player_hint_seen", "tv_browse_hint_seen", "setup", "tour",
+        // The intro carousel before the first sign in (UR-10): this device's first open, never carried.
+        "intro_seen",
         // The first run's removed steps (read by nothing, deleted on launch), and whether the TV home screen
         // question was answered: this device's, never carried.
         "onboarding_steps", "engine_step_seen", "watch_next_asked",

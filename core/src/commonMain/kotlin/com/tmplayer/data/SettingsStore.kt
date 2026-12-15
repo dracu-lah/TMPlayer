@@ -302,6 +302,9 @@ private val DOWNLOADS_MIGRATED = booleanPreferencesKey("downloads_migrated")
 /** Set on every sign in, wiped by Sign out with the rest ([SettingsStore.wasSignedIn], HX23). */
 private val SIGNED_IN = booleanPreferencesKey("signed_in")
 
+/** The intro carousel was finished with Get started (UR-10): the device's, kept by sign out. */
+private val INTRO_SEEN = booleanPreferencesKey("intro_seen")
+
 // The phone player's touch settings. See [TouchPrefs].
 private val TAP_PLAYS_PAUSES = booleanPreferencesKey("player_tap_plays_pauses")
 private val DOUBLE_TAP_MS = longPreferencesKey("double_tap_ms")
@@ -1179,7 +1182,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val uiScale = prefs[UI_SCALE]
             // How light the device needs the app to be is the device's, not the account's, and so
             // is how sparingly it may use the mobile data it pays for.
-            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED)
+            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN)
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
             val keptMobileData = prefs[MOBILE_DATA]
             val closedCards = prefs[DISMISSED_CARDS]
@@ -3574,6 +3577,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** The session that ended elsewhere has been dealt with. */
     suspend fun forgetSignedIn() {
         prefs.edit { it.remove(SIGNED_IN) }
+    }
+
+    /**
+     * The intro carousel was finished on this device ([com.tmplayer.data.IntroRules]). The device's,
+     * not an account's: kept by Sign out and by adding an account, so neither shows it again.
+     */
+    val introSeen: Flow<Boolean> = read { it[INTRO_SEEN] == true }
+
+    suspend fun markIntroSeen() {
+        prefs.edit { it[INTRO_SEEN] = true }
     }
 
     /**
