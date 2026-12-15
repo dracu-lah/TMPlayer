@@ -91,6 +91,46 @@ class WorkStatusTvFocusTest {
     }
 
     @Test
+    fun `a retrying load shows Connecting without taking focus, Try again takes it only with the final error`() {
+        FormFactor.override(true)
+        var pill by mutableStateOf<WorkStatus>(WorkStatus.Idle)
+        var line by mutableStateOf<WorkStatus>(WorkStatus.Idle)
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    Column(Modifier.padding(48.dp)) {
+                        Button(onClick = {}) { Text("Last row") }
+                        WorkStatusLine(ShownWork(line), onRetry = {}, now = { now }, modifier = Modifier.testTag("line"))
+                    }
+                    WorkStatusPill(ShownWork(pill), now = { now }, modifier = Modifier.align(Alignment.TopEnd).padding(24.dp).testTag("pill"))
+                }
+            }
+        }
+        remoteWindow()
+        val row = rule.onNode(hasText("Last row") and hasClickAction())
+        row.requestFocus()
+        row.assertIsFocused()
+
+        // Silent retries: the status follows the connection, in the pill and the line, and moves no focus.
+        for (phase in WorkStatus.Connecting.Phase.entries) {
+            pill = WorkStatus.Connecting(phase)
+            line = WorkStatus.Connecting(phase)
+            rule.waitForIdle()
+            row.assertIsFocused()
+        }
+        rule.onNode(hasText(com.tmplayer.i18n.L.stateUpdating), useUnmergedTree = true).assertExists()
+
+        // Only the final error, after the tries ran out, offers Try again, reached with Down.
+        pill = WorkStatus.Idle
+        line = WorkStatus.Failed("Telegram didn't answer.", keptAt = now - 60_000)
+        rule.waitForIdle()
+        row.assertIsFocused()
+        row.performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNode(hasClickAction() and hasText(com.tmplayer.i18n.L.commonTryAgain)).assertIsFocused()
+    }
+
+    @Test
     fun `the pill takes no focus and Try again is reached with Down`() {
         FormFactor.override(true)
         var pill by mutableStateOf<WorkStatus>(WorkStatus.Idle)
