@@ -117,6 +117,8 @@ enum class PlayerMenuEntry {
      * show the picture, once. Offered and hidden with it.
      */
     ReportWrongPicture,
+    /** The decoder (Auto, HW, SW, VLC...) for this video: it left the top right corner for here (T3.38). */
+    Decoder,
     RemoteKeys,
 }
 
@@ -195,6 +197,8 @@ enum class PhoneMenuEntry {
     ReportWrongPicture,
     /** Last: a line for bug reports, not for watching. */
     PlaybackDetails,
+    /** The decoder (Auto, HW, SW, VLC...) for this video: it left the top bar for here (T3.38). */
+    Decoder,
 }
 
 /**
@@ -247,6 +251,7 @@ fun PhoneMenuEntry.label(
     PhoneMenuEntry.ReportStutter -> L.playerReportStutter
     PhoneMenuEntry.ReportWrongPicture -> L.playerReportWrongPicture
     PhoneMenuEntry.PlaybackDetails -> L.playerPlaybackDetails
+    PhoneMenuEntry.Decoder -> L.playerEngineDecoder
 }
 
 /**
@@ -330,6 +335,7 @@ object PlayerMenu {
         addToList: Boolean = false,
         loadSubtitleFile: Boolean = false,
         passthroughOff: Boolean = false,
+        decoder: Boolean = false,
     ): List<PlayerMenuEntry> = buildList {
         // WP-20: Lock first, then the frequent lines under no header, then the groups. Every line
         // is added under its own gate, so a group a device leaves empty is never drawn.
@@ -379,6 +385,7 @@ object PlayerMenu {
         if (openInAnotherApp) add(PlayerMenuEntry.OpenInAnotherApp)
         if (copyLinkAtTime) add(PlayerMenuEntry.CopyLinkAtTime)
         // Help: Remote keys always lives here, whatever the hint state (designer #29).
+        if (decoder) add(PlayerMenuEntry.Decoder)
         add(PlayerMenuEntry.PlaybackDetails)
         if (reportStutter) {
             add(PlayerMenuEntry.ReportStutter)
@@ -408,7 +415,7 @@ object PlayerMenu {
         PlayerMenuEntry.SaveToDownloads, PlayerMenuEntry.OpenInAnotherApp, PlayerMenuEntry.CopyLinkAtTime,
         -> PlayerMenuGroup.Library
         PlayerMenuEntry.PlaybackDetails, PlayerMenuEntry.ReportStutter, PlayerMenuEntry.ReportWrongPicture,
-        PlayerMenuEntry.RemoteKeys,
+        PlayerMenuEntry.Decoder, PlayerMenuEntry.RemoteKeys,
         -> PlayerMenuGroup.Help
     }
 
@@ -476,6 +483,7 @@ object PlayerMenu {
         passthroughOff: Boolean = false,
         speedOnRow: Boolean = false,
         shapeOnBar: Boolean = false,
+        decoder: Boolean = false,
     ): List<PhoneMenuEntry> = buildList {
         // T5: the lines sit in the television's groups (Picture, Sound, Playback, Library, Help), each
         // under a short header in the panel, so about 25 flat rows read as five short lists.
@@ -526,6 +534,7 @@ object PlayerMenu {
         if (markWatched) add(PhoneMenuEntry.MarkWatched)
         if (addToList) add(PhoneMenuEntry.AddToList)
         // Help
+        if (decoder) add(PhoneMenuEntry.Decoder)
         if (reportStutter) {
             add(PhoneMenuEntry.ReportStutter)
             add(PhoneMenuEntry.ReportWrongPicture)
@@ -551,6 +560,7 @@ object PlayerMenu {
         PhoneMenuEntry.CopyLinkAtTime, PhoneMenuEntry.MarkWatched, PhoneMenuEntry.AddToList,
         -> PlayerMenuGroup.Library
         PhoneMenuEntry.ReportStutter, PhoneMenuEntry.ReportWrongPicture, PhoneMenuEntry.PlaybackDetails,
+        PhoneMenuEntry.Decoder,
         -> PlayerMenuGroup.Help
     }
 }

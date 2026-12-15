@@ -134,6 +134,13 @@ ICONS: list[tuple[str, list[Icon]]] = [
         Icon("Channel", "Megaphone02", "A broadcast channel.", "TmIcons.Channel"),
         Icon("Phone", "SmartPhone01", "A phone.", "Material Phone"),
         Icon("Email", "Mail01", "Email.", "Material Email"),
+        Icon("QrCode", "QrCode", "Sign in by scanning a code; the QR step's glyph."),
+        Icon("PieChart", "PieChart", "Storage use: the parts of what the app holds."),
+        Icon("Link", "Link01", "A link, as the sign in's QR pane offers."),
+        Icon("Video", "Video01", "The intro's first page: a video."),
+        Icon("Flash", "Flash", "The intro's second page: starts while it loads."),
+        Icon("Shield", "Shield01", "The intro's last page: just you and Telegram."),
+        Icon("Sun", "Sun03", "The intro's theme toggle, in the dark theme (to light)."),
     ]),
     ("Settings", [
         Icon("Language", "Globe02", "The language setting.", "TmIcons.Language"),

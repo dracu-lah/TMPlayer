@@ -389,33 +389,19 @@ is the same card as `UpdateDialog` with the store's words, on the phone, the tab
 (first button focused, the remote steps along). Settings keeps its check row and update row in
 the Play build and drops the GitHub-only switches (`SettingsNeed.UpdateFeed`).
 
-### The Supporter purchase (Google Play build only, T10b)
+### Optional support (every build but Google Play)
 
-Four consumable sponsor steps (`supporter_49`, `supporter_99`, `supporter_199`, `supporter_499`,
-bought any number of times) and the grandfathered non-consumable `supporter` (restored, never sold
-again). They lock nothing: a thank-you and a badge.
-Telegram's sponsored messages stay on for everyone (API terms 3.3). The layers:
+No purchase and no billing library in any build (the Supporter purchase, T10b, was removed
+2026-12-14 and stays removed). Support is links only: Buy Me a Coffee, GitHub Sponsors and UPI.
+They lock nothing and Telegram's sponsored messages stay on for everyone (API terms 3.3).
 
-- `Entitlements` (`core/pureMain`): the live `SupporterStatus` (None, Pending, Supporter), None by
-  default and in every build without a store. `SupporterBadge` (`ui/shared`) reads it: the
-  Settings account header, the phone's account menu and About's masthead.
-- `SupporterRecord` and `SupporterCache` (`core/pureMain`): the cached state, one `key=value` file
-  in `noBackupFilesDir` (`SupporterRecordFile`), never synced or backed up, trusted for 7 days
-  while Play cannot be asked; garbage reads as none (`GarbageInputTest`).
-- `SupporterBilling` (`core/commonMain`): the rules over a `BillingPort` (connect with doubling
-  retries, every step's price in one ask, restore, acknowledge on grant and on every start, a
-  step consumed only after its thank-you or on the next start, Pending never granted, a refund or
-  revoke removes only the legacy purchase, a step is a local honour badge with a since date that
-  a reinstall does not bring back, the thank-you only for a purchase made in this run). Held by
-  `SupporterBillingTest` with `FakeBilling`.
-- `StoreBilling` (`app/.../data/StoreBilling.kt`, on `Store.billing`): `PortStoreBilling` with
-  `PlayBillingPort` (`app/src/playlib`, Play Billing, created by `createStoreBilling` in `src/play`)
-  in the Play build; `NoStoreBilling` in every other, which has no billing library and no BILLING
-  permission (`ManifestCrashGuardsTest`, which also scans the shipped sources for billing classes). MainActivity attaches itself for Play's sheet and asks
-  again on resume.
-- The Settings row (About page, `SettingsNeed.StoreBilling`, `supporterRowModel`) and
-  `SupporterThanks` (phone dialog, TV floating panel with Close focused). The row is drawn only
-  once Play answered, so a TV without Play never shows it.
+- One gate: `-PtmSupport=on|off` into `BuildConfig.SUPPORT_ENABLED` (desktop: `BuildInfo`), read
+  into `SupportReminder.asking`, `.links` and `.notify`. Default `off` with `-PtmPlay=true`, `on`
+  elsewhere; Play with it on fails the build. `SupportGateTest` holds both values.
+- `SupportReminder` (`core`): the rung ladder on the shared clock, quiet hours, the counters kept
+  on the device only (`support_*` keys, never synced or sent).
+- Surfaces: the first-run card after sign in, the Settings and About rows, the sponsor sheet and
+  cards, the player end card, the thanks page and the reminder notification, each checking the gate.
 
 ### Demo mode (Google Play build only, CP35)
 

@@ -3,6 +3,7 @@ import { Alert02Icon } from '@hugeicons/core-free-icons'
 import { Icon } from '../ui/Icon'
 import { loadThumb } from '../screens/thumbs'
 import type { VideoItem } from '../tg/types'
+import { blurredNow } from '../ui/sensitive'
 
 /**
  * The player's loading and failure sheet (the app's status_sheet): the video's picture, its name,
@@ -16,7 +17,7 @@ export function StatusSheet(props: { item: VideoItem; title: string; heading: st
     })
     return (
         <div class="pc-status" role="alert">
-            <div class="pc-status-inner" classList={{ pictured: !!art() }}>
+            <div class="pc-status-inner" classList={{ pictured: !!art(), blurred: blurredNow(props.item) }}>
                 <Show when={art()}>
                     <img class="pc-status-art" src={art()!} alt="" />
                 </Show>

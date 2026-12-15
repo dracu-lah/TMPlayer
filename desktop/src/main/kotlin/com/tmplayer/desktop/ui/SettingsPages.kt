@@ -27,6 +27,7 @@ import com.tmplayer.data.BackupWords
 import com.tmplayer.data.LogExport
 import com.tmplayer.data.ResumeRewind
 import com.tmplayer.data.RestorePlan
+import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.ThemeChoice
 import com.tmplayer.data.UiScale
 import com.tmplayer.data.UpdateState
@@ -58,6 +59,9 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.settings.adviceLine
+import com.tmplayer.data.SettingsGroup
+import com.tmplayer.ui.theme.SettingsHues
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberUiScale
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +112,7 @@ internal fun AppearanceRows(state: ShellState) {
     }
     // Pure black, the usual switch under the theme: offered under System and Dark, folded away
     // under Light, where it would change nothing.
-    com.tmplayer.ui.components.RevealUnder(theme.offersPureBlack, Modifier.layoutId(SettingsPart.Row)) {
+    com.tmplayer.ui.components.RevealUnder(theme.offersPureBlack, Modifier.layoutId(SettingsPart.PlainRow)) {
         Toggle(s.settingsPureBlack, s.themeBlackDetail, pureBlack, icon = TmIcons.PureBlack) { on ->
             scope.launch { settings.setPureBlack(on) }
         }
@@ -654,8 +658,24 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
         }
     }
     Action(s.lockAllowedChats, s.lockAllowedChatsDetail(count = appLock.kidsChats.size), TmIcons.List) { onKidsChats() }
+    // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); disabled with the reason when the account decides.
+    val showSensitive by settings.showSensitive.collectAsState(initial = false)
+    val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
+    Toggle(
+        s.settingsShowSensitive,
+        if (locked) s.settingsShowSensitiveAccount else s.settingsShowSensitiveDetail,
+        showSensitive && !locked,
+        icon = TmIcons.VisibilityOff,
+        enabled = !locked,
+    ) { on -> scope.launch { settings.setShowSensitive(on) } }
     if (appLock.pinSet) {
-        Action(s.lockRemovePin, s.lockRemovePinDetail, TmIcons.Close) { onPin(DesktopPinFlow.Remove) }
+        Action(
+            s.lockRemovePin,
+            s.lockRemovePinDetail,
+            TmIcons.Close,
+            titleColor = MaterialTheme.colorScheme.error,
+            hue = TileHue.Red,
+        ) { onPin(DesktopPinFlow.Remove) }
     }
     Text(
         s.lockForgot,
@@ -781,7 +801,14 @@ internal fun AccountRows(state: ShellState) {
                 com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) } }
             }
         }
-        Action(s.settingsResumeSyncDelete, s.settingsResumeSyncDeleteDetail, TmIcons.Delete, end = RowEnd.None) {
+        Action(
+            s.settingsResumeSyncDelete,
+            s.settingsResumeSyncDeleteDetail,
+            TmIcons.Delete,
+            end = RowEnd.None,
+            titleColor = MaterialTheme.colorScheme.error,
+            hue = TileHue.Red,
+        ) {
             syncConfirm = Confirm(
                 title = s.settingsResumeSyncDeleteTitle,
                 message = s.settingsResumeSyncDeleteMessage,
@@ -839,7 +866,13 @@ internal fun ProfileRows(state: ShellState) {
         Action(s.profilesAdd, s.profilesAddDetail(count = com.tmplayer.data.AccountRules.MAX), TmIcons.PersonAdd) { flow?.add() }
     }
     if (several) {
-        Action(s.profilesRemoveAll, s.profilesRemoveAllDetail, TmIcons.Delete) { confirmRemoveAll = true }
+        Action(
+            s.profilesRemoveAll,
+            s.profilesRemoveAllDetail,
+            TmIcons.Delete,
+            titleColor = MaterialTheme.colorScheme.error,
+            hue = SettingsHues.ofRow("remove_all_accounts", SettingsGroup.Accounts),
+        ) { confirmRemoveAll = true }
     }
     if (confirmRemoveAll) {
         ConfirmDialog(
@@ -960,8 +993,8 @@ internal fun HelpRows(state: ShellState, onOpenPage: (SettingsCategory) -> Unit)
     }
     // The shell's keys, as the sheet "?" and F1 open (WP-51).
     Action(s.settingsKeyboardShortcuts, s.keysShellTitle, TmIcons.List) { state.shortcutsOpen = true }
-    Action(s.settingsRedoSetupChoices, s.setupChoicesSummary, TmIcons.Checklist) { onOpenPage(SettingsCategory.SetupChoices) }
-    Action(s.settingsPageTroubleshooting, s.settingsPageTroubleshootingSummary, TmIcons.Logs) { onOpenPage(SettingsCategory.Troubleshooting) }
+    Action(s.settingsRedoSetupChoices, s.setupChoicesSummary, TmIcons.Checklist, hue = SettingsHues.ofRow("setup_choices", SettingsGroup.Help)) { onOpenPage(SettingsCategory.SetupChoices) }
+    Action(s.settingsPageTroubleshooting, s.settingsPageTroubleshootingSummary, TmIcons.Logs, hue = SettingsHues.ofRow("troubleshooting", SettingsGroup.Help)) { onOpenPage(SettingsCategory.Troubleshooting) }
 
     if (whatsNew) WhatsNewPopup(onClose = { whatsNew = false })
     reporting?.let { kind -> FeedbackPopup(onClose = { reporting = null }, kind = kind) }
@@ -1026,7 +1059,7 @@ internal fun TroubleshootingRows(state: ShellState) {
 
 /**
  * About (WP-08): the version and its updates (only where this build updates itself), the licence
- * and notices and About TMPlayer, and the privacy note at the end.
+ * and notices, Support and About TMPlayer, and the privacy note at the end.
  */
 @Composable
 internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Unit) {
@@ -1038,6 +1071,8 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
     val testVersions by settings.updateTestVersions.collectAsState(initial = false)
     var askTestVersions by remember { mutableStateOf(false) }
     val updateState by Updates.state.collectAsState()
+    val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
+    var supporting by remember { mutableStateOf(false) }
 
     state.extras.updates?.let { updates ->
         Group(s.settingsVersion)
@@ -1116,6 +1151,27 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
     Action(s.settingsLawfulUse, s.settingsLawfulUseDetail, TmIcons.Gavel, end = RowEnd.External) {
         OpenExternal.browse(About.LEGAL)
     }
+    // The sponsor sheet with one Close (S4a), never the shared clock; left out under the kids lock
+    // or a PIN on the profile. The old window where no shell host is drawn (the render tests).
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    if (sponsor != null) {
+        if (sponsor.available) {
+            Action(
+                if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                s.supportPlaceCard,
+                TmIcons.Favorite,
+                hue = com.tmplayer.ui.theme.TileHue.Pink,
+            ) { sponsor.openFromSettings() }
+        }
+    } else if (SupportReminder.enabled) {
+        Action(
+            if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+            s.settingsSupportDetail,
+            TmIcons.Favorite,
+            hue = com.tmplayer.ui.theme.TileHue.Pink,
+        ) { supporting = true }
+        // The occasional support notification's switch is on the Notifications page (CP76).
+    }
     Action(s.settingsAbout, s.settingsAboutDetail(version), TmIcons.Info) { onShowAbout() }
     Text(
         s.settingsPrivacyNote,
@@ -1123,6 +1179,8 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
         color = Tone.muted,
         modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 12.dp),
     )
+
+    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { val _ = runCatching { settings.markSupportStarred() } } })
 }
 
 /**
@@ -1135,12 +1193,16 @@ internal fun NotificationRows(state: ShellState) {
     val s = LocalStrings.current
     val settings = state.settings
     val scope = rememberCoroutineScope()
+    val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
     val rows = buildList {
         add(Triple(com.tmplayer.data.Notice.Downloads, s.settingsAlertDownloads, s.settingsAlertDownloadsDetail))
         add(Triple(com.tmplayer.data.Notice.NewEpisodes, s.settingsAlertEpisodes, s.settingsAlertEpisodesDetailDesktop))
         add(Triple(com.tmplayer.data.Notice.NewVideos, s.settingsNewVideos, s.settingsNewVideosDetailDesktop))
         add(Triple(com.tmplayer.data.Notice.MissingPieces, s.settingsAlertPieces, s.settingsAlertPiecesDetail))
         if (Updates.enabled) add(Triple(com.tmplayer.data.Notice.UpdateReady, s.settingsAlertUpdate, s.settingsAlertUpdateDetailDesktop))
+        if (SupportReminder.enabled && !supportCounters.finished) {
+            add(Triple(com.tmplayer.data.Notice.Support, s.settingsSponsorReminders, s.settingsSponsorRemindersDetail))
+        }
     }
     for ((notice, title, detail) in rows) {
         val on by settings.noticeOn(notice).collectAsState(initial = notice.defaultOn)

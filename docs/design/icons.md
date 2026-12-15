@@ -93,6 +93,13 @@ shows through in the background. They are listed under Selected twins below.
 | `Channel` | Megaphone02 |  | TmIcons.Channel | A broadcast channel. |
 | `Phone` | SmartPhone01 |  | Material Phone | A phone. |
 | `Email` | Mail01 |  | Material Email | Email. |
+| `QrCode` | QrCode |  |  | Sign in by scanning a code; the QR step's glyph. |
+| `PieChart` | PieChart |  |  | Storage use: the parts of what the app holds. |
+| `Link` | Link01 |  |  | A link, as the sign in's QR pane offers. |
+| `Video` | Video01 |  |  | The intro's first page: a video. |
+| `Flash` | Flash |  |  | The intro's second page: starts while it loads. |
+| `Shield` | Shield01 |  |  | The intro's last page: just you and Telegram. |
+| `Sun` | Sun03 |  |  | The intro's theme toggle, in the dark theme (to light). |
 | `Language` | Globe02 |  | TmIcons.Language | The language setting. |
 | `TextSize` | TextFont |  | TmIcons.TextSize | The interface size. |
 | `Theme` | Moon02 |  | TmIcons.Theme | The theme. |

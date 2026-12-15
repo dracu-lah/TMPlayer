@@ -1,14 +1,19 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -25,6 +30,8 @@ import com.tmplayer.data.StorageChart
 import com.tmplayer.data.StorageChart.Part
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.LocalDarkTheme
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.SettingsHues
 import com.tmplayer.ui.theme.Tone
 import kotlin.math.PI
 import kotlin.math.cos
@@ -32,82 +39,157 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * What the device holds, as a small ring: the phone, the television and the desktop draw the same
- * one beside "TMPlayer uses" at the top of the Downloads page and in Settings' Storage (the pie
- * the user asked for on 2026-10-18, kept small since 2026-10-22).
+ * What the device holds, as a ring: the phone, the television and the desktop draw the same one,
+ * small beside "TMPlayer uses" at the top of the Downloads page and large in Storage use
+ * ([StorageUsage]).
  *
- * The ring used to stand large with a legend of six lines, each a button that cleared its part.
- * That legend said again what Free up space's review lists, group by group, with the same
- * colours, and its buttons were a second way to do what the review does, so it went: the ring
- * keeps the proportions at a glance and the review says the figures.
+ * TMPlayer's own parts take their hue from the settings palette ([storagePartColor]); the device's
+ * other apps and its free space are quiet greys, so what TMPlayer can give back stands out. The
+ * large ring shows [appOnly] parts and dims the parts in [dim] to 30 per cent (the unticked ones).
  *
- * TMPlayer's own parts take the accent family, strongest first, and the device's other apps and
- * its free space are quiet greys, so what TMPlayer can give back stands out. It sweeps in once
- * when it first has figures; with reduced motion it is simply there.
+ * Motion (motion.md): the slices sweep in once, when the ring first has figures, 300 ms each on
+ * the decelerate curve and 30 ms apart; a later change moves the slice angles 300 ms on the
+ * standard curve and never sweeps again; a tick fades a slice in [Motion.Fast]. Nothing bounces.
+ * Where motion is not allowed (Reduce motion, system animations off, a low-end device, the
+ * television) the ring is simply there and every change lands at once.
  */
 @Composable
 internal fun StorageRing(
     figures: StorageChart.Figures,
     measured: Boolean,
     size: Dp,
+    modifier: Modifier = Modifier,
+    appOnly: Boolean = false,
+    dim: Set<Part> = emptySet(),
+    style: RingStyle = RingStyle.Small,
 ) {
     val s = LocalStrings.current
-    val reduced = rememberLessMotion()
-    val slices = remember(figures) { StorageChart.slices(figures) }
+    // The big donut answers to the television too (no sweep there); the small Downloads ring keeps its old rule.
+    val big = style.width != null
+    val storageMotion = rememberStorageMotion()
+    val lessMotion = rememberLessMotion()
+    val allowed = if (big) storageMotion else !lessMotion
+    val target = remember(figures, appOnly) {
+        if (appOnly) StorageChart.appSlices(figures) else StorageChart.slices(figures)
+    }
+    val total = SWEEP_MS + STAGGER_MS * (target.size - 1).coerceAtLeast(0)
     // Swept in once, the first time there is something to draw, and never again on a refresh:
     // figures moving under a ring that redraws itself from nothing would read as a reload.
-    val sweep = remember { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(slices.isNotEmpty()) {
-        if (slices.isEmpty()) return@LaunchedEffect
-        if (reduced) sweep.snapTo(1f) else sweep.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+    val clock = remember { Animatable(0f) }
+    var entered by remember { mutableStateOf(false) }
+    // The slices as they were before the last change, and what they were heading for, so a change
+    // that lands mid-move starts from where the eye already is.
+    var from by remember { mutableStateOf(target) }
+    var heading by remember { mutableStateOf(target) }
+    val morph = remember { Animatable(1f) }
+    LaunchedEffect(target) {
+        if (target.isEmpty()) {
+            from = target
+            heading = target
+            return@LaunchedEffect
+        }
+        if (!entered) {
+            from = target
+            heading = target
+            entered = true
+            if (allowed) clock.animateTo(total.toFloat(), tween(total, easing = LinearEasing)) else clock.snapTo(total.toFloat())
+            return@LaunchedEffect
+        }
+        from = lerpSlices(from, heading, morph.value)
+        heading = target
+        if (allowed) {
+            morph.snapTo(0f)
+            morph.animateTo(1f, tween(Motion.Slow, easing = Motion.Standard))
+        } else {
+            morph.snapTo(1f)
+        }
     }
     val colours = Part.entries.associateWith { storagePartColor(it) }
+    val alphas = Part.entries.associateWith {
+        animateFloatAsState(
+            if (it in dim) DIMMED else 1f,
+            if (allowed) tween(Motion.Fast, easing = Motion.Standard) else snap(),
+            label = "slice",
+        )
+    }
     val track = Tone.surfaceHigh
+    // A dimmed slice is blended into the page, not drawn see-through: its fill and its rounded stroke overlap.
+    val ground = Tone.background
     val description = s.downloadsChartCentreDescription(
         size = s.formatter.bytes(figures.app),
         total = s.formatter.bytes(figures.whole),
     )
-    Canvas(Modifier.size(size).semantics { contentDescription = description }) {
+    Canvas(modifier.size(size).semantics { contentDescription = description }) {
         val outer = this.size.minDimension / 2f
-        val ringInner = outer * HOLE
-        if (slices.isEmpty() || !measured) {
+        val ringInner = style.width?.let { outer - it.toPx().coerceIn(0f, outer) } ?: (outer * SMALL_HOLE)
+        if (target.isEmpty() || !measured) {
             drawSegment(0f, 360f, ringInner, outer, 0f, 0f, track)
             return@Canvas
         }
-        val p = sweep.value
-        val gap = GAP.toPx()
-        val corner = CORNER.toPx()
-        // The part not swept yet is the empty track, so the ring is never a blank space, not even
-        // on the first frame.
-        if (p < 1f) drawSegment(360f * p, 360f * (1f - p), ringInner, outer, if (p > 0f) gap else 0f, corner, track)
-        for (slice in slices) {
+        val ms = if (entered) clock.value else 0f
+        val gap = style.gap.toPx()
+        val corner = style.corner.toPx()
+        val progress = target.indices.map { i -> Motion.Decelerate.transform(((ms - STAGGER_MS * i) / SWEEP_MS).coerceIn(0f, 1f)) }
+        // The track is under the sweep and fades out as the last slice lands, so the ring is never
+        // a blank space, not even on the first frame.
+        val rest = 1f - (progress.minOrNull() ?: 1f)
+        if (rest > 0f) drawSegment(0f, 360f, ringInner, outer, 0f, 0f, track.copy(alpha = track.alpha * rest))
+        val slices = lerpSlices(from, heading, morph.value)
+        for ((i, slice) in slices.withIndex()) {
+            val p = progress.getOrElse(i) { 1f }
             drawSegment(
-                startDeg = slice.startDeg * p,
+                startDeg = slice.startDeg,
                 sweepDeg = slice.sweepDeg * p,
                 rIn = ringInner,
                 rOut = outer,
                 gapPx = if (slices.size > 1) gap else 0f,
                 cornerPx = corner,
-                colour = colours.getValue(slice.part),
+                colour = lerp(ground, colours.getValue(slice.part), alphas.getValue(slice.part).value),
             )
         }
     }
 }
 
-/** The colour of [part], from the theme: the accent family for TMPlayer's parts, greys for the rest. */
+/** How a ring is cut: the width of its band and of the gaps and corners between and on its slices. */
+internal class RingStyle(val width: Dp?, val gap: Dp, val corner: Dp) {
+    companion object {
+        /** The small ring on the Downloads page: its hole is 58 per cent of the width, so the band keeps slices visible. */
+        val Small = RingStyle(width = null, gap = Dp(1.5f), corner = Dp(2f))
+
+        /** The large donut of Storage use: a 28 dp band, 2 dp gaps, 4 dp corners (UR-D0 final specs). */
+        val Large = RingStyle(width = Dp(28f), gap = Dp(2f), corner = Dp(4f))
+    }
+}
+
+private fun lerpSlices(from: List<StorageChart.Slice>, to: List<StorageChart.Slice>, t: Float): List<StorageChart.Slice> {
+    if (t >= 1f || from.isEmpty()) return to
+    return to.map { slice ->
+        val before = from.firstOrNull { it.part == slice.part }
+        slice.copy(
+            startDeg = lerpFloat(before?.startDeg ?: slice.startDeg, slice.startDeg, t),
+            sweepDeg = lerpFloat(before?.sweepDeg ?: 0f, slice.sweepDeg, t),
+        )
+    }
+}
+
+private fun lerpFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+/**
+ * The colour of [part]: TMPlayer's five parts take their hue from the settings palette
+ * ([SettingsHues.Storage], the same in light and dark, D5), so the Downloads page's small ring and
+ * Storage use's donut never disagree; the device's other apps and its free space are greys.
+ */
 @Composable
 fun storagePartColor(part: Part): Color {
     val cs = MaterialTheme.colorScheme
     val ground = Tone.surface
     val dark = LocalDarkTheme.current
-    // Two accent families in steps of lightness, and two greys that step down to the card: the
-    // used rest of the device a mid grey, the free space barely above the card, an empty track.
     return when (part) {
-        Part.Downloads -> cs.primary
-        Part.Unfinished -> lerp(cs.primary, ground, 0.45f)
-        Part.Recent -> cs.tertiary
-        Part.Unmatched -> lerp(cs.tertiary, ground, 0.38f)
-        Part.Pictures -> if (dark) cs.secondary else lerp(cs.secondary, ground, 0.3f)
+        Part.Downloads -> SettingsHues.Storage.Downloads.fill
+        Part.Unfinished -> SettingsHues.Storage.Unfinished.fill
+        Part.Recent -> SettingsHues.Storage.RecentlyPlayed.fill
+        Part.Unmatched -> SettingsHues.Storage.Unmatched.fill
+        Part.Pictures -> SettingsHues.Storage.Pictures.fill
         Part.OtherApps -> if (dark) lerp(cs.outline, ground, 0.55f) else cs.outlineVariant
         Part.Free -> cs.surfaceContainerHighest
     }
@@ -179,11 +261,12 @@ private fun DrawScope.drawSegment(
     if (c > 0f) drawPath(path, colour, style = Stroke(width = 2f * c, join = StrokeJoin.Round))
 }
 
-/** How much of the ring's width is hole: a small ring keeps a thicker band, so slices stay visible. */
-private const val HOLE = 0.58f
+/** How long one slice takes to sweep in, and how long after the one before it the next starts. */
+private const val SWEEP_MS = Motion.Slow
+private const val STAGGER_MS = 30
 
-/** The space between two slices. */
-private val GAP = androidx.compose.ui.unit.Dp(1.5f)
+/** How much of the small ring's width is hole. */
+private const val SMALL_HOLE = 0.58f
 
-/** How round a slice's corners are. */
-private val CORNER = androidx.compose.ui.unit.Dp(2f)
+/** The alpha of a slice whose part is not ticked. */
+private const val DIMMED = 0.3f

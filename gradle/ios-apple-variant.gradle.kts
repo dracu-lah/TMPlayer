@@ -1,7 +1,7 @@
 // The iOS and iPadOS app's few changes to the shared and Android sources (docs/IOS.md). Started
 // from TMPlayer for Apple by Pietro Giuseppe D'Amico (github.com/Killua99x/TMPlayer-for-apple,
 // GPL-3.0), where this file named that fork's own links and mark. Here the iOS app is TMPlayer, so
-// its name, mark, links and contact stay TMPlayer's; what is left is what iOS needs
+// its name, mark, links, support page and contact stay TMPlayer's; what is left is what iOS needs
 // to work or read right: the iPhone and iPad bug template, the release tags iOS builds carry, the
 // privacy note without an updater, the device's own name in a report, the lists running under the
 // home indicator, and a downloaded video playing before the sign in.
@@ -89,8 +89,8 @@ val appleVariant: Map<String, Map<String, List<Replacement>>> = mapOf(
             "                        scrolled = pageMoved,\n                    )\n                },\n            ) { padding ->\n" becomes
                 "                        scrolled = pageMoved,\n                    )\n                },\n" +
                 "                contentWindowInsets = WindowInsets.statusBars,\n            ) { padding ->\n",
-            "scrolled = listMoved) },\n            ) { padding ->\n" becomes
-                "scrolled = listMoved) },\n" +
+            "scrolled = listMoved || pageMoved) },\n            ) { padding ->\n" becomes
+                "scrolled = listMoved || pageMoved) },\n" +
                 "                contentWindowInsets = WindowInsets.statusBars,\n            ) { padding ->\n",
         ),
         // Compose for iOS has no statusBarsIgnoringVisibility (the Android-only insets API that keeps

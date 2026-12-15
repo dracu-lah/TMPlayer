@@ -82,6 +82,7 @@ import com.tmplayer.ui.auth.rememberQrClock
 import com.tmplayer.ui.auth.platformRegion
 import com.tmplayer.ui.auth.GuessFade
 import com.tmplayer.ui.auth.PhoneGrouping
+import com.tmplayer.ui.auth.StartCountryPrefetch
 import com.tmplayer.ui.auth.rememberCountryGuess
 import com.tmplayer.ui.auth.rememberEntryCountry
 import com.tmplayer.ui.auth.rememberPhoneEntry
@@ -220,6 +221,7 @@ private fun kotlinx.coroutines.CoroutineScope.send(request: Request, call: suspe
 @Composable
 private fun QrPane(link: String, scanned: Boolean) {
     val s = LocalStrings.current
+    StartCountryPrefetch(::platformRegion)
     val scope = rememberCoroutineScope()
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = link) {
         value = withContext(Dispatchers.Default) { QrCode.render(link, QR_PIXELS) }

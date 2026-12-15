@@ -2039,10 +2039,12 @@ private fun ContinueArt(text: VideoCardText, modifier: Modifier = Modifier, badg
     val item = rememberRecordItem(text.item.chatId, text.item.messageId, text.item)
     Box(modifier.clip(RoundedCornerShape(Corner.Small)), contentAlignment = Alignment.Center) {
         CompositionLocalProvider(LocalOnlineArt provides true) {
-            OnlineArt(item, Modifier.fillMaxSize()) {
-                MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize()) {
-                    // No title on the cover: the card prints it beside or under the art already.
-                    GeneratedCover(cover, Modifier.fillMaxSize(), compact = true, showTitle = false)
+            com.tmplayer.ui.components.SensitiveShield(item) {
+                OnlineArt(item, Modifier.fillMaxSize()) {
+                    MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize()) {
+                        // No title on the cover: the card prints it beside or under the art already.
+                        GeneratedCover(cover, Modifier.fillMaxSize(), compact = true, showTitle = false)
+                    }
                 }
             }
         }
@@ -2848,6 +2850,11 @@ internal fun ChatSection(
             ) {
                 if (starring) {
                     item(key = "star-mode", contentType = "star-mode") { StarModeBar(onStarDone, Modifier.padding(horizontal = insets.start)) }
+                } else if (rowsAreFullBleed) {
+                    // The sponsor flow's quiet line at the top of Chats (place 7): a phone's and a tablet's only.
+                    item(key = "sponsor-quiet", contentType = "sponsor-quiet") {
+                        com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
                 }
                 if (recent.isNotEmpty()) {
                     item(key = "recent-strip") { strip() }

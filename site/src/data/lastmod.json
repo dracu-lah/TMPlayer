@@ -324,6 +324,12 @@
     "priority": "0.3"
   },
   {
+    "path": "/support/",
+    "lastmod": "2026-12-07",
+    "changefreq": "monthly",
+    "priority": "0.5"
+  },
+  {
     "path": "/troubleshooting/",
     "lastmod": "2026-12-07",
     "changefreq": "monthly",

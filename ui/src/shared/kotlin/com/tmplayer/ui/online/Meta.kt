@@ -895,6 +895,8 @@ private fun PrefetchBackdrops(items: List<Pair<MediaItem, Boolean>>, current: In
         val ahead = minOf(if (lean) 1 else BACKDROPS_AHEAD, items.size - 1)
         for (step in 1..ahead) {
             val (item, show) = items[(current.coerceAtLeast(0) + step) % items.size]
+            // A hidden 18+ page draws its minithumbnail alone: nothing sharp is fetched for it.
+            if (com.tmplayer.ui.components.SensitiveGate.hidden(item)) continue
             val info = metaFor(item, show)
             com.tmplayer.ui.components.prefetchBackdrop(info?.wideUrl, item.thumbnailFileId)
         }

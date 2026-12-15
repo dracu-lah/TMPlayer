@@ -17,7 +17,7 @@ import java.nio.file.Files
  * downloads grouped by season and by the pieces of a cut video, new episodes of shows under way
  * (once each, past the furthest watched, never from a chat the kids lock hides), low storage once
  * per low spell, the missing piece of a cut video arriving, the update said once per version
- * while the app is away, and the switches' defaults.
+ * while the app is away, the support ask's star rung before money, and the switches' defaults.
  */
 class NoticeRulesTest {
 
@@ -28,12 +28,16 @@ class NoticeRulesTest {
 
     @Before
     fun fresh() {
+        ChatGate.set(null)
+        Accounts.resetForTest(AccountBook(AccountStore(java.io.File(java.nio.file.Files.createTempDirectory("gate").toFile(), Accounts.FILE_NAME))))
         DownloadResults.reset()
+        SupportReminder.resetSession()
     }
 
     @After
     fun reset() {
         DownloadResults.reset()
+        SupportReminder.enabled = true
         Updates.enabled = true
     }
 
@@ -238,6 +242,36 @@ class NoticeRulesTest {
         assertNull(UpdateAlerts.due(UpdateState.Idle, alertedFor = "", skipped = "", switchOn = true, inFront = false))
     }
 
+    // ---- the support ask -------------------------------------------------------------------------
+
+    @Test
+    fun `the support ask asks for a star first, then a coffee, and never a star once given`() = runBlocking {
+        settings.setSponsorReminders(true)
+        settings.noteSupportFirstSeen(start)
+        repeat(6) { settings.noteSupportCompleted("1_$it", start + it * 1000L) }
+        val first = start + 10 * day
+        assertEquals(SupportReminder.NudgeRung.Star, SupportReminder.claimNudgeRung(settings, first, localHour = 12))
+        // The shared clock holds between rungs: a week.
+        assertNull(SupportReminder.claimNudgeRung(settings, first + 6 * day, localHour = 12))
+        assertEquals(SupportReminder.NudgeRung.Coffee, SupportReminder.claimNudgeRung(settings, first + 7 * day, localHour = 12))
+        assertTrue(SupportReminder.offersStar(settings.supportCountersNow(), SupportReminder.NudgeRung.Coffee))
+        settings.markSupportStarred()
+        assertFalse(SupportReminder.offersStar(settings.supportCountersNow(), SupportReminder.NudgeRung.Coffee))
+        // A star given survives sign out.
+        settings.clearEverything()
+        assertTrue(settings.supportCountersNow().starred)
+        assertEquals(SupportReminder.NudgeRung.Coffee, SupportReminder.nudgeRung(settings.supportCountersNow()))
+        // Don't ask again: nothing more.
+        settings.markSupportNever()
+        assertNull(SupportReminder.claimNudgeRung(settings, first + 400 * day, localHour = 12))
+    }
+
+    @Test
+    fun `a starred viewer never meets the star rung`() {
+        val counters = SupportReminder.Counters(firstSeenAt = start, completedWatches = 9, starred = true)
+        assertEquals(SupportReminder.NudgeRung.Coffee, SupportReminder.nudgeRung(counters))
+    }
+
     @Test
     fun `every switch is on by default but new videos in starred chats`() = runBlocking {
         for (notice in Notice.entries) {
@@ -245,5 +279,7 @@ class NoticeRulesTest {
         }
         settings.setNoticeOn(Notice.Downloads, false)
         assertFalse(settings.noticeOnNow(Notice.Downloads))
+        settings.setNoticeOn(Notice.Support, true)
+        assertTrue(settings.sponsorRemindersNow())
     }
 }

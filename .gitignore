@@ -57,3 +57,6 @@ private/
 # Bug report logs people send (may hold chat names and ids): never commit
 issues-logs/
 tmplayer-logs-*.txt
+
+# graphify code graph (local, rebuilt with: graphify update .)
+graphify-out/

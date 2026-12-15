@@ -650,6 +650,7 @@ class DesktopDownloadRunner(
             settings.noteDownload(request.item(), request.chatTitle, target.absolutePath)
         }
         withContext(NonCancellable) {
+            com.tmplayer.data.SupportReminder.downloadFinished()
             com.tmplayer.data.DownloadsLanded.note()
             // It belongs to the viewer now: no cache rule may count it, and TDLib, whose copy has
             // just left its directory, is told so instead of finding out on the next stream. Only

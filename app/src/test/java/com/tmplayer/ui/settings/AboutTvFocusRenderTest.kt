@@ -22,12 +22,14 @@ import com.tmplayer.BuildConfig
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ThemeChoice
+import com.tmplayer.data.SupportRegion.Method
 import com.tmplayer.i18n.L
 import com.tmplayer.tvux.Frame
 import com.tmplayer.tvux.TvUxChecklist
 import com.tmplayer.tvux.drawnChange
 import com.tmplayer.tvux.edgeContrast
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.about.SupportCard
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.TvConfirm
@@ -55,7 +57,8 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * Nothing on a television grows past its bounds (WP-03): the About page's rows, a `TmButton` in a `TvConfirm` and in a toolbar row, and a support card, each
+ * Nothing on a television grows past its bounds (WP-03): the About page's Buy me a coffee and
+ * GitHub sponsor rows, a `TmButton` in a `TvConfirm` and in a toolbar row, and a support card, each
  * focused and at rest in the Dark, the Light and the High contrast look. Every check reads the
  * drawn frame, not only the layout bounds (the old Coffee button grew in a graphics layer, which a
  * bounds check alone does not see):
@@ -176,27 +179,26 @@ class AboutTvFocusRenderTest {
 
     // ----- About -------------------------------------------------------------------------------
 
-    /**
-     * The remote walks the whole About page: every row it reaches stays inside its bounds, none is a
-     * donation row, and no press is a dead stop before the last row (the support rows used to sit there).
-     */
     private fun aboutRows(look: Look) {
         val ux = show(look) { AboutScreen(onBack = {}) }
-        val seen = linkedSetOf<String>()
-        var last = ux.focused().map { ux.nameOf(it) }
-        var presses = 0
-        var steady = 0
-        while (steady < 2 && presses++ < 80) {
-            ux.key(android.view.KeyEvent.KEYCODE_DPAD_DOWN, 250)
-            val now = ux.focused().map { ux.nameOf(it) }
-            seen += now
-            steady = if (now == last) steady + 1 else 0
-            last = now
+        if (!BuildConfig.SUPPORT_ENABLED) {
+            // The Play build links out to no donation page, so About has neither row: walk the whole page to be sure.
+            var walked = 0
+            while (walked++ < 40) ux.key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+            val names = ux.focusables().map { ux.nameOf(it) }
+            assertTrue("no support row under Play: $names", names.none { n -> listOf(L.supportBuyCoffee, L.supportSponsorGithub).any { n.startsWith(it) } })
+            return
         }
-        assertTrue("walked to the last row: $last", presses < 80)
-        val donation = listOf("buy me a coffee", "upi", "github sponsors", "sponsor", "support tmplayer")
-        assertTrue("a donation row on About: $seen", seen.none { n -> donation.any { n.lowercase().startsWith(it) } })
-        assertTrue("About has rows to walk: $seen", seen.size >= 3)
+        // The support rows are further down the page: the remote walks to them, as a viewer's does.
+        var presses = 0
+        while (listOf(L.supportBuyCoffee, L.supportSponsorGithub).any { n -> ux.focusables().none { ux.nameOf(it).startsWith(n) } } && presses++ < 30) ux.key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+        for ((name, other) in listOf(L.supportBuyCoffee to L.supportSponsorGithub, L.supportSponsorGithub to L.supportBuyCoffee)) {
+            val m = measure(ux, name, other)
+            assertStaysInside(ux, name, m)
+            // The row role: the fill alone on a television, a ring only under High contrast.
+            assertEquals(style.highContrast, FocusRole.Row.recipe.ringShown(style, dark))
+            if (style.highContrast) assertRing(ux, name, m) else assertNoRing(ux, name, m)
+        }
     }
 
     @Test
@@ -262,6 +264,30 @@ class AboutTvFocusRenderTest {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun confirmDark() = buttons(Look.Dark, listOf("Remove", "Cancel"), confirm())
+
+    // ----- SupportCard -------------------------------------------------------------------------
+
+    private fun cards(look: Look) {
+        val ux = show(look) {
+            Column(Modifier.padding(horizontal = 80.dp, vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SupportCard(Method.Coffee, "Buy me a coffee", "Opens a code", onClick = {})
+                SupportCard(Method.Upi, "UPI", "Pay with a UPI app", onClick = {})
+            }
+        }
+        for ((name, other) in listOf("Buy me a coffee" to "UPI", "UPI" to "Buy me a coffee")) {
+            val m = measure(ux, name, other)
+            // A card does not lift on a television: the same layout, and nothing drawn past it.
+            assertStaysInside(ux, name, m)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun supportCardsDark() = cards(Look.Dark)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-notnight-xhdpi")
+    fun supportCardsLight() = cards(Look.Light)
 
     // ----- Review fixes A: the stand-alone About list and the sign out prompt ---------------------
 

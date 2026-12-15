@@ -37,6 +37,7 @@ import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.TileHue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -139,6 +140,7 @@ internal fun DownloadLocationRow(onMoved: () -> Unit, modifier: Modifier = Modif
             title = s.storageAndroidForget,
             subtitle = s.storageAndroidForgetTitle(waiting.orEmpty()),
             icon = TmIcons.Folder,
+            hue = TileHue.Red,
             onClick = { forgetting = true },
         )
     }

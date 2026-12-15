@@ -229,6 +229,14 @@ object Td {
     val premium: StateFlow<Boolean> = _premium.asStateFlow()
 
     /**
+     * The account's own 18+ choice, read from TDLib's options and never set by this app (LG6):
+     * `ignore_sensitive_content_restrictions` and `can_ignore_sensitive_content_restrictions`.
+     * Both read off until Telegram says otherwise, so a blur is the default.
+     */
+    private val _sensitiveOption = MutableStateFlow(AccountSensitive.BLURRED)
+    val accountSensitive: StateFlow<AccountSensitive> = _sensitiveOption.asStateFlow()
+
+    /**
      * When Telegram last said it is capping this account's download speed
      * (`updateSpeedLimitNotification`), or 0. See [speedLimitedNow].
      */
@@ -746,7 +754,7 @@ object Td {
                     // Only what a chat's grid lists: a round video or a link preview's video is
                     // found through its own entry (CP81), never added to the grid live.
                     if (!MediaMapper.isVideoContent(update.message.content)) return@collect
-                    MediaMapper.fromMessage(update.message)?.let { item ->
+                    MediaMapper.fromMessage(update.message, chatProtected = false, chatSensitive = ChatSensitivity.of(td, update.message.chatId))?.let { item ->
                         _videoChanges.tryEmit(VideoChange.Added(update.message.chatId, item))
                     }
                 }
@@ -776,6 +784,11 @@ object Td {
             val options = launch {
                 td.optionUpdates.collect { update ->
                     if (update.name == "is_premium") _premium.value = (update.value as? OptionValueBoolean)?.value == true
+                    val flag = (update.value as? OptionValueBoolean)?.value == true
+                    when (update.name) {
+                        AccountSensitive.IGNORE_OPTION -> _sensitiveOption.value = _sensitiveOption.value.copy(ignores = flag)
+                        AccountSensitive.CAN_IGNORE_OPTION -> _sensitiveOption.value = _sensitiveOption.value.copy(canIgnore = flag)
+                    }
                 }
             }
             val speedLimit = launch {
@@ -830,6 +843,7 @@ object Td {
             options.cancel()
             speedLimit.cancel()
             _premium.value = false
+            _sensitiveOption.value = AccountSensitive.BLURRED
             speedLimitedAt = 0L
             folders.cancel()
             _folders.value = emptyList()
@@ -1365,9 +1379,10 @@ object Td {
      * Logs the live client out of Telegram, and always comes back (GitHub #25): the answer is waited
      * for [timeoutMs] at most, or until [skipLogOut]. Anything but [LogOutEnd.Done] means Telegram
      * did not confirm: the account may still be signed in on its side (Devices ends it), and the
-     * caller goes on signing out on this device only.
+     * caller goes on signing out on this device only. With no connection to Telegram as it is sent,
+     * the wait is the short offline one (D23), so a sign out with no network never hangs.
      */
-    suspend fun logOut(timeoutMs: Long = LogOutWait.ANSWER_MS): LogOutEnd {
+    suspend fun logOut(timeoutMs: Long = LogOutWait.answerMs(offline = !_connected.value)): LogOutEnd {
         logOutAsked = true
         _auth.value = AuthState.Connecting
         val skip = CompletableDeferred<Unit>()
@@ -2133,15 +2148,12 @@ object Td {
     suspend fun me(session: TdSession): Account? {
         val user = session.client.getMe().valueOrNull ?: return null
         if (!session.isCurrent()) return null
-        val name = listOf(user.firstName, user.lastName)
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-            .ifBlank { "Telegram" }
-        return Account(
-            name = name,
+        return Account.of(
+            firstName = user.firstName,
+            lastName = user.lastName,
             username = user.usernames?.activeUsernames?.firstOrNull().orEmpty(),
-            miniThumbnail = user.profilePhoto?.minithumbnail?.data,
-            photoFileId = user.profilePhoto?.small?.id ?: 0,
+            phoneNumber = user.phoneNumber,
+            photo = user.profilePhoto,
         )
     }
 
@@ -2244,9 +2256,32 @@ data class Account(
     val username: String,
     val miniThumbnail: ByteArray?,
     val photoFileId: Int,
+    /** TDLib's big profile photo (640 px), 0 with none: the Settings header draws this one, never [photoFileId] scaled up. */
+    val bigPhotoFileId: Int = 0,
+    /** The number as TDLib gives it (digits, no plus), empty when Telegram hides it. */
+    val phoneNumber: String = "",
 ) {
     override fun equals(other: Any?) = other is Account && other.name == name &&
-        other.username == username && other.photoFileId == photoFileId
+        other.username == username && other.photoFileId == photoFileId &&
+        other.bigPhotoFileId == bigPhotoFileId && other.phoneNumber == phoneNumber
 
-    override fun hashCode() = name.hashCode() * 31 + photoFileId
+    override fun hashCode() = (name.hashCode() * 31 + photoFileId) * 31 + bigPhotoFileId
+
+    companion object {
+        /** The account of a TDLib user's fields; the file ids are 0 when the user has no profile photo. */
+        fun of(
+            firstName: String,
+            lastName: String,
+            username: String,
+            phoneNumber: String,
+            photo: dev.g000sha256.tdl.dto.ProfilePhoto?,
+        ): Account = Account(
+            name = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Telegram" },
+            username = username,
+            miniThumbnail = photo?.minithumbnail?.data,
+            photoFileId = photo?.small?.id ?: 0,
+            bigPhotoFileId = photo?.big?.id ?: 0,
+            phoneNumber = phoneNumber,
+        )
+    }
 }

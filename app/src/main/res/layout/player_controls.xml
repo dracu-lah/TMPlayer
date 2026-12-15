@@ -88,8 +88,12 @@
         android:clickable="true"
         android:focusable="true"
         android:fontFamily="sans-serif-medium"
+        android:drawablePadding="6dp"
+        android:drawableTint="@color/player_control_icon"
+        android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
+        android:maxWidth="360dp"
         android:minHeight="40dp"
         android:minWidth="56dp"
         android:nextFocusDown="@+id/center_play_pause"
@@ -187,8 +191,7 @@
                 android:tint="@color/player_control_icon"
                 android:visibility="gone" />
 
-            <!-- The engine chip (T9): what plays and decodes the picture ("EXO HW", "EXO SW", "VLC", "MPV", "SYS"), MX
-                 Player's place for it; a tap opens the engine sheet. Words in the card, no seat of their own. Shown by the activity. -->
+            <!-- The top chip (T3.38): the version playing ("1080p · Malayalam"); a tap opens the copies list when there is another. Words in the card, no seat of their own. Shown by the activity. -->
             <TextView
                 android:id="@+id/control_engine"
                 android:layout_width="wrap_content"
@@ -199,8 +202,12 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:fontFamily="sans-serif-medium"
+                android:drawablePadding="4dp"
+                android:drawableTint="@color/player_control_icon"
+                android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="1"
+                android:maxWidth="176dp"
                 android:minWidth="48dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"

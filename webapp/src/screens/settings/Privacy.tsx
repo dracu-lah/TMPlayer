@@ -1,9 +1,11 @@
 import { onMount, Show } from 'solid-js'
-import { Clock01Icon, CloudSyncIcon, Delete02Icon } from '@hugeicons/core-free-icons'
+import { Clock01Icon, CloudSyncIcon, Delete02Icon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { language, t } from '../../i18n'
 import { askConfirm } from '../../ui/Confirm'
 import { backupFresh, refreshBackup, restoreBefore, setSyncOn, statusLine, syncAction, syncBackupAt, syncHasFile, syncNow, syncOn, syncRunning, syncStatus, turnOffAndDelete } from '../../sync'
 import { showToast, type ToastKind } from '../../ui/Toast'
+import { settings, setSetting } from '../../store'
+import { accountContent } from '../../ui/sensitive'
 import { ActionRow, ToggleRow } from '../../ui/SettingsParts'
 
 /**
@@ -53,6 +55,9 @@ export function Privacy() {
     return (
         <>
             <div class="set-card">
+                <ToggleRow id="show_sensitive" icon={ViewOffSlashIcon} title={t('settings.show_sensitive')} subtitle={accountContent()?.canChange === false ? t('settings.show_sensitive_account') : t('settings.show_sensitive_detail')} on={settings().showSensitive} onChange={(on) => setSetting('showSensitive', on)} />
+            </div>
+            <div class="set-card">
                 <ToggleRow id="resume_sync" icon={CloudSyncIcon} title={t('syncplace.switch')} subtitle={syncOn() ? t('settings.resume_sync_on') : t('settings.resume_sync_off')} on={syncOn()} onChange={change} />
                 <Show when={syncOn()}>
                     <div class="set-block sync-status">
@@ -67,16 +72,20 @@ export function Privacy() {
                         </div>
                     </div>
                 </Show>
-                <Show when={syncOn() && backupFresh(syncBackupAt())}>
-                    <ActionRow row="sync_restore_before" icon={Clock01Icon} title={t('syncplace.conflict_restore')} subtitle={t('syncplace.conflict_restore_detail', { time: backupWhen() })} onClick={() => !syncRunning() && restore()} />
-                </Show>
-                <Show when={syncOn() || syncHasFile()}>
-                    <ActionRow row="resume_sync_delete" icon={Delete02Icon} title={t('settings.resume_sync_delete')} subtitle={t('settings.resume_sync_delete_detail')} onClick={() => void erased()} />
-                </Show>
                 <div class="set-block">
                     <p class="muted small">{t('syncplace.privacy')}</p>
                 </div>
             </div>
+            <Show when={syncOn() || syncHasFile()}>
+                <div class="set-card">
+                <Show when={syncOn() && backupFresh(syncBackupAt())}>
+                    <ActionRow row="sync_restore_before" icon={Clock01Icon} title={t('syncplace.conflict_restore')} subtitle={t('syncplace.conflict_restore_detail', { time: backupWhen() })} onClick={() => !syncRunning() && restore()} />
+                </Show>
+                <Show when={syncOn() || syncHasFile()}>
+                    <ActionRow row="resume_sync_delete" icon={Delete02Icon} destructive title={t('settings.resume_sync_delete')} subtitle={t('settings.resume_sync_delete_detail')} onClick={() => void erased()} />
+                </Show>
+                </div>
+            </Show>
             <dialog class="confirm" ref={enable} aria-labelledby="sync-enable-title">
                 <h2 id="sync-enable-title">{t('settings.resume_sync_enable_title')}</h2>
                 <p class="muted">{t('settings.resume_sync_enable_message')}</p>

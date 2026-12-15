@@ -1,0 +1,87 @@
+---
+// /support/: English only. Every way to help, all of it voluntary; nothing in the app is locked
+// behind any of it.
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import JsonLd from '../../components/JsonLd.astro';
+import { breadcrumb } from '../../components/breadcrumb';
+import HeaderPlain from '../../components/plain/HeaderPlain.astro';
+import FooterPlain from '../../components/plain/FooterPlain.astro';
+import ClayCut from '../../components/ClayCut.astro';
+import SupportSheet from '../../components/support/SupportSheet.astro';
+import { SPONSORS_URL } from '../../lib/support';
+import { text } from '../../i18n/t';
+import ShareLinks from '../../components/support/ShareLinks.astro';
+import { ENGLISH } from '../../i18n/langs';
+
+Astro.locals.lang = ENGLISH;
+
+---
+<Base path="/support/" title="Support TMPlayer: sponsor, star or share it" description="Ways to support TMPlayer: sponsor it, buy a coffee, become a Supporter on Google Play, star it on GitHub or tell a friend. All voluntary, nothing is locked.">
+  <Fragment slot="head">
+    <JsonLd data={breadcrumb(['Support', '/support/'])} />
+  </Fragment>
+
+<HeaderPlain />
+
+<main id="main" class="policy-page">
+  <div class="wrap policy-wrap">
+    <p class="eyebrow">Support the project</p>
+    <h1>Support <span class="support-mark icon-play" aria-hidden="true"><Icon name="hand-heart" /></span> TMPlayer</h1>
+    <p class="policy-lede">TMPlayer is free and open source: no ads of its own, no paid tier, no account of ours. Everything here is voluntary and unlocks nothing.</p>
+
+    {/* The sheet the apps show (SupportSheet): the amount slider and Pay by UPI in India, Buy Me
+        a Coffee elsewhere, "Did it go through?" and the thank-you. Without scripting it is the
+        two pay buttons. */}
+    <section id="chip-in" class="sup-page-card" aria-labelledby="sup-sheet-p-ask-h">
+      <SupportSheet mode="page" id="sup-sheet-p" />
+      <p class="upi-aside">Buy Me a Coffee takes cards and PayPal. Pay by UPI opens PhonePe, Paytm or any other UPI app on a phone, and shows the QR and the UPI ID on a computer. Monthly instead? <a href={SPONSORS_URL} rel="noopener">{text(ENGLISH, 'home.sponsor_on_github')}</a>.</p>
+    </section>
+
+    <section id="where">
+      <h2>Where support goes</h2>
+      <ul>
+        <li>Developer time</li>
+        <li>Test devices: phones, tablets and TVs</li>
+        <li>Hosting for the site and the web app</li>
+        <li>The tmplayer.org domain</li>
+      </ul>
+    </section>
+
+    <section id="supporter" class="clay-section">
+      <ClayCut name="medal" size={128} frame="clay-art-end" />
+      <h2>Supporter, on Google Play</h2>
+      <p>The Google Play build of the Android app has one optional, one-time purchase called Supporter. It says thank you and nothing more: a thank-you screen and a small badge on your profile and in About, with nothing else changed. Every feature stays free for everyone, and Telegram's sponsored messages are still shown to Supporters, as Telegram's terms require.</p>
+      <p>Google Play takes the payment. The GitHub, F-Droid and test builds, the desktop apps and the web player have no purchase at all. What the app keeps, and what it asks Google Play, is in the <a href="/privacy/">privacy policy</a>.</p>
+    </section>
+
+    <section id="star">
+      <h2>Star it on GitHub</h2>
+      <p>A star costs nothing and takes one click. It is how the next person, reading a GitHub page cold, learns that somebody else already trusted this app.</p>
+      <div class="support-coffee support-coffee-start">
+        <a class="btn btn-filled" href="https://github.com/dracu-lah/TMPlayer" rel="noopener">
+          <Icon name="star-btn" />
+          Star on GitHub
+        </a>
+        <a class="btn btn-outline" href="https://github.com/dracu-lah/TMPlayer/fork" rel="noopener">
+          <Icon name="fork-btn" />
+          Fork the repo
+        </a>
+      </div>
+    </section>
+
+    <section id="share">
+      <h2>Tell a friend</h2>
+      <p>Know someone who watches Telegram videos on a TV or a computer? Send them <a href="https://tmplayer.org/">tmplayer.org</a>.</p>
+      <ShareLinks />
+    </section>
+
+    <section>
+      <h2>Already supporting?</h2>
+      <p>Thank you. Nothing more to do here: the app will not ask again once you tell it, in Settings or on the card that asks, and this site stops asking once you press "I already support TMPlayer" above.</p>
+    </section>
+  </div>
+</main>
+
+<FooterPlain />
+</Base>

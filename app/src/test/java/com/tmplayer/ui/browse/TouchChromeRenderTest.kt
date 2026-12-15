@@ -221,9 +221,8 @@ class TouchChromeRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
-    fun `the bar hides on scroll down and returns on scroll up`() {
+    fun `the bar stays put while the list under it is pushed`() {
         FormFactor.override(false)
-        com.tmplayer.ui.theme.Motion.reduced = true
         val list = androidx.compose.foundation.lazy.LazyListState()
         rule.setContent {
             TMPlayerTheme {
@@ -237,19 +236,18 @@ class TouchChromeRenderTest {
                 }
             }
         }
-        rule.onNodeWithTag(BAR_PILL_TAG).assertIsDisplayed()
-        // Selected tab shows its label; Downloads badge stays visible on its icon-only slot.
-        rule.onNodeWithTag(BAR_BADGE_TAG, useUnmergedTree = true).assertIsDisplayed()
+        val before = rule.onNodeWithTag(BAR_PILL_TAG).fetchSemanticsNode().boundsInRoot
         rule.onNodeWithTag("list").performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f) }
         rule.waitForIdle()
         assertTrue("the list moved", list.firstVisibleItemIndex > 0)
-        rule.mainClock.advanceTimeBy(300)
-        assertEquals("bar hidden on scroll down", 0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag(BAR_PILL_TAG)).fetchSemanticsNodes().size)
-        // Scrolling back up brings the bar back.
+        rule.mainClock.advanceTimeBy(200)
+        rule.onNodeWithTag(BAR_PILL_TAG).assertIsDisplayed()
+        assertEquals("not moved, not shrunk", before, rule.onNodeWithTag(BAR_PILL_TAG).fetchSemanticsNode().boundsInRoot)
+        // And a pull back down leaves it where it is too.
         rule.onNodeWithTag("list").performTouchInput { swipeDown(startY = top + 10f, endY = bottom - 10f) }
         rule.waitForIdle()
-        rule.mainClock.advanceTimeBy(300)
-        rule.onNodeWithTag(BAR_PILL_TAG).assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(200)
+        assertEquals("not moved by a pull down", before, rule.onNodeWithTag(BAR_PILL_TAG).fetchSemanticsNode().boundsInRoot)
     }
 
     /** The window's navigation bar, [dp] tall, handed to the composition as the system would. */

@@ -81,16 +81,19 @@ fun SeriesArt(
     val meta = com.tmplayer.ui.online.rememberSeriesMetaState(series).value
     val generated = remember(cover.chatId, series.title) { CoverArt.of(cover).copy(title = series.title, number = null) }
     Box(modifier.aspectRatio(if (poster) 2f / 3f else 16f / 9f).then(if (clip) Modifier.clip(RoundedCornerShape(Corner.Medium)) else Modifier)) {
-        if (poster) {
-            // The show's own poster where the providers know it, else the newest episode's frame.
-            val nameless = remember(generated) { generated.copy(title = "") }
-            PosterArt(cover.miniThumbnail, cover.thumbnailFileId, nameless, meta?.posterUrl, Modifier.fillMaxSize(), compactCover = compact, thumbnailKey = cover.thumbnailKey)
-        } else {
-            MediaArt(cover.miniThumbnail, cover.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = cover.thumbnailKey) {
-                GeneratedCover(generated, Modifier.fillMaxSize(), compact = compact, showTitle = false)
+        // A show whose newest episode is 18+ stays a blurred minithumbnail until revealed (LG7).
+        com.tmplayer.ui.components.SensitiveShield(cover) {
+            if (poster) {
+                // The show's own poster where the providers know it, else the newest episode's frame.
+                val nameless = remember(generated) { generated.copy(title = "") }
+                PosterArt(cover.miniThumbnail, cover.thumbnailFileId, nameless, meta?.posterUrl, Modifier.fillMaxSize(), compactCover = compact, thumbnailKey = cover.thumbnailKey)
+            } else {
+                MediaArt(cover.miniThumbnail, cover.thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = cover.thumbnailKey) {
+                    GeneratedCover(generated, Modifier.fillMaxSize(), compact = compact, showTitle = false)
+                }
+                // The backdrop only: without one, the newest episode's frame stays.
+                MetaPicture(meta?.backdropUrl, Modifier.fillMaxSize())
             }
-            // The backdrop only: without one, the newest episode's frame stays.
-            MetaPicture(meta?.backdropUrl, Modifier.fillMaxSize())
         }
         Box(Modifier.fillMaxSize().tileFootScrim())
         val fraction = if (progress.total == 0) 0f else progress.watched.toFloat() / progress.total

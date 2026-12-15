@@ -55,6 +55,12 @@ class PlayerLoaderHost(
     var status by mutableStateOf("")
     var note by mutableStateOf<String?>(null)
 
+    /**
+     * The video being opened (LG7): while [com.tmplayer.ui.components.SensitiveGate] hides it as 18+, the loader
+     * draws none of its pictures. Set by the activity with the item it opens; null draws as given.
+     */
+    var gated by mutableStateOf<com.tmplayer.data.MediaItem?>(null)
+
     /** The video's own frame, set only when it is a real frame and not a channel's logo. */
     var thumbnail by mutableStateOf<ImageBitmap?>(null)
 
@@ -87,7 +93,7 @@ class PlayerLoaderHost(
         if (!composing) return
         TmMaterialTheme(dark = true) {
             val widthPx = root.resources.displayMetrics.widthPixels
-            val content = rememberLoaderContent(fileName, caption, fallbackTitle, durationSec, thumbnail, widthPx)
+            val content = rememberLoaderContent(fileName, caption, fallbackTitle, durationSec, thumbnail, widthPx, gated = gated)
             PlayerLoader(
                 content = content,
                 progress = progress,

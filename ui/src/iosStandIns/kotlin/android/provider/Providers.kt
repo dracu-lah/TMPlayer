@@ -99,6 +99,10 @@ object Settings {
         const val SCREEN_BRIGHTNESS_MODE_MANUAL = 0
         const val SCREEN_BRIGHTNESS_MODE_AUTOMATIC = 1
 
+        // Android's rotation settings: iOS has no answer, so reading them gives the caller's default.
+        const val ACCELEROMETER_ROTATION = "accelerometer_rotation"
+        const val USER_ROTATION = "user_rotation"
+
         fun getInt(resolver: android.content.ContentResolver?, name: String): Int = when (name) {
             SCREEN_BRIGHTNESS -> (platform.UIKit.UIScreen.mainScreen.brightness * 255).toInt().coerceIn(0, 255)
             SCREEN_BRIGHTNESS_MODE -> SCREEN_BRIGHTNESS_MODE_MANUAL

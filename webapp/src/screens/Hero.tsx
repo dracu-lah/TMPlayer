@@ -16,6 +16,8 @@ import { detailPath, shortLength, tileCard, useProgress, watchPath } from './Vid
 import { cardMenu } from '../ui/CardMenu'
 import type { HomeRow, Tile } from '../tg/types'
 import { onGlobal } from '../ui/globalInput'
+import { createDwell } from './heroDwell'
+import { blurredNow } from '../ui/sensitive'
 
 /** Nobody has touched the page for this long: the carousel stops on the page it is on. */
 const IDLE_MS = 60_000
@@ -98,16 +100,26 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     onCleanup(() => motion.removeEventListener?.('change', onMotion))
     const still = () => (reduced(), reducedMotion())
     const paused = () => over() || within() || held() || touchStill()
-    const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && !paused() && seen() && awake()
+    // The bar is drawn while the carousel could run; a pause (or a hidden tab) freezes it where it is.
+    const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && awake()
+    const frozen = () => paused() || !seen()
+    // What is left of the page's dwell: a pause keeps it, so the timer resumes where the bar stopped.
+    const dwell = createDwell(HERO_ADVANCE_MS)
     createEffect(() => {
         const n = picks()?.length ?? 0
-        if (n < 2 || still() || stopped() || paused() || !seen() || !awake()) return
-        index()
+        dwell.at(index())
+        // The bar restarts empty whenever it is taken off (stopped, reduced motion, idle sleep), so the dwell restarts whole too.
+        if (n < 2 || still() || stopped() || !awake()) return dwell.reset()
+        if (frozen()) return
+        const startedAt = performance.now()
         const timer = window.setTimeout(() => {
             if (performance.now() - lastTouch() > IDLE_MS) return setAwake(false)
             go(index() + 1)
-        }, HERO_ADVANCE_MS)
-        onCleanup(() => clearTimeout(timer))
+        }, dwell.left())
+        onCleanup(() => {
+            clearTimeout(timer)
+            dwell.spend(performance.now() - startedAt)
+        })
     })
     // A touch holds the carousel still for a while.
     let touchTimer = 0
@@ -283,7 +295,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
                                             role="tab"
                                             aria-selected={i() === index()}
                                             aria-label={t('home.featured_page', { index: i() + 1, count: picks()!.length })}
-                                            classList={{ on: i() === index(), filling: i() === index() && filling() }}
+                                            classList={{ on: i() === index(), filling: i() === index() && filling(), frozen: i() === index() && frozen() }}
                                             onClick={() => go(i())}
                                         />
                                     )}
@@ -335,7 +347,7 @@ function HeroPicture(props: { tile: Tile; first?: boolean }) {
         })
     })
     return (
-        <div class="hero-pic" style={{ background: src() ? undefined : coverBackground(tileCard(props.tile, true).title) }}>
+        <div class="hero-pic" classList={{ blurred: blurredNow(props.tile.item) }} style={{ background: src() ? undefined : coverBackground(tileCard(props.tile, true).title) }}>
             <Show when={src()}>
                 <For each={[src()!]}>
                     {(url) => (

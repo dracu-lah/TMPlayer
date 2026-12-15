@@ -9,12 +9,10 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -38,7 +36,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -87,11 +84,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -152,12 +144,10 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.FloatingTone
@@ -396,36 +386,6 @@ internal fun TouchNavHost(
     val lastShown = remember { arrayOf(TouchPageSpec(current = null)) }
     if (spec != null && !spec.hidden) lastShown[0] = spec
 
-    // Scroll down hides the floating bar; scrolling up or reaching the top brings it back (T3.58).
-    var scrollHidden by remember { mutableStateOf(false) }
-    LaunchedEffect(pageKey, spec?.hidden, chrome.youOpen) { scrollHidden = false }
-    val hideThresholdPx = with(density) { 18.dp.toPx() }
-    val showThresholdPx = with(density) { 10.dp.toPx() }
-    val scrollChrome = remember(hideThresholdPx, showThresholdPx) {
-        object : NestedScrollConnection {
-            var acc = 0f
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val dy = available.y
-                if (dy < 0f) {
-                    acc = if (acc < 0f) acc + dy else dy
-                    if (acc <= -hideThresholdPx) scrollHidden = true
-                } else if (dy > 0f) {
-                    acc = if (acc > 0f) acc + dy else dy
-                    if (acc >= showThresholdPx) scrollHidden = false
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (consumed.y == 0f && available.y > 0f) {
-                    acc = 0f
-                    scrollHidden = false
-                }
-                return Offset.Zero
-            }
-        }
-    }
-
     // A press on the button of the page already on screen takes that page back to its top, as a
     // tab bar does everywhere else; a press on any other button goes there.
     fun retap(destination: TouchDestination, go: () -> Unit): () -> Unit = {
@@ -437,7 +397,7 @@ internal fun TouchNavHost(
         // bar as a rail down the start edge, as Material's adaptive layout asks: a bar across the
         // foot of a short, wide window takes height the page needs.
         val rail = maxWidth >= RAIL_FROM
-        val barShown = spec != null && !spec.hidden && (rail || (!keyboard && !scrollHidden))
+        val barShown = spec != null && !spec.hidden && (rail || !keyboard)
         // What the bar keeps, measured from the bottom of the window, with the pill of the page's
         // own buttons over it when there is one. A rail keeps nothing at the foot but that pill.
         val room = if (spec == null) 0.dp else navigationBar + touchShellClearance(withActions = spec.actions != null, rail = rail)
@@ -481,8 +441,7 @@ internal fun TouchNavHost(
                             // The rail's room counts as the page's start inset from here on, so a
                             // page that pads by the safe drawing area does not count a cutout twice.
                             .padding(start = railRoom)
-                            .consumeWindowInsets(PaddingValues(start = railRoom))
-                            .then(if (rail) Modifier else Modifier.nestedScroll(scrollChrome)),
+                            .consumeWindowInsets(PaddingValues(start = railRoom)),
                     ) { content() }
                 }
 
@@ -886,8 +845,10 @@ internal fun BarPill(
     val captionSize = if (sizing != null) sizing.caption else rememberBarCaptionSize(listOf(s.browseTabHome, s.browseTabChats, s.commonSearch, s.navDownloads), slot)
     Box(
         Modifier
-            // On the horizontal bar, wrap the compact icon slots and expanded active pill naturally.
-            .then(if (vertical) Modifier.widthIn(min = width) else Modifier.height(BAR_HEIGHT))
+            // At least [width]: the four slots and their gaps round to whole pixels, which can add a
+            // pixel or two, and the pill grows by that rather than squeezing its last slot.
+            .widthIn(min = width)
+            .then(if (vertical) Modifier else Modifier.height(BAR_HEIGHT))
             // No hairline, a soft shadow and glass, as Telegram's floating bar (user, 2026-12-12).
             .shadow(BAR_SHADOW, barShape)
             .frosted(FloatingTone.menu, barShape)
@@ -895,141 +856,90 @@ internal fun BarPill(
             .testTag(BAR_PILL_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = if (vertical) Alignment.TopCenter else androidx.compose.ui.AbsoluteAlignment.CenterLeft) {
+        Box(contentAlignment = if (vertical) Alignment.TopCenter else Alignment.CenterStart) {
+            // One highlight under the chosen page, sliding to the next one rather than blinking
+            // off under one button and on under another, so the bar shows where the page went.
             val index = barHighlightIndex(current)
-            val density = LocalDensity.current
+            val step = with(LocalDensity.current) { ((if (vertical) RAIL_BUTTON_HEIGHT else slot) + gap).toPx() }
+            // Where the highlight stands, in buttons from the start: sprung to the chosen one, or,
+            // while Home and Chats are on screen, following the pager (sprung only the first time,
+            // coming in from another page, then held to the finger).
+            val place = remember { Animatable((index ?: 0).toFloat()) }
+            val spring = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.8f, stiffness = 500f)
+            LaunchedEffect(index, position == null) {
+                if (position != null || index == null) return@LaunchedEffect
+                if (reduced) place.snapTo(index.toFloat()) else place.animateTo(index.toFloat(), spring)
+            }
+            if (position != null) {
+                LaunchedEffect(position) {
+                    var first = true
+                    snapshotFlow { position() }.collectLatest { at ->
+                        val glide = first && !reduced
+                        first = false
+                        if (glide) place.animateTo(at, spring) else place.snapTo(at)
+                    }
+                }
+            }
             val shown by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (index != null) 1f else 0f,
                 animationSpec = Motion.standard(if (reduced) 0 else Motion.Fast),
                 label = "barHighlightShown",
             )
-            if (vertical) {
-                val step = with(density) { (RAIL_BUTTON_HEIGHT + gap).toPx() }
-                val place = remember { Animatable((index ?: 0).toFloat()) }
-                LaunchedEffect(index, position == null) {
-                    if (position != null || index == null) return@LaunchedEffect
-                    if (reduced) place.snapTo(index.toFloat()) else place.animateTo(index.toFloat(), Motion.PillSlide)
-                }
-                if (position != null) {
-                    LaunchedEffect(position) {
-                        var first = true
-                        snapshotFlow { position() }.collectLatest { at ->
-                            val glide = first && !reduced
-                            first = false
-                            if (glide) place.animateTo(at, Motion.PillSlide) else place.snapTo(at)
+            Box(
+                Modifier
+                    .offset {
+                        val along = (place.value * step).roundToInt()
+                        if (vertical) IntOffset(0, along) else IntOffset(along, 0)
+                    }
+                    .size(slot, buttonHeight)
+                    .graphicsLayer {
+                        alpha = shown
+                        // Stretched a little along the way while it springs to another button and
+                        // round again as it lands: it reads as moving, not as being redrawn.
+                        if (!reduced) {
+                            val stretch = (kotlin.math.abs(place.velocity) * STRETCH_PER_SPEED).coerceAtMost(STRETCH_MAX)
+                            if (vertical) {
+                                scaleY = 1f + stretch
+                                scaleX = 1f - stretch / 3f
+                            } else {
+                                scaleX = 1f + stretch
+                                scaleY = 1f - stretch / 3f
+                            }
                         }
                     }
-                }
-                Box(
-                    Modifier
-                        .offset { IntOffset(0, (place.value * step).roundToInt()) }
-                        .size(slot, buttonHeight)
-                        .graphicsLayer { alpha = shown }
-                        .clip(HIGHLIGHT_SHAPE)
-                        .background(Tone.primaryAction),
+                    .clip(HIGHLIGHT_SHAPE)
+                    .background(Tone.accent.copy(alpha = HIGHLIGHT_ALPHA)),
+            )
+            val buttons: @Composable () -> Unit = {
+                BarButton(TmIcons.Home, s.browseTabHome, current == TouchDestination.Home, onHome, slot = slot, captionSize = captionSize, index = 0, vertical = vertical, height = buttonHeight)
+                BarButton(TmIcons.Chats, s.browseTabChats, current == TouchDestination.Chats, onChats, slot = slot, captionSize = captionSize, index = 1, vertical = vertical, height = buttonHeight)
+                BarButton(
+                    TmIcons.Search, s.commonSearch, false, onSearch,
+                    slot = slot, captionSize = captionSize, role = Role.Button, modifier = searchShared.testTag(BAR_SEARCH_TAG), index = 2, vertical = vertical, height = buttonHeight,
                 )
-            } else {
-                // Horizontal bar (T3.58): inactive tabs are icon-only, the selected tab expands into
-                // a near-white pill with [icon + label]. Measure each slot's physical bounds so the
-                // highlight morphs smoothly in both position and width on Motion.PillSlide.
-                val slotBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
-                val pillLeft = remember { Animatable(0f) }
-                val pillWidth = remember { Animatable(with(density) { ICON_SLOT_WIDTH.toPx() }) }
-                var pillPlaced by remember { mutableStateOf(false) }
-
-                LaunchedEffect(index, position == null, slotBounds[index ?: -1], reduced) {
-                    if (position != null || index == null) return@LaunchedEffect
-                    val bounds = slotBounds[index] ?: return@LaunchedEffect
-                    if (!pillPlaced || reduced) {
-                        pillLeft.snapTo(bounds.first)
-                        pillWidth.snapTo(bounds.second)
-                        pillPlaced = true
-                    } else {
-                        coroutineScope {
-                            launch { pillLeft.animateTo(bounds.first, Motion.PillSlide) }
-                            launch { pillWidth.animateTo(bounds.second, Motion.PillSlide) }
-                        }
-                    }
-                }
-                if (position != null) {
-                    LaunchedEffect(position, reduced) {
-                        snapshotFlow { position() to (slotBounds[0] to slotBounds[1]) }.collectLatest { (at, pair) ->
-                            val a = pair.first ?: return@collectLatest
-                            val b = pair.second ?: a
-                            val t = at.coerceIn(0f, 1f)
-                            val targetLeft = a.first + (b.first - a.first) * t
-                            val targetWidth = a.second + (b.second - a.second) * t
-                            pillLeft.snapTo(targetLeft)
-                            pillWidth.snapTo(targetWidth)
-                            pillPlaced = true
-                        }
-                    }
-                }
-                Box(
-                    Modifier
-                        .absoluteOffset { IntOffset(pillLeft.value.roundToInt(), 0) }
-                        .size(with(density) { pillWidth.value.toDp() }, buttonHeight)
-                        .graphicsLayer { alpha = if (pillPlaced) shown else 0f }
-                        .clip(HIGHLIGHT_SHAPE)
-                        .background(Tone.primaryAction),
+                BarButton(
+                    TmIcons.Download,
+                    s.navDownloads,
+                    current == TouchDestination.Downloads,
+                    onDownloads,
+                    slot = slot,
+                    captionSize = captionSize,
+                    badge = downloading,
+                    index = 3,
+                    vertical = vertical,
+                    height = buttonHeight,
                 )
-                val onSlotBounds: (Int, Float, Float) -> Unit = remember {
-                    { idx, left, w -> slotBounds[idx] = left to w }
-                }
-                val group = Modifier
-                    .selectableGroup()
-                    .semantics { collectionInfo = CollectionInfo(1, BAR_BUTTONS) }
-                Row(
-                    group,
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(BAR_PILL_GAP),
-                ) {
-                    BarButton(TmIcons.Home, s.browseTabHome, current == TouchDestination.Home, onHome, slot = slot, captionSize = captionSize, index = 0, vertical = false, height = buttonHeight, onBounds = onSlotBounds)
-                    BarButton(TmIcons.Chats, s.browseTabChats, current == TouchDestination.Chats, onChats, slot = slot, captionSize = captionSize, index = 1, vertical = false, height = buttonHeight, onBounds = onSlotBounds)
-                    BarButton(
-                        TmIcons.Search, s.commonSearch, false, onSearch,
-                        slot = slot, captionSize = captionSize, role = Role.Button, modifier = searchShared.testTag(BAR_SEARCH_TAG), index = 2, vertical = false, height = buttonHeight, onBounds = onSlotBounds,
-                    )
-                    BarButton(
-                        TmIcons.Download,
-                        s.navDownloads,
-                        current == TouchDestination.Downloads,
-                        onDownloads,
-                        slot = slot,
-                        captionSize = captionSize,
-                        badge = downloading,
-                        index = 3,
-                        vertical = false,
-                        height = buttonHeight,
-                        onBounds = onSlotBounds,
-                    )
-                }
             }
-            if (vertical) {
-                val buttons: @Composable () -> Unit = {
-                    BarButton(TmIcons.Home, s.browseTabHome, current == TouchDestination.Home, onHome, slot = slot, captionSize = captionSize, index = 0, vertical = true, height = buttonHeight)
-                    BarButton(TmIcons.Chats, s.browseTabChats, current == TouchDestination.Chats, onChats, slot = slot, captionSize = captionSize, index = 1, vertical = true, height = buttonHeight)
-                    BarButton(
-                        TmIcons.Search, s.commonSearch, false, onSearch,
-                        slot = slot, captionSize = captionSize, role = Role.Button, modifier = searchShared.testTag(BAR_SEARCH_TAG), index = 2, vertical = true, height = buttonHeight,
-                    )
-                    BarButton(
-                        TmIcons.Download,
-                        s.navDownloads,
-                        current == TouchDestination.Downloads,
-                        onDownloads,
-                        slot = slot,
-                        captionSize = captionSize,
-                        badge = downloading,
-                        index = 3,
-                        vertical = true,
-                        height = buttonHeight,
-                    )
+            // One group of four (WP-17): TalkBack says the bar's size and each button's place in it.
+            val group = Modifier
+                .selectableGroup()
+                .semantics {
+                    collectionInfo = if (vertical) CollectionInfo(BAR_BUTTONS, 1) else CollectionInfo(1, BAR_BUTTONS)
                 }
-                val group = Modifier
-                    .selectableGroup()
-                    .semantics { collectionInfo = CollectionInfo(BAR_BUTTONS, 1) }
+            if (vertical) {
                 Column(group, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap)) { buttons() }
+            } else {
+                Row(group, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) { buttons() }
             }
         }
     }
@@ -1219,21 +1129,13 @@ private class HintBelowEnd : androidx.compose.ui.window.PopupPositionProvider {
  * size all of them fit at.
  */
 @Composable
-private fun BarCaption(text: String, chosen: Boolean, size: TextUnit, inline: Boolean = false) {
-    val reduced = rememberReducedMotion() || Motion.reduced
-    val ink by androidx.compose.animation.animateColorAsState(
-        targetValue = if (chosen) Tone.onPrimaryAction else Tone.text,
-        animationSpec = Motion.standard(if (reduced) 0 else Motion.Fast),
-        label = "barCaption",
-    )
+private fun BarCaption(text: String, chosen: Boolean, size: TextUnit) {
+    // The name in the text colour, the chosen one in the accent, as Telegram's bar (user, 2026-12-12).
+    val ink by androidx.compose.animation.animateColorAsState(if (chosen) Tone.accent else Tone.text, label = "barCaption")
     // The system's font size stops growing the caption at 1.3 (WP-44): the slot is as wide whatever
     // the font, so past that a word only gets cut. The long press on the button says the name in
     // full size for whoever needs it larger.
-    val style = captionStyle().copy(
-        fontSize = size,
-        lineHeight = (size.value + 2f).sp,
-        fontWeight = if (inline) androidx.compose.ui.text.font.FontWeight.SemiBold else captionStyle().fontWeight,
-    )
+    val style = captionStyle().copy(fontSize = size, lineHeight = (size.value + 2f).sp)
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(BAR_CAPTION_MAX_SCALE))) {
         Text(
@@ -1242,14 +1144,12 @@ private fun BarCaption(text: String, chosen: Boolean, size: TextUnit, inline: Bo
             color = ink,
             maxLines = 1,
             softWrap = false,
-            overflow = if (inline) TextOverflow.Ellipsis else TextOverflow.Visible,
-            modifier = if (inline) {
-                Modifier.padding(start = 6.dp)
-            } else {
-                Modifier
-                    .padding(top = BAR_CAPTION_GAP)
-                    .wrapContentWidth(Alignment.CenterHorizontally, unbounded = true)
-            },
+            // Never clipped: the slot is sized from this label's measured width, and a word a hair
+            // wider than measured is drawn whole, centred, rather than losing its end letters.
+            overflow = TextOverflow.Visible,
+            modifier = Modifier
+                .padding(top = BAR_CAPTION_GAP)
+                .wrapContentWidth(Alignment.CenterHorizontally, unbounded = true),
         )
     }
 }
@@ -1377,136 +1277,76 @@ private fun BarButton(
     index: Int = 0,
     vertical: Boolean = false,
     height: Dp = BUTTON_HEIGHT,
-    onBounds: ((Int, Float, Float) -> Unit)? = null,
 ) {
     val s = LocalStrings.current
-    val reduced = rememberReducedMotion() || Motion.reduced
     val press = remember { MutableInteractionSource() }
     var showLarge by remember { mutableStateOf(false) }
+    // A light tap for every press on a bar button: switching tab, and pressing the chosen one
+    // again (back to its top). One buzz per press; the tabs are the app's main navigation.
     val play = rememberHaptics()
     val tapped = remember(onClick, play) { { play(Haptic.Tap); onClick() } }
-
-    // Subtle icon scale micro-transition (0.92 -> 1.0) on selection.
-    val iconPop = remember { Animatable(1f) }
-    LaunchedEffect(chosen, reduced) {
-        if (chosen && !reduced) {
-            iconPop.snapTo(0.92f)
-            iconPop.animateTo(1f, Motion.Springs.fastSpatial())
-        } else {
-            iconPop.snapTo(1f)
-        }
-    }
-    val tint by androidx.compose.animation.animateColorAsState(
-        targetValue = if (chosen) Tone.onPrimaryAction else Tone.text,
-        animationSpec = Motion.standard(if (reduced) 0 else Motion.Fast),
-        label = "barIcon",
-    )
-
-    val sizeModifier = if (vertical) {
-        Modifier.size(slot, height)
-    } else {
-        Modifier
-            .height(height)
-            .widthIn(min = ICON_SLOT_WIDTH)
-            .onPlaced { coords ->
-                onBounds?.invoke(index, coords.positionInParent().x, coords.size.width.toFloat())
-            }
-    }
-
+    // No clip on the button itself: the count hangs past the icon's top end, which is the pill's rounded
+    // corner, and a clip sliced it (found 2026-12-05 with the avatar's update dot). Only the press ripple
+    // is clipped, to the pill, on its own layer behind the content.
     Box(
         modifier
-            .then(sizeModifier)
+            .size(slot, height)
             .pressScale(press)
             .combinedClickable(
                 interactionSource = press,
                 indication = null,
                 role = role,
                 onClick = tapped,
+                // The name at full size, for a person the capped caption is too small for (WP-44).
                 onLongClickLabel = label,
                 onLongClick = { showLarge = true },
             )
             .semantics {
+                // The count is read with the name ("Downloads, 2 in progress"), not as a stray number.
                 contentDescription = if (badge > 0) s.navInProgress(label, badge.toString()) else label
                 collectionItemInfo = if (vertical) CollectionItemInfo(index, 1, 0, 1) else CollectionItemInfo(0, 1, index, 1)
                 if (role == Role.Tab) selected = chosen
                 this.role = role
             },
-        contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.matchParentSize().clip(HIGHLIGHT_SHAPE).indication(press, ripple()))
-        val glyph: @Composable () -> Unit = {
-            Box(
-                Modifier
-                    .size(BAR_ICON)
-                    .graphicsLayer {
-                        scaleX = iconPop.value
-                        scaleY = iconPop.value
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                com.tmplayer.ui.components.SelectableIcon(icon, selected = chosen, tint = tint, size = BAR_ICON)
-                if (badge > 0) {
-                    val density = LocalDensity.current
-                    CompositionLocalProvider(
-                        LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(BAR_CAPTION_MAX_SCALE)),
-                    ) {
-                        Text(
-                            if (badge > 99) "99+" else badge.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Tone.onAccent,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 10.dp, y = (-6).dp)
-                                .clip(CircleShape)
-                                .background(Tone.accent)
-                                .border(1.5.dp, FloatingTone.menu, CircleShape)
-                                .padding(horizontal = 4.dp)
-                                .testTag(BAR_BADGE_TAG),
-                        )
-                    }
-                }
-            }
-        }
-        if (vertical) {
-            Column(
-                Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                glyph()
-                if (captionSize != null) BarCaption(label, chosen, captionSize)
-            }
-        } else {
-            val horizontalPad by animateDpAsState(
-                targetValue = if (chosen && captionSize != null) ACTIVE_PILL_PAD else 12.dp,
-                animationSpec = if (reduced) Motion.standard(0) else Motion.Springs.fastSpatial(),
-                label = "barPillPad",
-            )
-            Row(
-                Modifier.padding(horizontal = horizontalPad),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                glyph()
-                AnimatedVisibility(
-                    visible = chosen && captionSize != null,
-                    enter = if (reduced) {
-                        EnterTransition.None
-                    } else {
-                        expandHorizontally(Motion.Springs.fastSpatial(), expandFrom = Alignment.Start) + fadeIn(Motion.standard(Motion.Fast))
-                    },
-                    exit = if (reduced) {
-                        ExitTransition.None
-                    } else {
-                        shrinkHorizontally(Motion.Springs.fastSpatial(), shrinkTowards = Alignment.Start) + fadeOut(Motion.standard(Motion.Fast))
-                    },
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+        // The highlight behind is the bar's (see BarPill); the icon takes its colour as it lands
+        // and fills in with a drop (SelectableIcon).
+        val tint by androidx.compose.animation.animateColorAsState(if (chosen) Tone.accent else Tone.text, label = "barIcon")
+        Box(Modifier.size(BAR_ICON), contentAlignment = Alignment.Center) {
+            com.tmplayer.ui.components.SelectableIcon(icon, selected = chosen, tint = tint, size = BAR_ICON)
+            if (badge > 0) {
+                // Capped as the captions are: at twice the font the count grew into a disc that covered the
+                // icon it sits on (phone audit, 2026-11-25).
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(BAR_CAPTION_MAX_SCALE)),
                 ) {
-                    if (captionSize != null) BarCaption(label, chosen, captionSize, inline = true)
+                    Text(
+                        if (badge > 99) "99+" else badge.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Tone.onAccent,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 10.dp, y = (-6).dp)
+                            .clip(CircleShape)
+                            .background(Tone.accent)
+                            .border(1.5.dp, FloatingTone.menu, CircleShape)
+                            .padding(horizontal = 4.dp)
+                            .testTag(BAR_BADGE_TAG),
+                    )
                 }
             }
         }
+        if (captionSize != null) BarCaption(label, chosen, captionSize)
         if (showLarge) LargeBarLabel(label) { showLarge = false }
+        }
     }
 }
 
@@ -1924,12 +1764,9 @@ internal val BAR_MARGIN = 8.dp
 /** Between the bar and whatever a list puts last, or a button floating above it. */
 internal val BAR_GAP = 8.dp
 
-/** One of the bar's buttons: compact icon-only when inactive, expanded with label when active. */
+/** One of the bar's buttons, its icon over its caption. */
 internal val BUTTON_WIDTH = 64.dp
 internal val BUTTON_HEIGHT = 48.dp
-private val ICON_SLOT_WIDTH = 48.dp
-private val ACTIVE_PILL_PAD = 16.dp
-private val BAR_PILL_GAP = 4.dp
 
 /** The rail's buttons keep their height, and the gaps between them. */
 internal val RAIL_BUTTON_HEIGHT = 56.dp

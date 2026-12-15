@@ -27,13 +27,16 @@ object MediaMapper {
      *
      * [chatProtected] is the chat's "restrict saving content", for a caller that has the chat to
      * hand; the message's own flag usually says the same, see [ContentProtection.verdict].
+     *
+     * [chatSensitive] is Telegram's 18+ mark on the chat; the message's own mark counts too
+     * ([MediaItem.sensitive]). Neither hides the video, the screens blur it.
      */
-    fun fromMessage(message: Message, chatProtected: Boolean = false): MediaItem? =
-        if (selfDestructs(message)) null else mapped(message, chatProtected)
+    fun fromMessage(message: Message, chatProtected: Boolean = false, chatSensitive: Boolean): MediaItem? =
+        if (selfDestructs(message)) null else mapped(message, chatProtected, chatSensitive)
 
     /** A page of search results, with the self-destructing videos left out and counted. */
-    fun screen(messages: List<Message>, chatProtected: Boolean): ContentProtection.Screened {
-        val screened = ContentProtection.screen(messages, ::selfDestructs) { mapped(it, chatProtected) }
+    fun screen(messages: List<Message>, chatProtected: Boolean, chatSensitive: Boolean): ContentProtection.Screened {
+        val screened = ContentProtection.screen(messages, ::selfDestructs) { mapped(it, chatProtected, chatSensitive) }
         // An album's photo, where the page holds it (a history window does, a video search does not),
         // gives its videos a caption and a picture. See [AlbumPosts].
         val photos = AlbumPosts.pick(messages.mapNotNull(::albumPhotoOf))
@@ -148,16 +151,19 @@ object MediaMapper {
     )
 
     /** The video in [message] with its saving rule applied, whatever its timer says. */
-    private fun mapped(message: Message, chatProtected: Boolean): MediaItem? {
+    private fun mapped(message: Message, chatProtected: Boolean, chatSensitive: Boolean): MediaItem? {
         // Not a post yet: a scheduled one has a stand-in id until it goes out, and one still
         // sending may yet fail. Either would be a tile pointing at a message that does not exist.
         if (message.schedulingState != null || message.sendingState != null) return null
         // Withheld by Telegram on this platform or in this country. Listed, it opens to an error.
         if (!message.restrictionInfo?.restrictionReason.isNullOrEmpty()) return null
+        // 18+ by Telegram's mark on the post or the chat: listed all the same, drawn blurred (LG6).
+        val marked = chatSensitive || message.restrictionInfo?.hasSensitiveContent == true
         val topic = (message.topicId as? dev.g000sha256.tdl.dto.MessageTopicForum)?.forumTopicId ?: 0
         val item = video(message)
             ?.let { if (topic != 0) it.copy(topicId = topic) else it }
             ?.let { if (message.mediaAlbumId != 0L) it.copy(albumId = message.mediaAlbumId) else it }
+            ?.let { if (marked) it.copy(sensitive = true) else it }
             ?: return null
         return when (ContentProtection.verdict(message.canBeSaved, chatProtected, selfDestructs = false)) {
             ContentProtection.Verdict.Full -> item

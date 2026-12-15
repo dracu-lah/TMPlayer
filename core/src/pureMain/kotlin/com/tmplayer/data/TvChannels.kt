@@ -150,10 +150,11 @@ object TvChannels {
         progress: (Long, Long) -> WatchPoint?,
         limit: Int = LIMIT,
     ): List<Program> {
+        // A video Telegram marks 18+ stays off the home screen too: the launcher cannot blur it (LG7).
         val saveable = entries.filter { entry ->
             when (entry) {
-                is ShelfEntry.File -> entry.item.canBeSaved
-                is ShelfEntry.Show -> entry.series.episodes.all { it.item.canBeSaved }
+                is ShelfEntry.File -> entry.item.canBeSaved && !entry.item.sensitive
+                is ShelfEntry.Show -> entry.series.episodes.all { it.item.canBeSaved && !it.item.sensitive }
             }
         }
         // Films and shows only, as on Home (user, 2026-10-22: random videos on the home screen's
@@ -222,7 +223,7 @@ object TvChannels {
         // A record keeps no word of the chat's saving rules; the video as Telegram described it
         // for the tile's picture does, and one restricted since it was saved stays off.
         // A show (HX20) is left out: the launcher plays what a card names, and a show is a page to open.
-        val kept = records.filter { !it.isShow && art[it.key]?.canBeSaved != false }.take(LIMIT)
+        val kept = records.filter { !it.isShow && art[it.key]?.canBeSaved != false && art[it.key]?.sensitive != true }.take(LIMIT)
         return kept.mapIndexed { index, record ->
             val item = record.toMediaItem()
             fileProgram(Channel.WatchLater, item, record.chatTitle, progress, kept.size - index, thumbnail = art[record.key] ?: item)
@@ -234,7 +235,7 @@ object TvChannels {
         chatTitle: (Long) -> String,
         progress: (Long, Long) -> WatchPoint?,
     ): List<Program> {
-        val kept = episodes.filter { it.item.canBeSaved }.take(LIMIT)
+        val kept = episodes.filter { it.item.canBeSaved && !it.item.sensitive }.take(LIMIT)
         return kept.mapIndexed { index, episode ->
             fileProgram(Channel.NewEpisodes, episode.item, chatTitle(episode.item.chatId), progress, kept.size - index).copy(
                 title = episode.show,

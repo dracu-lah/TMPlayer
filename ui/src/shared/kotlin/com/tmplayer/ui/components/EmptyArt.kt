@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The picture over an empty page: [icon] large, in [tone], on a soft disc of the same colour. It
- * arrives once and then keeps still: the disc grows in on a spring with a little give, the glyph's
+ * arrives once and then keeps still: the disc grows in on a spring with no bounce, the glyph's
  * strokes draw themselves on from end to end while it floats up into place, and as the last stroke
  * closes one faint ring spreads from the disc and is gone. Nothing loops, so a page left open on a
  * television is not redrawn for nothing; with less motion asked for it is simply there.
@@ -60,7 +60,8 @@ fun EmptyArt(
     disc: Color = Tone.surfaceHigh,
     outline: Color = Tone.outline,
 ) {
-    val still = rememberLessMotion()
+    // The one switch for motion (D13): the viewer's Reduce motion, the system's animations and a low-end device.
+    val still = !com.tmplayer.ui.theme.rememberMotionAllowed()
     val arrive = remember(icon) { Animatable(if (still) 1f else 0f) }
     val stroke = remember(icon) { Animatable(if (still) 1f else 0f) }
     val ring = remember(icon) { Animatable(if (still) 1f else 0f) }
@@ -72,7 +73,7 @@ fun EmptyArt(
             return@LaunchedEffect
         }
         coroutineScope {
-            launch { arrive.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 260f)) }
+            launch { arrive.animateTo(1f, spring(dampingRatio = 1f, stiffness = 260f)) }
             launch {
                 // Waited on the frame clock, not with a delay, so the strokes keep time with the disc.
                 stroke.animateTo(

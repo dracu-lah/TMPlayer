@@ -50,6 +50,8 @@ export interface RowContext {
     installable: boolean
     /** The browser can say how much the site holds, so Storage draws its sizes and Clear cache. */
     storageEstimate: boolean
+    /** A PIN protected profile: no payment screen, so the support rows are left out (sponsor flow, 2026-12-07). */
+    noPayments?: boolean
 }
 
 export interface MapRow {
@@ -74,6 +76,7 @@ const defs: MapRow[] = [
     // Account: who is signed in and resume on the other devices. Sign out stays beside every page (the list), and the account's menu.
     { id: 'resume_sync', page: 'account', core: true, title: 'syncplace.switch' },
     { id: 'resume_sync_delete', page: 'account', core: true, title: 'settings.resume_sync_delete', shown: (c) => c.sync || c.syncFile },
+    { id: 'show_sensitive', page: 'account', core: true, title: 'settings.show_sensitive', details: ['settings.show_sensitive_detail'] },
     { id: 'sign_out', page: null, core: true, title: 'settings.sign_out' },
 
     { id: 'resume_rewind', page: 'playback', core: true, title: 'settings.resume_rewind' },
@@ -121,6 +124,8 @@ const defs: MapRow[] = [
 
     { id: 'notices', page: 'about', core: false, title: 'about.notices_title', details: ['about.notices_detail'] },
     { id: 'legal', page: 'about', core: false, title: 'login.legal' },
+    { id: 'sponsor', page: 'about', core: false, title: 'support.sheet_title', details: ['support.sheet_body'], shown: (c) => !c.noPayments && c.form !== 'tv' },
+    { id: 'chip_in', page: 'about', core: false, title: 'support.buy_coffee', details: ['support.pay_upi'], shown: (c) => !c.noPayments },
 ]
 
 /**

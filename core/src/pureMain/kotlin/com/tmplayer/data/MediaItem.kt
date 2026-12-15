@@ -40,6 +40,12 @@ data class MediaItem(
      */
     val canBeSaved: Boolean = true,
     /**
+     * Telegram marks the post or its chat 18+ (`RestrictionInfo.hasSensitiveContent`). The video is
+     * still listed and plays; every place its picture shows blurs it until the viewer reveals it,
+     * unless they turned the blur off ([SettingsStore.showSensitive]).
+     */
+    val sensitive: Boolean = false,
+    /**
      * The post's caption, trimmed, or empty. A second source for the episode when the file name
      * does not carry one: see [MediaName.parse].
      */

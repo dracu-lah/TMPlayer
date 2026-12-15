@@ -71,7 +71,7 @@ class ProtectedThumbnailKeyTest {
 
     @Test
     fun `a savable video keeps its picture key`() {
-        val item = MediaMapper.fromMessage(message(canBeSaved = true, clip()))!!
+        val item = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = false, chatSensitive = false)!!
         assertEquals(KEY, item.thumbnailKey)
         assertEquals(21, item.thumbnailFileId)
     }
@@ -84,7 +84,7 @@ class ProtectedThumbnailKeyTest {
      */
     @Test
     fun `an ordinary video keeps its key through a whole saved Home and finds its kept copy`() {
-        val mapped = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = false)!!
+        val mapped = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = false, chatSensitive = false)!!
         assertEquals(true, mapped.canBeSaved)
         HomeThumbs.keep(mapped.thumbnailKey, png())
         val text = HomeCache.encode(HomeCache.Snapshot(mapOf(7L to listOf(mapped)), listOf(mapped), emptySet(), mapOf("a" to mapped), 1L))
@@ -99,7 +99,7 @@ class ProtectedThumbnailKeyTest {
 
     @Test
     fun `a protected video has no key after a saved Home round trip either`() {
-        val mapped = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = true)!!
+        val mapped = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = true, chatSensitive = false)!!
         val back = HomeCache.decode(HomeCache.encode(HomeCache.Snapshot(mapOf(7L to listOf(mapped)), null, emptySet(), emptyMap(), 1L)))!!
         val item = back.loaded.getValue(7L).single()
         assertEquals(false, item.canBeSaved)
@@ -108,8 +108,8 @@ class ProtectedThumbnailKeyTest {
 
     @Test
     fun `a protected message has no picture key, by its own flag or by its chat`() {
-        assertEquals("", MediaMapper.fromMessage(message(canBeSaved = false, clip()))!!.thumbnailKey)
-        val byChat = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = true)!!
+        assertEquals("", MediaMapper.fromMessage(message(canBeSaved = false, clip()), chatProtected = false, chatSensitive = false)!!.thumbnailKey)
+        val byChat = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = true, chatSensitive = false)!!
         assertEquals(false, byChat.canBeSaved)
         assertEquals("", byChat.thumbnailKey)
         // The file id still draws it for the session.
@@ -118,7 +118,7 @@ class ProtectedThumbnailKeyTest {
 
     @Test
     fun `a copy cannot give a protected video a key, and one made protected loses it`() {
-        val savable = MediaMapper.fromMessage(message(canBeSaved = true, clip()))!!
+        val savable = MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = false, chatSensitive = false)!!
         assertEquals("", savable.copy(canBeSaved = false).thumbnailKey)
         assertEquals(KEY, savable.copy(canBeSaved = false).copy(canBeSaved = true).thumbnailKey)
         assertEquals("", savable.copy(canBeSaved = false, pictureKey = "AQADother").thumbnailKey)
@@ -129,9 +129,9 @@ class ProtectedThumbnailKeyTest {
     fun `a protected video's earlier disk copy is removed when it is mapped`() {
         HomeThumbs.keep(KEY, png())
         assertNotNull(HomeThumbs.find(KEY))
-        MediaMapper.fromMessage(message(canBeSaved = true, clip()))
+        MediaMapper.fromMessage(message(canBeSaved = true, clip()), chatProtected = false, chatSensitive = false)
         assertNotNull("a savable video's copy stays", HomeThumbs.find(KEY))
-        MediaMapper.fromMessage(message(canBeSaved = false, clip()))
+        MediaMapper.fromMessage(message(canBeSaved = false, clip()), chatProtected = false, chatSensitive = false)
         assertNull(HomeThumbs.find(KEY))
     }
 

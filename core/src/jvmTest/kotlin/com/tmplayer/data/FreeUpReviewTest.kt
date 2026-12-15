@@ -102,4 +102,33 @@ class FreeUpReviewTest {
         assertEquals(Tick.On, FreeUpReview.tick(carried, after[1]))
         assertEquals(Tick.Off, FreeUpReview.tick(carried, after[3]))
     }
+
+    @Test
+    fun `clear total follows the ticked groups and is off at zero`() {
+        var picks = FreeUpReview.initial(all)
+        assertEquals(300 * mb + 900 * mb + 40 * mb, FreeUpReview.clearBytes(picks, all))
+        assertTrue(FreeUpReview.canClear(picks, all))
+        for (s in listOf(unfinished, recent, pictures)) picks = FreeUpReview.toggleGroup(picks, s)
+        assertEquals(0L, FreeUpReview.clearBytes(picks, all))
+        assertFalse(FreeUpReview.canClear(picks, all))
+        picks = FreeUpReview.toggleGroup(picks, downloads)
+        assertEquals(2_800 * mb, FreeUpReview.clearBytes(picks, all))
+        assertTrue(FreeUpReview.asksFirst(picks, all))
+    }
+
+    @Test
+    fun `a group of only locked items is muted and ticks nothing`() {
+        val locked = Section(Group.Downloads, 0, items = listOf(Item("x", "Open", mb, Lock.Playing)))
+        assertTrue(FreeUpReview.allLocked(locked))
+        assertFalse(FreeUpReview.allLocked(downloads))
+        val picks = FreeUpReview.toggleGroup(FreeUpReview.Picks(emptySet()), locked)
+        assertEquals(0L, FreeUpReview.clearBytes(picks, listOf(locked)))
+    }
+
+    @Test
+    fun `negative group figures never make the total negative`() {
+        val bad = Section(Group.Pictures, -50)
+        val picks = FreeUpReview.toggleGroup(FreeUpReview.Picks(emptySet()), bad)
+        assertEquals(0L, FreeUpReview.clearBytes(picks, listOf(bad)))
+    }
 }

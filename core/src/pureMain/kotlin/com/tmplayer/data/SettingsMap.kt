@@ -110,6 +110,9 @@ enum class SettingsNeed {
     /** The launcher has channels. */
     LauncherChannels,
 
+    /** A build with the support surfaces on (`-PtmSupport`, [SupportReminder.asking]): off in the Play build. */
+    Support,
+
     /** Shown for what the viewer has or has switched on: never searched for. */
     State,
 }
@@ -277,6 +280,8 @@ object SettingsMap {
         row("free_up_space", st, "downloads.free_up_space", PTD, keywords = true)
         row("download_location", st, "storage.location", PTD)
         row("cache_limit", st, "storage.cache_limit", D)
+        // Desktop only for now: the fact row under "Keeps itself tidy" (the phone and TV pages draw theirs with UR-07).
+        row("tidy_pictures", st, "storage.tidy_pictures", D)
         row("download_first", st, "settings.download_first", PTD, onOff("settings.download_first"))
         row("remove_after_watching", st, "downloads.remove_after_watching", PTD, listOf("downloads.remove_after_watching_body"), keywords = true)
         row("low_storage", st, "settings.stream_title", PTD, listOf("settings.stream_keep_detail", "settings.stream_save_detail"), keywords = true)
@@ -295,6 +300,7 @@ object SettingsMap {
         row("alert_new_videos", n, "settings.new_videos", PD, listOf("settings.new_videos_detail"))
         row("alert_pieces", n, "settings.alert_pieces", PD, listOf("settings.alert_pieces_detail"))
         row("alert_update", n, "settings.alert_update", PD, listOf("settings.alert_update_detail"), SettingsNeed.UpdateFeed)
+        row("sponsor_reminders", n, "settings.sponsor_reminders", PD, need = SettingsNeed.Support)
 
         val a = SettingsGroup.Appearance
         // Language is the first row (WP-08): a page called Appearance and language opens on it, so on a
@@ -345,6 +351,8 @@ object SettingsMap {
         // lock asking when the app opens, and the sensor enrolled (else the row says what is missing).
         row("biometric_unlock", lock, "settings.biometric_unlock", P, listOf("lock.biometric_row_detail", "lock.biometric_none"), SettingsNeed.State)
         row("kids_lock", lock, "lock.kids", PTD)
+        // 18+ pictures (LG6): off on every build, per profile; the blur and the reveal are LG7's.
+        row("show_sensitive", lock, "settings.show_sensitive", PTD, listOf("settings.show_sensitive_detail"))
         row("allowed_chats", lock, "lock.allowed_chats", PTD)
         row("remove_pin", lock, "lock.remove_pin", PTD, listOf("lock.remove_pin_detail"), SettingsNeed.State)
         row("privacy_page", lock, "about.privacy", PTD, listOf("settings.privacy_detail"), desktopTitle = "settings.privacy")
@@ -415,13 +423,15 @@ object SettingsMap {
         row("send_logs", fix, "logs.send_dev", PT, listOf("logs.send_dev_detail"), SettingsNeed.LogInbox, from = was2)
         row("name_report", fix, "logs.name_report", PTD, listOf("logs.name_report_detail"), SettingsNeed.State, from = was2)
 
-        // About (WP-08): the version and updates, the licence and notices, and the links.
+        // About (WP-08): the version and updates, the licence and notices, the links and Support. One
+        // About row and one Support row; the About screen's own Support group keeps Coffee and Sponsors.
         val ab = SettingsGroup.About
         row("check_updates", ab, "settings.check_updates", PTD, need = SettingsNeed.Updates)
         row("update_notify", ab, "settings.update_notify", PTD, listOf("settings.update_notify_detail"), SettingsNeed.UpdateFeed)
         row("test_versions", ab, "settings.test_versions", PTD, onOff("settings.test_versions"), SettingsNeed.UpdateFeed)
         row("auto_install", ab, "settings.auto_install", PT, onOff("settings.auto_install"), SettingsNeed.AutoInstall)
         row("lawful_use", ab, "about.lawful_use", PTD, listOf("about.lawful_use_detail"), desktopTitle = "settings.lawful_use")
+        row("support", ab, "about.support_title", PTD, listOf("settings.support_detail"), SettingsNeed.Support, drawnAs = listOf("about.support_thanks_title"))
         row("about", ab, "settings.about", PTD)
     }
 

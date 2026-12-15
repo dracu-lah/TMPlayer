@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -159,6 +161,7 @@ import com.tmplayer.data.RestorePlan
 import com.tmplayer.data.ResumeRewind
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.StorageSplit
+import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.Td
 import com.tmplayer.data.ThemeChoice
 import com.tmplayer.data.UiScale
@@ -185,10 +188,13 @@ import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSection
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
+import com.tmplayer.ui.components.StorageUsage
+import com.tmplayer.data.FreeUpReview
 import com.tmplayer.ui.components.PhonePad
 import com.tmplayer.ui.components.SettingIconChip
 import com.tmplayer.ui.components.SettingIconChipSize
-import com.tmplayer.ui.components.SettingsSectionLabel
+import com.tmplayer.ui.components.SettingTile
+import com.tmplayer.ui.components.SettingsSectionHeader
 import com.tmplayer.ui.components.Spinner
 import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.isTouch
@@ -203,6 +209,8 @@ import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.i18n.languageRowDetail
 import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.theme.SettingsHues
+import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusRing
@@ -220,13 +228,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Settings in the reviewer demo (CP35, Google Play build): Account says Demo mode and offers
  * [onSignIn], which leaves the demo, and the sample videos' [credits]; the rows that need a Telegram
- * account or a store (sync, devices, profiles, the chat picker, the kids lock's chats, backups)
- * and the online subtitle accounts and keys are left out, from the search too.
+ * account or a store (sync, devices, profiles, the chat picker, the kids lock's chats, backups,
+ * Supporter and sponsor) and the online subtitle accounts and keys are left out, from the search too.
  */
 class DemoSettings(val onSignIn: () -> Unit, val credits: String) {
     companion object {
         /** The search's rows the demo leaves out, besides the whole Account page. */
-        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "allowed_chats", "msone")
+        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "allowed_chats", "support", "sponsor_reminders", "msone")
     }
 }
 
@@ -413,6 +421,11 @@ fun SettingsScreen(
      * anything TMPlayer holds is cleared.
      */
     onFreeUpSpace: () -> Unit = {},
+    /**
+     * Storage's Clear: the groups ticked on the page, cleared by the Downloads page's own free-up
+     * run (it holds the rows each group is made of) and then back here with the line it left.
+     */
+    onClearStorage: (Set<FreeUpReview.Group>) -> Unit = {},
     /** Settings, then About: the licence, the notices and every link. */
     onOpenAbout: () -> Unit = {},
     /** Library's Add more chats: the picker, a screen of its own that the caller routes to (HX27). */
@@ -570,6 +583,12 @@ fun SettingsScreen(
     var showUpdate by remember { mutableStateOf(false) }
     // A link a TV cannot open, shown as a QR code instead: the address and what it is.
     var qrLink by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var supporting by remember { mutableStateOf(false) }
+    // The sponsor sheet (S3a, a dialog on a television since S4c); null where the shell is not drawn.
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    // The Support row, which the remote goes back to when its dialog closes (WP-15).
+    val supportRow = remember { FocusRequester() }
+    val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
     // The language picker, the "What's new" sheet and "Report a problem", each over the list.
     var pickingLanguage by remember { mutableStateOf(false) }
     var pickingLayout by remember { mutableStateOf(false) }
@@ -593,6 +612,20 @@ fun SettingsScreen(
     // [StorageSplit], which is also what the Downloads screen reads, so the two panels cannot
     // quote different numbers for the same disk.
     var split by remember { mutableStateOf(StorageSplit.EMPTY) }
+    // Storage use's ticks: the parts as the page can count them (whole groups, no items), the
+    // viewer's ticks carried over a fresh measurement, and the question before a download is cleared.
+    val storageSections = remember(split) { storageSections(split) }
+    var tickedFor by remember { mutableStateOf(storageSections) }
+    var storagePicks by remember { mutableStateOf(FreeUpReview.initial(storageSections)) }
+    if (tickedFor != storageSections) {
+        // A part that held nothing before takes its starting tick: [FreeUpReview.carry] counts a
+        // group's whole-group id as known even at zero bytes, so none would ever be ticked.
+        val before = tickedFor
+        val fresh = FreeUpReview.initial(storageSections.filter { part -> before.none { it.group == part.group && it.bytes > 0 } })
+        storagePicks = FreeUpReview.Picks(FreeUpReview.carry(storagePicks, before, storageSections).ids + fresh.ids)
+        tickedFor = storageSections
+    }
+    var confirmingClear by remember { mutableStateOf(false) }
     // Whether the count has come back at all: after clearing everything TMPlayer really holds 0
     // bytes, and the chart says so rather than waiting on a figure above zero (as Downloads does).
     var splitRead by remember { mutableStateOf(false) }
@@ -614,6 +647,8 @@ fun SettingsScreen(
     // Sign out (WP-02): the prompts, the backup and the sign out itself live in [SignOutHost], at
     // the app shell, so a sign out asked from the TV's account menu is the same one. This screen
     // only sends the request. With no shell state (a preview, a test) it hosts one of its own.
+    // The root list's subtitles: one line up to font 1.3, two above (UI refresh).
+    val rootSubtitleLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 1
     val ownSignOut = if (signOut == null) rememberSignOutState() else null
     val signOutState = signOut ?: ownSignOut!!
     if (ownSignOut != null) {
@@ -639,6 +674,9 @@ fun SettingsScreen(
     // change. On Appearance that is Language, not the Theme stepper above it, which once turned a
     // tester's TV to Light with a stray Left before they had even seen the screen.
     val landing = remember { FocusRequester() }
+    // The row under Storage use's Choose videos: the page's tall first item leaves it uncomposed, and
+    // a Down that finds nothing composed must not be a dead stop.
+    val afterUsage = remember { FocusRequester() }
     // Whether notifications can reach the person (WP-38), read again on every return to the screen.
     val canNotify by rememberCanNotify()
     ForgetClosedNotificationsOffCard(canNotify, settings)
@@ -822,6 +860,8 @@ fun SettingsScreen(
     val touch = isTouch()
     // These rows describe the machine they are running on, and half of them name it.
     val device = if (touch) "phone" else "tv"
+    // The Support row's press: the sheet, and on a television the remote back on the row after it.
+    val openSponsor = sponsor?.let { com.tmplayer.ui.sponsor.rememberSponsorRowOpen(it, supportRow, tv = !touch) }
 
     // The search box over the category list (U20): a phone's only, past 25 rows. The query is
     // kept while a page found by it is open, so Back comes back to the results.
@@ -830,7 +870,15 @@ fun SettingsScreen(
     var searchQuery by com.tmplayer.ui.components.rememberVisitQuery(keep = page != null)
     // Back empties the box before it leaves Settings (UX rule 2). Composed after the caller's own
     // handler, so it is asked first.
-    BackHandler(enabled = page == null && searchQuery.isNotEmpty()) { searchQuery = "" }
+    // The touch bar's Search (UR-14): the bar is a field while this is true. Saved, so a turn keeps it.
+    var searchOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Like the words, Search is per visit: gone once Settings is left, kept while a page found by it is open.
+    val keepSearch = androidx.compose.runtime.rememberUpdatedState(page != null)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!keepSearch.value) searchOpen = false } }
+    BackHandler(enabled = page == null && (searchQuery.isNotEmpty() || searchOpen)) {
+        searchQuery = ""
+        searchOpen = false
+    }
     val seek = remember { SettingsSeek() }
     // The remote onto the row it was on last in [target], when there is one and the page is not
     // being opened onto a row of its own (a search hit, a jump from Setup choices).
@@ -838,8 +886,21 @@ fun SettingsScreen(
     // Not on Downloads and data while Free up space can be pressed: the remote lands on it on every
     // visit, as on the first (Mi TV, 2026-12-07: a later visit landed on Storage location, the row
     // used last). Free up space is no row of the page, so the memory could only ever hold a row under it.
+    // The page's landing row, brought into the list when it is not composed: Storage's tall header
+    // pushes Storage location below the pane when Clear cannot be pressed, and a lazy list has not
+    // composed a row out of view, so the request would fail and Right from the rail do nothing.
+    suspend fun landDeep(): Boolean {
+        if (landing.settle()) return true
+        if (page != SettingsPage.Storage) return false
+        for (index in 1 until pageState.layoutInfo.totalItemsCount) {
+            pageState.scrollToItem(index)
+            if (landing.settle()) return true
+        }
+        pageState.scrollToItem(0)
+        return false
+    }
     val enterRemembered: suspend (SettingsPage) -> Boolean = { target ->
-        val row = rowMemory.get(target).takeUnless { target == SettingsPage.Storage && storageFreeUpOn(splitRead, disk, split) }
+        val row = rowMemory.get(target).takeUnless { target == SettingsPage.Storage && storageClearOn(splitRead, storageSections, storagePicks) }
         row != null && seek.titles.isEmpty() && jumpTo == null && breadcrumb.jumpTo(row)
     }
     val needs = SettingsNeeds(
@@ -854,6 +915,20 @@ fun SettingsScreen(
         needs.rows(form).filterNot { demo != null && (it.group == com.tmplayer.data.SettingsGroup.Accounts || it.id in DemoSettings.HIDDEN || it.need == com.tmplayer.data.SettingsNeed.OnlineSubtitles) }
     }
     val searchOffered = SettingsSearch.offered(form, searchRows.size)
+    // The results replace the list: on a phone's own bar once Search is open, in the two-pane list's box past 25 rows.
+    val searchActive = if (twoPane) searchOffered else touch && searchOpen
+    // The index is read from the catalog once per language and device, when Search opens; a keystroke is then string compares.
+    val searchIndex = if (searchActive) remember(searchRows, s, form, touch) { SettingsSearch.index(searchRows, form) { key -> s.searchText(key, touch) } } else null
+    // Where the list was when Search opened, so closing it puts the viewer back there.
+    val scrollBeforeSearch = remember { intArrayOf(-1, 0) }
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            listState.scrollToItem(0)
+        } else if (scrollBeforeSearch[0] >= 0) {
+            listState.scrollToItem(scrollBeforeSearch[0], scrollBeforeSearch[1])
+            scrollBeforeSearch[0] = -1
+        }
+    }
     val openHit: (SettingsRow) -> Unit = { row ->
         SettingsPage.of(row.group)?.let { target ->
             if (row.need == SettingsNeed.Advanced) playbackAdvancedOpen = true
@@ -915,11 +990,12 @@ fun SettingsScreen(
                 // A page whose landing row is not there gives the remote back to the rail
                 // rather than to nothing.
                 val remembered = restore && enterRemembered(open)
-                if (!remembered && !landing.settle()) railFocus.getValue(open.railItem).settle()
+                if (!remembered && !landDeep()) railFocus.getValue(open.railItem).settle()
                 // Focus asks to be brought into view with room to spare, which can push the
                 // notes at the top out of sight; once it has settled, the page goes back to its top.
                 withFrameNanos { }
-                pageState.scrollToItem(0)
+                // Not off a row that had to be scrolled to: the remote would lose it.
+                if (pageState.firstVisibleItemIndex == 0 || open != SettingsPage.Storage) pageState.scrollToItem(0)
             }
         }
     }
@@ -1015,7 +1091,14 @@ fun SettingsScreen(
             // The app bar already clears the status bar on a phone, so the list only owes the
             // gesture bar at the bottom.
             // A television's pane starts under its pinned header, which says where the remote is.
-            top = 4.dp,
+            top = if (touch && page == null && !twoPane) {
+                // The bar floats over the list (UR-14): the list starts under it while the bar is a
+                // field or a landscape row would meet the buttons, else the photo sits between them.
+                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+                WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + if (searchOpen || compact) SETTINGS_BAR_HEIGHT + 4.dp else 4.dp
+            } else {
+                4.dp
+            },
             // A television's last row keeps the same room above the strip as any focused row.
             bottom = if (touch) maxOf(insets.calculateBottomPadding(), LocalBottomChrome.current) + 32.dp else PANE_FOOT_ROOM,
         ),
@@ -1068,7 +1151,7 @@ fun SettingsScreen(
                     }
                     // First on the page, ahead of the player's own gestures: it governs every
                     // tick in the app, the switches, choices, PIN pad and sign in as well.
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsHaptics,
                             subtitle = s.settingsHapticsDetail,
@@ -1077,7 +1160,7 @@ fun SettingsScreen(
                             onToggle = { update { it.copy(haptics = !it.haptics) } },
                         )
                     }
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsTapPlays,
                             subtitle = if (touchPrefs.tapPlaysPauses) {
@@ -1118,7 +1201,7 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsSeekGesture,
                             subtitle = s.settingsSeekGestureDetail,
@@ -1127,7 +1210,7 @@ fun SettingsScreen(
                             onToggle = { update { it.copy(seekGesture = !it.seekGesture) } },
                         )
                     }
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsBrightnessGesture,
                             subtitle = s.settingsBrightnessGestureDetail,
@@ -1137,7 +1220,7 @@ fun SettingsScreen(
                         )
                     }
                     // The next video starts at the brightness this one was left at (WP-27); off until chosen.
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsRememberBrightness,
                             subtitle = s.settingsRememberBrightnessDetail,
@@ -1146,7 +1229,7 @@ fun SettingsScreen(
                             onToggle = { update { it.copy(rememberBrightness = !it.rememberBrightness) } },
                         )
                     }
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsVolumeGesture,
                             subtitle = s.settingsVolumeGestureDetail,
@@ -1176,7 +1259,7 @@ fun SettingsScreen(
             // added and the carousel read is the added chats, so a note says so and points at Add
             // chats rather than offering a second picker here (2026-11-01).
                 sectionTitle { s.settingsHomeRows }
-                item(key = "home_carousel") {
+                switchItem(key = "home_carousel") {
                     ToggleRow(
                         title = s.settingsHomeCarousel,
                         modifier = Modifier.focusRequester(landing),
@@ -1191,7 +1274,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setHomeCarousel(!homeLayout.carousel) } },
                     )
                 }
-                item(key = "home_continue") {
+                switchItem(key = "home_continue") {
                     ToggleRow(
                         title = s.settingsHomeContinue,
                         subtitle = if (homeLayout.continueWatching) s.settingsHomeContinueOn else s.settingsHomeContinueOff,
@@ -1200,7 +1283,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setHomeContinue(!homeLayout.continueWatching) } },
                     )
                 }
-                item(key = "home_recent") {
+                switchItem(key = "home_recent") {
                     ToggleRow(
                         title = s.settingsHomeRecent,
                         subtitle = if (homeLayout.recentlyAdded) s.settingsHomeRecentOn else s.settingsHomeRecentOff,
@@ -1209,7 +1292,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setHomeRecent(!homeLayout.recentlyAdded) } },
                     )
                 }
-                item(key = "home_starred_rows") {
+                switchItem(key = "home_starred_rows") {
                     ToggleRow(
                         title = s.settingsHomeStarredRows,
                         subtitle = if (homeLayout.starredRows) s.settingsHomeStarredRowsOn else s.settingsHomeStarredRowsOff,
@@ -1219,7 +1302,7 @@ fun SettingsScreen(
                     )
                 }
                 // Group versions of an episode (issue #43): the library, on a show's page.
-                item(key = "home_group_versions") {
+                switchItem(key = "home_group_versions") {
                     ToggleRow(
                         title = s.settingsHomeGroupVersions,
                         subtitle = if (groupVersions) s.settingsHomeGroupVersionsOn else s.settingsHomeGroupVersionsOff,
@@ -1248,7 +1331,7 @@ fun SettingsScreen(
                     )
                 }
         }
-        settingsGroups { when (page) {
+        settingsGroups(page?.let { SettingsHues.of(it.group) }) { when (page) {
             // The setup's answers in the setup's order, each with the page it also lives on.
             SettingsPage.SetupChoices -> {
                 settingsNote {
@@ -1378,7 +1461,7 @@ fun SettingsScreen(
                         onWrap = { scope.launch { settings.setTypeface(com.tmplayer.data.AppTypeface.entries.first()) } },
                     )
                 }
-                item(key = "high_contrast") {
+                switchItem(key = "high_contrast") {
                     ToggleRow(
                         title = s.settingsHighContrast,
                         subtitle = s.settingsHighContrastDetail,
@@ -1457,7 +1540,7 @@ fun SettingsScreen(
 
                 // CP68: the two lightening switches the low-end device card recommends, each its own
                 // row so either can be turned back on its own.
-                item(key = "lighter_pictures") {
+                switchItem(key = "lighter_pictures") {
                     ToggleRow(
                         title = s.settingsLighterPictures,
                         modifier = Modifier.jumpTarget(jumps.getValue(SetupStep.Performance)),
@@ -1467,7 +1550,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setLighterPictures(!lighterPictures) } },
                     )
                 }
-                item(key = "reduce_motion") {
+                switchItem(key = "reduce_motion") {
                     ToggleRow(
                         title = s.settingsReduceMotion,
                         subtitle = if (reduceMotion) s.settingsReduceMotionOn else s.settingsReduceMotionOff,
@@ -1501,7 +1584,7 @@ fun SettingsScreen(
                 }
                 // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).
                 if (!touch) {
-                    item(key = "high_contrast_focus") {
+                    switchItem(key = "high_contrast_focus") {
                         ToggleRow(
                             title = s.settingsHighContrastFocus,
                             subtitle = s.settingsHighContrastFocusDetail,
@@ -1534,7 +1617,7 @@ fun SettingsScreen(
                     // Android 11 and earlier has no wallpaper palette to read, so the row would be a
                     // switch that changes nothing.
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        item(key = "wallpaper_colours") {
+                        switchItem(key = "wallpaper_colours") {
                             ToggleRow(
                                 title = s.settingsWallpaperColours,
                                 subtitle = if (dynamicColour) {
@@ -1552,7 +1635,7 @@ fun SettingsScreen(
             }
 
             SettingsPage.Playback -> {
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsAutoplay,
                         modifier = Modifier.focusRequester(landing),
@@ -1568,7 +1651,7 @@ fun SettingsScreen(
                 }
                 // After a video that is not an episode, and whether Repeat this video outlasts it
                 // (EG-F30, EG-F52): two rows under the autoplay switch they belong to.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsPlayChatOrder,
                         subtitle = if (playChatOrder) s.settingsPlayChatOrderOn else s.settingsPlayChatOrderOff,
@@ -1578,7 +1661,7 @@ fun SettingsScreen(
                     )
                 }
                 // Play all and Shuffle past what was watched (WP-32): the way forward only.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsPlayAllSkipWatched,
                         subtitle = if (playAllSkipWatched) s.settingsPlayAllSkipWatchedOn else s.settingsPlayAllSkipWatchedOff,
@@ -1587,7 +1670,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setPlayAllSkipWatched(!playAllSkipWatched) } },
                     )
                 }
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsKeepRepeat,
                         subtitle = if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff,
@@ -1617,7 +1700,7 @@ fun SettingsScreen(
                         }
                     },
                 )
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsDetailFirst,
                         subtitle = if (detailFirst) s.settingsDetailFirstOn(device) else s.settingsDetailFirstOff(device),
@@ -1633,7 +1716,7 @@ fun SettingsScreen(
                 // Off by default, so leaving the player pauses it as it always has; read as the
                 // player is left, so it applies to the video playing now.
                 if (touch) {
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsBackgroundAudio,
                             subtitle = if (backgroundAudio) s.settingsBackgroundAudioOn else s.settingsBackgroundAudioOff,
@@ -1646,7 +1729,7 @@ fun SettingsScreen(
                 // Phone only (a television never enters by itself), and only where Android has the
                 // feature. Followed by the player, so it applies to the video open now (HX9).
                 if (touch && pipAvailable) {
-                    item {
+                    switchItem {
                         ToggleRow(
                             title = s.settingsPictureInPictureLeave,
                             subtitle = if (pipOnLeave) s.settingsPictureInPictureLeaveOn else s.settingsPictureInPictureLeaveOff,
@@ -1724,7 +1807,7 @@ fun SettingsScreen(
                 }
                 // A television's: a held arrow scans and seeks once when let go (WP-79). Off, the live ramp stays.
                 if (!touch) {
-                    item(key = "scan_then_jump") {
+                    switchItem(key = "scan_then_jump") {
                         ToggleRow(
                             title = s.settingsScanThenJump,
                             subtitle = s.settingsScanThenJumpDetail,
@@ -1832,7 +1915,7 @@ fun SettingsScreen(
                 }
                 // Volume boost and Night mode (WP-24): kept for every video; the player's menu switches them
                 // for the one playing. They shape PCM only, which the line says while passthrough is on.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsVolumeBoost,
                         subtitle = soundLine(if (volumeBoostOn) s.settingsVolumeBoostOn else s.settingsVolumeBoostOff, volumeBoostOn && passthroughAllowed, s.settingsSoundUntouched),
@@ -1842,7 +1925,7 @@ fun SettingsScreen(
                     )
                 }
                 // The short line (and a phone's tick) when the volume goes above 100%; off keeps the yellow.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsVolumeWarning,
                         subtitle = if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff,
@@ -1851,7 +1934,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setVolumeWarning(!volumeWarning) } },
                     )
                 }
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsNightMode,
                         subtitle = soundLine(if (nightModeOn) s.settingsNightModeOn else s.settingsNightModeOff, nightModeOn && passthroughAllowed, s.settingsSoundUntouched),
@@ -1861,7 +1944,7 @@ fun SettingsScreen(
                     )
                 }
                 // On by default; the player's menu has the same line for the video playing now.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.playerEvenVolume,
                         subtitle = if (evenVolume) s.settingsEvenVolumeOn else s.settingsEvenVolumeOff,
@@ -1884,7 +1967,7 @@ fun SettingsScreen(
                 sectionTitle { s.settingsLibrary }
                 // What opens first, in the same card as which videos show: a heading of its own
                 // stood over a single row.
-                item(key = "open_last_chat") {
+                switchItem(key = "open_last_chat") {
                     ToggleRow(
                         title = s.settingsOpenLastChat,
                         subtitle = when {
@@ -1903,6 +1986,7 @@ fun SettingsScreen(
                             title = s.settingsForgetLastChat,
                             subtitle = s.settingsForgetLastChatDetail,
                             icon = TmIcons.Close,
+                            hue = TileHue.Red,
                             // This row deletes itself on success, so it needs a toast: otherwise the
                             // press reads as having been lost.
                             onClick = {
@@ -2040,6 +2124,7 @@ fun SettingsScreen(
                             modifier = Modifier.focusRequester(clearFavouritesRow),
                             subtitle = s.settingsClearFavouritesDetail(favorites.size),
                             icon = TmIcons.Close,
+                            hue = TileHue.Red,
                             // One prompt at a time: a second press while it is open does nothing.
                             onClick = { if (prompt == null) prompt = Prompt.ClearFavorites },
                         )
@@ -2054,6 +2139,7 @@ fun SettingsScreen(
                             modifier = Modifier.focusRequester(clearHistoryRow),
                             subtitle = s.browseClearHistoryDetail,
                             icon = TmIcons.Close,
+                            hue = TileHue.Red,
                             onClick = askClearHistory,
                         )
                     }
@@ -2075,7 +2161,7 @@ fun SettingsScreen(
                 // The Android TV home screen's "Play next" row. Only where there is one: a phone, a Fire TV
                 // and a Fire tablet have none, and a switch for it there would do nothing.
                 if (watchNextSupported) {
-                    item(key = "watch_next") {
+                    switchItem(key = "watch_next") {
                         ToggleRow(
                             title = s.settingsWatchNext,
                             subtitle = if (watchNextOn) s.settingsWatchNextOn else s.settingsWatchNextOff,
@@ -2097,7 +2183,7 @@ fun SettingsScreen(
                 // TMPlayer's own rows of cards on the TV home screen. Only where the launcher has
                 // channels, which rules out phones and Fire TV.
                 if (tvChannelsSupported) {
-                    item(key = "tv_channels") {
+                    switchItem(key = "tv_channels") {
                         ToggleRow(
                             title = s.settingsTvChannels,
                             subtitle = if (tvChannelsOn) s.settingsTvChannelsOn else s.settingsTvChannelsOff,
@@ -2121,6 +2207,9 @@ fun SettingsScreen(
                     add(Triple(Notice.NewVideos, s.settingsNewVideos, s.settingsNewVideosDetail))
                     add(Triple(Notice.MissingPieces, s.settingsAlertPieces, s.settingsAlertPiecesDetail))
                     if (Updates.enabled) add(Triple(Notice.UpdateReady, s.settingsAlertUpdate, s.settingsAlertUpdateDetail))
+                    if (SupportReminder.asking && SupportReminder.notify && !supportCounters.finished) {
+                        add(Triple(Notice.Support, s.settingsSponsorReminders, s.settingsSponsorRemindersDetail))
+                    }
                 }
                 // Android 13's permission refused for good, or the app's notifications off in the system
                 // settings (WP-38): the card says so and opens them; the switches below are drawn off
@@ -2146,26 +2235,81 @@ fun SettingsScreen(
             }
 
             SettingsPage.Storage -> {
-                // Settings only, and the same Free up space the Downloads page has (user,
-                // 2026-10-22): the ring with what TMPlayer uses and what is free, and the button,
-                // which opens its review over the Downloads page. The rows that cleared one part
-                // each (Recently played, Clear cache, pictures, Clear all) are groups in that review.
-                val measured = splitRead && disk.totalBytes > 0
-                val nothingToFree = split.nothingToFree
-                // On a television the remote lands on Free up space, or, when there is nothing to
-                // free and the button is off, on Storage location, the next row and always there. It
-                // used to be Remove after watching, six rows down: a lazy list has not composed that
-                // row, so the focus request failed and Right from the rail did nothing once the
-                // storage had been cleared (user, 2026-12-07).
-                val landOnFreeUp = storageFreeUpOn(splitRead, disk, split)
+                // Storage use (UI refresh, UR-07): the donut and the ticked parts, one Clear for what
+                // is ticked and Choose videos for the item by item review on the Downloads page.
+                // On a television the remote lands on Clear when it can be pressed, else on Storage
+                // location, the next row and always there (a lazy list has not composed the rows
+                // further down, so a request for one failed once, user 2026-12-07).
+                val landOnClear = storageClearOn(splitRead, storageSections, storagePicks)
+                // Nothing ticked but something stored: the first part, near the donut, not Storage location far below.
+                val landOnRow = !landOnClear && splitRead && FreeUpReview.shown(storageSections).isNotEmpty()
                 settingsNote {
-                    StorageCard(
-                        split = split,
-                        disk = disk,
-                        measured = measured,
-                        nothingToFree = nothingToFree,
-                        onFreeUp = onFreeUpSpace,
-                        focus = if (landOnFreeUp) landing else null,
+                    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                    StorageUsage(
+                        figures = split.chart(disk),
+                        measured = splitRead,
+                        sections = storageSections,
+                        picks = storagePicks,
+                        onPicks = { storagePicks = it },
+                        onClear = {
+                            if (downloadsTicked(storagePicks, storageSections)) {
+                                confirmingClear = true
+                            } else {
+                                onClearStorage(clearedGroups(storagePicks, storageSections))
+                            }
+                        },
+                        onChoose = onFreeUpSpace,
+                        landscape = touch && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480,
+                        onRetry = { scope.launch { refresh() } },
+                        clearFocus = if (landOnClear) landing else null,
+                        firstRowFocus = if (landOnRow) landing else null,
+                        // Found by the search as Free up space, its button.
+                        modifier = Modifier.seekable(s.downloadsFreeUpSpace).onKeyEvent { event ->
+                            if (touch || event.key != Key.DirectionDown) return@onKeyEvent false
+                            if (event.type == KeyEventType.KeyDown && !focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) {
+                                scope.launch {
+                                    var there = afterUsage.settle()
+                                    var index = 1
+                                    while (!there && index < pageState.layoutInfo.totalItemsCount) {
+                                        pageState.scrollToItem(index++)
+                                        there = afterUsage.settle()
+                                    }
+                                }
+                            }
+                            true
+                        },
+                    )
+                }
+                // What looks after itself, then the one switch that acts on the downloads (here
+                // rather than among them: it is a setting, and the Downloads page is the list).
+                // Turning it on is asked first; off deletes nothing.
+                sectionTitle { s.storageTidyTitle }
+                item { FactRow(s.storageTidyRecent, s.storageTidyRecentValue, TmIcons.Play) }
+                item { FactRow(s.storageTidyPictures, s.storageTidyPicturesValue, TmIcons.Image) }
+                switchItem {
+                    ToggleRow(
+                        title = s.downloadsRemoveAfterWatching,
+                        subtitle = s.downloadsRemoveAfterWatchingBody,
+                        icon = TmIcons.Delete,
+                        modifier = Modifier.focusRequester(afterUsage),
+                        checked = removeAfterWatching,
+                        onToggle = {
+                            if (removeAfterWatching) {
+                                scope.launch { settings.setRemoveAfterWatching(false) }
+                            } else {
+                                prompt = Prompt.RemoveAfterWatching
+                            }
+                        },
+                    )
+                }
+                // The two devices keep different bargains, so the wording names the one in hand: a
+                // phone also holds downloads the viewer deletes themselves.
+                settingsNote {
+                    Text(
+                        if (touch) s.settingsStorageNotePhone else s.settingsStorageNoteTv,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Tone.muted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
                 // Where downloads go (HX26): internal storage, or an SD card or USB drive the
@@ -2175,7 +2319,7 @@ fun SettingsScreen(
                 item {
                     DownloadLocationRow(
                         onMoved = { scope.launch { refresh() } },
-                        modifier = if (landOnFreeUp) Modifier else Modifier.focusRequester(landing),
+                        modifier = if (landOnClear || landOnRow) Modifier else Modifier.focusRequester(landing),
                     )
                 }
                 // "On mobile data": Ask first, Never or Allow, in place of the twin switches Wi-Fi only and
@@ -2202,7 +2346,7 @@ fun SettingsScreen(
                 }
                 // Download the whole video first (moved from Playback by U20): with the other rows that
                 // decide whether a video streams or comes down first.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.settingsDownloadFirst,
                         subtitle = if (downloadFirst) {
@@ -2214,23 +2358,6 @@ fun SettingsScreen(
                         checked = downloadFirst,
                         onToggle = {
                             scope.launch { settings.setDownloadBeforePlaying(!downloadFirst) }
-                        },
-                    )
-                }
-                // Here rather than among the downloads it acts on: it is a setting, and the
-                // Downloads page is the list. Turning it on is asked first; off deletes nothing.
-                item {
-                    ToggleRow(
-                        title = s.downloadsRemoveAfterWatching,
-                        subtitle = s.downloadsRemoveAfterWatchingBody,
-                        icon = TmIcons.Delete,
-                        checked = removeAfterWatching,
-                        onToggle = {
-                            if (removeAfterWatching) {
-                                scope.launch { settings.setRemoveAfterWatching(false) }
-                            } else {
-                                prompt = Prompt.RemoveAfterWatching
-                            }
                         },
                     )
                 }
@@ -2286,7 +2413,7 @@ fun SettingsScreen(
                             onClick = { pinFlow = PinFlow.ChangeCheck },
                         )
                     }
-                    item(key = "lock_on_open") {
+                    switchItem(key = "lock_on_open") {
                         ToggleRow(
                             title = s.lockOnOpen,
                             subtitle = s.lockOnOpenDetail,
@@ -2303,12 +2430,12 @@ fun SettingsScreen(
                     // A fingerprint or face on the app lock's pad (WP-41): a phone's, and only while the lock asks
                     // when the app opens. Never for Settings, signing out or a profile's PIN.
                     if (form == DeviceForm.Phone && appLock.onOpen) {
-                        item(key = "biometric_unlock") { BiometricUnlockRow(settings) }
+                        switchItem(key = "biometric_unlock") { BiometricUnlockRow(settings) }
                     }
                 }
                 // The kids lock lists chats of an account: the demo has none.
                 if (demo == null) {
-                    item(key = "kids_lock") {
+                    switchItem(key = "kids_lock") {
                         ToggleRow(
                             title = s.lockKids,
                             subtitle = AppLockWords.kidsDetail(appLock),
@@ -2335,6 +2462,20 @@ fun SettingsScreen(
                             onClick = { pickingKidsChats = true },
                         )
                     }
+                    // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); the
+                    // row keeps its place, disabled with the reason, when the account decides.
+                    item(key = "show_sensitive") {
+                        val showSensitive by settings.showSensitive.collectAsStateWithLifecycle(initialValue = false)
+                        val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
+                        ToggleRow(
+                            title = s.settingsShowSensitive,
+                            subtitle = if (locked) s.settingsShowSensitiveAccount else s.settingsShowSensitiveDetail,
+                            icon = TmIcons.VisibilityOff,
+                            checked = showSensitive && !locked,
+                            enabled = !locked,
+                            onToggle = { scope.launch { settings.setShowSensitive(!showSensitive) } },
+                        )
+                    }
                 }
                 if (appLock.pinSet) {
                     item(key = "remove_pin") {
@@ -2342,6 +2483,7 @@ fun SettingsScreen(
                             title = s.lockRemovePin,
                             subtitle = s.lockRemovePinDetail,
                             icon = TmIcons.Close,
+                            hue = TileHue.Red,
                             onClick = { pinFlow = PinFlow.Remove },
                         )
                     }
@@ -2374,7 +2516,7 @@ fun SettingsScreen(
                 // until it is asked for. A build with no DSN compiled in has nowhere to send a report, so
                 // rather than offer a switch that does nothing, it is not drawn at all.
                 if (CrashReports.available) {
-                    item(key = "crash_reports") {
+                    switchItem(key = "crash_reports") {
                         ToggleRow(
                             title = s.settingsCrashReports,
                             subtitle = if (crashReports) {
@@ -2436,7 +2578,7 @@ fun SettingsScreen(
                 // the sync file in the viewer's own Saved Messages, with the privacy line as its words.
                 // Turning it on is the answer to the question, so it asks nothing more; off keeps the
                 // file, which "Turn off and delete the sync file" takes away.
-                item(key = "resume_sync") {
+                switchItem(key = "resume_sync") {
                     ToggleRow(
                         title = s.syncplaceSwitch,
                         subtitle = if (resumeSync) s.syncplaceSwitchOn else s.syncplaceSwitchOff,
@@ -2516,6 +2658,7 @@ fun SettingsScreen(
                             title = s.settingsResumeSyncDelete,
                             subtitle = s.settingsResumeSyncDeleteDetail,
                             icon = TmIcons.Delete,
+                            hue = TileHue.Red,
                             onClick = { prompt = Prompt.DeleteResumeSync },
                         )
                     }
@@ -2563,6 +2706,7 @@ fun SettingsScreen(
                                 title = s.profilesRemoveAll,
                                 subtitle = s.profilesRemoveAllDetail,
                                 icon = TmIcons.Delete,
+                                hue = SettingsHues.ofRow("remove_all_accounts", SettingsPage.Accounts.group),
                                 onClick = { prompt = Prompt.RemoveAllAccounts },
                             )
                         }
@@ -2631,6 +2775,8 @@ fun SettingsScreen(
                         modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.SetupChoices)),
                         subtitle = s.setupChoicesSummary,
                         icon = TmIcons.Checklist,
+                        hue = SettingsHues.ofRow("setup_choices", SettingsPage.Help.group),
+                        chevron = true,
                         onClick = {
                             cameFromStep = null
                             showPage(SettingsPage.SetupChoices)
@@ -2644,6 +2790,8 @@ fun SettingsScreen(
                         modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Troubleshooting)),
                         subtitle = s.settingsPageTroubleshootingSummary,
                         icon = TmIcons.Logs,
+                        hue = SettingsHues.ofRow("troubleshooting", SettingsPage.Help.group),
+                        chevron = true,
                         onClick = { showPage(SettingsPage.Troubleshooting) },
                     )
                 }
@@ -2708,7 +2856,7 @@ fun SettingsScreen(
                     }
                 }
                 // How much the app keeps in its own log on this device (L4); beside Save logs, which reads it.
-                item {
+                switchItem {
                     ToggleRow(
                         title = s.logsDetailed,
                         subtitle = if (detailedLogs) s.logsDetailedOn else s.logsDetailedOff,
@@ -2776,7 +2924,7 @@ fun SettingsScreen(
                     // The release feed's own switches: not in the build Play updates (Play's own
                     // settings decide when it updates, so there is nothing here to turn on or off).
                     if (Updates.enabled) {
-                        item {
+                        switchItem {
                             ToggleRow(
                                 title = s.settingsUpdateNotify,
                                 subtitle = s.settingsUpdateNotifyDetail,
@@ -2786,7 +2934,7 @@ fun SettingsScreen(
                             )
                         }
                         // GitHub pre-releases (RL1). On asks first, with what it means; off is not asked.
-                        item {
+                        switchItem {
                             ToggleRow(
                                 title = s.settingsTestVersions,
                                 subtitle = if (updateTestVersions) s.settingsTestVersionsOn else s.settingsTestVersionsOff,
@@ -2841,6 +2989,44 @@ fun SettingsScreen(
                     )
                 }
 
+                if (demo != null) {
+                    // No sponsor rows in the reviewer demo.
+                } else if (sponsor != null) {
+                    // The sponsor sheet: left out under the kids lock or a PIN on the profile, and
+                    // while nothing can be offered (the Play build, -PtmSupport=off, offers nothing).
+                    if (sponsor.available) {
+                        item(key = "sponsor") {
+                            ActionRow(
+                                title = if (supportCounters.supporter) {
+                                    About.SUPPORT_THANKS_TITLE
+                                } else {
+                                    About.SUPPORT_TITLE
+                                },
+                                subtitle = s.supportPlaceCard,
+                                icon = TmIcons.Favorite,
+                                hue = TileHue.Pink,
+                                chevron = true,
+                                modifier = Modifier.focusRequester(supportRow),
+                                onClick = openSponsor ?: sponsor::openFromSettings,
+                            )
+                        }
+                    }
+                } else if (com.tmplayer.BuildConfig.SUPPORT_ENABLED && SupportReminder.enabled) {
+                    item {
+                        ActionRow(
+                            title = if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                            subtitle = s.settingsSupportDetail,
+                            icon = TmIcons.Favorite,
+                            hue = TileHue.Pink,
+                            chevron = true,
+                            modifier = Modifier.focusRequester(supportRow),
+                            onClick = { supporting = true },
+                        )
+                    }
+                    // The occasional support notification's switch lives on the Notifications
+                    // page with the rest (CP76).
+                }
+
                 item {
                     ActionRow(
                         title = s.settingsAbout,
@@ -2871,15 +3057,33 @@ fun SettingsScreen(
             // a few words on what is inside.
             null -> {
                 // Who is signed in, first, on the page's own background: a header, not one more
-                // row to press, so it sits in line with the rows' icons rather than in a card.
-                if (account != null) {
-                    settingsNote { AccountHeader(account) }
+                // row to press. A large centred photo, or one row on a phone on its side (UR-13);
+                // the Switch profile pill only with two or more profiles. Touch only: a television
+                // has no category list (its rail is always beside a page) and keeps the compact row.
+                if (account != null && touch && !searchOpen) {
+                    settingsNote(key = "profile_header") {
+                        val list = profileList
+                        val faces = if (severalProfiles && list != null) {
+                            (listOfNotNull(list.active) + list.profiles.filter { it.id != list.activeId })
+                                .map { com.tmplayer.ui.components.ProfileFace(it.shownName, it.photo) }
+                        } else {
+                            emptyList()
+                        }
+                        com.tmplayer.ui.components.ProfileHeader(
+                            account = account,
+                            switchLabel = s.profilesSwitchProfile,
+                            faces = faces,
+                            onSwitch = { profileFlow?.ask() },
+                            compactHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480,
+                            modifier = Modifier.padding(top = 20.dp),
+                        )
+                    }
                 }
-                if (searchOffered) {
+                if (searchOffered && twoPane) {
                     settingsNote(key = "settings-search") { SettingsSearchBox(searchQuery, onQuery = { searchQuery = it }) }
                 }
-                val hits = if (searchOffered && searchQuery.isNotBlank()) {
-                    SettingsSearch.match(searchQuery, searchRows, form) { key -> s.searchText(key, touch) }
+                val hits = if (searchActive && searchQuery.isNotBlank()) {
+                    (searchIndex ?: SettingsSearch.index(searchRows, form) { key -> s.searchText(key, touch) }).match(searchQuery)
                 } else {
                     null
                 }
@@ -2888,13 +3092,25 @@ fun SettingsScreen(
                     // page on the row.
                     if (hits.isEmpty()) {
                         settingsNote { SettingsNoteText(s.settingsSearchNone(searchQuery.trim())) }
+                    } else if (touch) {
+                        // A polite live region: the count is spoken as the words change it.
+                        settingsNote(key = "search_count") {
+                            Box(Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+                                SettingsNoteText(s.settingsSearchResults(count = hits.size))
+                            }
+                        }
                     }
                     hits.forEach { hit ->
                         item(key = "hit-${hit.row.id}") {
+                            // The tile of the page the row lives on, so a hit reads as that page's row.
+                            val hitPage = SettingsPage.of(hit.row.group)
                             ActionRow(
                                 title = hit.title,
-                                subtitle = hit.page,
-                                icon = TmIcons.Search,
+                                titleMarks = SettingsSearch.highlight(hit.title, searchQuery),
+                                subtitle = if (hit.detail.isBlank()) hit.page else "${hit.page} · ${hit.detail}",
+                                icon = if (hitPage != null) railIcon(hitPage) else TmIcons.Search,
+                                hue = SettingsHues.of(hit.row.group),
+                                chevron = true,
                                 onClick = { openHit(hit.row) },
                             )
                         }
@@ -2908,8 +3124,9 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Accounts),
                             subtitle = s.settingsGroupAccountSummary,
                             icon = TmIcons.Account,
-                            tint = categoryTone(SettingsPage.Accounts),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Accounts.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Accounts)).selectedInPane(twoPane && paneOpen == SettingsPage.Accounts),
                             onClick = { showPage(SettingsPage.Accounts) },
                         )
@@ -2920,8 +3137,9 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Playback),
                             subtitle = if (touch) s.settingsGroupPlaybackSummaryTouch else s.settingsGroupPlaybackSummary,
                             icon = TmIcons.Play,
-                            tint = categoryTone(SettingsPage.Playback),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Playback.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Playback)).selectedInPane(twoPane && paneOpen == SettingsPage.Playback),
                             onClick = { showPage(SettingsPage.Playback) },
                         )
@@ -2937,8 +3155,9 @@ fun SettingsScreen(
                                 s.settingsGroupSubtitlesAudioSummary(style)
                             },
                             icon = ImageVector.vectorResource(R.drawable.ic_subtitles),
-                            tint = categoryTone(SettingsPage.Subtitles),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Subtitles.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Subtitles)).selectedInPane(twoPane && paneOpen == SettingsPage.Subtitles),
                             onClick = { showPage(SettingsPage.Subtitles) },
                         )
@@ -2955,8 +3174,9 @@ fun SettingsScreen(
                                 s.settingsGroupStorageBackupSummary
                             },
                             icon = TmIcons.Download,
-                            tint = categoryTone(SettingsPage.Storage),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Storage.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Storage)).selectedInPane(twoPane && paneOpen == SettingsPage.Storage),
                             onClick = { showPage(SettingsPage.Storage) },
                         )
@@ -2971,8 +3191,9 @@ fun SettingsScreen(
                                 language = com.tmplayer.ui.i18n.languageShortName(language),
                             ),
                             icon = TmIcons.Palette,
-                            tint = categoryTone(SettingsPage.Appearance),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Appearance.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Appearance)).selectedInPane(twoPane && paneOpen == SettingsPage.Appearance),
                             onClick = { showPage(SettingsPage.Appearance) },
                         )
@@ -2982,8 +3203,9 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Library),
                             subtitle = s.settingsPageHomeLibrarySummary,
                             icon = TmIcons.Home,
-                            tint = categoryTone(SettingsPage.Library),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Library.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Library)).selectedInPane(twoPane && paneOpen == SettingsPage.Library),
                             onClick = { showPage(SettingsPage.Library) },
                         )
@@ -2995,8 +3217,9 @@ fun SettingsScreen(
                             // The lock's state when it is set, which is the thing worth knowing at a glance.
                             subtitle = if (appLock.pinSet) AppLockWords.summary(appLock) else s.settingsGroupPrivacySummary,
                             icon = TmIcons.Lock,
-                            tint = categoryTone(SettingsPage.Privacy),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Privacy.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Privacy)).selectedInPane(twoPane && paneOpen == SettingsPage.Privacy),
                             onClick = { showPage(SettingsPage.Privacy) },
                         )
@@ -3008,8 +3231,9 @@ fun SettingsScreen(
                                 title = titleOf(SettingsPage.Notifications),
                                 subtitle = s.settingsPageNotificationsSummaryShort,
                                 icon = TmIcons.Bell,
-                                tint = categoryTone(SettingsPage.Notifications),
-                                subtitleMaxLines = 1,
+                                hue = SettingsHues.of(SettingsPage.Notifications.group),
+                                chevron = true,
+                                subtitleMaxLines = rootSubtitleLines,
                                 modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Notifications)).selectedInPane(twoPane && paneOpen == SettingsPage.Notifications),
                                 onClick = { showPage(SettingsPage.Notifications) },
                             )
@@ -3020,8 +3244,9 @@ fun SettingsScreen(
                             title = titleOf(SettingsPage.Help),
                             subtitle = s.settingsGroupHelpSummary,
                             icon = TmIcons.Help,
-                            tint = categoryTone(SettingsPage.Help),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.Help.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Help)).selectedInPane(twoPane && paneOpen == SettingsPage.Help),
                             onClick = { showPage(SettingsPage.Help) },
                         )
@@ -3038,8 +3263,9 @@ fun SettingsScreen(
                                 s.settingsGroupAboutPageSummary(Updates.installedVersion)
                             },
                             icon = TmIcons.Info,
-                            tint = if (offered != null) Tone.caution else categoryTone(SettingsPage.About),
-                            subtitleMaxLines = 1,
+                            hue = SettingsHues.of(SettingsPage.About.group),
+                            chevron = true,
+                            subtitleMaxLines = rootSubtitleLines,
                             modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.About)).selectedInPane(twoPane && paneOpen == SettingsPage.About),
                             onClick = { showPage(SettingsPage.About) },
                         )
@@ -3209,18 +3435,35 @@ fun SettingsScreen(
             }
         }
     } else if (touch) {
-        // The list: opened from the profile picture's menu as a page of its own, so it has the
-        // pages' fixed header with Back, which goes back where it was opened from.
-        Box(Modifier.fillMaxSize()) {
-            Scaffold(
-                topBar = { PageHeader({ SettingsTitle(s.settingsTitle) }, TmIcons.ArrowBack, s.commonBack, onBack, scrolled = listMoved) },
-            ) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding)) {
-                    list(page, null)
-                    // Only a page long enough to need it shows the handle.
-                    FastScroller(if (page == null) listState else pageState)
-                }
-            }
+        // The list, opened from the profile picture's menu as a page of its own (UR-14): Back, Search
+        // and More are round buttons over the content, the list starts under the photo.
+        Box(Modifier.fillMaxSize().background(Tone.background)) {
+            list(page, null)
+            // Only a page long enough to need it shows the handle.
+            FastScroller(listState)
+            // Rows scroll under the status bar and the buttons: a fade keeps their text off them.
+            SettingsTopScrim(visible = listMoved && !searchOpen, modifier = Modifier.align(Alignment.TopStart))
+            SettingsTopBar(
+                searching = searchOpen,
+                query = searchQuery,
+                onQuery = { searchQuery = it },
+                onBack = onBack,
+                onSearch = {
+                    scrollBeforeSearch[0] = listState.firstVisibleItemIndex
+                    scrollBeforeSearch[1] = listState.firstVisibleItemScrollOffset
+                    searchOpen = true
+                },
+                onCloseSearch = {
+                    searchQuery = ""
+                    searchOpen = false
+                },
+                canAddAccount = profileList?.let { com.tmplayer.data.AccountRules.canAdd(it) } == true && profileFlow != null,
+                canSignOut = demo == null,
+                onAddAccount = { profileFlow?.add() },
+                // The existing sign out entry; UR-15 builds its confirm and busy page.
+                onSignOut = { signOutState.request() },
+                modifier = Modifier.align(Alignment.TopStart),
+            )
         }
     } else {
         // A television (WP-07): the category rail, the open page beside it, the header pinned
@@ -3248,7 +3491,7 @@ fun SettingsScreen(
                     scope.launch {
                         // The row used last in this category first (WP-75); the first row the first time.
                         if (enterRemembered(shown)) return@launch
-                        if (!landing.settle()) {
+                        if (!landDeep()) {
                             (if (page == null) listState else pageState).scrollToItem(0)
                             if (!landing.settle()) railFocus.getValue(target).settle()
                         }
@@ -3309,6 +3552,7 @@ fun SettingsScreen(
     }
 
     qrLink?.let { (url, what) -> LinkQrDialog(url = url, what = what, onClose = { qrLink = null }) }
+    if (supporting) SupportDialog(onClose = { supporting = false; if (!touch) scope.launch { supportRow.settle() } })
     if (pickingLanguage) LanguageDialog(settings, onClose = { pickingLanguage = false; if (!touch) scope.launch { landing.settle() } })
     if (pickingLayout) LayoutSheet(onClose = { pickingLayout = false })
     if (sizeTrialStart != 0L) {
@@ -3397,6 +3641,26 @@ fun SettingsScreen(
                 scope.launch { settings.setKidsChats(next) }
             },
             onClose = { pickingKidsChats = false },
+        )
+    }
+
+    // A download ticked on Storage is asked about first (the page counts whole groups, so the
+    // review's own question, which counts items, cannot say how many): Keep them is the first press.
+    if (confirmingClear) {
+        val f = s.formatter
+        TvConfirm(
+            title = s.storageUsageConfirmTitle,
+            message = s.storageUsageConfirmBody(
+                downloads = f.bytes(storageSections.firstOrNull { it.group == FreeUpReview.Group.Downloads }?.bytes ?: 0),
+                size = f.bytes(FreeUpReview.clearBytes(storagePicks, storageSections)),
+            ),
+            confirmLabel = s.downloadsReviewConfirm(size = f.bytes(FreeUpReview.clearBytes(storagePicks, storageSections))),
+            cancelLabel = s.downloadsKeepThem,
+            onConfirm = {
+                confirmingClear = false
+                onClearStorage(clearedGroups(storagePicks, storageSections))
+            },
+            onDismiss = { confirmingClear = false },
         )
     }
 
@@ -3513,24 +3777,6 @@ fun SettingsScreen(
     }
 }
 
-/** Distinct semantic badge colors for root Settings categories, colorful even in Monochrome theme. */
-@Composable
-internal fun categoryTone(page: SettingsPage): Color {
-    val dark = com.tmplayer.ui.theme.LocalDarkTheme.current
-    return when (page) {
-        SettingsPage.Accounts -> if (dark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-        SettingsPage.Playback -> if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
-        SettingsPage.Subtitles -> if (dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
-        SettingsPage.Storage -> if (dark) Color(0xFF34D399) else Color(0xFF059669)
-        SettingsPage.Appearance -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
-        SettingsPage.Library -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-        SettingsPage.Privacy -> if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
-        SettingsPage.Notifications -> if (dark) Color(0xFFF472B6) else Color(0xFFDB2777)
-        SettingsPage.Help, SettingsPage.Troubleshooting, SettingsPage.SetupChoices -> if (dark) Color(0xFFFACC15) else Color(0xFFCA8A04)
-        SettingsPage.About -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-    }
-}
-
 /** A category's icon on the television's rail: its row's in the phone's list, Help's own so it is not About's twin. */
 @Composable
 private fun railIcon(page: SettingsPage): ImageVector = when (page) {
@@ -3590,22 +3836,21 @@ private fun KidsChatsSheet(
 }
 
 /**
- * The heading over a group of rows: a small, bold, spaced out label in the muted colour, over
- * the group's card. The card is what separates one group from the next, so the label no longer
- * has to shout; a television's is a size up, for the distance.
+ * The heading over a card of rows: sentence case, semibold, in the accent, above the card
+ * (UI refresh). A television's is a size up, for the distance.
  */
 @Composable
 internal fun SectionTitle(text: String) {
     val touch = isTouch()
-    SettingsSectionLabel(
+    SettingsSectionHeader(
         text,
-        style = if (touch) M3Theme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+        style = if (touch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
         modifier = if (touch) {
-            // The 16dp start is the inset the rows inside the card keep, so the label sits over
+            // The 16 dp start is the inset the rows inside the card keep, so the label sits over
             // the row's own edge rather than the card's.
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)
         } else {
-            Modifier.padding(start = 4.dp, top = 18.dp, bottom = 2.dp)
+            Modifier.padding(start = 4.dp, top = 18.dp, bottom = 4.dp)
         },
     )
 }
@@ -3726,48 +3971,38 @@ private fun AccentRow(
 }
 
 /**
- * What the device holds and the one Free up space, the same [StorageOverview] the Downloads page
- * draws from the same measurement, so the two cannot disagree; then the bargain this device keeps.
+ * The parts Storage use lists, as the page can count them: whole groups with no items, since the
+ * rows each is made of are the Downloads page's to measure. The same figures as [StorageSplit.chart].
+ */
+private fun storageSections(split: StorageSplit): List<FreeUpReview.Section> = listOf(
+    FreeUpReview.Section(FreeUpReview.Group.Unfinished, split.unfinishedBytes),
+    FreeUpReview.Section(FreeUpReview.Group.Recent, (split.cachedBytes - split.strayBytes).coerceAtLeast(0)),
+    FreeUpReview.Section(FreeUpReview.Group.Unmatched, split.strayBytes),
+    FreeUpReview.Section(FreeUpReview.Group.Pictures, split.pictureBytes),
+    FreeUpReview.Section(FreeUpReview.Group.Downloads, split.downloadBytes),
+)
+
+/** Downloads is ticked: Clear asks first. Item-less sections make [FreeUpReview.asksFirst] always false, so the group's tick is read. */
+internal fun downloadsTicked(picks: FreeUpReview.Picks, sections: List<FreeUpReview.Section>): Boolean =
+    sections.any { it.group == FreeUpReview.Group.Downloads && FreeUpReview.tick(picks, it) != FreeUpReview.Tick.Off }
+
+/** The groups with something ticked, which the Downloads page clears whole. */
+private fun clearedGroups(picks: FreeUpReview.Picks, sections: List<FreeUpReview.Section>): Set<FreeUpReview.Group> =
+    sections.filter { FreeUpReview.tick(picks, it) != FreeUpReview.Tick.Off }.map { it.group }.toSet()
+
+/**
+ * A line of fact, not a setting: the title over its value, with the page's tile. Nothing to press,
+ * so the remote walks past it.
  */
 @Composable
-private fun StorageCard(
-    split: StorageSplit,
-    disk: DiskInfo,
-    measured: Boolean,
-    nothingToFree: Boolean,
-    onFreeUp: () -> Unit,
-    focus: FocusRequester?,
-) {
-    val s = LocalStrings.current
-    val touch = isTouch()
-    Card(
-        // Found by the search as Free up space, its button.
-        modifier = Modifier.seekable(s.downloadsFreeUpSpace).fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Tone.surface),
-        shape = if (touch) M3Theme.shapes.large else RoundedCornerShape(Corner.Large),
-    ) {
-        Column(Modifier.padding(if (touch) 16.dp else 20.dp)) {
-            com.tmplayer.ui.components.StorageOverview(
-                figures = split.chart(disk),
-                measured = measured,
-                nothingToFree = nothingToFree,
-                onFreeUp = onFreeUp,
-                focus = focus,
-            )
-            Spacer(Modifier.height(if (touch) 12.dp else 16.dp))
-            Text(
-                // The two devices keep different bargains, so the wording has to name the one in
-                // hand: a phone also holds downloads the viewer deletes themselves.
-                if (touch) {
-                    s.settingsStorageNotePhone
-                } else {
-                    s.settingsStorageNoteTv
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = Tone.muted,
-            )
-        }
-    }
+private fun FactRow(title: String, value: String, icon: ImageVector) {
+    ListItem(
+        headlineContent = { M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { M3Text(value, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        leadingContent = { RowMark(icon, Tone.accent, LocalPageHue.current, null, inverted = false) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    )
 }
 
 /**
@@ -3962,42 +4197,12 @@ internal fun StepperRow(
 }
 
 /**
- * The signed in account at the top of Settings, above the cards, from the start: the picture, with
- * the name and @username beside it.
+ * The signed in account on the Account page, a compact row (64 dp picture, name, number and
+ * username): the television's Account page and a phone's page under the big header (UR-13, D19).
  */
 @Composable
 private fun AccountHeader(account: com.tmplayer.data.Account) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        com.tmplayer.ui.components.MediaPreview(
-            miniThumbnail = account.miniThumbnail,
-            thumbnailFileId = account.photoFileId,
-            fallbackLabel = account.name,
-            modifier = Modifier.size(56.dp).clip(CircleShape),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                account.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = Tone.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (account.username.isNotBlank()) {
-                // Isolated left to right, or an Arabic or Persian interface draws "name@".
-                Text(
-                    "\u2066@${account.username}\u2069",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Tone.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    com.tmplayer.ui.components.CompactAccountRow(account, Modifier.padding(top = 4.dp, bottom = 16.dp))
 }
 
 /**
@@ -4039,6 +4244,33 @@ private fun SignOutButton(label: String, onClick: () -> Unit) {
     }
 }
 
+/** [title] with the found letters over the accent at 28 % (the text colour stays: 8:1 or better either theme). */
+@Composable
+private fun markedTitle(title: String, marks: List<IntRange>): androidx.compose.ui.text.AnnotatedString {
+    if (marks.isEmpty()) return androidx.compose.ui.text.AnnotatedString(title)
+    val fill = Tone.accent.copy(alpha = 0.28f)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(title)
+        marks.forEach { if (it.first >= 0 && it.last < title.length) addStyle(androidx.compose.ui.text.SpanStyle(background = fill), it.first, it.last + 1) }
+    }
+}
+
+/** The mark that leads an [ActionRow]: a solid tile when it has a [hue], else the quiet chip. */
+@Composable
+private fun RowMark(icon: ImageVector, tint: Color, hue: TileHue?, service: com.tmplayer.ui.components.Service?, inverted: Boolean) {
+    if (hue != null && service == null) {
+        SettingTile(icon, hue)
+    } else {
+        SettingIconChip(icon, tint = tint, inverted = inverted, service = service)
+    }
+}
+
+/** The 20 dp chevron at the end of a row that opens a page. */
+@Composable
+private fun RowChevron(color: Color = Tone.muted) {
+    androidx.compose.material3.Icon(TmIcons.ChevronRight, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+}
+
 @Composable
 internal fun ActionRow(
     title: String,
@@ -4047,11 +4279,18 @@ internal fun ActionRow(
     modifier: Modifier = Modifier,
     /** Unspecified leaves the icon the colour of the rest of the row. */
     tint: Color = Color.Unspecified,
+    /**
+     * A solid tile with a white glyph in this hue instead of the quiet chip (UI refresh): the
+     * category list and the rows that open a page. [TileHue.Red] also reddens the title.
+     */
+    hue: TileHue? = null,
+    /** A row that opens a page ends in a chevron. */
+    chevron: Boolean = false,
     /** The service the row is about: its badge (HX93) takes the icon chip's place. */
     service: com.tmplayer.ui.components.Service? = null,
     /**
-     * A leading mark of its own in the chip's place, [markSize] square (a service logo on
-     * its own tile, WP-03). The words still start where the chip's would: the gap after it
+     * A leading mark of its own in the chip's place, [markSize] square (the Buy Me a Coffee cup on
+     * its yellow tile, WP-03). The words still start where the chip's would: the gap after it
      * shrinks by what the mark is wider than the chip.
      */
     mark: (@Composable () -> Unit)? = null,
@@ -4068,29 +4307,44 @@ internal fun ActionRow(
     stripEcho: Boolean = true,
     /** Line cap for the supporting subtitle (1 on root category rows). */
     subtitleMaxLines: Int = SUPPORTING_LINES,
+    /** The letters of [title] a search found, drawn over the accent at 28 % (UR-14). */
+    titleMarks: List<IntRange> = emptyList(),
     onClick: () -> Unit,
 ) {
     val iconTint = if (tint == Color.Unspecified) Tone.accent else tint
+    // A row that opens something takes its page's tile and a chevron (UI refresh); an explicit hue,
+    // a tint, a mark or a service badge keeps what it asked for.
+    val pageHue = LocalPageHue.current
+    val inherits = hue == null && pageHue != null && tint == Color.Unspecified && mark == null && service == null && searchable
+    val hue = hue ?: if (inherits) pageHue else null
+    val chevron = chevron || (inherits && busy == null)
+    val titleColor = if (hue == TileHue.Red) MaterialTheme.colorScheme.error else Tone.text
     FocusRow(
         modifier = (if (searchable) modifier.seekable(title) else modifier).let { if (stripEcho) it.detailOnFocus(subtitle) else it }
             .then(if (busy != null) Modifier.alpha(0.7f).semantics { stateDescription = busy } else Modifier),
         onClick = onClick,
-        trailing = if (busy != null) ({ Spinner(size = 18.dp, strokeWidth = 2.dp) }) else null,
+        trailing = if (busy != null) {
+            ({ Spinner(size = 18.dp, strokeWidth = 2.dp) })
+        } else if (chevron) {
+            ({ RowChevron() })
+        } else {
+            null
+        },
         headline = {
-            M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis)
+            M3Text(markedTitle(title, titleMarks), maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis, color = if (hue == TileHue.Red) titleColor else Color.Unspecified)
         },
         supporting = {
             M3Text(subtitle, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis, modifier = if (busy != null) Modifier.liveMessage() else Modifier)
         },
-        leading = { if (mark != null) mark() else SettingIconChip(icon, tint = iconTint, service = service) },
+        leading = { if (mark != null) mark() else RowMark(icon, iconTint, hue, service, inverted = false) },
     ) { focused ->
-        if (mark != null) mark() else SettingIconChip(icon, tint = iconTint, inverted = focused, service = service)
+        if (mark != null) mark() else RowMark(icon, iconTint, hue, service, inverted = focused)
         Spacer(Modifier.size(16.dp - (markSize - SettingIconChipSize).coerceAtLeast(0.dp)))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (focused) Tone.onFocusFill else Tone.text,
+                color = if (focused) Tone.onFocusFill else titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -4107,6 +4361,9 @@ internal fun ActionRow(
         if (busy != null) {
             Spacer(Modifier.size(12.dp))
             Spinner(size = 18.dp, strokeWidth = 2.dp)
+        } else if (chevron) {
+            Spacer(Modifier.size(12.dp))
+            RowChevron(color = if (focused) Tone.onFocusFill else Tone.muted)
         }
     }
 }
@@ -4154,7 +4411,9 @@ internal fun ToggleRow(
         enabled = enabled,
         headline = { M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis) },
         supporting = { M3Text(subtitle, maxLines = SUPPORTING_LINES, overflow = TextOverflow.Ellipsis) },
-        leading = { SettingIconChip(icon, service = service) },
+        // Switch rows stay plain (UI refresh): no chip, the words start at the card's edge. A service
+        // row keeps its badge.
+        leading = if (service != null) ({ SettingIconChip(icon, service = service) }) else null,
         // A real switch on a phone, not the drawn pill below: it can be dragged as well as
         // tapped, and TalkBack announces it as "switch, on" without being told.
         trailing = {
@@ -4166,10 +4425,10 @@ internal fun ToggleRow(
             }
         },
     ) { focused ->
-        // A chip for the same reason ActionRow has one: the two kinds of row are stacked in one
-        // column, and without it their titles would start at two different x positions.
-        SettingIconChip(icon, inverted = focused, service = service)
-        Spacer(Modifier.size(16.dp))
+        if (service != null) {
+            SettingIconChip(icon, inverted = focused, service = service)
+            Spacer(Modifier.size(16.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -4255,7 +4514,7 @@ private fun FocusRow(
     onClick: () -> Unit,
     headline: @Composable () -> Unit,
     supporting: @Composable () -> Unit,
-    leading: @Composable () -> Unit,
+    leading: (@Composable () -> Unit)?,
     trailing: (@Composable () -> Unit)? = null,
     /** Not null for a switch row: the row is a switch (Role.Switch, its state), not a button. */
     checked: Boolean? = null,
@@ -4791,10 +5050,6 @@ private const val SIZE_REPEAT_MS = 600L
 /** How long Undo stands in for Back to the defaults. */
 private const val APPEARANCE_UNDO_MS = 10_000L
 
-/** Nothing on the device that Free up space could take: its button is off. */
-private val StorageSplit.nothingToFree: Boolean
-    get() = downloadBytes + cachedBytes + pictureBytes + unfinishedBytes <= 0
-
-/** Free up space can be pressed: the storage is measured and there is something to free. */
-private fun storageFreeUpOn(splitRead: Boolean, disk: DiskInfo, split: StorageSplit): Boolean =
-    splitRead && disk.totalBytes > 0 && !split.nothingToFree
+/** Clear can be pressed: the storage is measured and something is ticked. The remote lands on it then. */
+private fun storageClearOn(splitRead: Boolean, sections: List<FreeUpReview.Section>, picks: FreeUpReview.Picks): Boolean =
+    splitRead && FreeUpReview.canClear(picks, sections)

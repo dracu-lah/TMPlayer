@@ -47,6 +47,7 @@ import com.tmplayer.ui.browse.SetupOffline
 import com.tmplayer.ui.nav.BackStack
 import com.tmplayer.ui.nav.LocalBackStack
 import com.tmplayer.ui.onboarding.SetupFlowEffects
+import com.tmplayer.ui.sponsor.FirstRunSponsorStep
 import com.tmplayer.ui.onboarding.TipsCard
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.TmSchemes
@@ -240,8 +241,8 @@ class OneQuestionSetupTest {
         waitForIdle()
         assertTrue(runBlocking { settings.setupPending.first() })
         next = SetupFlow.Next.Finish
-        // A first run ends the setup at once.
-        waitUntil(timeoutMillis = 3_000) { !runBlocking { settings.setupPending.first() } }
+        // A first run goes on to the sponsor card, which ends the setup.
+        waitUntil(timeoutMillis = 3_000) { runBlocking { settings.setupCard.first() } }
         assertTrue("the streaming mode is on for a fresh install", runBlocking { settings.lowStorageModeNow() })
         assertFalse("crash reports are off", runBlocking { settings.crashReportsNow() })
         assertFalse("crash reports were not asked for", runBlocking { settings.crashReportsAsked.first() })
@@ -272,17 +273,19 @@ class OneQuestionSetupTest {
     }
 
     @Test
-    fun `finishing a first run or a replay marks the setup done`() = runComposeUiTest {
+    fun `finishing a first run goes on to the card, and finishing a replay marks the setup done`() = runComposeUiTest {
         val settings = store()
         runBlocking { settings.armSetup() }
         setContent { SetupFlowEffects(settings, SetupFlow.Next.Finish, replay = false) }
-        waitUntil(timeoutMillis = 3_000) { !runBlocking { settings.setupPending.first() } }
+        waitUntil(timeoutMillis = 3_000) { runBlocking { settings.setupCard.first() } }
+        assertTrue("still part of the setup while the card is left", runBlocking { settings.setupPending.first() })
         assertFalse(runBlocking { settings.setupReplay.first() })
 
         val replayed = store()
         runBlocking { replayed.replaySetup() }
         setContent { SetupFlowEffects(replayed, SetupFlow.Next.Finish, replay = true) }
         waitUntil(timeoutMillis = 3_000) { !runBlocking { replayed.setupPending.first() } }
+        assertFalse(runBlocking { replayed.setupCard.first() })
     }
 
     /**
@@ -290,7 +293,7 @@ class OneQuestionSetupTest {
      * stored answer, and it never draws the picker. All chats goes on by itself and the first Home shows.
      */
     @Test
-    fun `a first run asks nothing about chats, All chats goes on, no picker is drawn and Home is reached`() = runComposeUiTest {
+    fun `a first run asks nothing about chats, All chats goes on, no picker is drawn and Home is reached after the card step`() = runComposeUiTest {
         val settings = store()
         runBlocking { settings.armSetup() }
         AddedChats.set(AddedChoice())
@@ -300,10 +303,13 @@ class OneQuestionSetupTest {
             TmMaterialTheme(dark = true) {
                 val pending by settings.setupPending.collectAsState(initial = true)
                 val replay by settings.setupReplay.collectAsState(initial = false)
-                val flow = rememberSetupFlow(chats, pending, replay)
+                val card by settings.setupCard.collectAsState(initial = false)
+                val flow = rememberSetupFlow(chats, pending, replay, card = card)
                 if (pending) {
                     SetupFlowEffects(settings, flow, replay)
                     if (flow == SetupFlow.Next.Choose) picker = true
+                    // No sponsor flow here: the card step is skipped at once.
+                    if (flow == SetupFlow.Next.Card) FirstRunSponsorStep(settings, null)
                     Text("Setting up")
                 } else {
                     Text("HOME")
@@ -328,8 +334,10 @@ class OneQuestionSetupTest {
         setContent {
             TmMaterialTheme(dark = true) {
                 val pending by picked.setupPending.collectAsState(initial = true)
-                val flow = rememberSetupFlow(chats, pending, replay = false)
+                val card by picked.setupCard.collectAsState(initial = false)
+                val flow = rememberSetupFlow(chats, pending, replay = false, card = card)
                 if (pending) SetupFlowEffects(picked, flow, replay = false)
+                if (flow == SetupFlow.Next.Card) FirstRunSponsorStep(picked, null)
                 Text(if (pending) "Setting up" else "HOME")
             }
         }

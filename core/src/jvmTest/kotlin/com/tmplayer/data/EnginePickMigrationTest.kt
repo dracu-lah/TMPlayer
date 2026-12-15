@@ -26,7 +26,7 @@ class EnginePickMigrationTest {
         val store = SettingsStore(data)
         if (decoder != null) store.setVideoDecoder(decoder)
         if (stored != null) data.edit { it[devicePick] = stored }
-        store.retireOldKeys()
+        store.noteSupportFirstSeen(1_000L)
         assertFalse(devicePick in data.data.first().asMap().keys, "the device pick is gone after launch")
         store
     }

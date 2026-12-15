@@ -52,6 +52,8 @@ const SETTINGS = {
     homeOrder: z.string().check(z.maxLength(100_000)),
     // Preview pictures over the seek bar and on tiles (the apps' Trickplay switch, on by default).
     previewPictures: z.boolean(),
+    // The apps' show_sensitive: 18+ pictures shown unblurred (off by default).
+    showSensitive: z.boolean(),
 }
 type SettingsFields = { [K in keyof typeof SETTINGS]: z.infer<(typeof SETTINGS)[K]> }
 

@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
  * - Never over a playing video, and never while the kids lock or a PIN profile is in force for the
  *   TV home screen ask (it would put titles on a screen the lock does not cover).
  * - One prompt per moment: these asks go first. While one is up ([up]) or has taken the moment,
- *   the storage popups wait or yield.
+ *   the sponsor prompt and the storage popups wait or yield (see [sponsorMayShow]).
  */
 object FirstUseAsks {
 
@@ -57,6 +57,12 @@ object FirstUseAsks {
         }
         return null
     }
+
+    /**
+     * Whether the sponsor prompt (or a storage popup) may take a moment. False while a first use
+     * ask is on screen, or when one took this very moment: one prompt per moment.
+     */
+    fun sponsorMayShow(askUp: Boolean, askTookMoment: Boolean): Boolean = !askUp && !askTookMoment
 
     private val notificationsShown = MutableStateFlow(false)
     private val watchNextShown = MutableStateFlow(false)

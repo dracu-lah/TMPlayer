@@ -112,6 +112,13 @@ test('the message keeps its lines; control characters go and one line fields sta
   assert.equal(parsed.feedback.contact, 'a bc')
 })
 
+test('joiners that spell Persian, Bengali, Malayalam and emoji stay; zero width space and direction marks go', () => {
+  const parsed = parseFeedback(body({ message: 'می\u200cخواهم \u0995\u09cd\u200d\u09b7 \u{1F468}\u200d\u{1F469}a\u200bb\u200ec\u200fd' }))
+  assert.ok(parsed.ok)
+  if (!parsed.ok) return
+  assert.equal(parsed.feedback.message, 'می\u200cخواهم \u0995\u09cd\u200d\u09b7 \u{1F468}\u200d\u{1F469}abcd')
+})
+
 test('a forged header line in a fact cannot add a line to the file', async () => {
   const e = env()
   await handle(post(body({ app: { version: '1.0\nReply to: forged', device: 'x\r\nKind: feature' } })), e, deps)

@@ -83,6 +83,10 @@ fun main(args: Array<String>) {
     // The trailer player's start, tried in a child process first (trailer/CefProbe): no window.
     if (args.firstOrNull() == com.tmplayer.desktop.trailer.CefProbe.ARG) exitProcess(com.tmplayer.desktop.trailer.CefProbe.child(args))
     com.tmplayer.data.PerfLog.processStart
+    // -PtmSupport=off (BuildInfo.SUPPORT_ENABLED) turns every support surface off, as in the app.
+    com.tmplayer.data.SupportReminder.asking = BuildInfo.SUPPORT_ENABLED
+    com.tmplayer.data.SupportReminder.links = BuildInfo.SUPPORT_ENABLED
+    com.tmplayer.data.SupportReminder.notify = BuildInfo.SUPPORT_ENABLED
     // Before the first window: sway and its kind never reparent, which AWT has to be told.
     NonReparentingWm.applyIfNeeded()
     // TDLib's Windows DLL needs the C++ runtime; take the bundled JVM's copy (see WindowsRuntime).
@@ -229,6 +233,8 @@ fun main(args: Array<String>) {
             (Runtime.getRuntime().maxMemory() / 6).coerceIn(64L shl 20, 256L shl 20).toInt(),
         )
         Background.scope.launch { settings.lighterPictures.collect { com.tmplayer.data.Thumbnails.light = it } }
+        // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
+        Background.scope.launch { com.tmplayer.ui.components.SensitiveGate.follow(settings) }
         // In Low storage mode the stream warm-up brings the head and the index only
         // ([com.tmplayer.player.StreamWarmup]). Allowed once the setting is known.
         Background.scope.launch {

@@ -746,8 +746,10 @@ private fun EpisodeLine(
                     .clip(RoundedCornerShape(Corner.Small))
                     .testTag(EPISODE_ART_TAG),
             ) {
-                MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = cover, compactCover = true, showCoverTitle = false)
-                EpisodeStill(still, Modifier.fillMaxSize())
+                com.tmplayer.ui.components.SensitiveShield(item) {
+                    MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = cover, compactCover = true, showCoverTitle = false)
+                    EpisodeStill(still, Modifier.fillMaxSize())
+                }
                 val fraction = when {
                     point != null && point.fraction > 0f -> point.fraction
                     finished -> 1f
@@ -1387,7 +1389,9 @@ fun SeriesPanel(
                     when {
                         url != null -> MetaPicture(url, Modifier.fillMaxSize(), maxWidth = 342, contentDescription = s.metadataPoster)
                         !metaState.settled && !expired -> PosterPlaceholder()
-                        else -> MediaArt(art.miniThumbnail, art.thumbnailFileId, Modifier.fillMaxSize(), cover = cover, compactCover = true, showCoverTitle = false)
+                        else -> com.tmplayer.ui.components.SensitiveShield(art) {
+                            MediaArt(art.miniThumbnail, art.thumbnailFileId, Modifier.fillMaxSize(), cover = cover, compactCover = true, showCoverTitle = false)
+                        }
                     }
                 }
             }
@@ -1537,13 +1541,16 @@ fun SeriesPanel(
                         point = watch.pointOf(episode),
                         finished = watch.finishedEpisode(episode),
                         upNext = next != null && episode.sameAs(next),
+                        // An 18+ episode that is still hidden is revealed by the first press (LG7).
                         onClick = {
-                            val open = onOpenEpisode
-                            if (open != null) {
-                                open(chosen) { val _ = runCatching { rowFocus.requestFocus() } }
-                            } else {
-                                if (episodeReturn) returnEpisode = episode.item.id
-                                onPlay(chosen)
+                            com.tmplayer.ui.components.SensitiveGate.openOrReveal(chosen) {
+                                val open = onOpenEpisode
+                                if (open != null) {
+                                    open(chosen) { val _ = runCatching { rowFocus.requestFocus() } }
+                                } else {
+                                    if (episodeReturn) returnEpisode = episode.item.id
+                                    onPlay(chosen)
+                                }
                             }
                         },
                         // The hold: this episode's own marks (HX108) where the show offers them, else the platform's menu.
@@ -1602,8 +1609,10 @@ fun SeriesPanel(
                         row.pack,
                         large = large,
                         onClick = {
-                            val open = onOpenEpisode
-                            if (open != null) open(row.pack.item) { val _ = runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
+                            com.tmplayer.ui.components.SensitiveGate.openOrReveal(row.pack.item) {
+                                val open = onOpenEpisode
+                                if (open != null) open(row.pack.item) { val _ = runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
+                            }
                         },
                         modifier = cardModifier,
                         focusRequester = packFocus,
@@ -1890,7 +1899,7 @@ private fun rememberSeriesArt(art: MediaItem, title: String, meta: com.tmplayer.
     val ownPoster = rememberOwnPosterUrl(art)
     val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
     val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
-    val source = remember(art.id, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl) }
+    val source = remember(art.id, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art) }
     return cover to source
 }
 

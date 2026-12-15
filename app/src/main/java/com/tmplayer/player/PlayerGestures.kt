@@ -156,6 +156,11 @@ class PlayerGestures(
     /** Where the brightness drag under the finger has got to, 0 to 1; negative between drags. */
     private var finalBrightness = -1f
 
+    /** The window's brightness (negative: the system's) and the device's volume steps and boost as the level drag began. */
+    private var brightnessBefore = -1f
+    private var volumeBefore = 0
+    private var boostBefore = VolumeSwipe.BOOST_OFF
+
     /** Which stops this drag has already told about. */
     private val levelEdges = LevelEdges()
 
@@ -290,7 +295,7 @@ class PlayerGestures(
                 // it is back at 100 per cent. Brightness and volume do not wait: an up or down drag
                 // that starts in the left or right strip still sets them, so zooming in never costs
                 // the viewer the two controls they use most. Anything else in the strip pans.
-                if (dragKind == DRAG_NONE && zoomed() && startsInLevelStrip(from)) {
+                if (dragKind == DRAG_NONE && zoomed() && !twoFingers && startsInLevelStrip(from)) {
                     val travelX = event.x - from.x
                     val travelY = event.y - from.y
                     val drag = GestureTuning.classify(travelX / density, travelY / density)
@@ -309,8 +314,11 @@ class PlayerGestures(
                     onPan(-distanceX, -distanceY)
                     return true
                 }
-                // The finger left down after a pinch is still the pinch's, never a volume drag.
-                if (pinched) return false
+                // Two fingers are a pinch, or the start of one, never a level drag or a scrub: the
+                // detector measures from the first finger's down to whichever finger leads, so the
+                // window kept a brightness nobody asked for (2026-12-15). The finger left down
+                // after a pinch is still the pinch's too.
+                if (pinched || twoFingers) return false
                 if (dragKind == DRAG_NONE && !begin(from, event)) return false
 
                 // Measured from where the finger went down rather than summed step by step, so a
@@ -345,6 +353,9 @@ class PlayerGestures(
 
     /** True from a pinch's start to the end of the touch it was part of. */
     private var pinched = false
+
+    /** True from a second finger's landing to the end of the touch, whether or not a pinch began. */
+    private var twoFingers = false
 
     /** True while the pinch under way drives the free zoom. */
     private var zooming = false
@@ -423,6 +434,10 @@ class PlayerGestures(
             if (finished) onChrome = false
             return false
         }
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            twoFingers = true
+            undoLevelDrag()
+        }
         trackHold(event)
         pinch.onTouchEvent(event)
         detector.onTouchEvent(event)
@@ -438,6 +453,7 @@ class PlayerGestures(
             dragKind = DRAG_NONE
             scaling = false
             pinched = false
+            twoFingers = false
             endZoom()
         }
         return false
@@ -499,6 +515,7 @@ class PlayerGestures(
         dragKind = DRAG_NONE
         scaling = false
         pinched = false
+        twoFingers = false
         endZoom()
         onChrome = false
         palm = false
@@ -563,12 +580,15 @@ class PlayerGestures(
             TapZone.Left -> {
                 if (!prefs.brightnessGesture) return false
                 dragKind = DRAG_BRIGHTNESS
+                brightnessBefore = window.attributes.screenBrightness
                 dragFrom = currentBrightness()
                 levelEdges.reset()
             }
             TapZone.Right -> {
                 if (!prefs.volumeGesture) return false
                 dragKind = DRAG_VOLUME
+                volumeBefore = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                boostBefore = boostPercent()
                 dragFrom = currentVolume()
                 levelEdges.reset()
                 onVolumeBegin(VolumeSwipe.spotAt(dragFrom, boostAllowed()).level)
@@ -618,6 +638,23 @@ class PlayerGestures(
         window.attributes = window.attributes.also { it.screenBrightness = level }
         onLevel(true, level, true)
         levelEdges.observe(value, top = 1f, floorAt = MIN_BRIGHTNESS)?.let(onLevelEdge)
+    }
+
+    /**
+     * A second finger on a brightness or volume drag makes it the start of a pinch, not a level
+     * the viewer chose: the level goes back to where the drag found it and the drag ends unsaved.
+     */
+    private fun undoLevelDrag() {
+        when (dragKind) {
+            DRAG_BRIGHTNESS -> window.attributes = window.attributes.also { it.screenBrightness = brightnessBefore }
+            DRAG_VOLUME -> {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, volumeBefore, 0)
+                if (boostAllowed() && boostPercent() != boostBefore) onBoost(boostBefore)
+            }
+            else -> return
+        }
+        finalBrightness = -1f
+        dragKind = DRAG_NONE
     }
 
     /** Where the volume drag starts on [VolumeSwipe]'s scale: the device's fraction, or the boost zone above it. */

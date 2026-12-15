@@ -243,6 +243,12 @@ fun DownloadsScreen(
      */
     openFreeUp: Boolean = false,
     /**
+     * Settings' Storage ticked these groups and pressed Clear: they are cleared whole, as the review
+     * would with them ticked, as soon as the page has measured, then [onCleared] goes back.
+     */
+    clearGroups: Set<FreeUpReview.Group> = emptySet(),
+    onCleared: (() -> Unit)? = null,
+    /**
      * A video was refused for room ("Not enough space"), so the device counts as short and the
      * review leads with Low storage mode while it is off. False when Settings asked for the review.
      */
@@ -758,7 +764,7 @@ fun DownloadsScreen(
      * since the sheet was drawn is left and counted as left. Once started it runs to the end even
      * if the page goes, so a file is never half handled; the line it leaves says what it freed.
      */
-    fun freeUp(picks: FreeUpReview.Picks) {
+    fun freeUp(picks: FreeUpReview.Picks, done: (String) -> Unit = {}) {
         if (freeUpBusy) return
         val owner = com.tmplayer.data.Accounts.stamp
         val sections = reviewSections
@@ -815,11 +821,37 @@ fun DownloadsScreen(
                 }
                 FreeUpReview.Outcome(freed, skipped)
             }
-            refresh(history)
-            freeUpBusy = false
-            freeUpResult = com.tmplayer.ui.components.freeUpResult(outcome)
+            // Whatever happens to the page now (the viewer left mid-clear), the line is kept and said.
+            try {
+                refresh(history)
+            } finally {
+                freeUpBusy = false
+                freeUpResult = com.tmplayer.ui.components.freeUpResult(outcome)
+                done(freeUpResult.orEmpty())
+            }
             // The button the remote was on may be off now (nothing left to free): back to the tab.
             deleted++
+        }
+    }
+
+    // Settings' Clear: the ticked groups through the run above, once, then the line it left and back.
+    var clearedFromSettings by remember { mutableStateOf(false) }
+    val leftPage = remember { booleanArrayOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { leftPage[0] = true } }
+    LaunchedEffect(counted) {
+        if (!counted || clearGroups.isEmpty() || clearedFromSettings) return@LaunchedEffect
+        clearedFromSettings = true
+        if (freeUpBusy) {
+            // A clear is already running: say so and go back rather than sit on this page.
+            toast(L.downloadsReviewFreeing)
+            onCleared?.invoke()
+            return@LaunchedEffect
+        }
+        val picks = FreeUpReview.Picks(reviewSections.filter { it.group in clearGroups }.flatMap { it.ids }.toSet())
+        freeUp(picks) { line ->
+            toast(line)
+            // Not back to Settings when the viewer has already gone elsewhere.
+            if (!leftPage[0]) onCleared?.invoke()
         }
     }
 
@@ -1207,6 +1239,8 @@ fun DownloadsScreen(
                     )
                 }
             }
+            // The sponsor flow's quiet line under the empty page (place 7), a phone's and a tablet's only.
+            item(key = "sponsor-quiet") { com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 16.dp)) }
         }
     }
     val pageBody: LazyListScope.() -> Unit = {
@@ -1287,6 +1321,8 @@ fun DownloadsScreen(
                     )
                 }
             }
+            // The sponsor flow's quiet line under the empty page (place 7), a phone's and a tablet's only.
+            item(key = "sponsor-quiet") { com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 16.dp)) }
         }
     }
     val body = if (onePage) pageBody else tabBody

@@ -42,7 +42,7 @@ const ID = /^[0-9a-f]{32}$/
 const LOG_CODE = /^TMP-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/
 
 // Control characters, but not the line break and the tab a message may hold.
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/gu
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/gu
 const SPACES = /\s+/gu
 
 export interface Facts {

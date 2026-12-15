@@ -12,6 +12,7 @@ import { useCardThumb } from '../cardAsk'
 import { loadFile } from '../posters'
 import { isPromoCover } from '../promo'
 import type { VideoItem } from '../../tg/types'
+import { blurredNow } from '../../ui/sensitive'
 
 export function HeldStill(props: { item: VideoItem; still?: string | null; code: string; number: number; watched: boolean; progress?: number }) {
     const [frame, setFrame] = createSignal<string | null>(null)
@@ -29,7 +30,7 @@ export function HeldStill(props: { item: VideoItem; still?: string | null; code:
         onCleanup(() => (live = false))
     })
     return (
-        <span class="episode-still" ref={box} aria-hidden={props.watched ? undefined : 'true'}>
+        <span class="episode-still" classList={{ blurred: blurredNow(props.item) }} ref={box} aria-hidden={props.watched ? undefined : 'true'}>
             <Show when={!frame() && !still()}>
                 <span class="episode-still-number">{props.number}</span>
             </Show>
