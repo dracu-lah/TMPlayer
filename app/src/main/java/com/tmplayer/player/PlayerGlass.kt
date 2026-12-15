@@ -61,6 +61,9 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     /** A copy was asked for while one was under way: another follows when it lands. */
     private var again = false
 
+    /** Whether the last copy that answered succeeded. */
+    private var lastOk = true
+
     /** The window at 1/[SCALE], black where there is no video; null until the first copy lands. */
     internal var shot: Bitmap? = null
         private set
@@ -81,14 +84,30 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
                 return
             }
             // No surface to copy yet (or a copy that could not be asked for): try again a little later.
-            if (!copy() && playing()) main.postDelayed(this, RETRY_MS)
+            if (!copy()) retry()
         }
+    }
+
+    /** Paused copies that failed since the last good one: three more tries, then it waits for a new frame. */
+    private var failures = 0
+    private var lastW = 0
+    private var lastH = 0
+
+    /** Another try after [RETRY_MS]: always while playing, [MAX_RETRIES] times while paused. */
+    private fun retry() {
+        if (!running) return
+        if (!playing() && failures++ >= MAX_RETRIES) return
+        main.postDelayed(capture, RETRY_MS)
     }
 
     /** A copy landed (or failed): while the video plays the next follows; paused, this was the still frame. */
     private fun landed() {
         val more = again || playing()
         again = false
+        if (running && !more && !playing() && !lastOk && failures < MAX_RETRIES) {
+            retry()
+            return
+        }
         if (running && more) main.postDelayed(capture, restMs(Motion.television))
     }
 
@@ -103,6 +122,23 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
 
             override fun onViewDetachedFromWindow(v: View) = release()
         })
+    }
+
+    /**
+     * The window changed size (a rotation, a resize): the picture on the glass was sized for the old
+     * one, so a copy is forced even paused, when no copies run.
+     */
+    private val resized = View.OnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+        val w = r - l
+        val h = b - t
+        if (w == lastW && h == lastH) return@OnLayoutChangeListener
+        val first = lastW == 0
+        lastW = w
+        lastH = h
+        if (first || !running) return@OnLayoutChangeListener
+        failures = 0
+        main.removeCallbacks(capture)
+        main.post(capture)
     }
 
     /**
@@ -123,12 +159,15 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     fun start() {
         if (running || !enabled || hosts.isEmpty()) return
         running = true
+        failures = 0
+        root.addOnLayoutChangeListener(resized)
         main.post(capture)
     }
 
     /** The controls went, or the window was put away: no more copies. The last frame stays for the fade out. */
     fun stop() {
         running = false
+        root.removeOnLayoutChangeListener(resized)
         turn.cancel()
         again = false
         main.removeCallbacks(capture)
@@ -137,6 +176,7 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
     /** The video started or stopped: copies again while it plays, one last copy when it stops. */
     fun playingChanged() {
         if (!running) return
+        failures = 0
         main.removeCallbacks(capture)
         main.post(capture)
     }
@@ -147,6 +187,7 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
      */
     fun frameShown() {
         if (!running || playing()) return
+        failures = 0
         main.removeCallbacks(capture)
         main.post(capture)
     }
@@ -211,7 +252,9 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
             PixelCopy.request(holder, small, { result ->
                 // Stopped, or given up as stuck, while the copy was under way: this answer is stale.
                 if (!turn.end(mine)) return@request
-                if (result == PixelCopy.SUCCESS) {
+                lastOk = result == PixelCopy.SUCCESS
+                if (lastOk) {
+                    failures = 0
                     val target = reuse(shot, window.width / SCALE, window.height / SCALE)
                     if (target !== shot) painter.setBitmap(target)
                     painter.drawColor(Color.BLACK)
@@ -259,6 +302,9 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
 
         /** How soon a copy is tried again when there was no surface to copy. */
         const val RETRY_MS = 250L
+
+        /** How many times a paused copy that failed is asked for again. */
+        const val MAX_RETRIES = 3
 
         val FILTER = Paint(Paint.FILTER_BITMAP_FLAG)
     }
