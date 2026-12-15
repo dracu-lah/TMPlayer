@@ -187,6 +187,9 @@ import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSection
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
+import com.tmplayer.ui.components.FreeUpReviewPanel
+import com.tmplayer.ui.components.StorageUsage
+import com.tmplayer.data.FreeUpReview
 import com.tmplayer.ui.components.PhonePad
 import com.tmplayer.ui.components.SettingIconChip
 import com.tmplayer.ui.components.SettingIconChipSize
@@ -418,6 +421,11 @@ fun SettingsScreen(
      * anything TMPlayer holds is cleared.
      */
     onFreeUpSpace: () -> Unit = {},
+    /**
+     * Storage's Clear: the groups ticked on the page, cleared by the Downloads page's own free-up
+     * run (it holds the rows each group is made of) and then back here with the line it left.
+     */
+    onClearStorage: (Set<FreeUpReview.Group>) -> Unit = {},
     /** Settings, then About: the licence, the notices and every link. */
     onOpenAbout: () -> Unit = {},
     /** Library's Add more chats: the picker, a screen of its own that the caller routes to (HX27). */
@@ -598,6 +606,20 @@ fun SettingsScreen(
     // [StorageSplit], which is also what the Downloads screen reads, so the two panels cannot
     // quote different numbers for the same disk.
     var split by remember { mutableStateOf(StorageSplit.EMPTY) }
+    // Storage use's ticks: the parts as the page can count them (whole groups, no items), the
+    // viewer's ticks carried over a fresh measurement, and the question before a download is cleared.
+    val storageSections = remember(split) { storageSections(split) }
+    var tickedFor by remember { mutableStateOf(storageSections) }
+    var storagePicks by remember { mutableStateOf(FreeUpReview.initial(storageSections)) }
+    if (tickedFor != storageSections) {
+        // A part that held nothing before takes its starting tick: [FreeUpReview.carry] counts a
+        // group's whole-group id as known even at zero bytes, so none would ever be ticked.
+        val before = tickedFor
+        val fresh = FreeUpReview.initial(storageSections.filter { part -> before.none { it.group == part.group && it.bytes > 0 } })
+        storagePicks = FreeUpReview.Picks(FreeUpReview.carry(storagePicks, before, storageSections).ids + fresh.ids)
+        tickedFor = storageSections
+    }
+    var confirmingClear by remember { mutableStateOf(false) }
     // Whether the count has come back at all: after clearing everything TMPlayer really holds 0
     // bytes, and the chart says so rather than waiting on a figure above zero (as Downloads does).
     var splitRead by remember { mutableStateOf(false) }
@@ -646,6 +668,9 @@ fun SettingsScreen(
     // change. On Appearance that is Language, not the Theme stepper above it, which once turned a
     // tester's TV to Light with a stray Left before they had even seen the screen.
     val landing = remember { FocusRequester() }
+    // The row under Storage use's Choose videos: the page's tall first item leaves it uncomposed, and
+    // a Down that finds nothing composed must not be a dead stop.
+    val afterUsage = remember { FocusRequester() }
     // Whether notifications can reach the person (WP-38), read again on every return to the screen.
     val canNotify by rememberCanNotify()
     ForgetClosedNotificationsOffCard(canNotify, settings)
@@ -853,8 +878,21 @@ fun SettingsScreen(
     // Not on Downloads and data while Free up space can be pressed: the remote lands on it on every
     // visit, as on the first (Mi TV, 2026-12-07: a later visit landed on Storage location, the row
     // used last). Free up space is no row of the page, so the memory could only ever hold a row under it.
+    // The page's landing row, brought into the list when it is not composed: Storage's tall header
+    // pushes Storage location below the pane when Clear cannot be pressed, and a lazy list has not
+    // composed a row out of view, so the request would fail and Right from the rail do nothing.
+    suspend fun landDeep(): Boolean {
+        if (landing.settle()) return true
+        if (page != SettingsPage.Storage) return false
+        for (index in 1 until pageState.layoutInfo.totalItemsCount) {
+            pageState.scrollToItem(index)
+            if (landing.settle()) return true
+        }
+        pageState.scrollToItem(0)
+        return false
+    }
     val enterRemembered: suspend (SettingsPage) -> Boolean = { target ->
-        val row = rowMemory.get(target).takeUnless { target == SettingsPage.Storage && storageFreeUpOn(splitRead, disk, split) }
+        val row = rowMemory.get(target).takeUnless { target == SettingsPage.Storage && storageClearOn(splitRead, storageSections, storagePicks) }
         row != null && seek.titles.isEmpty() && jumpTo == null && breadcrumb.jumpTo(row)
     }
     val needs = SettingsNeeds(
@@ -944,11 +982,12 @@ fun SettingsScreen(
                 // A page whose landing row is not there gives the remote back to the rail
                 // rather than to nothing.
                 val remembered = restore && enterRemembered(open)
-                if (!remembered && !landing.settle()) railFocus.getValue(open.railItem).settle()
+                if (!remembered && !landDeep()) railFocus.getValue(open.railItem).settle()
                 // Focus asks to be brought into view with room to spare, which can push the
                 // notes at the top out of sight; once it has settled, the page goes back to its top.
                 withFrameNanos { }
-                pageState.scrollToItem(0)
+                // Not off a row that had to be scrolled to: the remote would lose it.
+                if (pageState.firstVisibleItemIndex == 0 || open != SettingsPage.Storage) pageState.scrollToItem(0)
             }
         }
     }
@@ -2185,26 +2224,78 @@ fun SettingsScreen(
             }
 
             SettingsPage.Storage -> {
-                // Settings only, and the same Free up space the Downloads page has (user,
-                // 2026-10-22): the ring with what TMPlayer uses and what is free, and the button,
-                // which opens its review over the Downloads page. The rows that cleared one part
-                // each (Recently played, Clear cache, pictures, Clear all) are groups in that review.
-                val measured = splitRead && disk.totalBytes > 0
-                val nothingToFree = split.nothingToFree
-                // On a television the remote lands on Free up space, or, when there is nothing to
-                // free and the button is off, on Storage location, the next row and always there. It
-                // used to be Remove after watching, six rows down: a lazy list has not composed that
-                // row, so the focus request failed and Right from the rail did nothing once the
-                // storage had been cleared (user, 2026-12-07).
-                val landOnFreeUp = storageFreeUpOn(splitRead, disk, split)
+                // Storage use (UI refresh, UR-07): the donut and the ticked parts, one Clear for what
+                // is ticked and Choose videos for the item by item review on the Downloads page.
+                // On a television the remote lands on Clear when it can be pressed, else on Storage
+                // location, the next row and always there (a lazy list has not composed the rows
+                // further down, so a request for one failed once, user 2026-12-07).
+                val landOnClear = storageClearOn(splitRead, storageSections, storagePicks)
                 settingsNote {
-                    StorageCard(
-                        split = split,
-                        disk = disk,
-                        measured = measured,
-                        nothingToFree = nothingToFree,
-                        onFreeUp = onFreeUpSpace,
-                        focus = if (landOnFreeUp) landing else null,
+                    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                    StorageUsage(
+                        figures = split.chart(disk),
+                        measured = splitRead,
+                        sections = storageSections,
+                        picks = storagePicks,
+                        onPicks = { storagePicks = it },
+                        onClear = {
+                            if (FreeUpReview.asksFirst(storagePicks, storageSections)) {
+                                confirmingClear = true
+                            } else {
+                                onClearStorage(clearedGroups(storagePicks, storageSections))
+                            }
+                        },
+                        onChoose = onFreeUpSpace,
+                        landscape = touch && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480,
+                        onRetry = { scope.launch { refresh() } },
+                        clearFocus = if (landOnClear) landing else null,
+                        // Found by the search as Free up space, its button.
+                        modifier = Modifier.seekable(s.downloadsFreeUpSpace).onKeyEvent { event ->
+                            if (touch || event.key != Key.DirectionDown) return@onKeyEvent false
+                            if (event.type == KeyEventType.KeyDown && !focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) {
+                                scope.launch {
+                                    var there = afterUsage.settle()
+                                    var index = 1
+                                    while (!there && index < pageState.layoutInfo.totalItemsCount) {
+                                        pageState.scrollToItem(index++)
+                                        there = afterUsage.settle()
+                                    }
+                                }
+                            }
+                            true
+                        },
+                    )
+                }
+                // What looks after itself, then the one switch that acts on the downloads (here
+                // rather than among them: it is a setting, and the Downloads page is the list).
+                // Turning it on is asked first; off deletes nothing.
+                sectionTitle { s.storageTidyTitle }
+                item { FactRow(s.storageTidyRecent, s.storageTidyRecentValue, TmIcons.Play) }
+                item { FactRow(s.storageTidyPictures, s.storageTidyPicturesValue, TmIcons.Image) }
+                switchItem {
+                    ToggleRow(
+                        title = s.downloadsRemoveAfterWatching,
+                        subtitle = s.downloadsRemoveAfterWatchingBody,
+                        icon = TmIcons.Delete,
+                        modifier = Modifier.focusRequester(afterUsage),
+                        checked = removeAfterWatching,
+                        onToggle = {
+                            if (removeAfterWatching) {
+                                scope.launch { settings.setRemoveAfterWatching(false) }
+                            } else {
+                                prompt = Prompt.RemoveAfterWatching
+                            }
+                        },
+                    )
+                }
+                // The two devices keep different bargains, so the wording names the one in hand: a
+                // phone also holds downloads the viewer deletes themselves.
+                settingsNote {
+                    Text(
+                        if (touch) s.settingsStorageNotePhone else s.settingsStorageNoteTv,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Tone.muted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
                 // Where downloads go (HX26): internal storage, or an SD card or USB drive the
@@ -2214,7 +2305,7 @@ fun SettingsScreen(
                 item {
                     DownloadLocationRow(
                         onMoved = { scope.launch { refresh() } },
-                        modifier = if (landOnFreeUp) Modifier else Modifier.focusRequester(landing),
+                        modifier = if (landOnClear) Modifier else Modifier.focusRequester(landing),
                     )
                 }
                 // "On mobile data": Ask first, Never or Allow, in place of the twin switches Wi-Fi only and
@@ -2253,23 +2344,6 @@ fun SettingsScreen(
                         checked = downloadFirst,
                         onToggle = {
                             scope.launch { settings.setDownloadBeforePlaying(!downloadFirst) }
-                        },
-                    )
-                }
-                // Here rather than among the downloads it acts on: it is a setting, and the
-                // Downloads page is the list. Turning it on is asked first; off deletes nothing.
-                switchItem {
-                    ToggleRow(
-                        title = s.downloadsRemoveAfterWatching,
-                        subtitle = s.downloadsRemoveAfterWatchingBody,
-                        icon = TmIcons.Delete,
-                        checked = removeAfterWatching,
-                        onToggle = {
-                            if (removeAfterWatching) {
-                                scope.launch { settings.setRemoveAfterWatching(false) }
-                            } else {
-                                prompt = Prompt.RemoveAfterWatching
-                            }
                         },
                     )
                 }
@@ -3365,7 +3439,7 @@ fun SettingsScreen(
                     scope.launch {
                         // The row used last in this category first (WP-75); the first row the first time.
                         if (enterRemembered(shown)) return@launch
-                        if (!landing.settle()) {
+                        if (!landDeep()) {
                             (if (page == null) listState else pageState).scrollToItem(0)
                             if (!landing.settle()) railFocus.getValue(target).settle()
                         }
@@ -3515,6 +3589,30 @@ fun SettingsScreen(
             },
             onClose = { pickingKidsChats = false },
         )
+    }
+
+    // A download ticked on Storage is asked about first, in the review's own words (Keep them under
+    // the remote); Clear then hands the ticked groups to the Downloads page's run.
+    if (confirmingClear) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { confirmingClear = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                FreeUpReviewPanel(
+                    sections = storageSections,
+                    onFree = {
+                        confirmingClear = false
+                        onClearStorage(clearedGroups(it, storageSections))
+                    },
+                    onDismiss = { confirmingClear = false },
+                    confirming = true,
+                    onConfirming = { if (!it) confirmingClear = false },
+                    startPicks = storagePicks,
+                    modifier = Modifier.width(minOf(maxWidth - 32.dp, if (touch) 560.dp else 640.dp)),
+                )
+            }
+        }
     }
 
     when (prompt) {
@@ -3824,48 +3922,34 @@ private fun AccentRow(
 }
 
 /**
- * What the device holds and the one Free up space, the same [StorageOverview] the Downloads page
- * draws from the same measurement, so the two cannot disagree; then the bargain this device keeps.
+ * The parts Storage use lists, as the page can count them: whole groups with no items, since the
+ * rows each is made of are the Downloads page's to measure. The same figures as [StorageSplit.chart].
+ */
+private fun storageSections(split: StorageSplit): List<FreeUpReview.Section> = listOf(
+    FreeUpReview.Section(FreeUpReview.Group.Unfinished, split.unfinishedBytes),
+    FreeUpReview.Section(FreeUpReview.Group.Recent, (split.cachedBytes - split.strayBytes).coerceAtLeast(0)),
+    FreeUpReview.Section(FreeUpReview.Group.Unmatched, split.strayBytes),
+    FreeUpReview.Section(FreeUpReview.Group.Pictures, split.pictureBytes),
+    FreeUpReview.Section(FreeUpReview.Group.Downloads, split.downloadBytes),
+)
+
+/** The groups with something ticked, which the Downloads page clears whole. */
+private fun clearedGroups(picks: FreeUpReview.Picks, sections: List<FreeUpReview.Section>): Set<FreeUpReview.Group> =
+    sections.filter { FreeUpReview.tick(picks, it) != FreeUpReview.Tick.Off }.map { it.group }.toSet()
+
+/**
+ * A line of fact, not a setting: the title over its value, with the page's tile. Nothing to press,
+ * so the remote walks past it.
  */
 @Composable
-private fun StorageCard(
-    split: StorageSplit,
-    disk: DiskInfo,
-    measured: Boolean,
-    nothingToFree: Boolean,
-    onFreeUp: () -> Unit,
-    focus: FocusRequester?,
-) {
-    val s = LocalStrings.current
-    val touch = isTouch()
-    Card(
-        // Found by the search as Free up space, its button.
-        modifier = Modifier.seekable(s.downloadsFreeUpSpace).fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Tone.surface),
-        shape = if (touch) M3Theme.shapes.large else RoundedCornerShape(Corner.Large),
-    ) {
-        Column(Modifier.padding(if (touch) 16.dp else 20.dp)) {
-            com.tmplayer.ui.components.StorageOverview(
-                figures = split.chart(disk),
-                measured = measured,
-                nothingToFree = nothingToFree,
-                onFreeUp = onFreeUp,
-                focus = focus,
-            )
-            Spacer(Modifier.height(if (touch) 12.dp else 16.dp))
-            Text(
-                // The two devices keep different bargains, so the wording has to name the one in
-                // hand: a phone also holds downloads the viewer deletes themselves.
-                if (touch) {
-                    s.settingsStorageNotePhone
-                } else {
-                    s.settingsStorageNoteTv
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = Tone.muted,
-            )
-        }
-    }
+private fun FactRow(title: String, value: String, icon: ImageVector) {
+    ListItem(
+        headlineContent = { M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { M3Text(value, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        leadingContent = { RowMark(icon, Tone.accent, LocalPageHue.current, null, inverted = false) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    )
 }
 
 /**
@@ -4913,10 +4997,6 @@ private const val SIZE_REPEAT_MS = 600L
 /** How long Undo stands in for Back to the defaults. */
 private const val APPEARANCE_UNDO_MS = 10_000L
 
-/** Nothing on the device that Free up space could take: its button is off. */
-private val StorageSplit.nothingToFree: Boolean
-    get() = downloadBytes + cachedBytes + pictureBytes + unfinishedBytes <= 0
-
-/** Free up space can be pressed: the storage is measured and there is something to free. */
-private fun storageFreeUpOn(splitRead: Boolean, disk: DiskInfo, split: StorageSplit): Boolean =
-    splitRead && disk.totalBytes > 0 && !split.nothingToFree
+/** Clear can be pressed: the storage is measured and something is ticked. The remote lands on it then. */
+private fun storageClearOn(splitRead: Boolean, sections: List<FreeUpReview.Section>, picks: FreeUpReview.Picks): Boolean =
+    splitRead && FreeUpReview.canClear(picks, sections)
