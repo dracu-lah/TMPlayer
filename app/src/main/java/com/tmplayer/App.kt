@@ -75,7 +75,12 @@ class App : Application() {
         // switch on), never the end of the process (HX10).
         com.tmplayer.platform.JobFailures.report = CrashReports::handled
         // The clock Home's first paint is timed against (adb logcat -s tm-perf).
-        com.tmplayer.data.PerfLog.processStart
+        // From the process's real start on API 24 and later, so time before App.onCreate counts too.
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            com.tmplayer.data.PerfLog.startedAt(android.os.Process.getStartElapsedRealtime(), android.os.SystemClock.elapsedRealtime())
+        } else {
+            com.tmplayer.data.PerfLog.processStart
+        }
         Updates.configureForAndroid(this)
         Updates.enabled = BuildConfig.UPDATE_CHECK
         // The Google Play build is updated by the Play Store itself: no in-app prompt, no feed check.
