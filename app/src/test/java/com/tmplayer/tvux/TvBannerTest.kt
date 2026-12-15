@@ -38,10 +38,10 @@ class TvBannerTest {
         val r = pixel shr 16 and 0xFF
         val g = pixel shr 8 and 0xFF
         val b = pixel and 0xFF
-        return r < 150 && g < 150 && b < 150
+        return r > 240 && g > 240 && b > 240
     }
 
-    /** The bounds of the dark pixels (the name on the soft white banner), or null when there are none. */
+    /** The bounds of the white pixels (the name on the dark banner), or null when there are none. */
     private fun brightBounds(bitmap: Bitmap, fromX: Int): IntArray? {
         var minX = Int.MAX_VALUE
         var minY = Int.MAX_VALUE
