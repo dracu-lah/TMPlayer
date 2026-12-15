@@ -76,6 +76,19 @@
   --shadow: 0 6px 20px rgba(0, 0, 0, .45);
   color-scheme: dark;
 
+  /* The settings tiles' fills, from TileHues.kt (same in light and dark, always under a white glyph). */
+  --hue-blue: #1a72e8;
+  --hue-sky: #1d7ead;
+  --hue-cyan: #1e8192;
+  --hue-teal: #1e847a;
+  --hue-green: #23891a;
+  --hue-amber: #a26a1b;
+  --hue-orange: #bd5a1b;
+  --hue-red: #e42628;
+  --hue-pink: #d33490;
+  --hue-violet: #9550ec;
+  --hue-indigo: #6566ec;
+  --hue-slate: #6a7888;
   --r-xs: 4px;
   --r-s: 8px;
   --r-m: 12px;
@@ -812,46 +825,23 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
   flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
   background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent);
 }
-/* Distinct semantic category icon badges (T3.55), staying colorful even in Monochrome theme. */
-.set-icon[data-cat] {
-  background: color-mix(in srgb, var(--cat-color) 16%, var(--surface));
-  color: var(--cat-color);
-}
-.set-icon[data-cat="account"] { --cat-color: #38bdf8; }
-.set-icon[data-cat="playback"] { --cat-color: #fb7185; }
-.set-icon[data-cat="subtitles"] { --cat-color: #a78bfa; }
-.set-icon[data-cat="storage"] { --cat-color: #34d399; }
-.set-icon[data-cat="appearance"] { --cat-color: #fbbf24; }
-.set-icon[data-cat="home"] { --cat-color: #2dd4bf; }
-.set-icon[data-cat="privacy"] { --cat-color: #818cf8; }
-.set-icon[data-cat="notifications"] { --cat-color: #f472b6; }
-.set-icon[data-cat="help"] { --cat-color: #facc15; }
-.set-icon[data-cat="about"] { --cat-color: #60a5fa; }
-@media (prefers-color-scheme: light) {
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="account"] { --cat-color: #0284c7; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="playback"] { --cat-color: #e11d48; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="subtitles"] { --cat-color: #7c3aed; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="storage"] { --cat-color: #059669; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="appearance"] { --cat-color: #d97706; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="home"] { --cat-color: #0d9488; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="privacy"] { --cat-color: #4f46e5; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="notifications"] { --cat-color: #db2777; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="help"] { --cat-color: #ca8a04; }
-  html:not([data-theme="dark"]):not([data-theme="black"]) .set-icon[data-cat="about"] { --cat-color: #2563eb; }
-}
-html[data-theme="light"] .set-icon[data-cat="account"] { --cat-color: #0284c7; }
-html[data-theme="light"] .set-icon[data-cat="playback"] { --cat-color: #e11d48; }
-html[data-theme="light"] .set-icon[data-cat="subtitles"] { --cat-color: #7c3aed; }
-html[data-theme="light"] .set-icon[data-cat="storage"] { --cat-color: #059669; }
-html[data-theme="light"] .set-icon[data-cat="appearance"] { --cat-color: #d97706; }
-html[data-theme="light"] .set-icon[data-cat="home"] { --cat-color: #0d9488; }
-html[data-theme="light"] .set-icon[data-cat="privacy"] { --cat-color: #4f46e5; }
-html[data-theme="light"] .set-icon[data-cat="notifications"] { --cat-color: #db2777; }
-html[data-theme="light"] .set-icon[data-cat="help"] { --cat-color: #ca8a04; }
-html[data-theme="light"] .set-icon[data-cat="about"] { --cat-color: #2563eb; }
+/* Solid tiles with a white glyph (UI refresh UR-04): the list's pages, and every row that opens a page (its page's hue), Red for rows that remove. One fill in light and dark, as TileHues.kt has it (ui/.../theme/TileHues.kt, the source of the --hue-* values). */
+.set-icon[data-hue] { background: var(--tile-fill); color: #fff; border-radius: var(--r-m); }
+.set-icon[data-hue="blue"] { --tile-fill: var(--hue-blue); }
+.set-icon[data-hue="sky"] { --tile-fill: var(--hue-sky); }
+.set-icon[data-hue="cyan"] { --tile-fill: var(--hue-cyan); }
+.set-icon[data-hue="teal"] { --tile-fill: var(--hue-teal); }
+.set-icon[data-hue="green"] { --tile-fill: var(--hue-green); }
+.set-icon[data-hue="amber"] { --tile-fill: var(--hue-amber); }
+.set-icon[data-hue="orange"] { --tile-fill: var(--hue-orange); }
+.set-icon[data-hue="red"] { --tile-fill: var(--hue-red); }
+.set-icon[data-hue="pink"] { --tile-fill: var(--hue-pink); }
+.set-icon[data-hue="violet"] { --tile-fill: var(--hue-violet); }
+.set-icon[data-hue="indigo"] { --tile-fill: var(--hue-indigo); }
+.set-icon[data-hue="slate"] { --tile-fill: var(--hue-slate); }
 .set-group-title {
-  margin: 8px 0 -4px; padding: 0 16px; font-size: 0.75rem; line-height: 1rem; font-weight: 700;
-  letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  margin: 8px 0 -4px; padding: 0 16px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600;
+  color: var(--accent);
 }
 /* Google Pay's mark is its own artwork on white, so its tile is white in either theme. */
 .set-icon-plain { background: #fff; border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
