@@ -95,4 +95,16 @@ class IntroRulesTest {
         assertEquals(false, IntroRules.markSeen(seen = false, anySignedIn = false, ready = false))
         assertEquals(false, IntroRules.markSeen(seen = false, anySignedIn = null, ready = false))
     }
+
+    @Test
+    fun `after a sign out the intro comes back only for the last profile on touch (UR-15)`() {
+        assertEquals(IntroRules.Landing.Intro, IntroRules.afterSignOut(DeviceForm.Phone, profileLeft = false))
+        assertEquals(IntroRules.Landing.SignIn, IntroRules.afterSignOut(DeviceForm.Tv, profileLeft = false))
+        assertEquals(IntroRules.Landing.SignIn, IntroRules.afterSignOut(DeviceForm.Desktop, profileLeft = false))
+        for (form in DeviceForm.entries) {
+            assertEquals(IntroRules.Landing.NextProfile, IntroRules.afterSignOut(form, profileLeft = true))
+        }
+        // The landing feeds decide: the intro shows for the last sign out, even though seen.
+        assertEquals(Decision.Show, decide(seen = true, afterLastSignOut = true))
+    }
 }

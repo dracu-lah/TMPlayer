@@ -1379,9 +1379,10 @@ object Td {
      * Logs the live client out of Telegram, and always comes back (GitHub #25): the answer is waited
      * for [timeoutMs] at most, or until [skipLogOut]. Anything but [LogOutEnd.Done] means Telegram
      * did not confirm: the account may still be signed in on its side (Devices ends it), and the
-     * caller goes on signing out on this device only.
+     * caller goes on signing out on this device only. With no connection to Telegram as it is sent,
+     * the wait is the short offline one (D23), so a sign out with no network never hangs.
      */
-    suspend fun logOut(timeoutMs: Long = LogOutWait.ANSWER_MS): LogOutEnd {
+    suspend fun logOut(timeoutMs: Long = LogOutWait.answerMs(offline = !_connected.value)): LogOutEnd {
         logOutAsked = true
         _auth.value = AuthState.Connecting
         val skip = CompletableDeferred<Unit>()

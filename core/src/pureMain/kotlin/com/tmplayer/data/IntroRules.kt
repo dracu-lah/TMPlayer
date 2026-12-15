@@ -59,4 +59,27 @@ object IntroRules {
      */
     fun markSeen(seen: Boolean?, anySignedIn: Boolean?, ready: Boolean): Boolean =
         seen == false && (anySignedIn == true || ready)
+
+    /** Where the shell lands once a sign out went through (UR-15, D24). */
+    enum class Landing {
+        /** The intro, then the sign in: touch, no profile left signed in. */
+        Intro,
+
+        /** Straight to the sign in: a television or the desktop, no profile left signed in. */
+        SignIn,
+
+        /** Another profile opened in its place: its Home (or the picker with two or more left). */
+        NextProfile,
+    }
+
+    /**
+     * The landing after a sign out of the open profile. [profileLeft] is whether another profile
+     * opened in its place; only signing out of the last one brings the intro back, and only on touch.
+     * The answer is what [decide]'s `afterLastSignOut` is set from: true only for [Landing.Intro].
+     */
+    fun afterSignOut(form: DeviceForm, profileLeft: Boolean): Landing = when {
+        profileLeft -> Landing.NextProfile
+        form == DeviceForm.Phone -> Landing.Intro
+        else -> Landing.SignIn
+    }
 }
