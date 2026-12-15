@@ -4,36 +4,11 @@ The rules for anyone, person or coding agent, changing this repository. Agents r
 directly (Codex, Cursor, Copilot, Windsurf) or import it (`CLAUDE.md`, `GEMINI.md`), so it is the
 only copy: edit it here, never in those. Folders have their own rules (see below).
 
-Where the rest lives, read when the task touches it:
+Topic index (build, release, CI, iOS, architecture, stores, site, screenshots, branches, multi-account, TV keys, motion, engineering and more): [docs/agents/index.md](docs/agents/index.md). Read the row that matches the task.
 
-| Topic | File |
-| --- | --- |
-| Building, JDK, credentials, version pins, test devices | [docs/BUILDING.md](docs/BUILDING.md) |
-| Cutting a release | [docs/RELEASING.md](docs/RELEASING.md) |
-| What each CI workflow runs on and what publishes or deploys, reading a red run | [docs/CI.md](docs/CI.md) |
-| iPhone and iPad: the port, Mac setup, tests, Linux checks, apple-v releases | [docs/IOS.md](docs/IOS.md) |
-| How the code is laid out | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Stores, package managers, Telegram's terms | [docs/distribution/README.md](docs/distribution/README.md) |
-| The site: how to run it, add a page, a string or a language | [site/README.md](site/README.md) |
-| Ground rules, style, translations | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Telegram's terms, store rules, what to check on a sign in/manifest/updater change | [docs/agents/telegram-terms.md](docs/agents/telegram-terms.md) |
-| Screenshots (WebP, quality 88, convert command) | [docs/agents/screenshots.md](docs/agents/screenshots.md) |
-| Onboarding pictures and tour badges | [docs/agents/onboarding-pictures.md](docs/agents/onboarding-pictures.md) |
-| Branches and worktrees tidy-up | [docs/agents/branches.md](docs/agents/branches.md) |
-| Multi-account profiles: what is per account, the single live client, switching | [docs/agents/multi-account.md](docs/agents/multi-account.md) |
-| Local checks before a push, what GitHub CI still runs, nightly | [docs/agents/CI-LOCAL-PLAN.md](docs/agents/CI-LOCAL-PLAN.md) |
-| Round 3: clean-room local run, parallel and pruned tests, `main` stays green (plan) | [docs/agents/CI-FAST-PLAN.md](docs/agents/CI-FAST-PLAN.md) |
-| What each remote key means on TV, per context (read before binding a key) | [docs/agents/tv-keys.md](docs/agents/tv-keys.md) |
-| Motion, skeletons, loading order and layout tokens (durations, reduce motion, gutters, shapes) | [docs/agents/motion.md](docs/agents/motion.md) |
+## Token budget, publishing and plans
 
-## Token budget and publishing
-
-Locked by the user (2026-11-02); the global `~/.claude/CLAUDE.md` wins over anything looser here or
-asked in a session, and `git push`, `gh release`, `gh workflow run` and `wrangler deploy` are denied
-at user level. In short: short sessions with a Progress / handoff section in the plan file and a
-clear point after each phase; no subagent unless the work is noisy (max two, cheapest model); grep
-then line-range reads; short answers; the user runs all publishing, so commit locally and print the
-exact commands with what each does and what to check.
+Publishing and token rules: [docs/agents/publishing.md](docs/agents/publishing.md); the global `~/.claude/CLAUDE.md` wins. Plans: a Progress row is at most 2 lines; finished tasks move to `private/plans/archive/<plan>-done.md`; a worker brief gives the plan path and the task's line range only.
 
 ## Rules for building and fixing
 
