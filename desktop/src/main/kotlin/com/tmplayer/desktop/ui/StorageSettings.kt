@@ -27,6 +27,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.tmplayer.data.FreeUpReview
+import com.tmplayer.data.StorageChart
+import com.tmplayer.ui.components.StorageForm
+import com.tmplayer.ui.components.StorageUsage
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -121,25 +137,43 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
 
     // Free up space's review opens here, over Settings, and the run ends here with its toast: it
     // used to open over the Downloads panel, so the panel was what was left once it was done.
-    var reviewing by remember { mutableStateOf(false) }
     var freeUpBusy by remember { mutableStateOf(false) }
     val sources = rememberDownloadSources(state)
 
-    // The page's own heading names it, so the card comes first, as on the phone's Storage page.
-    StorageCard(figures, nothingToFree = figures?.nothingToFree == true, busy = freeUpBusy) {
-        if (!freeUpBusy) reviewing = true
-    }
-    if (reviewing) {
-        SettingsFreeUpReview(state, sources, figures, onDismiss = { reviewing = false }) { picks, sections ->
-            reviewing = false
-            freeUpBusy = true
-            scope.launch {
-                val outcome = runFreeUp(state, picks, sections, sources.history, sources.cached)
-                freeUpBusy = false
-                refresh++
-                toast(com.tmplayer.ui.components.freeUpResult(outcome))
-            }
+    // The page's own heading names it, so Storage use comes first, as on the phone's Storage page.
+    var freeUpLine by remember { mutableStateOf<String?>(null) }
+    StorageUsageBlock(
+        state, figures, sources, busy = freeUpBusy, result = freeUpLine, onRetry = { refresh++ },
+    ) { picks, sections ->
+        freeUpBusy = true
+        freeUpLine = null
+        scope.launch {
+            val outcome = runFreeUp(state, picks, sections, sources.history, sources.cached)
+            freeUpBusy = false
+            refresh++
+            freeUpLine = com.tmplayer.ui.components.freeUpResult(outcome)
+            toast(freeUpLine.orEmpty())
         }
+    }
+    figures?.drives?.takeIf { it.size > 1 }?.forEach {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(horizontal = 32.dp))
+    }
+
+    // What looks after itself: the recent videos' room (a slider over the stepper's stops), the
+    // pictures' fixed rule and Remove after watching, here rather than among the downloads it acts on.
+    Group(s.storageTidyTitle)
+    val limitGb = desktop.cacheLimitBytes / GB
+    Setting(
+        s.storageCacheLimit,
+        s.storageCacheLimitDetail(s.formatSizeGb(s.messages.formatter.number(limitGb))),
+        icon = TmIcons.Archive,
+    ) {
+        CacheLimitSlider(desktop.cacheLimitBytes, s.storageCacheLimit) { setLimit(state, it) }
+    }
+    Setting(s.storageTidyPictures, s.storageTidyPicturesValue, icon = TmIcons.Image) {}
+    // On is asked first, since from then on files go without a press; off deletes nothing.
+    Toggle(REMOVE_AFTER_WATCHING, REMOVE_AFTER_WATCHING_DETAIL, removeAfterWatching, icon = TmIcons.Delete) { on ->
+        if (on) dialog = StorageDialog.RemoveAfterWatching else scope.launch { settings.setRemoveAfterWatching(false) }
     }
 
     val root = desktop.storageRoot.takeIf { it.isNotBlank() }?.let(::File)
@@ -184,31 +218,10 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
         onMoveRest = { scope.launch { dialog = checkRest(state) } },
     )
 
-    val limitGb = desktop.cacheLimitBytes / GB
-    Setting(
-        s.storageCacheLimit,
-        s.storageCacheLimitDetail(s.formatSizeGb(s.messages.formatter.number(limitGb))),
-        icon = TmIcons.Archive,
-    ) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            if (desktop.cacheLimitBytes != DesktopSettings.DEFAULT_CACHE_LIMIT_BYTES) {
-                RowButton(s.commonReset) { setLimit(state, DesktopSettings.DEFAULT_CACHE_LIMIT_BYTES) }
-            }
-            Stepper(
-                onLess = { setLimit(state, DesktopSettings.stepCacheLimit(desktop.cacheLimitBytes, -1)) },
-                onMore = { setLimit(state, DesktopSettings.stepCacheLimit(desktop.cacheLimitBytes, 1)) },
-            )
-        }
-    }
     // Download the whole video first (moved from Playback by U20): with the other rows that decide
     // whether a video streams or comes down first.
     Toggle(s.settingsDownloadFirst, if (downloadFirst) s.settingsDownloadFirstOn else s.settingsDownloadFirstOff, downloadFirst, icon = TmIcons.Download) {
         scope.launch { settings.setDownloadBeforePlaying(it) }
-    }
-    // Here rather than among the downloads it acts on: on is asked first, since from then on files
-    // go without a press; off deletes nothing.
-    Toggle(REMOVE_AFTER_WATCHING, REMOVE_AFTER_WATCHING_DETAIL, removeAfterWatching, icon = TmIcons.Delete) { on ->
-        if (on) dialog = StorageDialog.RemoveAfterWatching else scope.launch { settings.setRemoveAfterWatching(false) }
     }
     // "Playing videos": Download while playing, or Stream, a rolling window of the video on disk for a
     // drive with less room than the video. The line under the title says the cost of the chosen
@@ -347,29 +360,142 @@ internal fun StorageCard(
 }
 
 /**
- * Free up space's review for Settings' Storage. Its own composable so the download queue's
- * progress, read here, recomposes only the review while it is up and not the whole group.
+ * Storage use for Settings' Storage (UI refresh, UR-08): the shared [StorageUsage] over the
+ * desktop's figures, with the ticks kept here. Its own composable so the download queue's progress,
+ * read here, recomposes only this and not the whole group. Clear frees what is ticked; a ticked
+ * download is asked about first (the same words as the review's confirm); Choose videos opens the
+ * existing review for item by item picks. [onFree] runs the clear.
  */
 @Composable
-private fun SettingsFreeUpReview(
+private fun StorageUsageBlock(
     state: ShellState,
-    sources: DownloadSources,
     figures: StorageFigures?,
-    onDismiss: () -> Unit,
-    onFree: (com.tmplayer.data.FreeUpReview.Picks, List<com.tmplayer.data.FreeUpReview.Section>) -> Unit,
+    sources: DownloadSources,
+    busy: Boolean,
+    result: String?,
+    onRetry: () -> Unit,
+    onFree: (FreeUpReview.Picks, List<FreeUpReview.Section>) -> Unit,
 ) {
+    val s = LocalStrings.current
     val active by OfflineDownloads.active.collectAsState()
     val unfinished = active.values.sortedBy { it.order }.filter { it.downloadedBytes > 0 }
     val sections = freeUpSections(sources, unfinished, figures?.picturesBytes ?: 0L)
-    FreeUpReviewHost(
-        state,
+    var picks by remember { mutableStateOf(FreeUpReview.initial(sections)) }
+    // A new measurement (a download finishing, a refresh after a clear): the ticks carry over, gone
+    // items drop out and nothing new is ticked behind the viewer's back that is a download.
+    var before by remember { mutableStateOf(sections) }
+    if (before != sections) {
+        picks = FreeUpReview.carry(picks, before, sections)
+        before = sections
+    }
+    var reviewing by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
+    // Found by the search as Free up space, its button.
+    StorageUsage(
+        figures = figures?.chart() ?: StorageChart.Figures(0, 0, 0, 0, 0, 0, 0),
+        measured = figures != null,
         sections = sections,
-        figures = figures,
-        askedForRoom = false,
-        onFree = { picks -> onFree(picks, sections) },
-        onDismiss = onDismiss,
+        picks = picks,
+        onPicks = { picks = it },
+        onClear = { if (FreeUpReview.asksFirst(picks, sections)) confirming = true else onFree(picks, sections) },
+        onChoose = { reviewing = true },
+        modifier = Modifier.seekable(s.downloadsFreeUpSpace).padding(vertical = 4.dp),
+        form = StorageForm.Desktop,
+        busy = busy,
+        result = result,
+        onRetry = onRetry,
     )
+    if (confirming) {
+        val doomed = FreeUpReview.downloadsPicked(picks, sections)
+        val total = FreeUpReview.bytes(picks, sections)
+        val f = s.formatter
+        ConfirmDialog(
+            title = s.downloadsReviewConfirmTitle(count = doomed.size),
+            message = s.downloadsReviewConfirmBody(count = doomed.size, downloads = f.bytes(doomed.sumOf { it.bytes }), size = f.bytes(total)),
+            confirmLabel = s.downloadsReviewConfirm(size = f.bytes(total)),
+            cancelLabel = s.downloadsKeepThem,
+            onDismiss = { confirming = false },
+            onConfirm = {
+                confirming = false
+                onFree(picks, sections)
+            },
+        )
+    }
+    if (reviewing) {
+        FreeUpReviewHost(
+            state,
+            sections = sections,
+            figures = figures,
+            askedForRoom = false,
+            onFree = { chosen ->
+                reviewing = false
+                onFree(chosen, sections)
+            },
+            onDismiss = { reviewing = false },
+        )
+    }
 }
+
+/**
+ * Space for recently played as a slider over [DesktopSettings.stepCacheLimit]'s stops. A move is
+ * applied when it comes to rest (a drag passing 5 GB on the way to 20 must not evict down to 5), and
+ * a keyboard step lands the same way a moment later. Reset returns to the default.
+ */
+@Composable
+internal fun CacheLimitSlider(limitBytes: Long, title: String, onLimit: (Long) -> Unit) {
+    val s = LocalStrings.current
+    val stops = remember { cacheLimitStops() }
+    val shown = remember(limitBytes) { stops.indexOfLast { it <= limitBytes }.coerceAtLeast(0) }
+    var held by remember(shown) { mutableIntStateOf(shown) }
+    val latest by rememberUpdatedState(onLimit)
+    // Commit when the thumb has rested for a moment: covers a drag, arrow keys and an accessibility step.
+    LaunchedEffect(held) {
+        if (held != shown) {
+            delay(SLIDER_REST_MS)
+            latest(stops[held])
+        }
+    }
+    val figure = s.formatSizeGb(s.messages.formatter.number(stops[held] / GB))
+    val interactions = remember { MutableInteractionSource() }
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        if (limitBytes != DesktopSettings.DEFAULT_CACHE_LIMIT_BYTES) {
+            RowButton(s.commonReset) { latest(DesktopSettings.DEFAULT_CACHE_LIMIT_BYTES) }
+            Spacer(Modifier.width(8.dp))
+        }
+        Slider(
+            value = held.toFloat(),
+            onValueChange = { held = it.roundToInt().coerceIn(0, stops.lastIndex) },
+            valueRange = 0f..stops.lastIndex.toFloat(),
+            steps = (stops.size - 2).coerceAtLeast(0),
+            onValueChangeFinished = { if (held != shown) latest(stops[held]) },
+            interactionSource = interactions,
+            // The stops are for the keys and the snap; a mark for each of 25 of them would be noise.
+            colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+            modifier = Modifier
+                .width(220.dp)
+                .keyboardRing(interactions, RoundedCornerShape(Corner.Medium))
+                .semantics {
+                    contentDescription = title
+                    stateDescription = figure
+                }
+                .testTag("cache-limit-slider"),
+        )
+        Text(figure, style = MaterialTheme.typography.bodyMedium, color = Tone.text, maxLines = 1, modifier = Modifier.widthIn(min = 56.dp).padding(start = 8.dp))
+    }
+}
+
+/** Every limit the stepper offers, smallest first: the slider's stops. */
+internal fun cacheLimitStops(): List<Long> {
+    val stops = mutableListOf(DesktopSettings.MIN_CACHE_LIMIT_GB * GB)
+    while (stops.last() < DesktopSettings.MAX_CACHE_LIMIT_GB * GB) {
+        val next = DesktopSettings.stepCacheLimit(stops.last(), 1)
+        if (next <= stops.last()) break
+        stops += next
+    }
+    return stops
+}
+
+private const val SLIDER_REST_MS = 400L
 
 /** The dialogs the Storage group can raise. */
 internal sealed interface StorageDialog {

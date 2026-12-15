@@ -277,6 +277,8 @@ object SettingsMap {
         row("free_up_space", st, "downloads.free_up_space", PTD, keywords = true)
         row("download_location", st, "storage.location", PTD)
         row("cache_limit", st, "storage.cache_limit", D)
+        // Desktop only for now: the fact row under "Keeps itself tidy" (the phone and TV pages draw theirs with UR-07).
+        row("tidy_pictures", st, "storage.tidy_pictures", D)
         row("download_first", st, "settings.download_first", PTD, onOff("settings.download_first"))
         row("remove_after_watching", st, "downloads.remove_after_watching", PTD, listOf("downloads.remove_after_watching_body"), keywords = true)
         row("low_storage", st, "settings.stream_title", PTD, listOf("settings.stream_keep_detail", "settings.stream_save_detail"), keywords = true)
