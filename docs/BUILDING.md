@@ -395,15 +395,26 @@ above 23, nextlib 0.16.0 (the FFmpeg patch needs a rebase) and mediamp 0.5.2 (it
   `scheduleAtFixedRate` replays one missed run, not all (unused); the Safer Intents matching is
   opt-in (`intentMatchingFlags`, not set); the local network permission is implicit up to 36 (below).
   `targetSdk` 37 is the next step (see the local network note).
+- **The support flag `-PtmSupport=on|off`** (`BuildConfig.SUPPORT_ENABLED`, read by `App` into
+  `SupportReminder.asking`, `.links` and `.notify`). One switch for every support surface: the
+  first-run card, the Settings and About rows, the sponsor sheet and cards, the player end card, the
+  thanks page and the reminder notification (UPI, Buy Me a Coffee, GitHub Sponsors; links only, no
+  billing in any build). Default `off` with `-PtmPlay=true` and `on` in every other build (GitHub,
+  F-Droid, the Amazon file, iOS sideload). `-PtmPlay=true -PtmSupport=on` fails the build with a
+  message (Play rejects external donation links). Flip it with `-PtmSupport=off` on the command line
+  or one line in `gradle.properties`, no code edit. Tested both ways by `SupportGateTest`
+  (`:app:testDebugUnitTest --tests '*SupportGateTest'` plain, with `-PtmSupport=off`, and with
+  `-PtmPlay=true`, where the flag is off and the merged manifest has no BILLING permission).
 - **Store builds and their flags.** `-PtmFdroid=true` (F-Droid: no updater, no Cast, never VLC),
   `-PtmVlc=true` (libVLC and the other Android engines, off by default for every variant since
   2026-12-12; the player offers Auto, HW and SW without it),
   `-PtmPlay=true` (Google Play, built as an AAB: `./gradlew :app:bundleRelease -PtmPlay=true
   -PtmRequireMedia3ext=true -PtmVersionName=<v>`) and neither (GitHub, with its own updater);
   Play and F-Droid together fail the build. The Play build has `UPDATE_CHECK` false,
-  `STORE_UPDATES` true (it marks the Play build), `REQUEST_INSTALL_PACKAGES` removed
+  `STORE_UPDATES` true (it marks the Play build), `SUPPORT_ENABLED` false (no support surface at all),
+  `REQUEST_INSTALL_PACKAGES` removed
   (`app/src/play/AndroidManifest.xml`); no Play update library is linked (LG2) and `StoreUpdates` is `NoStoreUpdates`. No build has
-  Play Billing or a purchase (removed 2026-12-14, see
+  Play Billing or a purchase (never restored, see
   [distribution/play-console-setup.md](distribution/play-console-setup.md)). Check
   a build with `aapt2 dump badging` or `aapt2 dump xmltree --file AndroidManifest.xml` on the APK,
   or `bundletool dump manifest --bundle app-release.aab`: the Play one has no
