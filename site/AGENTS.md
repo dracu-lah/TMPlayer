@@ -106,6 +106,7 @@ numbered HTML markers matched by a numbered list.
   localStorage), never on a timer, never without scripting or for a crawler. No countdown, nothing
   disabled, no fake urgency: declining never makes a download harder.
 - It stays an offer: no popup that opens by itself, no nag, nothing locked.
+- No payment app's mark (Google Pay or other) on the site (user, 2026-12-15): Pay by UPI is text, plus the QR. The price line is "Free. Optional support for the developer."
 
 ## Content Security Policy (report only)
 

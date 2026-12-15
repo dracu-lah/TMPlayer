@@ -145,7 +145,7 @@ export const faqLd = {
       "name": "Is TMPlayer free? Is there a paid version?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes, it is free and non-commercial, with no paid version, no purchases and no donations. Every feature works for everyone, with no TMPlayer account, no subscription and no trial. The code is open source under the GPL-3.0-or-later, so anyone can read it and build it. There are no ads of its own; Telegram's sponsored messages still appear in public channels, as Telegram requires."
+        "text": "Yes, it is free. Optional support for the developer, with no paid version. Every feature works for everyone, with no TMPlayer account, no subscription and no trial. The code is open source under the GPL-3.0-or-later, so anyone can read it and build it. There are no ads of its own; Telegram's sponsored messages still appear in public channels, as Telegram requires."
       }
     },
     {

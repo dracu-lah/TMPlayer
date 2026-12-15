@@ -1,0 +1,19 @@
+---
+// The support sheet over the page (replaces SupportPopup, 2026-12-07). A native <dialog> that
+// app.js opens with showModal in two cases only, both started by the reader: a press on a download
+// (a file link on the download page, its "your device" button, the home hero when it points at a
+// file) and the Sponsor button of a slim card (SupportSlim). It never opens on a timer.
+//
+// A download goes ahead at once, as it always has: the dialog opens beside it, as VLC's and
+// Blender's thank-you pages ask while the file arrives, never before it. Skip is as large as the
+// pay button and has the focus; Esc, a click outside and Skip all close it, and the download is
+// already on its way. No countdown, nothing disabled, and no x (user, 2026-11-03: it read as
+// pushy on the old popup; Skip says the same in words). It opens once per visitor per step of the
+// shared snooze ladder (7, 14, 30 days, then never; app.js, localStorage), never for someone who
+// said they supported or asked not to be asked, never without scripting (it is written closed) and
+// never on the support page (the sheet is the page there) or the 404.
+import SupportSheet from './SupportSheet.astro';
+---
+<dialog class="sup-dialog" id="sup-dialog" aria-labelledby="sup-sheet-d-ask-h">
+  <SupportSheet mode="dialog" id="sup-sheet-d" />
+</dialog>

@@ -13,6 +13,7 @@ import FaqItem from '../../../components/FaqItem.astro';
 import Panel from '../../../components/Panel.astro';
 import TickRow from '../../../components/TickRow.astro';
 import StarBand from '../../../components/StarBand.astro';
+import GiveBand from '../../../components/GiveBand.astro';
 import { faqLd } from '../../../components/faq/ld';
 import { langPaths } from '../../../i18n/paths';
 import { english, format, text } from '../../../i18n/t';
@@ -174,6 +175,7 @@ const quick = ['faq.quick_free', 'faq.quick_source', 'faq.quick_account', 'faq.q
     <p class="muted small section-note" data-reveal><T k="faq.the_lists_what_stays_on"><a href="/privacy/" slot="a1">{t('faq.the_lists_what_stays_on__a1')}</a><a href="/legal/" slot="a2">{t('faq.the_lists_what_stays_on__a2')}</a></T></p>
   </Band>
 
+    <GiveBand wave tonal />
 
 </main>
 
