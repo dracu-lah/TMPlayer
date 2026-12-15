@@ -297,6 +297,7 @@ object SettingsMap {
         row("alert_new_videos", n, "settings.new_videos", PD, listOf("settings.new_videos_detail"))
         row("alert_pieces", n, "settings.alert_pieces", PD, listOf("settings.alert_pieces_detail"))
         row("alert_update", n, "settings.alert_update", PD, listOf("settings.alert_update_detail"), SettingsNeed.UpdateFeed)
+        row("sponsor_reminders", n, "settings.sponsor_reminders", PD, need = SettingsNeed.State)
 
         val a = SettingsGroup.Appearance
         // Language is the first row (WP-08): a page called Appearance and language opens on it, so on a
@@ -419,13 +420,15 @@ object SettingsMap {
         row("send_logs", fix, "logs.send_dev", PT, listOf("logs.send_dev_detail"), SettingsNeed.LogInbox, from = was2)
         row("name_report", fix, "logs.name_report", PTD, listOf("logs.name_report_detail"), SettingsNeed.State, from = was2)
 
-        // About (WP-08): the version and updates, the licence and notices, and the links.
+        // About (WP-08): the version and updates, the licence and notices, the links and Support. One
+        // About row and one Support row; the About screen's own Support group keeps Coffee and Sponsors.
         val ab = SettingsGroup.About
         row("check_updates", ab, "settings.check_updates", PTD, need = SettingsNeed.Updates)
         row("update_notify", ab, "settings.update_notify", PTD, listOf("settings.update_notify_detail"), SettingsNeed.UpdateFeed)
         row("test_versions", ab, "settings.test_versions", PTD, onOff("settings.test_versions"), SettingsNeed.UpdateFeed)
         row("auto_install", ab, "settings.auto_install", PT, onOff("settings.auto_install"), SettingsNeed.AutoInstall)
         row("lawful_use", ab, "about.lawful_use", PTD, listOf("about.lawful_use_detail"), desktopTitle = "settings.lawful_use")
+        row("support", ab, "about.support_title", PTD, listOf("settings.support_detail"), SettingsNeed.State, drawnAs = listOf("about.support_thanks_title"))
         row("about", ab, "settings.about", PTD)
     }
 
