@@ -44,7 +44,7 @@ export interface Facts {
 
 // Control characters, but not the line break and the tab a message may hold; and the invisible marks that turn text around.
 // eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/gu
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/gu
 const SPACES = /\s+/gu
 
 /** The message as the inbox keeps it: line breaks kept (two blank lines at most), no control characters, trimmed. */
