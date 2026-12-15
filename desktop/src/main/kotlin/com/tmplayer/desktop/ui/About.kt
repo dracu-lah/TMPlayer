@@ -16,7 +16,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,6 +28,7 @@ import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.about.About
 import com.tmplayer.ui.components.liveMessage
+import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.PressIconButton
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.i18n.LocalStrings
@@ -76,25 +80,28 @@ internal fun SubPageTitle(title: String, backLabel: String, onBack: () -> Unit) 
  * read the same offline.
  */
 @Composable
-internal fun AboutContent(view: AboutView, version: String, onRead: () -> Unit) {
+internal fun AboutContent(view: AboutView, version: String, supporter: Boolean, onRead: () -> Unit, supporterSince: Long = 0L) {
     when (view) {
-        AboutView.Links -> Links(version, onRead)
+        AboutView.Links -> Links(version, supporter, supporterSince, onRead)
         AboutView.Notices -> Notices()
     }
 }
 
 /** About TMPlayer on its own with its title, for the render tests that draw it alone. */
 @Composable
-internal fun AboutPage(version: String, onBack: () -> Unit) {
+internal fun AboutPage(version: String, supporter: Boolean = false, onBack: () -> Unit) {
     Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp).widthIn(max = 760.dp)) {
         SubPageTitle(AboutView.Links.title(), AboutView.Links.backLabel(), onBack)
-        AboutContent(AboutView.Links, version, onRead = {})
+        AboutContent(AboutView.Links, version, supporter, onRead = {})
     }
 }
 
 @Composable
-private fun Links(version: String, onRead: () -> Unit) {
+private fun Links(version: String, supporter: Boolean, supporterSince: Long, onRead: () -> Unit) {
     val s = LocalStrings.current
+    var supporting by remember { mutableStateOf(false) }
+    if (supporting) SupportPopup(onClose = { supporting = false })
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
 
     // The mark and the name, then the version and the licence under them, in line with the rows.
     Column(
@@ -135,10 +142,10 @@ private fun Links(version: String, onRead: () -> Unit) {
         Text(About.WARRANTY, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
     }
     SettingsColumn(Modifier.padding(vertical = 4.dp)) {
-        About.groups(version).forEachIndexed { index, group ->
+        About.groups(version, supporter = supporter).forEachIndexed { index, group ->
             Group(group.title)
-            // TMDB's logo with its notice, smaller than TMPlayer's own mark, with its
-            // note. Both sit over the group's card, in line with its words.
+            // TMDB's logo with its notice, smaller than TMPlayer's own mark; the support group's
+            // note says it is voluntary. Both sit over the group's card, in line with its words.
             if (group.tmdbLogo || group.note != null) {
                 Column(
                     Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 4.dp, bottom = 8.dp),
@@ -148,9 +155,33 @@ private fun Links(version: String, onRead: () -> Unit) {
                     group.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Tone.muted) }
                 }
             }
+            if (group.support) {
+                // Buy Me a Coffee first and in its own yellow, GitHub Sponsors the quieter one beside it.
+                Row(
+                    Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CoffeeButton(onClick = { OpenExternal.browse(About.COFFEE) })
+                    PressOutlinedButton(onClick = { OpenExternal.browse(About.SPONSORS) }) { Text(s.supportSponsorGithub) }
+                }
+            }
             // The notices lead the first group: they are read here, not in a browser.
             if (index == 0) {
                 Action(s.aboutNoticesTitle, s.aboutNoticesDetail, TmIcons.List, onClick = onRead)
+            }
+            if (group.support) {
+                // The sponsor sheet (S4a, its code for a phone is a press away); the old window
+                // where no shell host is drawn. Nothing that pays under the kids lock or a PIN.
+                if (sponsor == null) {
+                    Action(s.aboutShowQr, s.aboutShowQrDetail, TmIcons.Favorite) { supporting = true }
+                } else if (sponsor.available) {
+                    Action(
+                        if (supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                        s.supportPlaceCard,
+                        TmIcons.Favorite,
+                    ) { sponsor.openFromSettings() }
+                }
             }
             group.links.forEach { link ->
                 Action(
@@ -175,6 +206,7 @@ private fun iconFor(link: About.Link, group: About.Group): ImageVector = when {
     link.url.contains("t.me/tmplayer_chat") -> TmIcons.Channel
     link.url.contains("t.me/") -> TmIcons.Group
     link.url == com.tmplayer.ui.onboarding.Onboarding.TRANSLATE_URL -> TmIcons.Language
+    group.support -> TmIcons.Favorite
     group.tmdbLogo -> TmIcons.Image
     group.title == L.onlineAboutGroup -> TmIcons.Subtitles
     link.title == L.aboutCorrespondingSource -> TmIcons.Archive

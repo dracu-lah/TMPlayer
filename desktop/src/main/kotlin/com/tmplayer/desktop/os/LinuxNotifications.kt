@@ -407,7 +407,7 @@ internal object LinuxNotificationText {
     const val CATEGORY_COMPLETE = "transfer.complete"
     const val CATEGORY_ERROR = "transfer.error"
 
-    /** A notice that is not about a transfer: new videos, the storage warning. */
+    /** A notice that is not about a transfer: new videos, the sponsor reminder. */
     const val CATEGORY_NOTICE = "im.received"
 
     /** The key of the action that opens what finished; "default" is a press on the body. */

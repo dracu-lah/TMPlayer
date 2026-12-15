@@ -27,6 +27,7 @@ import com.tmplayer.data.BackupWords
 import com.tmplayer.data.LogExport
 import com.tmplayer.data.ResumeRewind
 import com.tmplayer.data.RestorePlan
+import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.ThemeChoice
 import com.tmplayer.data.UiScale
 import com.tmplayer.data.UpdateState
@@ -1058,7 +1059,7 @@ internal fun TroubleshootingRows(state: ShellState) {
 
 /**
  * About (WP-08): the version and its updates (only where this build updates itself), the licence
- * and notices and About TMPlayer, and the privacy note at the end.
+ * and notices, Support and About TMPlayer, and the privacy note at the end.
  */
 @Composable
 internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Unit) {
@@ -1070,6 +1071,8 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
     val testVersions by settings.updateTestVersions.collectAsState(initial = false)
     var askTestVersions by remember { mutableStateOf(false) }
     val updateState by Updates.state.collectAsState()
+    val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
+    var supporting by remember { mutableStateOf(false) }
 
     state.extras.updates?.let { updates ->
         Group(s.settingsVersion)
@@ -1148,6 +1151,27 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
     Action(s.settingsLawfulUse, s.settingsLawfulUseDetail, TmIcons.Gavel, end = RowEnd.External) {
         OpenExternal.browse(About.LEGAL)
     }
+    // The sponsor sheet with one Close (S4a), never the shared clock; left out under the kids lock
+    // or a PIN on the profile. The old window where no shell host is drawn (the render tests).
+    val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
+    if (sponsor != null) {
+        if (sponsor.available) {
+            Action(
+                if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                s.supportPlaceCard,
+                TmIcons.Favorite,
+                hue = com.tmplayer.ui.theme.TileHue.Pink,
+            ) { sponsor.openFromSettings() }
+        }
+    } else if (SupportReminder.enabled) {
+        Action(
+            if (supportCounters.supporter) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+            s.settingsSupportDetail,
+            TmIcons.Favorite,
+            hue = com.tmplayer.ui.theme.TileHue.Pink,
+        ) { supporting = true }
+        // The occasional support notification's switch is on the Notifications page (CP76).
+    }
     Action(s.settingsAbout, s.settingsAboutDetail(version), TmIcons.Info) { onShowAbout() }
     Text(
         s.settingsPrivacyNote,
@@ -1155,6 +1179,8 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
         color = Tone.muted,
         modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 12.dp),
     )
+
+    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { val _ = runCatching { settings.markSupportStarred() } } })
 }
 
 /**
@@ -1167,12 +1193,16 @@ internal fun NotificationRows(state: ShellState) {
     val s = LocalStrings.current
     val settings = state.settings
     val scope = rememberCoroutineScope()
+    val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
     val rows = buildList {
         add(Triple(com.tmplayer.data.Notice.Downloads, s.settingsAlertDownloads, s.settingsAlertDownloadsDetail))
         add(Triple(com.tmplayer.data.Notice.NewEpisodes, s.settingsAlertEpisodes, s.settingsAlertEpisodesDetailDesktop))
         add(Triple(com.tmplayer.data.Notice.NewVideos, s.settingsNewVideos, s.settingsNewVideosDetailDesktop))
         add(Triple(com.tmplayer.data.Notice.MissingPieces, s.settingsAlertPieces, s.settingsAlertPiecesDetail))
         if (Updates.enabled) add(Triple(com.tmplayer.data.Notice.UpdateReady, s.settingsAlertUpdate, s.settingsAlertUpdateDetailDesktop))
+        if (SupportReminder.enabled && !supportCounters.finished) {
+            add(Triple(com.tmplayer.data.Notice.Support, s.settingsSponsorReminders, s.settingsSponsorRemindersDetail))
+        }
     }
     for ((notice, title, detail) in rows) {
         val on by settings.noticeOn(notice).collectAsState(initial = notice.defaultOn)
