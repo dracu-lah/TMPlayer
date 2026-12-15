@@ -382,6 +382,9 @@ class ChatListViewModel(
 
     private var loadJob: Job? = null
 
+    /** Quiet tries for a load that failed for a reason that passes ([QuietRetry]). */
+    private val quiet = QuietRetry(viewModelScope)
+
     private val _refreshing = MutableStateFlow(false)
 
     /** Whether a load is running, so a refresh button can keep turning until the list is in. */
@@ -735,7 +738,12 @@ class ChatListViewModel(
                 val connected = Td.awaitConnectedSessionOrNull()
                 if (connected == null) {
                     if (session.isCurrent() && chats == null) {
-                        _state.value = UiState.Error(Failures.OFFLINE)
+                        // Nothing cached and no line yet: the skeleton stays under a quiet "Connecting"
+                        // and the load runs again when the line is up, with no error to dismiss.
+                        _listStatus.value = quiet.status()
+                        quiet.awaitLine()
+                        load(pressed = asked)
+                        return@launch
                     }
                     // No line in time: the offline banner says so, and the list stays.
                     syncEnded(if (chats != null) WorkStatus.Offline(keptAt()) else WorkStatus.Idle)
@@ -783,6 +791,12 @@ class ChatListViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
+                // A failure that passes by itself ("Request aborted", a timeout) is tried again
+                // quietly: the cached list or the skeleton stays and the status line says so.
+                if (session.isCurrent() && quiet.again(error) { _listStatus.value = it }) {
+                    load(pressed = asked)
+                    return@launch
+                }
                 if (session.isCurrent() && chats == null) {
                     _state.value = UiState.Error(Failures.humanise(error))
                 }
@@ -1089,6 +1103,9 @@ class MediaListViewModel(
 
     private var cursors = MediaCursors()
     private var pageJob: Job? = null
+
+    /** Quiet tries for the chat's first page and its searches ([QuietRetry]). */
+    private val quiet = QuietRetry(viewModelScope, line = if (pages != null) RetryLine.None else RetryLine.Telegram)
     private var availabilityJob: Job? = null
     private var sponsoredJob: Job? = null
     private var recordJob: Job? = null
@@ -1586,7 +1603,21 @@ class MediaListViewModel(
         pageJob = viewModelScope.launch {
             val session = openRun()
             serverQuery = query
-            runCatching { firstPage(session) }
+            runCatching {
+                var page: MediaPage
+                while (true) {
+                    try {
+                        page = firstPage(session)
+                        break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        // The skeleton (or the grid kept) stays; the status line says what waits.
+                        if (!session.isCurrent() || gen != runGen || !quiet.again(error) { worked(it) }) throw error
+                    }
+                }
+                page
+            }
                 .onSuccess { rawPage ->
                     if (!session.isCurrent() || gen != runGen) return@onSuccess
                     scanned += GridWalk.readIn(rawPage)
@@ -1809,8 +1840,13 @@ class MediaListViewModel(
         _searching.value = true
         pageJob = viewModelScope.launch {
             try {
-                val answer = run.first()
+                var answer = run.first()
+                // Telegram's failure to answer is tried again quietly before the error is shown.
+                while (answer.items.isEmpty() && answer.failed != null && gen == searchGen && quiet.again(answer.failed) { worked(it) }) {
+                    answer = run.first()
+                }
                 if (gen != searchGen) return@launch
+                if (_status.value is WorkStatus.Connecting) worked(WorkStatus.Idle)
                 show(answer.copy(items = marked(answer.items)), still = false)
                 // A pasted link is not a search worth remembering, and a private post's number stays out of the list.
                 if (answer.items.isNotEmpty() && com.tmplayer.data.ChatSearch.linkIn(query) == null) recordSearch(query)
@@ -1829,8 +1865,12 @@ class MediaListViewModel(
         if (current != null) _state.value = UiState.Content(current.copy(loadingMore = true, moreFailed = false))
         else _state.value = UiState.Loading(L.browseSearching)
         pageJob = viewModelScope.launch {
-            val answer = if (deeper) run.deeper() else run.more()
+            var answer = if (deeper) run.deeper() else run.more()
+            while (answer.items.isEmpty() && answer.failed != null && gen == searchGen && quiet.again(answer.failed) { worked(it) }) {
+                answer = if (deeper) run.deeper() else run.more()
+            }
             if (gen != searchGen) return@launch
+            if (_status.value is WorkStatus.Connecting) worked(WorkStatus.Idle)
             show(answer.copy(items = marked(answer.items)), still = false)
         }
     }
