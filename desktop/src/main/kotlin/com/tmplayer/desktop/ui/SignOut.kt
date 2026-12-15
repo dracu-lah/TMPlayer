@@ -1,7 +1,43 @@
 package com.tmplayer.desktop.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.tmplayer.ui.components.TmAlertDialog
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.collectAsState
@@ -41,6 +77,9 @@ private sealed interface SignOutPhase {
     data object Asking : SignOutPhase
     data object Saving : SignOutPhase
     data class Failed(val reason: String) : SignOutPhase
+
+    /** The sign out is under way: the busy overlay covers the window until it ends (UR-15). */
+    data class Busy(val line: String, val offline: Boolean) : SignOutPhase
 }
 
 /**
@@ -77,11 +116,18 @@ internal fun SignOutDialog(state: ShellState, onDismiss: () -> Unit, name: Strin
         asked = com.tmplayer.data.AccountSwitcher.current()?.profiles?.value?.activeId
     }
     fun signOutNow() {
-        onDismiss()
         // One sign out at a time for both hosts (the menu's, Settings' page): a second confirm while
         // the first is queued signs nothing out again (SEC-08).
-        if (state.signingOut) return
+        if (state.signingOut) {
+            onDismiss()
+            return
+        }
         val deleteDownloads = alsoDownloads
+        // The busy overlay stays up over the window until the sign out ends, then the dialog goes:
+        // the sign in window, the next profile, or the page it was asked from with the notice.
+        val list = com.tmplayer.data.AccountSwitcher.current()?.profiles?.value
+        val opening = list?.profiles?.filter { it.id != list.activeId }?.singleOrNull()?.shownName?.takeIf { it.isNotBlank() }
+        phase = SignOutPhase.Busy(line = opening?.let { s.profilesSwitching(it) } ?: s.settingsSigningOut, offline = !Td.connected.value)
         // On the process's scope, not this dialog's: closing the dialog cancelled its scope
         // part way, every step's runCatching swallowed the cancel, nothing was cleared and the
         // logout itself was never sent, so the window sat on Connecting for good.
@@ -97,6 +143,7 @@ internal fun SignOutDialog(state: ShellState, onDismiss: () -> Unit, name: Strin
                     if (result is com.tmplayer.data.SignOutResult.SignedOut) {
                         state.showChats(com.tmplayer.ui.browse.BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))
                     }
+                    onDismiss()
                 }
             }
             return
@@ -109,7 +156,10 @@ internal fun SignOutDialog(state: ShellState, onDismiss: () -> Unit, name: Strin
                 }
                 Td.logOut()
             } finally {
-                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { state.signingOut = false }
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                    state.signingOut = false
+                    onDismiss()
+                }
             }
         }
 
@@ -139,16 +189,15 @@ internal fun SignOutDialog(state: ShellState, onDismiss: () -> Unit, name: Strin
         return
     }
     when (val shown = phase) {
-        SignOutPhase.Asking -> ConfirmDialog(
+        SignOutPhase.Asking -> SignOutConfirmDialog(
             title = title,
             message = s.signoutBody(DesktopPaths.profileDownloadsDir.path),
-            confirmLabel = s.signoutConfirm,
             onDismiss = onDismiss,
             onConfirm = {
                 answered()
                 if (backupFirst) saveThenSignOut() else signOutNow()
             },
-            extra = {
+            ticks = {
                 Column {
                     CheckRow(backupFirst, { backupFirst = it }, s.signoutBackupTick)
                     CheckRow(
@@ -181,8 +230,141 @@ internal fun SignOutDialog(state: ShellState, onDismiss: () -> Unit, name: Strin
             onDismiss = { phase = SignOutPhase.Asking },
             onConfirm = { signOutNow() },
         )
+        is SignOutPhase.Busy -> SignOutBusyOverlay(
+            line = shown.line,
+            offline = shown.offline,
+            waiting = Td.logOutWaiting,
+            onSkip = Td::skipLogOut,
+        )
     }
 }
+
+/**
+ * The sign out question (UR-15): Sign out filled in the error colour, Cancel beside it with the
+ * focus, so Enter pressed out of habit keeps the account; Esc and a click outside cancel.
+ */
+@Composable
+internal fun SignOutConfirmDialog(
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    ticks: @Composable () -> Unit,
+) {
+    val s = LocalStrings.current
+    val cancelFocus = remember { FocusRequester() }
+    TmAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            // Scrolls, so a small window or a large interface size keeps the buttons in reach.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(message)
+                ticks()
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text(s.signoutConfirm) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancelFocus)) { Text(s.commonCancel) }
+        },
+    )
+    LaunchedEffect(Unit) { val _ = runCatching { cancelFocus.requestFocus() } }
+}
+
+/**
+ * "Signing out…" over the whole window (UR-15): a spinner and the line, nothing behind it reachable
+ * by the mouse or the keyboard, Esc does nothing. When Telegram is slow to answer, or at once with
+ * no connection (D23), "Sign out here anyway" appears under it with the focus.
+ */
+@Composable
+internal fun SignOutBusyOverlay(line: String, offline: Boolean, waiting: StateFlow<Boolean>, onSkip: () -> Unit) {
+    val s = LocalStrings.current
+    val waitingNow by waiting.collectAsState()
+    val slow = com.tmplayer.ui.lock.rememberSignOutSlow(waitingNow, offline)
+    // The gate's own panel stays away while this overlay offers the skip itself.
+    DisposableEffect(Unit) {
+        com.tmplayer.ui.lock.SlowSignOut.heldByPage.value = true
+        onDispose { com.tmplayer.ui.lock.SlowSignOut.heldByPage.value = false }
+    }
+    var pressed by remember { mutableStateOf(false) }
+    val offerSkip = slow && !pressed
+    val holder = remember { FocusRequester() }
+    val skipFocus = remember { FocusRequester() }
+    Popup(
+        popupPositionProvider = WholeWindow,
+        onDismissRequest = null,
+        properties = PopupProperties(focusable = true, dismissOnBackPress = false, dismissOnClickOutside = false),
+    ) {
+        LaunchedEffect(Unit) { val _ = runCatching { holder.requestFocus() } }
+        LaunchedEffect(offerSkip) { if (offerSkip) { val _ = runCatching { skipFocus.requestFocus() } } }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(com.tmplayer.ui.theme.Tone.background)
+                // Every click lands here, not on the window under it.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+                // Keys stop here too; the skip button takes its own Enter and Space first.
+                .onKeyEvent { true }
+                .focusRequester(holder)
+                .focusable()
+                .testTag(SIGN_OUT_OVERLAY_TAG),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(Modifier.widthIn(max = 360.dp).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(Modifier.size(48.dp).clearAndSetSemantics { }, color = com.tmplayer.ui.theme.Tone.accent, strokeWidth = 4.dp)
+                Text(
+                    line,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = com.tmplayer.ui.theme.Tone.text,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                val note = when {
+                    offline -> s.settingsSignOutOffline
+                    slow -> s.profilesSignOutSlowBody
+                    else -> null
+                }
+                if (note != null) {
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = com.tmplayer.ui.theme.Tone.muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                }
+                if (offerSkip) {
+                    FilledTonalButton(
+                        onClick = {
+                            // One press only: after it the choice is gone and the overlay just says it is working.
+                            if (!pressed) {
+                                pressed = true
+                                val _ = runCatching { holder.requestFocus() }
+                                onSkip()
+                            }
+                        },
+                        modifier = Modifier.padding(top = 16.dp).focusRequester(skipFocus),
+                    ) { Text(s.profilesSignOutHereAnyway) }
+                }
+            }
+        }
+    }
+}
+
+/** Places a popup over the whole window, from its top start corner. */
+private object WholeWindow : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset = IntOffset.Zero
+}
+
+internal const val SIGN_OUT_OVERLAY_TAG = "sign_out_overlay"
 
 /**
  * Everything this app knows about the account that is leaving goes, except the downloads that
