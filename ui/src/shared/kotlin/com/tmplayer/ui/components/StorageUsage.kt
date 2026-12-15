@@ -106,6 +106,12 @@ fun StorageUsage(
     clearFocus: FocusRequester? = null,
     /** Where the remote lands when Clear cannot be pressed (nothing ticked): the first part. */
     firstRowFocus: FocusRequester? = null,
+    /**
+     * The Downloads page's card: the same donut, header, parts, percents and sizes, but nothing to tick and no Clear
+     * there (the page's own Free up space review does the clearing), so the rows are plain and the one button is
+     * Choose videos, which opens that review. [picks], [onPicks] and [onClear] are not used.
+     */
+    summary: Boolean = false,
     below: @Composable ColumnScope.() -> Unit = {},
 ) {
     val s = LocalStrings.current
@@ -117,8 +123,8 @@ fun StorageUsage(
         else -> 176.dp
     }
     // A part that is not ticked draws at 30 per cent; a part that is a mix of items, ticked.
-    val dim = remember(rows, picks) {
-        rows.filter { FreeUpReview.tick(picks, it) == FreeUpReview.Tick.Off }.map { it.group.part }.toSet()
+    val dim = remember(rows, picks, summary) {
+        if (summary) emptySet() else rows.filter { FreeUpReview.tick(picks, it) == FreeUpReview.Tick.Off }.map { it.group.part }.toSet()
     }
     Column(
         modifier.fillMaxWidth().widthIn(max = ContentMax),
@@ -145,7 +151,7 @@ fun StorageUsage(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp).liveMessage(),
             )
-            else -> Parts(figures, rows, picks, onPicks, onClear, onChoose, form, busy, result, clearFocus, firstRowFocus)
+            else -> Parts(figures, rows, picks, onPicks, onClear, onChoose, form, busy, result, clearFocus, firstRowFocus, summary)
         }
         below()
     }
@@ -286,6 +292,7 @@ private fun Parts(
     result: String?,
     clearFocus: FocusRequester?,
     firstRowFocus: FocusRequester?,
+    summary: Boolean,
 ) {
     val s = LocalStrings.current
     val percents = remember(figures) { StorageChart.appPercents(figures) }
@@ -300,9 +307,14 @@ private fun Parts(
                 form = form,
                 onToggle = { onPicks(FreeUpReview.toggleGroup(picks, section)) },
                 focus = if (index == 0) firstRowFocus else null,
+                summary = summary,
             )
         }
         Spacer(Modifier.height(16.dp))
+        if (summary) {
+            SummaryAction(s.storageUsageChoose, onChoose, busy, form == StorageForm.Tv, result, clearFocus)
+            return@Column
+        }
         val canClear = FreeUpReview.canClear(picks, rows)
         ReviewButton(
             label = when {
@@ -349,6 +361,36 @@ private fun Parts(
     }
 }
 
+/** The summary card's one button (Choose videos, the review), its result line and the page's note. */
+@Composable
+private fun ColumnScope.SummaryAction(label: String, onChoose: () -> Unit, busy: Boolean, large: Boolean, result: String?, focus: FocusRequester?) {
+    val s = LocalStrings.current
+    ReviewButton(
+        label = if (busy) s.downloadsReviewFreeing else label,
+        icon = null,
+        onClick = onChoose,
+        kind = ButtonKind.Primary,
+        enabled = !busy,
+        busy = busy,
+        large = large,
+        press = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = CLEAR_HEIGHT)
+            .testTag("usage-choose")
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
+    )
+    if (result != null && !busy) {
+        Text(
+            result,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Tone.muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).liveMessage(),
+        )
+    }
+}
+
 /**
  * One part: its tick circle in the part's hue, its name, and at the end its size over its share
  * of TMPlayer's total. The whole row toggles. A part whose items are all in use is muted, cannot
@@ -363,6 +405,7 @@ private fun PartRow(
     form: StorageForm,
     onToggle: () -> Unit,
     focus: FocusRequester? = null,
+    summary: Boolean = false,
 ) {
     val s = LocalStrings.current
     val f = s.formatter
@@ -392,23 +435,34 @@ private fun PartRow(
             .groupedCard(place, dividerStart = 56.dp)
             .focusRing(focused, shape)
             .then(if (lit) Modifier.background(Tone.focusFill) else Modifier)
-            .triStateToggleable(
-                state = state,
-                interactionSource = interactions,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                enabled = enabled,
-                role = Role.Checkbox,
-                onClick = {
-                    haptic(state != ToggleableState.On)
-                    onToggle()
+            .then(
+                if (summary) {
+                    Modifier
+                } else {
+                    Modifier.triStateToggleable(
+                        state = state,
+                        interactionSource = interactions,
+                        indication = androidx.compose.foundation.LocalIndication.current,
+                        enabled = enabled,
+                        role = Role.Checkbox,
+                        onClick = {
+                            haptic(state != ToggleableState.On)
+                            onToggle()
+                        },
+                    )
                 },
             )
             .heightIn(min = ROW_HEIGHT)
-            .alpha(if (enabled) 1f else 0.6f)
+            .alpha(if (enabled || summary) 1f else 0.6f)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TickCircle(hue, state)
+        if (summary) {
+            // A key to the donut, not a control: the part's hue as a plain disc the size of the tick.
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).background(hue, CircleShape)) }
+        } else {
+            TickCircle(hue, state)
+        }
         Spacer(Modifier.width(16.dp))
         val stacked = LocalDensity.current.fontScale >= 1.5f
         val figures: @Composable (Alignment.Horizontal) -> Unit = { align ->

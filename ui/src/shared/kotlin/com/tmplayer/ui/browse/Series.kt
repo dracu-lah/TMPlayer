@@ -609,7 +609,7 @@ fun CopyChip(
             .clip(shape)
             .background(fill)
             .focusRing(focused, shape)
-            .border(1.dp, if (chosen || focused) Color.Transparent else Tone.outline, shape)
+            .border(1.dp, if (chosen || focused) Color.Transparent else Tone.buttonEdge, shape)
             .padding(horizontal = 14.dp, vertical = if (tv) 8.dp else 6.dp),
     )
 }

@@ -211,27 +211,31 @@ class TvPageFixesTest {
         assertTrue("the On this device tab is there", chip != null)
         ux.focus(chip!!)
         ux.key(android.view.KeyEvent.KEYCODE_DPAD_CENTER, 500)
-        // The disk is measured on another thread: the card and the sentence come a moment later.
+        // The disk is measured on another thread: the card comes a moment later.
         repeat(20) {
-            if (rule.onAllNodes(hasTestTag(COMPACT_EMPTY_TAG)).fetchSemanticsNodes().isEmpty()) { Thread.sleep(100); ux.settle(300) }
+            if (rule.onAllNodes(hasTestTag(STORAGE_CARD_TAG)).fetchSemanticsNodes().isEmpty()) { Thread.sleep(100); ux.settle(300) }
         }
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val tabs = ux.nodes().first { ux.nameOf(it).startsWith(L.downloadsOnThisDevice) && it.config.contains(SemanticsProperties.Focused) }.boundsInRoot
         fun card() = bounds(STORAGE_CARD_TAG)
-        fun empty() = bounds(COMPACT_EMPTY_TAG)
         assertTrue("on entry the card is whole under the tabs: card ${card().top} tabs ${tabs.bottom}", card().top >= tabs.bottom - 1f)
-        assertTrue("the sentence and both buttons fit the screen whole: row bottom ${empty().bottom} of ${root.bottom}", empty().bottom <= root.bottom - 1f)
+        picture("downloads-on-this-device")
+        // The card is Settings' storage card (donut and parts), too tall to share a screen with the empty state: the remote
+        // scrolls down to the buttons, and both stand whole once it is there.
+        repeat(12) {
+            val on = ux.focused().firstOrNull()?.let { ux.nameOf(it) }.orEmpty()
+            if (!on.startsWith(L.browseGoToChats)) ux.key(android.view.KeyEvent.KEYCODE_DPAD_DOWN, 300)
+        }
         val goToChats = ux.nodes().first { ux.nameOf(it).startsWith(L.browseGoToChats) }.boundsInRoot
         val season = ux.nodes().first { ux.nameOf(it).startsWith(L.downloadsEmptySeason) }.boundsInRoot
-        assertTrue("Go to Chats whole", goToChats.bottom <= root.bottom && goToChats.top >= card().bottom - 1f)
+        assertTrue("Go to Chats whole: ${goToChats.bottom} of ${root.bottom}", goToChats.bottom <= root.bottom)
         assertTrue("Download a season whole", season.bottom <= root.bottom && season.right <= root.right)
         ux.labelsCentred()
         assertTrue("pills centred: ${ux.findings}", ux.findings.none { it.rule == "labelCentre" })
-        picture("downloads-on-this-device")
+        picture("downloads-empty-scrolled")
 
-        // Down onto the buttons and back Up to the tabs: the card and the first item stand whole again.
-        repeat(3) { ux.key(android.view.KeyEvent.KEYCODE_DPAD_DOWN, 300) }
-        repeat(4) { ux.key(android.view.KeyEvent.KEYCODE_DPAD_UP, 300) }
+        // Back Up to the tabs: the card and the first item stand whole again.
+        repeat(12) { ux.key(android.view.KeyEvent.KEYCODE_DPAD_UP, 300) }
         val onTabs = ux.focused().firstOrNull()?.let { ux.nameOf(it) }.orEmpty()
         assertTrue("the remote is back on a tab, not '$onTabs'", onTabs.startsWith(L.downloadsOnThisDevice) || onTabs.startsWith(L.downloadsTabDownloading))
         val tabsNow = ux.focused().first().boundsInRoot

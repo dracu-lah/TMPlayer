@@ -422,6 +422,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                             StorageCard(
                                 figures,
                                 nothingToFree = com.tmplayer.data.FreeUpReview.nothingToFree(reviewSections),
+                                sections = reviewSections,
                                 busy = freeUpBusy,
                             ) { if (!freeUpBusy) freeingUp = true }
                         }

@@ -290,7 +290,7 @@ internal fun VersionSelectChip(
             .clip(shape)
             .background(fill)
             .focusRing(focused, shape)
-            .border(1.dp, if (chosen || focused) Color.Transparent else Tone.outline, shape)
+            .border(1.dp, if (chosen || focused) Color.Transparent else Tone.buttonEdge, shape)
             .padding(horizontal = 14.dp, vertical = if (tv) 8.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -859,7 +859,7 @@ private fun CopySummary(summary: String, count: String, action: String, onClick:
             // Only the outline: a filled block here read as one more card on a page already made
             // of them. On a television the focus fill takes the outline's place.
             .background(if (focused) Tone.focusFill else Color.Transparent)
-            .then(if (focused) Modifier else Modifier.border(1.dp, Tone.outline, shape))
+            .then(if (focused) Modifier else Modifier.border(1.dp, Tone.buttonEdge, shape))
             .focusRing(focused, shape)
             .clickable(interactionSource = interactions, indication = if (tv) null else androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = if (tv) 12.dp else 10.dp),

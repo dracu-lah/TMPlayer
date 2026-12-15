@@ -298,7 +298,7 @@ private fun GuideRow(
                     else -> Tone.surface
                 },
             )
-            .border(1.dp, if (current && !focused) Tone.accent.copy(alpha = 0.5f) else if (focused) Color.Transparent else Tone.outline, shape)
+            .border(1.dp, if (current && !focused) Tone.accent.copy(alpha = 0.5f) else if (focused) Color.Transparent else Tone.buttonEdge, shape)
             .focusRing(focused, shape)
             .then(
                 if (onOpen != null) {

@@ -128,6 +128,7 @@ class FreeUpReviewRenderTest {
                     diskTotalBytes = figures.deviceTotal, diskFreeBytes = figures.deviceFree,
                 ),
                 nothingToFree = nothing,
+                sections = emptyList(),
                 result = result,
             ) {}
         }

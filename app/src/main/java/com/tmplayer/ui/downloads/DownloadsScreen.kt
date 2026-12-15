@@ -141,7 +141,7 @@ import com.tmplayer.data.StorageChart
 import com.tmplayer.data.StorageSplit
 import com.tmplayer.data.FreeUpReview
 import com.tmplayer.ui.components.FreeUpReviewDialog
-import com.tmplayer.ui.components.StorageOverview
+import com.tmplayer.ui.components.StorageUsage
 import com.tmplayer.data.Td
 import com.tmplayer.data.cancel
 import com.tmplayer.data.pause
@@ -1126,6 +1126,7 @@ fun DownloadsScreen(
             figures = split.chart(disk),
             measured = counted && disk.totalBytes > 0,
             nothingToFree = FreeUpReview.nothingToFree(reviewSections),
+            sections = reviewSections,
             busy = freeUpBusy,
             result = freeUpResult,
             onFreeUp = { if (!freeUpBusy) freeingUp = true },
@@ -1681,13 +1682,10 @@ private fun QueueHeading(title: String, bulk: String?, onBulk: () -> Unit) {
 }
 
 /**
- * What this device holds and the one way to give some of it back: the shared [StorageOverview]
- * (the small ring, what TMPlayer uses, what is free, Free up space) on the page's own card.
- *
- * The whole device rather than the downloads alone: a friend saw 2.5 GB used with nothing on the
- * Cached tab, and a panel that names only part of the space is how that happens. Every part of it
- * is named and measured in the review the button opens, which is also the one place any of it is
- * cleared (user, 2026-10-22).
+ * What this device holds and the one way to give some of it back: Settings' Storage use, the shared
+ * [StorageUsage] (donut, device share, the parts with their percents and sizes) on the page's own card,
+ * in its summary form: no ticks and no Clear here, one button that opens the Free up space review, which is
+ * where everything is cleared (user, 2026-10-22). Same words, parts and order as Settings, one component.
  */
 @Composable
 internal fun StorageSummary(
@@ -1695,6 +1693,7 @@ internal fun StorageSummary(
     measured: Boolean,
     nothingToFree: Boolean,
     onFreeUp: () -> Unit,
+    sections: List<FreeUpReview.Section> = emptyList(),
     busy: Boolean = false,
     result: String? = null,
 ) {
@@ -1704,17 +1703,18 @@ internal fun StorageSummary(
         shape = if (tv) RoundedCornerShape(Corner.Large) else MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = Tone.surface),
     ) {
-        StorageOverview(
+        StorageUsage(
             figures = figures,
             measured = measured,
-            nothingToFree = nothingToFree,
-            onFreeUp = onFreeUp,
+            sections = sections,
+            picks = FreeUpReview.Picks(emptySet()),
+            onPicks = {},
+            onClear = {},
+            onChoose = { if (!nothingToFree) onFreeUp() },
+            summary = true,
             busy = busy,
             result = result,
-            modifier = Modifier.padding(CARD_PAD),
-            // On a television Free up space sits at the end of the ring's row: a card 64 dp shorter, so the card, the
-            // empty sentence and both buttons fit one screen (Mi TV, 2026-11-25).
-            buttonBeside = tv,
+            modifier = Modifier.padding(vertical = CARD_PAD),
         )
     }
 }
