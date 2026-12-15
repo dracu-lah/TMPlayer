@@ -790,6 +790,7 @@ internal fun SecondaryRoundIconButton(
     progress: Float? = null,
     enabled: Boolean = true,
     on: Boolean = false,
+    caption: String? = null,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
@@ -811,15 +812,18 @@ internal fun SecondaryRoundIconButton(
         !enabled -> Tone.muted
         else -> Tone.text
     }
+    // With a caption the button is a stadium that wears its words (the phone Series page's
+    // "Download season" was a bare icon); it grows in height for a long translation, so it wraps.
+    val shape = if (caption == null) CircleShape else RoundedCornerShape(HERO_COMPACT_HEIGHT / 2)
     Box(
         modifier
-            .size(HERO_COMPACT_HEIGHT)
+            .then(if (caption == null) Modifier.size(HERO_COMPACT_HEIGHT) else Modifier.heightIn(min = HERO_COMPACT_HEIGHT))
             .pressScale(interactions)
             .downloadRing(progress)
-            .clip(CircleShape)
+            .clip(shape)
             .background(fill)
-            .focusRingOnSameFill(focused, CircleShape, rest)
-            .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, CircleShape)
+            .focusRingOnSameFill(focused, shape, rest)
+            .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, shape)
             .clickable(
                 interactionSource = interactions,
                 indication = if (enabled) LocalIndication.current else null,
@@ -838,7 +842,28 @@ internal fun SecondaryRoundIconButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        SwapIcon(icon, ink, size = 22.dp)
+        if (caption == null) {
+            SwapIcon(icon, ink, size = 22.dp)
+        } else {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SwapIcon(icon, ink, size = 22.dp)
+                CapFontScale(ROUND_CAPTION_MAX_SCALE) {
+                    Text(
+                        caption,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ink,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
+        }
     }
 }
 
