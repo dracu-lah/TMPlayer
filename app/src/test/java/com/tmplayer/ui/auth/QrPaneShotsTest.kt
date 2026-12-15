@@ -3,6 +3,7 @@ package com.tmplayer.ui.auth
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -45,7 +46,8 @@ class QrPaneShotsTest {
     @After
     fun tearDown() = FormFactor.override(false)
 
-    private fun pane(dark: Boolean, font: Float = 1f, rtl: Boolean = false) {
+    // The app's own default accent is Monochrome (Accent.Default): grey discs and button are what a new viewer sees.
+    private fun pane(dark: Boolean, font: Float = 1f, rtl: Boolean = false, accent: com.tmplayer.data.Accent = com.tmplayer.data.Accent.Default) {
         FormFactor.override(false)
         rule.setContent {
             val base = LocalDensity.current
@@ -53,13 +55,21 @@ class QrPaneShotsTest {
                 LocalDensity provides Density(base.density, font),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                TmMaterialTheme(dark = dark) {
+                TmMaterialTheme(dark = dark, accent = accent) {
                     androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Tone.background, contentColor = Tone.text) {
-                        LoginScreen(state = AuthState.Qr("tg://login?token=AAAA"), onSubmitPassword = {}, submitError = null)
+                        // As the real host lays it out: the pane above, the unofficial line under it.
+                        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                            androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
+                                LoginScreen(state = AuthState.Qr("tg://login?token=AAAA"), onSubmitPassword = {}, submitError = null)
+                            }
+                            SignInFooter()
+                        }
                     }
                 }
             }
         }
+        // The theme's accent roles animate in from neutral: let them land, as a viewer sees them.
+        rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
     }
 
@@ -72,6 +82,8 @@ class QrPaneShotsTest {
     }
 
     @Test fun `phone light`() { pane(dark = false); shot("phone-light") }
+
+    @Test fun `phone light telegram accent`() { pane(dark = false, accent = com.tmplayer.data.Accent.Telegram); shot("phone-light-telegram") }
 
     @Test fun `phone dark`() { pane(dark = true); shot("phone-dark") }
 

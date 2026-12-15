@@ -180,6 +180,21 @@ class QrPanePhoneTest {
     }
 
     @Test
+    fun `dismissing with Back hands brightness and the screen-on flag back`() {
+        pane()
+        open()
+        val shown = dialog()
+        val keepOn = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        assertEquals(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL, shown.window?.attributes?.screenBrightness)
+        assertTrue((shown.window?.attributes?.flags ?: 0) and keepOn != 0)
+        shown.onBackPressed()
+        awaitClosed()
+        rule.waitForIdle()
+        assertEquals(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE, shown.window?.attributes?.screenBrightness)
+        assertEquals("the screen may sleep again", 0, (shown.window?.attributes?.flags ?: 0) and keepOn)
+    }
+
+    @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun `the television keeps its paragraphs and has no enlarge button`() {
         pane(tv = true, dark = true)

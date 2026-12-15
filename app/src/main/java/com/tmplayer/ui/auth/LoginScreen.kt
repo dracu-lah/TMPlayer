@@ -65,7 +65,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.onFillData
 import androidx.compose.ui.semantics.semantics
@@ -1118,7 +1120,7 @@ private fun PhoneQrPane(
                 ) {
                     title(Modifier.padding(top = 8.dp, bottom = 20.dp))
                     plate()
-                    Spacer(Modifier.height(12.dp))
+                    RenewalLine(life)
                     steps()
                 }
                 Column(Modifier.padding(top = 12.dp, bottom = 8.dp)) { usePhone() }
@@ -1134,6 +1136,31 @@ private fun PhoneQrPane(
             onRefresh = onRefresh,
             onClose = { enlarged = false },
         )
+    }
+}
+
+/**
+ * One quiet line under the code in its last seconds, so a code that changes under the camera is
+ * expected. It sits in the 12 dp gap above the steps, which grows by a few dp while it shows.
+ */
+@Composable
+private fun RenewalLine(life: QrLife) {
+    val s = LocalStrings.current
+    val text = when (life.phase) {
+        QrPhase.ExpiringSoon -> s.loginQrExpiresSoon
+        QrPhase.Renewing -> s.loginQrRenewing
+        QrPhase.Fresh, QrPhase.Expired -> ""
+    }
+    Box(Modifier.fillMaxWidth().heightIn(min = 12.dp), contentAlignment = Alignment.Center) {
+        if (text.isNotEmpty()) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.muted,
+                maxLines = 1,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 
