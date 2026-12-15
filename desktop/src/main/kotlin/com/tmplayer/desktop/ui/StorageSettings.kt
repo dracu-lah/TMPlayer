@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -448,6 +449,12 @@ internal fun CacheLimitSlider(limitBytes: Long, title: String, onLimit: (Long) -
     val shown = remember(limitBytes) { stops.indexOfLast { it <= limitBytes }.coerceAtLeast(0) }
     var held by remember(shown) { mutableIntStateOf(shown) }
     val latest by rememberUpdatedState(onLimit)
+    val heldNow by rememberUpdatedState(held)
+    val shownNow by rememberUpdatedState(shown)
+    // Leaving the page within the rest time must not lose the move: the pending stop is saved on the way out.
+    DisposableEffect(Unit) {
+        onDispose { if (heldNow != shownNow) latest(stops[heldNow]) }
+    }
     // Commit when the thumb has rested for a moment: covers a drag, arrow keys and an accessibility step.
     LaunchedEffect(held) {
         if (held != shown) {

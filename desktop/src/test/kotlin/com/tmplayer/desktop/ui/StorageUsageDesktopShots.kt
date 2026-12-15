@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
@@ -147,6 +148,36 @@ class StorageUsageDesktopShots {
     }
 
     @Test
+    fun `a move made and left within the rest time is still saved`() = runComposeUiTest {
+        val set = mutableListOf<Long>()
+        var show by mutableStateOf(true)
+        mainClock.autoAdvance = false
+        setContent {
+            TmMaterialTheme(dark = false) {
+                if (show) Page(DesktopSettings.DEFAULT_CACHE_LIMIT_BYTES, { set += it })
+            }
+        }
+        mainClock.advanceTimeBy(100)
+        val stops = cacheLimitStops()
+        // A drag still held: the value moves but the thumb has not been let go.
+        onNodeWithTag("cache-limit-slider").performTouchInput { down(center) }
+        mainClock.advanceTimeBy(32)
+        onNodeWithTag("cache-limit-slider").performTouchInput { moveTo(centerLeft + androidx.compose.ui.geometry.Offset(2f, 0f)) }
+        mainClock.advanceTimeBy(32)
+        mainClock.advanceTimeBy(50)
+        assertTrue("nothing saved while the thumb is held: $set", set.isEmpty())
+        assertEquals("3 GB", onNodeWithTag("cache-limit-slider").fetchSemanticsNode().config[SemanticsProperties.StateDescription].replace("\u00a0", " "))
+        mainClock.advanceTimeBy(50)
+        show = false
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        // Gone well inside the 400 ms rest: the value was handed over on the way out, not by the timer.
+        assertEquals("saved on leaving", setOf(3 * gb), set.toSet())
+        mainClock.advanceTimeBy(1000)
+        assertEquals("saved on leaving", setOf(3 * gb), set.toSet())
+    }
+
+    @Test
     fun `the page in light dark and right to left`() {
         assumeShots()
         val out = File("../design/ui-refresh-2026-12-15/storage").apply { mkdirs() }
@@ -176,5 +207,58 @@ class StorageUsageDesktopShots {
                 ImageIO.write(png, "png", out.resolve(name))
             }
         }
+    }
+
+    /** The real Storage page of Settings, with one download on disk so the rows and Clear exist. */
+    @Test
+    fun `on the real Storage page Tab goes rows then Clear then Choose videos then the slider`() = runComposeUiTest {
+        val dir = java.nio.file.Files.createTempDirectory("tm-storage-page").toFile()
+        val video = dir.resolve("clip.mkv").apply { writeBytes(ByteArray(4096)) }
+        val store = com.tmplayer.data.SettingsStore.openDataStore(dir.resolve(com.tmplayer.data.SettingsStore.FILE_NAME))
+        kotlinx.coroutines.runBlocking {
+            store.updateData { prefs ->
+                prefs.toMutablePreferences().apply {
+                    this[androidx.datastore.preferences.core.stringPreferencesKey("dl_-1_7")] = com.tmplayer.data.ResumeRecord.encode(
+                        fileId = 7, title = "Clip", chatTitle = "Chat", sizeBytes = 4096, durationSec = 60, updatedAt = 1L, localPath = video.path,
+                    )
+                }
+            }
+        }
+        val settings = com.tmplayer.data.SettingsStore(store)
+        val shell = ShellState(
+            settings,
+            object : com.tmplayer.data.DownloadRunner {
+                override fun download(request: com.tmplayer.data.DownloadRequest) = Unit
+                override fun cancel(fileId: Int) = Unit
+                override fun pause(fileId: Int) = Unit
+            },
+            com.tmplayer.data.WatchedStore(com.tmplayer.data.WatchedStore.openDataStore(dir.resolve("w-" + com.tmplayer.data.WatchedStore.FILE_NAME))),
+            services = {
+                DesktopExtras(
+                    prefs = com.tmplayer.desktop.DesktopPrefs(dir.resolve("desktop.properties")),
+                    updates = com.tmplayer.data.UpdateScheduler(settings.updatePrefs, check = { _, _ -> false }, onSkip = {}),
+                    watchCache = com.tmplayer.desktop.DesktopWatchCache(settings, { dir.resolve("cache") }),
+                )
+            },
+        )
+        setContent {
+            TmMaterialTheme(dark = false) {
+                Box(Modifier.size(1280.dp, 1600.dp).background(Tone.background)) {
+                    SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Storage)
+                }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000L) { onAllNodesWithTag("usage-row").fetchSemanticsNodes().isNotEmpty() }
+        rowNode(0).requestFocus()
+        rowNode(0).assertIsFocused()
+        // The download is not ticked to start with, so Clear is off until Space ticks it.
+        rowNode(0).performKeyInput { pressKey(Key.Spacebar) }
+        waitForIdle()
+        rowNode(0).performKeyInput { pressKey(Key.Tab) }
+        onNodeWithTag("usage-clear").assertIsFocused()
+        onNodeWithTag("usage-clear").performKeyInput { pressKey(Key.Tab) }
+        onNodeWithTag("usage-choose").assertIsFocused()
+        onNodeWithTag("usage-choose").performKeyInput { pressKey(Key.Tab) }
+        onNodeWithTag("cache-limit-slider").assertIsFocused()
     }
 }
