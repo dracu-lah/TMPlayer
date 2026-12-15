@@ -2900,9 +2900,26 @@ fun SettingsScreen(
             // a few words on what is inside.
             null -> {
                 // Who is signed in, first, on the page's own background: a header, not one more
-                // row to press, so it sits in line with the rows' icons rather than in a card.
+                // row to press. A large centred photo, or one row on a phone on its side (UR-13);
+                // the Switch profile pill only with two or more profiles.
                 if (account != null) {
-                    settingsNote { AccountHeader(account) }
+                    settingsNote(key = "profile_header") {
+                        val list = profileList
+                        val faces = if (severalProfiles && list != null) {
+                            (listOfNotNull(list.active) + list.profiles.filter { it.id != list.activeId })
+                                .map { com.tmplayer.ui.components.ProfileFace(it.shownName, it.photo) }
+                        } else {
+                            emptyList()
+                        }
+                        com.tmplayer.ui.components.ProfileHeader(
+                            account = account,
+                            switchLabel = s.profilesSwitchProfile,
+                            faces = faces,
+                            onSwitch = { profileFlow?.ask() },
+                            compactHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
                 if (searchOffered) {
                     settingsNote(key = "settings-search") { SettingsSearchBox(searchQuery, onQuery = { searchQuery = it }) }
@@ -3986,42 +4003,12 @@ internal fun StepperRow(
 }
 
 /**
- * The signed in account at the top of Settings, above the cards, from the start: the picture, with
- * the name and @username beside it.
+ * The signed in account on the Account page, a compact row (64 dp picture, name, number and
+ * username): the television's Account page and a phone's page under the big header (UR-13, D19).
  */
 @Composable
 private fun AccountHeader(account: com.tmplayer.data.Account) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        com.tmplayer.ui.components.MediaPreview(
-            miniThumbnail = account.miniThumbnail,
-            thumbnailFileId = account.photoFileId,
-            fallbackLabel = account.name,
-            modifier = Modifier.size(56.dp).clip(CircleShape),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                account.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = Tone.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (account.username.isNotBlank()) {
-                // Isolated left to right, or an Arabic or Persian interface draws "name@".
-                Text(
-                    "\u2066@${account.username}\u2069",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Tone.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    com.tmplayer.ui.components.CompactAccountRow(account, Modifier.padding(top = 4.dp, bottom = 16.dp))
 }
 
 /**

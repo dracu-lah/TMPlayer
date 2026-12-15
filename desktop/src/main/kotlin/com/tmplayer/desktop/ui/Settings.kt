@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -65,7 +64,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.AppLockSettings
 import com.tmplayer.data.DeviceForm
@@ -902,26 +900,13 @@ private fun KidsChatsDialog(
     )
 }
 
-/**
- * The signed in account over the list, as the phone's Settings opens: the picture, with the name
- * and @username beside it, on the page's own ground rather than in a card.
- */
+/** The signed in account over the list as the compact row (64 dp picture, name, number, username; UR-13, D19). */
 @Composable
 private fun AccountHeader(account: com.tmplayer.data.Account) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = SETTING_INSET, end = SETTING_INSET, top = 4.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        ChatAvatar(account.miniThumbnail, account.photoFileId, account.name, 56.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(account.name, style = MaterialTheme.typography.titleMedium, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (account.username.isNotBlank()) {
-                // Isolated left to right, or an Arabic or Persian interface draws "name@".
-                Text("⁦@${account.username}⁩", style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1)
-            }
-        }
-    }
+    com.tmplayer.ui.components.CompactAccountRow(
+        account,
+        Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 4.dp, bottom = 12.dp),
+    )
 }
 
 /** Sign out at the end of Account and security: full width, in the danger colour. It still asks first. */
