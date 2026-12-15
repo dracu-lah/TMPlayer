@@ -95,6 +95,7 @@ class SettingsTopBarTest {
         rule.waitForIdle()
         rule.onNodeWithTag(SETTINGS_MENU_ADD_TAG).assertIsDisplayed()
         rule.onNodeWithTag(SETTINGS_MENU_SIGN_OUT_TAG).assertIsDisplayed()
+        rule.onNodeWithText("Sign out", substring = false).assertIsDisplayed()
         assertEquals("opening the menu recomposed the content beside it", before, recompositions)
     }
 
