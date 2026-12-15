@@ -147,8 +147,12 @@ private suspend fun askForSupport(state: ShellState, notices: DesktopNotices, ru
         if (SupportReminder.offersStar(counters, rung)) {
             add(
                 NoticeButton(L.supportStarGithub) {
-                    OpenExternal.browse(About.SOURCE)
-                    Background.scope.launch { val _ = runCatching { state.settings.markSupportStarred() } }
+                    Background.scope.launch {
+                        if (SupportReminder.mayLinkOut()) {
+                            OpenExternal.browse(About.SOURCE)
+                            val _ = runCatching { state.settings.markSupportStarred() }
+                        }
+                    }
                 },
             )
         }

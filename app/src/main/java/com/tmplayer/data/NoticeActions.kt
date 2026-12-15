@@ -73,10 +73,6 @@ class NoticeLinkActivity : Activity() {
             NoticeActions.LINK_COFFEE -> About.COFFEE
             else -> null
         }
-        if (which == NoticeActions.LINK_STAR) {
-            val store = SettingsStore(applicationContext)
-            App.backgroundScope.launch { val _ = runCatching { store.markSupportStarred() } }
-        }
         if (url == null) {
             finish()
             return
@@ -86,6 +82,10 @@ class NoticeLinkActivity : Activity() {
             val allowed = SupportReminder.mayLinkOut()
             runOnUiThread {
                 if (allowed) {
+                    if (which == NoticeActions.LINK_STAR) {
+                        val store = SettingsStore(applicationContext)
+                        App.backgroundScope.launch { val _ = runCatching { store.markSupportStarred() } }
+                    }
                     val _ = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
                 finish()
