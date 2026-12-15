@@ -10,6 +10,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -189,6 +198,11 @@ internal fun Modifier.wholeLinesOnly(style: androidx.compose.ui.text.TextStyle, 
  * With [progress] (0 to 1, read as the marks are laid out, so a frame of it recomposes nothing) the
  * page up is a pill whose fill grows with the time the hero has held it. Without it, or where motion
  * is off, the pill is whole.
+ *
+ * With [stretch] (the pager's position, read in the draw pass only) the marks are a picture that
+ * follows the finger, as the intro draws them ([StretchDots]): 8 dp between every pair of
+ * neighbours, the pill stretching across to the next slot mid swipe. [offAlpha] is the dots' ink
+ * off the page up (0.32 on a phone, 0.5 on a television and the intro).
  */
 @Composable
 fun CarouselDots(
@@ -200,8 +214,14 @@ fun CarouselDots(
     /** Ten-foot marks for a television, where a 6 dp dot is lost: 10 dp dots, a 36 dp pill, the others clearer. */
     large: Boolean = false,
     progress: (() -> Float)? = null,
+    offAlpha: Float = if (large) TV_OFF_ALPHA else OFF_ALPHA,
+    stretch: (() -> Float)? = null,
 ) {
     if (count < 2) return
+    if (stretch != null) {
+        StretchedDots(count, stretch, offAlpha, modifier)
+        return
+    }
     val s = LocalStrings.current
     Row(
         modifier.then(if (onPick == null) Modifier.clearAndSetSemantics { } else Modifier),
@@ -216,13 +236,82 @@ fun CarouselDots(
                 focusable = focusable,
                 large = large,
                 progress = progress.takeIf { page == current },
+                offAlpha = offAlpha,
             )
         }
     }
 }
 
+/** [CarouselDots] with a stretch position: one Canvas, laid out by [StretchDots], mirrored in RTL. */
 @Composable
-private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: Boolean, large: Boolean, progress: (() -> Float)?) {
+private fun StretchedDots(count: Int, position: () -> Float, offAlpha: Float, modifier: Modifier) {
+    val ink = Tone.text
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Spacer(
+        modifier
+            .clearAndSetSemantics { }
+            .size(StretchDots.width(count).dp, StretchDots.HEIGHT.dp)
+            .drawWithCache {
+                val xs = FloatArray(count + 2)
+                val u = 1.dp.toPx()
+                val dot = StretchDots.DOT * u
+                val top = (size.height - dot) / 2f
+                val corner = CornerRadius(dot / 2f)
+                onDrawBehind {
+                    StretchDots.layout(count, position(), xs)
+                    scale(if (rtl) -1f else 1f, 1f, pivot = center) {
+                        for (k in 0 until count) {
+                            drawRoundRect(ink, Offset(xs[k] * u, top), Size(dot, dot), corner, alpha = offAlpha)
+                        }
+                        val trail = xs[count] * u
+                        drawRoundRect(ink, Offset(trail, top), Size(xs[count + 1] * u - trail, dot), corner)
+                    }
+                }
+            },
+    )
+}
+
+/**
+ * The stretching marks' layout in dp (UR-10 row 14): 6 dp dots, a 24 dp pill, 8 dp between every
+ * pair of neighbours (66 dp for four). From page i to i + 1 at share f the pill's trailing edge
+ * moves 14 x max(0, 2f - 1) and its leading edge 14 x min(1, 2f) from its slot, and dots i and
+ * i + 1 slide from their page i places to their page i + 1 places; the others never move.
+ */
+internal object StretchDots {
+    const val DOT = 6f
+    const val PILL = 24f
+    const val GAP = 8f
+    const val HEIGHT = 24f
+
+    fun width(count: Int): Float = PILL + (count - 1) * (DOT + GAP)
+
+    /**
+     * Writes each dot's left edge to [out] 0 until [count], the pill's left edge to [out] at [count]
+     * and its right edge at [count] + 1, for [position] held to 0..count - 1 (NaN reads as 0).
+     */
+    fun layout(count: Int, position: Float, out: FloatArray) {
+        val last = (count - 1).toFloat()
+        val p = if (position.isNaN()) 0f else position.coerceIn(0f, last)
+        val i = kotlin.math.min(count - 2, kotlin.math.floor(p).toInt())
+        val f = p - i
+        for (k in 0 until count) {
+            val from = centre(k, i)
+            out[k] = from + (centre(k, i + 1) - from) * f - DOT / 2f
+        }
+        val slot = centre(i, i) - PILL / 2f
+        out[count] = slot + (DOT + GAP) * kotlin.math.max(0f, 2f * f - 1f)
+        out[count + 1] = slot + PILL + (DOT + GAP) * kotlin.math.min(1f, 2f * f)
+    }
+
+    /** Mark [k]'s centre with page [active] up. */
+    private fun centre(k: Int, active: Int): Float {
+        val before = k * (DOT + GAP) + if (active < k) PILL - DOT else 0f
+        return before + (if (k == active) PILL else DOT) / 2f
+    }
+}
+
+@Composable
+private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: Boolean, large: Boolean, progress: (() -> Float)?, offAlpha: Float) {
     val size = if (large) TV_DOT_SIZE else DOT_SIZE
     val pill = if (large) TV_PILL_WIDTH else PILL_WIDTH
     val still = rememberReducedMotion() || Motion.reduced
@@ -237,7 +326,7 @@ private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: B
         when {
             on -> Tone.text
             focused -> Tone.text.copy(alpha = 0.7f)
-            else -> Tone.text.copy(alpha = if (large) TV_OFF_ALPHA else OFF_ALPHA)
+            else -> Tone.text.copy(alpha = offAlpha)
         },
         Motion.standard(Motion.Fast),
         label = "dotInk",
@@ -270,7 +359,7 @@ private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: B
                     .width(width)
                     .height(size)
                     .clip(CircleShape)
-                    .background(Tone.text.copy(alpha = if (large) TV_OFF_ALPHA else OFF_ALPHA)),
+                    .background(Tone.text.copy(alpha = offAlpha)),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
