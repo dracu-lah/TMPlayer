@@ -77,6 +77,13 @@ fun rememberLanguageNotice(settings: SettingsStore): LanguageNoticeState {
  */
 class WhatsNewState internal constructor() {
     var showing by mutableStateOf(false)
+
+    /**
+     * This launch is the first of a newer version than the last one opened (an update, not a fresh
+     * install), whether or not it has highlights: the sponsor sheet's update moment (place 8). The
+     * host clears it once it has had its look.
+     */
+    var updated by mutableStateOf(false)
 }
 
 @Composable
@@ -91,6 +98,7 @@ fun rememberWhatsNew(settings: SettingsStore, installed: String, hold: Boolean =
             ?: return@LaunchedEffect
         val _ = launch.remember?.let { runCatching { settings.setLastSeenVersion(it) } }
         if (launch.show) state.showing = true
+        if (launch.remember != null && lastSeen.isNotBlank()) state.updated = true
     }
     return state
 }
