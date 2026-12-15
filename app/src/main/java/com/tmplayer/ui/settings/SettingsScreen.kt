@@ -187,7 +187,6 @@ import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSection
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
-import com.tmplayer.ui.components.FreeUpReviewPanel
 import com.tmplayer.ui.components.StorageUsage
 import com.tmplayer.data.FreeUpReview
 import com.tmplayer.ui.components.PhonePad
@@ -2230,6 +2229,8 @@ fun SettingsScreen(
                 // location, the next row and always there (a lazy list has not composed the rows
                 // further down, so a request for one failed once, user 2026-12-07).
                 val landOnClear = storageClearOn(splitRead, storageSections, storagePicks)
+                // Nothing ticked but something stored: the first part, near the donut, not Storage location far below.
+                val landOnRow = !landOnClear && splitRead && FreeUpReview.shown(storageSections).isNotEmpty()
                 settingsNote {
                     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
                     StorageUsage(
@@ -2239,7 +2240,7 @@ fun SettingsScreen(
                         picks = storagePicks,
                         onPicks = { storagePicks = it },
                         onClear = {
-                            if (FreeUpReview.asksFirst(storagePicks, storageSections)) {
+                            if (downloadsTicked(storagePicks, storageSections)) {
                                 confirmingClear = true
                             } else {
                                 onClearStorage(clearedGroups(storagePicks, storageSections))
@@ -2249,6 +2250,7 @@ fun SettingsScreen(
                         landscape = touch && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480,
                         onRetry = { scope.launch { refresh() } },
                         clearFocus = if (landOnClear) landing else null,
+                        firstRowFocus = if (landOnRow) landing else null,
                         // Found by the search as Free up space, its button.
                         modifier = Modifier.seekable(s.downloadsFreeUpSpace).onKeyEvent { event ->
                             if (touch || event.key != Key.DirectionDown) return@onKeyEvent false
@@ -2305,7 +2307,7 @@ fun SettingsScreen(
                 item {
                     DownloadLocationRow(
                         onMoved = { scope.launch { refresh() } },
-                        modifier = if (landOnClear) Modifier else Modifier.focusRequester(landing),
+                        modifier = if (landOnClear || landOnRow) Modifier else Modifier.focusRequester(landing),
                     )
                 }
                 // "On mobile data": Ask first, Never or Allow, in place of the twin switches Wi-Fi only and
@@ -3591,28 +3593,24 @@ fun SettingsScreen(
         )
     }
 
-    // A download ticked on Storage is asked about first, in the review's own words (Keep them under
-    // the remote); Clear then hands the ticked groups to the Downloads page's run.
+    // A download ticked on Storage is asked about first (the page counts whole groups, so the
+    // review's own question, which counts items, cannot say how many): Keep them is the first press.
     if (confirmingClear) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { confirmingClear = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                FreeUpReviewPanel(
-                    sections = storageSections,
-                    onFree = {
-                        confirmingClear = false
-                        onClearStorage(clearedGroups(it, storageSections))
-                    },
-                    onDismiss = { confirmingClear = false },
-                    confirming = true,
-                    onConfirming = { if (!it) confirmingClear = false },
-                    startPicks = storagePicks,
-                    modifier = Modifier.width(minOf(maxWidth - 32.dp, if (touch) 560.dp else 640.dp)),
-                )
-            }
-        }
+        val f = s.formatter
+        TvConfirm(
+            title = s.storageUsageConfirmTitle,
+            message = s.storageUsageConfirmBody(
+                downloads = f.bytes(storageSections.firstOrNull { it.group == FreeUpReview.Group.Downloads }?.bytes ?: 0),
+                size = f.bytes(FreeUpReview.clearBytes(storagePicks, storageSections)),
+            ),
+            confirmLabel = s.downloadsReviewConfirm(size = f.bytes(FreeUpReview.clearBytes(storagePicks, storageSections))),
+            cancelLabel = s.downloadsKeepThem,
+            onConfirm = {
+                confirmingClear = false
+                onClearStorage(clearedGroups(storagePicks, storageSections))
+            },
+            onDismiss = { confirmingClear = false },
+        )
     }
 
     when (prompt) {
@@ -3932,6 +3930,10 @@ private fun storageSections(split: StorageSplit): List<FreeUpReview.Section> = l
     FreeUpReview.Section(FreeUpReview.Group.Pictures, split.pictureBytes),
     FreeUpReview.Section(FreeUpReview.Group.Downloads, split.downloadBytes),
 )
+
+/** Downloads is ticked: Clear asks first. Item-less sections make [FreeUpReview.asksFirst] always false, so the group's tick is read. */
+internal fun downloadsTicked(picks: FreeUpReview.Picks, sections: List<FreeUpReview.Section>): Boolean =
+    sections.any { it.group == FreeUpReview.Group.Downloads && FreeUpReview.tick(picks, it) != FreeUpReview.Tick.Off }
 
 /** The groups with something ticked, which the Downloads page clears whole. */
 private fun clearedGroups(picks: FreeUpReview.Picks, sections: List<FreeUpReview.Section>): Set<FreeUpReview.Group> =

@@ -821,10 +821,14 @@ fun DownloadsScreen(
                 }
                 FreeUpReview.Outcome(freed, skipped)
             }
-            refresh(history)
-            freeUpBusy = false
-            freeUpResult = com.tmplayer.ui.components.freeUpResult(outcome)
-            done(freeUpResult.orEmpty())
+            // Whatever happens to the page now (the viewer left mid-clear), the line is kept and said.
+            try {
+                refresh(history)
+            } finally {
+                freeUpBusy = false
+                freeUpResult = com.tmplayer.ui.components.freeUpResult(outcome)
+                done(freeUpResult.orEmpty())
+            }
             // The button the remote was on may be off now (nothing left to free): back to the tab.
             deleted++
         }
@@ -832,13 +836,22 @@ fun DownloadsScreen(
 
     // Settings' Clear: the ticked groups through the run above, once, then the line it left and back.
     var clearedFromSettings by remember { mutableStateOf(false) }
+    val leftPage = remember { booleanArrayOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { leftPage[0] = true } }
     LaunchedEffect(counted) {
         if (!counted || clearGroups.isEmpty() || clearedFromSettings) return@LaunchedEffect
         clearedFromSettings = true
+        if (freeUpBusy) {
+            // A clear is already running: say so and go back rather than sit on this page.
+            toast(L.downloadsReviewFreeing)
+            onCleared?.invoke()
+            return@LaunchedEffect
+        }
         val picks = FreeUpReview.Picks(reviewSections.filter { it.group in clearGroups }.flatMap { it.ids }.toSet())
         freeUp(picks) { line ->
             toast(line)
-            onCleared?.invoke()
+            // Not back to Settings when the viewer has already gone elsewhere.
+            if (!leftPage[0]) onCleared?.invoke()
         }
     }
 

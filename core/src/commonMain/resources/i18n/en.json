@@ -4316,6 +4316,8 @@
     "usage_choose": "Choose videos",
     "usage_clear": "Clear {size}",
     "usage_clear_nothing": "Nothing ticked",
+    "usage_confirm_body": "Your downloads, {downloads}, are deleted from this device. With the rest ticked, this frees {size}. Telegram keeps them.",
+    "usage_confirm_title": "Delete your downloads?",
     "usage_device_share": "TMPlayer uses {percent} of this device's storage",
     "usage_device_share_tiny": "TMPlayer uses less than 0.1% of this device's storage",
     "usage_empty": "Nothing stored yet. Videos you play or download show up here.",

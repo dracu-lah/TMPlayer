@@ -95,7 +95,8 @@ class SettingsStorageTvFocusTest {
                         onClear = { cleared++ },
                         onChoose = {},
                         form = StorageForm.Tv,
-                        clearFocus = landing,
+                        clearFocus = landing.takeIf { !onlyDownloads },
+                        firstRowFocus = landing.takeIf { onlyDownloads },
                     )
                 }
             }
@@ -112,7 +113,7 @@ class SettingsStorageTvFocusTest {
         )
         rule.waitForIdle()
         // The page's landing: the request the Storage page makes once its pane is up.
-        if (!onlyDownloads) rule.runOnUiThread { landing.requestFocus() }
+        rule.runOnUiThread { landing.requestFocus() }
         rule.waitForIdle()
     }
 
@@ -164,10 +165,21 @@ class SettingsStorageTvFocusTest {
     @Test
     fun `with only Downloads the button is off and Down from the row still reaches Choose videos`() {
         show(onlyDownloads = true)
-        rule.onAllNodesWithTag("usage-row")[0].requestFocus()
+        // The landing is the first part, near the donut.
+        rule.onAllNodesWithTag("usage-row")[0].assertIsFocused()
         press("usage-row", Key.DirectionDown, index = 0)
         // Clear is off, so the remote steps over it to Choose videos rather than stopping dead.
         rule.onNodeWithTag("usage-choose").assertIsFocused()
         assertEquals(0, cleared)
+    }
+
+    @Test
+    fun `Clear asks first whenever Downloads is ticked, though the page's parts have no items`() {
+        val ticked = FreeUpReview.Picks(setOf(FreeUpReview.id(FreeUpReview.Group.Downloads, FreeUpReview.WHOLE)))
+        // The item-less sections make the review's own question blind to it.
+        assertEquals(false, FreeUpReview.asksFirst(ticked, sections))
+        assertEquals(true, downloadsTicked(ticked, sections))
+        assertEquals(false, downloadsTicked(FreeUpReview.initial(sections), sections))
+        assertEquals(false, downloadsTicked(FreeUpReview.Picks(emptySet()), sections))
     }
 }
