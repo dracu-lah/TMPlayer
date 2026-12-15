@@ -42,38 +42,93 @@ object SettingsSearch {
     /**
      * The rows of [rows] that match [query], best first; nothing for a blank query. [text] reads a
      * catalog key in the current language; [form] picks the desktop's wording where it has its own.
+     * Builds an [Index] each call; a caller that searches on every keystroke builds one and keeps it.
      */
-    fun match(query: String, rows: List<SettingsRow>, form: DeviceForm, text: (String) -> String): List<Hit> {
-        val words = words(query)
-        if (words.isEmpty()) return emptyList()
-        val phrase = words.joinToString(" ")
-        return rows.asSequence()
-            .mapIndexedNotNull { index, row ->
-                val title = read(text, row.titleOn(form))
-                val detail = row.details.asSequence().map { read(text, it) }.firstOrNull { it.isNotBlank() }.orEmpty()
-                val page = read(text, row.group.title)
-                val titleWords = words(title)
-                val also = words(row.keywords?.let { read(text, it) }.orEmpty())
-                val rest = words(row.details.joinToString(" ") { read(text, it) } + " " + page + " " + row.drawnAs.joinToString(" ") { read(text, it) })
-                if (!words.all { word -> titleWords.any { it.startsWith(word) } || also.any { it.startsWith(word) } || rest.any { it.startsWith(word) } }) {
-                    return@mapIndexedNotNull null
+    fun match(query: String, rows: List<SettingsRow>, form: DeviceForm, text: (String) -> String): List<Hit> =
+        index(rows, form, text).match(query)
+
+    /** The words of every row in this language, read once: a keystroke then costs string compares only, no catalog reads. */
+    fun index(rows: List<SettingsRow>, form: DeviceForm, text: (String) -> String): Index = Index(
+        rows.map { row ->
+            val title = read(text, row.titleOn(form))
+            val detail = row.details.asSequence().map { read(text, it) }.firstOrNull { it.isNotBlank() }.orEmpty()
+            val page = read(text, row.group.title)
+            Entry(
+                hit = Hit(row, title, detail, page),
+                titleWords = words(title),
+                also = words(row.keywords?.let { read(text, it) }.orEmpty()),
+                rest = words(row.details.joinToString(" ") { read(text, it) } + " " + page + " " + row.drawnAs.joinToString(" ") { read(text, it) }),
+            )
+        },
+    )
+
+    internal class Entry(val hit: Hit, val titleWords: List<String>, val also: List<String>, val rest: List<String>)
+
+    /** An in-memory index over the rows a device shows (titles, lines under them, synonyms, page names). */
+    class Index internal constructor(private val entries: List<Entry>) {
+        /** The rows that match [query], best first; nothing for a blank query. */
+        fun match(query: String): List<Hit> {
+            val words = words(query)
+            if (words.isEmpty()) return emptyList()
+            val phrase = words.joinToString(" ")
+            return entries.asSequence()
+                .mapIndexedNotNull { index, entry ->
+                    val titleWords = entry.titleWords
+                    if (!words.all { word -> titleWords.any { it.startsWith(word) } || entry.also.any { it.startsWith(word) } || entry.rest.any { it.startsWith(word) } }) {
+                        return@mapIndexedNotNull null
+                    }
+                    val titleText = titleWords.joinToString(" ")
+                    val rank = when {
+                        titleText.startsWith(phrase) -> 0
+                        words.all { word -> titleWords.any { it.startsWith(word) } } -> 1
+                        titleText.contains(phrase) -> 2
+                        // The words a person types for the row beat a line that happens to hold one.
+                        words.all { word -> titleWords.any { it.startsWith(word) } || entry.also.any { it.startsWith(word) } } -> 3
+                        else -> 4
+                    }
+                    Triple(rank, index, entry.hit)
                 }
-                val titleText = titleWords.joinToString(" ")
-                val rank = when {
-                    titleText.startsWith(phrase) -> 0
-                    words.all { word -> titleWords.any { it.startsWith(word) } } -> 1
-                    titleText.contains(phrase) -> 2
-                    // The words a person types for the row beat a line that happens to hold one.
-                    words.all { word -> titleWords.any { it.startsWith(word) } || also.any { it.startsWith(word) } } -> 3
-                    else -> 4
-                }
-                Triple(rank, index, Hit(row, title, detail, page))
+                .sortedWith(compareBy({ it.first }, { it.second }))
+                .map { it.third }
+                .distinctBy { it.row.id }
+                .take(MAX_HITS)
+                .toList()
+        }
+    }
+
+    /**
+     * Where the words of [query] start a word of [text], as ranges of [text] to mark (accents and case
+     * folded as [match] does, so "cafe" marks "Café"). Sorted, never overlapping; empty for a blank
+     * query or no hit. [text] keeps its own length: the marks index straight into what is drawn.
+     */
+    fun highlight(text: String, query: String): List<IntRange> {
+        val wanted = words(query)
+        if (wanted.isEmpty() || text.isEmpty()) return emptyList()
+        val marks = ArrayList<IntRange>()
+        var i = 0
+        while (i < text.length) {
+            if (!fold(text[i].lowercaseChar()).isLetterOrDigit()) {
+                i++
+                continue
             }
-            .sortedWith(compareBy({ it.first }, { it.second }))
-            .map { it.third }
-            .distinctBy { it.row.id }
-            .take(MAX_HITS)
-            .toList()
+            // One word of the text: letters and digits, with apostrophes inside it as [words] reads them.
+            var end = i
+            while (end < text.length && (fold(text[end].lowercaseChar()).isLetterOrDigit() || ((text[end] == '\'' || text[end] == '’') && end + 1 < text.length && fold(text[end + 1].lowercaseChar()).isLetterOrDigit()))) end++
+            val folded = text.substring(i, end).filter { it != '\'' && it != '’' }.map { fold(it.lowercaseChar()) }.joinToString("")
+            val longest = wanted.filter { folded.startsWith(it) }.maxOfOrNull { it.length }
+            if (longest != null) {
+                // The mark runs over [longest] letters, stepping across any apostrophe.
+                var count = 0
+                var stop = i
+                while (stop < end && count < longest) {
+                    if (text[stop] != '\'' && text[stop] != '’') count++
+                    stop++
+                }
+                marks += i until stop
+            }
+            i = end
+        }
+        return marks
     }
 
     /** A message as words: placeholders an ICU message was read without are dropped. */
