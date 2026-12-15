@@ -1380,7 +1380,7 @@ class HomeViewModel(
             val rows = failed.count { it.startsWith(CHAT_KEY) || it == RECENT_KEY }
             val chats = failed.count { it.startsWith(CHAT_KEY) }
             return when {
-                rows > 0 && rows >= asked -> WorkStatus.Failed(Failures.DEFAULT, keptAt = keptAt.takeIf { it > 0 })
+                rows > 0 && rows >= asked -> WorkStatus.Failed(com.tmplayer.i18n.L.stateFailed, keptAt = keptAt.takeIf { it > 0 })
                 chats > 0 -> WorkStatus.Partial(
                     okCount = (asked - rows).coerceAtLeast(0),
                     failedCount = chats,

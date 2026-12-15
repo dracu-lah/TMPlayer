@@ -87,7 +87,7 @@ class AskedRefresh(
     /** The run ended: [done] false when the time box ran out. */
     internal fun finish(done: Boolean) {
         running = false
-        status = if (done) WorkStatus.Updated(clock()) else WorkStatus.Failed(L.stateNoAnswer, keptAt = clock())
+        status = if (done) WorkStatus.Updated(clock()) else WorkStatus.Failed(L.stateFailed, keptAt = clock())
         round++
     }
 
