@@ -1898,10 +1898,19 @@ private fun Root() {
             name = accountHeader?.name ?: profileList?.active?.shownName,
             settings = settings,
             watchedStore = watchedStore,
+            // The back stack goes with the profile: nothing of Settings (or where it was opened
+            // from) stays below the intro, the sign in or the next profile's Home.
             onLoggedOut = {
                 settingsPage = null
+                settingsCameFrom = Screen.Chats
+                downloadsCameFrom = Screen.Chats
+                addChatsCameFrom = Screen.Chats
                 screen = Screen.Chats
-                introAfterSignOut = true
+            },
+            // The intro comes back only once no profile is left signed in, and only on touch (D24).
+            afterSignOut = { profileLeft ->
+                val form = if (FormFactor.isTv(context)) com.tmplayer.data.DeviceForm.Tv else com.tmplayer.data.DeviceForm.Phone
+                introAfterSignOut = com.tmplayer.data.IntroRules.afterSignOut(form, profileLeft) == com.tmplayer.data.IntroRules.Landing.Intro
             },
             settingsUnlocked = settingsUnlocked,
             severalProfiles = severalProfiles,
