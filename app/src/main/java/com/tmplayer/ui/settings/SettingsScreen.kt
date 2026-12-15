@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -835,7 +837,15 @@ fun SettingsScreen(
     var searchQuery by com.tmplayer.ui.components.rememberVisitQuery(keep = page != null)
     // Back empties the box before it leaves Settings (UX rule 2). Composed after the caller's own
     // handler, so it is asked first.
-    BackHandler(enabled = page == null && searchQuery.isNotEmpty()) { searchQuery = "" }
+    // The touch bar's Search (UR-14): the bar is a field while this is true. Saved, so a turn keeps it.
+    var searchOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Like the words, Search is per visit: gone once Settings is left, kept while a page found by it is open.
+    val keepSearch = androidx.compose.runtime.rememberUpdatedState(page != null)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!keepSearch.value) searchOpen = false } }
+    BackHandler(enabled = page == null && (searchQuery.isNotEmpty() || searchOpen)) {
+        searchQuery = ""
+        searchOpen = false
+    }
     val seek = remember { SettingsSeek() }
     // The remote onto the row it was on last in [target], when there is one and the page is not
     // being opened onto a row of its own (a search hit, a jump from Setup choices).
@@ -859,6 +869,20 @@ fun SettingsScreen(
         needs.rows(form).filterNot { demo != null && (it.group == com.tmplayer.data.SettingsGroup.Accounts || it.id in DemoSettings.HIDDEN || it.need == com.tmplayer.data.SettingsNeed.OnlineSubtitles) }
     }
     val searchOffered = SettingsSearch.offered(form, searchRows.size)
+    // The results replace the list: on a phone's own bar once Search is open, in the two-pane list's box past 25 rows.
+    val searchActive = if (twoPane) searchOffered else touch && searchOpen
+    // The index is read from the catalog once per language and device, when Search opens; a keystroke is then string compares.
+    val searchIndex = if (searchActive) remember(searchRows, s, form, touch) { SettingsSearch.index(searchRows, form) { key -> s.searchText(key, touch) } } else null
+    // Where the list was when Search opened, so closing it puts the viewer back there.
+    val scrollBeforeSearch = remember { intArrayOf(-1, 0) }
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            listState.scrollToItem(0)
+        } else if (scrollBeforeSearch[0] >= 0) {
+            listState.scrollToItem(scrollBeforeSearch[0], scrollBeforeSearch[1])
+            scrollBeforeSearch[0] = -1
+        }
+    }
     val openHit: (SettingsRow) -> Unit = { row ->
         SettingsPage.of(row.group)?.let { target ->
             if (row.need == SettingsNeed.Advanced) playbackAdvancedOpen = true
@@ -1020,7 +1044,14 @@ fun SettingsScreen(
             // The app bar already clears the status bar on a phone, so the list only owes the
             // gesture bar at the bottom.
             // A television's pane starts under its pinned header, which says where the remote is.
-            top = 4.dp,
+            top = if (touch && page == null && !twoPane) {
+                // The bar floats over the list (UR-14): the list starts under it while the bar is a
+                // field or a landscape row would meet the buttons, else the photo sits between them.
+                val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+                WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + if (searchOpen || compact) SETTINGS_BAR_HEIGHT + 4.dp else 4.dp
+            } else {
+                4.dp
+            },
             // A television's last row keeps the same room above the strip as any focused row.
             bottom = if (touch) maxOf(insets.calculateBottomPadding(), LocalBottomChrome.current) + 32.dp else PANE_FOOT_ROOM,
         ),
@@ -2903,7 +2934,7 @@ fun SettingsScreen(
                 // row to press. A large centred photo, or one row on a phone on its side (UR-13);
                 // the Switch profile pill only with two or more profiles. Touch only: a television
                 // has no category list (its rail is always beside a page) and keeps the compact row.
-                if (account != null && touch) {
+                if (account != null && touch && !searchOpen) {
                     settingsNote(key = "profile_header") {
                         val list = profileList
                         val faces = if (severalProfiles && list != null) {
@@ -2918,15 +2949,15 @@ fun SettingsScreen(
                             faces = faces,
                             onSwitch = { profileFlow?.ask() },
                             compactHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = 20.dp),
                         )
                     }
                 }
-                if (searchOffered) {
+                if (searchOffered && twoPane) {
                     settingsNote(key = "settings-search") { SettingsSearchBox(searchQuery, onQuery = { searchQuery = it }) }
                 }
-                val hits = if (searchOffered && searchQuery.isNotBlank()) {
-                    SettingsSearch.match(searchQuery, searchRows, form) { key -> s.searchText(key, touch) }
+                val hits = if (searchActive && searchQuery.isNotBlank()) {
+                    (searchIndex ?: SettingsSearch.index(searchRows, form) { key -> s.searchText(key, touch) }).match(searchQuery)
                 } else {
                     null
                 }
@@ -2935,6 +2966,13 @@ fun SettingsScreen(
                     // page on the row.
                     if (hits.isEmpty()) {
                         settingsNote { SettingsNoteText(s.settingsSearchNone(searchQuery.trim())) }
+                    } else if (touch) {
+                        // A polite live region: the count is spoken as the words change it.
+                        settingsNote(key = "search_count") {
+                            Box(Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+                                SettingsNoteText(s.settingsSearchResults(count = hits.size))
+                            }
+                        }
                     }
                     hits.forEach { hit ->
                         item(key = "hit-${hit.row.id}") {
@@ -2942,7 +2980,8 @@ fun SettingsScreen(
                             val hitPage = SettingsPage.of(hit.row.group)
                             ActionRow(
                                 title = hit.title,
-                                subtitle = hit.page,
+                                titleMarks = SettingsSearch.highlight(hit.title, searchQuery),
+                                subtitle = if (hit.detail.isBlank()) hit.page else "${hit.page} · ${hit.detail}",
                                 icon = if (hitPage != null) railIcon(hitPage) else TmIcons.Search,
                                 hue = SettingsHues.of(hit.row.group),
                                 chevron = true,
@@ -3270,18 +3309,33 @@ fun SettingsScreen(
             }
         }
     } else if (touch) {
-        // The list: opened from the profile picture's menu as a page of its own, so it has the
-        // pages' fixed header with Back, which goes back where it was opened from.
-        Box(Modifier.fillMaxSize()) {
-            Scaffold(
-                topBar = { PageHeader({ SettingsTitle(s.settingsTitle) }, TmIcons.ArrowBack, s.commonBack, onBack, scrolled = listMoved) },
-            ) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding)) {
-                    list(page, null)
-                    // Only a page long enough to need it shows the handle.
-                    FastScroller(if (page == null) listState else pageState)
-                }
-            }
+        // The list, opened from the profile picture's menu as a page of its own (UR-14): Back, Search
+        // and More are round buttons over the content, the list starts under the photo.
+        Box(Modifier.fillMaxSize().background(Tone.background)) {
+            list(page, null)
+            // Only a page long enough to need it shows the handle.
+            FastScroller(listState)
+            SettingsTopBar(
+                searching = searchOpen,
+                query = searchQuery,
+                onQuery = { searchQuery = it },
+                onBack = onBack,
+                onSearch = {
+                    scrollBeforeSearch[0] = listState.firstVisibleItemIndex
+                    scrollBeforeSearch[1] = listState.firstVisibleItemScrollOffset
+                    searchOpen = true
+                },
+                onCloseSearch = {
+                    searchQuery = ""
+                    searchOpen = false
+                },
+                canAddAccount = profileList?.let { com.tmplayer.data.AccountRules.canAdd(it) } == true && profileFlow != null,
+                canSignOut = demo == null,
+                onAddAccount = { profileFlow?.add() },
+                // The existing sign out entry; UR-15 builds its confirm and busy page.
+                onSignOut = { signOutState.request() },
+                modifier = Modifier.align(Alignment.TopStart),
+            )
         }
     } else {
         // A television (WP-07): the category rail, the open page beside it, the header pinned
@@ -4051,6 +4105,17 @@ private fun SignOutButton(label: String, onClick: () -> Unit) {
     }
 }
 
+/** [title] with the found letters over the accent at 28 % (the text colour stays: 8:1 or better either theme). */
+@Composable
+private fun markedTitle(title: String, marks: List<IntRange>): androidx.compose.ui.text.AnnotatedString {
+    if (marks.isEmpty()) return androidx.compose.ui.text.AnnotatedString(title)
+    val fill = Tone.accent.copy(alpha = 0.28f)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(title)
+        marks.forEach { if (it.first >= 0 && it.last < title.length) addStyle(androidx.compose.ui.text.SpanStyle(background = fill), it.first, it.last + 1) }
+    }
+}
+
 /** The mark that leads an [ActionRow]: a solid tile when it has a [hue], else the quiet chip. */
 @Composable
 private fun RowMark(icon: ImageVector, tint: Color, hue: TileHue?, service: com.tmplayer.ui.components.Service?, inverted: Boolean) {
@@ -4103,6 +4168,8 @@ internal fun ActionRow(
     stripEcho: Boolean = true,
     /** Line cap for the supporting subtitle (1 on root category rows). */
     subtitleMaxLines: Int = SUPPORTING_LINES,
+    /** The letters of [title] a search found, drawn over the accent at 28 % (UR-14). */
+    titleMarks: List<IntRange> = emptyList(),
     onClick: () -> Unit,
 ) {
     val iconTint = if (tint == Color.Unspecified) Tone.accent else tint
@@ -4125,7 +4192,7 @@ internal fun ActionRow(
             null
         },
         headline = {
-            M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis, color = if (hue == TileHue.Red) titleColor else Color.Unspecified)
+            M3Text(markedTitle(title, titleMarks), maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis, color = if (hue == TileHue.Red) titleColor else Color.Unspecified)
         },
         supporting = {
             M3Text(subtitle, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis, modifier = if (busy != null) Modifier.liveMessage() else Modifier)
