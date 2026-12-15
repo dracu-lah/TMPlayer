@@ -57,22 +57,40 @@ def layer_paths(file):
             found = root.get(ANDROID + side)
             sys.exit(f"{file.name}: expected a viewport of {LAYER}, found {found}")
     out = []
-    for element in root:
-        if element.tag is ET.Comment:
-            continue
-        if element.tag != "path":
-            sys.exit(f"{file.name}: <{element.tag}> is not read by this script yet")
-        known = {"pathData", "fillColor", "fillAlpha", "fillType"}
-        unknown = [k[len(ANDROID):] for k in element.attrib if k[len(ANDROID):] not in known]
-        if unknown:
-            sys.exit(f"{file.name}: path attributes this script does not read: {unknown}")
-        fill, alpha = colour(element.get(ANDROID + "fillColor"), file.name)
-        alpha *= float(element.get(ANDROID + "fillAlpha", "1"))
-        rule = "evenodd" if element.get(ANDROID + "fillType") == "evenOdd" else "nonzero"
-        data = element.get(ANDROID + "pathData")
-        out.append(
-            f'<path d="{data}" fill="{fill}" fill-opacity="{alpha:.4f}" fill-rule="{rule}"/>'
-        )
+
+    def read(parent, out):
+        for element in parent:
+            if element.tag is ET.Comment:
+                continue
+            if element.tag == "group":
+                # Only a plain translate and scale, as the launcher layers use to place the mark.
+                known = {"translateX", "translateY", "scaleX", "scaleY"}
+                unknown = [k[len(ANDROID):] for k in element.attrib if k[len(ANDROID):] not in known]
+                if unknown:
+                    sys.exit(f"{file.name}: group attributes this script does not read: {unknown}")
+                tx = float(element.get(ANDROID + "translateX", "0"))
+                ty = float(element.get(ANDROID + "translateY", "0"))
+                sx = float(element.get(ANDROID + "scaleX", "1"))
+                sy = float(element.get(ANDROID + "scaleY", "1"))
+                inner = []
+                read(element, inner)
+                out.append(f'<g transform="translate({tx} {ty}) scale({sx} {sy})">' + "".join(inner) + "</g>")
+                continue
+            if element.tag != "path":
+                sys.exit(f"{file.name}: <{element.tag}> is not read by this script yet")
+            known = {"pathData", "fillColor", "fillAlpha", "fillType"}
+            unknown = [k[len(ANDROID):] for k in element.attrib if k[len(ANDROID):] not in known]
+            if unknown:
+                sys.exit(f"{file.name}: path attributes this script does not read: {unknown}")
+            fill, alpha = colour(element.get(ANDROID + "fillColor"), file.name)
+            alpha *= float(element.get(ANDROID + "fillAlpha", "1"))
+            rule = "evenodd" if element.get(ANDROID + "fillType") == "evenOdd" else "nonzero"
+            data = element.get(ANDROID + "pathData")
+            out.append(
+                f'<path d="{data}" fill="{fill}" fill-opacity="{alpha:.4f}" fill-rule="{rule}"/>'
+            )
+
+    read(root, out)
     return out
 
 
