@@ -143,7 +143,8 @@ class WatchNextArtTest {
         var asked = 0
         WatchNextPublisher.mediaLookup = { _, _ -> asked++; null }
         apply(WatchNext.Change.Upsert(entry.copy(positionMs = 2_000_000, lastEngagementMs = entry.lastEngagementMs + 1)))
-        assertEquals(0, asked)
+        // One lookup remains: the 18+ check (LG7) runs on every write; no picture work follows it.
+        assertEquals(1, asked)
         assertEquals(first, poster())
         assertEquals(2_000_000, tv.rows.values.single().getAsInteger(TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS))
     }

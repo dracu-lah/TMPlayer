@@ -88,6 +88,8 @@ object WorkLadder {
         WorkStatus.Idle, is WorkStatus.Offline -> ShownWork.None
         is WorkStatus.Loading -> waiting(status, quiet = false, elapsedMs)
         is WorkStatus.Syncing -> waiting(status, quiet = !asked, elapsedMs)
+        // A try that repeats by itself is automatic work: quiet at first, then a status, never an error.
+        is WorkStatus.Connecting -> waiting(status, quiet = true, elapsedMs)
         is WorkStatus.Updated ->
             if (asked && elapsedMs < UPDATED_FOR_MS) ShownWork(status) else ShownWork.None
         is WorkStatus.Partial, is WorkStatus.Failed, is WorkStatus.RateLimited -> ShownWork(status)
@@ -99,6 +101,7 @@ object WorkLadder {
             is WorkStatus.Loading -> listOf(SHOW_AFTER_MS, LABEL_AFTER_MS, SLOW_AFTER_MS)
             is WorkStatus.Syncing ->
                 if (asked) listOf(SHOW_AFTER_MS, LABEL_AFTER_MS, SLOW_AFTER_MS) else listOf(QUIET_AFTER_MS, SLOW_AFTER_MS)
+            is WorkStatus.Connecting -> listOf(QUIET_AFTER_MS, SLOW_AFTER_MS)
             is WorkStatus.Updated -> if (asked) listOf(UPDATED_FOR_MS) else emptyList()
             else -> emptyList()
         }
@@ -233,7 +236,7 @@ private fun visibleWords(shown: ShownWork, at: Long): String {
 
 private fun WorkStatus.needsAction(): Boolean = this is WorkStatus.Failed || this is WorkStatus.Partial
 
-private fun WorkStatus.runs(): Boolean = this is WorkStatus.Loading || this is WorkStatus.Syncing || this is WorkStatus.RateLimited
+private fun WorkStatus.runs(): Boolean = this is WorkStatus.Loading || this is WorkStatus.Syncing || this is WorkStatus.Connecting || this is WorkStatus.RateLimited
 
 /** Work that runs long enough for "Telegram is slow to answer", which offers Retry as [SlowAnswer] does. */
 private fun ShownWork.slowAnswer(): Boolean = slow && (status is WorkStatus.Loading || status is WorkStatus.Syncing)

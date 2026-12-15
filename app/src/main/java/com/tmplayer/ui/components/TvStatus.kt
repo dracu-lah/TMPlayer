@@ -136,6 +136,8 @@ object TvStatusRules {
                 TvStatusSay(TvStatusSay.Kind.Updating, m.stateSlowTv, m.commonSlowAnswer, spinner = true)
             status is WorkStatus.Loading -> TvStatusSay(TvStatusSay.Kind.Updating, m.stateLoadingTv, said, spinner = true)
             status is WorkStatus.Syncing -> TvStatusSay(TvStatusSay.Kind.Updating, m.stateUpdatingTv, said, spinner = true)
+            // Follows the connection, never takes focus (a status line is not a control): Telegram's own "Connecting".
+            status is WorkStatus.Connecting -> TvStatusSay(TvStatusSay.Kind.Connection, said, said, spinner = true)
             status is WorkStatus.Updated -> TvStatusSay(TvStatusSay.Kind.Updating, m.stateUpdated, said, spinner = false)
             status is WorkStatus.Failed -> TvStatusSay(TvStatusSay.Kind.Updating, m.stateFailedTv, failureWords ?: said, spinner = false)
             else -> null

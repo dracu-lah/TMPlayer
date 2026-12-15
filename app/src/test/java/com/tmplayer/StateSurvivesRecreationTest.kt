@@ -111,9 +111,9 @@ class StateSurvivesRecreationTest {
     }
 
     @Test
-    fun theUiModeStillRecreatesSoTheThemeAndTheLayoutChoiceAreReadAgain() {
+    fun theUiModeIsHandledSoTheThemeToggleRevealRunsOverOneWindow() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val info = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
-        assertTrue(info.configChanges and ActivityInfo.CONFIG_UI_MODE == 0)
+        assertTrue(info.configChanges and ActivityInfo.CONFIG_UI_MODE != 0)
     }
 }

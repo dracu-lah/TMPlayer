@@ -13,6 +13,7 @@ Build only what you need, in the background (`run_in_background`), own Gradle da
 DEV=387acac9                     # TV: DEV=10.27.27.34:5555; adb connect $DEV first
 ./gradlew assembleDebug          # APK under app/build/outputs/apk/debug/ (pick the arm64 or universal one)
 adb -s $DEV install -r <apk>
+adb -s $DEV shell cmd package compile -m verify -f com.tmplayer   # TV, before timing a cold start: debug installs run from the APK (cold start about 30 s without this, about 12 s with it)
 adb -s $DEV shell am start -n com.tmplayer/.MainActivity
 sleep 4; adb -s $DEV exec-out screencap -p >| /tmp/claude-1000/shot-$DEV.png
 ```

@@ -119,6 +119,16 @@ class AuthReducerTest {
     }
 
     @Test
+    fun `a cold start at the code step or the phone step lands on a step, never on an error`() {
+        val codeInfo = AuthenticationCodeInfo("+447700900000", AuthenticationCodeTypeSms(5), null, 60)
+        val code = AuthReducer.reduce(AuthorizationStateWaitCode(codeInfo), SignInMethod.Undecided)
+        assertTrue("${code.state}", code.state is AuthState.Code)
+        val phone = AuthReducer.reduce(AuthorizationStateWaitPhoneNumber(), SignInMethod.Undecided)
+        assertEquals(AuthState.ChooseMethod, phone.state)
+        assertEquals(AuthAction.None, phone.action)
+    }
+
+    @Test
     fun `until a method is picked the same prompt offers the choice and sends nothing`() {
         val step = AuthReducer.reduce(
             AuthorizationStateWaitPhoneNumber(),

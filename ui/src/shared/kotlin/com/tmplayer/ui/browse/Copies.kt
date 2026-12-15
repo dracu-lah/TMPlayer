@@ -347,7 +347,7 @@ private fun CompactVersionsRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
-            TmIcons.Audio,
+            TmIcons.Layers,
             contentDescription = null,
             tint = if (focused) ink else Tone.muted,
             modifier = Modifier.size(20.dp),

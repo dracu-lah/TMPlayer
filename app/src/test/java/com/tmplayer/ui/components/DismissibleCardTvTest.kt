@@ -137,14 +137,14 @@ class DismissibleCardTvTest {
     }
 
     @Test
-    fun `the favourites card has a close button that a tap uses`() {
+    fun `the favourites card has a Not now button that a tap uses`() {
         var closed = 0
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 FavouritesHintCard("Star a chat", start = androidx.compose.ui.unit.Dp(16f), end = androidx.compose.ui.unit.Dp(16f), onDismiss = { closed++ })
             }
         }
-        rule.onNodeWithContentDescription(L.commonDismiss).performClick()
+        rule.onNodeWithText(L.homeFavouritesNotNow).performClick()
         assertEquals(1, closed)
     }
 

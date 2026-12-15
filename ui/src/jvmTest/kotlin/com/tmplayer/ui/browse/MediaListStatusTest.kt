@@ -19,9 +19,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -134,10 +136,55 @@ class MediaListStatusTest {
         model.load()
         runCurrent()
         assertEquals(1, calls)
+        // The failure is tried again quietly, with the old grid on screen and a status line that follows the line.
+        assertEquals(listOf(30L, 20L, 10L), model.ids())
+        assertTrue("${model.status.value}", model.status.value is WorkStatus.Connecting)
+        advanceUntilIdle()
+        assertEquals("one try and five quiet retries", 6, calls)
         assertEquals("the previous grid is back", listOf(30L, 20L, 10L), model.ids())
         val failed = model.status.value
         assertTrue("$failed", failed is WorkStatus.Failed)
         assertTrue("since when it was fresh", (failed as WorkStatus.Failed).keptAt != null)
+    }
+
+    @Test
+    fun `Request aborted twice then success never shows the error`() = runTest(dispatcher) {
+        var calls = 0
+        val model = model { _, _, _ ->
+            calls++
+            if (calls <= 2) throw RuntimeException("TDLib 500: Request aborted") else page(30, 20, 10)
+        }
+        val seen = mutableListOf<UiState<*>>()
+        val watcher = backgroundScope.launch { model.state.collect { seen += it } }
+        runCurrent()
+        assertTrue("the skeleton stays: ${model.state.value}", model.state.value is UiState.Loading)
+        advanceUntilIdle()
+        assertEquals(3, calls)
+        assertEquals(listOf(30L, 20L, 10L), model.ids())
+        assertFalse("never an error: $seen", seen.any { it is UiState.Error })
+        watcher.cancel()
+    }
+
+    @Test
+    fun `a fake that never answers shows the error only after the retries, on virtual time`() = runTest(dispatcher) {
+        var calls = 0
+        val model = model { _, _, _ -> calls++; throw RuntimeException("TDLib 500: Request aborted") }
+        runCurrent()
+        advanceTimeBy(20_000)
+        runCurrent()
+        assertTrue("still quiet after 20 s: ${model.state.value}", model.state.value !is UiState.Error)
+        advanceUntilIdle()
+        assertEquals(6, calls)
+        assertTrue("${model.state.value}", model.state.value is UiState.Error)
+    }
+
+    @Test
+    fun `a verdict is shown at once, not retried`() = runTest(dispatcher) {
+        var calls = 0
+        val model = model { _, _, _ -> calls++; throw RuntimeException("CHAT_NOT_FOUND") }
+        runCurrent()
+        assertEquals(1, calls)
+        assertTrue("${model.state.value}", model.state.value is UiState.Error)
     }
 
     @Test

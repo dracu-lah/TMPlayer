@@ -991,7 +991,7 @@ internal fun HomePane(
                 }
                 // Where the starred chats' rows would be, a card saying how to get them; otherwise a
                 // Home of Continue watching alone gives no clue that it could hold more. Never
-                // focusable but for its close button, and the way to star a chat is in the chat
+                // focusable but for its Not now button, and the way to star a chat is in the chat
                 // list, which the hint names.
                 if (noFavourites) {
                     item(key = "favourites-hint", contentType = "favourites-hint") {
