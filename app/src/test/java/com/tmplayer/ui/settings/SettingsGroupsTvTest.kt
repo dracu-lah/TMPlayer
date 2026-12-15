@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -93,6 +94,13 @@ class SettingsGroupsTvTest {
 
     private fun row(title: String): SemanticsNodeInteraction = rule.onNode(hasText(title) and hasClickAction())
 
+    /** Storage location sits below the usage donut, which a lazy list has not composed yet: scroll the list to it. */
+    private fun scrollToStorageLocation() {
+        rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasTestTag("settings-rail").not())
+            .performScrollToNode(hasText("Storage location") and hasClickAction())
+        rule.waitForIdle()
+    }
+
     private fun walk(vararg titles: String) {
         row(titles.first()).performScrollTo().requestFocus()
         for ((index, title) in titles.withIndex()) {
@@ -159,7 +167,8 @@ class SettingsGroupsTvTest {
         show(SettingsPage.Storage)
         // Where to save, then "Playing videos" (one stop for both tabs), then the two switches. A
         // television has no "On mobile data" row (it is never on a data allowance).
-        row("Storage location").performScrollTo().requestFocus()
+        scrollToStorageLocation()
+        row("Storage location").requestFocus()
         row("Storage location").assertIsFocused()
         row("Storage location").performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
@@ -167,7 +176,13 @@ class SettingsGroupsTvTest {
         rule.onNodeWithTag(STREAM_SWITCH_TAG).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         row("Download the whole video first").assertIsFocused()
-        row("Download the whole video first").performKeyInput { pressKey(Key.DirectionDown) }
+        row("Download the whole video first").performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(STREAM_SWITCH_TAG).assertIsFocused()
+        rule.onNodeWithTag(STREAM_SWITCH_TAG).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        row("Storage location").assertIsFocused()
+        row("Storage location").performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
         row("Remove after watching").assertIsFocused()
         rule.onNodeWithText("On mobile data").assertDoesNotExist()
@@ -228,7 +243,8 @@ class SettingsGroupsTvTest {
         show(SettingsPage.Storage)
         // Below the pane's fold since the rail and pane (WP-07): a lazy list composes what it
         // shows, so the remote walks there as in the test above.
-        row("Storage location").performScrollTo().requestFocus()
+        scrollToStorageLocation()
+        row("Storage location").requestFocus()
         rule.waitForIdle()
         row("Storage location").performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()

@@ -34,21 +34,21 @@ class TvBannerTest {
         return bitmap
     }
 
-    private fun bright(pixel: Int): Boolean {
+    private fun ink(pixel: Int): Boolean {
         val r = pixel shr 16 and 0xFF
         val g = pixel shr 8 and 0xFF
         val b = pixel and 0xFF
-        return r > 200 && g > 200 && b > 200
+        return r < 150 && g < 150 && b < 150
     }
 
-    /** The bounds of the near-white pixels (the name), or null when there are none. */
+    /** The bounds of the dark pixels (the name on the soft white banner), or null when there are none. */
     private fun brightBounds(bitmap: Bitmap, fromX: Int): IntArray? {
         var minX = Int.MAX_VALUE
         var minY = Int.MAX_VALUE
         var maxX = -1
         var maxY = -1
         for (y in 0 until bitmap.height) for (x in fromX until bitmap.width) {
-            if (!bright(bitmap.getPixel(x, y))) continue
+            if (!ink(bitmap.getPixel(x, y))) continue
             if (x < minX) minX = x
             if (x > maxX) maxX = x
             if (y < minY) minY = y

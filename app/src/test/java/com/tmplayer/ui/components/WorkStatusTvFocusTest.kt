@@ -118,7 +118,8 @@ class WorkStatusTvFocusTest {
             rule.waitForIdle()
             row.assertIsFocused()
         }
-        rule.onNode(hasText(com.tmplayer.i18n.L.stateUpdating), useUnmergedTree = true).assertExists()
+        // The pill and the line both say it.
+        org.junit.Assert.assertTrue(rule.onAllNodes(hasText(com.tmplayer.i18n.L.stateUpdating), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
 
         // Only the final error, after the tries ran out, offers Try again, reached with Down.
         pill = WorkStatus.Idle
