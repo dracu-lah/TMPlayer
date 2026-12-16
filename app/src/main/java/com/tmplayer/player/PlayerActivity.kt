@@ -6933,8 +6933,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val starved = starvedStall(error)
             if (starved && answerStarvedStall()) return
             // Stuck on a 4K picture the software decoder cannot keep up with: the "too large" sheet, no other engine.
+            // Not on TV: it keeps the remedy ladder below as before.
             val stalled = player?.videoFormat
-            if (stalled != null && com.tmplayer.data.SoftwareDecode.stallBeyondSoftware(
+            if (stalled != null && !FormFactor.isTv(this@PlayerActivity) && com.tmplayer.data.SoftwareDecode.stallBeyondSoftware(
                     stuck = EngineFailures.isStuckPlaying(error),
                     starved = starved,
                     softwareChosen = DecoderSwitch.softwareVideoChosen(player),
