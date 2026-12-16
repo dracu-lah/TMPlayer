@@ -132,9 +132,9 @@ object XwaylandSatellite {
 
     internal class Child(val process: Process, val lines: java.util.concurrent.LinkedBlockingQueue<String>) {
         fun stop() {
+            // Closing the pipe lets the shell kill the helper itself; killing the shell first would orphan it.
             runCatching { process.outputStream.close() }
-            runCatching { process.destroy() }
-            runCatching { if (!process.waitFor(500, TimeUnit.MILLISECONDS)) process.destroyForcibly() }
+            runCatching { if (!process.waitFor(1_000, TimeUnit.MILLISECONDS)) process.destroyForcibly() }
         }
     }
 
