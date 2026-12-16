@@ -116,7 +116,7 @@ class AnimeSeriesGuideTest {
         try {
             waitUntil(timeoutMillis = timeoutMs) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
         } catch (e: Throwable) {
-            println("DIAG waiting for $text; asked=$asked\n" + androidx.compose.ui.test.run { onRoot().printToString(300) })
+            println("DIAG waiting for $text; asked=$asked\n" + onRoot().printToString(300))
             throw e
         }
     }
