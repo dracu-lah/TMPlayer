@@ -96,7 +96,7 @@ async function completeKeys(list: Tile[], gone: { dead: boolean }, online: boole
 }
 
 /** The last fill's pages, and the newest candidate it was made from (see useFeatured). */
-let lastFill: { newest: string | null; keys: string[] } | null = null
+let lastFill: { newest: string | null; keys: string[]; sig: string } | null = null
 
 /**
  * The carousel's pages: null while Recently added or the lookups are pending, an empty list when
@@ -132,7 +132,9 @@ export function useFeatured(rows: () => HomeRow[] | undefined): () => Tile[] | n
                 // still a candidate and nothing newer has come in: a fill made again could pick
                 // others while the remote is on one of them, and Recently added reading on (more of
                 // a chat loaded) is no reason to. A new video at the top is, so it gets its page.
-                if (lastFill && lastFill.newest === tiles[0]?.key) {
+                // An empty fill is kept only for the very list it was made for: one made while Recently added
+                // was still reading (two videos in, none complete yet) must not hide the carousel for good.
+                if (lastFill && lastFill.newest === tiles[0]?.key && (lastFill.keys.length > 0 || lastFill.sig === sig)) {
                     const kept = lastFill.keys.map((k) => tiles.find((t) => t.key === k)).filter((t): t is Tile => !!t)
                     if (kept.length === lastFill.keys.length) return void setPicks(kept)
                 }
@@ -140,7 +142,7 @@ export function useFeatured(rows: () => HomeRow[] | undefined): () => Tile[] | n
                 const mineState = state
                 void completeKeys(tiles, mineState, online).then((keys) => {
                     if (mine !== run) return
-                    lastFill = { newest: tiles[0]?.key ?? null, keys }
+                    lastFill = { newest: tiles[0]?.key ?? null, keys, sig }
                     setPicks(keys.map((k) => tiles.find((t) => t.key === k)!))
                 })
             },
