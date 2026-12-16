@@ -252,6 +252,8 @@ class SearchRowsSettingsTest {
         rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == 0L }
         // The remote stays on the row after the press.
         rule.onNode(row(L.settingsHideSmallClips)).assertIsFocused()
+        // The switch redraws once the stored value reaches the screen: a slow runner is a frame behind.
+        rule.waitUntil(5_000) { runCatching { rule.onNode(row(L.settingsHideSmallClips)).assertIsOff() }.isSuccess }
         rule.onNode(row(L.settingsHideSmallClips)).assertIsOff()
         reveal(row(L.metadataSearchOnlyMine))
         rule.onNode(row(L.metadataSearchOnlyMine)).requestFocus()

@@ -28,6 +28,7 @@ import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -169,6 +170,10 @@ class TvDetailRowTest {
         rule.onNode(named("Play")).assertIsFocused()
         // Down reaches the bar under Play: Watched in the middle, More at its end.
         press(Key.DirectionDown)
+        // Which of the two the search picks first depends on the label widths (a runner's fonts
+        // differ), so Down must land in the bar and Left from More must reach Watched.
+        assertTrue(focusedTag().orEmpty().startsWith(PRIORITY_ACTION_TAG_PREFIX))
+        if (focusedTag() == PRIORITY_ACTION_TAG_PREFIX + "more-overflow") press(Key.DirectionLeft)
         assertEquals(PRIORITY_ACTION_TAG_PREFIX + "MarkWatched", focusedTag())
         press(Key.DirectionCenter)
         assertEquals(DetailAction.MarkWatched, ran.last())
