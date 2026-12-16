@@ -111,11 +111,20 @@ if [ "$mode" != list ] && [ "$FAST" != 1 ] && [ -f "$LOGDIR/$(git rev-parse HEAD
 fi
 
 passed=(); failed=()
+SHA=$(git rev-parse --short HEAD)
 run() { # name, command...
   local name=$1; shift
   echo; echo "=== ci-local: $name"
-  local t=$SECONDS
-  if "$@"; then passed+=("$name ($((SECONDS - t))s)"); else failed+=("$name"); fi
+  local t=$SECONDS log="$LOGDIR/$SHA-$name.log" rc
+  # Output still streams to the terminal; a copy goes to the per-group log.
+  "$@" 2>&1 | tee "$log"; rc=${PIPESTATUS[0]}
+  if [ "$rc" = 0 ]; then
+    passed+=("$name ($((SECONDS - t))s)")
+  else
+    failed+=("$name")
+    echo "ci-local: $name failed, log: $log"
+    echo "ci-local: first failure: $(grep -m1 -E 'FAILED|error:|^e: |Error:' "$log" || echo '(none matched, see the log)')"
+  fi
 }
 
 g_style() {

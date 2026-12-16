@@ -5,10 +5,11 @@ import { expect, test, type Page } from '@playwright/test'
 
 const names = (page: Page) => page.locator('.set-list .set-card > a.set-row .set-title').allInnerTexts()
 
+// Stage 3 (41415201c) grouped the list: Account; Playback, Subtitles; Downloads, Home; Appearance, Help, About.
 test('the list is in the apps order, with the apps names', async ({ page }) => {
     await page.goto('/settings')
     await expect(page.locator('.set-list')).toBeVisible()
-    expect(await names(page)).toEqual(['Account', 'Playback', 'Subtitles and audio', 'Downloads and data', 'Appearance and language', 'Home and library', 'Help', 'About'])
+    expect(await names(page)).toEqual(['Account', 'Playback', 'Subtitles and audio', 'Downloads and data', 'Home and library', 'Appearance and language', 'Help', 'About'])
 })
 
 test('Language is the first thing on Appearance and language', async ({ page }) => {

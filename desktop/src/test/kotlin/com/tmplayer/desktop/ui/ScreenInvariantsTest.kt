@@ -152,7 +152,7 @@ class ScreenInvariantsTest {
                         val why = node.layouts().firstNotNullOfOrNull { it.cutWhy() }
                         if (why != null) problems += "${language.tag} x$fontScale: \"$words\" is cut ($why)"
                     }
-                    val tabs = root.walk().filter { it.config.getOrNull(SemanticsProperties.Role)?.toString() == "Tab" }.toList()
+                    val tabs = navTabs(root)
                     val inside = tabs.all { window.contains(it.boundsInRoot.topLeft) && window.contains(it.boundsInRoot.bottomRight) }
                     if (!inside) problems += "${language.tag} x$fontScale: the bar runs out of the window"
                 }
@@ -190,6 +190,11 @@ class ScreenInvariantsTest {
         }
     }
 
+    /** The floating bar's tabs only: a page's own tabs (a show's seasons) are Tab too but are not the bar. */
+    private fun navTabs(root: SemanticsNode): List<SemanticsNode> = root.walk()
+        .filter { it.config.getOrNull(SemanticsProperties.Role)?.toString() == "Tab" && it.config.getOrNull(SemanticsProperties.TestTag) == NAV_TAB_TAG }
+        .toList()
+
     /** How far a button's or tab's single line of words is off the middle of it, as a line for the failure message; null when it is centred. */
     private fun offTheMiddle(node: SemanticsNode): String? {
         if (!node.config.contains(SemanticsActions.OnClick)) return null
@@ -200,6 +205,8 @@ class ScreenInvariantsTest {
         val only = texts.singleOrNull() ?: return null
         val box = node.boundsInRoot
         val words = only.boundsInRoot
+        // A button the window or a scroller cuts (the end of a scrolled page) has half a box in view, so its middle is not the button's.
+        if (box.height < node.size.height - 1f) return null
         val line = only.layouts().firstOrNull()?.getLineBottom(0)?.let { it - only.layouts()[0].getLineTop(0) } ?: return null
         // Words that stand outside the button (a caption under a round icon button) are laid out by the design.
         if (words.top >= box.bottom || words.bottom <= box.top) return null
@@ -249,7 +256,7 @@ class ScreenInvariantsTest {
                     if (ranges.isNotEmpty() && ranges.all { it.value() >= it.maxValue() - 0.5f }) break
                 }
                 val root = onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes().first()
-                val tabs = root.walk().filter { it.config.getOrNull(SemanticsProperties.Role)?.toString() == "Tab" }.toList()
+                val tabs = navTabs(root)
                 if (tabs.isEmpty()) return@inWindow
                 val bar = Rect(
                     tabs.minOf { it.boundsInRoot.left },

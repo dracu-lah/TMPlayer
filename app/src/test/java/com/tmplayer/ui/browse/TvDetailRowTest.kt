@@ -119,6 +119,10 @@ class TvDetailRowTest {
     private fun press(key: Key) {
         rule.onAllNodes(isRoot())[0].performKeyInput { pressKey(key) }
         rule.waitForIdle()
+        // Focus can land a frame after the key (a focus request queued behind the key's own
+        // recomposition); virtual time lets it settle the same on a loaded machine as on a quiet one.
+        rule.mainClock.advanceTimeBy(100)
+        rule.waitForIdle()
     }
 
     @Test

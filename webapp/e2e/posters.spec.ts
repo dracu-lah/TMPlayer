@@ -151,8 +151,10 @@ test('the chat title names a language: the question carries it as h= (HX24)', as
 
 test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 stalls and Home refreshes', async ({ page }) => {
     await noSizeFloor(page)
-    let firstTitle = ''
-    let secondTitle = ''
+    // The two cards are chosen by name from the first row once it has drawn, never by which ask reaches the mock
+    // first: asks from several rows overlap, so that order differs per run (and per parallel worker's load).
+    let pick!: (names: { first: string; second: string }) => void
+    const picked = new Promise<{ first: string; second: string }>((resolve) => (pick = resolve))
     let releaseSecond!: () => void
     const secondReady = new Promise<void>((resolve) => {
         releaseSecond = resolve
@@ -167,13 +169,12 @@ test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 sta
         if (!url.protocol.startsWith('http') || url.hostname !== '127.0.0.1') return route.continue()
         if (url.pathname === '/tmdb/poster') {
             const title = url.searchParams.get('t') ?? ''
-            if (!firstTitle) firstTitle = title
-            else if (!secondTitle && title !== firstTitle) secondTitle = title
-            if (title === secondTitle) {
+            const { first, second } = await picked
+            if (title === second) {
                 markSecondStalled()
                 await secondReady
             }
-            const id = title === firstTitle ? '101' : title === secondTitle ? '202' : '303'
+            const id = title === first ? '101' : title === second ? '202' : '303'
             return route.fulfill({
                 json: { match: true, id, kind: 'film', title, year: 2020, poster: `/p${id}.jpg`, backdrop: null, overview: '' },
             })
@@ -186,11 +187,16 @@ test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 sta
 
     await page.goto('/')
     const row = page.locator('.home-row .strip').first()
-    await expect.poll(() => row.locator('.card').count()).toBeGreaterThanOrEqual(2)
+    await expect.poll(() => row.locator('.card .card-name').count()).toBeGreaterThanOrEqual(2)
+    const names = await row.locator('.card .card-name').allTextContents()
+    expect(names[0], 'two cards with one name would share an answer').not.toBe(names[1])
+    pick({ first: names[0], second: names[1] })
     await secondStalled
 
-    const card1 = row.locator('.card', { has: page.locator('.card-poster') }).first()
-    const card1Name = (await card1.locator('.card-name').textContent()) ?? ''
+    // Pinned by its link: a name can repeat or be a part of another.
+    const card1 = row.locator('.card').first()
+    const card1Href = await card1.getAttribute('href')
+    expect(card1Href).toBeTruthy()
     const img1 = card1.locator('.card-poster')
     await expect(img1).toHaveCount(1)
     await expect.poll(() => img1.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
@@ -233,7 +239,7 @@ test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 sta
     await expect.poll(() => row.locator('.card-poster').nth(1).evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
     await page.waitForTimeout(260)
 
-    const img1After = row.locator('.card', { hasText: card1Name }).first().locator('.card-poster')
+    const img1After = row.locator(`a.card[href="${card1Href}"]`).locator('.card-poster')
     const after = await img1After.evaluate((el: HTMLImageElement) => {
         const w = window as unknown as Record<string, unknown>
         ;(w.__p1Observer as MutationObserver | undefined)?.disconnect()

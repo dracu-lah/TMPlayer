@@ -287,7 +287,12 @@ for (const size of [
                 await page.reload()
                 const img = title(page).locator('img.title-logo')
                 await expect(img).toBeVisible()
-                await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(w)
+                // The page trims the clear margins on decode and swaps the picture for the trimmed one: measure
+                // only once that is done, never the file as served (the swap lands after the first paint).
+                await expect(img).toHaveAttribute('src', /^data:image\/png/)
+                const natural = await img.evaluate((el) => (el as HTMLImageElement).naturalWidth)
+                expect(natural, `${w} x ${h}`).toBeGreaterThan(w * 0.8)
+                expect(natural, `${w} x ${h}`).toBeLessThan(w)
                 const box = (await img.boundingBox())!
                 expect(box.width, `${w} x ${h}`).toBeLessThanOrEqual(340 * dp(size) + 1)
                 expect(box.height, `${w} x ${h}`).toBeLessThanOrEqual(56 * dp(size) + 1)

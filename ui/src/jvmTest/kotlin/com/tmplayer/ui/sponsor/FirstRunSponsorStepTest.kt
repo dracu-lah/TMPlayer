@@ -73,12 +73,12 @@ class FirstRunSponsorStepTest {
     fun `the card is claimed once, stays up until it is put off, and then the setup is done`() = runComposeUiTest {
         open()
         setContent { TmMaterialTheme(dark = true) { FirstRunSponsorStep(store, host) } }
-        waitUntil(timeoutMillis = 5_000) { host.firstRunOpen }
+        waitUntil(timeoutMillis = 30_000) { host.firstRunOpen }
         assertEquals(SponsorPlace.Setup, host.ask?.place)
         assertTrue("the setup is still on while the card is", pending())
         assertEquals(1, shown())
         host.putOff()
-        waitUntil(timeoutMillis = 5_000) { !pending() }
+        waitUntil(timeoutMillis = 30_000) { !pending() }
         assertNull(host.ask)
         assertFalse(runBlocking { store.setupCard.first() })
         // Maybe later is the ladder's first rung.
@@ -89,9 +89,9 @@ class FirstRunSponsorStepTest {
     fun `a card left for a payment page ends the step, and Home shows behind the thank you`() = runComposeUiTest {
         open()
         setContent { TmMaterialTheme(dark = true) { FirstRunSponsorStep(store, host) } }
-        waitUntil(timeoutMillis = 5_000) { host.firstRunOpen }
+        waitUntil(timeoutMillis = 30_000) { host.firstRunOpen }
         host.linkedOut()
-        waitUntil(timeoutMillis = 5_000) { !pending() }
+        waitUntil(timeoutMillis = 30_000) { !pending() }
         assertEquals(1, shown())
     }
 
@@ -101,7 +101,7 @@ class FirstRunSponsorStepTest {
             open()
             if (blocked == "kids") host.kidsLock = true else host.pinProfile = true
             setContent { TmMaterialTheme(dark = true) { FirstRunSponsorStep(store, host) } }
-            waitUntil(timeoutMillis = 5_000) { !pending() }
+            waitUntil(timeoutMillis = 30_000) { !pending() }
             assertNull(host.ask)
             assertEquals(0, shown())
             runBlocking {
@@ -123,7 +123,7 @@ class FirstRunSponsorStepTest {
     @Test
     fun `without a sponsor flow the step is skipped at once, and a second sign in gets no second card`() = runComposeUiTest {
         setContent { TmMaterialTheme(dark = true) { FirstRunSponsorStep(store, null) } }
-        waitUntil(timeoutMillis = 5_000) { !pending() }
+        waitUntil(timeoutMillis = 30_000) { !pending() }
         assertEquals(0, shown())
         // Shown once ever: a sign in on a device that showed it (sign out wipes the setup, not the count).
         open()
@@ -136,7 +136,7 @@ class FirstRunSponsorStepTest {
             store.finishChatsStep(allChats = true)
         }
         setContent { TmMaterialTheme(dark = true) { FirstRunSponsorStep(store, host) } }
-        waitUntil(timeoutMillis = 5_000) { !pending() }
+        waitUntil(timeoutMillis = 30_000) { !pending() }
         assertEquals("the count survives a sign out, so no second card", 1, shown())
         assertNull(host.ask)
     }

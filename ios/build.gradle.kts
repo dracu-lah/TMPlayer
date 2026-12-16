@@ -500,6 +500,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // that never runs on iOS, where the video engine reads the container.
             "VolumeSwipe", "HiddenTap", "LevelEdges", "PlayerSponsor", "PlayerEndHost", "PictureColourCodec",
             "AudioSpeedPath", "SeekFigureView",
+            // Batch 7 (2026-12-16): the session privacy gate, the carried brightness and the steady refresh rate.
+            "SessionPrivacy", "BrightnessCarry", "SteadyRefreshRate",
             // The engine chip's popover (Auto, HW, SW), which replaced the engine sheet (2026-12-12).
             "EnginePopover",
             "BareText",

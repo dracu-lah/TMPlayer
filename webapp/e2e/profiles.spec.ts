@@ -309,8 +309,9 @@ test('Remove all accounts signs every profile out and ends on the sign in', asyn
     await expect(page).toHaveURL(/\/signin/, { timeout: 20_000 })
     const book = await readBook(page)
     expect(book?.profiles.map((p) => [p.id, p.userId])).toEqual([['main', null]])
-    // Nothing of either profile is left (`addedMode` is the test server's page script, vite.e2e.ts).
-    expect((await storedKeys(page)).filter((k) => k !== 'addedMode')).toEqual([])
+    // Nothing of either profile is left (`addedMode` is the test server's page script, vite.e2e.ts; its
+    // presence makes the next load pin the theme into `settings`, 0f683a4e1, a device key and no profile's).
+    expect((await storedKeys(page)).filter((k) => k !== 'addedMode' && k !== 'settings')).toEqual([])
     await expect(page.getByRole('heading', { name: PICKER })).toHaveCount(0)
 })
 

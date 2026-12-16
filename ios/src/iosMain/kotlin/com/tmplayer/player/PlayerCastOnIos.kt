@@ -53,7 +53,7 @@ class PlayerCast(
 
         fun takeBack(positionMs: Long)
 
-        fun source(): Pair<CastSource, String>?
+        suspend fun source(): Pair<CastSource, String>?
 
         fun title(): String
 
@@ -99,6 +99,8 @@ class PlayerCast(
     fun seekBy(deltaMs: Long) = Unit
 
     fun addSubtitle(file: File, mime: String, label: String): Boolean = false
+
+    fun stopCasting() = Unit
 
     fun release() = Unit
 }

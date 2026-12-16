@@ -109,6 +109,9 @@ object Settings {
             else -> throw SettingNotFoundException(name)
         }
 
+        /** A float setting; iOS has none, so a caller reads "not set", as on a phone without it. */
+        fun getFloat(resolver: android.content.ContentResolver?, name: String): Float = throw SettingNotFoundException(name)
+
         fun getInt(resolver: android.content.ContentResolver?, name: String, def: Int): Int =
             runCatching { getInt(resolver, name) }.getOrDefault(def)
     }

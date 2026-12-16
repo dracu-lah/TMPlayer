@@ -23,7 +23,14 @@ const pan = (page: Page) =>
 async function openPaused(page: Page) {
     await openCard(page, 'Native Clip')
     await playsPast(page, 0.3)
+    // The seek is finished before any key is pressed: WebKit answers a second seek (Go to a time) made while
+    // this one is still in flight with the first one's position (CI run 49654156200 read 0.2 after a jump to 1 s).
+    // Read from the video's state, not a 'seeked' event: WebKit did not always fire it, and the wait then
+    // hung to the test timeout (CI run 49767110767).
     await page.locator('video').first().evaluate((v: HTMLVideoElement) => (v.pause(), (v.currentTime = 0.2)))
+    await expect
+        .poll(() => page.locator('video').first().evaluate((v: HTMLVideoElement) => !v.seeking && v.paused && Math.abs(v.currentTime - 0.2) < 0.05))
+        .toBe(true)
 }
 
 test.beforeEach(async ({ page }) => {
