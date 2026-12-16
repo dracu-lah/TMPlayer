@@ -2,9 +2,38 @@ package com.tmplayer.desktop.os
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.After
 import org.junit.Test
 
 class LinuxScaleTest {
+    @After fun clear() { System.clearProperty("sun.java2d.uiScale") }
+
+    @Test fun overrideSetsProperty() {
+        System.clearProperty("sun.java2d.uiScale")
+        LinuxScale.applyIfNeeded(mapOf("TMPLAYER_UI_SCALE" to "1.5"), linux = true) { null }
+        assertEquals("1.5", System.getProperty("sun.java2d.uiScale"))
+    }
+
+    @Test fun xrdbPathSetsPropertyOnX11() {
+        System.clearProperty("sun.java2d.uiScale")
+        LinuxScale.applyIfNeeded(mapOf("XDG_SESSION_TYPE" to "x11"), linux = true) { "Xft.dpi: 144" }
+        assertEquals("1.5", System.getProperty("sun.java2d.uiScale"))
+    }
+
+    @Test fun xrdbPathSkippedOnWayland() {
+        listOf(mapOf("XDG_SESSION_TYPE" to "wayland"), mapOf("WAYLAND_DISPLAY" to "wayland-0")).forEach {
+            System.clearProperty("sun.java2d.uiScale")
+            LinuxScale.applyIfNeeded(it, linux = true) { "Xft.dpi: 144" }
+            assertNull(System.getProperty("sun.java2d.uiScale"))
+        }
+    }
+
+    @Test fun overrideStillAppliesOnWayland() {
+        System.clearProperty("sun.java2d.uiScale")
+        LinuxScale.applyIfNeeded(mapOf("XDG_SESSION_TYPE" to "wayland", "TMPLAYER_UI_SCALE" to "2"), linux = true) { null }
+        assertEquals("2.0", System.getProperty("sun.java2d.uiScale"))
+    }
+
     @Test fun parsesFractionalScale() {
         assertEquals(1.5, LinuxScale.parseXftDpi("Xft.antialias:\t1\nXft.dpi:\t144\n")!!, 0.0)
         assertEquals(2.0, LinuxScale.parseXftDpi("Xft.dpi: 192")!!, 0.0)

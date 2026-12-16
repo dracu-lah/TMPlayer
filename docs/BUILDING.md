@@ -135,15 +135,18 @@ launcher's right click offers Continue watching, Downloads and Search (`tmplayer
 `--go=downloads`, `--go=search`, which a second launch hands to the running window).
 `DesktopIntegrationTest` fails if a `tg://` line appears in the build file or the packaging folder.
 On Linux the window is drawn through X11 (XWayland on Wayland), which can look soft at 125, 150 and
-200 percent. Before AWT loads, the launcher (`LinuxScale`) reads `Xft.dpi` from `xrdb -query` and, when
-it is 96 to 384 and not 96, sets `sun.java2d.uiScale` to dpi / 96 (1.5 at 144). It does nothing when
-`sun.java2d.uiScale` or `GDK_SCALE` is already set, when `xrdb` is missing, slow or prints garbage;
-`TMPLAYER_UI_SCALE=1.5` forces a value between 1 and 4. Plain X11 and GNOME without native scaling
-keep Xft.dpi at 96, so nothing changes there. For the picture to be sharp the compositor must let X11
-apps scale themselves: KDE Plasma, System Settings, Display, "Apply scaling themselves" (Legacy
-applications); GNOME 47+, `gsettings set org.gnome.mutter experimental-features
-"['scale-monitor-framebuffer','xwayland-native-scaling']"`. Otherwise the compositor stretches the
-window as before (a JBR with the `WLToolkit` option stays untried).
+200 percent. Before AWT loads, the launcher (`LinuxScale`) acts as follows. On plain X11 it reads
+`Xft.dpi` from `xrdb -query` and, when it is 96 to 384 and not 96, sets `sun.java2d.uiScale` to
+dpi / 96 (1.5 at 144). On a Wayland session (`XDG_SESSION_TYPE=wayland` or `WAYLAND_DISPLAY` set) it
+ignores Xft.dpi, because the compositor may stretch XWayland as well and the window would scale twice.
+It does nothing when `sun.java2d.uiScale` or `GDK_SCALE` is already set, or when `xrdb` is missing, slow
+or prints garbage. `TMPLAYER_UI_SCALE=1.5` forces a value between 1 and 4 on any session, and is the
+way to scale on Wayland. For the picture to be sharp the compositor must not stretch X11 windows too:
+Hyprland, `xwayland { force_zero_scaling = true }`; KDE Plasma, System Settings, Display, "Apply scaling
+themselves" (Legacy applications); GNOME 47+, `gsettings set org.gnome.mutter experimental-features
+"['scale-monitor-framebuffer','xwayland-native-scaling']"`; sway, set the output scale to 1.0 and use
+`TMPLAYER_UI_SCALE`. Otherwise the compositor stretches the window as before (a JBR with the
+`WLToolkit` option stays untried).
 
 ### Screen readers and the OS accessibility settings (WP-50)
 

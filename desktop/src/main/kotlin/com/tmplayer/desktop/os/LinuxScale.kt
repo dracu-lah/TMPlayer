@@ -8,8 +8,8 @@ import java.util.concurrent.TimeUnit
  * drawn at its real size where the compositor lets X11 apps scale themselves (KDE "apply scaling
  * themselves", GNOME 47+ with xwayland-native-scaling) instead of being stretched soft.
  *
- * The scale is `Xft.dpi / 96`. Where the compositor scales X11 windows for us, Xft.dpi stays 96
- * and nothing changes. A value the user set (`TMPLAYER_UI_SCALE`, `sun.java2d.uiScale`, `GDK_SCALE`)
+ * On plain X11 the scale is `Xft.dpi / 96`. On a Wayland session Xft.dpi is ignored (the compositor may
+ * stretch XWayland as well, which would scale twice); only `TMPLAYER_UI_SCALE` applies there. A value the user set (`TMPLAYER_UI_SCALE`, `sun.java2d.uiScale`, `GDK_SCALE`)
  * always wins. Every failure means doing nothing.
  */
 object LinuxScale {
@@ -43,14 +43,23 @@ object LinuxScale {
         return if (r == 1.0) null else r
     }
 
+    fun isWayland(env: Map<String, String>): Boolean =
+        env["XDG_SESSION_TYPE"].equals("wayland", ignoreCase = true) || !env["WAYLAND_DISPLAY"].isNullOrEmpty()
+
     fun applyIfNeeded(
         env: Map<String, String> = System.getenv(),
+        linux: Boolean = OsInfo.isLinux,
         query: () -> String? = ::xrdbQuery,
     ) {
-        if (!OsInfo.isLinux) return
+        if (!linux) return
         if (System.getProperty(PROPERTY) != null || env["GDK_SCALE"] != null) return
         val override = env["TMPLAYER_UI_SCALE"]
-        val scale = if (override != null) parseOverride(override) else runCatching { parseXftDpi(query()) }.getOrNull()
+        // On Wayland the compositor may still stretch XWayland, so Xft.dpi would scale twice: only the user's override applies.
+        val scale = when {
+            override != null -> parseOverride(override)
+            isWayland(env) -> null
+            else -> runCatching { parseXftDpi(query()) }.getOrNull()
+        }
         if (scale == null) return
         System.setProperty(PROPERTY, scale.toString())
         Logger.i(TAG, "$PROPERTY=$scale")
