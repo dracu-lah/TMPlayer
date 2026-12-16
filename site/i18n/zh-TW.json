@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "只有在你對「在我的裝置間同步」回答「是」時才有：你停下的位置、你看過的內容、稍後觀看、你的我的最愛聊天和清單，以及（在檔案第 3 版中）你的書籤和你更正過的標題，每一項都以其聊天和訊息編號加上簡短標題來表示。沒有聊天名稱、檔案名稱或設定。它是你自己「已儲存的訊息」中的一個小檔案，就地編輯，中間沒有 TMPlayer 伺服器。你可以在「設定」中關閉它，或把檔案也刪除。完整清單在 tmplayer.org/privacy。",
     "use_cases_14a2": "使用情境",
     "watch_your_own_telegram_cf6d": "觀看你自己的 Telegram 影片：用法與情境",
-    "wedding_family_and_trip_9d2b": "存在 Telegram 聊天裡的婚禮、家庭與旅行影片、課程、健身與活動錄影：可在電視、筆電或手機上觀看，離線或投放都行。"
+    "wedding_family_and_trip_9d2b": "存在 Telegram 聊天裡的婚禮、家庭與旅行影片、課程、健身與活動錄影：可在電視、筆電或手機上觀看，離線或投放都行。",
+    "can_i_watch_a_93f4": "婚禮或家庭影片能在電視上看嗎？",
+    "yes_install_tmplayer_on_fd05": "可以。在 Android TV 或 Fire TV 上安裝 TMPlayer，用 QR 碼登入並開啟聊天。影片在還沒下載完時就開始播放，大檔案也一樣，不用等整個下載完成。",
+    "can_i_watch_my_3140": "我的影片能離線觀看嗎，例如在飛機上？",
+    "yes_on_android_phones_127c": "可以，在 Android 手機、Android TV 和電腦上：出發前把影片儲存到裝置，沒有網路也能播放。網頁版邊載入邊播放，不保留下載內容。",
+    "can_i_cast_a_6f36": "能把影片投放到客廳電視嗎？",
+    "yes_from_tmplayer_on_92c5": "可以。在手機或電腦上的 TMPlayer 裡，可以投放到 Chromecast 或 Google TV。不支援 AirPlay。",
+    "does_tmplayer_find_videos_ff92": "TMPlayer 會幫我找影片嗎？能播放不允許儲存的聊天裡的影片嗎？",
+    "it_does_not_find_5d1d": "它不找影片：只播放你自己的 Telegram 帳號本來就能開啟的內容。不允許儲存的聊天裡的影片只在 TMPlayer 內播放，和 Telegram 一樣，不會被儲存或匯出。"
   },
   "features": {
     "jump_keys": "快速鍵",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer 播放的是你自己的 Telegram 帳號本來就能開啟的內容。它不會替你找影片，並遵守每個聊天自己的規則。",
     "more": "影片播不了？{a1}。",
     "more__a1": "先看你遇到的狀況",
-    "card": "婚禮、家庭影片、課程、旅行與健身：選一個，看看在哪裡觀看。"
+    "card": "婚禮、家庭影片、課程、旅行與健身：選一個，看看在哪裡觀看。",
+    "faq_h": "常見問題",
+    "faq_q1": "婚禮或家庭影片能在電視上看嗎？",
+    "faq_a1": "可以。在 Android TV 或 Fire TV 上安裝 TMPlayer，用 QR 碼登入並開啟聊天。影片在還沒下載完時就開始播放，大檔案也一樣，不用等整個下載完成。",
+    "faq_q2": "我的影片能離線觀看嗎，例如在飛機上？",
+    "faq_a2": "可以，在 Android 手機、Android TV 和電腦上：出發前把影片儲存到裝置，沒有網路也能播放。網頁版邊載入邊播放，不保留下載內容。",
+    "faq_q3": "能把影片投放到客廳電視嗎？",
+    "faq_a3": "可以。在手機或電腦上的 TMPlayer 裡，可以投放到 Chromecast 或 Google TV。不支援 AirPlay。",
+    "faq_q4": "TMPlayer 會幫我找影片嗎？能播放不允許儲存的聊天裡的影片嗎？",
+    "faq_a4": "它不找影片：只播放你自己的 Telegram 帳號本來就能開啟的內容。不允許儲存的聊天裡的影片只在 TMPlayer 內播放，和 Telegram 一樣，不會被儲存或匯出。"
   }
 }
