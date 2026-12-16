@@ -1480,12 +1480,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // hand over to, the sheet says it is too large rather than starting a slide show. Only
         // when the FFmpeg decoder really took the picture: a device decoder that undersells
         // itself is left to try, and its failure says the same thing.
-        val unwatchable = com.tmplayer.data.SoftwareDecode.unwatchable(
+        // A picture the CPU judge found too slow counts on any device, not only a weak one (TMP-FZCF).
+        val unwatchable = com.tmplayer.data.SoftwareDecode.beyondSoftware(
             format.sampleMimeType,
             format.width,
             format.height,
             hardware = false,
             weak = weakDevice,
+            judgedTooSlow = verdict == com.tmplayer.data.DecodeJudge.Verdict.SOFTWARE_TOO_SLOW,
         ) && DecoderSwitch.softwareVideoChosen(player)
         // The copy the viewer picked plays as picked, with the one line that names its codec.
         val swappable = playingQuality == 0 && !qualityHandPicked && !softwareSwapTried && !copyHandPicked &&
@@ -6930,6 +6932,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Stuck playing while the stream waited for bytes: the line, so no decoder or engine step (TMP-9USY).
             val starved = starvedStall(error)
             if (starved && answerStarvedStall()) return
+            // Stuck on a 4K picture the software decoder cannot keep up with: the "too large" sheet, no other engine.
+            val stalled = player?.videoFormat
+            if (stalled != null && com.tmplayer.data.SoftwareDecode.stallBeyondSoftware(
+                    stuck = EngineFailures.isStuckPlaying(error),
+                    starved = starved,
+                    softwareChosen = DecoderSwitch.softwareVideoChosen(player),
+                    mime = stalled.sampleMimeType,
+                    width = stalled.width,
+                    height = stalled.height,
+                    judgedTooSlow = DeviceDecode.softwareVerdictOf(stalled) == com.tmplayer.data.DecodeJudge.Verdict.SOFTWARE_TOO_SLOW,
+                ) && tooLargeForSoftware(stalled)
+            ) return
             if (retryWithoutTunneling(error)) return
             if ((error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
                     error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED) &&
@@ -12446,12 +12460,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val plan = decoderPlan ?: return false
         if (player == null) return false
         val format = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat
-        val tooSlow = weakDevice && format != null && com.tmplayer.data.SoftwareDecode.unwatchable(
+        val tooSlow = format != null && com.tmplayer.data.SoftwareDecode.beyondSoftware(
             format.sampleMimeType,
             format.width,
             format.height,
             hardware = false,
-            weak = true,
+            weak = weakDevice,
+            judgedTooSlow = DeviceDecode.softwareVerdictOf(format) == com.tmplayer.data.DecodeJudge.Verdict.SOFTWARE_TOO_SLOW,
         )
         if (!FormatRoute.switchesByItself(plan.trackType, plan.toFfmpeg, decodersSwitched, tooSlow, firstFrameReady)) return false
         // One budget with the remedy ladder: not once it spent this level or gave up ([RemedyRunner]).

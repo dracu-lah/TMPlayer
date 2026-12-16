@@ -213,4 +213,12 @@ class DecodeJudgeTest {
         assertFalse(DecodeJudge.wantsLightDecode(DecodeJudge.Picture(DecodeJudge.MIME_AV1, 10), hardware = false, cpu = miTv, remembered = null))
         assertFalse(DecodeJudge.wantsLightDecode(DecodeJudge.Picture("video/mp4v-es", 8, 1920, 1080), hardware = false, cpu = miTv, remembered = null))
     }
+
+    @Test
+    fun `a 4k 10-bit hevc on an SM6375 class phone is too slow in software unless remembered to keep up`() {
+        val sm6375 = DecodeJudge.Cpu(cores = 8, maxGhz = 2.2f, is64Bit = true)
+        val uhd = DecodeJudge.Picture(DecodeJudge.MIME_HEVC, 10, 3840, 2160, 30f)
+        assertEquals(Verdict.SOFTWARE_TOO_SLOW, DecodeJudge.judge(uhd, false, sm6375))
+        assertEquals(Verdict.SOFTWARE_FITS, DecodeJudge.judge(uhd, false, sm6375, remembered = true))
+    }
 }

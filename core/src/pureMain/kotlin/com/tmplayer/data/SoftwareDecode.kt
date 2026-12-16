@@ -50,6 +50,38 @@ object SoftwareDecode {
         heavy(mime, width, height, hardware, weak) && (width >= UHD_WIDTH || height >= UHD_HEIGHT)
 
     /**
+     * Whether a picture is beyond software on any device: [unwatchable] where the device is
+     * [weak], and also where the CPU judge ([DecodeJudge]) found it [judgedTooSlow]. A 4K 10-bit
+     * HEVC picture is about 250 Mpx/s, far past what the cores of a phone with plenty of memory
+     * decode, so such a device gets the same "too large" sheet instead of a ten second freeze.
+     */
+    fun beyondSoftware(
+        mime: String?,
+        width: Int,
+        height: Int,
+        hardware: Boolean,
+        weak: Boolean,
+        judgedTooSlow: Boolean,
+    ): Boolean = unwatchable(mime, width, height, hardware, weak = weak || judgedTooSlow)
+
+    /**
+     * Whether a stop that found playback stuck is the software decoder failing a 4K picture:
+     * [stuck] (nothing moved), not [starved] (not waiting for bytes), the FFmpeg decoder chosen
+     * ([softwareChosen]) and the picture [beyondSoftware]. The player then shows the "too large"
+     * sheet and offers no other engine, which would hit the same limit.
+     */
+    fun stallBeyondSoftware(
+        stuck: Boolean,
+        starved: Boolean,
+        softwareChosen: Boolean,
+        mime: String?,
+        width: Int,
+        height: Int,
+        judgedTooSlow: Boolean,
+    ): Boolean = stuck && !starved && softwareChosen &&
+        beyondSoftware(mime, width, height, hardware = false, weak = false, judgedTooSlow = judgedTooSlow)
+
+    /**
      * Whether the device is weak enough for [heavy] to matter: a television (the sticks are
      * phone chips of years ago at best) or a phone [DeviceFit] finds short of memory.
      */

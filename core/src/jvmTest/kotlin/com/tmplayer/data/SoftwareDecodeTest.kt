@@ -61,4 +61,43 @@ class SoftwareDecodeTest {
         assertFalse(SoftwareDecode.unwatchable(SoftwareDecode.MIME_HEVC, 3840, 2160, hardware = true, weak = true))
         assertFalse(SoftwareDecode.unwatchable(SoftwareDecode.MIME_HEVC, 3840, 2160, hardware = false, weak = false))
     }
+
+    private val hevc = SoftwareDecode.MIME_HEVC
+
+    @Test
+    fun `a cpu judged 4k picture is beyond software on a device that is not weak`() {
+        assertTrue(SoftwareDecode.beyondSoftware(hevc, 3840, 2160, hardware = false, weak = false, judgedTooSlow = true))
+        assertFalse(SoftwareDecode.beyondSoftware(hevc, 3840, 2160, hardware = false, weak = false, judgedTooSlow = false))
+        assertTrue(SoftwareDecode.beyondSoftware(hevc, 3840, 2160, hardware = false, weak = true, judgedTooSlow = false))
+        assertFalse(SoftwareDecode.beyondSoftware(hevc, 1920, 1080, hardware = false, weak = false, judgedTooSlow = true))
+        assertFalse(SoftwareDecode.beyondSoftware(hevc, 3840, 2160, hardware = true, weak = false, judgedTooSlow = true))
+        assertTrue(SoftwareDecode.beyondSoftware(hevc, 3840, 1600, hardware = false, weak = false, judgedTooSlow = true))
+    }
+
+    @Test
+    fun `a stuck stall beyond software needs stuck, not starved and the software decoder`() {
+        fun stall(stuck: Boolean = true, starved: Boolean = false, software: Boolean = true) =
+            SoftwareDecode.stallBeyondSoftware(stuck, starved, software, hevc, 3840, 2160, judgedTooSlow = true)
+        assertTrue(stall())
+        assertFalse(stall(starved = true))
+        assertFalse(stall(software = false))
+        assertFalse(stall(stuck = false))
+        assertFalse(SoftwareDecode.stallBeyondSoftware(true, false, true, hevc, 3840, 2160, judgedTooSlow = false))
+    }
+
+    @Test
+    fun `garbage mime or sizes never throw and are never beyond software`() {
+        val mimes = listOf(null, "", "image/jpeg", "audio/eac3", "video/", "\u0000", "x".repeat(10_000))
+        val sizes = listOf(0, -1, Int.MIN_VALUE, Int.MAX_VALUE)
+        for (m in mimes) for (w in sizes) for (h in sizes) {
+            SoftwareDecode.beyondSoftware(m, w, h, hardware = false, weak = true, judgedTooSlow = true)
+            SoftwareDecode.stallBeyondSoftware(true, false, true, m, w, h, judgedTooSlow = true)
+        }
+        for (m in listOf(null, "", "image/jpeg", "audio/eac3")) {
+            for (s in sizes) {
+                assertFalse(SoftwareDecode.beyondSoftware(m, s, s, hardware = false, weak = true, judgedTooSlow = true))
+                assertFalse(SoftwareDecode.stallBeyondSoftware(true, false, true, m, s, s, judgedTooSlow = true))
+            }
+        }
+    }
 }
