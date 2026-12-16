@@ -19,3 +19,9 @@ class VideoFrameProcessingException(message: String?, cause: Throwable? = null) 
         const val C_TIME_UNSET = Long.MIN_VALUE + 1
     }
 }
+
+/** Media3's frame processor; only the redraw request the player names. */
+object VideoFrameProcessor {
+    /** The effects that make the output draw its last frame again, Media3's. */
+    val REDRAW: List<Effect> = emptyList()
+}

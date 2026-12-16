@@ -290,6 +290,9 @@ object InputDevice {
 }
 
 class WindowManager {
+    /** The one screen, Android's (deprecated there for Activity.display). */
+    val defaultDisplay: Display get() = Display.Main
+
     class LayoutParams {
         var dimAmount: Float = 0f
         var flags: Int = 0
@@ -297,12 +300,18 @@ class WindowManager {
         var screenBrightness: Float = -1f
         var preferredDisplayModeId: Int = 0
         var layoutInDisplayCutoutMode: Int = 0
+        var rotationAnimation: Int = 0
 
         companion object {
             const val FLAG_KEEP_SCREEN_ON = 0x00000080
             const val FLAG_DIM_BEHIND = 0x00000002
             const val FLAG_SECURE = 0x00002000
             const val BRIGHTNESS_OVERRIDE_NONE = -1f
+            const val BRIGHTNESS_OVERRIDE_FULL = 1f
+            const val ROTATION_ANIMATION_ROTATE = 0
+            const val ROTATION_ANIMATION_CROSSFADE = 1
+            const val ROTATION_ANIMATION_JUMPCUT = 2
+            const val ROTATION_ANIMATION_SEAMLESS = 3
             const val LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT = 0
             const val LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES = 1
             const val LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS = 3
