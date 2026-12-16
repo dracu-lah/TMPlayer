@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -482,13 +483,14 @@ private fun NavCell(
             color = ink,
             maxLines = 1,
             // The cell was sized from the name measured on one line without wrapping; a fallback font (ダウンロード on Linux)
-            // can lay it out a hair wider than that, and a wrapping paragraph then breaks it onto a second line.
+            // can lay it out wider than that measure (37 dp measured, 60+ drawn), so the paragraph is also given room
+            // beyond the cell (see the modifier) and is never wrapped or ellipsised.
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             // Across the whole cell, centred, rather than at the name's own measured width: a paragraph laid out at
             // exactly that (rounded) width counts a Chinese, Japanese or Korean name as not fitting on macOS's fonts.
-            modifier = Modifier.padding(horizontal = 4.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 4.dp).fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally, unbounded = true),
         )
     }
 }
