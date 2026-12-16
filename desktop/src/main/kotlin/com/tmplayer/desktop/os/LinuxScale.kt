@@ -60,8 +60,10 @@ object LinuxScale {
         val p = ProcessBuilder("xrdb", "-query").redirectErrorStream(false)
             .redirectError(ProcessBuilder.Redirect.DISCARD).start()
         p.outputStream.close()
-        val out = p.inputStream.readNBytes(200_000)
+        // Read on another thread: a hung xrdb (dead X server) must not stall the launch past the timeout.
+        val out = java.util.concurrent.CompletableFuture.supplyAsync { p.inputStream.readNBytes(200_000) }
         if (!p.waitFor(TIMEOUT_MS, TimeUnit.MILLISECONDS)) { p.destroyForcibly(); return@runCatching null }
-        if (p.exitValue() != 0) null else String(out, Charsets.UTF_8)
+        val bytes = out.get(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        if (p.exitValue() != 0) null else String(bytes, Charsets.UTF_8)
     }.getOrNull()
 }
