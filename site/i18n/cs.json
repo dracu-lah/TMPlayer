@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "Jen pokud řeknete ano Synchronizovat mezi mými zařízeními: kde jste skončili, co jste sledovali, Přehrát později, vaše oblíbené chaty a seznamy a ve verzi 3 souboru vaše záložky a opravené tituly, každé podle jeho chatu a čísla zprávy s krátkým názvem. Žádné názvy chatů, názvy souborů ani nastavení. Je to jeden malý soubor ve vašich vlastních Uložených zprávách, upravovaný na místě, a mezi tím není žádný server TMPlayeru. Vypněte to v Nastavení, nebo smažte i ten soubor. Úplný seznam je na tmplayer.org/privacy.",
     "use_cases_14a2": "Využití",
     "watch_your_own_telegram_cf6d": "Sledujte vlastní videa z Telegramu: nápady a využití",
-    "wedding_family_and_trip_9d2b": "Videa ze svatby, z rodiny a z cest, kurzy, cvičení a záznamy akcí v chatech Telegramu: v televizi, na notebooku nebo v telefonu, offline i přes Cast."
+    "wedding_family_and_trip_9d2b": "Videa ze svatby, z rodiny a z cest, kurzy, cvičení a záznamy akcí v chatech Telegramu: v televizi, na notebooku nebo v telefonu, offline i přes Cast.",
+    "can_i_watch_a_93f4": "Můžu si pustit svatební nebo rodinné video v televizi?",
+    "yes_install_tmplayer_on_fd05": "Ano. Nainstalujte TMPlayer na Android TV nebo Fire TV, přihlaste se QR kódem a otevřete chat. Video se spustí, zatímco ještě přichází, i velký soubor, takže nemusíte čekat na celé stažení.",
+    "can_i_watch_my_3140": "Můžu se dívat na svá videa offline, třeba v letadle?",
+    "yes_on_android_phones_127c": "Ano, na telefonech s Androidem, Android TV a počítačích: uložte video do zařízení před odjezdem a přehraje se bez připojení. Webová aplikace přehrává video při načítání a stahování si nechává.",
+    "can_i_cast_a_6f36": "Můžu video poslat přes Cast do televize v obýváku?",
+    "yes_from_tmplayer_on_92c5": "Ano. Z TMPlayeru v telefonu nebo počítači můžete odesílat na Chromecast nebo Google TV. AirPlay se nepodporuje.",
+    "does_tmplayer_find_videos_ff92": "Hledá TMPlayer videa za mě, nebo přehrává videa z chatu, který ukládání nepovoluje?",
+    "it_does_not_find_5d1d": "Videa nehledá: přehrává jen to, co váš vlastní účet Telegramu už umí otevřít. Video z chatu, který ukládání nepovoluje, se přehraje uvnitř TMPlayeru, stejně jako v Telegramu, a neukládá se ani nevyváží."
   },
   "features": {
     "jump_keys": "Zkratky",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer přehrává to, co váš vlastní účet Telegramu už umí otevřít. Videa za vás nehledá a řídí se pravidly každého chatu.",
     "more": "Video se nepřehrává? {a1}.",
     "more__a1": "Začněte tím, co vidíte",
-    "card": "Svatba, rodinná videa, kurzy, cesty a cvičení: vyberte si svůj případ a zjistěte, kde ho sledovat."
+    "card": "Svatba, rodinná videa, kurzy, cesty a cvičení: vyberte si svůj případ a zjistěte, kde ho sledovat.",
+    "faq_h": "Otázky",
+    "faq_q1": "Můžu si pustit svatební nebo rodinné video v televizi?",
+    "faq_a1": "Ano. Nainstalujte TMPlayer na Android TV nebo Fire TV, přihlaste se QR kódem a otevřete chat. Video se spustí, zatímco ještě přichází, i velký soubor, takže nemusíte čekat na celé stažení.",
+    "faq_q2": "Můžu se dívat na svá videa offline, třeba v letadle?",
+    "faq_a2": "Ano, na telefonech s Androidem, Android TV a počítačích: uložte video do zařízení před odjezdem a přehraje se bez připojení. Webová aplikace přehrává video při načítání a stahování si nechává.",
+    "faq_q3": "Můžu video poslat přes Cast do televize v obýváku?",
+    "faq_a3": "Ano. Z TMPlayeru v telefonu nebo počítači můžete odesílat na Chromecast nebo Google TV. AirPlay se nepodporuje.",
+    "faq_q4": "Hledá TMPlayer videa za mě, nebo přehrává videa z chatu, který ukládání nepovoluje?",
+    "faq_a4": "Videa nehledá: přehrává jen to, co váš vlastní účet Telegramu už umí otevřít. Video z chatu, který ukládání nepovoluje, se přehraje uvnitř TMPlayeru, stejně jako v Telegramu, a neukládá se ani nevyváží."
   }
 }
