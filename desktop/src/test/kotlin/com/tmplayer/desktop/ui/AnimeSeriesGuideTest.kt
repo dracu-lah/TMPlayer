@@ -110,7 +110,7 @@ class AnimeSeriesGuideTest {
         }
     }
 
-    private fun androidx.compose.ui.test.ComposeUiTest.untilText(text: String, timeoutMs: Long = 30_000) {
+    private fun androidx.compose.ui.test.ComposeUiTest.untilText(text: String, timeoutMs: Long = 120_000) {
         waitUntil(timeoutMillis = timeoutMs) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 

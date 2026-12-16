@@ -172,7 +172,9 @@ class DetailNoShiftTest {
     }
 
     private fun ComposeUiTest.advance(until: () -> Boolean) {
-        repeat(200) {
+        // A real-time deadline, not a step count: a slow CI runner gets the same patience as a fast one.
+        val deadline = System.nanoTime() + 120_000_000_000L
+        while (System.nanoTime() < deadline) {
             step()
             if (until()) return
         }
