@@ -53,11 +53,12 @@ test('Fix this video on the video page: the field starts with the title shown, S
     await field(page).fill('My Own Title (2021)')
     await sheet(page).getByRole('button', { name: 'Save' }).click()
     await expect(sheet(page)).toBeHidden()
-    await expect(page.locator('.detail-title')).toHaveText('My Own Title (2021)')
+    // The page's title is set as a mark, which leaves a bracketed year off (9c3e6de6b); the sheet field keeps the saved words.
+    await expect(page.locator('.detail-title')).toHaveText('My Own Title')
     await expect(rename(page)).toBeFocused()
     await shot(page, 'renamed', info)
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page.locator('.detail-title')).toHaveText('My Own Title (2021)')
+    await expect(page.locator('.detail-title')).toHaveText('My Own Title')
     // The sheet starts from the rename, and offers to take it off.
     await rename(page).click()
     await expect(field(page)).toHaveValue('My Own Title (2021)')
