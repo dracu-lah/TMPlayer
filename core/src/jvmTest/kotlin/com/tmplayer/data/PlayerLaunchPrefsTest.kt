@@ -6,6 +6,7 @@ import com.tmplayer.player.SpeedMemory
 import com.tmplayer.player.SubtitleSize
 import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.SyncDelays
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -192,15 +193,20 @@ class PlayerLaunchPrefsTest {
         val raw = SettingsStore.openDataStore(File(dir, SettingsStore.FILE_NAME))
         // Emit only the initial snapshot on `data` and hold subsequent emissions so any update
         // seen in `launchPrefs` must come from `onDirectEdited` rather than async flow collection.
+        val initialDelivered = CompletableDeferred<Unit>()
         val heldFlowStore = object : DataStore<Preferences> {
             override val data: Flow<Preferences> = flow {
                 emit(raw.data.first())
+                initialDelivered.complete(Unit)
                 emptyFlow<Preferences>().collect {}
             }
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 raw.updateData(transform)
         }
         val store = SettingsStore(heldFlowStore)
+        // The collector's one emission must land before any edit, or a slow read on a busy machine
+        // delivers that stale snapshot after the edit and overwrites it.
+        initialDelivered.await()
         val item = sampleItem(chatId = 77L, messageId = 88L)
         store.setResumeRewindMs(0L)
         assertEquals(0L, store.playerLaunchPrefs().resumeStartFor(item))

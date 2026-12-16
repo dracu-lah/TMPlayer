@@ -101,8 +101,14 @@ class SignInMoreTvTest {
         remoteWindow(rule.activity.window.decorView.parent)
         rule.waitForIdle()
         // The first frame of the window can still be on its way when the rule reports idle (seen as
-        // count(More) 0 in long, loaded runs only). Give it a bounded moment; the tests still assert.
-        runCatching { rule.waitUntil(5_000) { count(more) > 0 } }
+        // count(More) 0 in long, loaded runs only). Step the test clock frame by frame, bounded; the
+        // tests still assert.
+        var frames = 0
+        while (count(more) == 0 && frames++ < 60) {
+            rule.mainClock.advanceTimeByFrame()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        rule.waitForIdle()
     }
 
     private fun remoteWindow(viewRoot: Any) {
