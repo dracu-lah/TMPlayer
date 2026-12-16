@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.runComposeUiTest
@@ -150,6 +151,7 @@ class DetailNoShiftTest {
         mainClock.advanceTimeByFrame()
         open = true
         mainClock.advanceTimeByFrame()
+        if (onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isEmpty()) println("DIAG second visit tree:\n" + onRoot().printToString(200))
         assertTrue("the second visit draws the extras at once", onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isNotEmpty())
         val again = playBounds()
         repeat(10) { step() }

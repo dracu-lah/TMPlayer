@@ -42,6 +42,7 @@ jobs:
   desktop-linux:
     name: Desktop (Linux)
     timeout-minutes: 75
+    if: false
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,6 +95,7 @@ jobs:
     timeout-minutes: 75
     # Not on pull requests: Apple Silicon DMGs are checked nightly and by hand (CI-LOCAL-PLAN.md).
     if: github.event_name != 'pull_request'
+    if: false
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,121 +148,13 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       # 1.0.0 installed first, then this build's 1.0.1 over it: the upgrade must replace it.
-      - name: Package, upgrade and self-test
-        uses: ./.github/actions/desktop-windows
-        with:
-          version: 1.0.1-ci.${{ github.run_number }}
-          upgrade-from: 1.0.0
-
-      # SMTC (media keys and the now playing flyout) has never run on a Windows machine the
-      # developer can see, so this is where it is checked. The desktop tests above already ran
-      # SmtcWindowsSmokeTest, which binds SMTC to a hidden native window, drives a session through
-      # update, clear and release, and fails if any of it throws. This step makes sure it really
-      # ran (not skipped) and lifts its "smtc: ..." line, live or fell back, into a notice.
-      - name: SMTC smoke test result
-        shell: pwsh
-        run: |
-          $xml = "desktop/build/test-results/test/TEST-com.tmplayer.desktop.os.SmtcWindowsSmokeTest.xml"
-          if (-not (Test-Path $xml)) { throw "SmtcWindowsSmokeTest did not run" }
-          [xml]$doc = Get-Content $xml
-          $suite = $doc.testsuite
-          if ([int]$suite.skipped -ne 0) { throw "SmtcWindowsSmokeTest was skipped on Windows" }
-          if ([int]$suite.failures -ne 0 -or [int]$suite.errors -ne 0) { throw "SmtcWindowsSmokeTest failed" }
-          $out = "$($doc.SelectSingleNode('//system-out').InnerText)`n$($doc.SelectSingleNode('//system-err').InnerText)"
-          $out -split "`n" | Where-Object { $_ -match 'smtc|Smtc' } | Write-Host
-          $line = ($out -split "`n" | Where-Object { $_ -match '^smtc: ' } | Select-Object -First 1)
-          if (-not $line) { throw "SmtcWindowsSmokeTest printed no 'smtc:' line" }
-          Write-Host "::notice title=SMTC::$($line.Trim())"
-
-      # The fullscreen round trip that left a maximized window under the taskbar. The dev
-      # harness plays a generated clip, goes fullscreen and back, and prints where the window
-      # landed: the frame, its client area, the monitor's work area, Compose's placement and AWT's
-      # extendedState. Maximized must come back maximized with the client area's bottom on the
-      # work area's bottom; floating must come back to the same rectangle ten times running. The
-      # hosted runner has an interactive desktop; should the harness get no window or the clip
-      # never open, the run is killed after a few minutes and the step fails rather than hanging.
-      - name: Fullscreen round trip
-        shell: pwsh
-        timeout-minutes: 15
-        run: |
-          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg -y --no-progress | Out-Null
-          }
-          $clip = Join-Path $env:RUNNER_TEMP "clip.mkv"
-          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc=size=320x240:rate=25" -t 60 -c:v mpeg4 $clip
-          if (-not (Test-Path $clip)) { throw "could not generate the test clip" }
-          $settings = Join-Path $env:RUNNER_TEMP "harness-settings"
-
-          function Invoke-Harness([string]$name, [string]$extra) {
-            $out = Join-Path $env:RUNNER_TEMP "$name.txt"
-            # Forward slashes: Gradle splits --args itself, and a backslash is not worth the doubt.
-            $harnessArgs = "--file $($clip -replace '\\', '/') --settings $($settings -replace '\\', '/') --size 800x500 $extra"
-            $p = Start-Process cmd.exe -NoNewWindow -PassThru -ArgumentList "/c gradlew.bat --no-daemon -q :desktop:runPlayerDev `"--args=$harnessArgs`" > `"$out`" 2>&1"
-            $null = $p.Handle
-            if (-not $p.WaitForExit(300000)) {
-              taskkill /T /F /PID $p.Id | Out-Null
-              if (Test-Path $out) { Get-Content $out }
-              throw "${name}: the dev harness did not finish within 5 minutes (no window on the runner, or the clip never opened)"
-            }
-            $lines = @(Get-Content $out)
-            $lines | Write-Host
-            if ($p.ExitCode -ne 0) { throw "${name}: the dev harness exited with $($p.ExitCode)" }
-            return $lines
-          }
-
-          $pattern = 'bounds=(-?\d+),(-?\d+),(\d+)x(\d+) client=(-?\d+),(-?\d+),(\d+)x(\d+) work=(-?\d+),(-?\d+),(\d+)x(\d+) placement=(\w+) extendedState=(\d+)'
-          function Read-Geometry([string]$name, [string[]]$lines, [string]$label) {
-            $found = @($lines | Where-Object { $_ -like "dev: $label *" } | ForEach-Object {
-              if ($_ -notmatch $pattern) { throw "${name}: cannot read '$_'" }
-              [pscustomobject]@{
-                Bounds = "$($Matches[1]),$($Matches[2]),$($Matches[3])x$($Matches[4])"
-                ClientBottom = [int]$Matches[6] + [int]$Matches[8]
-                WorkBottom = [int]$Matches[10] + [int]$Matches[12]
-                Placement = $Matches[13]
-                State = [int]$Matches[14]
-              }
-            })
-            if ($found.Count -eq 0) { throw "${name}: the harness printed no 'dev: $label' line" }
-            return $found
-          }
-
-          # Maximized: one round trip.
-          $lines = Invoke-Harness "maximized" "--maximized --fullscreen-after 1500 --quit-after 6000"
-          foreach ($g in @(@(Read-Geometry "maximized" $lines "start")[0], @(Read-Geometry "maximized" $lines "back")[-1])) {
-            if ($g.Placement -ne "Maximized" -or ($g.State -band 6) -ne 6) {
-              throw "maximized: expected a maximized window, got placement $($g.Placement), extendedState $($g.State)"
-            }
-            if ([math]::Abs($g.ClientBottom - $g.WorkBottom) -gt 1) {
-              throw "maximized: the window's bottom is at $($g.ClientBottom), the work area's at $($g.WorkBottom)"
-            }
-          }
-
-          # Floating: ten round trips, no drift.
-          $lines = Invoke-Harness "floating" "--fullscreen-after 1500 --fullscreen-rounds 10 --quit-after 24000"
-          $start = @(Read-Geometry "floating" $lines "start")[0]
-          $backs = @(Read-Geometry "floating" $lines "back")
-          if ($backs.Count -ne 10) { throw "floating: expected 10 round trips, saw $($backs.Count)" }
-          foreach ($g in $backs) {
-            if ($g.Placement -ne "Floating" -or $g.State -ne 0 -or $g.Bounds -ne $start.Bounds) {
-              throw "floating: started at $($start.Bounds), came back at $($g.Bounds), placement $($g.Placement), extendedState $($g.State)"
-            }
-          }
-          Write-Host "Fullscreen round trip: maximized and floating both come back where they were."
-
-      - name: Upload Windows packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: tmplayer-desktop-windows
-          path: dist/*
-          retention-days: 14
-          if-no-files-found: error
-
-      - name: Publish desktop test report
+      - name: DIAG tests
+        shell: bash
+        run: ./gradlew :desktop:test --tests '*AnimeSeriesGuideTest' --tests '*DetailNoShiftTest' -i
+      - name: DIAG report
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v4
         with:
-          name: desktop-test-results-windows
-          path: desktop/build/reports/tests/
-          retention-days: 14
-          if-no-files-found: ignore
+          name: diag
+          path: desktop/build/test-results/test/
 

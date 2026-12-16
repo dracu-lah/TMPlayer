@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
@@ -110,8 +112,13 @@ class AnimeSeriesGuideTest {
         }
     }
 
-    private fun androidx.compose.ui.test.ComposeUiTest.untilText(text: String, timeoutMs: Long = 120_000) {
-        waitUntil(timeoutMillis = timeoutMs) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun androidx.compose.ui.test.ComposeUiTest.untilText(text: String, timeoutMs: Long = 40_000) {
+        try {
+            waitUntil(timeoutMillis = timeoutMs) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            println("DIAG waiting for $text; asked=$asked\n" + androidx.compose.ui.test.run { onRoot().printToString(300) })
+            throw e
+        }
     }
 
     @Test
