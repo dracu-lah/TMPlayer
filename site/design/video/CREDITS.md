@@ -106,3 +106,13 @@ model `gemini-omni-1.2-flash`, Interactions API, image-to-video from those keyfr
 `public/audio/vo-user/01-sheru-boss/boss2/` (gitignored). Generated with the project's own API key under
 Google's Gemini API terms; images and clips carry SynthID, so disclose "AI generated" where a platform asks.
 Prompts: `tools/styles/boss_char_prompts.json`; details and picks: `public/assets/footage/01-sheru-boss/CHARACTER.md`.
+
+## Tamil mass-intro reel (style 05, 2026-12-16)
+
+- Music: Mixkit "Thunder" (318, Arulo), Mixkit Stock Music Free License, same file as style 01 (`public/audio/music-styles/01-sheru-boss.mp3`), cut so its drop (20.155 s in the file) lands at 9.0 s. No commercial film song is in the render.
+- SFX: whistle, riser and sub boom are synthesised by `tools/styles/tamil_sfx.py` (original, no licence); the crowd cheer and hits are the Mixkit files already listed for the styles set.
+- Font: Noto Sans Tamil (SIL OFL 1.1), `public/fonts/NotoSansTamil.ttf`, note in `public/fonts/licenses/OFL-notosanstamil.txt`.
+- Components: remocn `impact-shake` and `anamorphic-flare` (shadcn registry, copied into `src/components/remocn`).
+- Voice: Gemini TTS (Charon), Tamil, AI generated; label the post as AI-generated or altered.
+- Logo: `art/player.svg` (the current intro mark) rendered to `public/assets/art/tmplayer-logo.png`.
+- Trend references (not used in the render): `refs/tamil/` is gitignored, see `refs/tamil/REFS.md`.
