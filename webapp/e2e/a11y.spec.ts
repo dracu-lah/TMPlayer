@@ -169,18 +169,18 @@ test('a chat has one bar at the foot, no floating bars overlap, and the last row
     expect(covered, 'px of the last card under the chat bar').toBeLessThanOrEqual(0)
 })
 
-// Raju 10.3: Sign out was the widest, filled red button on the page. It is a quiet outlined row now,
-// and it asks first with a sentence that names what goes with it; Cancel leaves everything as it was.
+// Raju 10.3: Sign out was the widest, filled red button on the page. It is a quiet row now (since UR-04,
+// 6ef1ba06e, a Red tile row in its own card, the outline is the TV's), and it asks first with a sentence that names what goes with it; Cancel leaves everything as it was.
 test('Sign out is a quiet row that asks first', async ({ page }) => {
     await page.goto('/settings')
     const button = page.getByRole('button', { name: 'Sign out of Telegram' })
     await expect(button).toBeVisible()
     const look = await button.evaluate((el) => {
         const s = getComputedStyle(el)
-        return { background: s.backgroundColor, border: s.borderTopWidth }
+        return { background: s.backgroundColor }
     })
     expect(look.background, 'no filled background').toMatch(/^rgba\(0, 0, 0, 0\)$|^transparent$/)
-    expect(look.border, 'an outline instead').not.toBe('0px')
+    await expect(page.locator('.set-card').filter({ has: button }), 'a row in its own card, not a wide button').toHaveCount(1)
     await button.click()
     const ask = page.getByRole('dialog')
     await expect(ask.getByRole('heading', { name: 'Sign out of Telegram as Dana Test?' })).toBeVisible()
