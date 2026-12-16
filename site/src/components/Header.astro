@@ -30,8 +30,8 @@ const cur = (id: PageId) => (id === page ? 'page' : undefined);
     </a>
 
     {/* Home, then what a visitor checks first: whether it runs on their television, what it does,
-        how hard the install is, and a More menu for the questions about trust and
-        sponsoring. The icons and the GitHub row show
+        how hard the install is, and a More menu for the questions about trust, sponsoring and the sibling app
+        TMPlayer Music (user, 2026-12-07). The icons and the GitHub row show
         only in the phone's menu card. */}
     <nav class="nav-links" id="site-nav" aria-label={t('common.primary')} data-glide>
         <a href={l(lang, '/')} aria-current={cur('home')}><span class="nav-ico" aria-hidden="true"><Icon name="home" /></span><span><T k="common.home" /></span></a>
@@ -44,6 +44,7 @@ const cur = (id: PageId) => (id === page ? 'page' : undefined);
             <a style="--i:0" href={l(lang, '/guides/')} aria-current={cur('guides')}><span class="nav-ico" aria-hidden="true"><Icon name="play-card" /></span><span><T k="common.guides" /></span></a>
             <a style="--i:1" href={l(lang, '/faq/')} aria-current={cur('faq')}><span class="nav-ico" aria-hidden="true"><Icon name="question-card" /></span><span><T k="common.questions" /></span></a>
             <a style="--i:2" href="/support/"><span class="nav-ico" aria-hidden="true"><Icon name="hand-heart" /></span><span><T k="common.sponsor" /></span></a>
+            <a style="--i:3" href="https://music.tmplayer.org/" rel="noopener"><span class="nav-ico" aria-hidden="true"><Icon name="music-note" /></span><span>TMPlayer Music</span></a>
           </div>
         </details>
         <a class="nav-dl" href={l(lang, '/download/')} aria-current={cur('download')}><T k="common.download" /></a>

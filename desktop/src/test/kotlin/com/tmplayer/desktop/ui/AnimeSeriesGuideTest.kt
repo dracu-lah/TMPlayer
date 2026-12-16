@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
@@ -110,8 +112,23 @@ class AnimeSeriesGuideTest {
         }
     }
 
-    private fun androidx.compose.ui.test.ComposeUiTest.untilText(text: String, timeoutMs: Long = 120_000) {
-        waitUntil(timeoutMillis = timeoutMs) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    /**
+     * Waits for [text] to be on the page. The window is the test default (1024 by 768), where the
+     * episode rows start a few pixels inside its bottom edge, so whether the first one is laid out
+     * hangs on the platform's font heights (Windows put it outside): the list is kept scrolled to
+     * [row] (when given) while waiting, so the wait is for the data and not for a line of text.
+     */
+    private fun androidx.compose.ui.test.ComposeUiTest.untilText(text: String, row: Int? = null, timeoutMs: Long = 50_000) {
+        try {
+            waitUntil(timeoutMillis = timeoutMs) {
+                val there = onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+                if (!there && row != null) onNode(hasScrollToIndexAction()).performScrollToIndex(row)
+                there
+            }
+        } catch (e: Throwable) {
+            println("DIAG waiting for $text; asked=$asked\n" + onRoot().printToString(300))
+            throw e
+        }
     }
 
     @Test
@@ -119,7 +136,7 @@ class AnimeSeriesGuideTest {
         install()
         panel(show(3, 5, 6))
         // The episodes the chat lacks come by number with the streaming list's titles.
-        untilText("Not in this chat")
+        untilText("Not in this chat", row = 2)
         onNode(hasScrollToIndexAction()).performScrollToIndex(3)
         untilText("S1 E4")
         assertTrue("episode 4 is a quiet gap, not a video", onAllNodesWithText("Not in this chat").fetchSemanticsNodes().isNotEmpty())
@@ -132,7 +149,7 @@ class AnimeSeriesGuideTest {
     fun `an episode nobody named reads Episode 40 over the shows own picture with its number`() = runComposeUiTest {
         install()
         panel(show(3, 5, 6))
-        untilText("Not in this chat")
+        untilText("Not in this chat", row = 2)
         onNode(hasScrollToIndexAction()).performScrollToIndex(39)
         untilText("S1 E40")
         onNodeWithText("Episode 40").assertExists()

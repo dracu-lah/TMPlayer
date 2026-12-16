@@ -220,8 +220,6 @@ class SettingsRowsTvFocusTest {
         rule.waitForIdle()
         // No Clear history here: the posters switch under it, or in a build without the lookups the row above.
         rule.waitUntil(5_000) { rule.waitForIdle(); focused("Show posters and overviews") || focused("Chosen chats") }
-        // The row leaves once the emptied list reaches the screen: a slow runner is a frame behind.
-        rule.waitUntil(5_000) { rule.waitForIdle(); rule.onAllNodesWithText("Clear favourites").fetchSemanticsNodes().isEmpty() }
         assertEquals(0, rule.onAllNodesWithText("Clear favourites").fetchSemanticsNodes().size)
     }
 

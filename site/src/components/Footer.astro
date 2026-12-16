@@ -12,6 +12,10 @@ import { l } from '../i18n/links';
 const lang = Astro.locals.lang;
 const t = (k: string) => text(lang, k);
 
+// TMPlayer Music, the sibling app for the audio files in your own Telegram chats, by the same
+// author. ON now that music.tmplayer.org has a release: the bottom row names it beside nevil.dev,
+// the name alone, with no claim about what it does.
+const SHOW_MUSIC_LINK = true;
 const english = !lang?.path;
 // English-only pages, in literal English like the pages themselves.
 const formats = [
@@ -124,6 +128,7 @@ const compare = [
         <a href="/signing/"><T k="common.code_signing" /></a>
         <a href="https://github.com/dracu-lah/TMPlayer" rel="noopener"><T k="common.source" /></a>
         <a href="https://nevil.dev" rel="noopener">nevil.dev</a>
+        {SHOW_MUSIC_LINK && <a class="footer-sibling" href="https://music.tmplayer.org/" rel="noopener"><Icon name="music-note" /> TMPlayer Music</a>}
       </nav>
     </div>
   </div>
