@@ -127,6 +127,8 @@ async function faults(page: Page, atEnd: boolean): Promise<string[]> {
             if (!el.matches(named)) continue
             for (const part of [el, ...el.querySelectorAll<HTMLElement>('*')]) {
                 const st = getComputedStyle(part)
+                // A settings row's second line is one line with an ellipsis on purpose (41415201c); its title names the row.
+                if (part.matches('.set-list .set-sub')) continue
                 if (st.textOverflow === 'ellipsis' && part.scrollWidth > part.clientWidth + 1 && hasOwnText(part)) out.push(`ELLIPSIS ${label(part)} ${part.scrollWidth}>${part.clientWidth}`)
             }
         }
