@@ -12,6 +12,8 @@ import Band from '../../../../components/Band.astro';
 import Cards from '../../../../components/Cards.astro';
 import LinkCard from '../../../../components/LinkCard.astro';
 import MoreHelp from '../../../../components/guides/MoreHelp.astro';
+import FaqItem from '../../../../components/FaqItem.astro';
+import JsonLd from '../../../../components/JsonLd.astro';
 import StarBand from '../../../../components/StarBand.astro';
 import T from '../../../../components/T.astro';
 import type { Guide } from '../../../../components/guides/ld';
@@ -43,6 +45,13 @@ const cases = [
   ['event', '/guides/watch-telegram-videos-without-downloading/'],
   ['shared', '/guides/external-player-for-telegram/'],
 ];
+// Four questions, in English for the FAQPage JSON-LD (JsonLd translates them by their text).
+const faq = [1, 2, 3, 4].map((i) => [english[`guide_use_cases.faq_q${i}`], english[`guide_use_cases.faq_a${i}`]]);
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+};
 const where = [
   ['tv', '/guides/telegram-videos-on-android-tv/'],
   ['cast', '/guides/cast-telegram-videos-to-chromecast/'],
@@ -53,6 +62,7 @@ const where = [
 ];
 ---
 <GuidePage page="guide_use_cases" title={g('title')} socialTitle={g('social_title')} description={g('description')} ld={ld}>
+  <JsonLd slot="head" data={faqLd} />
 
   <PageHead lede={g('lede')} updated={ld.path}>
     <Crumbs slot="crumbs" here={g('crumb')} />
@@ -83,7 +93,13 @@ const where = [
     </div>
   </Band>
 
-  <MoreHelp>
+  <Band wave body id="questions" title={g('faq_h')}>
+    <div class="faq" data-reveal>
+      {[1, 2, 3, 4].map((i) => <FaqItem q={g(`faq_q${i}`)} name="faq">{g(`faq_a${i}`)}</FaqItem>)}
+    </div>
+  </Band>
+
+  <MoreHelp tonal>
     <T k="guide_use_cases.more"><a href={l('/guides/telegram-video-not-playing/')} slot="a1">{g('more__a1')}</a></T>
   </MoreHelp>
 

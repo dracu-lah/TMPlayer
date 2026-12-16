@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Pull Search Console data (read-only) into seo-data/api-<date>/ as JSON.
 # Needs: gcloud application-default login, curl, jq. No secrets stored here.
-# Usage: scripts/seo/gsc-pull.sh [outdir]   env: GSC_PROJECT, GSC_SITE, GSC_ROOT, INSPECT_CAP
+# Usage: GSC_PROJECT=<gcp project id> scripts/seo/gsc-pull.sh [outdir]   (optional env: GSC_SITE, GSC_SITEMAP_URL, INSPECT_CAP)
 set -euo pipefail
 
-PROJECT="${GSC_PROJECT:-geminicli-480704}"
+PROJECT="${GSC_PROJECT:?set GSC_PROJECT}"
 SITE="${GSC_SITE:-sc-domain:tmplayer.org}"
-ROOT="${GSC_ROOT:-/home/dracu/projects/personal/TMPlayer}"
+ROOT="$(git rev-parse --show-toplevel)"
 SITEMAP_URL="${GSC_SITEMAP_URL:-https://tmplayer.org/sitemap.xml}"
 CAP="${INSPECT_CAP:-100}"
 TODAY="$(date +%F)"

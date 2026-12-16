@@ -318,7 +318,15 @@
     "only_if_you_say_79bf": "Only if you say yes to Sync across my devices: where you stopped, what you watched, Watch later, your favourite chats and lists, and, in the file's version 3, your bookmarks and the titles you corrected, each by its chat and message number with a short title. No chat names, file names or settings. It is one small file in your own Saved Messages, edited in place, and there is no TMPlayer server in between. Turn it off in Settings, or delete the file there too. The full list is on tmplayer.org/privacy.",
     "use_cases_14a2": "Use cases",
     "watch_your_own_telegram_cf6d": "Watch your own Telegram videos: ideas and use cases",
-    "wedding_family_and_trip_9d2b": "Wedding, family and trip videos, classes, workouts and event recordings kept in your Telegram chats: play them on a TV, laptop or phone, offline or cast."
+    "wedding_family_and_trip_9d2b": "Wedding, family and trip videos, classes, workouts and event recordings kept in your Telegram chats: play them on a TV, laptop or phone, offline or cast.",
+    "can_i_watch_a_93f4": "Can I watch a wedding or family video on the TV?",
+    "yes_install_tmplayer_on_fd05": "Yes. Install TMPlayer on Android TV or Fire TV, sign in with a QR code and open the chat. A video starts while it is still arriving, even a large file, so there is no wait for the whole download.",
+    "can_i_watch_my_3140": "Can I watch my videos offline, for example on a flight?",
+    "yes_on_android_phones_127c": "Yes, on Android phones, Android TV and computers: save the video to the device before you leave, and it plays with no connection. The web app plays a video while it loads and keeps no downloads.",
+    "can_i_cast_a_6f36": "Can I cast a video to the living-room TV?",
+    "yes_from_tmplayer_on_92c5": "Yes. From TMPlayer on a phone or a computer you can cast to a Chromecast or Google TV. AirPlay is not supported.",
+    "does_tmplayer_find_videos_ff92": "Does TMPlayer find videos for me, or play ones from a chat that does not allow saving?",
+    "it_does_not_find_5d1d": "It does not find videos: it plays only what your own Telegram account can already open. A video from a chat that does not allow saving plays inside TMPlayer, as in Telegram, and is not saved or exported."
   },
   "features": {
     "jump_keys": "Shortcuts",
@@ -2159,6 +2167,15 @@
     "own_p": "TMPlayer plays what your own Telegram account can already open. It does not find videos for you, and it follows each chat's own rules.",
     "more": "A video that will not play? {a1}.",
     "more__a1": "Start with what you see",
-    "card": "Weddings, family videos, classes, trips and workouts: pick yours and see where to watch."
+    "card": "Weddings, family videos, classes, trips and workouts: pick yours and see where to watch.",
+    "faq_h": "Questions",
+    "faq_q1": "Can I watch a wedding or family video on the TV?",
+    "faq_a1": "Yes. Install TMPlayer on Android TV or Fire TV, sign in with a QR code and open the chat. A video starts while it is still arriving, even a large file, so there is no wait for the whole download.",
+    "faq_q2": "Can I watch my videos offline, for example on a flight?",
+    "faq_a2": "Yes, on Android phones, Android TV and computers: save the video to the device before you leave, and it plays with no connection. The web app plays a video while it loads and keeps no downloads.",
+    "faq_q3": "Can I cast a video to the living-room TV?",
+    "faq_a3": "Yes. From TMPlayer on a phone or a computer you can cast to a Chromecast or Google TV. AirPlay is not supported.",
+    "faq_q4": "Does TMPlayer find videos for me, or play ones from a chat that does not allow saving?",
+    "faq_a4": "It does not find videos: it plays only what your own Telegram account can already open. A video from a chat that does not allow saving plays inside TMPlayer, as in Telegram, and is not saved or exported."
   }
 }

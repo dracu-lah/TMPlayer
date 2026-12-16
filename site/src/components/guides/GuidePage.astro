@@ -24,6 +24,7 @@ const { page, title, socialTitle, description, ld } = Astro.props;
 <Base page={page} title={title} socialTitle={socialTitle} description={description} ogType="article">
   <Fragment slot="head">
     {guideLd(ld).map((data) => <JsonLd data={data} />)}
+    <slot name="head" />
   </Fragment>
   {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
 
