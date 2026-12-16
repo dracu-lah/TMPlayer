@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "Solo se dici di sì a Sincronizza su tutti i miei dispositivi: dove ti sei fermato, cosa hai guardato, Guarda più tardi, le tue chat preferite e gli elenchi, e, nella versione 3 del file, i tuoi segnalibri e i titoli che hai corretto, ciascuno con la sua chat e il numero del messaggio, con un breve titolo. Nessun nome di chat, nome di file o impostazione. È un piccolo file nei tuoi Messaggi salvati, modificato sul posto, e in mezzo non c'è alcun server di TMPlayer. Disattivalo in Impostazioni, oppure elimina anche il file lì. L'elenco completo è su tmplayer.org/privacy.",
     "use_cases_14a2": "Casi d'uso",
     "watch_your_own_telegram_cf6d": "Guarda i tuoi video di Telegram: idee e casi d'uso",
-    "wedding_family_and_trip_9d2b": "Video di matrimonio, di famiglia e di viaggio, lezioni, allenamenti e registrazioni di eventi nelle tue chat Telegram: su TV, portatile o telefono, offline o con il Cast."
+    "wedding_family_and_trip_9d2b": "Video di matrimonio, di famiglia e di viaggio, lezioni, allenamenti e registrazioni di eventi nelle tue chat Telegram: su TV, portatile o telefono, offline o con il Cast.",
+    "can_i_watch_a_93f4": "Posso guardare un video di matrimonio o di famiglia in TV?",
+    "yes_install_tmplayer_on_fd05": "Sì. Installa TMPlayer su Android TV o Fire TV, accedi con un QR code e apri la chat. Il video parte mentre sta ancora arrivando, anche un file grande, senza aspettare l'intero download.",
+    "can_i_watch_my_3140": "Posso guardare i miei video offline, per esempio in volo?",
+    "yes_on_android_phones_127c": "Sì, su telefoni Android, Android TV e computer: salva il video sul dispositivo prima di partire e si riproduce senza connessione. L'app web riproduce il video mentre carica e non conserva download.",
+    "can_i_cast_a_6f36": "Posso trasmettere un video con il Cast sulla TV del salotto?",
+    "yes_from_tmplayer_on_92c5": "Sì. Da TMPlayer su un telefono o un computer puoi trasmettere a un Chromecast o a Google TV. AirPlay non è supportato.",
+    "does_tmplayer_find_videos_ff92": "TMPlayer trova video per me o riproduce quelli di una chat che non permette di salvare?",
+    "it_does_not_find_5d1d": "Non trova video: riproduce solo ciò che il tuo account Telegram può già aprire. Un video di una chat che non permette di salvare si riproduce dentro TMPlayer, come in Telegram, e non viene salvato né esportato."
   },
   "features": {
     "jump_keys": "Scorciatoie",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer riproduce ciò che il tuo account Telegram può già aprire. Non cerca video per te e rispetta le regole di ogni chat.",
     "more": "Un video che non parte? {a1}.",
     "more__a1": "Parti da quello che vedi",
-    "card": "Matrimoni, video di famiglia, lezioni, viaggi e allenamenti: scegli il tuo e scopri dove guardarlo."
+    "card": "Matrimoni, video di famiglia, lezioni, viaggi e allenamenti: scegli il tuo e scopri dove guardarlo.",
+    "faq_h": "Domande",
+    "faq_q1": "Posso guardare un video di matrimonio o di famiglia in TV?",
+    "faq_a1": "Sì. Installa TMPlayer su Android TV o Fire TV, accedi con un QR code e apri la chat. Il video parte mentre sta ancora arrivando, anche un file grande, senza aspettare l'intero download.",
+    "faq_q2": "Posso guardare i miei video offline, per esempio in volo?",
+    "faq_a2": "Sì, su telefoni Android, Android TV e computer: salva il video sul dispositivo prima di partire e si riproduce senza connessione. L'app web riproduce il video mentre carica e non conserva download.",
+    "faq_q3": "Posso trasmettere un video con il Cast sulla TV del salotto?",
+    "faq_a3": "Sì. Da TMPlayer su un telefono o un computer puoi trasmettere a un Chromecast o a Google TV. AirPlay non è supportato.",
+    "faq_q4": "TMPlayer trova video per me o riproduce quelli di una chat che non permette di salvare?",
+    "faq_a4": "Non trova video: riproduce solo ciò che il tuo account Telegram può già aprire. Un video di una chat che non permette di salvare si riproduce dentro TMPlayer, come in Telegram, e non viene salvato né esportato."
   }
 }
