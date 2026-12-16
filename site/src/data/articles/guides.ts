@@ -171,6 +171,7 @@ export const GUIDES: Article[] = [
         blocks: [
           { p: 'Streaming plays the part of a video you are watching as it arrives, so playback starts in seconds. Downloading fetches the whole file first and keeps it. Telegram streams videos that were sent as videos. A file sent as a document, often an MKV, usually has to download first.' },
           { p: 'Even a streamed video is kept for a while in Telegram\'s cache, which is why a phone fills up after a few long videos.' },
+          { p: 'Read more: <a href="https://nevil.dev/blog/telegram-video-before-it-finishes-downloading">how a Telegram video can play before it finishes downloading</a>.' },
         ],
       },
       {

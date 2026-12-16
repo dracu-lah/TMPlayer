@@ -23,7 +23,9 @@ const formats = [
   ['/formats/audio-tracks/', 'Audio tracks'], ['/formats/subtitles/', 'Subtitles'],
 ];
 const guides = [
-  ['/guides/', 'All guides'], ['/guides/telegram-video-not-playing/', 'Video not playing'],
+  ['/guides/', 'All guides'], ['/guides/use-cases/', 'Use cases'], ['/guides/telegram-video-not-playing/', 'Video not playing'],
+  ['/guides/telegram-course-lectures/', 'Course lectures'], ['/guides/keep-videos-in-telegram/', 'Telegram as a video cloud'],
+  ['/guides/telegram-download-speed/', 'Download speed'], ['/guides/telegram-web-video-cannot-be-played/', 'Telegram Web error'],
   ['/guides/watch-telegram-videos-without-downloading/', 'Watch without downloading'], ['/guides/save-telegram-videos/', 'Save videos'],
   ['/guides/telegram-videos-on-android-tv/', 'Telegram on Android TV'], ['/troubleshooting/', 'Troubleshooting'],
 ];
@@ -92,6 +94,7 @@ const compare = [
           <div>
             <p class="footer-head">{t('common.guides')}</p>
             <ul data-glide>
+              <li><a href={l(lang, '/guides/use-cases/')}><T k="guide_use_cases.crumb" /></a></li>
               <li><a href={l(lang, '/guides/telegram-videos-on-android-tv/')}><T k="common.telegram_on_android_tv" /></a></li>
               <li><a href={l(lang, '/guides/telegram-videos-on-fire-tv/')}><T k="common.telegram_on_fire_tv" /></a></li>
               <li><a href={l(lang, '/guides/telegram-on-tv-without-casting/')}><T k="common.telegram_without_casting" /></a></li>

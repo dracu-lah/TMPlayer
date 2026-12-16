@@ -48,6 +48,9 @@ const tv = [
 const external = { path: '/guides/external-player-for-telegram/', crumb: 'External player', art: 'guide-external-player',
   title: 'common.external_player', body: 'guides.external_card', go: 'features.read_the_steps' };
 
+const useCases = { path: '/guides/use-cases/', crumb: 'Use cases', art: 'guide-cloud',
+  title: 'guide_use_cases.crumb', body: 'guide_use_cases.card', go: 'features.read_the_steps' };
+
 const art = (path: string) => ARTICLES.find((a) => a.path === path)!;
 // One line for each new guide's card, shorter than its lede.
 const card = (path: string, body: string) => ({ a: art(path), body });
@@ -67,9 +70,9 @@ const library = [
 
 const listed = english
   ? [...[...fix, ...stream].map((c) => ({ name: c.a.crumb, path: c.a.path })), { name: external.crumb, path: external.path },
-     ...library.map((c) => ({ name: c.a.crumb, path: c.a.path })), ...tv.map((g) => ({ name: g.crumb, path: g.path })),
+     { name: useCases.crumb, path: useCases.path }, ...library.map((c) => ({ name: c.a.crumb, path: c.a.path })), ...tv.map((g) => ({ name: g.crumb, path: g.path })),
      ...TROUBLE.map((g) => ({ name: g.crumb, path: `/troubleshooting/${g.slug}/` }))]
-  : [...tv, external].map((g) => ({ name: g.crumb, path: g.path }));
+  : [useCases, ...tv, external].map((g) => ({ name: g.crumb, path: g.path }));
 const itemList = {
   '@context': 'https://schema.org',
   '@type': 'ItemList',
@@ -134,6 +137,7 @@ const description = english
   {english && (
     <Band tonal id="library" title="Library and courses" sub="Your own videos, kept and watched in order.">
       <div class="card-grid" data-reveal>
+        <LinkCard href={useCases.path} title={useCases.crumb} body={t(useCases.body)} go="Read the guide" art={useCases.art} />
         {library.map((c) => <LinkCard href={c.a.path} title={c.a.crumb} body={c.body} go="Read the guide" art={c.a.art} vt={artName(c.a.path)} />)}
       </div>
     </Band>
@@ -141,7 +145,7 @@ const description = english
 
   <Band id="tv" title={english ? 'On your TV' : t('guides.pick_a_guide')} sub={english ? 'TMPlayer on the TV itself, casting, and the TVs that cannot run it.' : undefined}>
     <Cards>
-      {(english ? tv : [...tv, external]).map((g) => <LinkCard href={l(g.path)} title={t(g.title)} body={t(g.body)} go={t(g.go)} art={g.art} />)}
+      {(english ? tv : [useCases, ...tv, external]).map((g) => <LinkCard href={l(g.path)} title={t(g.title)} body={t(g.body)} go={t(g.go)} art={g.art} />)}
     </Cards>
     <p class="muted small section-note" data-reveal><T k="guides.looking_at_other_apps"><a href={l('/alternatives/')} slot="a1">{t('common.telegram_tv_apps_compared')}</a></T></p>
   </Band>

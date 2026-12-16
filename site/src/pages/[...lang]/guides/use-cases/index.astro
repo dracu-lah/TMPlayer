@@ -1,0 +1,90 @@
+---
+// For the jobs people keep their own videos in Telegram for (a wedding from the photographer,
+// family and baby videos, trips, recorded classes, workouts, event recordings, a relative's video in
+// a family group) and the screens they watch them on (TV, cast, computer, phone, browser, offline).
+// One hub: each card leads to the guide that has the steps. Every claim is a feature the other
+// guides already document; the videos are the reader's own. Translated in every language.
+import GuidePage from '../../../../components/guides/GuidePage.astro';
+import PageHead from '../../../../components/PageHead.astro';
+import Crumbs from '../../../../components/guides/Crumbs.astro';
+import Action from '../../../../components/guides/Action.astro';
+import Band from '../../../../components/Band.astro';
+import Cards from '../../../../components/Cards.astro';
+import LinkCard from '../../../../components/LinkCard.astro';
+import MoreHelp from '../../../../components/guides/MoreHelp.astro';
+import StarBand from '../../../../components/StarBand.astro';
+import T from '../../../../components/T.astro';
+import type { Guide } from '../../../../components/guides/ld';
+import { langPaths } from '../../../../i18n/paths';
+import { english, text } from '../../../../i18n/t';
+import { l as link } from '../../../../i18n/links';
+
+export const getStaticPaths = langPaths;
+const { lang } = Astro.props;
+Astro.locals.lang = lang;
+const t = (k: string) => text(lang, k);
+const l = (href: string) => link(lang, href);
+const g = (k: string) => t(`guide_use_cases.${k}`);
+
+const ld: Guide = {
+  path: '/guides/use-cases/',
+  crumb: english['guide_use_cases.crumb'],
+  headline: english['guide_use_cases.social_title'],
+  description: english['guide_use_cases.description'],
+  datePublished: '2026-12-16',
+};
+
+const cases = [
+  ['wedding', '/guides/save-telegram-videos/'],
+  ['family', '/guides/keep-videos-in-telegram/'],
+  ['trip', '/guides/save-telegram-videos/'],
+  ['class', '/guides/telegram-course-lectures/'],
+  ['workout', '/guides/telegram-videos-on-android-tv/'],
+  ['event', '/guides/watch-telegram-videos-without-downloading/'],
+  ['shared', '/guides/external-player-for-telegram/'],
+];
+const where = [
+  ['tv', '/guides/telegram-videos-on-android-tv/'],
+  ['cast', '/guides/cast-telegram-videos-to-chromecast/'],
+  ['pc', '/desktop/'],
+  ['phone', '/android/'],
+  ['web', '/web/'],
+  ['offline', '/guides/save-telegram-videos/'],
+];
+---
+<GuidePage page="guide_use_cases" title={g('title')} socialTitle={g('social_title')} description={g('description')} ld={ld}>
+
+  <PageHead lede={g('lede')} updated={ld.path}>
+    <Crumbs slot="crumbs" here={g('crumb')} />
+    <T slot="title" k="guide_use_cases.h1"><em slot="em1">{g('h1__em1')}</em></T>
+    <Fragment slot="actions">
+      <Action filled href="#cases">{g('cases_h')}</Action>
+      <Action href={l('/download/')}>{t('home.download_tmplayer')}</Action>
+    </Fragment>
+  </PageHead>
+
+  <Band wave tonal id="cases" title={g('cases_h')} sub={g('cases_sub')}>
+    <Cards>
+      {cases.map(([c, href]) => <LinkCard href={l(href)} icon="play-card" title={g(`case_${c}_h`)} body={g(`case_${c}_p`)} go={t('features.read_the_steps')} />)}
+    </Cards>
+  </Band>
+
+  <StarBand lede={t('features.every_feature_here_started_as')} />
+
+  <Band wave body id="where" title={g('where_h')} sub={g('where_sub')}>
+    <Cards>
+      {where.map(([w, href]) => <LinkCard href={l(href)} icon="play-card" title={g(`where_${w}_h`)} body={g(`where_${w}_p`)} go={t('features.read_the_steps')} />)}
+    </Cards>
+  </Band>
+
+  <Band wave tonal id="own" title={g('own_h')}>
+    <div class="section-body prose-band" data-reveal>
+      <p>{g('own_p')}</p>
+    </div>
+  </Band>
+
+  <MoreHelp>
+    <T k="guide_use_cases.more"><a href={l('/guides/telegram-video-not-playing/')} slot="a1">{g('more__a1')}</a></T>
+  </MoreHelp>
+
+</GuidePage>
