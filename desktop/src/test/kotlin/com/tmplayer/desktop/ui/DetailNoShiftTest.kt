@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
@@ -147,9 +148,13 @@ class DetailNoShiftTest {
         save("noshift-$shot-arrived.png")
 
         // Again, from the caches: complete on its first frame, and nothing moves after it.
+        // The writes are applied by hand: the runtime hands the apply to another thread, and on a
+        // slow runner (Windows) the close and the open could land in one frame, or the open after it.
         open = false
+        Snapshot.sendApplyNotifications()
         mainClock.advanceTimeByFrame()
         open = true
+        Snapshot.sendApplyNotifications()
         mainClock.advanceTimeByFrame()
         if (onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isEmpty()) println("DIAG second visit tree:\n" + onRoot().printToString(200))
         assertTrue("the second visit draws the extras at once", onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isNotEmpty())

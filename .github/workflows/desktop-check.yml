@@ -149,7 +149,7 @@ jobs:
       # 1.0.0 installed first, then this build's 1.0.1 over it: the upgrade must replace it.
       - name: DIAG tests
         shell: bash
-        run: ./gradlew :desktop:test --tests '*AnimeSeriesGuideTest' --tests '*DetailNoShiftTest' -i
+        run: ./gradlew :desktop:test --continue > gradle-out.txt 2>&1; code=$?; grep -E 'DIAG|FAILED|tests completed' -A40 gradle-out.txt | head -400; exit $code
       - name: DIAG report
         if: always()
         uses: actions/upload-artifact@v4
