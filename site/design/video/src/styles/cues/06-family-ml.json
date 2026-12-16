@@ -1,0 +1,42 @@
+{
+ "style": "06-family-ml",
+ "note": "at = video seconds where the line starts",
+ "lines": [
+  {
+   "id": "L01",
+   "role": "appu",
+   "at": 1.0,
+   "file": "L01.wav",
+   "dur": 4.569,
+   "text": "ഡാ, മാമൻ ഒരു കിടിലൻ ആപ്പ് കണ്ടുപിടിച്ചു! നമ്മുടെ ടെലിഗ്രാം വീഡിയോസ് ടിവിയിൽ കാണാം!",
+   "gloss": "Hey, Maman found a brilliant app! We can watch our Telegram videos on the TV!"
+  },
+  {
+   "id": "L02",
+   "role": "meenu",
+   "at": 6.02,
+   "file": "L02.wav",
+   "dur": 3.176,
+   "text": "ഓഹോ! ഇതിന് വേറെ വല്ല കഴിവും ഉണ്ടോ?",
+   "gloss": "Oho! Does it have any other talents?"
+  },
+  {
+   "id": "L03",
+   "role": "appu",
+   "at": 9.54,
+   "file": "L03.wav",
+   "dur": 3.23,
+   "text": "ഇത് ടി എം പ്ലെയർ അല്ലേ? എന്റെ മാമൻ ഉണ്ടാക്കിയ ആപ്പാ!",
+   "gloss": "This is TM Player, right? My Maman made this app!"
+  },
+  {
+   "id": "L04",
+   "role": "maman",
+   "at": 15.28,
+   "file": "L04.wav",
+   "dur": 0.696,
+   "text": "പോപ്കോൺ വേണോ?",
+   "gloss": "Want popcorn?"
+  }
+ ]
+}
