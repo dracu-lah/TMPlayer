@@ -60,3 +60,4 @@ tmplayer-logs-*.txt
 
 # graphify code graph (local, rebuilt with: graphify update .)
 graphify-out/
+hs_err_pid*.log
