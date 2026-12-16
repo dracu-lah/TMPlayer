@@ -24,8 +24,9 @@ cache, which GitHub never sees, so the worker counts those itself and answers th
 which `stats.ts` adds to GitHub's count. It only ever proxies TMPlayer's own release assets (its
 path has to match the worker's own pattern): never make it a general-purpose GitHub proxy.
 Deploys manually, same as the web player: Actions, "Download mirror", Run workflow.
-Always deploy with `--config wrangler.toml` from `workers/download-mirror`: the root `wrangler.jsonc`
-(worker `layer`) wins otherwise, and the deploy fails or goes to the wrong worker.
+Always pass `--config` with the worker's own file (`workers/download-mirror/wrangler.toml`), so the
+folder it runs from never picks the worker. The stray root `wrangler.jsonc` (worker `layer`) that
+once won here was removed on 2026-12-16.
 
 ## Performance
 

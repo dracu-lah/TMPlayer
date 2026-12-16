@@ -34,10 +34,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         # pipefail: without it tee's exit status hides a failed deploy and the run shows green.
-        # --config: the repository root has a wrangler.jsonc (worker "layer", the web player's
-        # assets) that wrangler picks over this folder's wrangler.toml. Without the flag every
-        # deploy since 2026-11-02 went to "layer" and failed with "No access to the specified
-        # resource" (found 2026-11-08).
+        # --config: names this worker's own file, so no other config can win. A root
+        # wrangler.jsonc (worker "layer") once did and every run went to the wrong worker
+        # (found 2026-11-08, file removed 2026-12-16).
         run: |
           set -o pipefail
           npx --yes wrangler@4.171.0 deploy --config wrangler.toml | tee "$RUNNER_TEMP/deploy.log"
