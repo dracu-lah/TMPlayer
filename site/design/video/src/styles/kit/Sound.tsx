@@ -1,10 +1,17 @@
 import React from "react";
 import { getInputProps, Html5Audio, Sequence, staticFile, useVideoConfig } from "remotion";
 
-/** `--props '{"stem":"vo"}'` (or "music") renders only that part of the mix, for level checks. */
+/** `--props '{"stem":"vo"}'` (or "music", or "nomusic" = voice and SFX without the bed) renders only that part of the mix, for level checks. */
 const stem = (getInputProps() as { stem?: string }).stem;
 const inStem = (src: string) =>
-  !stem || (stem === "vo" ? src.startsWith("audio/vo-user/") : stem === "music" ? src.startsWith("audio/music-styles/") : true);
+  !stem ||
+  (stem === "vo"
+    ? src.startsWith("audio/vo-user/")
+    : stem === "music"
+      ? src.startsWith("audio/music-styles/")
+      : stem === "nomusic"
+        ? !src.startsWith("audio/music-styles/")
+        : true);
 
 /** dB to a linear gain. */
 export const db = (d: number) => 10 ** (d / 20);

@@ -1,0 +1,69 @@
+{
+ "style": "05-tamil-mass",
+ "note": "at = video seconds where the line starts; role drives the caption size",
+ "lines": [
+  {
+   "id": "L01",
+   "role": "low",
+   "at": 0.4,
+   "file": "L01.wav",
+   "dur": 3.908,
+   "text": "டெலிகிராம்ல வீடியோ இருக்கு...",
+   "gloss": "The video is in your Telegram."
+  },
+  {
+   "id": "L02",
+   "role": "low",
+   "at": 4.6,
+   "file": "L02.wav",
+   "dur": 3.853,
+   "text": "ஆனா டிவில ஓடமாட்டேங்குது.",
+   "gloss": "But on the TV, it will not play."
+  },
+  {
+   "id": "L04",
+   "role": "shout",
+   "at": 9.08,
+   "file": "L04.wav",
+   "dur": 1.169,
+   "text": "TMPlayer!",
+   "gloss": "TMPlayer!"
+  },
+  {
+   "id": "L05",
+   "role": "mid",
+   "at": 10.95,
+   "file": "L05.wav",
+   "dur": 2.147,
+   "text": "ரிமோட் எடு. சாட் ஓப்பன் பண்ணு. வீடியோ ஓடும்!",
+   "gloss": "Pick up the remote. Open the chat. It plays."
+  },
+  {
+   "id": "L06",
+   "role": "mid",
+   "at": 15.6,
+   "file": "L06.wav",
+   "dur": 2.473,
+   "text": "உன் சாட் வீடியோ... இனி பெரிய ஸ்கிரீன்ல!",
+   "gloss": "Videos from your own chats, now on the big screen."
+  },
+  {
+   "id": "L07",
+   "role": "shout",
+   "at": 19.2,
+   "file": "L07.wav",
+   "dur": 1.581,
+   "text": "இதான்டா மாஸ்!",
+   "gloss": "That is mass!"
+  },
+  {
+   "id": "L08",
+   "role": "mid",
+   "at": 22.4,
+   "file": "L08.wav",
+   "dur": 2.665,
+   "text": "கமெண்ட் பண்ணு: TMPLAYER",
+   "gloss": "Comment TMPLAYER and we will send the link."
+  }
+ ]
+}

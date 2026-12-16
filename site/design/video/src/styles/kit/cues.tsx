@@ -6,6 +6,7 @@ import { Snd, type Windows } from "./Sound";
 // Variable OFL fonts from Google Fonts (and GitHub's Monaspace), in public/fonts, licences beside them.
 const fonts = [
   ["Anek Malayalam", "AnekMalayalam.ttf"],
+  ["Noto Sans Tamil", "NotoSansTamil.ttf"],
   ["Anek Latin", "AnekLatin.ttf"],
   ["Cinzel", "Cinzel.ttf"],
   ["TikTok Sans", "TikTokSans.ttf"],
