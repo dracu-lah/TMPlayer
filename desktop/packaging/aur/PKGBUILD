@@ -28,6 +28,7 @@ sha256sums=('9198d2a53138c5d52bcbd689bfd59d53c7804564f0fc09e8b87eafb338a52c6e')
 package() {
   cd "TMPlayer-${pkgver}"
   install -dm755 "${pkgdir}/opt/tmplayer"
+  # lib/ carries xwayland-satellite (MPL-2.0) in lib/satellite; no extra depends.
   cp -a bin lib "${pkgdir}/opt/tmplayer/"
   install -dm755 "${pkgdir}/usr/bin"
   ln -s /opt/tmplayer/bin/TMPlayer "${pkgdir}/usr/bin/tmplayer"
@@ -36,5 +37,6 @@ package() {
   cp -a share/icons "${pkgdir}/usr/share/"
   install -Dm644 share/doc/tmplayer/copyright "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}" \
-    share/doc/tmplayer/LICENSE-OPENSSL-EXCEPTION.md share/doc/tmplayer/THIRD_PARTY_NOTICES.md
+    share/doc/tmplayer/LICENSE-OPENSSL-EXCEPTION.md share/doc/tmplayer/THIRD_PARTY_NOTICES.md \
+    share/doc/tmplayer/LICENSE-xwayland-satellite-MPL-2.0.txt share/doc/tmplayer/SOURCE-xwayland-satellite.txt
 }

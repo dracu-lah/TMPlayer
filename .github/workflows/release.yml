@@ -400,6 +400,10 @@ jobs:
         if: steps.prebuilt.outputs.found != 'true'
         uses: ./.github/actions/linux-natives
 
+      - name: Build or restore xwayland-satellite
+        if: steps.prebuilt.outputs.found != 'true'
+        uses: ./.github/actions/xwayland-satellite
+
       - name: Package and self-test
         if: steps.prebuilt.outputs.found != 'true'
         uses: ./.github/actions/desktop-linux

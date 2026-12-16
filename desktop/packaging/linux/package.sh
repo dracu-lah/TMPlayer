@@ -85,6 +85,17 @@ if command -v strip >/dev/null; then
   done < <(find "$stage/lib/app" "$stage/lib/runtime" -type f \( -name '*.so' -o -name '*.so.*' -o -path '*/runtime/bin/*' \) -print0 2>/dev/null)
 fi
 
+# xwayland-satellite (MPL-2.0), built by scripts/build-xwayland-satellite-linux.sh: the app starts it
+# on a fractional output scale under sway and kin (XwaylandSatellite.kt). SATELLITE_DIR unset
+# (a local build) ships without it and the app falls back to a system one, or to soft text.
+if [ -n "${SATELLITE_DIR:-}" ]; then
+  [ -x "$SATELLITE_DIR/xwayland-satellite" ] || { echo "no xwayland-satellite in $SATELLITE_DIR" >&2; exit 1; }
+  mkdir -p "$stage/lib/satellite"
+  cp -a "$SATELLITE_DIR/." "$stage/lib/satellite/"
+  install -Dm644 "$SATELLITE_DIR/LICENSE" "$share/doc/tmplayer/LICENSE-xwayland-satellite-MPL-2.0.txt"
+  install -Dm644 "$SATELLITE_DIR/SOURCE.txt" "$share/doc/tmplayer/SOURCE-xwayland-satellite.txt"
+fi
+
 has() { local f; for f in "${formats[@]}"; do [ "$f" = "$1" ] && return 0; done; return 1; }
 
 if has tar; then

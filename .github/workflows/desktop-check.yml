@@ -61,6 +61,9 @@ jobs:
         timeout-minutes: 50
         uses: ./.github/actions/linux-natives
 
+      - name: Build or restore xwayland-satellite
+        uses: ./.github/actions/xwayland-satellite
+
       - name: Package and self-test
         uses: ./.github/actions/desktop-linux
         with:

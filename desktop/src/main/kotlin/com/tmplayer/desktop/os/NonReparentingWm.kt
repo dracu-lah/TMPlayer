@@ -26,6 +26,10 @@ object NonReparentingWm {
         fun setenv(name: String, value: String, overwrite: Int): Int
     }
 
+    /** `setenv` on this process, which AWT's and Chromium's `getenv` see (the JVM's own environment map does not change). */
+    internal fun setProcessEnv(name: String, value: String, overwrite: Boolean = true): Boolean =
+        runCatching { Native.load("c", CLib::class.java).setenv(name, value, if (overwrite) 1 else 0) == 0 }.getOrDefault(false)
+
     /** Desktop names (`XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`) of window managers that never reparent. */
     private val NON_REPARENTING = setOf("sway", "hyprland", "river", "niri", "wayfire", "labwc", "dwl")
 

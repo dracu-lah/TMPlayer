@@ -266,6 +266,14 @@ third-party licences listed in the `LICENSE.txt` and `README.txt` inside the dow
 <https://source.chromium.org/chromium/chromium/src/+/main:LICENSE>). The trailer itself is
 YouTube's embedded player, loaded from youtube-nocookie.com only after the viewer presses a trailer.
 
+### xwayland-satellite (Linux desktop packages)
+
+The Linux tarball and AppImage carry xwayland-satellite 0.8.3 in `lib/satellite`, which the app starts
+on a fractional screen scale under sway and similar compositors so the window is drawn sharp. It is
+licensed MPL-2.0 (<https://www.mozilla.org/en-US/MPL/2.0/>) and unmodified; its source is at
+<https://github.com/Supreeeme/xwayland-satellite/tree/v0.8.3>, built by `scripts/build-xwayland-satellite-linux.sh`.
+The libxcb libraries beside it are MIT-licensed (X.Org).
+
 ### Fonts on the desktop
 
 The desktop app bundles subsets of Noto Sans SC, Noto Sans TC, Noto Sans JP, Noto Sans KR, Noto Sans

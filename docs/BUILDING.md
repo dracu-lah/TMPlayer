@@ -150,7 +150,35 @@ garbage. `TMPLAYER_UI_SCALE=1.25` forces a value between 1 and 4 on any session.
 sharp the compositor must not stretch X11 windows too: Hyprland, `xwayland { force_zero_scaling = true }`;
 KDE Plasma, System Settings, Display, "Apply scaling themselves" (Legacy applications); GNOME 47+,
 `gsettings set org.gnome.mutter experimental-features "['scale-monitor-framebuffer','xwayland-native-scaling']"`;
-sway and the other wlroots compositors stretch XWayland and cannot be told not to.
+sway and the other wlroots compositors stretch XWayland and cannot be told not to: see the next part.
+
+#### Fractional scale on sway, river, wayfire, labwc and Hyprland (xwayland-satellite)
+
+Before AWT loads, `XwaylandSatellite` starts `xwayland-satellite` (MPL-2.0, v0.8.3, a Wayland client
+that runs its own rootless Xwayland and shows each X11 window at the output's real pixels) on a free
+display (:32 to :99) and points `DISPLAY` at it; `LinuxScale` then applies the output's scale to the
+UI. It runs only on a Wayland session with a wlroots-family compositor (Hyprland only when
+`xwayland:force_zero_scaling` is 0; niri 25.08+ already runs a satellite of its own), a fractional
+focused output scale and a stretched X screen. Any failure (no Xwayland, Xwayland older than 23.1 as on
+Debian 12 and Ubuntu 22.04, the helper exiting, no answer in 3 s) keeps the old `DISPLAY` and soft text.
+The helper is killed with the app (a watchdog on its stdin and a shutdown hook). The binary is
+`TMPLAYER_SATELLITE_BIN` (for testing), else `lib/satellite/` beside the launcher, else a
+`xwayland-satellite` on PATH.
+
+- Opt out: `TMPLAYER_XWAYLAND=system` keeps the compositor's X server.
+- Packaging: `scripts/build-xwayland-satellite-linux.sh` builds it in an Ubuntu 22.04 container (glibc
+  2.35) with the four libxcb libraries it loads (RUNPATH `$ORIGIN`); the `xwayland-satellite` action
+  caches it and sets `SATELLITE_DIR`, which `package.sh` copies to `lib/satellite` of the tarball and
+  the AppImage with its licence and source link in `share/doc/tmplayer`. `glibc-floor.sh` checks it.
+- Known limits: a drag from a Wayland app onto the window does nothing (satellite does not pass
+  drops on), CJK input through fcitx or ibus (XIM) belongs to the other X server, X11 clients get one
+  `Xft.dpi` (the smallest output scale), and the window keeps the scale it started with when moved to
+  another output.
+- Per desktop at 125 percent: sway, river, wayfire, labwc automatic; Hyprland automatic, or `xwayland {
+  force_zero_scaling = true }` (then no helper); niri 25.08+ nothing to do; KDE Plasma 6, Display and
+  Monitor, Legacy applications (X11), "Apply scaling themselves"; GNOME 47+, the `gsettings` line above;
+  any desktop, `TMPLAYER_UI_SCALE=1.25`; Xwayland older than 23.1, use an integer output scale or accept
+  soft text.
 
 ### Screen readers and the OS accessibility settings (WP-50)
 

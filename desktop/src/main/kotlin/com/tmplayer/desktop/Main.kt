@@ -89,6 +89,8 @@ fun main(args: Array<String>) {
     com.tmplayer.data.SupportReminder.notify = BuildInfo.SUPPORT_ENABLED
     // Before the first window: sway and its kind never reparent, which AWT has to be told.
     NonReparentingWm.applyIfNeeded()
+    // A fractional output scale on sway and kin: an unscaled X server of our own (see XwaylandSatellite).
+    com.tmplayer.desktop.os.XwaylandSatellite.applyIfNeeded()
     // Linux fractional scale for X11/XWayland, also before AWT loads (see LinuxScale).
     com.tmplayer.desktop.os.LinuxScale.applyIfNeeded()
     // TDLib's Windows DLL needs the C++ runtime; take the bundled JVM's copy (see WindowsRuntime).

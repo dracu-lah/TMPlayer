@@ -1,0 +1,33 @@
+name: xwayland-satellite for the Linux packages
+description: >
+  Builds xwayland-satellite v0.8.3 in an Ubuntu 22.04 container (scripts/build-xwayland-satellite-linux.sh),
+  or restores it from the cache, and sets SATELLITE_DIR for the steps after it: desktop/packaging/linux/package.sh
+  puts it in lib/satellite of the tarball and the AppImage. Call it before the desktop-linux action.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the helper
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/tmplayer-natives/satellite
+        key: xwayland-satellite-${{ runner.os }}-${{ hashFiles('scripts/build-xwayland-satellite-linux.sh') }}
+
+    - name: Build the helper
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        command -v podman >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq podman; }
+        scripts/build-xwayland-satellite-linux.sh "$HOME/.cache/tmplayer-natives/satellite"
+
+    - name: Save the helper
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/tmplayer-natives/satellite
+        key: xwayland-satellite-${{ runner.os }}-${{ hashFiles('scripts/build-xwayland-satellite-linux.sh') }}
+
+    - name: Tell the packaging where it is
+      shell: bash
+      run: echo "SATELLITE_DIR=$HOME/.cache/tmplayer-natives/satellite" >> "$GITHUB_ENV"
