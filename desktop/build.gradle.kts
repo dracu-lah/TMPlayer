@@ -608,8 +608,9 @@ tasks.register<JavaExec>("runPlayerDev") {
     classpath = project.extensions.getByType<JavaPluginExtension>().sourceSets["main"].runtimeClasspath
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     jvmArgs("-Dsun.java2d.uiScale.enabled=true")
-    jvmArgs(appCdsJvmArgs)
-    doFirst { appCdsCacheDir.mkdirs() }
+    // No AppCDS archive here: this runs from class folders, which a dynamic archive cannot hold
+    // ("Cannot have non-empty directory in paths"), and the JVM then exits 1 as the harness quits,
+    // which failed the Windows "Fullscreen round trip" step after the round trip itself was fine.
 }
 
 // The trailer player on its own (trailer/DevTrailerMain.kt), for a real Windows, Linux or Mac:
