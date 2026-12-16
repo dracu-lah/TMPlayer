@@ -177,7 +177,7 @@ export const faqLd = {
       "name": "Does it play music and audio files?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No. TMPlayer plays videos only, so music, audio files and voice messages in a chat are left out of its lists; TMPlayer Music is a separate app by the same author for those. The sound inside a video plays: AAC, MP3, Opus, FLAC, Dolby Digital, DTS, TrueHD and the rest, and a video with several audio tracks lets you switch between them during playback. On a phone a video can go on playing with the screen off, once that is turned on in Settings."
+        "text": "No. TMPlayer plays videos only, so music, audio files and voice messages in a chat are left out of its lists. The sound inside a video plays: AAC, MP3, Opus, FLAC, Dolby Digital, DTS, TrueHD and the rest, and a video with several audio tracks lets you switch between them during playback. On a phone a video can go on playing with the screen off, once that is turned on in Settings."
       }
     },
     {
