@@ -429,6 +429,8 @@ private fun NavButton(
 }
 
 /** The test tag of the count over the Downloads button. */
+/** On every cell of the bar, so a test takes the bar's tabs and not a page's own (a show's seasons). */
+internal const val NAV_TAB_TAG = "nav-tab"
 internal const val NAV_BADGE_TAG = "nav-badge"
 
 @Composable
@@ -457,6 +459,7 @@ private fun NavCell(
             .clip(RoundedCornerShape(cell.height / 2))
             .then(if (focused) Modifier.border(2.dp, Tone.accent, RoundedCornerShape(cell.height / 2)) else Modifier)
             .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = role, onClick = onClick)
+            .testTag(NAV_TAB_TAG)
             .semantics {
                 contentDescription = description
                 selected = chosen
@@ -477,6 +480,9 @@ private fun NavCell(
             fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
             color = ink,
             maxLines = 1,
+            // The cell was sized from the name measured on one line without wrapping; a fallback font (ダウンロード on Linux)
+            // can lay it out a hair wider than that, and a wrapping paragraph then breaks it onto a second line.
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             // Across the whole cell, centred, rather than at the name's own measured width: a paragraph laid out at
