@@ -190,12 +190,12 @@ class ScreenInvariantsTest {
         }
     }
 
-    /** How far a button's or tab's single line of words is off the middle of it, as a line for the failure message; null when it is centred. */
     /** The floating bar's tabs only: a page's own tabs (a show's seasons) are Tab too but are not the bar. */
     private fun navTabs(root: SemanticsNode): List<SemanticsNode> = root.walk()
         .filter { it.config.getOrNull(SemanticsProperties.Role)?.toString() == "Tab" && it.config.getOrNull(SemanticsProperties.TestTag) == NAV_TAB_TAG }
         .toList()
 
+    /** How far a button's or tab's single line of words is off the middle of it, as a line for the failure message; null when it is centred. */
     private fun offTheMiddle(node: SemanticsNode): String? {
         if (!node.config.contains(SemanticsActions.OnClick)) return null
         val role = node.config.getOrNull(SemanticsProperties.Role)?.toString()
@@ -206,7 +206,7 @@ class ScreenInvariantsTest {
         val box = node.boundsInRoot
         val words = only.boundsInRoot
         // A button the window or a scroller cuts (the end of a scrolled page) has half a box in view, so its middle is not the button's.
-        if (box.height < node.size.height - 1f || words.height < only.size.height - 1f) return null
+        if (box.height < node.size.height - 1f) return null
         val line = only.layouts().firstOrNull()?.getLineBottom(0)?.let { it - only.layouts()[0].getLineTop(0) } ?: return null
         // Words that stand outside the button (a caption under a round icon button) are laid out by the design.
         if (words.top >= box.bottom || words.bottom <= box.top) return null

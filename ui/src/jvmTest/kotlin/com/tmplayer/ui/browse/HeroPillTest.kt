@@ -50,15 +50,15 @@ class HeroPillTest {
                 TmMaterialTheme(dark = true, accent = Accent.Red) {
                     // The system face differs per machine (Noto here, wider on CI), so pin the app's bundled Manrope.
                     MaterialTheme(typography = MaterialTheme.typography.withFamily(displayFamily())) {
-                    HeroPill(
-                        label = "Resume S02E09",
-                        onClick = { clicked++ },
-                        compact = true,
-                        onLongClick = { longClicked++ },
-                        onLongClickLabel = "Details",
-                        onTextLayout = { layout = it },
-                        modifier = Modifier.testTag("compact-pill"),
-                    )
+                        HeroPill(
+                            label = "Resume S02E09",
+                            onClick = { clicked++ },
+                            compact = true,
+                            onLongClick = { longClicked++ },
+                            onLongClickLabel = "Details",
+                            onTextLayout = { layout = it },
+                            modifier = Modifier.testTag("compact-pill"),
+                        )
                     }
                 }
             }

@@ -428,9 +428,10 @@ private fun NavButton(
     }
 }
 
-/** The test tag of the count over the Downloads button. */
 /** On every cell of the bar, so a test takes the bar's tabs and not a page's own (a show's seasons). */
 internal const val NAV_TAB_TAG = "nav-tab"
+
+/** The test tag of the count over the Downloads button. */
 internal const val NAV_BADGE_TAG = "nav-badge"
 
 @Composable

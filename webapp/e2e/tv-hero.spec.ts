@@ -289,7 +289,15 @@ for (const size of [
                 await expect(img).toBeVisible()
                 // The page trims a logo's empty margins after it loads, so the file's width is not the shown picture's: wait for a drawn one.
                 await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-                await page.waitForTimeout(300)
+                let last = -1
+                await expect
+                    .poll(async () => {
+                        const w = (await img.boundingBox())?.width ?? 0
+                        const settled = w > 0 && w === last
+                        last = w
+                        return settled
+                    })
+                    .toBe(true)
                 const box = (await img.boundingBox())!
                 expect(box.width, `${w} x ${h}`).toBeLessThanOrEqual(340 * dp(size) + 1)
                 expect(box.height, `${w} x ${h}`).toBeLessThanOrEqual(56 * dp(size) + 1)
