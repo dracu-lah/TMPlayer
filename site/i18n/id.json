@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "Hanya jika kamu memilih ya untuk Sinkronkan di semua perangkatku: tempat kamu berhenti, apa yang sudah kamu tonton, Tonton nanti, chat dan daftar favoritmu, dan, di file versi 3, penandamu dan judul yang kamu perbaiki, masing-masing berdasarkan chat dan nomor pesannya dengan judul singkat. Tanpa nama chat, nama file, atau pengaturan. Ini satu file kecil di Pesan Tersimpan milikmu sendiri, diedit di tempat, dan tidak ada server TMPlayer di antaranya. Matikan di Pengaturan, atau hapus juga filenya di sana. Daftar lengkapnya ada di tmplayer.org/privacy.",
     "use_cases_14a2": "Contoh penggunaan",
     "watch_your_own_telegram_cf6d": "Tonton video Telegram milik Anda: ide dan contoh penggunaan",
-    "wedding_family_and_trip_9d2b": "Video pernikahan, keluarga, dan perjalanan, kelas, latihan, serta rekaman acara di chat Telegram Anda: di TV, laptop, atau ponsel, offline atau lewat Cast."
+    "wedding_family_and_trip_9d2b": "Video pernikahan, keluarga, dan perjalanan, kelas, latihan, serta rekaman acara di chat Telegram Anda: di TV, laptop, atau ponsel, offline atau lewat Cast.",
+    "can_i_watch_a_93f4": "Bisakah saya menonton video pernikahan atau keluarga di TV?",
+    "yes_install_tmplayer_on_fd05": "Bisa. Pasang TMPlayer di Android TV atau Fire TV, masuk dengan kode QR, lalu buka chat. Video mulai diputar saat masih diunduh, bahkan file besar, jadi tidak perlu menunggu unduhan selesai.",
+    "can_i_watch_my_3140": "Bisakah saya menonton video saya secara offline, misalnya di pesawat?",
+    "yes_on_android_phones_127c": "Bisa, di ponsel Android, Android TV, dan komputer: simpan video ke perangkat sebelum berangkat, dan video diputar tanpa koneksi. Aplikasi web memutar video saat memuat dan tidak menyimpan unduhan.",
+    "can_i_cast_a_6f36": "Bisakah saya mengirim video lewat Cast ke TV ruang keluarga?",
+    "yes_from_tmplayer_on_92c5": "Bisa. Dari TMPlayer di ponsel atau komputer, Anda dapat mengirim ke Chromecast atau Google TV. AirPlay tidak didukung.",
+    "does_tmplayer_find_videos_ff92": "Apakah TMPlayer mencarikan video untuk saya, atau memutar video dari chat yang tidak mengizinkan penyimpanan?",
+    "it_does_not_find_5d1d": "TMPlayer tidak mencari video: hanya memutar yang sudah bisa dibuka akun Telegram Anda. Video dari chat yang tidak mengizinkan penyimpanan diputar di dalam TMPlayer, seperti di Telegram, dan tidak disimpan atau diekspor."
   },
   "features": {
     "jump_keys": "Pintasan",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer memutar apa yang sudah bisa dibuka akun Telegram Anda. Aplikasi ini tidak mencarikan video untuk Anda dan mengikuti aturan tiap chat.",
     "more": "Video tidak bisa diputar? {a1}.",
     "more__a1": "Mulai dari yang Anda lihat",
-    "card": "Pernikahan, video keluarga, kelas, perjalanan, dan latihan: pilih kasus Anda dan lihat di mana menontonnya."
+    "card": "Pernikahan, video keluarga, kelas, perjalanan, dan latihan: pilih kasus Anda dan lihat di mana menontonnya.",
+    "faq_h": "Pertanyaan",
+    "faq_q1": "Bisakah saya menonton video pernikahan atau keluarga di TV?",
+    "faq_a1": "Bisa. Pasang TMPlayer di Android TV atau Fire TV, masuk dengan kode QR, lalu buka chat. Video mulai diputar saat masih diunduh, bahkan file besar, jadi tidak perlu menunggu unduhan selesai.",
+    "faq_q2": "Bisakah saya menonton video saya secara offline, misalnya di pesawat?",
+    "faq_a2": "Bisa, di ponsel Android, Android TV, dan komputer: simpan video ke perangkat sebelum berangkat, dan video diputar tanpa koneksi. Aplikasi web memutar video saat memuat dan tidak menyimpan unduhan.",
+    "faq_q3": "Bisakah saya mengirim video lewat Cast ke TV ruang keluarga?",
+    "faq_a3": "Bisa. Dari TMPlayer di ponsel atau komputer, Anda dapat mengirim ke Chromecast atau Google TV. AirPlay tidak didukung.",
+    "faq_q4": "Apakah TMPlayer mencarikan video untuk saya, atau memutar video dari chat yang tidak mengizinkan penyimpanan?",
+    "faq_a4": "TMPlayer tidak mencari video: hanya memutar yang sudah bisa dibuka akun Telegram Anda. Video dari chat yang tidak mengizinkan penyimpanan diputar di dalam TMPlayer, seperti di Telegram, dan tidak disimpan atau diekspor."
   }
 }
