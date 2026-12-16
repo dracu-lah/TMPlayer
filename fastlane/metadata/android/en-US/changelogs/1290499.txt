@@ -1,0 +1,10 @@
+- A refreshed look on phone, TV, desktop and web
+- Settings with solid colour tiles, red Sign out and Remove all
+- Phone: steadier bottom bar, tap a Home slide for details
+- Sliders in phone settings
+- Search your chats on phone
+- RAR video sets play everywhere
+- Sharper Linux desktop at fractional scales
+- Faster app start, smoother seek thumbnails
+- New app icon and TV banner
+- Tab labels stay centred when a fallback font is wider
