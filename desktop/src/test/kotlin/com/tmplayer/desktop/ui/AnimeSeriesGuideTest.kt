@@ -122,7 +122,7 @@ class AnimeSeriesGuideTest {
     }
 
     @Test
-    fun `an anime counted straight through lists every episode the data knows, named, and asks once`() = runComposeUiTest {
+    fun `an anime counted straight through lists every episode the data knows, named, and asks once`() = runComposeUiTest(width = 1280, height = 900) {
         install()
         panel(show(3, 5, 6))
         // The episodes the chat lacks come by number with the streaming list's titles.
@@ -136,7 +136,7 @@ class AnimeSeriesGuideTest {
     }
 
     @Test
-    fun `an episode nobody named reads Episode 40 over the shows own picture with its number`() = runComposeUiTest {
+    fun `an episode nobody named reads Episode 40 over the shows own picture with its number`() = runComposeUiTest(width = 1280, height = 900) {
         install()
         panel(show(3, 5, 6))
         untilText("Not in this chat")
@@ -149,7 +149,7 @@ class AnimeSeriesGuideTest {
     }
 
     @Test
-    fun `five hundred episodes list lazily and ask once`() = runComposeUiTest {
+    fun `five hundred episodes list lazily and ask once`() = runComposeUiTest(width = 1280, height = 900) {
         run = 500
         install()
         panel(show(3, 5, 6, 480))

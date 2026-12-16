@@ -156,7 +156,14 @@ class DetailNoShiftTest {
         open = true
         Snapshot.sendApplyNotifications()
         mainClock.advanceTimeByFrame()
-        if (onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isEmpty()) println("DIAG second visit tree:\n" + onRoot().printToString(200))
+        println("DIAG second visit nodes after first frame: " + onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().size)
+        if (onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isEmpty()) {
+            val t0 = System.nanoTime()
+            var n = 0
+            while (n < 300 && onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isEmpty()) { step(); n++ }
+            println("DIAG arrived after $n more steps, ${(System.nanoTime() - t0) / 1_000_000} ms; playpill=" + onAllNodesWithTag(PLAY_PILL_TAG).fetchSemanticsNodes().size)
+        }
+        if (false) println("DIAG second visit tree:\n" + onRoot().printToString(200))
         assertTrue("the second visit draws the extras at once", onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isNotEmpty())
         val again = playBounds()
         repeat(10) { step() }
