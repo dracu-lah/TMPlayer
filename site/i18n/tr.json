@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "Yalnızca Cihazlarım arasında eşitle'ye evet dersen: kaldığın yer, ne izlediğin, Daha sonra izle, favori sohbetlerin ve listelerin; dosyanın 3. sürümünde ayrıca yer imlerin ve düzelttiğin başlıklar, her biri sohbeti ve mesaj numarasıyla, kısa bir başlıkla. Sohbet adı, dosya adı ya da ayar yok. Kendi Kayıtlı Mesajlar'ındaki küçük bir dosyadır, yerinde düzenlenir ve arada bir TMPlayer sunucusu yoktur. Ayarlar'dan kapat ya da dosyayı oradan da sil. Tam liste tmplayer.org/privacy adresinde.",
     "use_cases_14a2": "Kullanım alanları",
     "watch_your_own_telegram_cf6d": "Kendi Telegram videolarınızı izleyin: fikirler ve kullanım alanları",
-    "wedding_family_and_trip_9d2b": "Telegram sohbetlerinizdeki düğün, aile ve gezi videoları, dersler, antrenmanlar ve etkinlik kayıtları: TV'de, dizüstünde veya telefonda, çevrimdışı ya da Cast ile."
+    "wedding_family_and_trip_9d2b": "Telegram sohbetlerinizdeki düğün, aile ve gezi videoları, dersler, antrenmanlar ve etkinlik kayıtları: TV'de, dizüstünde veya telefonda, çevrimdışı ya da Cast ile.",
+    "can_i_watch_a_93f4": "Düğün veya aile videosunu TV'de izleyebilir miyim?",
+    "yes_install_tmplayer_on_fd05": "Evet. TMPlayer'ı Android TV veya Fire TV'ye kurun, QR kodla giriş yapın ve sohbeti açın. Video, büyük bir dosya olsa bile hâlâ gelirken başlar; indirmenin tamamını beklemeniz gerekmez.",
+    "can_i_watch_my_3140": "Videolarımı çevrimdışı, örneğin uçakta izleyebilir miyim?",
+    "yes_on_android_phones_127c": "Evet, Android telefonlarda, Android TV'de ve bilgisayarlarda: yola çıkmadan videoyu cihaza kaydedin, bağlantı olmadan oynar. Web uygulaması videoyu yüklenirken oynatır ve indirme tutmaz.",
+    "can_i_cast_a_6f36": "Bir videoyu salondaki TV'ye Cast edebilir miyim?",
+    "yes_from_tmplayer_on_92c5": "Evet. Telefon veya bilgisayardaki TMPlayer'dan Chromecast ya da Google TV'ye aktarabilirsiniz. AirPlay desteklenmez.",
+    "does_tmplayer_find_videos_ff92": "TMPlayer benim yerime video bulur mu, kaydetmeye izin vermeyen bir sohbetten video oynatır mı?",
+    "it_does_not_find_5d1d": "Video bulmaz: yalnızca kendi Telegram hesabınızın zaten açabildiğini oynatır. Kaydetmeye izin vermeyen bir sohbetteki video Telegram'daki gibi TMPlayer içinde oynar, kaydedilmez ve dışa aktarılmaz."
   },
   "features": {
     "jump_keys": "Kısayollar",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer, kendi Telegram hesabınızın zaten açabildiği videoları oynatır. Sizin yerinize video aramaz ve her sohbetin kurallarına uyar.",
     "more": "Video oynatılmıyor mu? {a1}.",
     "more__a1": "Gördüğünüzle başlayın",
-    "card": "Düğün, aile videoları, dersler, geziler ve antrenmanlar: kendi durumunuzu seçin ve nerede izleyeceğinizi görün."
+    "card": "Düğün, aile videoları, dersler, geziler ve antrenmanlar: kendi durumunuzu seçin ve nerede izleyeceğinizi görün.",
+    "faq_h": "Sorular",
+    "faq_q1": "Düğün veya aile videosunu TV'de izleyebilir miyim?",
+    "faq_a1": "Evet. TMPlayer'ı Android TV veya Fire TV'ye kurun, QR kodla giriş yapın ve sohbeti açın. Video, büyük bir dosya olsa bile hâlâ gelirken başlar; indirmenin tamamını beklemeniz gerekmez.",
+    "faq_q2": "Videolarımı çevrimdışı, örneğin uçakta izleyebilir miyim?",
+    "faq_a2": "Evet, Android telefonlarda, Android TV'de ve bilgisayarlarda: yola çıkmadan videoyu cihaza kaydedin, bağlantı olmadan oynar. Web uygulaması videoyu yüklenirken oynatır ve indirme tutmaz.",
+    "faq_q3": "Bir videoyu salondaki TV'ye Cast edebilir miyim?",
+    "faq_a3": "Evet. Telefon veya bilgisayardaki TMPlayer'dan Chromecast ya da Google TV'ye aktarabilirsiniz. AirPlay desteklenmez.",
+    "faq_q4": "TMPlayer benim yerime video bulur mu, kaydetmeye izin vermeyen bir sohbetten video oynatır mı?",
+    "faq_a4": "Video bulmaz: yalnızca kendi Telegram hesabınızın zaten açabildiğini oynatır. Kaydetmeye izin vermeyen bir sohbetteki video Telegram'daki gibi TMPlayer içinde oynar, kaydedilmez ve dışa aktarılmaz."
   }
 }
