@@ -9,16 +9,6 @@ app: what changed for them, in plain words. The release stops if its section is 
 A section starts with "## <version>", or "## <version> build <n>" for an iOS-only fix, and may
 add the date in brackets, for example:
 
-## 1.29.3 build 2 (2026-12-17)
-
-- A refreshed look across the app
-- Settings with solid colour tiles, sliders for choices, a search that marks what it found, and a red Sign out
-- Search your chats
-- RAR video sets play
-- Sign-in waits for Telegram instead of timing out, and chats retry quietly before showing an error
-- Faster app start and smoother seek thumbnails
-- A new app icon
-
 ## 1.28.5 build 2 (2026-11-20)
 
 - What the fix changes, in plain words.
@@ -28,6 +18,16 @@ A test version, tagged apple-v1.28.6-beta.1, has "## 1.28.6-beta.1" and is a pre
 The version and build are the ones the tag names: apple-v1.28.5 releases 1.28.5, build 1, and
 apple-v1.28.5-2 its build 2. docs/IOS.md, "Releasing", has the rest.
 -->
+
+## 1.29.3 build 3 (2026-12-17)
+
+- A refreshed look across the app
+- Settings with solid colour tiles, sliders for choices, a search that marks what it found, and a red Sign out
+- Search your chats
+- RAR video sets play
+- Sign-in waits for Telegram instead of timing out, and chats retry quietly before showing an error
+- Faster app start and smoother seek thumbnails
+- A new app icon
 
 ## 1.28.6-beta.1
 
