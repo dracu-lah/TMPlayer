@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "Solo si dices que sí a Sincronizar entre mis dispositivos: dónde te quedaste, qué viste, Ver más tarde, tus chats y listas favoritos y, en la versión 3 del archivo, tus marcadores y los títulos que corregiste, cada uno por su chat y número de mensaje con un título corto. Sin nombres de chats, nombres de archivos ni ajustes. Es un archivo pequeño en tus propios Mensajes guardados, editado en el mismo lugar, y no hay ningún servidor de TMPlayer en medio. Desactívalo en Configuración, o borra también el archivo allí. La lista completa está en tmplayer.org/privacy.",
     "use_cases_14a2": "Casos de uso",
     "watch_your_own_telegram_cf6d": "Mira tus propios videos de Telegram: ideas y casos de uso",
-    "wedding_family_and_trip_9d2b": "Videos de boda, familia y viajes, clases, ejercicio y eventos guardados en tus chats de Telegram: en la tele, la laptop o el celular, sin conexión o con Cast."
+    "wedding_family_and_trip_9d2b": "Videos de boda, familia y viajes, clases, ejercicio y eventos guardados en tus chats de Telegram: en la tele, la laptop o el celular, sin conexión o con Cast.",
+    "can_i_watch_a_93f4": "¿Puedo ver un video de boda o de familia en la tele?",
+    "yes_install_tmplayer_on_fd05": "Sí. Instala TMPlayer en Android TV o Fire TV, inicia sesión con un código QR y abre el chat. El video empieza mientras sigue llegando, incluso un archivo grande, así que no hay que esperar a que se descargue completo.",
+    "can_i_watch_my_3140": "¿Puedo ver mis videos sin conexión, por ejemplo en un vuelo?",
+    "yes_on_android_phones_127c": "Sí, en celulares Android, Android TV y computadoras: guarda el video en el dispositivo antes de salir y se reproduce sin conexión. La app web reproduce el video mientras carga y no guarda descargas.",
+    "can_i_cast_a_6f36": "¿Puedo enviar un video con Cast a la tele de la sala?",
+    "yes_from_tmplayer_on_92c5": "Sí. Desde TMPlayer en un celular o una computadora puedes enviarlo a un Chromecast o Google TV. AirPlay no es compatible.",
+    "does_tmplayer_find_videos_ff92": "¿TMPlayer busca videos por mí o reproduce los de un chat que no permite guardar?",
+    "it_does_not_find_5d1d": "No busca videos: solo reproduce lo que tu propia cuenta de Telegram ya puede abrir. Un video de un chat que no permite guardar se reproduce dentro de TMPlayer, como en Telegram, y no se guarda ni se exporta."
   },
   "features": {
     "jump_keys": "Atajos",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer reproduce lo que tu propia cuenta de Telegram ya puede abrir. No busca videos por ti y respeta las reglas de cada chat.",
     "more": "¿Un video que no se reproduce? {a1}.",
     "more__a1": "Empieza por lo que ves",
-    "card": "Bodas, videos de familia, clases, viajes y ejercicio: elige el tuyo y mira dónde verlo."
+    "card": "Bodas, videos de familia, clases, viajes y ejercicio: elige el tuyo y mira dónde verlo.",
+    "faq_h": "Preguntas",
+    "faq_q1": "¿Puedo ver un video de boda o de familia en la tele?",
+    "faq_a1": "Sí. Instala TMPlayer en Android TV o Fire TV, inicia sesión con un código QR y abre el chat. El video empieza mientras sigue llegando, incluso un archivo grande, así que no hay que esperar a que se descargue completo.",
+    "faq_q2": "¿Puedo ver mis videos sin conexión, por ejemplo en un vuelo?",
+    "faq_a2": "Sí, en celulares Android, Android TV y computadoras: guarda el video en el dispositivo antes de salir y se reproduce sin conexión. La app web reproduce el video mientras carga y no guarda descargas.",
+    "faq_q3": "¿Puedo enviar un video con Cast a la tele de la sala?",
+    "faq_a3": "Sí. Desde TMPlayer en un celular o una computadora puedes enviarlo a un Chromecast o Google TV. AirPlay no es compatible.",
+    "faq_q4": "¿TMPlayer busca videos por mí o reproduce los de un chat que no permite guardar?",
+    "faq_a4": "No busca videos: solo reproduce lo que tu propia cuenta de Telegram ya puede abrir. Un video de un chat que no permite guardar se reproduce dentro de TMPlayer, como en Telegram, y no se guarda ni se exporta."
   }
 }
