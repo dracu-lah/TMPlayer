@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -19,6 +20,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.tmplayer.data.Accent
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.TmMaterialTheme
+import com.tmplayer.ui.theme.displayFamily
+import com.tmplayer.ui.theme.withFamily
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,6 +48,8 @@ class HeroPillTest {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, 1.3f)) {
                 TmMaterialTheme(dark = true, accent = Accent.Red) {
+                    // The system face differs per machine (Noto here, wider on CI), so pin the app's bundled Manrope.
+                    MaterialTheme(typography = MaterialTheme.typography.withFamily(displayFamily())) {
                     HeroPill(
                         label = "Resume S02E09",
                         onClick = { clicked++ },
@@ -54,6 +59,7 @@ class HeroPillTest {
                         onTextLayout = { layout = it },
                         modifier = Modifier.testTag("compact-pill"),
                     )
+                    }
                 }
             }
         }
