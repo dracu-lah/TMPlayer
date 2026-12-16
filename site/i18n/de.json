@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "Nur wenn du „Auf meinen Geräten synchronisieren“ mit Ja beantwortest: wo du aufgehört hast, was du gesehen hast, Später ansehen, deine Favoriten-Chats und Listen und, in Version 3 der Datei, deine Lesezeichen und die Titel, die du korrigiert hast, jeweils mit Chat- und Nachrichtennummer und einem kurzen Titel. Keine Chatnamen, Dateinamen oder Einstellungen. Es ist eine kleine Datei in deinen eigenen Gespeicherten Nachrichten, an Ort und Stelle bearbeitet, und dazwischen gibt es keinen TMPlayer-Server. Schalte es in den Einstellungen aus oder lösche auch die Datei dort. Die vollständige Liste steht auf tmplayer.org/privacy.",
     "use_cases_14a2": "Anwendungsfälle",
     "watch_your_own_telegram_cf6d": "Eigene Telegram-Videos ansehen: Ideen und Anwendungsfälle",
-    "wedding_family_and_trip_9d2b": "Hochzeits-, Familien- und Reisevideos, Kurse, Workouts und Veranstaltungsaufnahmen in Ihren Telegram-Chats: auf dem Fernseher, Laptop oder Handy, offline oder per Cast."
+    "wedding_family_and_trip_9d2b": "Hochzeits-, Familien- und Reisevideos, Kurse, Workouts und Veranstaltungsaufnahmen in Ihren Telegram-Chats: auf dem Fernseher, Laptop oder Handy, offline oder per Cast.",
+    "can_i_watch_a_93f4": "Kann ich ein Hochzeits- oder Familienvideo auf dem Fernseher ansehen?",
+    "yes_install_tmplayer_on_fd05": "Ja. Installieren Sie TMPlayer auf Android TV oder Fire TV, melden Sie sich per QR-Code an und öffnen Sie den Chat. Das Video startet, während es noch ankommt, auch eine große Datei, ohne auf den ganzen Download zu warten.",
+    "can_i_watch_my_3140": "Kann ich meine Videos offline ansehen, zum Beispiel im Flugzeug?",
+    "yes_on_android_phones_127c": "Ja, auf Android-Handys, Android TV und Computern: Speichern Sie das Video vor der Abreise auf dem Gerät, dann spielt es ohne Verbindung. Die Web-App spielt ein Video beim Laden ab und behält keine Downloads.",
+    "can_i_cast_a_6f36": "Kann ich ein Video per Cast auf den Wohnzimmerfernseher übertragen?",
+    "yes_from_tmplayer_on_92c5": "Ja. Von TMPlayer auf einem Handy oder Computer können Sie auf einen Chromecast oder Google TV übertragen. AirPlay wird nicht unterstützt.",
+    "does_tmplayer_find_videos_ff92": "Findet TMPlayer Videos für mich oder spielt es Videos aus einem Chat ab, der das Speichern nicht erlaubt?",
+    "it_does_not_find_5d1d": "Es findet keine Videos: Es spielt nur ab, was Ihr eigenes Telegram-Konto schon öffnen kann. Ein Video aus einem Chat, der das Speichern nicht erlaubt, spielt in TMPlayer wie in Telegram und wird nicht gespeichert oder exportiert."
   },
   "features": {
     "jump_keys": "Tastenkürzel",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer spielt ab, was Ihr eigenes Telegram-Konto schon öffnen kann. Es sucht keine Videos für Sie und hält sich an die Regeln jedes Chats.",
     "more": "Ein Video spielt nicht? {a1}.",
     "more__a1": "Beginnen Sie mit dem, was Sie sehen",
-    "card": "Hochzeit, Familienvideos, Kurse, Reisen und Workouts: Wählen Sie Ihren Fall und sehen Sie, wo Sie ihn ansehen."
+    "card": "Hochzeit, Familienvideos, Kurse, Reisen und Workouts: Wählen Sie Ihren Fall und sehen Sie, wo Sie ihn ansehen.",
+    "faq_h": "Fragen",
+    "faq_q1": "Kann ich ein Hochzeits- oder Familienvideo auf dem Fernseher ansehen?",
+    "faq_a1": "Ja. Installieren Sie TMPlayer auf Android TV oder Fire TV, melden Sie sich per QR-Code an und öffnen Sie den Chat. Das Video startet, während es noch ankommt, auch eine große Datei, ohne auf den ganzen Download zu warten.",
+    "faq_q2": "Kann ich meine Videos offline ansehen, zum Beispiel im Flugzeug?",
+    "faq_a2": "Ja, auf Android-Handys, Android TV und Computern: Speichern Sie das Video vor der Abreise auf dem Gerät, dann spielt es ohne Verbindung. Die Web-App spielt ein Video beim Laden ab und behält keine Downloads.",
+    "faq_q3": "Kann ich ein Video per Cast auf den Wohnzimmerfernseher übertragen?",
+    "faq_a3": "Ja. Von TMPlayer auf einem Handy oder Computer können Sie auf einen Chromecast oder Google TV übertragen. AirPlay wird nicht unterstützt.",
+    "faq_q4": "Findet TMPlayer Videos für mich oder spielt es Videos aus einem Chat ab, der das Speichern nicht erlaubt?",
+    "faq_a4": "Es findet keine Videos: Es spielt nur ab, was Ihr eigenes Telegram-Konto schon öffnen kann. Ein Video aus einem Chat, der das Speichern nicht erlaubt, spielt in TMPlayer wie in Telegram und wird nicht gespeichert oder exportiert."
   }
 }
