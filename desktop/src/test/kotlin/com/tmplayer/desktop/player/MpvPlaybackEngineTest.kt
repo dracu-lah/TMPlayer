@@ -6,6 +6,7 @@ import com.tmplayer.data.Profile
 import com.tmplayer.ui.theme.warmFallbackFonts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assume.assumeFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -296,6 +297,7 @@ class MpvPlaybackEngineTest {
 
     @Test
     fun fallbackFontsWarmAsyncAndAppRunExportsAppCdsOptionsSafely() {
+        assumeFalse("needs /bin/sh", System.getProperty("os.name").startsWith("Windows"))
         // Starts background font discovery off EDT without throwing.
         warmFallbackFonts()
 

@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -93,6 +94,7 @@ class XwaylandSatelliteTest {
     }
 
     @Test fun binaryOverrideThenPackagedThenPath() {
+        assumeFalse("PATH uses ':' separators", System.getProperty("os.name").startsWith("Windows"))
         val bin = tmp.newFile("sat").apply { setExecutable(true) }
         assertEquals(bin, XwaylandSatellite.findBinary(mapOf("TMPLAYER_SATELLITE_BIN" to bin.path), null, ""))
         // An override that does not exist means no satellite, not a silent fall back.

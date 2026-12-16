@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,6 +27,12 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class PlayerLaunchPrefsTest {
+
+    @Before
+    fun setUp() {
+        // Another test can leak an Accounts.open book; start from none.
+        Accounts.resetForTest(null)
+    }
 
     @After
     fun tearDown() {

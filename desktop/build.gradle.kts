@@ -576,8 +576,9 @@ dependencies {
 }
 
 // Per-user cache directory for JVM AppCDS dynamic class archives during local Desktop runs.
-// Packaged Linux AppImages resolve the viewer's own cache directory at launch in AppRun, and
-// bundled jlink runtimes carry a base CDS archive via --generate-cds-archive below.
+// Packaged Linux AppImages resolve the viewer's own cache directory at launch in AppRun.
+// No base CDS archive is generated in the jlink runtime: --generate-cds-archive fails because
+// Compose passes --strip-native-commands, which removes bin/java.
 val appCdsCacheDir: File = when {
     hostOs.contains("win") -> {
         val localAppData = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File)
@@ -837,12 +838,6 @@ compose.desktop {
             }
         }
     }
-}
-
-// Generate a base CDS archive inside the bundled jlink runtime so cold launches map JDK classes
-// immediately and AppCDS (-XX:+AutoCreateSharedArchive) can layer tmplayer-appcds.jsa on top.
-tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
-    freeArgs.add("--generate-cds-archive")
 }
 
 // Local Compose Desktop run tasks write and reuse tmplayer-appcds.jsa in the user's cache folder.
