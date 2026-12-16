@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "Chỉ khi bạn đồng ý Đồng bộ trên các thiết bị của tôi: chỗ bạn đã dừng, những gì bạn đã xem, Xem sau, các cuộc trò chuyện yêu thích và danh sách của bạn, và, trong phiên bản 3 của tệp, dấu trang và các tiêu đề bạn đã sửa, mỗi mục theo cuộc trò chuyện và số tin nhắn kèm một tiêu đề ngắn. Không có tên cuộc trò chuyện, tên tệp hay cài đặt. Đó là một tệp nhỏ trong Tin nhắn đã lưu của chính bạn, sửa tại chỗ, và không có máy chủ TMPlayer nào ở giữa. Hãy tắt nó trong Cài đặt, hoặc xóa luôn tệp ở đó. Danh sách đầy đủ có tại tmplayer.org/privacy.",
     "use_cases_14a2": "Cách dùng",
     "watch_your_own_telegram_cf6d": "Xem video Telegram của chính bạn: ý tưởng và cách dùng",
-    "wedding_family_and_trip_9d2b": "Video đám cưới, gia đình, du lịch, bài học, bài tập và bản ghi sự kiện trong chat Telegram: xem trên TV, laptop hay điện thoại, ngoại tuyến hoặc qua Cast."
+    "wedding_family_and_trip_9d2b": "Video đám cưới, gia đình, du lịch, bài học, bài tập và bản ghi sự kiện trong chat Telegram: xem trên TV, laptop hay điện thoại, ngoại tuyến hoặc qua Cast.",
+    "can_i_watch_a_93f4": "Tôi có thể xem video đám cưới hay gia đình trên TV không?",
+    "yes_install_tmplayer_on_fd05": "Có. Cài TMPlayer trên Android TV hoặc Fire TV, đăng nhập bằng mã QR và mở cuộc trò chuyện. Video bắt đầu phát khi vẫn đang tải về, kể cả tệp lớn, nên không phải chờ tải xong.",
+    "can_i_watch_my_3140": "Tôi có thể xem video ngoại tuyến, chẳng hạn trên chuyến bay không?",
+    "yes_on_android_phones_127c": "Có, trên điện thoại Android, Android TV và máy tính: lưu video vào thiết bị trước khi đi, video sẽ phát khi không có kết nối. Ứng dụng web phát video trong lúc tải và không giữ video đã tải.",
+    "can_i_cast_a_6f36": "Tôi có thể Cast video lên TV phòng khách không?",
+    "yes_from_tmplayer_on_92c5": "Có. Từ TMPlayer trên điện thoại hoặc máy tính, bạn có thể Cast sang Chromecast hoặc Google TV. AirPlay không được hỗ trợ.",
+    "does_tmplayer_find_videos_ff92": "TMPlayer có tìm video giúp tôi, hay phát video từ cuộc trò chuyện không cho lưu không?",
+    "it_does_not_find_5d1d": "Ứng dụng không tìm video: chỉ phát những gì tài khoản Telegram của bạn đã mở được. Video từ cuộc trò chuyện không cho lưu phát trong TMPlayer, như trong Telegram, và không được lưu hay xuất ra."
   },
   "features": {
     "jump_keys": "Phím tắt",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer phát những gì tài khoản Telegram của bạn đã mở được. Ứng dụng không tìm video giúp bạn và tuân theo quy tắc của từng cuộc trò chuyện.",
     "more": "Video không phát được? {a1}.",
     "more__a1": "Bắt đầu từ những gì bạn thấy",
-    "card": "Đám cưới, video gia đình, bài học, du lịch và tập luyện: chọn trường hợp của bạn và xem nên xem ở đâu."
+    "card": "Đám cưới, video gia đình, bài học, du lịch và tập luyện: chọn trường hợp của bạn và xem nên xem ở đâu.",
+    "faq_h": "Câu hỏi",
+    "faq_q1": "Tôi có thể xem video đám cưới hay gia đình trên TV không?",
+    "faq_a1": "Có. Cài TMPlayer trên Android TV hoặc Fire TV, đăng nhập bằng mã QR và mở cuộc trò chuyện. Video bắt đầu phát khi vẫn đang tải về, kể cả tệp lớn, nên không phải chờ tải xong.",
+    "faq_q2": "Tôi có thể xem video ngoại tuyến, chẳng hạn trên chuyến bay không?",
+    "faq_a2": "Có, trên điện thoại Android, Android TV và máy tính: lưu video vào thiết bị trước khi đi, video sẽ phát khi không có kết nối. Ứng dụng web phát video trong lúc tải và không giữ video đã tải.",
+    "faq_q3": "Tôi có thể Cast video lên TV phòng khách không?",
+    "faq_a3": "Có. Từ TMPlayer trên điện thoại hoặc máy tính, bạn có thể Cast sang Chromecast hoặc Google TV. AirPlay không được hỗ trợ.",
+    "faq_q4": "TMPlayer có tìm video giúp tôi, hay phát video từ cuộc trò chuyện không cho lưu không?",
+    "faq_a4": "Ứng dụng không tìm video: chỉ phát những gì tài khoản Telegram của bạn đã mở được. Video từ cuộc trò chuyện không cho lưu phát trong TMPlayer, như trong Telegram, và không được lưu hay xuất ra."
   }
 }
