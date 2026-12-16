@@ -112,11 +112,14 @@ class Bundle {
     fun putInt(key: String, value: Int) { values[key] = value }
     fun putLong(key: String, value: Long) { values[key] = value }
     fun putBoolean(key: String, value: Boolean) { values[key] = value }
+    fun putFloat(key: String, value: Float) { values[key] = value }
+    fun remove(key: String) { values.remove(key) }
     fun putStringArray(key: String, value: Array<String>?) { values[key] = value }
     fun getString(key: String): String? = values[key] as? String
     fun getString(key: String, fallback: String): String = values[key] as? String ?: fallback
     fun getInt(key: String, fallback: Int = 0): Int = values[key] as? Int ?: fallback
     fun getLong(key: String, fallback: Long = 0): Long = values[key] as? Long ?: fallback
+    fun getFloat(key: String, fallback: Float = 0f): Float = values[key] as? Float ?: fallback
     fun getBoolean(key: String, fallback: Boolean = false): Boolean = values[key] as? Boolean ?: fallback
     fun containsKey(key: String): Boolean = key in values
     fun keySet(): Set<String> = values.keys

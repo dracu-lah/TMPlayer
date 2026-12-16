@@ -37,6 +37,18 @@ open class Activity : ContextWrapper(null) {
     /** The window's size, orientation or fold changed and the activity handles it itself, Android's; the iOS shell does not call it. */
     open fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
 
+    /** The window entered or left split screen, Android's; the iOS shell does not call it. */
+    open fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: android.content.res.Configuration) {}
+
+    /** State to keep across a restart, Android's; the iOS shell does not call it. */
+    open fun onSaveInstanceState(outState: android.os.Bundle) {}
+
+    /** The screen the activity shows on, Android's: iOS has the one. */
+    open val display: android.view.Display? get() = android.view.Display.Main
+
+    /** The window manager, Android's; here it only names the screen. */
+    open val windowManager: android.view.WindowManager = android.view.WindowManager()
+
     /** True while the window is shared with another app, Android's; iOS has no such mode. */
     open val isInMultiWindowMode: Boolean get() = false
 
