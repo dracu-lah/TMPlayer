@@ -6,18 +6,22 @@ import org.junit.After
 import org.junit.Test
 
 class LinuxScaleTest {
-    @After fun clear() { System.clearProperty("sun.java2d.uiScale") }
+    @After fun clear() { System.clearProperty("sun.java2d.uiScale"); LinuxScale.resetForTest() }
 
     @Test fun overrideSetsProperty() {
         System.clearProperty("sun.java2d.uiScale")
         LinuxScale.applyIfNeeded(mapOf("TMPLAYER_UI_SCALE" to "1.5"), linux = true) { null }
-        assertEquals("1.5", System.getProperty("sun.java2d.uiScale"))
+        // JDK 21 on X11 truncates the property to an int, so 1.5 goes to the UI's own density.
+        assertNull(System.getProperty("sun.java2d.uiScale"))
+        assertEquals(1.5f, LinuxScale.extraDensity, 0f)
+        assertEquals(1.5, LinuxScale.appliedScale!!, 0.0)
     }
 
     @Test fun xrdbPathSetsPropertyOnX11() {
         System.clearProperty("sun.java2d.uiScale")
         LinuxScale.applyIfNeeded(mapOf("XDG_SESSION_TYPE" to "x11"), linux = true) { "Xft.dpi: 144" }
-        assertEquals("1.5", System.getProperty("sun.java2d.uiScale"))
+        assertNull(System.getProperty("sun.java2d.uiScale"))
+        assertEquals(1.5f, LinuxScale.extraDensity, 0f)
     }
 
     @Test fun xrdbPathSkippedOnWayland() {
@@ -31,7 +35,45 @@ class LinuxScaleTest {
     @Test fun overrideStillAppliesOnWayland() {
         System.clearProperty("sun.java2d.uiScale")
         LinuxScale.applyIfNeeded(mapOf("XDG_SESSION_TYPE" to "wayland", "TMPLAYER_UI_SCALE" to "2"), linux = true) { null }
-        assertEquals("2.0", System.getProperty("sun.java2d.uiScale"))
+        assertEquals("2", System.getProperty("sun.java2d.uiScale"))
+        assertEquals(1f, LinuxScale.extraDensity, 0f)
+    }
+
+    @Test fun splitKeepsTheIntegerPartForAwt() {
+        assertEquals(LinuxScale.Split(1, 1.25), LinuxScale.split(1.25))
+        assertEquals(LinuxScale.Split(2, 1.25), LinuxScale.split(2.5))
+        assertEquals(LinuxScale.Split(2, 1.0), LinuxScale.split(2.0))
+        assertEquals(LinuxScale.Split(1, 1.5), LinuxScale.split(1.5))
+    }
+
+    private val sway = mapOf("WAYLAND_DISPLAY" to "wayland-1", "SWAYSOCK" to "/run/x")
+    private val out125 = OutputScale(1.25, 1920, 1536)
+
+    @Test fun waylandUsesTheCompositorScaleWhenXIsNative() {
+        LinuxScale.applyIfNeeded(sway, linux = true, output = { out125 }, xWidth = { 1920 }, forceZero = { null }) { null }
+        assertEquals(1.25f, LinuxScale.extraDensity, 0f)
+        assertNull(System.getProperty("sun.java2d.uiScale"))
+    }
+
+    @Test fun waylandDoesNothingWhenTheCompositorStretchesX() {
+        LinuxScale.applyIfNeeded(sway, linux = true, output = { out125 }, xWidth = { 1536 }, forceZero = { null }) { null }
+        assertEquals(1f, LinuxScale.extraDensity, 0f)
+        LinuxScale.applyIfNeeded(sway, linux = true, output = { out125 }, xWidth = { null }, forceZero = { null }) { null }
+        assertEquals(1f, LinuxScale.extraDensity, 0f)
+    }
+
+    @Test fun waylandAppliesWhenHyprlandForcesZeroScalingOrSatelliteIsUp() {
+        LinuxScale.applyIfNeeded(sway, linux = true, output = { out125 }, xWidth = { null }, forceZero = { true }) { null }
+        assertEquals(1.25f, LinuxScale.extraDensity, 0f)
+        LinuxScale.resetForTest()
+        LinuxScale.nativeX = true
+        LinuxScale.applyIfNeeded(sway, linux = true, output = { out125 }, xWidth = { null }, forceZero = { null }) { null }
+        assertEquals(1.25f, LinuxScale.extraDensity, 0f)
+    }
+
+    @Test fun waylandQueryThatThrowsIsIgnored() {
+        LinuxScale.applyIfNeeded(sway, linux = true, output = { error("boom") }, xWidth = { 1920 }, forceZero = { null }) { null }
+        assertEquals(1f, LinuxScale.extraDensity, 0f)
     }
 
     @Test fun parsesFractionalScale() {

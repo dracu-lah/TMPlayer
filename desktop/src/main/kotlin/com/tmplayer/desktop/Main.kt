@@ -397,7 +397,7 @@ fun main(args: Array<String>) {
                 // The big-screen mode scales to the window it is given, so it asks for no more room.
                 val bigScreen = com.tmplayer.desktop.ui.BigScreen.on
                 val sizeFactor = com.tmplayer.desktop.ui.DesktopSize.of(uiScale, hugeSize).factor
-                LaunchedEffect(sizeFactor, bigScreen) { window.minimumSize = minimumWindow(window, if (bigScreen) 1f else sizeFactor) }
+                LaunchedEffect(sizeFactor, bigScreen) { window.minimumSize = minimumWindow(window, (if (bigScreen) 1f else sizeFactor) * com.tmplayer.desktop.os.LinuxScale.extraDensity) }
                 // Before the window is first shown, so one that opens maximized stops at the taskbar.
                 if (undecorated) UndecoratedFrame.holdToWorkArea(window)
                 DisposableEffect(window) {

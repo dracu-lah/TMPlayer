@@ -120,15 +120,17 @@ fun ProvideInterfaceScale(
     content: @Composable () -> Unit,
 ) {
     val base = LocalDensity.current
+    // Linux with a fractional output scale (LinuxScale): the part of it AWT cannot apply on X11.
+    val extra = com.tmplayer.desktop.os.LinuxScale.extraDensity
     val factor = if (bigScreen) {
         // Read only in the big-screen mode: a desktop window being resized recomposes nothing here.
         val window = LocalWindowInfo.current.containerSize
-        TvScale.factor(window.width / base.density, window.height / base.density, scale)
+        TvScale.factor(window.width / (base.density * extra), window.height / (base.density * extra), scale)
     } else {
         DesktopSize.of(scale, huge).factor
     }
     val font = base.fontScale * textScale
-    val scaled = remember(base.density, font, factor) { Density(base.density * factor, font) }
+    val scaled = remember(base.density, font, factor, extra) { Density(base.density * factor * extra, font) }
     CompositionLocalProvider(LocalDensity provides scaled, content = content)
 }
 

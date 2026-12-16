@@ -135,18 +135,22 @@ launcher's right click offers Continue watching, Downloads and Search (`tmplayer
 `--go=downloads`, `--go=search`, which a second launch hands to the running window).
 `DesktopIntegrationTest` fails if a `tg://` line appears in the build file or the packaging folder.
 On Linux the window is drawn through X11 (XWayland on Wayland), which can look soft at 125, 150 and
-200 percent. Before AWT loads, the launcher (`LinuxScale`) acts as follows. On plain X11 it reads
-`Xft.dpi` from `xrdb -query` and, when it is 96 to 384 and not 96, sets `sun.java2d.uiScale` to
-dpi / 96 (1.5 at 144). On a Wayland session (`XDG_SESSION_TYPE=wayland` or `WAYLAND_DISPLAY` set) it
-ignores Xft.dpi, because the compositor may stretch XWayland as well and the window would scale twice.
-It does nothing when `sun.java2d.uiScale` or `GDK_SCALE` is already set, or when `xrdb` is missing, slow
-or prints garbage. `TMPLAYER_UI_SCALE=1.5` forces a value between 1 and 4 on any session, and is the
-way to scale on Wayland. For the picture to be sharp the compositor must not stretch X11 windows too:
-Hyprland, `xwayland { force_zero_scaling = true }`; KDE Plasma, System Settings, Display, "Apply scaling
-themselves" (Legacy applications); GNOME 47+, `gsettings set org.gnome.mutter experimental-features
-"['scale-monitor-framebuffer','xwayland-native-scaling']"`; sway, set the output scale to 1.0 and use
-`TMPLAYER_UI_SCALE`. Otherwise the compositor stretches the window as before (a JBR with the
-`WLToolkit` option stays untried).
+200 percent. JDK 21 on X11 truncates `sun.java2d.uiScale` to a whole number (1.25 and 1.5 do nothing,
+2 works), so before AWT loads the launcher (`LinuxScale`) splits the scale: the whole part goes to
+`sun.java2d.uiScale` (only 2 and up), and the rest (1.25 at 1.25, 1.25 at 2.5) is applied by the UI to
+its own density (`ProvideInterfaceScale`), to the window's minimum size and to the trailer's Chromium
+(`--force-device-scale-factor`). Where the scale comes from: on plain X11, `Xft.dpi` from `xrdb -query`
+(96 to 384, divided by 96). On a Wayland session (`XDG_SESSION_TYPE=wayland` or `WAYLAND_DISPLAY` set)
+`Xft.dpi` is ignored, because the compositor may stretch XWayland as well and the window would scale
+twice; there it asks the compositor (`swaymsg`, `hyprctl`, `niri msg`) for the focused output's scale
+and applies it only when X11 is not stretched: the X screen (`xrandr`) is as wide as the output's real
+pixels, or Hyprland has `xwayland { force_zero_scaling = true }`. Nothing is applied when
+`sun.java2d.uiScale` or `GDK_SCALE` is already set, or when a command is missing, slow or prints
+garbage. `TMPLAYER_UI_SCALE=1.25` forces a value between 1 and 4 on any session. For the picture to be
+sharp the compositor must not stretch X11 windows too: Hyprland, `xwayland { force_zero_scaling = true }`;
+KDE Plasma, System Settings, Display, "Apply scaling themselves" (Legacy applications); GNOME 47+,
+`gsettings set org.gnome.mutter experimental-features "['scale-monitor-framebuffer','xwayland-native-scaling']"`;
+sway and the other wlroots compositors stretch XWayland and cannot be told not to.
 
 ### Screen readers and the OS accessibility settings (WP-50)
 

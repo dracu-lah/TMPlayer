@@ -120,6 +120,8 @@ internal object CefRuntime {
             builder.addJcefArgs("--autoplay-policy=no-user-gesture-required")
             // The browser is a child of AWT's X11 window, also under Wayland (XWayland).
             if (OsInfo.isLinux) builder.addJcefArgs("--ozone-platform=x11")
+            // Chromium on X11 reads Xft.dpi, which is not the scale LinuxScale applied: say it.
+            com.tmplayer.desktop.os.LinuxScale.appliedScale?.let { builder.addJcefArgs("--force-device-scale-factor=$it") }
             builder.build().also { app = it }
         } catch (e: Throwable) {
             failed = true

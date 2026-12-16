@@ -43,26 +43,65 @@ object LinuxScale {
         return if (r == 1.0) null else r
     }
 
+    /** The scale split in two: [whole] for `sun.java2d.uiScale` (JDK 21 on X11 truncates it to an int, so only 2 and up do anything) and [extra], the rest, which the UI applies to its own density. */
+    data class Split(val whole: Int, val extra: Double)
+
+    fun split(scale: Double): Split {
+        val whole = Math.floor(scale).toInt().coerceAtLeast(1)
+        return Split(whole, Math.round(scale / whole * 1000.0) / 1000.0)
+    }
+
+    /** The factor the UI multiplies its density by (1 when nothing was applied). */
+    @Volatile
+    var extraDensity: Float = 1f
+        private set
+
+    /** The total scale that was applied, for Chromium's `--force-device-scale-factor`; null when none. */
+    @Volatile
+    var appliedScale: Double? = null
+        private set
+
+    internal fun resetForTest() { extraDensity = 1f; appliedScale = null; nativeX = false }
+
+    /** Set by [XwaylandSatellite] when it gave this process an unscaled X server of the output's own size. */
+    @Volatile
+    var nativeX: Boolean = false
+
     fun isWayland(env: Map<String, String>): Boolean =
         env["XDG_SESSION_TYPE"].equals("wayland", ignoreCase = true) || !env["WAYLAND_DISPLAY"].isNullOrEmpty()
 
     fun applyIfNeeded(
         env: Map<String, String> = System.getenv(),
         linux: Boolean = OsInfo.isLinux,
+        output: () -> OutputScale? = { CompositorScale.query(env) },
+        xWidth: () -> Int? = { CompositorScale.xrandrWidth() },
+        forceZero: () -> Boolean? = { CompositorScale.forceZeroScaling(env) },
         query: () -> String? = ::xrdbQuery,
     ) {
         if (!linux) return
         if (System.getProperty(PROPERTY) != null || env["GDK_SCALE"] != null) return
         val override = env["TMPLAYER_UI_SCALE"]
-        // On Wayland the compositor may still stretch XWayland, so Xft.dpi would scale twice: only the user's override applies.
+        // On Wayland the compositor may still stretch XWayland, so Xft.dpi would scale twice: the
+        // override applies, and so does the compositor's own scale where X11 is known to be unscaled.
         val scale = when {
             override != null -> parseOverride(override)
-            isWayland(env) -> null
+            isWayland(env) -> runCatching { waylandScale(output, xWidth, forceZero) }.getOrNull()
             else -> runCatching { parseXftDpi(query()) }.getOrNull()
         }
         if (scale == null) return
-        System.setProperty(PROPERTY, scale.toString())
-        Logger.i(TAG, "$PROPERTY=$scale")
+        val parts = split(scale)
+        if (parts.whole >= 2) System.setProperty(PROPERTY, parts.whole.toString())
+        extraDensity = parts.extra.toFloat()
+        appliedScale = scale
+        Logger.i(TAG, "scale $scale: $PROPERTY=${parts.whole.takeIf { it >= 2 }}, extra density ${parts.extra}")
+    }
+
+    /** The compositor's fractional scale when X11 draws at the output's real pixels, else null (the compositor stretches it). */
+    private fun waylandScale(output: () -> OutputScale?, xWidth: () -> Int?, forceZero: () -> Boolean?): Double? {
+        val o = output() ?: return null
+        val s = validScale(o.scale) ?: return null
+        val unscaled = nativeX || forceZero() == true || CompositorScale.xIsUnscaled(o, xWidth())
+        return if (unscaled) s else null
     }
 
     private fun xrdbQuery(): String? = runCatching {
