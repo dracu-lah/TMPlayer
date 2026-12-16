@@ -22,6 +22,7 @@ class LinuxScaleTest {
         LinuxScale.applyIfNeeded(mapOf("XDG_SESSION_TYPE" to "x11"), linux = true) { "Xft.dpi: 144" }
         assertNull(System.getProperty("sun.java2d.uiScale"))
         assertEquals(1.5f, LinuxScale.extraDensity, 0f)
+        assertEquals(1.5, LinuxScale.appliedScale!!, 0.0)
     }
 
     @Test fun xrdbPathSkippedOnWayland() {

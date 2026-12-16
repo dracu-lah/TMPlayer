@@ -134,4 +134,19 @@ class XwaylandSatelliteTest {
         child!!.stop()
         assertFalse(child.process.isAlive)
     }
+
+    @Test fun aTakenDisplayRetriesTheNextFreeNumberOnce() {
+        val fake = tmp.newFile("pick-sat").apply {
+            writeText("#!/bin/sh\n[ \"\$1\" = :32 ] && { echo \"Connected to Xwayland on :99\"; sleep 30; }\necho \"Connected to Xwayland on \$1\"\nsleep 30\n")
+            setExecutable(true)
+        }
+        val (display, child) = XwaylandSatellite.launchOnFreeDisplay(fake, 30, tmp.newFolder("s"), tmp.newFolder("l"), timeoutMs = 3_000)!!
+        assertEquals(33, display)
+        child.stop()
+    }
+
+    @Test fun anotherProcessSocketDoesNotCountAsReady() {
+        val fake = tmp.newFile("mute-sat").apply { writeText("#!/bin/sh\nsleep 30\n"); setExecutable(true) }
+        assertNull(XwaylandSatellite.launchOnFreeDisplay(fake, 30, tmp.newFolder("s2"), tmp.newFolder("l2"), timeoutMs = 300))
+    }
 }

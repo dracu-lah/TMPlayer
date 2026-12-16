@@ -2,9 +2,6 @@ package com.tmplayer.desktop.os
 
 import com.tmplayer.platform.Logger
 import java.io.File
-import java.net.StandardProtocolFamily
-import java.net.UnixDomainSocketAddress
-import java.nio.channels.SocketChannel
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -110,8 +107,7 @@ object XwaylandSatellite {
         val output = CompositorScale.query(env)
         val forceZero = CompositorScale.forceZeroScaling(env)
         if (!shouldRun(env, output, forceZero, CompositorScale.xrandrWidth()) || output == null) return
-        val display = pickDisplay(File("/tmp/.X11-unix"), File("/tmp")) ?: return
-        val child = launch(binary, display, cursorSize(env, output.scale)) ?: return
+        val (display, child) = launchOnFreeDisplay(binary, cursorSize(env, output.scale)) ?: return
         if (!NonReparentingWm.setProcessEnv("DISPLAY", ":$display")) {
             child.stop()
             return
@@ -119,6 +115,24 @@ object XwaylandSatellite {
         Runtime.getRuntime().addShutdownHook(Thread { child.stop() })
         LinuxScale.nativeX = true
         Logger.i(TAG, "DISPLAY=:$display through ${binary.path}")
+    }
+
+    /** Picks a free display and starts the helper on it; when the number was taken in the race, tries the next free one once. */
+    internal fun launchOnFreeDisplay(
+        binary: File,
+        cursor: Int,
+        socketDir: File = File("/tmp/.X11-unix"),
+        lockDir: File = File("/tmp"),
+        timeoutMs: Long = READY_TIMEOUT_MS,
+    ): Pair<Int, Child>? {
+        var skip = 0
+        repeat(2) {
+            val display = DISPLAYS.filter { n -> !File(socketDir, "X$n").exists() && !File(lockDir, ".X$n-lock").exists() }
+                .drop(skip).firstOrNull() ?: return null
+            launch(binary, display, cursor, timeoutMs)?.let { return display to it }
+            skip++
+        }
+        return null
     }
 
     /** Starts the helper and waits for it; a helper that exits or stays silent is stopped and null comes back. */
@@ -162,16 +176,8 @@ object XwaylandSatellite {
                 val line = child.lines.poll() ?: break
                 if (isReadyLine(line, display)) return true
             }
-            if (socketAnswers(display)) return true
             Thread.sleep(20)
         }
         return false
     }
-
-    private fun socketAnswers(display: Int): Boolean = runCatching {
-        val f = File("/tmp/.X11-unix/X$display")
-        if (!f.exists()) return false
-        SocketChannel.open(StandardProtocolFamily.UNIX).use { it.connect(UnixDomainSocketAddress.of(f.path)) }
-        true
-    }.getOrDefault(false)
 }
