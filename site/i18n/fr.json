@@ -315,7 +315,15 @@
     "only_if_you_say_79bf": "Seulement si vous dites oui à Synchroniser sur mes appareils : où vous vous êtes arrêté, ce que vous avez regardé, À regarder plus tard, vos discussions et listes favorites et, dans la version 3 du fichier, vos signets et les titres que vous avez corrigés, chacun par sa discussion et son numéro de message avec un titre court. Aucun nom de discussion, nom de fichier ni réglage. C'est un petit fichier dans vos propres Messages enregistrés, modifié sur place, et aucun serveur TMPlayer n'est entre les deux. Désactivez-le dans les Réglages, ou supprimez aussi le fichier là-bas. La liste complète est sur tmplayer.org/privacy.",
     "use_cases_14a2": "Cas d'usage",
     "watch_your_own_telegram_cf6d": "Regarder vos propres vidéos Telegram : idées et cas d'usage",
-    "wedding_family_and_trip_9d2b": "Vidéos de mariage, de famille et de voyage, cours, sport et événements dans vos discussions Telegram : sur TV, ordinateur ou téléphone, hors ligne ou en Cast."
+    "wedding_family_and_trip_9d2b": "Vidéos de mariage, de famille et de voyage, cours, sport et événements dans vos discussions Telegram : sur TV, ordinateur ou téléphone, hors ligne ou en Cast.",
+    "can_i_watch_a_93f4": "Puis-je regarder une vidéo de mariage ou de famille sur la TV ?",
+    "yes_install_tmplayer_on_fd05": "Oui. Installez TMPlayer sur Android TV ou Fire TV, connectez-vous avec un QR code et ouvrez la discussion. La vidéo démarre pendant qu'elle arrive, même un gros fichier, sans attendre le téléchargement complet.",
+    "can_i_watch_my_3140": "Puis-je regarder mes vidéos hors ligne, par exemple en avion ?",
+    "yes_on_android_phones_127c": "Oui, sur les téléphones Android, Android TV et les ordinateurs : enregistrez la vidéo sur l'appareil avant de partir et elle se lit sans connexion. L'application web lit la vidéo pendant son chargement et ne garde aucun téléchargement.",
+    "can_i_cast_a_6f36": "Puis-je diffuser une vidéo en Cast sur la TV du salon ?",
+    "yes_from_tmplayer_on_92c5": "Oui. Depuis TMPlayer sur un téléphone ou un ordinateur, vous pouvez diffuser vers un Chromecast ou Google TV. AirPlay n'est pas pris en charge.",
+    "does_tmplayer_find_videos_ff92": "TMPlayer trouve-t-il des vidéos pour moi, ou lit-il celles d'une discussion qui interdit l'enregistrement ?",
+    "it_does_not_find_5d1d": "Il ne trouve pas de vidéos : il lit seulement ce que votre propre compte Telegram peut déjà ouvrir. Une vidéo d'une discussion qui interdit l'enregistrement se lit dans TMPlayer, comme dans Telegram, et n'est ni enregistrée ni exportée."
   },
   "features": {
     "jump_keys": "Raccourcis",
@@ -2156,6 +2164,15 @@
     "own_p": "TMPlayer lit ce que votre propre compte Telegram peut déjà ouvrir. Il ne cherche pas de vidéos pour vous et respecte les règles de chaque discussion.",
     "more": "Une vidéo qui ne se lit pas ? {a1}.",
     "more__a1": "Commencez par ce que vous voyez",
-    "card": "Mariages, vidéos de famille, cours, voyages et sport : choisissez le vôtre et voyez où le regarder."
+    "card": "Mariages, vidéos de famille, cours, voyages et sport : choisissez le vôtre et voyez où le regarder.",
+    "faq_h": "Questions",
+    "faq_q1": "Puis-je regarder une vidéo de mariage ou de famille sur la TV ?",
+    "faq_a1": "Oui. Installez TMPlayer sur Android TV ou Fire TV, connectez-vous avec un QR code et ouvrez la discussion. La vidéo démarre pendant qu'elle arrive, même un gros fichier, sans attendre le téléchargement complet.",
+    "faq_q2": "Puis-je regarder mes vidéos hors ligne, par exemple en avion ?",
+    "faq_a2": "Oui, sur les téléphones Android, Android TV et les ordinateurs : enregistrez la vidéo sur l'appareil avant de partir et elle se lit sans connexion. L'application web lit la vidéo pendant son chargement et ne garde aucun téléchargement.",
+    "faq_q3": "Puis-je diffuser une vidéo en Cast sur la TV du salon ?",
+    "faq_a3": "Oui. Depuis TMPlayer sur un téléphone ou un ordinateur, vous pouvez diffuser vers un Chromecast ou Google TV. AirPlay n'est pas pris en charge.",
+    "faq_q4": "TMPlayer trouve-t-il des vidéos pour moi, ou lit-il celles d'une discussion qui interdit l'enregistrement ?",
+    "faq_a4": "Il ne trouve pas de vidéos : il lit seulement ce que votre propre compte Telegram peut déjà ouvrir. Une vidéo d'une discussion qui interdit l'enregistrement se lit dans TMPlayer, comme dans Telegram, et n'est ni enregistrée ni exportée."
   }
 }
