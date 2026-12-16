@@ -134,9 +134,16 @@ from it. Links reach the app by being pasted into the search or dropped on the w
 launcher's right click offers Continue watching, Downloads and Search (`tmplayer --go=resume`,
 `--go=downloads`, `--go=search`, which a second launch hands to the running window).
 `DesktopIntegrationTest` fails if a `tg://` line appears in the build file or the packaging folder.
-On GNOME Wayland the window is drawn by XWayland, which can look soft at 125, 150 and 200 percent:
-check it on a real session first, and if it does, `GDK_SCALE` (or a JBR with the `WLToolkit`
-option) is the lever; neither is set by the launcher yet.
+On Linux the window is drawn through X11 (XWayland on Wayland), which can look soft at 125, 150 and
+200 percent. Before AWT loads, the launcher (`LinuxScale`) reads `Xft.dpi` from `xrdb -query` and, when
+it is 96 to 384 and not 96, sets `sun.java2d.uiScale` to dpi / 96 (1.5 at 144). It does nothing when
+`sun.java2d.uiScale` or `GDK_SCALE` is already set, when `xrdb` is missing, slow or prints garbage;
+`TMPLAYER_UI_SCALE=1.5` forces a value between 1 and 4. Plain X11 and GNOME without native scaling
+keep Xft.dpi at 96, so nothing changes there. For the picture to be sharp the compositor must let X11
+apps scale themselves: KDE Plasma, System Settings, Display, "Apply scaling themselves" (Legacy
+applications); GNOME 47+, `gsettings set org.gnome.mutter experimental-features
+"['scale-monitor-framebuffer','xwayland-native-scaling']"`. Otherwise the compositor stretches the
+window as before (a JBR with the `WLToolkit` option stays untried).
 
 ### Screen readers and the OS accessibility settings (WP-50)
 
