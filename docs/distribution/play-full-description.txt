@@ -18,10 +18,9 @@ Video player for Android TV:
 - Profiles with a PIN and a quick sign out suit a TV the family shares.
 - Runs on Android TV and Google TV boxes, Chromecast with Google TV, NVIDIA Shield, Mi Box, projectors and Fire TV.
 
-Series and anime:
-- Series pages put every season and episode in order, with a button to resume the episode you were on.
-- Anime gets its own episode titles and pictures, even when the files count episodes straight through.
-- Skip intro, recap and credits buttons use the chapters inside the file, then community timing databases, then your own mark. Choose per kind: ask, skip by itself, or off.
+Your videos in order:
+- Pages for a show or a run of videos in your chats put every season and episode in order, with a button to resume the one you were on.
+- Skip intro, recap and credits buttons use the chapters inside the file or your own mark. Choose per kind: ask, skip by itself, or off.
 
 Playing well:
 - MKV, MP4, HEVC, AV1 and more, with subtitles from the file, from a file of your own or found online, and every audio track the file carries.

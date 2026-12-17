@@ -2,8 +2,8 @@
 
 Written 2026-11-16 (FQ15 follow-up, plan "store text"). **Draft, nothing submitted.** The user
 pastes or uploads these; Claude never submits to a store. It covers what the app does since the
-UX pass: one question setup, Stream and Download while playing, the Downloads tab, offline Home, series
-and anime pages, skip sources, format badges, keep my place on all devices through your own Saved
+UX pass: one question setup, Stream and Download while playing, the Downloads tab, offline Home, season
+pages, skip sources, format badges, keep my place on all devices through your own Saved
 Messages.
 
 The rules every line follows (docs/agents/telegram-terms.md, AGENTS.md "Writing"): no "Telegram"
@@ -46,7 +46,7 @@ version is known; RELEASING.md says how). 478 characters:
 One question after sign in: which chats hold your videos.
 Stream or Download while playing, and a Downloads tab with Free up space.
 Home works offline: what is on your phone comes first.
-Series and anime pages with every season, and skip intro, recap and credits buttons.
+Pages for a run of videos with every season, and skip intro, recap and credits buttons.
 Badges for 4K, HDR, Dolby Vision and Atmos.
 Sync across my devices, through your own Saved Messages.
 If the picture stops while the sound goes on, TMPlayer tries another decoder by itself.
@@ -61,7 +61,7 @@ two lines are enough.
 - One question after sign in: which chats hold your videos
 - Stream or Download while playing, and a Downloads tab with Free up space
 - Home that works offline, with what is on your phone first
-- Series and anime pages with every season, plus skip intro, recap and credits
+- Pages for a run of videos with every season, plus skip intro, recap and credits
 - Badges for 4K, 1080p, HDR, Dolby Vision, Atmos and 5.1
 - Another decoder or player tried by itself when the picture freezes
 - Sync across my devices through your own Saved Messages
