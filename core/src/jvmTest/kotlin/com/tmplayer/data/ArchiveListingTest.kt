@@ -19,7 +19,8 @@ class ArchiveListingTest {
         assertTrue(Archives.worthListing("Night.Train.2019.1080p.rar", 80_000_000))
         assertTrue(Archives.worthListing("Show.S01E02.7z", 5_000_000))
         assertTrue(Archives.worthListing("Movie.mkv.rar", 1_000))
-        assertTrue(Archives.worthListing("Course.part2.rar", 600L * 1024 * 1024))
+        // A large piece of an unnamed set is a video now (MediaText.looksLikeVideoArchive), so no row for it.
+        assertFalse(Archives.worthListing("Course.part2.rar", 600L * 1024 * 1024))
         assertFalse(Archives.worthListing("Phone backup 2026.zip", 80_000_000))
         assertFalse(Archives.worthListing("Magisk-module.zip", 3_000_000))
         assertFalse(Archives.worthListing("photos.tar.gz", 200_000_000))

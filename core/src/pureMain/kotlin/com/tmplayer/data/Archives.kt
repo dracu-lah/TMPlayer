@@ -143,11 +143,14 @@ object Archives {
 
     /** A volume is named first (it is never whole), then a password, then a size nobody opens in place. */
     fun why(file: ArchiveFile): ArchiveWhy = when {
-        file.volume -> ArchiveWhy.Volume
+        file.volume && !isFirstVolume(file.fileName) -> ArchiveWhy.Volume
         file.locked -> ArchiveWhy.Password
         file.sizeBytes >= HUGE_BYTES -> ArchiveWhy.Huge
         else -> ArchiveWhy.Compressed
     }
+
+    /** The first piece of a numbered set (`.part1.rar`, `.zip.001`): told to open as it is, not to "open the first part". */
+    private fun isFirstVolume(fileName: String): Boolean = SplitPieces.pieceOf(fileName)?.number == 1
 
     /** From here an archive is named as very large: TMPlayer never opens it, whatever kind it is. */
     const val HUGE_BYTES = 2L * 1024 * 1024 * 1024

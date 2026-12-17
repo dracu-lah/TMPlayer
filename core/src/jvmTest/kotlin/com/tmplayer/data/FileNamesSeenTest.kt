@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -78,5 +79,32 @@ class FileNamesSeenTest {
             MediaText.displayTitle(it, it, "f")
         }
         assertFalse(parse("123456").isSeries)
+    }
+
+    @Test
+    fun `an episode number and a hash is generic so the caption names the video`() {
+        listOf("52 356d77.mp4", "49 19d1d2.mp4", "48 f16e1c.mp4", "52_356d77.mp4", "356d77.mp4").forEach { assertTrue(it, MediaText.isGenericName(it)) }
+        assertEquals("The Great Ruler", MediaText.displayTitle("52 356d77.mp4", "The Great Ruler", "x"))
+        assertEquals(52, MediaText.hashEpisode("52 356d77.mp4"))
+        val parsed = MediaName.parse("52_356d77.mp4", "The Great Ruler")
+        assertEquals(52, parsed.episode)
+        assertEquals("The Great Ruler", parsed.title)
+        val tile = MediaName.tileTitle("52_356d77.mp4", "The Great Ruler")!!
+        assertTrue(tile, tile.startsWith("The Great Ruler") && !tile.contains("356d77"))
+        listOf("deface.mp4", "Decade 2010.mkv", "Show S01E01E02.mkv", "Movie.x264.mkv", "Cafe 1080p.mp4", "Show e01e02.mkv", "Show 5e01.mkv", "h265.mkv").forEach {
+            assertFalse(it, MediaText.isGenericName(it))
+        }
+        assertNull(MediaText.hashEpisode("Cafe 1080p.mp4"))
+    }
+
+    @Test
+    fun `hash names garbage never throws`() {
+        listOf("", " ", ".", "9999999999 abcdef", "0".repeat(10_000), "1 ", "a".repeat(15) + "1", "-1 356d77").forEach {
+            MediaText.isGenericName(it)
+            MediaText.hashEpisode(it)
+            MediaText.isHashToken(it)
+            MediaName.parse(it, it)
+            MediaName.tileTitle(it, "x")
+        }
     }
 }

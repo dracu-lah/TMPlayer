@@ -119,9 +119,15 @@ object MediaName {
      * episode but no title ("Episode 4"), the title stays the file name's.
      */
     fun parse(fileName: String, caption: String?, maxYear: Int = thisYear() + 1): ParsedName {
-        val fromName = parse(fileName, maxYear)
         val line = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
-            ?: return fromName
+        // "52 356d77.mp4": a number and a hash. The hash says nothing; the caption names the video and the number is its episode.
+        val hashEpisode = MediaText.hashEpisode(fileName)
+        if (hashEpisode != null && line != null) {
+            val fromCaption = read(bounded(line), maxYear).parsed
+            return if (fromCaption.isEpisode) fromCaption else fromCaption.copy(episode = hashEpisode, season = null)
+        }
+        val fromName = parse(fileName, maxYear)
+        if (line == null) return fromName
         val fromCaption = read(bounded(line), maxYear).parsed
         if (fromName.isEpisode) return borrowed(fromName, fromCaption)
         if (!fromCaption.isEpisode) return borrowed(titledByCaption(fromName, fromCaption), fromCaption)

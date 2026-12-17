@@ -320,7 +320,8 @@ class WebRulesTest {
         assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay.part1.rar", 2_000 * mb))
         assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay_part1.rar", 2_000 * mb))
         assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay part1.rar", 2_000 * mb))
-        assertFalse(looksLikeVideoArchive("holiday_photos_part1.rar", 2_000 * mb))
+        assertTrue(looksLikeVideoArchive("holiday_photos_part1.rar", 2_000 * mb))
+        assertFalse(looksLikeVideoArchive("holiday_photos_part1.rar", 20 * mb))
         val pieces = (1..3).map { raw(it, "Quiet.Valley.2019.1080p.mkv.00$it", size = 3_900 * mb, mime = "application/octet-stream") }
         val videos = screen(pieces.toTypedArray()).videos
         val tile = shelf(videos, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.single()
