@@ -72,7 +72,7 @@ class OnlineSubtitlesTest {
         fileName = "Night.Sky.S01E02.1080p.WEB.mkv",
         sizeBytes = 1_000_000,
         hash = "8e245d9679d31e12",
-        languages = listOf("es", "en"),
+        languages = listOf("en", "es"),
     )
 
     private fun signIn(o: OnlineSubtitles, allowed: Int = 20, remaining: Int = 20) = runBlocking {
@@ -89,7 +89,7 @@ class OnlineSubtitlesTest {
     fun `search by hash sends the hash, the key, and sorted lower case parameters`() = runBlocking {
         val o = online()
         http.on("/subtitles", page(hit(1, "en", hash = false, downloads = 900), hit(2, "es", hash = true, downloads = 3), hit(3, "es", downloads = 50)))
-        val result = o.search(episode)
+        val result = o.search(episode.copy(languages = listOf("es", "en")))
 
         val request = http.requests.single()
         assertEquals("GET", request.method)
@@ -105,6 +105,38 @@ class OnlineSubtitlesTest {
         assertTrue(result.hits.first().hashMatch)
         assertNull("not signed in is no reason to hold a download back", result.notice)
         assertNull(o.blockedFor(result.hits.first()))
+    }
+
+    @Test
+    fun `a hash hit in English only does not stop the name search for Arabic`() = runBlocking {
+        val o = online()
+        http.on("moviehash=", page(hit(1, "en", hash = true)))
+        http.on("query=", page(hit(2, "ar"), hit(3, "en")))
+        val result = o.search(episode.copy(languages = listOf("ar", "en")))
+
+        assertEquals(2, http.requests.size)
+        assertEquals("the Arabic hit is on offer, ranked after the hash match", listOf("1", "2", "3"), result.hits.map { it.id })
+        assertEquals(setOf("1", "2", "3"), result.hits.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `a hash hit in the first wanted language still settles with one call`() = runBlocking {
+        val o = online()
+        http.on("moviehash=", page(hit(1, "ar", hash = true), hit(2, "en")))
+        val result = o.search(episode.copy(languages = listOf("ar", "en")))
+
+        assertEquals(1, http.requests.size)
+        assertEquals("1", result.hits.first().id)
+    }
+
+    @Test
+    fun `blank language codes fall back to English and search once`() = runBlocking {
+        val o = online()
+        http.on("moviehash=", page(hit(1, "en", hash = true)))
+        val result = o.search(episode.copy(languages = listOf("", "  ")))
+
+        assertEquals(1, http.requests.size)
+        assertEquals("1", result.hits.first().id)
     }
 
     @Test
@@ -775,7 +807,7 @@ class OnlineSubtitlesTest {
             "api.subdl.com",
             json(200, """{"status":true,"results":[],"subtitles":[{"release_name":"Night.Sky.S01","name":"Night.Sky.S01.zip","lang":"spanish","language":"ES","url":"/subtitle/123-456.zip","hi":false}]}"""),
         )
-        val result = o.search(episode)
+        val result = o.search(episode.copy(languages = listOf("es", "en")))
         val search = http.requests.first { "api.subdl.com" in it.url }.url
         assertTrue(search, "api_key=subdl-key" in search)
         assertTrue(search, "film_name=Night+Sky" in search)

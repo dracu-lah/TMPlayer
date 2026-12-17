@@ -275,7 +275,10 @@ class OnlineSubtitles(
         // and a name with a year in it brings back every release of that year. Only an answer
         // with something in it for this video ends the search; anything else is kept, lets the
         // next query have its turn, and is judged on its words with the rest below.
-        fun settles(found: List<SubtitleHit>): Boolean = relevant(found, parsed).isNotEmpty()
+        // Nor does an answer in other languages only: the hash query often finds English alone,
+        // and the name query may still hold the first wanted language.
+        fun inWanted(found: List<SubtitleHit>): Boolean = found.any { iso1(it.language) == languages[0] }
+        fun settles(found: List<SubtitleHit>): Boolean = inWanted(relevant(found, parsed))
         if (keyRefused(a)) {
             problem = SubtitleNotice.Unavailable
         } else {
@@ -319,7 +322,7 @@ class OnlineSubtitles(
         // hand over a file today.
         var subdlProblem: SubtitleNotice? = null
         val fallback = a.subdlKey.isNotBlank() && !a.subdlRefused && name.isNotBlank() &&
-            (hits.isEmpty() || problem != null || a.quotaUsed(now()) || a.anonQuotaUsed(now()))
+            (hits.isEmpty() || !inWanted(relevant(hits, parsed)) || problem != null || a.quotaUsed(now()) || a.anonQuotaUsed(now()))
         if (fallback) {
             val key = "subdl|${name.lowercase(Locale.ROOT)}|${parsed.season}|${parsed.episode}$tail"
             val cached = cache.search(key)
