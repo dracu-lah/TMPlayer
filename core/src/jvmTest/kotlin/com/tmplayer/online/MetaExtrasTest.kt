@@ -125,7 +125,8 @@ class MetaExtrasTest {
         val meta = metadata()
         assertEquals(listOf("Pilot"), meta.season(tvmazeShow, 1)?.map { it.name })
         assertEquals(listOf("Seven Thirty-Seven"), meta.season(tvmazeShow, 2)?.map { it.name })
-        assertEquals(1, http.requests.size)
+        // The show call for TMDB's larger counts is a second request; the episode list is still one call.
+        assertEquals(1, http.count("shows/169/episodes"))
     }
 
     @Test
