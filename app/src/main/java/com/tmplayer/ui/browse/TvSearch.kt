@@ -177,6 +177,11 @@ internal fun TvSearchScreen(
         onKeyboard = { keyboardRequests++ },
         onResult = { heard -> onText(heard); onSubmit(heard) },
     )
+    // The system keyboard is up (OK on the field, the Keyboard key or the voice fallback): the
+    // page's own keys step aside so a box that reports like a phone never shows two keyboards, and
+    // the remote returns to them when it closes (Back).
+    var systemKeyboardUp by remember { mutableStateOf(false) }
+    var remoteOnKeys by remember { mutableStateOf(false) }
     val micFocus = remember { FocusRequester() }
     val fieldFocus = remember { FocusRequester() }
     val firstKey = remember { FocusRequester() }
@@ -216,6 +221,15 @@ internal fun TvSearchScreen(
         // From a poster the field is scrolled out of the list and cannot take the remote: the
         // keys beside the list always can, so the remote is never left on nothing.
         if (!runCatching { fieldFocus.requestFocus() }.getOrDefault(false)) { val _ = runCatching { firstKey.requestFocus() } }
+    }
+    var wasSystemKeyboard by remember { mutableStateOf(false) }
+    LaunchedEffect(systemKeyboardUp) {
+        if (systemKeyboardUp) remoteOnKeys = false
+        if (wasSystemKeyboard && !systemKeyboardUp) {
+            withFrameNanos { }
+            val _ = runCatching { firstKey.requestFocus() }
+        }
+        wasSystemKeyboard = systemKeyboardUp
     }
     // Back with words in the field clears them first; the next Back leaves as it always did.
     com.tmplayer.ui.nav.BackHandler(enabled = text.isNotEmpty(), onBack = clear)
@@ -287,7 +301,6 @@ internal fun TvSearchScreen(
     // Whether the remote is on the keyboard beside the list: the list only scrolls by itself then.
     // Not "out of the list": a pill that goes (Look up titles again answered) leaves the remote on
     // nothing for a frame, and scrolling then took the field it was handed to out of the list.
-    var remoteOnKeys by remember { mutableStateOf(false) }
     // The rows over the posters (titles, the chats being read, the count) come in after the first
     // cards: on a television they pushed the cards under the details strip for seconds, and the
     // cards looked gone (Mi TV, 2026-12-07). The first row of posters stays in sight instead.
@@ -303,15 +316,19 @@ internal fun TvSearchScreen(
         // The keyboard is a column of its own beside the results, not the system's keyboard over
         // them: half the screen was lost to it on a television, and the results it was typing for
         // could not be seen (user, 2026-11-23). The results fill in here as each letter lands.
-        TvKeyboard(
-            text = text,
-            onText = onText,
-            onSearch = { onSubmit(text) },
-            modifier = Modifier.width(KEYBOARD_WIDTH).padding(top = 4.dp).onFocusChanged { remoteOnKeys = it.hasFocus },
-            firstKey = firstKey,
-            // Another script or voice typing: the system keyboard, as OK on the field opens it.
-            onSystemKeyboard = { keyboardRequests++ },
-        )
+        Box(Modifier.width(KEYBOARD_WIDTH).padding(top = 4.dp)) {
+            if (!systemKeyboardUp) {
+                TvKeyboard(
+                    text = text,
+                    onText = onText,
+                    onSearch = { onSubmit(text) },
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { remoteOnKeys = it.hasFocus },
+                    firstKey = firstKey,
+                    // Another script or voice typing: the system keyboard, as OK on the field opens it.
+                    onSystemKeyboard = { keyboardRequests++ },
+                )
+            }
+        }
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp)) {
         WholeCardInView(grid) {
             LazyVerticalGrid(
@@ -340,6 +357,7 @@ internal fun TvSearchScreen(
                             modifier = Modifier.weight(1f).focusRequester(fieldFocus),
                             onSubmit = { onSubmit(text) },
                             editRequests = keyboardRequests,
+                            onEditingChange = { systemKeyboardUp = it },
                         )
                         if (text.isNotEmpty()) {
                             com.tmplayer.ui.components.IconTip(s.browseClearSearch) {
