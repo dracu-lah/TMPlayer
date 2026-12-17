@@ -1356,11 +1356,14 @@ class PlayerControls(
      * list called Copies, T5) and names the one [playing] ("1080p") in its spoken name, or takes the
      * button away with null: a video with no other copy has nothing to switch to.
      */
-    fun setCopy(label: String?, playing: String? = null) {
+    fun setCopy(label: String?, playing: String? = null, choice: Boolean = true) {
         val wanted = if (label.isNullOrBlank()) View.GONE else View.VISIBLE
         copyLabel = label.orEmpty()
         copyPlaying = playing.orEmpty()
         copyButton.text = copyLabel
+        // A quality alone (one copy, nothing to switch to) is a caption, not a button to land on.
+        copyButton.isClickable = choice
+        copyButton.isFocusable = choice
         if (copyButton.visibility != wanted) {
             val hadFocus = copyButton.hasFocus()
             copyButton.visibility = wanted
@@ -2112,6 +2115,11 @@ internal fun layoutDirectionFor(rtl: Boolean): Int =
 
 /** The top chip's words (T3.38): the quality and the audio language of the version playing. */
 object CopyChip {
+    /** The copy button's words: "1080p · 15 copies", the quality alone for one copy, the count alone when it is unknown, null for neither. */
+    fun buttonLabel(quality: String?, count: String?): String? =
+        listOfNotNull(quality?.trim()?.takeIf { it.isNotEmpty() }, count?.trim()?.takeIf { it.isNotEmpty() })
+            .joinToString(" \u00B7 ").ifEmpty { null }
+
     /** "1080p · Malayalam", either alone when the other is unknown, null when both are. */
     fun label(quality: String?, language: String?): String? =
         listOfNotNull(quality?.trim()?.takeIf { it.isNotEmpty() }, language?.trim()?.takeIf { it.isNotEmpty() })

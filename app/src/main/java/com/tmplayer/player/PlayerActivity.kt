@@ -4626,10 +4626,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             playing.copyQuality() ?: postItem?.copyQuality() ?: L.detailUploadQuality
         }
-        // The button says what it opens (how many copies), not the quality that is playing (T5).
+        // The button names the quality playing and how many copies it opens (T14; T5 had the count only).
+        val choice = all.size > 1 || qualities.isNotEmpty()
         controls?.setCopy(
-            if (all.size > 1 || qualities.isNotEmpty()) L.playerCopiesCount(all.size + qualities.size) else null,
+            com.tmplayer.player.CopyChip.buttonLabel(playingNow, if (choice) L.playerCopiesCount(all.size + qualities.size) else null),
             playingNow,
+            choice,
         )
         refreshCopyChip()
     }
