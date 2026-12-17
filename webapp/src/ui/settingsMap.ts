@@ -104,6 +104,7 @@ const defs: MapRow[] = [
     { id: 'home_continue', page: 'home', core: true, title: 'settings.home_continue' },
     { id: 'home_recent', page: 'home', core: true, title: 'settings.home_recent' },
     { id: 'home_starred_rows', page: 'home', core: true, title: 'settings.home_starred_rows' },
+    { id: 'home_hide_watched', page: 'home', core: true, title: 'settings.home_hide_watched' },
     { id: 'home_order', page: 'home', core: true, title: 'settings.home_order' },
     { id: 'chosen_chats', page: 'home', core: true, title: 'picker.row_title' },
     { id: 'hide_small_clips', page: 'home', core: true, title: 'settings.hide_small_clips', details: ['settings.hide_small_clips_on', 'settings.hide_small_clips_off'] },

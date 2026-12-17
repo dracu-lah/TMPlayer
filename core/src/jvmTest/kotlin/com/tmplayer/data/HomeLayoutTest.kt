@@ -38,11 +38,11 @@ class HomeLayoutTest {
     private val loaded = mapOf(1L to listOf(one, video(1)), 2L to listOf(video(2), video(2)), 3L to listOf(video(3)))
     private val recent = loaded.values.flatten()
 
-    private fun build(layout: HomeLayout, home: List<ChatSummary> = chats.take(2), recentFrom: List<Long>? = null, noneChosen: Boolean = false) =
+    private fun build(layout: HomeLayout, home: List<ChatSummary> = chats.take(2), recentFrom: List<Long>? = null, noneChosen: Boolean = false, watchedKeys: Set<String> = emptySet()) =
         HomeRows.build(
             continueWatching = listOf(resume(one)), favourites = home, loaded = loaded, recent = recent,
             recentMinStarred = 1, starred = setOf(1, 2), autoFill = true,
-            layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
+            layout = layout, recentFrom = recentFrom, noneChosen = noneChosen, watchedKeys = watchedKeys,
         )
 
     @Test
@@ -127,6 +127,40 @@ class HomeLayoutTest {
         assertTrue(HomeLayout.chosenChats(chats, emptySet()).isEmpty())
         val many = (1L..3_000L).map { chat(it) }
         assertEquals(HomeLayout.CHOSEN_MAX, HomeLayout.chosenChats(many, many.mapTo(HashSet()) { it.id }).size)
+    }
+
+    @Test
+    fun `Hide watched takes a watched video out of Recently added and the carousel, off keeps it`() {
+        val seen = loaded.getValue(1)[1]
+        val keys = HomeRows.watchedKeys(
+            listOf(WatchedRecord(seen.chatId, seen.messageId, 1, seen.title, "", 1, 60, 1, true)), emptyList(),
+        )
+        fun recentIds(layout: HomeLayout) = ids(build(layout, watchedKeys = keys).filterIsInstance<HomeRow.Recent>().single())
+        assertTrue(seen.id in recentIds(HomeLayout()))
+        assertFalse(seen.id in recentIds(HomeLayout(hideWatched = true)))
+        // The carousel reads the same row: carousel on, Recently added off.
+        val carousel = build(HomeLayout(hideWatched = true, recentlyAdded = false), watchedKeys = keys).filterIsInstance<HomeRow.Recent>().single()
+        assertFalse(seen.id in ids(carousel))
+        assertTrue(carousel.entries.isNotEmpty())
+        // The chat's own row still shows it.
+        assertTrue(seen.id in ids(build(HomeLayout(hideWatched = true), watchedKeys = keys).filterIsInstance<HomeRow.Chat>().first { it.chatId == 1L }))
+    }
+
+    @Test
+    fun `watched keys come from the Watched list and from a resume point past the watched line`() {
+        val a = loaded.getValue(2)[0]
+        val b = loaded.getValue(2)[1]
+        val done = resume(a).copy(positionMs = 59_000, durationMs = 60_000)
+        val part = resume(b)
+        assertEquals(setOf(ProgressKeys.of(a.chatId, a.messageId)), HomeRows.watchedKeys(emptyList(), listOf(done, part)))
+        assertTrue(HomeRows.watchedKeys(emptyList(), emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `an old stored layout reads Hide watched off`() {
+        assertFalse(HomeLayout.of(true, true, true, true, order = null).hideWatched)
+        assertFalse(HomeLayout.of(false, null, null, null).hideWatched)
+        assertTrue(HomeLayout.of(null, null, null, null, hideWatched = true).hideWatched)
     }
 
     @Test

@@ -445,6 +445,7 @@ class WebRulesTest {
         continueWatching: Boolean = true,
         recentlyAdded: Boolean = true,
         starredRows: Boolean = true,
+        hideWatched: Boolean = false,
         order: String? = null,
     ): WebHomeLayout {
         val o: dynamic = js("({})")
@@ -453,7 +454,26 @@ class WebRulesTest {
         o.continueWatching = continueWatching
         o.recentlyAdded = recentlyAdded
         o.starredRows = starredRows
+        o.hideWatched = hideWatched
         return o.unsafeCast<WebHomeLayout>()
+    }
+
+    @Test
+    fun `Settings Home: Hide watched takes watched videos out of Recently added, garbage ids change nothing`() {
+        val saved = chat(1.0, "Me", saved = true)
+        val mine = videosIn(1.0, 10 to "Quiet.Coast.2021.1080p.mkv", 11 to "Night.Ferry.2020.mkv")
+        val ids = mine.map { it.id }
+        fun shown(hide: Boolean, watched: Array<String>) = home(
+            emptyArray(), arrayOf(saved), emptyArray(), arrayOf(chatVideos(1.0, mine)), emptyArray(), false,
+            layout(hideWatched = hide), null, false, watched,
+        ).first { it.kind == "recent" }.tiles.mapNotNull { it.video?.id }
+        val watched = arrayOf(mine[0].id)
+        assertTrue(mine[0].id in shown(false, watched))
+        assertFalse(mine[0].id in shown(true, watched))
+        assertTrue(mine[1].id in shown(true, watched))
+        val garbage = arrayOf("", "x", "1:", ":2", "a:b", "1:2:3", "\u0000", "9e99:1")
+        assertEquals(ids.toSet(), shown(true, garbage).toSet())
+        assertTrue(webWatchedKeys(garbage).isEmpty())
     }
 
     @Test

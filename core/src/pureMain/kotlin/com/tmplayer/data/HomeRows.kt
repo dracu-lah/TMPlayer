@@ -292,9 +292,10 @@ object HomeRows {
         recentFrom: List<Long>? = null,
         noneChosen: Boolean = false,
         lists: List<VisibleList> = emptyList(),
+        watchedKeys: Set<String> = emptySet(),
     ): List<HomeRow> = HomeOrder.sort(buildDefault(
         continueWatching, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
-        starred, autoFill, chatsPending, layout, recentFrom, noneChosen,
+        starred, autoFill, chatsPending, layout, recentFrom, noneChosen, watchedKeys,
     ) + listRows(lists), layout.order)
 
     /**
@@ -366,6 +367,7 @@ object HomeRows {
         layout: HomeLayout,
         recentFrom: List<Long>?,
         noneChosen: Boolean,
+        watchedKeys: Set<String>,
     ): List<HomeRow> = buildList<HomeRow> {
         val seen = HashSet<String>()
         // Continue watching off: nothing is in progress as far as Home goes, so a film part way
@@ -417,7 +419,9 @@ object HomeRows {
             } else {
                 // The search across chats reaches a starred chat further back than its own row's
                 // fetch, and a starred chat's fetch fills in whatever the search did not reach.
-                val pool = searched.filter { it.chatId in starredIds } + starredIds.flatMap { loaded[it].orEmpty() }
+                val whole = searched.filter { it.chatId in starredIds } + starredIds.flatMap { loaded[it].orEmpty() }
+                // Hide watched (users, 2026-12-17): watched videos leave Recently added and so the carousel.
+                val pool = if (layout.hideWatched && watchedKeys.isNotEmpty()) whole.filterNot { keyOf(it.chatId, it.messageId) in watchedKeys } else whole
                 // A copy, so the rows below still show these videos in their own chats.
                 val entries = row(pool, HashSet(inContinue), shownCopies, inContinue, perChat = RECENT_PER_CHAT)
                 if (entries.isNotEmpty()) {
@@ -749,6 +753,18 @@ object HomeRows {
 
     /** The same key [SettingsStore.progressKey] writes, so a resume record and a video match. */
     private fun keyOf(chatId: Long, messageId: Long) = ProgressKeys.of(chatId, messageId)
+
+    /**
+     * The progress keys of every video the viewer has watched: the Watched list, and a resume
+     * record whose position has reached [ResumeRules.watched] (not yet moved to the list).
+     * Hide watched leaves these out of Recently added and the carousel ([build]).
+     */
+    fun watchedKeys(watched: Collection<WatchedRecord>, resume: List<ResumeRecord>): Set<String> {
+        val keys = HashSet<String>()
+        watched.forEach { keys += keyOf(it.chatId, it.messageId) }
+        resume.forEach { if (ResumeRules.watched(it.positionMs, it.durationMs)) keys += keyOf(it.chatId, it.messageId) }
+        return keys
+    }
 
     /**
      * [row] with only the tiles that have a picture of their own ([HomeFeatured.hasArt]), as the

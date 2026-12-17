@@ -33,7 +33,7 @@ const EAGER_ROWS = 8
 /** Rows kept as on screen at once: a screen shows a handful, so more is garbage; past it the oldest is let go. */
 const SHOWN_MAX = 120
 /** Every row on: Home as it was before Settings > Home. */
-const ALL_ON: HomeView['layout'] = { carousel: true, continueWatching: true, recentlyAdded: true, starredRows: true, order: '' }
+const ALL_ON: HomeView['layout'] = { carousel: true, continueWatching: true, recentlyAdded: true, starredRows: true, hideWatched: false, order: '' }
 
 /** A chat row's read that has not answered in this long counts as failed (LS-26): its row leaves and the page's foot says so, with Try again. */
 const ROW_READ_MS = 45_000
@@ -168,7 +168,7 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
         pump()
         // An id the rules picked that the chats here do not carry is left out, never passed on as undefined.
         const pickedChats = picked.flatMap((id) => byId.get(id) ?? [])
-        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen)
+        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched)
         // The copies a row's cards choose among (HX38), looked up only when a card has more than one.
         const videoOf = lookup((function* () {
             for (const l of loaded.values()) yield* l.videos

@@ -38,6 +38,7 @@ export interface Settings {
     homeContinue: boolean
     homeRecent: boolean
     homeStarred: boolean
+    homeHideWatched: boolean
     /** Recent searches are kept to pick again (the apps' `remember_searches`), on by default. */
     rememberSearches: boolean
     reduceMotion: 'auto' | 'on' | 'off'
@@ -71,6 +72,7 @@ export const DEFAULTS: Settings = {
     homeContinue: true,
     homeRecent: true,
     homeStarred: true,
+    homeHideWatched: false,
     rememberSearches: true,
     reduceMotion: 'auto',
     contrast: 'auto',

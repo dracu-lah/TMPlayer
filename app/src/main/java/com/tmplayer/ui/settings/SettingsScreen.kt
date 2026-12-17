@@ -1302,6 +1302,15 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setHomeStarredRows(!homeLayout.starredRows) } },
                     )
                 }
+                switchItem(key = "home_hide_watched") {
+                    ToggleRow(
+                        title = s.settingsHomeHideWatched,
+                        subtitle = if (homeLayout.hideWatched) s.settingsHomeHideWatchedOn else s.settingsHomeHideWatchedOff,
+                        icon = TmIcons.VisibilityOff,
+                        checked = homeLayout.hideWatched,
+                        onToggle = { scope.launch { settings.setHomeHideWatched(!homeLayout.hideWatched) } },
+                    )
+                }
                 // Group versions of an episode (issue #43): the library, on a show's page.
                 switchItem(key = "home_group_versions") {
                     ToggleRow(
