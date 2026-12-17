@@ -491,7 +491,9 @@ fun BigEmpty(
                                 Icon(actionIcon, contentDescription = null, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Text(actionLabel)
+                            // Explicit: a parent text style carrying a colour beats the button's content
+                            // colour, and left a white label on the white pill (Downloads, 2026-12-17).
+                            Text(actionLabel, color = Tone.onPrimaryAction)
                         }
                     } else {
                         TmButton(onClick = onAction, modifier = Modifier.focusRequester(focus)) {
