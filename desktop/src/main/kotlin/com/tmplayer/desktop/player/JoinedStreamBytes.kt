@@ -1,6 +1,7 @@
 package com.tmplayer.desktop.player
 
 import com.tmplayer.player.PieceMap
+import com.tmplayer.player.PieceSeam
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
@@ -15,11 +16,16 @@ import java.io.IOException
  * @param open opens piece [index]'s bytes, its download aimed at [from].
  * @param onLeft told when a seek moves the reading off piece [index] to one that does not follow
  *   it; the piece is closed by then, and opened again should a read come back to it.
+ * @param onNearSeam told once per seam when a read is within the lead of piece [index], to fetch
+ *   [lead] bytes of it from [from] before the reading arrives ([PieceSeam]).
+ * @param bytesPerSecond the video's bitrate in bytes a second, 0 when unknown.
  */
 class JoinedStreamBytes(
     sizes: List<Long>,
     private val open: suspend (index: Int, from: Long) -> StreamBytes,
     private val onLeft: (index: Int) -> Unit = {},
+    private val onNearSeam: (index: Int, from: Long, lead: Long) -> Unit = { _, _, _ -> },
+    private val bytesPerSecond: () -> Long = { 0L },
 ) : StreamBytes {
 
     private val map = PieceMap(sizes)
@@ -35,6 +41,9 @@ class JoinedStreamBytes(
     @Volatile
     private var closed = false
 
+    /** Pieces already announced through [onNearSeam]; one left behind by a seek may be announced again. */
+    private val announced = java.util.Collections.synchronizedSet(HashSet<Int>())
+
     override fun cachedAvailable(position: Long): Long? {
         val spot = map.locate(position) ?: return null
         val piece = opened[spot.index] ?: return null
@@ -45,6 +54,7 @@ class JoinedStreamBytes(
     override suspend fun awaitBytesAt(position: Long): Long {
         val spot = map.locate(position) ?: throw IOException("Read past the end at $position")
         val piece = pieceAt(spot.index, spot.offset)
+        announceSeam(position)
         return minOf(piece.awaitBytesAt(spot.offset), map.sizes[spot.index] - spot.offset)
     }
 
@@ -69,6 +79,16 @@ class JoinedStreamBytes(
         }
     }
 
+    private fun announceSeam(position: Long) {
+        val ahead = PieceSeam.next(map, position) ?: return
+        if (ahead.piece in announced || opened[ahead.piece] != null) return
+        val rate = runCatching(bytesPerSecond).getOrDefault(0L)
+        val available = map.sizes[ahead.piece] - ahead.offset
+        if (!PieceSeam.due(ahead.distance, rate, available)) return
+        announced += ahead.piece
+        val _ = runCatching { onNearSeam(ahead.piece, ahead.offset, PieceSeam.lead(rate, available)) }
+    }
+
     private suspend fun pieceAt(index: Int, from: Long, reading: Boolean = true): StreamBytes {
         opened[index]?.let { return if (reading) note(index, it) else it }
         return opening.withLock {
@@ -83,6 +103,7 @@ class JoinedStreamBytes(
         lastIndex = index
         if (last >= 0 && last != index && last != index - 1) {
             // Left behind by a seek: closed, so its download can stop and its bytes can go.
+            announced -= last
             val _ = opened[last]?.let { left ->
                 opened[last] = null
                 val _ = runCatching { left.close() }

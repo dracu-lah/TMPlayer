@@ -1695,6 +1695,23 @@ class GarbageInputTest {
         assertNoFailures()
     }
 
+    /** The joined-piece seam lookahead: any piece sizes, positions and windows give a place or null, never a throw. */
+    @Test
+    fun pieceSeamSurvivesGarbage() {
+        val sizes = listOf(emptyList(), listOf(-5L, 0, 3), listOf(Long.MAX_VALUE / 4, 1), listOf(0L, 0L))
+        val spots = listOf(-1L, 0L, 1L, 2L, Long.MAX_VALUE, Long.MIN_VALUE)
+        for (s in sizes) {
+            val map = com.tmplayer.player.PieceMap(s)
+            for (at in spots) {
+                survive("PieceSeam", "$s $at") {
+                    val _ = com.tmplayer.player.PieceSeam.next(map, at, listOf(-3L, 0L, 99L), com.tmplayer.player.PieceMap(listOf(1L, -1L)), at)
+                    val _ = com.tmplayer.player.PieceSeam.due(at, at, at)
+                }
+            }
+        }
+        assertNoFailures()
+    }
+
     /** Archive names and the content sniff: any text or bytes give a piece or null, never a crash. */
     @Test
     fun archiveNamesAndSniffSurviveGarbage() {

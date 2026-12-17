@@ -5705,6 +5705,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun subtitleDelayUs(): Long = this@PlayerActivity.subtitleDelayUs
         override fun durationHintUs(): Long = durationSec.takeIf { it > 0 }?.let { it * 1_000_000L } ?: C.TIME_UNSET
         override fun onLeftPiece(uri: android.net.Uri) = leftPiece(uri)
+        override fun onNearSeam(uri: android.net.Uri, offset: Long, lead: Long) = nearSeam(uri, offset, lead)
+        override fun bytesPerSecond(): Long =
+            if (durationSec > 0 && fileSizeBytes > 0) fileSizeBytes / durationSec else 0L
         override fun onCodecOutputFacts(facts: Map<String, String>) {
             loopHandler.post { traceRecorder.noteFacts(facts) }
         }
@@ -6201,7 +6204,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 JoinedDataSource.Factory(
                     TdDataSource.Factory(client),
                     DefaultDataSource.Factory(appContext, TdDataSource.Factory(client)),
-                ) { uri -> binding.host?.onLeftPiece(uri) },
+                    { uri -> binding.host?.onLeftPiece(uri) },
+                    { uri, offset, lead -> binding.host?.onNearSeam(uri, offset, lead) },
+                    { binding.host?.bytesPerSecond() ?: 0L },
+                ),
             ).setTransferListener(binding.transferListener),
             extractors,
         ).setSubtitleParserFactory(SubtitleEncoding(androidx.media3.extractor.text.DefaultSubtitleParserFactory()))
@@ -8098,6 +8104,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
             val _ = runCatching { Td.cancelDownload(id) }
             if (LowStorageStreams.isRolling(id)) { val _ = runCatching { Td.deleteFile(id) } }
+        }
+    }
+
+    /**
+     * The reading of a joined video (a split set, a RAR set's volumes) is near the end of a piece:
+     * the next piece's download starts now, below the playing stream's priority, so its first bytes
+     * are already on the way when the player reaches the seam instead of a cold start there. A failed
+     * request is only logged: the reader opens the piece itself at the seam as before.
+     */
+    private fun nearSeam(uri: android.net.Uri, offset: Long, lead: Long) {
+        if (uri.scheme != "tdfile") return
+        val id = uri.authority?.toIntOrNull() ?: return
+        App.backgroundScope.launch {
+            if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
+            val started = android.os.SystemClock.elapsedRealtime()
+            val result = runCatching {
+                Td.awaitConnectedSession().client.downloadFile(id, SEAM_PRIORITY, offset, lead, false)
+            }
+            val failed = result.exceptionOrNull() ?: result.getOrNull()?.errorMessage
+            com.tmplayer.platform.Logger.i("Joined", "next piece $id asked $lead bytes at $offset ahead of the seam in ${android.os.SystemClock.elapsedRealtime() - started} ms" + (failed?.let { ", failed: $it" } ?: ""))
         }
     }
 
@@ -13733,6 +13759,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** 1..32; the same top slot the streaming path asks for. */
         private const val DOWNLOAD_PRIORITY = 32
+
+        /** The next piece's fetch ahead of a seam: below the playing stream's 32, so it never starves it. */
+        private const val SEAM_PRIORITY = 16
 
         /** Deep enough for Media3's own wrapping, short enough not to walk a cycle. */
         private const val MAX_CAUSE_HOPS = 6
