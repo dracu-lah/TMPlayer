@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -392,4 +393,4 @@ private fun StateBadge(label: String, tint: Color) {
 }
 
 /** The caution line that asks the chat's admin to post missing episodes: every build but Google Play, which says nothing of them. */
-internal fun showsMissingAsk(missing: Int): Boolean = missing > 0 && !com.tmplayer.data.PlayPolicy.storeBuild
+internal fun showsMissingAsk(missing: Int): Boolean = missing > 0 && !PlayPolicy.storeBuild

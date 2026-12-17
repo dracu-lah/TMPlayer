@@ -11,6 +11,7 @@ import com.tmplayer.data.CrashReports
 import com.tmplayer.data.DownloadRelocation
 import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.NetworkMonitor
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.RemoveAfterWatching
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
@@ -89,7 +90,7 @@ class App : Application() {
         com.tmplayer.data.Store.demo = com.tmplayer.data.createDemoEntry()
         com.tmplayer.data.Store.demo?.sweep(this)
         // The Play build leaves out the release-tag notes, the "ask the admin" line, online titles and the MSone gateway.
-        com.tmplayer.data.PlayPolicy.storeBuild = BuildConfig.STORE_UPDATES
+        PlayPolicy.storeBuild = BuildConfig.STORE_UPDATES
         // The sponsor flow's three gates (S1), one build flag (-PtmSupport): the Play build turns all
         // three off (no card, no link, no notification), every other build has them on.
         SupportReminder.asking = BuildConfig.SUPPORT_ENABLED

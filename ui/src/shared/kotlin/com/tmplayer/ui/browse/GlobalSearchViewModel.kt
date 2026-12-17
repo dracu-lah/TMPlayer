@@ -25,6 +25,7 @@ import com.tmplayer.data.KidsLock
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.PageQueries
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.QueryCache
 import com.tmplayer.data.QueryKey
 import com.tmplayer.data.ResultGroup
@@ -40,7 +41,6 @@ import com.tmplayer.data.TitleHit
 import com.tmplayer.online.PosterChoice
 import com.tmplayer.online.PosterChoices
 import com.tmplayer.online.WhereToWatch
-import com.tmplayer.data.PlayPolicy
 import com.tmplayer.online.KnownMedia
 import com.tmplayer.online.MetaQuery
 import com.tmplayer.online.MetaResult
@@ -178,11 +178,7 @@ interface TitleSource {
     }
 }
 
-/**
- * [TitleSource.Online]: TMDB through whatever [metadata] gives. The Google Play build ([PlayPolicy])
- * keeps online titles and "Where to watch" off: [metadata] is not even asked, and the search reads
- * the chats alone.
- */
+/** [TitleSource.Online]: TMDB through [metadata], and off in the Google Play build ([PlayPolicy]). */
 class OnlineTitles(private val metadata: () -> OnlineMetadata?) : TitleSource {
     override suspend fun titles(query: MetaQuery): PosterChoices =
         if (PlayPolicy.storeBuild) PosterChoices.Off else metadata()?.candidates(query) ?: PosterChoices.Off

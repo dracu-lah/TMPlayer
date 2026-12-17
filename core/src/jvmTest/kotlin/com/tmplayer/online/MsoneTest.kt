@@ -1,5 +1,6 @@
 package com.tmplayer.online
 
+import com.tmplayer.data.PlayPolicy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,7 +79,7 @@ class MsoneTest {
 
     @Test
     fun `the Google Play build never calls the gateway and shows no MSone`() = runBlocking {
-        com.tmplayer.data.PlayPolicy.storeBuild = true
+        PlayPolicy.storeBuild = true
         try {
             assertFalse(online.msoneInBuild)
             assertFalse(online.msoneShown)
@@ -87,7 +88,7 @@ class MsoneTest {
             assertTrue(result.hits.isEmpty())
             assertEquals(0, http.requests.size)
         } finally {
-            com.tmplayer.data.PlayPolicy.storeBuild = false
+            PlayPolicy.storeBuild = false
         }
         assertTrue(online.msoneInBuild)
     }
