@@ -181,4 +181,15 @@ class MediaDetailTvFocusTest {
         press(Key.DirectionRight)
         assertTrue(rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
     }
+
+    @Test
+    fun `Play keeps first focus after the landing loop and OK on it plays`() {
+        var played = 0
+        show(listOf(DetailRow(DetailAction.Play, L.commonPlay, TmIcons.Play, onSelect = { played++ })), withFirst = true)
+        rule.mainClock.advanceTimeBy(2_500)
+        rule.waitForIdle()
+        rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, played)
+    }
 }
