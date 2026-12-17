@@ -1,0 +1,8 @@
+- Archives and split files: videos inside zip and RAR files open, and a part that cannot play says why
+- Hide watched videos on Home
+- Select videos, then mark them watched or unwatched
+- Time left shows on downloads
+- The player names the quality it plays
+- Search keeps looking for subtitles in your language
+- Translations filled in for every language
+- Android TV: search keyboard, detail page focus and other fixes
