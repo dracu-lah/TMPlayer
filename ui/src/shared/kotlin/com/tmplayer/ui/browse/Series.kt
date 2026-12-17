@@ -2486,7 +2486,6 @@ private fun SeriesFilterAndGuideBar(
 ) {
     val s = LocalStrings.current
     val selectedStop = remember(stops, selectedNumber) { stops.firstOrNull { it.number == selectedNumber } }
-    val hasMissingSeason = remember(stops, guide) { guide && stops.any { it.state == EpisodeGuide.State.Missing } }
     val guideCount = remember(selectedStop, guide, s) {
         if (!guide || selectedStop == null) {
             null
@@ -2530,15 +2529,6 @@ private fun SeriesFilterAndGuideBar(
         if (guideCount != null) {
             Text(
                 guideCount,
-                style = MaterialTheme.typography.labelMedium,
-                color = Tone.muted,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-        if (hasMissingSeason) {
-            Text(
-                s.seriesNotInChats,
                 style = MaterialTheme.typography.labelMedium,
                 color = Tone.muted,
                 maxLines = 1,
