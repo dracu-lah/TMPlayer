@@ -664,6 +664,7 @@
     "in_chat_count": "{total}개 중 {have}개 있음",
     "language": "언어",
     "length": "길이",
+    "looking_for_more": "더 많은 에피소드를 찾는 중…",
     "matched_as": "{title}({year})(으)로 인식됨",
     "matched_as_no_year": "{title}(으)로 인식됨",
     "missing_badge": "없음",

@@ -664,6 +664,7 @@
     "in_chat_count": "{total} içinde {have} tanesi burada",
     "language": "Dil",
     "length": "Süre",
+    "looking_for_more": "Daha fazla bölüm aranıyor…",
     "matched_as": "{title} ({year}) olarak eşleşti",
     "matched_as_no_year": "{title} olarak eşleşti",
     "missing_badge": "Eksik",

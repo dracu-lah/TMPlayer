@@ -664,6 +664,7 @@
     "in_chat_count": "{have} sur {total} ici",
     "language": "Langue",
     "length": "Durée",
+    "looking_for_more": "Recherche d'autres épisodes…",
     "matched_as": "Reconnue comme {title} ({year})",
     "matched_as_no_year": "Reconnue comme {title}",
     "missing_badge": "Manquant",

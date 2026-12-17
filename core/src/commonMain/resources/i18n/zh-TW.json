@@ -664,6 +664,7 @@
     "in_chat_count": "此處有 {have} / {total}",
     "language": "語言",
     "length": "長度",
+    "looking_for_more": "正在尋找更多劇集…",
     "matched_as": "辨識為 {title}（{year}）",
     "matched_as_no_year": "辨識為 {title}",
     "missing_badge": "缺少",

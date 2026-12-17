@@ -664,6 +664,7 @@
     "in_chat_count": "{have} من {total} هنا",
     "language": "اللغة",
     "length": "المدة",
+    "looking_for_more": "جارٍ البحث عن المزيد من الحلقات…",
     "matched_as": "تم التعرف عليه كـ {title} ({year})",
     "matched_as_no_year": "تم التعرف عليه كـ {title}",
     "missing_badge": "غير متوفر",

@@ -664,6 +664,7 @@
     "in_chat_count": "এখানে {total}-এর মধ্যে {have}টি",
     "language": "ভাষা",
     "length": "দৈর্ঘ্য",
+    "looking_for_more": "আরও পর্ব খোঁজা হচ্ছে…",
     "matched_as": "{title} ({year}) হিসেবে চেনা গেছে",
     "matched_as_no_year": "{title} হিসেবে চেনা গেছে",
     "missing_badge": "নেই",

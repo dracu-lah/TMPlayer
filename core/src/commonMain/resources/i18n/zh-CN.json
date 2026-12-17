@@ -664,6 +664,7 @@
     "in_chat_count": "此处有 {have} / {total}",
     "language": "语言",
     "length": "时长",
+    "looking_for_more": "正在查找更多剧集…",
     "matched_as": "识别为 {title}（{year}）",
     "matched_as_no_year": "识别为 {title}",
     "missing_badge": "缺失",

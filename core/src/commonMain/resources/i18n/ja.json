@@ -664,6 +664,7 @@
     "in_chat_count": "ここに{total}件中{have}件",
     "language": "言語",
     "length": "長さ",
+    "looking_for_more": "他のエピソードを探しています…",
     "matched_as": "{title}（{year}）として認識",
     "matched_as_no_year": "{title} として認識",
     "missing_badge": "未投稿",

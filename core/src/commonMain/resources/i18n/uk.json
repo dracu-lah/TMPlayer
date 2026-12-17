@@ -664,6 +664,7 @@
     "in_chat_count": "Тут {have} з {total}",
     "language": "Мова",
     "length": "Тривалість",
+    "looking_for_more": "Шукаємо інші серії…",
     "matched_as": "Розпізнано як {title} ({year})",
     "matched_as_no_year": "Розпізнано як {title}",
     "missing_badge": "Немає",

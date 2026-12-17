@@ -664,6 +664,7 @@
     "in_chat_count": "{total} में से {have} यहाँ हैं",
     "language": "भाषा",
     "length": "अवधि",
+    "looking_for_more": "और एपिसोड खोजे जा रहे हैं…",
     "matched_as": "{title} ({year}) के रूप में पहचाना गया",
     "matched_as_no_year": "{title} के रूप में पहचाना गया",
     "missing_badge": "गायब",

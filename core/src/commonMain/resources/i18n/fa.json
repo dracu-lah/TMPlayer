@@ -664,6 +664,7 @@
     "in_chat_count": "{have} از {total} اینجاست",
     "language": "زبان",
     "length": "مدت",
+    "looking_for_more": "در حال جستجوی قسمت‌های بیشتر…",
     "matched_as": "شناخته‌شده به‌عنوان {title} ({year})",
     "matched_as_no_year": "شناخته‌شده به‌عنوان {title}",
     "missing_badge": "موجود نیست",

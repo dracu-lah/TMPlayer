@@ -664,6 +664,7 @@
     "in_chat_count": "{have} из {total} здесь",
     "language": "Язык",
     "length": "Длительность",
+    "looking_for_more": "Ищем другие серии…",
     "matched_as": "Опознано как {title} ({year})",
     "matched_as_no_year": "Опознано как {title}",
     "missing_badge": "Нет",

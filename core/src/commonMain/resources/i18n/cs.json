@@ -664,6 +664,7 @@
     "in_chat_count": "{have} z {total} tady",
     "language": "Jazyk",
     "length": "Délka",
+    "looking_for_more": "Hledám další epizody…",
     "matched_as": "Přiřazeno jako {title} ({year})",
     "matched_as_no_year": "Přiřazeno jako {title}",
     "missing_badge": "Chybí",
