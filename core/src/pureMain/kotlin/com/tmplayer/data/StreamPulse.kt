@@ -8,23 +8,25 @@ package com.tmplayer.data
 object StreamPulse {
     const val STREAM_ALIVE_MS = 15_000L
 
+    // Keyed by account owner: bytes on account A must not hold back account B's fresh client.
+    // Copy on write: a few accounts at most, written once per file update, read without locks.
     @kotlin.concurrent.Volatile
-    private var lastBytesAtMs = 0L
+    private var lastBytesAtMs: Map<AccountStamp, Long> = emptyMap()
 
-    fun note(nowMs: Long) {
-        if (nowMs > 0) lastBytesAtMs = nowMs
+    fun note(nowMs: Long, owner: AccountStamp) {
+        if (nowMs > 0) lastBytesAtMs = lastBytesAtMs + (owner to nowMs)
     }
 
-    /** Whether bytes arrived within [windowMs] before [nowMs]; garbage times give false. */
-    fun flowing(nowMs: Long, windowMs: Long = STREAM_ALIVE_MS): Boolean {
-        val last = lastBytesAtMs
+    /** Whether bytes arrived for [owner] within [windowMs] before [nowMs]; garbage times give false. */
+    fun flowing(nowMs: Long, owner: AccountStamp, windowMs: Long = STREAM_ALIVE_MS): Boolean {
+        val last = lastBytesAtMs[owner] ?: 0L
         if (last <= 0L || nowMs <= 0L || windowMs <= 0L) return false
         val age = nowMs - last
         return age in 0..windowMs
     }
 
     internal fun resetForTest() {
-        lastBytesAtMs = 0L
+        lastBytesAtMs = emptyMap()
     }
 }
 

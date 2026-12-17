@@ -882,8 +882,8 @@ class GarbageInputTest {
             }
             survive("StreamPulse and ReSource", text) {
                 for (t in listOf(Long.MIN_VALUE, -1L, 0L, text.length.toLong(), Long.MAX_VALUE)) {
-                    StreamPulse.note(t)
-                    StreamPulse.flowing(t, t)
+                    StreamPulse.note(t, AccountStamp(t, text))
+                    StreamPulse.flowing(t, AccountStamp(t, text), t)
                     ReSource.allowed(t, t, AccountStamp(t, text), AccountStamp(t, null))
                 }
                 StreamPulse.resetForTest()

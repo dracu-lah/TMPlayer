@@ -259,7 +259,7 @@ class TdByteWindow internal constructor(
             downloading = file.local.isDownloadingActive
             val grew = file.local.downloadedSize > downloadedTotal || file.local.downloadedPrefixSize > lastPrefix
             lastPrefix = file.local.downloadedPrefixSize
-            if (grew) StreamPulse.note(System.currentTimeMillis())
+            if (grew) StreamPulse.note(System.currentTimeMillis(), owner)
             downloadedTotal = file.local.downloadedSize
             synchronized(this) {
                 if (usablePath != localPath) {

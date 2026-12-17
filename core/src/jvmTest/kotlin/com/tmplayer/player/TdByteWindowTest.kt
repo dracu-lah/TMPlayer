@@ -301,16 +301,16 @@ class TdByteWindowTest {
         StreamPulse.resetForTest()
         calls.deliverMore(91, 0L, 64L * 1024)
         var waited = 0
-        while (!StreamPulse.flowing(System.currentTimeMillis()) && waited++ < 100) delay(20)
-        assertTrue(StreamPulse.flowing(System.currentTimeMillis()))
+        while (!StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp) && waited++ < 100) delay(20)
+        assertTrue(StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp))
         StreamPulse.resetForTest()
         calls.deliverMore(91, 0L, 64L * 1024)
         delay(300)
-        assertFalse(StreamPulse.flowing(System.currentTimeMillis()))
+        assertFalse(StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp))
         calls.deliverMore(91, 0L, 128L * 1024)
         waited = 0
-        while (!StreamPulse.flowing(System.currentTimeMillis()) && waited++ < 100) delay(20)
-        assertTrue(StreamPulse.flowing(System.currentTimeMillis()))
+        while (!StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp) && waited++ < 100) delay(20)
+        assertTrue(StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp))
         w.close()
     }
 

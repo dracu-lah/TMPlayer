@@ -68,7 +68,7 @@ object MediaText {
         // An old style volume (`.r00`) is a row of its own among the archives, as before.
         if (name.length > 4 && name[name.length - 3] in "rR" && name[name.length - 4] == '.' && name.takeLast(2).all { it.isDigit() }) return false
         val piece = SplitPieces.pieceOf(name)
-        // A volume of a real multi-volume RAR set (`.part1.rar`) is no archive of one video.
+        // A volume of a release-named RAR set (`.part1.rar`) is a piece of one video, listed through its piece branch; a lone volume of any other name is no archive of one video.
         val whole = name.endsWith(".zip", ignoreCase = true) || (name.endsWith(".rar", ignoreCase = true) && !RAR_VOLUME.containsMatchIn(name))
         val base = when {
             piece != null && (piece.base.endsWith(".zip", ignoreCase = true) || piece.base.endsWith(".rar", ignoreCase = true)) -> piece.base
@@ -125,7 +125,7 @@ object MediaText {
 
     private val ARCHIVE_SUFFIX = Regex("""\.(zip|rar)(\.\d{1,4})?$""", RegexOption.IGNORE_CASE)
 
-    private val RAR_VOLUME = Regex("""\.part\d{1,4}\.rar$""", RegexOption.IGNORE_CASE)
+    private val RAR_VOLUME = Regex("""[._\s-]part[._\s-]?\d{1,4}\.rar$""", RegexOption.IGNORE_CASE)
 
     /**
      * The one marker worth a badge: how sharp the file is.

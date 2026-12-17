@@ -974,7 +974,7 @@ object Td {
         if (_proxyOn.value) return
         val probe = LineProbe.run()
         if (td !== current || _link.value.isUp) return
-        val flowing = StreamPulse.flowing(System.currentTimeMillis())
+        val flowing = StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp)
         val evidence = _lineEvidence.value.copy(internet = probe.internet, telegram = probe.telegram, bytesFlowing = flowing)
         if (flowing) Logger.i(TAG, "no line, but a stream is still receiving bytes; keeping the client")
         _lineEvidence.value = evidence
