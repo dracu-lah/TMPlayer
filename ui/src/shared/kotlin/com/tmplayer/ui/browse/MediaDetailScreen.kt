@@ -263,13 +263,8 @@ fun MediaDetailScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 topEndAction?.invoke()
-                CloseButton(
-                    onClose,
-                    // Nothing lies below it on its side of the page, so the geometric search
-                    // found nothing and Down stood still: it goes to the page's first action.
-                    // Left or right with the Cast button is a plain move in the row.
-                    if (tv && firstAction != null) Modifier.focusProperties { down = firstAction } else Modifier,
-                )
+                // On TV Back closes the page (as WideDetail does): an X would be a focus trap.
+                if (!tv) CloseButton(onClose)
             }
         }
     }
@@ -424,10 +419,19 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
         }
     }
     val back = LocalDetailReturn.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(page.visitKey) {
         if (back.tookFocus()) return@LaunchedEffect
+        // Play, else the first action or row; retried each frame until something takes focus
+        // (the page closing cancels this), not a fixed three tries.
         var tries = 0
-        while (tries++ < 3 && runCatching { page.firstAction?.requestFocus() }.getOrNull() != true) androidx.compose.runtime.withFrameNanos { }
+        while (true) {
+            val landed = runCatching { page.firstAction?.requestFocus() }.getOrNull() == true ||
+                (tries >= 3 && focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter))
+            if (landed) break
+            tries++
+            if (tries > 3) kotlinx.coroutines.delay(50) else androidx.compose.runtime.withFrameNanos { }
+        }
         kotlinx.coroutines.delay(FOCUS_SETTLE_MS)
         scroll.scrollTo(0)
     }
