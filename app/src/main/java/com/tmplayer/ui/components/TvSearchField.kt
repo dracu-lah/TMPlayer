@@ -72,6 +72,12 @@ fun TvSearchField(
      * button on Fire OS, where dictation is the keyboard's (see [rememberVoiceSearch]).
      */
     editRequests: Int = 0,
+    /**
+     * Whether the system keyboard is the one in use. The search page hides its own keys while it
+     * is, so a box that reports like a phone never shows two keyboards at once, and puts the remote
+     * back on its keys when editing ends.
+     */
+    onEditingChange: (Boolean) -> Unit = {},
 ) {
     // Fire TV's remote microphone dictates into the system keyboard while it is up, and nothing
     // on screen says so; the empty field says it instead.
@@ -97,6 +103,7 @@ fun TvSearchField(
     val focusManager = LocalFocusManager.current
 
     val active = focused || editing
+    LaunchedEffect(editing) { onEditingChange(editing) }
 
     LaunchedEffect(editRequests) {
         if (editRequests > 0) editing = true

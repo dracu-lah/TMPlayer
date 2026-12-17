@@ -43,6 +43,13 @@ class FormRulesTest {
         tv(boxHardware.copy(battery = null))
     }
 
+    @Test fun boxReportingLikeAPhoneStillGetsTheTvLayout() {
+        // No leanback, no television UI mode, a touchscreen flag, but no accelerometer and no battery.
+        tv(phoneHardware.copy(accelerometer = false, battery = false))
+        // No leanback and D-pad only: no touch input at all.
+        tv(phoneHardware.copy(accelerometer = false, touchInput = false))
+    }
+
     @Test fun boxFakingEverythingStaysPhone() {
         // Touch and battery both faked: the setting and the remote nudge are the way out.
         phone(boxHardware.copy(touchInput = true, battery = true))
