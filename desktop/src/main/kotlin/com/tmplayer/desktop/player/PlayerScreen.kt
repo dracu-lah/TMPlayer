@@ -3353,6 +3353,7 @@ private fun PlayerSession.Body(modifier: Modifier) {
             }
 
             OverlayLayer(latest, title, subtitle)
+            PauseCastLine(item, paused = showControls && !status.playing)
             CardsLayer(latest)
             SheetsLayer(latest, title, subtitle)
             DialogsLayer(latest)
