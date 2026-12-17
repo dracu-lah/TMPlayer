@@ -88,6 +88,8 @@ class App : Application() {
         // ended inside it goes before any screen can open.
         com.tmplayer.data.Store.demo = com.tmplayer.data.createDemoEntry()
         com.tmplayer.data.Store.demo?.sweep(this)
+        // The Play build leaves out the release-tag notes, the "ask the admin" line, online titles and the MSone gateway.
+        com.tmplayer.data.PlayPolicy.storeBuild = BuildConfig.STORE_UPDATES
         // The sponsor flow's three gates (S1), one build flag (-PtmSupport): the Play build turns all
         // three off (no card, no link, no notification), every other build has them on.
         SupportReminder.asking = BuildConfig.SUPPORT_ENABLED

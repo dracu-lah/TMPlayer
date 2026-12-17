@@ -77,6 +77,22 @@ class MsoneTest {
     // ---- state -----------------------------------------------------------------------------
 
     @Test
+    fun `the Google Play build never calls the gateway and shows no MSone`() = runBlocking {
+        com.tmplayer.data.PlayPolicy.storeBuild = true
+        try {
+            assertFalse(online.msoneInBuild)
+            assertFalse(online.msoneShown)
+            assertEquals(MsoneState.Unknown, online.msoneStatus(force = true).state)
+            val result = online.searchMsone(episode)
+            assertTrue(result.hits.isEmpty())
+            assertEquals(0, http.requests.size)
+        } finally {
+            com.tmplayer.data.PlayPolicy.storeBuild = false
+        }
+        assertTrue(online.msoneInBuild)
+    }
+
+    @Test
     fun `off at the gateway says so where the results would be and never searches`() = runBlocking {
         http.on("/health", health("off"))
         val result = online.searchMsone(episode)

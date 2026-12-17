@@ -40,6 +40,7 @@ import com.tmplayer.data.TitleHit
 import com.tmplayer.online.PosterChoice
 import com.tmplayer.online.PosterChoices
 import com.tmplayer.online.WhereToWatch
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.online.KnownMedia
 import com.tmplayer.online.MetaQuery
 import com.tmplayer.online.MetaResult
@@ -173,14 +174,21 @@ interface TitleSource {
     suspend fun whereToWatch(title: PosterChoice): WhereToWatch
 
     companion object {
-        val Online = object : TitleSource {
-            override suspend fun titles(query: MetaQuery): PosterChoices =
-                OnlineMetadata.current?.candidates(query) ?: PosterChoices.Off
-
-            override suspend fun whereToWatch(title: PosterChoice): WhereToWatch =
-                OnlineMetadata.current?.whereToWatch(title) ?: WhereToWatch.Off
-        }
+        val Online: TitleSource = OnlineTitles { OnlineMetadata.current }
     }
+}
+
+/**
+ * [TitleSource.Online]: TMDB through whatever [metadata] gives. The Google Play build ([PlayPolicy])
+ * keeps online titles and "Where to watch" off: [metadata] is not even asked, and the search reads
+ * the chats alone.
+ */
+class OnlineTitles(private val metadata: () -> OnlineMetadata?) : TitleSource {
+    override suspend fun titles(query: MetaQuery): PosterChoices =
+        if (PlayPolicy.storeBuild) PosterChoices.Off else metadata()?.candidates(query) ?: PosterChoices.Off
+
+    override suspend fun whereToWatch(title: PosterChoice): WhereToWatch =
+        if (PlayPolicy.storeBuild) WhereToWatch.Off else metadata()?.whereToWatch(title) ?: WhereToWatch.Off
 }
 
 /** How the title lookup above the cards stands (HX41). */

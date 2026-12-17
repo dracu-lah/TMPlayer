@@ -1026,7 +1026,8 @@ fun copyTagNotes(copies: List<MediaItem>, s: Messages): List<String> {
     fun note(line: String?) {
         if (line != null && line !in notes) notes.add(line)
     }
-    facts.forEach { f ->
+    // The Play build names no release source: only format notes (codec, colour range).
+    if (!com.tmplayer.data.PlayPolicy.storeBuild) facts.forEach { f ->
         note(
             when (f.source) {
                 "WEB-DL" -> s.detailCopyTagWebDl

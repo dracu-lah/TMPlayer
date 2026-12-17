@@ -157,7 +157,8 @@ fun SeasonsSection(
         // Said plainly, in the caution colour: a gap in a season reads as the app losing episodes
         // unless something says they were never posted here. Upcoming ones are not missing.
         val missing = episodes.count { it.state == EpisodeGuide.State.Missing }
-        if (missing > 0) {
+        // The Play build never asks anyone to post the missing episodes, and says nothing of them.
+        if (showsMissingAsk(missing)) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(Corner.Medium))
@@ -389,3 +390,6 @@ private fun StateBadge(label: String, tint: Color) {
             .padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
+
+/** The caution line that asks the chat's admin to post missing episodes: every build but Google Play, which says nothing of them. */
+internal fun showsMissingAsk(missing: Int): Boolean = missing > 0 && !com.tmplayer.data.PlayPolicy.storeBuild
