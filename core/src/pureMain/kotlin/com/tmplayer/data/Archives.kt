@@ -233,7 +233,7 @@ object Archives {
         """(\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)(\.\d{1,4})?|[_\s-](zip|rar)\.\d{1,4}|[._\s-]part[._\s-]?\d{1,4}\.rar|\.[rz]\d{2})$""",
         RegexOption.IGNORE_CASE,
     )
-    private val OLD_VOLUME = Regex("""(?i).+\.r\d{2}""")
+    private val OLD_VOLUME = Regex(""".+\.r\d{2}""", RegexOption.IGNORE_CASE)
     private val PASSWORD = Regex("""\b(password|passwd|pwd|pass\s*[:=])""", RegexOption.IGNORE_CASE)
 
     private val ZIP = Regex("""\.zip$|[._\s-]zip\.\d{1,4}$|\.z\d{2}$""")
