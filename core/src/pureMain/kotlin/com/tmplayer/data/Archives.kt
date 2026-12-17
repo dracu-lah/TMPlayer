@@ -195,6 +195,8 @@ object Archives {
      * for the phone, the television and the desktop.
      */
     fun opensAsContainer(fileName: String): Boolean {
+        // "Name.r00" is the second volume: opened alone it starts elsewhere. The set opens by its "Name.rar".
+        if (fileName.trim().matches(OLD_VOLUME)) return false
         val base = SplitPieces.baseOf(fileName.trim())
         return base.endsWith(".zip", ignoreCase = true) || base.endsWith(".rar", ignoreCase = true)
     }
@@ -228,16 +230,17 @@ object Archives {
 
     /** The archive's own suffixes, volumes included, taken off to read the name of what is inside. */
     private val SUFFIX = Regex(
-        """(\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)(\.\d{1,4})?|\.part\d{1,4}\.rar|\.[rz]\d{2})$""",
+        """(\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)(\.\d{1,4})?|[_\s-](zip|rar)\.\d{1,4}|[._\s-]part[._\s-]?\d{1,4}\.rar|\.[rz]\d{2})$""",
         RegexOption.IGNORE_CASE,
     )
+    private val OLD_VOLUME = Regex("""(?i).+\.r\d{2}""")
     private val PASSWORD = Regex("""\b(password|passwd|pwd|pass\s*[:=])""", RegexOption.IGNORE_CASE)
 
-    private val ZIP = Regex("""\.zip$|\.zip\.\d{1,4}$|\.z\d{2}$""")
-    private val RAR = Regex("""\.rar$|\.rar\.\d{1,4}$|\.r\d{2}$""")
+    private val ZIP = Regex("""\.zip$|[._\s-]zip\.\d{1,4}$|\.z\d{2}$""")
+    private val RAR = Regex("""\.rar$|[._\s-]rar\.\d{1,4}$|[._\s-]part[._\s-]?\d{1,4}\.rar$|\.r\d{2}$""")
     private val SEVEN_ZIP = Regex("""\.7z$|\.7z\.\d{1,4}$""")
     private val OTHER = Regex("""\.(tar|gz|tgz|bz2|xz|zst)$|\.(tar|gz|tgz|bz2|xz|zst)\.\d{1,4}$""")
-    private val VOLUME = Regex("""\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)\.\d{1,4}$|\.part\d{1,4}\.rar$|\.[rz]\d{2}$""")
+    private val VOLUME = Regex("""\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)\.\d{1,4}$|[_\s-](zip|rar)\.\d{1,4}$|[._\s-]part[._\s-]?\d{1,4}\.rar$|\.[rz]\d{2}$""")
     private val ZIP_TYPES = setOf("application/zip", "application/x-zip-compressed")
     private val RAR_TYPES = setOf("application/x-rar-compressed", "application/vnd.rar", "application/x-rar")
 }

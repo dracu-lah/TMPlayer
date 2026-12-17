@@ -1665,4 +1665,19 @@ class GarbageInputTest {
         }
         assertNoFailures()
     }
+
+    /** Archive names and the content sniff: any text or bytes give a piece or null, never a crash. */
+    @Test
+    fun archiveNamesAndSniffSurviveGarbage() {
+        for (text in texts + listOf("_zip.001", " rar.1", ".r00", "x.r99", ".rar", "Part1.rar", "-part-.rar", "zip.0000")) {
+            survive("ArchiveNames", text) {
+                SplitPieces.pieceOf(text)
+                Archives.opensAsContainer(text)
+                Archives.blockedOnOpen(text)
+                Archives.kindOf(text)
+            }
+        }
+        for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body) }
+        assertNoFailures()
+    }
 }

@@ -72,7 +72,8 @@ class PartsAndArchivesTest {
             assertFalse(name, MediaText.looksLikeVideo(name, "application/octet-stream"))
             assertNotNull(name, Archives.kindOf(name))
             assertTrue(name, Archives.worthListing(name, 2_000 * MB))
-            assertNull(name, SplitPieces.pieceOf(name))
+            // Old style volumes (.r00) are pieces of a RAR set now ([SplitPiece.rarVolume]); the rest are not.
+            if (SplitPieces.pieceOf(name)?.rarVolume != true) assertNull(name, SplitPieces.pieceOf(name))
         }
         // A RAR set's volume is never a video by itself either, though it is a piece of its set (Q8).
         for (name in listOf("Darkness.2024.1080p.part1.rar", "Darkness.2024.1080p.part02.rar")) {
