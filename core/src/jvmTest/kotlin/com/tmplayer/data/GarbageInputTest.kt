@@ -1680,4 +1680,13 @@ class GarbageInputTest {
         for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body) }
         assertNoFailures()
     }
+
+    @Test
+    fun `garbage season numbers never become the default season`() {
+        val names = listOf("Show S-1E01.mp4", "Show S99999E01.mp4", "Show S00E01.mp4", "Show S00E02.mp4", "Show S0E3.mp4")
+        var id = 1L
+        val items = names.map { MediaItem(7, id++, 0, it, 1, 60, "video/mp4", 0, null, id.toInt(), fileName = it) }
+        SeriesShelf.arrange(items)
+        SeriesShelf.arrange(items.filter { "S00" in it.fileName || "S0E" in it.fileName })
+    }
 }

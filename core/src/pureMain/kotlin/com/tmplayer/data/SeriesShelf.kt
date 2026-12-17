@@ -866,8 +866,9 @@ object SeriesShelf {
         durationOf: (MediaItem) -> Int,
     ): Series {
         // A release with no season (the fansub form, a bare "Ep 04") is season one, unless every
-        // file that does name a season names the same one.
-        val named = files.mapNotNull { it.name.season }.distinct()
+        // file that does name a season names the same one. Season 0 is specials only ("S00", "SP",
+        // "OVA"): a lone special never makes season 0 the home of the files with no season.
+        val named = files.mapNotNull { it.name.season }.filter { it > 0 }.distinct()
         val defaultSeason = named.singleOrNull() ?: 1
         val episodes = files
             // A split episode's halves ("E06a", "E06b") are rows of their own: they are not copies.
