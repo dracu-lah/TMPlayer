@@ -81,7 +81,8 @@ class OnlineSubtitles(
     private var submakerKept: KeptList? = null
 
     /** Whether this build can reach MSone at all: it has the gateway's key. */
-    val msoneInBuild: Boolean get() = msoneKey.isNotBlank() && !PlayPolicy.storeBuild
+    private val hasMsoneKey = msoneKey.isNotBlank()
+    val msoneInBuild: Boolean get() = hasMsoneKey && !PlayPolicy.storeBuild
 
     /** Whether the screens offer MSone: a build with the key, and not hidden on this device. */
     val msoneShown: Boolean get() = msoneInBuild && store.now.msoneShown
