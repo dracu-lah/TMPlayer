@@ -62,7 +62,10 @@ object MediaText {
      * Whether the video inside can play is not known from the name: a stored (uncompressed) one
      * streams, a compressed one is told so when opened.
      */
-    fun looksLikeVideoArchive(fileName: String, sizeBytes: Long): Boolean {
+    fun looksLikeVideoArchive(fileName: String, sizeBytes: Long): Boolean = looksLikeVideoArchive(fileName, sizeBytes, byNameOnly = false)
+
+    /** [byNameOnly]: only a name that reads like a release counts, as for choosing between a file name and its caption. */
+    private fun looksLikeVideoArchive(fileName: String, sizeBytes: Long, byNameOnly: Boolean): Boolean {
         val name = fileName.trim()
         if (name.isEmpty()) return false
         // An old style volume (`.r00`) is a row of its own among the archives, as before.
@@ -82,7 +85,14 @@ object MediaText {
         if (isAudioPack(stem)) return false
         val release = stem.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS ||
             qualityTags(stem).isNotEmpty() || EpisodeCopies.markers(stem).isNotEmpty()
-        if (!release) return false
+        if (!release) {
+            if (byNameOnly) return false
+            // A set named like nothing ("Family Trip (2025).part1.rar", a hash, a bare title): its pieces are
+            // cut from one big file, so a piece as large as a video, or any later piece (the remainder is
+            // small), is one. The first piece of a small set stays an archive row, and a lone small archive
+            // too. Whether the video inside is stored is read from the RAR headers when it is opened.
+            return piece != null && (piece.number >= 2 || sizeBytes >= MIN_ZIP_VIDEO_BYTES)
+        }
         // A piece of a numbered set is one whatever its size (the last is the remainder); a lone
         // archive has to be as large as a video to be taken for one.
         return piece != null || sizeBytes >= MIN_ZIP_VIDEO_BYTES
@@ -103,10 +113,10 @@ object MediaText {
         val name = fileName.trim()
         if (name.isEmpty() || caption.isNullOrBlank()) return fileName
         val suffix = ARCHIVE_SUFFIX.find(name)?.value ?: return fileName
-        if (looksLikeVideoArchive(name, Long.MAX_VALUE)) return fileName
+        if (looksLikeVideoArchive(name, Long.MAX_VALUE, byNameOnly = true)) return fileName
         val line = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return fileName
         if (line.length > MediaName.MAX_NAME_CHARS || !line.endsWith(suffix, ignoreCase = true)) return fileName
-        return if (looksLikeVideoArchive(line, Long.MAX_VALUE)) line else fileName
+        return if (looksLikeVideoArchive(line, Long.MAX_VALUE, byNameOnly = true)) line else fileName
     }
 
     /** Words that make an archive name an album, not a video: the whole word between separators, `_` and `.` included. */
@@ -188,8 +198,36 @@ object MediaText {
         // "Th.mp4": a Latin name of one or two letters and nothing else says nothing a viewer can choose by
         // (a two character title in another script, "鬼滅", is a real one and stays).
         if (base.length <= 2 && base.all { it in 'a'..'z' }) return true
+        if (hashName(shown) != null) return true
         return GENERIC_NAMES.any { it.matches(base) }
     }
+
+    /**
+     * A name that is a short hash, with an episode number before it or not ("52 356d77", "49_19d1d2",
+     * "f16e1c"): what a bot or a file host leaves when it renames a file. Gives the episode number
+     * (0 when the name has none) or null when the name is anything else. [stem] has no extension.
+     */
+    internal fun hashName(stem: String): Int? {
+        val match = HASH_NAME.matchEntire(stem.trim()) ?: return null
+        if (!isHashToken(match.groupValues[2])) return null
+        return match.groupValues[1].toIntOrNull() ?: 0
+    }
+
+    /** The episode a file named by a number and a hash carries (52 for "52 356d77.mp4"), or null for any other name. */
+    fun hashEpisode(fileName: String): Int? = hashName(fileName.trim().substringBeforeLast('.'))?.takeIf { it > 0 }
+
+    /**
+     * One word of 6 to 15 hexadecimal characters with at least a digit and a letter, which is no
+     * episode mark ("e01e02", "s01e02") and no codec or size tag: "356d77", "19d1d2", "f16e1c".
+     */
+    fun isHashToken(word: String): Boolean {
+        if (word.length !in 6..15 || !word.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return false
+        if (word.none { it.isDigit() } || word.none { it.isLetter() }) return false
+        return !EPISODE_TOKEN.matches(word)
+    }
+
+    private val HASH_NAME = Regex("""(?:(\d{1,4})[ _.-]+)?([0-9a-fA-F]{6,15})""")
+    private val EPISODE_TOKEN = Regex("""(s\d+)?(e\d+){1,3}""", RegexOption.IGNORE_CASE)
 
     /**
      * One word that is a random id and no word of any language: [MIN_ID_LENGTH] or more letters, digits

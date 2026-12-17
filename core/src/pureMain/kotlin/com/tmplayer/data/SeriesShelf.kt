@@ -630,6 +630,8 @@ object SeriesShelf {
         val title = when {
             renamed != null -> renamed
             item.versions.size > 1 || item.parts.size > 1 || item.isJoined -> filmTitle(item)
+            // "52 356d77.mp4" with no caption: the hash is no title, the number is the episode.
+            item.caption.isBlank() && MediaText.hashEpisode(item.fileName) != null -> L.messages.seriesEpisode(MediaText.hashEpisode(item.fileName)!!)
             item.fileName.isBlank() || item.genericFileName -> item.title
             else -> item.fileTileTitle ?: item.title
         }

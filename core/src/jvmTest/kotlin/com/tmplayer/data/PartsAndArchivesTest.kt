@@ -363,7 +363,8 @@ class PartsAndArchivesTest {
 
     @Test
     fun hashNamedPieceTakesTheReleaseNameFromItsCaption() {
-        assertFalse(MediaText.looksLikeVideoArchive(hashed, 1_600 * MB))
+        // Large hash named pieces are videos by size now; the caption still gives them the release name.
+        assertTrue(MediaText.looksLikeVideoArchive(hashed, 1_600 * MB))
         assertEquals(released, MediaText.archiveName(hashed, released))
         assertTrue(MediaText.looksLikeVideoArchive(MediaText.archiveName(hashed, released), 1_600 * MB))
         // The caption's first line is the name; a note under it changes nothing.
@@ -420,5 +421,38 @@ class PartsAndArchivesTest {
 
     private companion object {
         const val MB = 1024L * 1024
+    }
+
+    @Test
+    fun `a RAR set with no release name is a video when its pieces are large`() {
+        assertTrue(MediaText.looksLikeVideoArchive("Family Trip (2025).part1.rar", 1_900 * MB))
+        assertTrue(MediaText.looksLikeVideoArchive("Family Trip (2025).part2.rar", 1_900 * MB))
+        assertTrue(MediaText.looksLikeVideoArchive("Family Trip (2025).part3.rar", 40 * MB))
+        assertTrue(MediaText.looksLikeVideoArchive("Name.rar.001", 1_000 * MB))
+        assertTrue(MediaText.looksLikeVideoArchive("Name_rar.002", 3 * MB))
+        // A small first piece, and a plain lone archive, stay archive rows.
+        assertFalse(MediaText.looksLikeVideoArchive("Backup.part1.rar", 20 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Backup.rar", 2_000 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Soundtrack_FLAC.part1.rar", 2_000 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Name.r00", 2_000 * MB))
+        // A later piece is kept whatever its size (the remainder is small); alone it is a set with its first piece missing.
+        assertTrue(MediaText.looksLikeVideoArchive("Backup.part2.rar", 5 * MB))
+    }
+
+    @Test
+    fun `the first volume of a set is never told to open the first part`() {
+        fun file(name: String, size: Long) = ArchiveFile(1, 1, 1, name, size, 0, ArchiveKind.Rar, volume = Archives.isVolume(name), locked = false)
+        assertEquals(ArchiveWhy.Compressed, Archives.why(file("Backup.part1.rar", 20 * MB)))
+        assertEquals(ArchiveWhy.Volume, Archives.why(file("Backup.part2.rar", 20 * MB)))
+    }
+
+    @Test
+    fun `unnamed archive garbage never throws`() {
+        listOf("", ".part.rar", ".part1.rar", "x.part99999.rar", "x.part0.rar", "a.rar.000").forEach { name ->
+            listOf(0L, -1L, Long.MAX_VALUE, Long.MIN_VALUE).forEach { size ->
+                MediaText.looksLikeVideoArchive(name, size)
+                Archives.why(ArchiveFile(1, 1, 1, name, size, 0, ArchiveKind.Rar, volume = true, locked = false))
+            }
+        }
     }
 }
