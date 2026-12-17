@@ -8,11 +8,14 @@ package com.tmplayer.data
  */
 object SeriesFill {
 
-    /** Search pages read for one show at most: [PAGE] results each, a long show's worth. */
-    const val MAX_PAGES = 8
+    /** Search pages read for one show at most: [PAGE] results each, 4,000 in all, a long show's worth. */
+    const val MAX_PAGES = 40
 
-    /** Messages asked for per search. */
-    const val PAGE = 40
+    /** Messages asked for per search (TDLib's largest). */
+    const val PAGE = 100
+
+    /** Pages read between two foldings, so the page grows while the rest is still being read. */
+    const val FOLD_EVERY = 5
 
     /** What to search [series]'s chat for, or null for a show its files give no name to search by. */
     fun queryOf(series: Series): String? = EpisodeNeighbours.showOf(series.cover)?.takeIf { it.isNotBlank() }

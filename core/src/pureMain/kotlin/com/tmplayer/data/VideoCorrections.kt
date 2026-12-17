@@ -176,6 +176,22 @@ object VideoCorrections {
             .toList()
     }
 
+    /**
+     * The file whose correction names the match of [series]: the newest file (any copy or part of
+     * any episode) that carries a pick, a rename or a wrong match. A fix made on episode 3 follows
+     * the show to a device whose cover is episode 1. Null when no file has one.
+     */
+    fun matchCarrier(series: Series, all: Map<String, VideoCorrection> = current): MediaItem? {
+        if (all.isEmpty()) return null
+        return series.episodes.asSequence()
+            .flatMap { filesOf(it.item).asSequence() }
+            .filter { file ->
+                val fix = all[file.id]
+                fix != null && (fix.pick != null || fix.wrongMatch || !fix.title.isNullOrBlank())
+            }
+            .maxWithOrNull(compareBy<MediaItem> { it.date }.thenBy { it.id })
+    }
+
     /** The longest title a rename keeps. */
     const val TITLE_MAX = 120
 

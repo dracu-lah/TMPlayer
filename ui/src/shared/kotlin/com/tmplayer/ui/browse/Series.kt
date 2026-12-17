@@ -1117,6 +1117,11 @@ fun SeriesPanel(
      * the versions chip out, and each row plays the copy [SeriesWatch.pick] chooses.
      */
     versions: EpisodeVersionChoice? = null,
+    /**
+     * Whether the chat has been searched through for the show ([WholeSeries.Whole.complete]). Until
+     * it has, the page lists what is held and calls nothing missing: the rest may be a page away.
+     */
+    complete: Boolean = true,
 ) {
     val s = LocalStrings.current
     val tv = !isTouch()
@@ -1134,7 +1139,9 @@ fun SeriesPanel(
     // Every season and episode the metadata knows, with the chats' videos laid over them; null
     // (the page as it always was) with no metadata, for a wrong match, or while it is switched off.
     val today = remember { SeriesGuideRows.today() }
-    val full = remember(series, meta, extras, today) { SeriesGuideRows.full(series, meta, extras, today) }
+    val full = remember(series, meta, extras, today, complete) {
+        if (complete) SeriesGuideRows.full(series, meta, extras, today) else null
+    }
     val guide = if (onlyMine) null else full
     val stops = remember(series, guide) { guide ?: SeriesGuideRows.held(series) }
     var season by rememberSaveable(series.key) {
@@ -1727,6 +1734,9 @@ fun SeriesPanel(
                             guide = guide != null,
                             onMore = if (reallyTv) null else ({ uiState.moreOpen = true }),
                         )
+                    }
+                    if (!complete) {
+                        Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                     }
                     if (!reallyTv) {
                         SeriesFilterAndGuideBar(

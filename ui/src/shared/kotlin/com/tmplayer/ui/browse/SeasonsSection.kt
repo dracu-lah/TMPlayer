@@ -111,11 +111,16 @@ fun SeasonsSection(
     // The show as this page found it last time ([PageQueries]), so the seasons are drawn with the
     // page rather than arriving under it; worked out again behind, from what is known now.
     val seriesKey = com.tmplayer.data.QueryKey.SeriesOf(item.id)
-    val series by produceState(com.tmplayer.data.PageQueries.cache.data<Series>(seriesKey), item.id, known) {
+    val known1 by produceState(com.tmplayer.data.PageQueries.cache.data<Series>(seriesKey), item.id, known) {
         val found = withContext(Dispatchers.Default) { EpisodeGuide.seriesOf(item, KnownMedia.all()) }
         if (found != null) com.tmplayer.data.PageQueries.cache.put(seriesKey, found) else com.tmplayer.data.PageQueries.cache.remove { it == seriesKey }
         value = found
     }
+    // The show as the pages read so far hold it, then made whole from its chat ([rememberWhole]):
+    // until that is done, nothing is called missing, since the rest may be a page away.
+    val wholeRead = known1?.let { rememberWhole(it) }
+    val series = wholeRead?.series ?: known1
+    val complete = wholeRead?.complete ?: true
     val today = remember { LocalDate.now().toString() }
     // The provider's seasons only where the chats' episodes sit in them: another show of the same
     // name, or a release numbered another way, would call everything missing.
@@ -123,8 +128,8 @@ fun SeasonsSection(
     val listedSeasons = remember(series, numbering) {
         numbering.seasons.takeIf { EpisodeGuide.agrees(series, it) }.orEmpty()
     }
-    val seasons = remember(series, listedSeasons, numbering, today) {
-        EpisodeGuide.seasons(series, listedSeasons, numbering.next, today)
+    val seasons = remember(series, listedSeasons, numbering, today, complete) {
+        EpisodeGuide.seasons(series, listedSeasons, numbering.next, today).filter { complete || it.state != EpisodeGuide.State.Missing }
     }
     // A lone episode with nothing else to say: the page already shows it.
     if (seasons.isEmpty() || (series == null && numbering.seasons.isEmpty())) return
@@ -135,8 +140,9 @@ fun SeasonsSection(
     val listed by produceState(meta?.let { online?.peekSeason(it, selected, numbering.split) }, meta, selected, numbering.split) {
         value = if (meta == null || online == null) null else withContext(Dispatchers.IO) { online.season(meta, selected, numbering.split) }
     }
-    val episodes = remember(selected, series, listed, listedSeasons, today) {
+    val episodes = remember(selected, series, listed, listedSeasons, today, complete) {
         EpisodeGuide.episodes(selected, series, listed, today, listedSeasons.firstOrNull { it.number == selected }, numbering.next)
+            .filter { complete || it.state != EpisodeGuide.State.Missing }
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -159,7 +165,9 @@ fun SeasonsSection(
         // unless something says they were never posted here. Upcoming ones are not missing.
         val missing = episodes.count { it.state == EpisodeGuide.State.Missing }
         // The Play build never asks anyone to post the missing episodes, and says nothing of them.
-        if (showsMissingAsk(missing)) {
+        if (!complete) {
+            Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+        } else if (showsMissingAsk(missing)) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(Corner.Medium))

@@ -1769,7 +1769,7 @@ object MediaName {
      * Long-running shows run to four digits ("Episode 1045", "Ep. 1122"), and "Episode No 9" names one too.
      */
     private val EPISODE_ONLY = Regex(
-        """\b(?:ep(?:isode|isodio|is[\u00F3o]dio|i|s)?(?:\s+no\.?)?\.?[\s-]?(?:\(\s*(\d{1,4})\s*\)|\[\s*(\d{1,4})\s*\]|(\d{1,4})\b(?![pPiI]\b))|cap(?:[\u00EDi]tulo)?\.?[\s-]?(\d{1,3})\b(?![pPiI]\b))""",
+        """\b(?:ep(?:isode|isodio|is[\u00F3o]dio|i|s)?(?:\s+no\.?)?\.?[\s-]?(?:\(\s*(\d{1,4})\s*\)|\[\s*(\d{1,4})\s*\]|(\d{1,4})\b(?![pPiI]\b))|cap(?:[\u00EDi]tulo)?\.?[\s-]?(\d{1,4})\b(?![pPiI]\b))""",
         RegexOption.IGNORE_CASE,
     )
 

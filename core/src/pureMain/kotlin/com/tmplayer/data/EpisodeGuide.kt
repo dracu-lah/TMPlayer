@@ -104,7 +104,9 @@ object EpisodeGuide {
             val info = provider[season.number]
             if (info == null || (info.episodeCount > 0 && (numbers.maxOrNull() ?: 0) > info.episodeCount)) off += numbers.size
         }
-        return held == 0 || off * 2 <= held
+        // A chat holding only season 0 (specials) against a guide that lists real seasons is not the show.
+        if (held == 0) return series.seasons.none { it.number == 0 && it.episodes.isNotEmpty() } || provider.keys.none { it >= 1 }
+        return off * 2 <= held
     }
 
     /**
@@ -194,7 +196,8 @@ object EpisodeGuide {
         val differs = known > 0 && (held.keys.maxOrNull() ?: 0) > known
         val counted = if (provider.isEmpty() && !differs && season > 0) (1..count).toList() else emptyList()
         val covered = if (held.isEmpty()) emptySet() else coveredByLongerFiles(held.values)
-        val numbers = (held.keys + (if (differs) emptyList() else provider.keys) + counted).sortedDistinct()
+        // Specials come from the chat alone: a provider's season 0 lists dozens that no chat holds (names kept for held ones).
+        val numbers = (held.keys + (if (differs || season == 0) emptyList() else provider.keys) + counted).sortedDistinct()
         val begun = info?.airDate?.let { it <= today } ?: true
         return numbers.mapNotNull { n ->
             val mine = held[n]

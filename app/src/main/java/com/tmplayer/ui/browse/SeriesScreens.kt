@@ -139,7 +139,8 @@ internal fun SeriesOpened(
     onSearchOpened: () -> Unit = {},
 ) {
     // Every episode its chat holds, not only those the screen behind had read.
-    val whole = com.tmplayer.ui.browse.rememberWholeSeries(series)
+    val wholeRead = com.tmplayer.ui.browse.rememberWhole(series)
+    val whole = wholeRead.series
     // Which episodes are in the Downloads folder, for the season's download buttons: read again
     // whenever the index changes (a download finishing, or one deleted while the page is open),
     // each file asked of the disk off the drawing thread, as [queueSeason] does.
@@ -231,6 +232,7 @@ internal fun SeriesOpened(
     SeriesPage(
         shownSeries, watch, onPlay, startOver, onDismiss, onLongClick.takeIf { isTouch() }, onDownload, chatTitle, downloadedIds, showActions,
         versions = versionChoice,
+        complete = wholeRead.complete,
         keepNext = keepNext,
         onlyMine = onlyMine,
         onOnlyMine = { on -> scope.launch { settings.setSeriesOnlyMine(on) } },
@@ -268,6 +270,7 @@ private fun SeriesPage(
     onFindElsewhere: (String) -> Unit,
     onFixMatch: (() -> Unit)? = null,
     versions: EpisodeVersionChoice? = null,
+    complete: Boolean = true,
 ) {
     val touch = isTouch()
     // On a touch screen the show's page rises from the bottom on the tap frame and drags down to close.
@@ -280,6 +283,7 @@ private fun SeriesPage(
         motion.Frame {
         Box(Modifier.fillMaxSize().background(Tone.background)) {
             SeriesPanel(
+                complete = complete,
                 series = series,
                 watch = watch,
                 // The page stays open under the player, so Back from an episode lands on the
