@@ -105,4 +105,12 @@ class EpisodeGuideTest {
         assertEquals(listOf(5, 6), guide.map { it.number })
         assertEquals("S08E06a", guide.last().inChat?.code)
     }
+
+    @Test
+    fun `a chat holding only specials does not agree with a guide of real seasons`() {
+        val specials = listOf(video(1, "Harbour.Notes.S00E01.mkv"), video(2, "Harbour.Notes.S00E02.mkv"))
+        val series = EpisodeGuide.seriesOf(specials[0], specials)
+        assertEquals(false, EpisodeGuide.agrees(series, listOf(MetaSeason(1, 3, "2021-01-01"))))
+        assertEquals(true, EpisodeGuide.agrees(series, emptyList()))
+    }
 }

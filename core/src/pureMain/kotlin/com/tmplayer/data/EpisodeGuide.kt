@@ -104,7 +104,9 @@ object EpisodeGuide {
             val info = provider[season.number]
             if (info == null || (info.episodeCount > 0 && (numbers.maxOrNull() ?: 0) > info.episodeCount)) off += numbers.size
         }
-        return held == 0 || off * 2 <= held
+        // A chat holding only season 0 (specials) against a guide that lists real seasons is not the show.
+        if (held == 0) return series.seasons.none { it.number == 0 && it.episodes.isNotEmpty() } || provider.keys.none { it >= 1 }
+        return off * 2 <= held
     }
 
     /**

@@ -457,4 +457,29 @@ class SeriesShelfTest {
         assertTrue(SeriesShelf.asks(Series("k", "", emptyList())).isEmpty())
         assertTrue(SeriesShelf.asks(Series("k", "   ", listOf(SeriesSeason(1, emptyList())))).isEmpty())
     }
+
+    private fun seasonsOf(names: List<String>) = shows(SeriesShelf.arrange(names.map { video(it) })).single().seasons.associate { it.number to it.episodes.size }
+
+    @Test
+    fun `one special never makes season zero the default season`() {
+        val names = (1..30).map { "Harbour Notes Capitulo $it.mp4" } + "Harbour Notes SP 01.mp4"
+        val seasons = seasonsOf(names)
+        assertEquals(30, seasons[1])
+    }
+
+    @Test
+    fun `explicit seasons keep their numbers`() {
+        val x = seasonsOf((1..5).flatMap { s -> (1..5).map { "Los Simpson ${s}x$it.mp4" } } + "Los Simpson 37x5.mp4")
+        assertEquals(5, x[1])
+        assertEquals(1, x[37])
+        assertEquals(setOf(1, 2, 3, 4, 5, 37), x.keys)
+        val s = seasonsOf(listOf("Los Simpson S01E01.mp4", "Los Simpson S01E02.mp4", "Los Simpson S02E01.mp4"))
+        assertEquals(mapOf(1 to 2, 2 to 1), s)
+    }
+
+    @Test
+    fun `a lone season zero episode stays season zero`() {
+        val seasons = seasonsOf(listOf("Harbour Notes S00E01.mp4", "Harbour Notes S00E02.mp4"))
+        assertEquals(setOf(0), seasons.keys)
+    }
 }
