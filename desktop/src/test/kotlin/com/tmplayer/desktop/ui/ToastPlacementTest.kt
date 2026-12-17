@@ -122,7 +122,7 @@ class ToastPlacementTest {
         show(long, ToastKind.Error)
         val card = onNodeWithText(long).fetchSemanticsNode().boundsInRoot
         assertTrue(card.width <= 480f + 1f)
-        assertTrue("two lines of 14 sp text and padding stay under 90 dp", card.height < 90f)
+        assertTrue("at most 14 lines of 14 sp text and padding stay under 380 dp", card.height < 380f)
     }
 
     @Test

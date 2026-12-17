@@ -1922,7 +1922,7 @@
     "low_storage_not_now": "ليس الآن",
     "low_storage_switch_play": "التبديل والتشغيل",
     "manage_downloads": "إدارة التنزيلات",
-    "marked_many_watched": "{count, plural, other {تم تحديد # فيديو كمُشاهد}}",
+    "marked_many_watched": "{count, plural, zero {تم تحديد # فيديو كمُشاهد} one {تم تحديد # فيديو كمُشاهد} two {تم تحديد # فيديو كمُشاهد} few {تم تحديد # فيديو كمُشاهد} many {تم تحديد # فيديو كمُشاهد} other {تم تحديد # فيديو كمُشاهد}}",
     "marked_read": "تم تعليم {title} كمقروءة",
     "marked_unwatched": "تم تعليم {title} كغير مُشاهَد",
     "marked_watched": "تم تعليم {title} كمُشاهَد",

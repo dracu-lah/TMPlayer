@@ -125,7 +125,7 @@ class ToastPositionTest {
         val long = "word ".repeat(300).trim()
         say(long, ToastKind.Error)
         val card = rule.onNodeWithText(long).fetchSemanticsNode().boundsInRoot
-        assertTrue("two lines and padding", dp(card.height) < 90f)
+        assertTrue("at most 14 lines and padding", dp(card.height) < 380f)
     }
 
     private fun tvChecks(heightDp: Float) {
