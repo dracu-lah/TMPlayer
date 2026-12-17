@@ -1199,6 +1199,7 @@ fun DownloadsScreen(
 
         // Free up space first, then the list: the remote steps down from the tabs onto the button.
         item(key = "storage") { storageCard() }
+        if (shown.isNotEmpty() && onDownloadSeason != null) item(key = "season-link") { SeasonLink(onDownloadSeason) }
         if (everything.size > 1) item(key = "sort") { sortChips() }
         if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
         // Grouped by show as the phone's page is, so the two read as one list. The headings take
@@ -1246,6 +1247,7 @@ fun DownloadsScreen(
     }
     val pageBody: LazyListScope.() -> Unit = {
         item(key = "storage") { storageCard() }
+        if (everything.isNotEmpty() && onDownloadSeason != null) item(key = "season-link") { SeasonLink(onDownloadSeason) }
         // Kept for you (WP-84): one line a show with smart downloads on, saying what it keeps or why not.
         if (keptShown.isNotEmpty() || keptRunning) item(key = "kept-for-you") { KeptForYou(keptShown, keptRunning) }
         // Only while something is on its way: a Downloading heading over nothing is a section to
@@ -1678,6 +1680,14 @@ private fun QueueHeading(title: String, bulk: String?, onBulk: () -> Unit) {
         if (bulk != null) {
             TextAction(bulk, onClick = onBulk)
         }
+    }
+}
+
+/** "Download a season" kept under the storage card once there are downloads, same action as the empty page's button. */
+@Composable
+private fun SeasonLink(onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(end = TEXT_EDGE - 12.dp), horizontalArrangement = Arrangement.End) {
+        TextAction(L.downloadsEmptySeason, onClick = onClick)
     }
 }
 

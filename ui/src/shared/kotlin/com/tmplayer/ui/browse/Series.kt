@@ -1208,7 +1208,7 @@ fun SeriesPanel(
         }
     }
     // Download is for the season shown, so its buttons follow the season picked.
-    val downloads = onDownload != null && SeasonDownload.anySavable(shown)
+    val downloads = onDownload != null && !SeasonDownload.restricted(shown)
     val buttons = rememberSeasonButtons(downloads, watch, series, shown, downloadedIds)
     val bothDownloads = downloads && SeasonDownload.unwatchedDiffers(shown, watch.finished)
 

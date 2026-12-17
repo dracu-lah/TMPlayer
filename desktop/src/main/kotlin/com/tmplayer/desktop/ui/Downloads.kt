@@ -493,6 +493,14 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                             )
                         }
                     }
+                    // Download season is on a show's page, which Home opens: kept once there are downloads too.
+                    if (everything.isNotEmpty()) {
+                        item(key = "t-season-link") {
+                            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = ROW_INSET), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                                TextButton(onClick = { state.go(Destination.Home) }) { Text(s.downloadsEmptySeason) }
+                            }
+                        }
+                    }
                     if (everything.isEmpty()) {
                         item(key = "e-done") {
                             Empty(
