@@ -1753,9 +1753,18 @@ internal fun TouchMediaScaffold(
                 Scaffold(
                     // The grid runs to the foot of the window, under the bar that floats over it, and from
                     // under the floating Back and title at the top, which it starts clear of.
-                    contentWindowInsets = WindowInsets.statusBars,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 ) { padding ->
-                    Column(Modifier.fillMaxSize().padding(padding).padding(top = FloatingChrome.Button + 16.dp)) {
+                    // The same top inset the floating Back and title use (safeDrawing: a cutout or a
+                    // window's caption bar counts there, not in statusBars), so the first line under
+                    // them (topic chips, "N videos so far") starts below the pill on a wide tablet.
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                            .padding(top = FloatingChrome.Button + 16.dp),
+                    ) {
                         if (selectionBar == null) topicTabs?.invoke()
                         CompositionLocalProvider(LocalBottomChrome provides room) {
                             Box(Modifier.fillMaxSize()) { content() }
