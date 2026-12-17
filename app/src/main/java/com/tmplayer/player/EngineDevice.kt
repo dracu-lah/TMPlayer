@@ -43,7 +43,8 @@ object EngineFailures {
      * of TMPlayer's own stream is not one ([isReadPastEnd]): retrying it looped a dozen times on
      * one video (TMP-5XBU).
      */
-    fun isRecoverable(error: PlaybackException): Boolean = !isReadPastEnd(error) && isRecoverable(error.errorCode)
+    fun isRecoverable(error: PlaybackException): Boolean =
+        !isReadPastEnd(error) && !isExtractorBug(error) && isRecoverable(error.errorCode)
 
     fun isRecoverable(errorCode: Int): Boolean = when (errorCode) {
         PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
@@ -56,6 +57,18 @@ object EngineFailures {
 
         else -> false
     }
+
+    /**
+     * A Media3 loader that died on a RuntimeException thrown inside an extractor (TMP-XQCC: an
+     * ArrayIndexOutOfBounds in AacUtil from Mp4Extractor). Media3 files it as IO_UNSPECIFIED, but
+     * the same bytes would throw again: it is the parser's, so the FFmpeg extractor or VLC is next.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun isExtractorBug(error: Throwable?): Boolean =
+        generateSequence(error) { it.cause }.take(MAX_CAUSE_HOPS).any {
+            it is androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException &&
+                it.cause is RuntimeException
+        }
 
     /** Whether the failure is an open past the end of TMPlayer's own stream ([ReadPastEnd]). */
     fun isReadPastEnd(error: Throwable?): Boolean =
@@ -70,6 +83,7 @@ object EngineFailures {
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun of(error: PlaybackException, starved: Boolean = false): EngineFailure = when {
+        isExtractorBug(error) -> EngineFailure.Decoder
         !isStuckPlaying(error) -> of(error.errorCode)
         starved -> EngineFailure.Source
         else -> EngineFailure.Decoder
