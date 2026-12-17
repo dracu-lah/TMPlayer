@@ -771,7 +771,7 @@ private fun PlaceholderStrip(side: Dp, width: Dp) {
 
 /** A Continue watching card: the name and the progress on the art, Telegram's facts under it. */
 @Composable
-private fun ContinueCell(
+internal fun ContinueCell(
     state: ShellState,
     record: ResumeRecord,
     art: Map<String, MediaItem>,
@@ -798,6 +798,7 @@ private fun ContinueCell(
         // The card draws its own pill of progress, under the name.
         progress = null,
         art = { OnHome { ContinueCardArt(record, item, Modifier.fillMaxSize()) } },
+        endChipOnArt = record.remainingMs > 0,
         // The name under the picture, then Telegram's facts; none on the picture.
         titleText = lines.title,
         // The episode ("S2 E4") first, then where it came from and what the file is: Telegram's facts.
