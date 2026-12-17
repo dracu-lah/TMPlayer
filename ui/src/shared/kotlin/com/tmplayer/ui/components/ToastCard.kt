@@ -105,6 +105,9 @@ object ToastLayout {
 
     val Radius: Dp = 16.dp
 
+    /** Lines a toast's words may take before the ellipsis guard: long enough for a whole refusal (two sentences) on a 360 dp phone at double font size. */
+    const val MessageMaxLines: Int = 14
+
     /** The chip and its icon in a compact status badge ([ToastCard]'s `compact`). */
     val BadgeChip: Dp = 24.dp
     val BadgeGlyph: Dp = 16.dp
@@ -254,7 +257,7 @@ fun ToastCard(
             message,
             style = MaterialTheme.typography.bodyMedium.let { if (large) it.copy(fontSize = ToastLayout.TvText, lineHeight = 26.sp) else it },
             color = Tone.text,
-            maxLines = if (compact) 1 else 2,
+            maxLines = if (compact) 1 else ToastLayout.MessageMaxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = fillWidth),
         )
