@@ -403,6 +403,54 @@ class OnlineMetadataTest {
         assertEquals("https://static.tvmaze.com/l.jpg", info?.posterUrl)
     }
 
+    // ---- TVmaze's short season raised to TMDB's (T19) ----------------------------------------------
+
+    private fun mochaorejas() =
+        """{"id":90061,"name":"El Mochaorejas","premiered":"2026-05-01","summary":"<p>x</p>","externals":{"thetvdb":null,"imdb":"tt39395780"},
+            "_embedded":{"seasons":[{"number":1,"episodeOrder":8,"premiereDate":"2026-05-01"}]}}"""
+
+    private fun tmdbTwelve() =
+        """{"id":312182,"name":"El Mochaorejas","seasons":[{"season_number":1,"episode_count":12,"air_date":"2026-04-30"}]}"""
+
+    private fun tvmazeEight() = (1..8).joinToString(",", "[", "]") { """{"season":1,"number":$it,"name":"E$it"}""" }
+
+    private fun tmdbTwelveEpisodes() = (1..12).joinToString(",", """{"episodes":[""", "]}") {
+        """{"episode_number":$it,"name":"T$it","season_number":1}"""
+    }
+
+    @Test
+    fun aTvMazeSeasonOfEightTakesTmdbsTwelve() = runBlocking {
+        http.on("singlesearch/shows") { mochaorejas() }
+        http.on("shows/90061/episodes") { tvmazeEight() }
+        http.on("shows/90061?embed") { mochaorejas() }
+        val online = metadata()
+        val info = (online.lookup(query("El Mochaorejas S01E01.mp4")) as MetaResult.Found).info
+        assertEquals(MetaProvider.TvMaze, info.provider)
+        http.on("find/tt39395780") { """{"tv_results":[{"id":312182}]}""" }
+        http.on("tv/312182/season/1") { tmdbTwelveEpisodes() }
+        http.on("tv/312182") { tmdbTwelve() }
+        val extras = online.extras(info) ?: error("no extras")
+        assertEquals(12, extras.seasonList[0].episodeCount)
+        assertEquals("2026-04-30", extras.seasonList[0].airDate)
+        assertEquals(12, online.season(info, 1)?.size)
+        assertEquals(12, metadata().season(info, 1)?.size)
+    }
+
+    @Test
+    fun aTvMazeSeasonStaysEightAndIsNotKeptWhileTmdbFails() = runBlocking {
+        http.on("singlesearch/shows") { mochaorejas() }
+        http.on("shows/90061/episodes") { tvmazeEight() }
+        http.on("shows/90061?embed") { mochaorejas() }
+        val online = metadata()
+        val info = (online.lookup(query("El Mochaorejas S01E01.mp4")) as MetaResult.Found).info
+        http.on("find/tt39395780", code = 500) { "{}" }
+        assertEquals(8, online.extras(info)?.seasonList?.get(0)?.episodeCount)
+        assertEquals(8, online.season(info, 1)?.size)
+        val before = http.count("find/tt39395780")
+        online.extras(info)
+        assertTrue("asked again, not kept", http.count("find/tt39395780") > before)
+    }
+
     // ---- no match, safely ---------------------------------------------------------------------
 
     @Test

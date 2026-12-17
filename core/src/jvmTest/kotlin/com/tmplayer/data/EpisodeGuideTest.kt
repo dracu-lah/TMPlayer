@@ -55,6 +55,16 @@ class EpisodeGuideTest {
     }
 
     @Test
+    fun `a chat of twelve against a guide of eight shows twelve rows and none missing`() {
+        val items = (1..12).map { video(it.toLong(), "El.Mochaorejas.S01E%02d.mkv".format(it)) }
+        val series = EpisodeGuide.seriesOf(items[0], items) ?: error("no series")
+        val listed = (1..8).map { MetaEpisode(1, it, "E$it", airDate = "2026-01-01") }
+        val rows = EpisodeGuide.episodes(1, series, listed, today = "2026-12-18", info = MetaSeason(1, 8))
+        assertEquals(12, rows.size)
+        assertEquals(0, rows.count { it.state == EpisodeGuide.State.Missing })
+    }
+
+    @Test
     fun `episodes are in chat, missing, or upcoming`() {
         val series = EpisodeGuide.seriesOf(chat[0], chat)
         val listed = listOf(

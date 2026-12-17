@@ -1768,10 +1768,79 @@ class OnlineMetadata(
             MetaProvider.AniList -> reply = retrying { anilist.extras(info.id) }
         }
         return when (trouble(info.provider, reply)) {
-            null -> FetchedExtras((reply as MetaReply.Ok).value)
+            null -> {
+                val got = (reply as MetaReply.Ok).value
+                if (info.provider == MetaProvider.TvMaze) withFullerSeasons(got) else FetchedExtras(got)
+            }
             Outcome.Nothing -> FetchedExtras(MetaExtras())
             else -> null
         }
+    }
+
+    /**
+     * A TVmaze show's extras with each season's episode count raised to TMDB's where TMDB lists more
+     * (TVmaze 8, TMDB 12), found through the IMDb id, else the TheTVDB number, TVmaze lists. One
+     * lookup and one show call per TVmaze show. TMDB off or unknown to the ids: TVmaze's numbers
+     * stand. TMDB unreachable: they stand too, but are not kept, so the next visit asks again.
+     */
+    private suspend fun withFullerSeasons(extras: MetaExtras): FetchedExtras {
+        if (extras.seasonList.isEmpty() || (extras.imdbId == null && extras.tvdbId == null)) return FetchedExtras(extras)
+        val s = store.now
+        if (!tmdbUsable(s)) return FetchedExtras(extras)
+        if (paused(MetaProvider.Tmdb)) return FetchedExtras(extras, keep = false)
+        val key = activeKey(s)
+        val found = when (val ask = tmdbShowOf(key, extras.imdbId, extras.tvdbId)) {
+            is TmdbShowAsk.Blocked -> return FetchedExtras(extras, keep = false)
+            TmdbShowAsk.None -> return FetchedExtras(extras)
+            is TmdbShowAsk.Found -> ask.show
+        }
+        val reply = retrying { tmdb.extras(key, false, found.id, tmdbLanguage(), region()) }
+        val theirs = when (trouble(MetaProvider.Tmdb, reply, key)) {
+            null -> (reply as MetaReply.Ok).value.seasonList
+            Outcome.Nothing -> return FetchedExtras(extras)
+            else -> return FetchedExtras(extras, keep = false)
+        }
+        return FetchedExtras(extras.copy(seasonList = mergeSeasons(extras.seasonList, theirs)))
+    }
+
+    private sealed interface TmdbShowAsk {
+        class Found(val show: TmdbFound) : TmdbShowAsk
+        data object None : TmdbShowAsk
+        data object Blocked : TmdbShowAsk
+    }
+
+    /** The TMDB show an IMDb id, else a TheTVDB number, names; [TmdbShowAsk.Blocked] when TMDB could not say. */
+    private suspend fun tmdbShowOf(key: String, imdb: String?, tvdb: String?): TmdbShowAsk {
+        var blocked = false
+        fun note(r: MetaReply<TmdbFound?>): TmdbFound? = when (r) {
+            is MetaReply.Ok -> r.value?.takeIf { !it.film }
+            is MetaReply.Failed -> {
+                if (r.code != 404) blocked = true
+                null
+            }
+            else -> {
+                blocked = true
+                null
+            }
+        }
+        val found = imdb?.let { note(retrying { tmdb.findByImdb(key, it) }) }
+            ?: tvdb?.let { note(retrying { tmdb.findByTvdb(key, it) }) }
+        return when {
+            found != null -> TmdbShowAsk.Found(found)
+            blocked -> TmdbShowAsk.Blocked
+            else -> TmdbShowAsk.None
+        }
+    }
+
+    /** [mine] with each season's count the larger of the two lists' and its air date the earlier; seasons only [theirs] list are added. */
+    private fun mergeSeasons(mine: List<MetaSeason>, theirs: List<MetaSeason>): List<MetaSeason> {
+        val other = theirs.associateBy { it.number }
+        val merged = mine.map { a ->
+            val b = other[a.number] ?: return@map a
+            MetaSeason(a.number, maxOf(a.episodeCount, b.episodeCount), listOfNotNull(a.airDate, b.airDate).minOrNull())
+        }
+        val known = mine.map { it.number }.toSet()
+        return (merged + theirs.filter { it.number !in known }).sortedBy { it.number }
     }
 
     /**
@@ -1925,12 +1994,20 @@ class OnlineMetadata(
                         else -> return@withLock null
                     }
                     // One answer covers every season: keep each, so the next season is no call.
+                    // A season TMDB lists longer is left out here: it is kept below once TMDB's list is in.
+                    val longer = providerExtras(info)?.seasonList.orEmpty().filter { c -> c.episodeCount > all.count { it.season == c.number } }.map { it.number }.toSet()
                     all.groupBy { it.season }.forEach { (number, list) ->
+                        if (number in longer) return@forEach
                         val k = seasonKey(info, number, lang)
                         cache.putSeason(k, list)
                         seasonMemory[k] = list
                     }
-                    val found = all.filter { it.season == season }
+                    var found = all.filter { it.season == season }
+                    fullerSeason(info, season, found.size, lang)?.let {
+                        found = it
+                        cache.putSeason(key, it)
+                        seasonMemory[key] = it
+                    }
                     if (found.isEmpty()) {
                         cache.putSeason(key, found)
                         seasonMemory[key] = found
@@ -1940,6 +2017,23 @@ class OnlineMetadata(
                 MetaProvider.AniList -> null
             }
         }
+    }
+
+    /**
+     * TMDB's list of [season] for a TVmaze show, when its extras say TMDB has more than the [have]
+     * episodes TVmaze listed; null when not (or TMDB cannot be asked): TVmaze's stand.
+     */
+    private suspend fun fullerSeason(info: MetaInfo, season: Int, have: Int, lang: String): List<MetaEpisode>? {
+        val count = providerExtras(info)?.seasonList?.firstOrNull { it.number == season }?.episodeCount ?: return null
+        if (count <= have) return null
+        val s = store.now
+        if (!tmdbUsable(s) || paused(MetaProvider.Tmdb)) return null
+        val extras = providerExtras(info) ?: return null
+        val k = activeKey(s)
+        val show = (tmdbShowOf(k, extras.imdbId, extras.tvdbId) as? TmdbShowAsk.Found)?.show ?: return null
+        val reply = retrying { tmdb.season(k, show.id, season, lang) }
+        if (trouble(MetaProvider.Tmdb, reply, k) != null) return null
+        return (reply as MetaReply.Ok).value.takeIf { it.size > have }
     }
 
     // ---- a long anime's episodes (T11) ---------------------------------------------------------
