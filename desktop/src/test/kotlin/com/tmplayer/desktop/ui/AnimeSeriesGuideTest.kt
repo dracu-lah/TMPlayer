@@ -119,7 +119,8 @@ class AnimeSeriesGuideTest {
     private fun androidx.compose.ui.test.ComposeUiTest.untilText(text: String, row: Int? = null, timeoutMs: Long = 50_000) {
         waitUntil(timeoutMillis = timeoutMs) {
             val there = onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
-            if (!there && row != null) onNode(hasScrollToIndexAction()).performScrollToIndex(row)
+            // Before the list has the row (or is there at all) the scroll is refused: try again next poll.
+            if (!there && row != null) runCatching { onNode(hasScrollToIndexAction()).performScrollToIndex(row) }
             there
         }
     }
