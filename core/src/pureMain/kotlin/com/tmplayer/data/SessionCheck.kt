@@ -12,6 +12,8 @@ data class LineEvidence(
     val internet: Boolean? = null,
     val telegram: Boolean? = null,
     val freshClientTried: Boolean = false,
+    /** A video stream received bytes a moment ago: the session is alive (TMP-DZU6). */
+    val bytesFlowing: Boolean = false,
 )
 
 /** What a signed in session with no line is given next, after the session and the line are checked. */
@@ -75,6 +77,7 @@ object SessionCheck {
     ): LineAction = when {
         !signedIn || !foreground || proxyOn -> LineAction.Wait
         evidence.freshClientTried -> LineAction.Wait
+        evidence.bytesFlowing -> LineAction.Wait
         evidence.telegram == true -> LineAction.FreshClient
         else -> LineAction.Wait
     }

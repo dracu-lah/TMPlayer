@@ -6,6 +6,7 @@ import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.LocalFile
 import dev.g000sha256.tdl.dto.RemoteFile
 import dev.g000sha256.tdl.dto.UpdateFile
+import com.tmplayer.data.StreamPulse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -287,6 +288,30 @@ class TdByteWindowTest {
         assertEquals(16384L, calls.downloads[1].offset)
         assertEquals(0L, calls.downloads[1].limit)
         window.close()
+    }
+
+    @Test
+    fun `a file update with growing prefix notes the stream pulse and a same size one does not`() = runBlocking {
+        val totalSize = 16L * 1024 * 1024
+        val disk = File(dir, "pulse.mkv").apply { RandomAccessFile(this, "rw").use { it.setLength(totalSize) } }
+        val calls = FakeWindowCalls(diskFile = disk, fileSize = totalSize)
+        val w = TdByteWindow(calls, Any())
+        w.watch(91)
+        delay(300)
+        StreamPulse.resetForTest()
+        calls.deliverMore(91, 0L, 64L * 1024)
+        var waited = 0
+        while (!StreamPulse.flowing(System.currentTimeMillis()) && waited++ < 100) delay(20)
+        assertTrue(StreamPulse.flowing(System.currentTimeMillis()))
+        StreamPulse.resetForTest()
+        calls.deliverMore(91, 0L, 64L * 1024)
+        delay(300)
+        assertFalse(StreamPulse.flowing(System.currentTimeMillis()))
+        calls.deliverMore(91, 0L, 128L * 1024)
+        waited = 0
+        while (!StreamPulse.flowing(System.currentTimeMillis()) && waited++ < 100) delay(20)
+        assertTrue(StreamPulse.flowing(System.currentTimeMillis()))
+        w.close()
     }
 
     @Test

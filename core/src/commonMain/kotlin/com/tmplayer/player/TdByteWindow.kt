@@ -8,6 +8,7 @@ import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.LocalFilePolicy
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.OwnedSessions
+import com.tmplayer.data.StreamPulse
 import com.tmplayer.data.errorMessage
 import com.tmplayer.data.isCurrent
 import com.tmplayer.data.valueOrNull
@@ -216,6 +217,7 @@ class TdByteWindow internal constructor(
 
         @Volatile
         var downloadedTotal = 0L
+        private var lastPrefix = 0L
 
         @Volatile
         var deleting = false
@@ -255,6 +257,9 @@ class TdByteWindow internal constructor(
                 expectedSize = file.expectedSize,
             )
             downloading = file.local.isDownloadingActive
+            val grew = file.local.downloadedSize > downloadedTotal || file.local.downloadedPrefixSize > lastPrefix
+            lastPrefix = file.local.downloadedPrefixSize
+            if (grew) StreamPulse.note(System.currentTimeMillis())
             downloadedTotal = file.local.downloadedSize
             synchronized(this) {
                 if (usablePath != localPath) {
