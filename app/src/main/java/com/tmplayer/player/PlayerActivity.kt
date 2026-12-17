@@ -124,6 +124,8 @@ import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.DiskSpace
 import com.tmplayer.data.RoomOnDisk
+import com.tmplayer.data.AccountStamp
+import com.tmplayer.data.ReSource
 import com.tmplayer.data.Td
 import com.tmplayer.data.Thumbnails
 import androidx.compose.foundation.layout.padding
@@ -2299,8 +2301,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var recoveryAttempts = 0
     private var recoveryJob: Job? = null
 
-    /** Set once [resourceAgain] has asked Telegram for this video again, so it is tried only once. */
-    private var reSourced = false
+    /** The client generation and profile [resourceAgain] last asked Telegram for this video on: once per client (TMP-DZU6). */
+    private var reSourcedGeneration: Long? = null
+    private var reSourcedOwner: AccountStamp? = null
 
     /**
      * "Resuming from 1:12:40", once the saved position has been read off disk.
@@ -6577,7 +6580,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         itemJob = Job(lifecycleScope.coroutineContext[Job])
         recoveryJob = null
         recoveryAttempts = 0
-        reSourced = false
+        reSourcedGeneration = null
+        reSourcedOwner = null
         starvedStops = 0
         downloadedVideo = null
         downloadComplete = false
@@ -7196,7 +7200,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * reference is the same thing, Telegram asking to be given the message again.
      *
      * So before the sheet goes up, the message is fetched again and the id it carries now is used.
-     * Once per activity, and only when there is a message to fetch: a second attempt would be the
+     * Once per client generation and profile, and only when there is a message to fetch: a second attempt would be the
      * same fetch with the same answer.
      *
      * Returns true when it has taken over, in which case the retry, or the sheet, comes later.
@@ -7209,8 +7213,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     ): Boolean {
         // A file in the Downloads folder has no Telegram id to go stale.
         if (downloadedVideo != null) return false
-        if (reSourced || chatId == 0L || messageId == 0L) return false
-        reSourced = true
+        if (chatId == 0L || messageId == 0L) return false
+        val generation = Td.liveGeneration
+        val owner = Td.liveOwner
+        if (!ReSource.allowed(reSourcedGeneration, generation, reSourcedOwner, owner)) return false
+        reSourcedGeneration = generation
+        reSourcedOwner = owner
         itemScope.launch {
             // Part way through a video the picture stays up under the spinner, not the opening sheet.
             if (firstFrameReady) showRebuffering() else showStatus(L.playerAskingAgain)

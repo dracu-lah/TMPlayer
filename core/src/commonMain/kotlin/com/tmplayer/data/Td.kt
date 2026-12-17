@@ -642,6 +642,10 @@ object Td {
     /** The live client's generation, or null between two clients. For [AccountSwitcher]'s host. */
     internal val sessionGeneration: Long? get() = _session.value?.generation
 
+    /** The live client's generation and profile, for a player deciding whether to re-source. */
+    val liveGeneration: Long? get() = _session.value?.generation
+    val liveOwner: AccountStamp? get() = _session.value?.owner
+
     /** How many clients have been made so far: the next one's generation is one more. */
     internal val generationsMade: Long get() = generation.get()
 
@@ -970,7 +974,9 @@ object Td {
         if (_proxyOn.value) return
         val probe = LineProbe.run()
         if (td !== current || _link.value.isUp) return
-        val evidence = _lineEvidence.value.copy(internet = probe.internet, telegram = probe.telegram)
+        val flowing = StreamPulse.flowing(System.currentTimeMillis())
+        val evidence = _lineEvidence.value.copy(internet = probe.internet, telegram = probe.telegram, bytesFlowing = flowing)
+        if (flowing) Logger.i(TAG, "no line, but a stream is still receiving bytes; keeping the client")
         _lineEvidence.value = evidence
         Logger.i(TAG, "no line: other sites answer ${probe.internet}, Telegram answers ${probe.telegram}")
         when (SessionCheck.afterProbe(_auth.value is AuthState.Ready, foreground.value, _proxyOn.value, evidence)) {

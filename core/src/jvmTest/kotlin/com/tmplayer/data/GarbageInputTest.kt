@@ -880,6 +880,14 @@ class GarbageInputTest {
                 }
                 SessionCheck.isAuthError(401, text)
             }
+            survive("StreamPulse and ReSource", text) {
+                for (t in listOf(Long.MIN_VALUE, -1L, 0L, text.length.toLong(), Long.MAX_VALUE)) {
+                    StreamPulse.note(t)
+                    StreamPulse.flowing(t, t)
+                    ReSource.allowed(t, t, AccountStamp(t, text), AccountStamp(t, null))
+                }
+                StreamPulse.resetForTest()
+            }
             survive("ChatSubtitles.tagsOf and rank", text) {
                 ChatSubtitles.tagsOf(text)
                 ChatSubtitles.languageCode(text)

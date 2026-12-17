@@ -119,4 +119,12 @@ class SessionCheckTest {
         assertEquals(ConnectHint.Offline, ConnectAdvice.hint(TelegramLink.Connecting, wifi.copy(internet = false), false, dcSilent))
         assertEquals(ConnectHint.CaptivePortal, ConnectAdvice.hint(TelegramLink.Connecting, wifi.copy(captivePortal = true), false, dcSilent))
     }
+
+    @Test
+    fun `bytes still flowing keep the client even when Telegram answers`() {
+        val flowing = dcAnswers.copy(bytesFlowing = true)
+        assertEquals(LineAction.Wait, SessionCheck.afterProbe(true, true, false, flowing))
+        assertEquals(LineAction.FreshClient, SessionCheck.afterProbe(true, true, false, dcAnswers))
+        assertFalse(SessionCheck.blocked(true, flowing))
+    }
 }
