@@ -57,6 +57,15 @@ class CatalogTest {
     }
 
     @Test
+    fun `every catalog has every english key`() {
+        // A key missing from a language shows English there (Storage use was half translated in pt-BR).
+        for (file in catalogs()) {
+            val missing = english.keys - Translator.parse(file.readText()).keys
+            assertTrue("${file.name} is missing ${missing.sorted().take(10)} (${missing.size} in all)", missing.isEmpty())
+        }
+    }
+
+    @Test
     fun `every catalog translates only english keys with the same arguments`() {
         val reference = english.mapValues { Icu.parse(it.value).args }
         for (file in catalogs()) {
