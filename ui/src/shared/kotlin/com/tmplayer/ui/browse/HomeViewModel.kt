@@ -1596,7 +1596,12 @@ fun rememberHomeRows(
     // (1.28.0, Bell Streamer). The last rows stay on screen meanwhile.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val firstBuild = remember { FirstBuild() }
-    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists) {
+    // Hide watched (users, 2026-12-17): the progress keys of what the viewer has watched, only while the switch is on.
+    val hideWatched = layout?.hideWatched == true
+    val watchedKeys = remember(hideWatched, watched, continueWatching) {
+        if (!hideWatched) emptySet() else HomeRows.watchedKeys(watched, continueWatching)
+    }
+    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, watchedKeys) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1658,7 +1663,7 @@ fun rememberHomeRows(
             // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
             val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
             val recentIn = if (stalled) recent ?: emptyList() else recent
-            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed)
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, watchedKeys)
             if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs) && !homeMemo.heroDeferred) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
             // Whether the rows come from last session's saved Home rather than this run's answers:
@@ -1673,7 +1678,7 @@ fun rememberHomeRows(
                     continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
                     recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
-                    lists = lists,
+                    lists = lists, watchedKeys = watchedKeys,
                 )
                 HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
             } }

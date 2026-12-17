@@ -39,6 +39,7 @@ const SETTINGS = {
     homeContinue: z.boolean(),
     homeRecent: z.boolean(),
     homeStarred: z.boolean(),
+    homeHideWatched: z.boolean(),
     // The apps' remember_searches: recent searches are kept to pick again (on by default).
     rememberSearches: z.boolean(),
     // Reduce motion and High contrast: Automatic follows the system, On and Off are the viewer's word.

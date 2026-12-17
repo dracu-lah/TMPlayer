@@ -346,6 +346,8 @@ export interface HomeView extends ListView {
         continueWatching: boolean
         recentlyAdded: boolean
         starredRows: boolean
+        /** Hide watched: watched videos leave Recently added and the carousel. */
+        hideWatched: boolean
         /** The order of the rows, as stored (the apps' HomeOrder): row keys, comma separated; empty is Home's own. */
         order: string
     }

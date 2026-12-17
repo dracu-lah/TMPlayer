@@ -435,6 +435,7 @@ fun home(
     layout: WebHomeLayout,
     recentFrom: Array<Double>?,
     noneChosen: Boolean,
+    watched: Array<String> = emptyArray(),
 ): Array<WebHomeRow> {
     val records = resumes.map { r ->
         val v = r.video
@@ -467,6 +468,7 @@ fun home(
         layout = homeLayout(layout),
         recentFrom = recentFrom?.map { it.toLong() },
         noneChosen = noneChosen,
+        watchedKeys = webWatchedKeys(watched),
     )
     return rows.mapNotNull { row ->
         val base = arrayOf<Pair<String, Any?>>(
@@ -496,12 +498,25 @@ fun home(
     }.toTypedArray()
 }
 
+/**
+ * The page's watched video ids ("chatId:messageId") as progress keys, for Hide watched. An id that
+ * is not two whole numbers is ignored: the page is not trusted with more than that.
+ */
+fun webWatchedKeys(watched: Array<String>): Set<String> = watched.mapNotNullTo(HashSet()) { id ->
+    val parts = id.split(':')
+    val chat = parts.getOrNull(0)?.toLongOrNull()
+    val message = parts.getOrNull(1)?.toLongOrNull()
+    if (parts.size == 2 && chat != null && message != null) com.tmplayer.data.ProgressKeys.of(chat, message) else null
+}
+
 /** Settings > Home as the page keeps it: each row's switch. */
 interface WebHomeLayout {
     val carousel: Boolean
     val continueWatching: Boolean
     val recentlyAdded: Boolean
     val starredRows: Boolean
+    /** Hide watched: watched videos leave Recently added and the carousel. */
+    val hideWatched: Boolean
     /** The order of the rows as stored (HomeOrder): row keys, comma separated; missing or garbage is Home's own. */
     val order: String?
 }
@@ -525,6 +540,7 @@ private fun homeLayout(l: WebHomeLayout) = HomeLayout(
     continueWatching = l.continueWatching,
     recentlyAdded = l.recentlyAdded,
     starredRows = l.starredRows,
+    hideWatched = l.hideWatched,
     order = HomeOrder.parse(l.order),
 )
 

@@ -264,7 +264,7 @@ export function Home() {
 /** Settings > Home as the worker reads it (HomeView.layout). */
 function homeLayout(): HomeView['layout'] {
     const s = settings()
-    return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, order: s.homeOrder }
+    return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, hideWatched: s.homeHideWatched, order: s.homeOrder }
 }
 
 /** Lines read for a list's row: its first cards are among them however its shows fold. */
