@@ -1,36 +1,47 @@
 {
   "schema": 1,
-  "version": "1.29.2",
-  "versionCode": 1290299,
-  "published": "2026-12-11T08:41:44Z",
-  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.2",
-  "notes": "Fixes and improvements. The release page lists everything that changed.",
-  "changes": [],
+  "version": "1.29.4",
+  "versionCode": 1290499,
+  "published": "2026-12-17T03:18:22Z",
+  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.4",
+  "notes": "A refreshed look on phone, TV, desktop and web. Settings with solid colour tiles, red Sign out and Remove all. Phone: steadier bottom bar, tap a Home slide for details. Sliders in phone settings. Search your chats on phone. RAR video sets play everywhere. Sharper Linux desktop at fractional scales. Faster app start, smoother seek thumbnails. New app icon and TV banner. Tab labels stay centred when a fallback font is wider.",
+  "changes": [
+    "A refreshed look on phone, TV, desktop and web",
+    "Settings with solid colour tiles, red Sign out and Remove all",
+    "Phone: steadier bottom bar, tap a Home slide for details",
+    "Sliders in phone settings",
+    "Search your chats on phone",
+    "RAR video sets play everywhere",
+    "Sharper Linux desktop at fractional scales",
+    "Faster app start, smoother seek thumbnails",
+    "New app icon and TV banner",
+    "Tab labels stay centred when a fallback font is wider"
+  ],
   "assets": {
     "android-universal": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-universal.apk",
-      "sha256": "aec0eb1bbf94a337ec71b21143c0e8f43ae5935f370f01af9475654a11b6d0d8",
-      "size": 82870136
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.4/TMPlayer-1.29.4-universal.apk",
+      "sha256": "5f464c1db93aa0d75f55d986fe7c820619d203cdb496b77f9383d73216dc0f35",
+      "size": 38763449
     },
     "windows-x64-msi-v2": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-windows-x64.msi",
-      "sha256": "2576b6669f1fb9e7884138ee3df81b03dbb4135bc0332d35edf7c96e99705519",
-      "size": 119174856
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.4/TMPlayer-1.29.4-windows-x64.msi",
+      "sha256": "f53c1ecfe14aa1ee54083c56867c32b64657859ae0b1a7769caf9c81da85583d",
+      "size": 120608667
     },
     "macos-arm64-dmg": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-macos-arm64.dmg",
-      "sha256": "f01b67e228ba43c90dc903bfd607be48d5cef82561f259f324f922f6875f539d",
-      "size": 130814464
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.4/TMPlayer-1.29.4-macos-arm64.dmg",
+      "sha256": "5a437131ca2f47e10ae6d6dcff11438e1881df1a628c7d3e85f3d9f29a99892d",
+      "size": 132606464
     },
     "linux-x64-appimage": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-x86_64.AppImage",
-      "sha256": "b5cf7adc1e37155c2f036f59ffbee7390208027cbc1424ce74fda6cfcc4ae100",
-      "size": 111647224
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.4/TMPlayer-1.29.4-x86_64.AppImage",
+      "sha256": "38b327379bf33a8c0d31fe381af080fd364ba2ef859613f6ec93158302dab837",
+      "size": 115005944
     },
     "linux-x64-tarball": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.2/TMPlayer-1.29.2-linux-x64.tar.xz",
-      "sha256": "9198d2a53138c5d52bcbd689bfd59d53c7804564f0fc09e8b87eafb338a52c6e",
-      "size": 82346756
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.4/TMPlayer-1.29.4-linux-x64.tar.xz",
+      "sha256": "82ac8c76a2d78941275ddabfd12bcc2abface9e2df73e92b87785ca775b4d234",
+      "size": 82795692
     }
   }
 }
