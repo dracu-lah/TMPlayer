@@ -59,7 +59,10 @@ class JoinedDataSourceTest {
         direct = ByteArrayDataSource(byteArrayOf(9, 9, 9)),
         pieces = DataSource.Factory { Piece() },
         onLeftPiece = { left += it },
+        onNearSeam = { uri, offset, lead -> seams += Triple(uri, offset, lead) },
     )
+
+    private val seams = mutableListOf<Triple<Uri, Long, Long>>()
 
     private fun joined() = joinedUri(uris.mapIndexed { i, uri -> uri to cuts[i].count().toLong() })
 
@@ -363,5 +366,69 @@ class JoinedDataSourceTest {
         assertFalse(AheadFirstLoadControl.isStuckAtCeiling(failure(StuckPlayerException(StuckPlayerException.STUCK_PLAYING_NO_PROGRESS, 10_000))))
         assertFalse(AheadFirstLoadControl.isStuckAtCeiling(failure(java.io.IOException("Telegram did not respond in time"))))
         assertFalse(AheadFirstLoadControl.isStuckAtCeiling(null))
+    }
+
+    @Test
+    fun `the next piece is announced once, before the reading reaches the seam`() {
+        val source = source()
+        source.open(DataSpec(joined()))
+        val buffer = ByteArray(10)
+        // Tiny pieces are always inside the lead: piece 2 is announced on the first read, from its first byte.
+        source.read(buffer, 0, 10)
+        assertEquals(listOf(Triple(uris[1], 0L, 100L)), seams)
+        // Reading on in piece 1 does not announce it again.
+        source.read(buffer, 0, 10)
+        assertEquals(1, seams.size)
+        // Crossing into piece 2 announces piece 3, and the reading never reached the end of piece 1 first.
+        repeat(9) { source.read(buffer, 0, 10) }
+        source.read(buffer, 0, 10)
+        assertEquals(listOf(uris[1], uris[2]), seams.map { it.first })
+        // The last piece has no next.
+        while (source.read(buffer, 0, 10) != C.RESULT_END_OF_INPUT) Unit
+        assertEquals(2, seams.size)
+        source.close()
+    }
+
+    @Test
+    fun `a seek back and forward over a seam does not announce it twice`() {
+        val source = source()
+        source.open(DataSpec.Builder().setUri(joined()).setPosition(90).build())
+        source.read(ByteArray(5), 0, 5)
+        source.close()
+        source.open(DataSpec.Builder().setUri(joined()).setPosition(95).build())
+        source.read(ByteArray(5), 0, 5)
+        source.close()
+        assertEquals(1, seams.count { it.first == uris[1] })
+    }
+
+    @Test
+    fun `a RAR volume announces the next volume at its window start, not byte 0`() {
+        val parts = listOf(10L to 80L, 105L to 90L, 207L to 30L)
+        val source = source()
+        source.open(DataSpec(windowed(*parts.toTypedArray())))
+        source.read(ByteArray(5), 0, 5)
+        assertEquals(listOf(Triple(uris[1], 5L, 95L)), seams)
+        source.close()
+    }
+
+    @Test
+    fun `the last piece, a failing prefetch and a missing callback change nothing`() {
+        val failing = JoinedDataSource(
+            direct = ByteArrayDataSource(byteArrayOf(9)),
+            pieces = DataSource.Factory { Piece() },
+            onNearSeam = { _, _, _ -> error("prefetch failed") },
+            bytesPerSecond = { error("no rate") },
+        )
+        failing.open(DataSpec(joined()))
+        assertArrayEquals(whole, readAll(failing))
+        failing.close()
+        val last = source()
+        last.open(DataSpec.Builder().setUri(joined()).setPosition(210).build())
+        last.read(ByteArray(5), 0, 5)
+        assertTrue(seams.isEmpty())
+        last.close()
+        val plain = JoinedDataSource(ByteArrayDataSource(byteArrayOf(9)), DataSource.Factory { Piece() })
+        plain.open(DataSpec(joined()))
+        assertArrayEquals(whole, readAll(plain))
     }
 }

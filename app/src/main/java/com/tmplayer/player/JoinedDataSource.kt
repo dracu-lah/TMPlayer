@@ -58,12 +58,18 @@ fun joinedUri(pieces: List<Pair<Uri, Long>>, windows: List<com.tmplayer.data.Arc
  *
  * @param pieces makes the reader of one piece: [TdDataSource] for `tdfile://`, the disk for `file://`.
  * @param onLeftPiece told the URI of a piece a seek has moved off, so its download can stop.
+ * @param onNearSeam told, once per seam, the URI and offset of the piece the reading is about to
+ *   open and how many bytes of it to fetch ahead ([PieceSeam]), so its download is under way
+ *   before the reading arrives instead of starting cold at the seam.
+ * @param bytesPerSecond the video's bitrate in bytes a second, 0 when unknown.
  */
 @UnstableApi
 class JoinedDataSource(
     private val direct: DataSource,
     private val pieces: DataSource.Factory,
     private val onLeftPiece: (Uri) -> Unit = {},
+    private val onNearSeam: (uri: Uri, offset: Long, lead: Long) -> Unit = { _, _, _ -> },
+    private val bytesPerSecond: () -> Long = { 0L },
 ) : DataSource {
 
     private val listeners = ArrayList<TransferListener>()
@@ -77,6 +83,9 @@ class JoinedDataSource(
 
     /** The piece read last, kept across a close and a reopen, which is how Media3 seeks. */
     private var lastIndex = -1
+
+    /** Pieces already announced through [onNearSeam], kept across reopens so a seek back and forward does not ask twice. */
+    private val announced = HashSet<Int>()
 
     /** Where the next byte is read in the pieces joined, and where that is in the file shown. */
     private var position = 0L
@@ -152,6 +161,7 @@ class JoinedDataSource(
             shown += read
             bytesRemaining -= read
             windowLeft -= read
+            announceSeam()
             return read
         }
     }
@@ -177,6 +187,7 @@ class JoinedDataSource(
         val spot = video.map.locate(at) ?: return null
         // A seek that left one piece for another: the one left needs fetching no further.
         if (lastIndex >= 0 && lastIndex != spot.index && lastIndex != spot.index - 1) {
+            announced -= lastIndex
             val _ = runCatching { onLeftPiece(video.uris[lastIndex]) }
         }
         val source = pieces.createDataSource()
@@ -193,6 +204,18 @@ class JoinedDataSource(
         currentIndex = spot.index
         lastIndex = spot.index
         return source
+    }
+
+    /** Tells [onNearSeam] once when the next piece to open is within the lead of being needed. */
+    private fun announceSeam() {
+        val video = joined ?: return
+        val ahead = PieceSeam.next(video.map, position, video.windowStarts, video.windows, shown) ?: return
+        if (ahead.piece in announced) return
+        val rate = runCatching(bytesPerSecond).getOrDefault(0L)
+        val available = video.map.sizes[ahead.piece] - ahead.offset
+        if (!PieceSeam.due(ahead.distance, rate, available)) return
+        announced += ahead.piece
+        val _ = runCatching { onNearSeam(video.uris[ahead.piece], ahead.offset, PieceSeam.lead(rate, available)) }
     }
 
     private fun closePiece() {
@@ -224,7 +247,10 @@ class JoinedDataSource(
         private val direct: DataSource.Factory,
         private val pieces: DataSource.Factory,
         private val onLeftPiece: (Uri) -> Unit = {},
+        private val onNearSeam: (uri: Uri, offset: Long, lead: Long) -> Unit = { _, _, _ -> },
+        private val bytesPerSecond: () -> Long = { 0L },
     ) : DataSource.Factory {
-        override fun createDataSource(): DataSource = JoinedDataSource(direct.createDataSource(), pieces, onLeftPiece)
+        override fun createDataSource(): DataSource =
+            JoinedDataSource(direct.createDataSource(), pieces, onLeftPiece, onNearSeam, bytesPerSecond)
     }
 }

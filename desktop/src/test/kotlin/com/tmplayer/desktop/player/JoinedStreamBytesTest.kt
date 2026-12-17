@@ -104,4 +104,46 @@ class JoinedStreamBytesTest {
         const val PIECE = 64 * 1024
         const val LAST = 10 * 1024 + 17
     }
+
+    private val seams = mutableListOf<Triple<Int, Long, Long>>()
+
+    private fun seamed(onNearSeam: (Int, Long, Long) -> Unit = { i, from, lead -> seams += Triple(i, from, lead) }) = JoinedStreamBytes(
+        sizes = pieces.map { it.length() },
+        open = { index, _ -> openedPieces += index; LocalFileBytes(pieces[index]) },
+        onNearSeam = onNearSeam,
+        bytesPerSecond = { 0L },
+    )
+
+    @Test
+    fun `the next piece is announced once, before a read reaches the seam`() {
+        val bytes = seamed()
+        val input = StreamInput(bytes, Job())
+        readAll(input, 10)
+        // Only piece 1 was read from, and piece 2 was already asked for, from its first byte.
+        assertEquals(listOf(0), openedPieces)
+        assertEquals(listOf(Triple(1, 0L, minOf(32L * 1024 * 1024, pieces[1].length()))), seams)
+        readAll(input, 10)
+        assertEquals(1, seams.size)
+        input.close()
+        bytes.close()
+    }
+
+    @Test
+    fun `reading to the end announces each later piece once and nothing past the last`() {
+        val bytes = seamed()
+        val input = StreamInput(bytes, Job())
+        assertArrayEquals(whole, readAll(input, whole.size))
+        assertEquals(listOf(1, 2), seams.map { it.first })
+        input.close()
+        bytes.close()
+    }
+
+    @Test
+    fun `a failing prefetch does not stop the read`() {
+        val bytes = seamed { _, _, _ -> error("prefetch failed") }
+        val input = StreamInput(bytes, Job())
+        assertArrayEquals(whole, readAll(input, whole.size))
+        input.close()
+        bytes.close()
+    }
 }

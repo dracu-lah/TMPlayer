@@ -89,6 +89,12 @@ object WarmPlayerPool {
         fun subtitleDelayUs(): Long
         fun durationHintUs(): Long
         fun onLeftPiece(uri: Uri)
+
+        /** The reading of a joined video is near a seam: start fetching [lead] bytes of the next piece from [offset] ([PieceSeam]). */
+        fun onNearSeam(uri: Uri, offset: Long, lead: Long) = Unit
+
+        /** The video's bitrate in bytes a second, 0 when unknown: sets how far ahead of a seam the next piece is fetched. */
+        fun bytesPerSecond(): Long = 0L
         fun onCodecOutputFacts(facts: Map<String, String>)
         val transferListener: TransferListener
     }
