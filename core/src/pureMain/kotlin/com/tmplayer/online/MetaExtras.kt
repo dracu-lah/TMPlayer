@@ -386,8 +386,9 @@ object MetaRules {
     enum class ArtKind { Poster, Backdrop }
 
     /**
-     * One art choice for every language (T1.22): textless (`null`/`xx`) first, then UI language,
-     * then English, then the title's [original] language. Within each tier, community vote count
+     * One art choice for every language. Posters: UI language first, then English, then textless
+     * (`null`/`xx`), then the title's [original] language, so a tile shows the title. Backdrops keep
+     * textless first (the logo is drawn separately), then the same order. Within each tier, community vote count
      * comes before vote average (averages under [ART_MIN_VOTES] votes are ignored), and widest
      * wins a tie. Rejects wrong shapes (banners/squares for posters, tall/banner for backdrops)
      * and thumbnails narrower than the kind's minimum width.
@@ -404,10 +405,11 @@ object MetaRules {
         val minWidth = if (kind == ArtKind.Poster) POSTER_MIN_WIDTH else BACKDROP_MIN_WIDTH
         fun tier(p: MetaPoster): Int? {
             val lang = p.language?.lowercase()?.takeIf { it.isNotBlank() && it != "xx" }
+            val poster = kind == ArtKind.Poster
             return when {
-                lang == null -> 0
-                lang == ui -> 1
-                lang == "en" -> 2
+                lang == null -> if (poster) 2 else 0
+                lang == ui -> if (poster) 0 else 1
+                lang == "en" -> if (poster) 1 else 2
                 lang == first -> 3
                 else -> null
             }

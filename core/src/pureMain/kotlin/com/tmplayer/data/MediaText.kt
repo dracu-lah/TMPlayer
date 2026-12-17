@@ -65,6 +65,8 @@ object MediaText {
     fun looksLikeVideoArchive(fileName: String, sizeBytes: Long): Boolean {
         val name = fileName.trim()
         if (name.isEmpty()) return false
+        // An old style volume (`.r00`) is a row of its own among the archives, as before.
+        if (name.length > 4 && name[name.length - 3] in "rR" && name[name.length - 4] == '.' && name.takeLast(2).all { it.isDigit() }) return false
         val piece = SplitPieces.pieceOf(name)
         // A volume of a real multi-volume RAR set (`.part1.rar`) is no archive of one video.
         val whole = name.endsWith(".zip", ignoreCase = true) || (name.endsWith(".rar", ignoreCase = true) && !RAR_VOLUME.containsMatchIn(name))

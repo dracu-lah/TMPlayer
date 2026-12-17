@@ -36,6 +36,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -313,6 +314,7 @@ fun StickyActionBar(
         Row(
             (if (fill) Modifier.fillMaxWidth() else Modifier)
                 .height(height)
+                .testTag("sticky-action-bar")
                 .shadow(FloatingChrome.Shadow, CircleShape)
                 // Glass over the page where the page records one ([LocalBackdrop]), as the main bar is.
                 .frosted(FloatingTone.menu, CircleShape)

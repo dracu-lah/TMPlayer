@@ -605,13 +605,13 @@ class MetaExtrasTest {
 
     @Test
     fun metaRulesArtRanksTextlessFirstThenVoteCountBeforeAverageAndRejectsBadShapes() {
-        // Textless (null / xx) beats a higher-voted English poster.
+        // Posters: English beats textless, however many votes the textless one has.
         val posters = listOf(
             MetaPoster("/en.jpg", "en", aspect = 0.667, width = 2000, voteAverage = 9.8, voteCount = 50),
             MetaPoster("/textless.jpg", null, aspect = 0.667, width = 1000, voteAverage = 5.0, voteCount = 1),
             MetaPoster("/xx.jpg", "xx", aspect = 0.667, width = 1200, voteAverage = 6.0, voteCount = 5),
         )
-        assertEquals("/xx.jpg", MetaRules.art(posters, "en-US", "fr", MetaRules.ArtKind.Poster)?.path)
+        assertEquals("/en.jpg", MetaRules.art(posters, "en-US", "fr", MetaRules.ArtKind.Poster)?.path)
 
         // 1 vote at 10.0 loses to 40 votes at 6.0; averages under 3 votes ignored on vote-count tie.
         val voted = listOf(

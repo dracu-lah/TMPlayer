@@ -749,8 +749,8 @@ class OnlineMetadataTest {
         assertEquals("Le Fabuleux Destin d'Amélie Poulain", info.title)
         assertEquals("the overview the English search gave, with no third call", "At a tiny Parisian café...", info.overview)
         assertEquals("en-US", info.language)
-        // T1.22: textless poster beats English and original-language posters, ignoring badges and banners.
-        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", info.posterUrl)
+        // A poster with words (UI language, then English) beats the textless one, ignoring badges and banners.
+        assertEquals("https://image.tmdb.org/t/p/w342/en-top.jpg", info.posterUrl)
         val localized = http.requests.single { "movie/194" in it.url }.url
         assertTrue(localized, "append_to_response=images" in localized && "include_image_language=ar,en,null,fr" in localized)
         assertEquals(0, http.count("movie/194?language=en-US"))
@@ -778,11 +778,11 @@ class OnlineMetadataTest {
     }
 
     @Test
-    fun englishAlsoAsksImagesForTextlessFirstArt() = runBlocking {
+    fun englishAlsoAsksImagesForTheTitledArt() = runBlocking {
         http.on("search/movie") { amelieSearchEn }
         http.on("movie/194?language=en-US") { amelieLocalizedAr }
         val info = (metadata(lang = "en").lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
-        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", info.posterUrl)
+        assertEquals("https://image.tmdb.org/t/p/w342/en-top.jpg", info.posterUrl)
         val localized = http.requests.single { "movie/194" in it.url }.url
         assertTrue(localized, "append_to_response=images" in localized && "include_image_language=en,null,fr" in localized)
     }
@@ -790,8 +790,8 @@ class OnlineMetadataTest {
     @Test
     fun aMissKeptBeforeTheEnglishSearchIsAskedAgain() {
         val q = query("Amelie.2001.mkv")
-        assertEquals("Film|amelie|2001||||en-US", q.cacheKey("en-US"))
-        assertEquals("Film|amelie|2001||||ar+en", q.cacheKey("ar"))
+        assertEquals("Film|amelie|2001||||en-US|pv2", q.cacheKey("en-US"))
+        assertEquals("Film|amelie|2001||||ar+en|pv2", q.cacheKey("ar"))
     }
 
     @Test
@@ -799,9 +799,9 @@ class OnlineMetadataTest {
         val tamil = MetaQuery(title = "Idiot", year = 2022, languages = listOf("ta"))
         val hindi = tamil.copy(languages = listOf("hi"))
         val none = tamil.copy(languages = emptyList())
-        assertEquals("Film|idiot|2022||||en-US|ta", tamil.cacheKey("en-US"))
-        assertEquals("Film|idiot|2022||||ar+en|hi", hindi.cacheKey("ar"))
-        assertEquals("Film|idiot|2022||||en-US", none.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||en-US|ta|pv2", tamil.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||ar+en|hi|pv2", hindi.cacheKey("ar"))
+        assertEquals("Film|idiot|2022||||en-US|pv2", none.cacheKey("en-US"))
         assertNotEquals(tamil.cacheKey("en-US"), hindi.cacheKey("en-US"))
     }
 
@@ -809,7 +809,7 @@ class OnlineMetadataTest {
     fun audioLanguagesInAnyOrderShareOneKey() {
         val a = MetaQuery(title = "Idiot", year = 2022, languages = listOf("ta", "hi"))
         val b = a.copy(languages = listOf("hi", "ta"))
-        assertEquals("Film|idiot|2022||||en-US|hi-ta", a.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||en-US|hi-ta|pv2", a.cacheKey("en-US"))
         assertEquals(a.cacheKey("en-US"), b.cacheKey("en-US"))
     }
 

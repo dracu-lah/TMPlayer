@@ -1163,6 +1163,8 @@ internal fun Poster(
     rows: Boolean = false,
     /** Where playback stopped, for the row's words; [progress] is its fraction. */
     point: WatchPoint? = null,
+    /** The art draws its own chip at the top end (Continue's time left): the part mark moves to the start corner. */
+    endChipOnArt: Boolean = false,
 ) {
     val s = LocalStrings.current
     val interaction = remember { MutableInteractionSource() }
@@ -1423,6 +1425,10 @@ internal fun Poster(
             val partMark = remember(item.fileName, item.pieces) { com.tmplayer.data.Archives.badge(item) }
             if (!showing) when {
                 badge != null -> Box(Modifier.align(Alignment.TopEnd).padding(TileBadgeInset)) { badge() }
+                // Beside the art's own end chip it goes to the start corner, or is left out when a download mark holds that.
+                partMark != null && endChipOnArt -> if (!(selected || record != null || download != null || item.onDevice || finished)) {
+                    TileBadge(partMark, Modifier.align(Alignment.TopStart).padding(TileBadgeInset))
+                }
                 partMark != null -> TileBadge(partMark, Modifier.align(Alignment.TopEnd).padding(TileBadgeInset))
                 // Only on its own: two chips across a narrow poster would meet in the middle.
                 poster && quality != null && !selected && record == null && download == null && !item.onDevice && !finished -> com.tmplayer.ui.components.FormatBadge(quality, Modifier.align(Alignment.TopEnd).padding(TileBadgeInset), onArt = true)

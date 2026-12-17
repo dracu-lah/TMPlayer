@@ -73,6 +73,11 @@ object SplitPieces {
         RAR_PART.matchEntire(name)?.let { match ->
             return piece(match.groupValues[1] + ".rar", match.groupValues[2], certain = true, rar = true)?.copy(rarVolume = true)
         }
+        OLD_RAR.matchEntire(name)?.let { match ->
+            // "Name.r00" is the set's second volume: "Name.rar" holds the first, so r00 is number 2.
+            val number = (match.groupValues[2].toIntOrNull() ?: return null) + 2
+            return piece(match.groupValues[1] + ".rar", number.toString(), certain = true, rar = true)?.copy(rarVolume = true)
+        }
         PART_THEN_EXT.matchEntire(name)?.let { match ->
             val extension = match.groupValues[3].lowercase()
             if (extension !in MediaText.VIDEO_EXTENSIONS) return null
@@ -82,6 +87,10 @@ object SplitPieces {
             val base = match.groupValues[1]
             val digits = match.groupValues[2]
             val inner = base.substringAfterLast('.', "").lowercase()
+            // "Movie_zip.001", "Movie zip.001", "Movie-rar.002": the dot of the extension lost to a separator.
+            ARCHIVE_WORD.matchEntire(base)?.let { word ->
+                return piece(word.groupValues[1] + "." + word.groupValues[2].lowercase(), digits, certain = true, rar = word.groupValues[2].equals("rar", true))
+            }
             return when {
                 inner in MediaText.VIDEO_EXTENSIONS -> piece(base, digits, certain = true)
                 // "Name.1080p.zip.001": a splitter's own suffix on a zip, whatever the digits.
@@ -132,15 +141,20 @@ object SplitPieces {
         val sets = items.withIndex()
             .filter { it.value.splitPiece != null && it.value.pieces.isEmpty() && (it.value.chatId to it.value.splitPiece!!.key) !in done }
             .groupBy { (_, item) -> item.chatId to item.splitPiece!!.key }
+        // An old style set's first volume is a plain "Name.rar", which is no piece by its name alone.
+        val firstVolumes = items.withIndex().filter { it.value.splitPiece == null && it.value.fileName.endsWith(".rar", ignoreCase = true) }
+            .associateBy { it.value.chatId to it.value.fileName.lowercase() }
         val replaced = HashMap<String, MediaItem?>()
         for ((_, members) in sets) {
-            val pieces = members.map { it.value }
+            val oldStyle = members.firstOrNull { OLD_RAR.matches(it.value.fileName.trim()) }?.value
+                ?.let { firstVolumes[it.chatId to it.splitPiece!!.base.lowercase()] }
+            val pieces = members.map { it.value } + listOfNotNull(oldStyle?.value)
             val ordered = ordered(pieces)
-            val certain = pieces.all { it.splitPiece!!.certain }
+            val certain = pieces.all { it.splitPiece?.certain != false }
             if (!certain && (ordered.size < 2 || !cutAlike(ordered))) continue
             val joined = joined(ordered)
             // The newest piece's place in the listing takes the joined video, the others go.
-            val at = members.map { it.value }.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId })
+            val at = pieces.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId })
             pieces.forEach { replaced[it.id] = null }
             replaced[at.id] = joined
         }
@@ -183,10 +197,14 @@ object SplitPieces {
      * post. See [duplicates] for the posts left out.
      */
     fun ordered(pieces: List<MediaItem>): List<MediaItem> =
-        pieces.groupBy { it.splitPiece?.number ?: 0 }
+        pieces.groupBy { numberOf(it) ?: 0 }
             .sortedByKey()
             .values
             .map { same -> same.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId }) }
+
+    /** A piece's number; a plain "Name.rar" folded into an old style set is its volume 1. */
+    private fun numberOf(item: MediaItem): Int? =
+        item.splitPiece?.number ?: if (item.fileName.endsWith(".rar", ignoreCase = true)) 1 else null
 
     /** The posts of [pieces] [ordered] leaves out: a piece number posted more than once. */
     fun duplicates(pieces: List<MediaItem>): List<MediaItem> {
@@ -226,7 +244,7 @@ object SplitPieces {
      * 0 (`split -d`) is read as such when a piece 0 is among them; otherwise the first is 1.
      */
     fun report(pieces: List<MediaItem>): Report {
-        val numbers = pieces.mapNotNull { it.splitPiece?.number }.sortedDistinct()
+        val numbers = pieces.mapNotNull { numberOf(it) }.sortedDistinct()
         if (numbers.isEmpty()) return Report(total = pieces.size, missing = emptyList(), playable = pieces.size)
         val first = if (0 in numbers) 0 else 1
         val last = maxOf(numbers.last(), first)
@@ -451,7 +469,13 @@ object SplitPieces {
     private val PART_SUFFIX = Regex("""^(.+?)([._\s-])part[._-]?(\d{1,4})$""", RegexOption.IGNORE_CASE)
 
     /** "Name.part1.rar", "Name.part01.rar": a volume of a RAR set. */
-    private val RAR_PART = Regex("""^(.+?)\.part(\d{1,4})\.rar$""", RegexOption.IGNORE_CASE)
+    private val RAR_PART = Regex("""^(.+?)[._\s-]part[._\s-]?(\d{1,4})\.rar$""", RegexOption.IGNORE_CASE)
+
+    /** "Name.r00", "Name.r01": the later volumes of an old style set, whose first volume is "Name.rar". */
+    private val OLD_RAR = Regex("""^(.+)\.r(\d{2})$""", RegexOption.IGNORE_CASE)
+
+    /** "Movie_zip", "Movie zip", "Movie-rar": a ZIP or RAR whose dot became a separator. */
+    private val ARCHIVE_WORD = Regex("""^(.+?)[_\s-](zip|rar)$""", RegexOption.IGNORE_CASE)
 
     /** "Name.part001.mkv". */
     private val PART_THEN_EXT = Regex("""^(.+?)[._\s-]part[._-]?(\d{3,4})\.([A-Za-z0-9]{2,4})$""", RegexOption.IGNORE_CASE)
@@ -466,7 +490,7 @@ object SplitPieces {
 
     /** ".7z.001", ".zip.002", ".part1.rar", ".r00", ".z01", ".rar". */
     private val ARCHIVE_VOLUME = Regex(
-        """\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)\.(part)?\d{1,4}$|\.part\d{1,4}\.rar$|\.[rz]\d{2}$|\.(rar|7z|zip)$""",
+        """(\.|[_\s-])(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)\.(part)?\d{1,4}$|[._\s-]part[._\s-]?\d{1,4}\.rar$|\.[rz]\d{2}$|\.(rar|7z|zip)$""",
     )
 
     private val SEPARATORS = Regex("""[._\s-]+""")

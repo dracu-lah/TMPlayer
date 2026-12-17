@@ -1467,7 +1467,7 @@
     "favourites_hint": "{form, select, tv {Favourite chats show here, a row each. Hold OK on a chat in the list, then pick Add to favourites.} other {Favourite chats show here, a row each. Press and hold a chat in the list, then pick Add to favourites.}}",
     "favourites_not_now": "Not now",
     "favourites_star": "Star a chat to get a row of its videos here.",
-    "featured_film": "Film",
+    "featured_film": "Video",
     "featured_page": "Page {index} of {count}",
     "featured_pause": "Pause the carousel",
     "featured_resume": "Play the carousel",
