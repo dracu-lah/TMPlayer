@@ -1158,6 +1158,8 @@
     "automatic_detail": "이름으로 찾았어요",
     "automatic_now": "이름으로 찾았어요. 현재: {title}",
     "detail": "이름, 포스터와 상세 정보, 내 사진, 또는 개발자에게 알리기",
+    "caption": "캡션 사용",
+    "caption_detail": "이렇게 읽혀요: {title}",
     "file_name": "파일 이름 사용",
     "file_name_detail": "이렇게 읽혀요: {title}",
     "match": "포스터와 상세 정보",

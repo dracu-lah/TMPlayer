@@ -72,6 +72,12 @@ data class VideoFix(
     /** "Use the file name": the field goes back to what the app reads, which saves as no rename. */
     fun useFileName(): VideoFix = copy(name = automaticName, report = false)
 
+    /** "Use the caption": the field takes [captionTitle] of [caption], like a typed name. Blank captions change nothing. */
+    fun useCaption(caption: String): VideoFix {
+        val title = captionTitle(caption)
+        return if (title.isEmpty()) this else copy(name = title)
+    }
+
     fun withMatch(choice: MatchChoice): VideoFix = copy(match = choice)
 
     /** Ticks the report, which only a new title can carry ([canReport]). */
@@ -128,6 +134,15 @@ data class VideoFix(
     }
 
     companion object {
+        /**
+         * The title a post's [caption] gives: its first line that is not blank, cut at
+         * [VideoCorrections.TITLE_MAX] at a whole character, or "" when the caption has none.
+         */
+        fun captionTitle(caption: String): String {
+            val line = caption.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return ""
+            return clean(cut(line))
+        }
+
         /** The sheet for a video whose stored correction is [correction], which the app names [automaticName]. */
         fun open(correction: VideoCorrection?, automaticName: String): VideoFix {
             val start = correction?.title?.let(::clean)?.takeIf { it.isNotEmpty() } ?: clean(automaticName)

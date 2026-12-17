@@ -1158,6 +1158,8 @@
     "automatic_detail": "Se busca por su nombre",
     "automatic_now": "Se busca por su nombre. Ahora: {title}",
     "detail": "Nombre, póster y detalles, tu propia imagen, o avisar al desarrollador",
+    "caption": "Usar el pie de foto",
+    "caption_detail": "Se lee como: {title}",
     "file_name": "Usar el nombre del archivo",
     "file_name_detail": "Se lee como: {title}",
     "match": "Póster y detalles",

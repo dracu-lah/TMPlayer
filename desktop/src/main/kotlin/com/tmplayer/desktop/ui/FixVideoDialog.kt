@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MatchChoice
 import com.tmplayer.data.VideoCorrections
+import com.tmplayer.data.VideoFix
 import com.tmplayer.desktop.os.FilePicker
 import com.tmplayer.ui.browse.FixVideoState
 import com.tmplayer.ui.browse.OwnPosterPreview
@@ -118,6 +119,20 @@ internal fun FixVideoDialog(state: FixVideoState, onSave: () -> Unit, onDismiss:
                     )
                     TextButton(onClick = { state.fix = fix.useFileName() }, enabled = fix.name.trim() != fix.automaticName) {
                         Text(s.fixFileName)
+                    }
+                }
+                val captionTitle = VideoFix.captionTitle(state.item.caption)
+                if (captionTitle.isNotEmpty() && captionTitle != VideoFix.clean(fix.name)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            s.fixCaptionDetail(captionTitle),
+                            color = Tone.muted,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { state.fix = fix.useCaption(state.item.caption) }, modifier = Modifier.testTag("fix-caption")) {
+                            Text(s.fixCaption)
+                        }
                     }
                 }
 

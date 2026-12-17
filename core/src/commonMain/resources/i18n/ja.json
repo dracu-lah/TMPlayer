@@ -1158,6 +1158,8 @@
     "automatic_detail": "名前から検索します",
     "automatic_now": "名前から検索します。現在: {title}",
     "detail": "名前、ポスターと詳細、自分の画像、または開発者に連絡",
+    "caption": "キャプションを使う",
+    "caption_detail": "読み取り結果: {title}",
     "file_name": "ファイル名を使う",
     "file_name_detail": "読み取り結果: {title}",
     "match": "ポスターと詳細",

@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MatchChoice
+import com.tmplayer.data.VideoFix
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSection
@@ -69,6 +70,15 @@ internal fun FixVideoSheet(
                 detail = s.fixFileNameDetail(fix.automaticName.ifBlank { state.item.fileName }),
                 icon = TmIcons.Refresh,
             ) { state.fix = fix.useFileName() }
+            val captionTitle = VideoFix.captionTitle(state.item.caption)
+            if (captionTitle.isNotEmpty() && captionTitle != VideoFix.clean(fix.name)) {
+                ChoiceLine(
+                    s.fixCaption,
+                    detail = s.fixCaptionDetail(captionTitle),
+                    icon = TmIcons.Refresh,
+                    modifier = Modifier.testTag(FIX_CAPTION_TAG),
+                ) { state.fix = fix.useCaption(state.item.caption) }
+            }
 
             ChoiceSection(s.fixMatch)
             fun Modifier.markedIf(on: Boolean) = if (on) focusRequester(marked) else this
@@ -146,6 +156,7 @@ internal fun FixVideoSheet(
 
 /** The own picture lines' tags, for the tests. */
 internal const val FIX_OWN_TAG = "fix_own"
+internal const val FIX_CAPTION_TAG = "fix_caption"
 internal const val FIX_OWN_REMOVE_TAG = "fix_own_remove"
 internal const val FIX_OWN_PREVIEW_TAG = "fix_own_preview"
 

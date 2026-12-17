@@ -1158,6 +1158,8 @@
     "automatic_detail": "Über den Namen gesucht",
     "automatic_now": "Über den Namen gesucht. Jetzt: {title}",
     "detail": "Name, Poster und Details, dein eigenes Bild, oder dem Entwickler Bescheid geben",
+    "caption": "Beschreibung verwenden",
+    "caption_detail": "Wird gelesen als: {title}",
     "file_name": "Dateinamen verwenden",
     "file_name_detail": "Wird gelesen als: {title}",
     "match": "Poster und Details",

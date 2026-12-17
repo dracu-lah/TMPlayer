@@ -1158,6 +1158,8 @@
     "automatic_detail": "Tra cứu theo tên của nó",
     "automatic_now": "Tra cứu theo tên của nó. Hiện tại: {title}",
     "detail": "Tên, poster và chi tiết, ảnh của riêng bạn, hoặc báo cho nhà phát triển",
+    "caption": "Dùng chú thích",
+    "caption_detail": "Hiển thị là: {title}",
     "file_name": "Dùng tên tệp",
     "file_name_detail": "Hiển thị là: {title}",
     "match": "Poster và chi tiết",

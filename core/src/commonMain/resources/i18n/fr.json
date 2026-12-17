@@ -1158,6 +1158,8 @@
     "automatic_detail": "Recherché d'après son nom",
     "automatic_now": "Recherché d'après son nom. Actuellement : {title}",
     "detail": "Nom, affiche et détails, votre propre image, ou prévenir le développeur",
+    "caption": "Utiliser la légende",
+    "caption_detail": "Se lit comme : {title}",
     "file_name": "Utiliser le nom du fichier",
     "file_name_detail": "Se lit comme : {title}",
     "match": "Affiche et détails",

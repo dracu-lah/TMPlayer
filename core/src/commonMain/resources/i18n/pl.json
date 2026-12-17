@@ -1158,6 +1158,8 @@
     "automatic_detail": "Wyszukane według nazwy",
     "automatic_now": "Wyszukane według nazwy. Teraz: {title}",
     "detail": "Nazwa, plakat i szczegóły, własny obraz albo powiadomienie twórcy",
+    "caption": "Użyj opisu",
+    "caption_detail": "Czyta się jako: {title}",
     "file_name": "Użyj nazwy pliku",
     "file_name_detail": "Czyta się jako: {title}",
     "match": "Plakat i szczegóły",

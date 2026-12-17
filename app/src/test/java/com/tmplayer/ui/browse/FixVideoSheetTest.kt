@@ -75,7 +75,7 @@ class FixVideoSheetTest {
         FormFactor.override(false)
     }
 
-    private val item = MediaItem(
+    private var item = MediaItem(
         chatId = -100L, messageId = 42, fileId = 42, title = "Night.Train.2019.1080p.WEB-DL.mkv", sizeBytes = 1_000_000,
         durationSec = 5_400, mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = 1,
         fileName = "Night.Train.2019.1080p.WEB-DL.mkv", caption = "",
@@ -185,6 +185,26 @@ class FixVideoSheetTest {
         press(Key.DirectionCenter)
         assertEquals("Night Train", state.fix.name)
         assertEquals(null, state.fix.titleFor("Mine"))
+    }
+
+    @Test
+    fun `Use the caption shows for a caption that differs, the remote reaches it, and OK fills the name`() {
+        item = item.copy(caption = "Dusk Road (2021)\nsecond line")
+        show(null, tv = true)
+        waitFocused(line("Automatic"))
+        press(Key.DirectionUp)
+        rule.onNode(line("Use the caption")).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals("Dusk Road (2021)", state.fix.name)
+        assertEquals("Dusk Road (2021)", state.fix.titleFor(null))
+        // The name now is the caption: the line goes.
+        rule.waitUntil(3_000) { rule.onAllNodesWithTag(FIX_CAPTION_TAG).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `no caption line without a caption`() {
+        show(null, tv = true)
+        assertTrue(rule.onAllNodesWithTag(FIX_CAPTION_TAG).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

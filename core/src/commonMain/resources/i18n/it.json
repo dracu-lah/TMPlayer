@@ -1158,6 +1158,8 @@
     "automatic_detail": "Cercato in base al nome",
     "automatic_now": "Cercato in base al nome. Ora: {title}",
     "detail": "Nome, locandina e dettagli, una tua immagine, oppure segnalalo allo sviluppatore",
+    "caption": "Usa la didascalia",
+    "caption_detail": "Si legge come: {title}",
     "file_name": "Usa il nome del file",
     "file_name_detail": "Si legge come: {title}",
     "match": "Locandina e dettagli",

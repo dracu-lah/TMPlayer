@@ -1158,6 +1158,8 @@
     "automatic_detail": "Dicari berdasarkan namanya",
     "automatic_now": "Dicari berdasarkan namanya. Sekarang: {title}",
     "detail": "Nama, poster dan detail, gambarmu sendiri, atau beri tahu pengembang",
+    "caption": "Gunakan keterangan",
+    "caption_detail": "Terbaca sebagai: {title}",
     "file_name": "Pakai nama file",
     "file_name_detail": "Terbaca sebagai: {title}",
     "match": "Poster dan detail",

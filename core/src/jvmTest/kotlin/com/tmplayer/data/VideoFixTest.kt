@@ -206,4 +206,23 @@ class VideoFixTest {
         assertEquals(MetaQuery(title = "Idiot", year = 2022), VideoCorrections.queryOf(item, MetaQuery(title = "Idiot", year = 2022), mapOf(item.id to none)))
         assertEquals(item.id, VideoCorrections.filesOf(item).single().id)
     }
+
+    @Test
+    fun `use the caption takes its first non blank line, cut whole, and saves like a typed name`() {
+        val fix = VideoFix.open(null, automatic)
+        assertEquals("", VideoFix.captionTitle(""))
+        assertEquals("", VideoFix.captionTitle("  \n \r\n "))
+        assertEquals(fix, fix.useCaption("   "))
+        assertEquals("Dusk Road", VideoFix.captionTitle("\n  Dusk Road \nmore"))
+        val used = fix.useCaption("Dusk Road\nHD")
+        assertEquals("Dusk Road", used.name)
+        assertEquals("Dusk Road", used.applyTo(VideoCorrection()).title)
+        // Emoji and a 500-character caption: cut at TITLE_MAX, never inside a surrogate pair.
+        assertEquals("\uD83C\uDFAC Road", VideoFix.captionTitle("\uD83C\uDFAC Road"))
+        val long = VideoFix.captionTitle("a".repeat(500))
+        assertEquals(VideoCorrections.TITLE_MAX, long.length)
+        val emoji = VideoFix.captionTitle("\uD83C\uDFAC".repeat(500))
+        assertTrue(emoji.length <= VideoCorrections.TITLE_MAX)
+        assertFalse(emoji.last().isHighSurrogate())
+    }
 }

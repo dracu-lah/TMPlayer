@@ -1158,6 +1158,8 @@
     "automatic_detail": "Adından aranır",
     "automatic_now": "Adından arandı. Şimdi: {title}",
     "detail": "Ad, poster ve ayrıntılar, kendi görüntün ya da geliştiriciye bildir",
+    "caption": "Alt yazıyı kullan",
+    "caption_detail": "Şöyle okunur: {title}",
     "file_name": "Dosya adını kullan",
     "file_name_detail": "Şöyle okunur: {title}",
     "match": "Poster ve ayrıntılar",

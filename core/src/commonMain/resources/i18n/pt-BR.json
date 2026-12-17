@@ -1158,6 +1158,8 @@
     "automatic_detail": "Buscado pelo nome",
     "automatic_now": "Buscado pelo nome. Agora: {title}",
     "detail": "Nome, pôster e detalhes, sua própria imagem, ou avisar o desenvolvedor",
+    "caption": "Usar a legenda",
+    "caption_detail": "Lido como: {title}",
     "file_name": "Usar o nome do arquivo",
     "file_name_detail": "Lido como: {title}",
     "match": "Pôster e detalhes",

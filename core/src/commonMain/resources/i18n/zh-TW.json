@@ -1158,6 +1158,8 @@
     "automatic_detail": "依名稱查找",
     "automatic_now": "依名稱查找。目前：{title}",
     "detail": "名稱、海報和詳細資料、你自己的圖片，或告訴開發者",
+    "caption": "使用說明文字",
+    "caption_detail": "解讀為：{title}",
     "file_name": "使用檔案名稱",
     "file_name_detail": "解讀為：{title}",
     "match": "海報和詳細資料",

@@ -1158,6 +1158,8 @@
     "automatic_detail": "Vyhledáno podle názvu",
     "automatic_now": "Vyhledáno podle názvu. Nyní: {title}",
     "detail": "Název, plakát a podrobnosti, váš vlastní obrázek, nebo dejte vědět vývojáři",
+    "caption": "Použít popisek",
+    "caption_detail": "Čte se jako: {title}",
     "file_name": "Použít název souboru",
     "file_name_detail": "Čte se jako: {title}",
     "match": "Plakát a podrobnosti",
