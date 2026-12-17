@@ -1121,6 +1121,18 @@ class OnlineMetadata(
             if (outcome is SearchOutcome.Stopped) return outcome
         }
 
+        // A second title the name carried in a bracket ("O.M Operation Mole (Udhiram The Blood Wood)"):
+        // one more search with it, only when the main title found nothing.
+        val alt = query.altTitle
+        if (outcome is SearchOutcome.None && alt != null && alt.isNotBlank()) {
+            val altQuery = query.copy(title = alt, altTitle = null)
+            val extra = searchTitle(alt, query.year)
+            trouble(MetaProvider.Tmdb, extra, key)?.let { return SearchOutcome.Stopped(it) }
+            val altOutcome = pickVerified(key, altQuery, (extra as MetaReply.Ok).value, searchLang, film)
+            if (altOutcome is SearchOutcome.Stopped) return altOutcome
+            if (altOutcome is SearchOutcome.Found) return altOutcome
+        }
+
         // Page 1 had results, none accepted on primary names: check alternative_titles for at most top 2
         // candidates whose year, show code or container runtime confirms (T1.14).
         if (outcome is SearchOutcome.None && altBudget != null && altBudget.remaining > 0) {

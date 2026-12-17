@@ -46,6 +46,12 @@ data class ParsedName(
     val seasonEnd: Int? = null,
     /** The first season of a span ([seasonEnd] set): 1 for "S01-S03". Null for a name that is no span. */
     val seasonFrom: Int? = null,
+    /**
+     * A second title the name carries in a closing bracket: "Udhiram The Blood Wood" in "O.M
+     * Operation Mole (Udhiram The Blood Wood)". Searched online once, only when [title] finds
+     * nothing. Null for a name with no such bracket.
+     */
+    val altTitle: String? = null,
 ) {
     /**
      * [SeriesShelf.keyOf] of [title], worked out once: a parse is kept on its [MediaItem], and the
@@ -425,9 +431,13 @@ object MediaName {
         val bracket = CAST_BRACKET.find(normalised)?.range?.first?.takeIf { it > 0 }
         val cut = listOfNotNull(markers, part?.at, extra?.range?.first, bracket).minOrNull() ?: normalised.length
 
+        val (mainTitle, altTitle) = withAltTitle(
+            withoutDuplicateYear(withoutLanguageTail(withoutAkaTail(clean(normalised.substring(0, cut)))), year?.value),
+        )
         return Read(
             ParsedName(
-                title = withoutDuplicateYear(withoutLanguageTail(withoutAkaTail(clean(normalised.substring(0, cut)))), year?.value),
+                title = mainTitle,
+                altTitle = altTitle,
                 year = year?.value,
                 season = episode?.season,
                 episode = episode?.number,
@@ -536,6 +546,25 @@ object MediaName {
             }
         }
         return false
+    }
+
+    /**
+     * [title] split into the title and the second title in its closing bracket: "O.M Operation Mole
+     * (Udhiram The Blood Wood)" gives "O.M Operation Mole" and "Udhiram The Blood Wood". Only a
+     * bracket of two or more words made of letters (no digits, no tag, no language) after a head
+     * with letters moves; "Hum Tum (Bobby)" and "Night Train (2k23)" stay whole.
+     */
+    private fun withAltTitle(title: String): Pair<String, String?> {
+        if (!title.endsWith(')')) return title to null
+        val open = title.lastIndexOf('(')
+        if (open <= 0 || title.indexOf(')', open) != title.length - 1) return title to null
+        val inner = title.substring(open + 1, title.length - 1).trim()
+        val head = title.substring(0, open).trim { it.isWhitespace() || it in TRIM_CHARS }
+        val words = inner.split(' ').filter { it.isNotEmpty() }
+        val wordsOk = words.size >= 2 && words.all { w -> w.any { it.isLetter() } && w.all { it.isLetter() || it == '\'' || it == '.' || it == '-' } }
+        if (!wordsOk || head.none { it.isLetter() }) return title to null
+        if (LANGUAGE.containsMatchIn(inner) || TAGS.containsMatchIn(inner)) return title to null
+        return head to inner
     }
 
     private fun withoutLanguageTail(title: String): String {

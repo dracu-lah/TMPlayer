@@ -73,6 +73,12 @@ data class MetaQuery(
      * for a bare "Episode N" so match-time fallbacks like "Mirzapur 3 Episode 1" can tell).
      */
     val seasonExplicit: Boolean = true,
+    /**
+     * The second title of a name like "O.M Operation Mole (Udhiram The Blood Wood)"
+     * ([ParsedName.altTitle]): searched once, and only when [title] found nothing. Not part of
+     * [cacheKey]: it is the same video, only another way to find it.
+     */
+    val altTitle: String? = null,
 ) {
     internal data class ResolveContext(
         val fileName: String,
@@ -250,6 +256,7 @@ data class MetaQuery(
                 fromLink = forced == null && link.any,
                 guests = if (parsed.episode != null) MediaName.guests(name) else emptyList(),
                 seasonExplicit = parsed.season != null || (inferredSeason != null && inferredSeason > 0),
+                altTitle = parsed.altTitle,
             ).apply {
                 resolveContext = ResolveContext(fileName = fileName, caption = caption.orEmpty())
             }

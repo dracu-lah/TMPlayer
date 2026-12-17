@@ -105,6 +105,29 @@ class OnlineMetadataTest {
     }
 
     @Test
+    fun aBracketedSecondTitleIsSearchedOnceWhenTheMainTitleFindsNothing() = runBlocking {
+        val alt = """{"results":[{"id":4242,"title":"Udhiram The Blood Wood","original_title":"Udhiram The Blood Wood",
+            "release_date":"2026-02-01","overview":"A forest thriller.","poster_path":"/u.jpg"}]}"""
+        http.on("query=Udhiram") { alt }
+        http.on("search/movie") { """{"results":[]}""" }
+        val q = query("O.M Operation Mole (Udhiram The Blood Wood) (2026) 1080p.mkv")
+        assertEquals("O.M Operation Mole", q.title)
+        assertEquals("Udhiram The Blood Wood", q.altTitle)
+        val info = (metadata().lookup(q) as MetaResult.Found).info
+        assertEquals("Udhiram The Blood Wood", info.title)
+        assertEquals(1, http.count("query=Udhiram"))
+    }
+
+    @Test
+    fun aBracketedSecondTitleIsNotSearchedWhenTheMainTitleMatches() = runBlocking {
+        http.on("query=Udhiram") { bunnySearch }
+        http.on("search/movie") { bunnySearch }
+        val info = (metadata().lookup(query("Big Buck Bunny (Udhiram The Blood Wood) 2008 1080p.mkv")) as MetaResult.Found).info
+        assertEquals("Big Buck Bunny", info.title)
+        assertEquals(0, http.count("query=Udhiram"))
+    }
+
+    @Test
     fun anEpisodeWhoseNameHoldsNoneOfTheFilesGuestsLosesItsWords() = runBlocking {
         val igl = """{"results":[{"id":777,"name":"India's Got Latent","original_name":"India's Got Latent",
             "first_air_date":"2024-01-01","overview":"A comedy show.","poster_path":"/igl.jpg"}]}"""

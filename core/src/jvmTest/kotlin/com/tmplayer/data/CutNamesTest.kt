@@ -55,6 +55,27 @@ class CutNamesTest {
         assertEquals("Hum Tum (Bobby)", parsed("Hum Tum (Bobby) (").title)
     }
 
+    @Test
+    fun `a closing bracket of two or more words becomes the second title`() {
+        val p = parsed("O.M Operation Mole (Udhiram The Blood Wood) (2026) 1080p.mkv")
+        assertEquals("O.M Operation Mole", p.title)
+        assertEquals("Udhiram The Blood Wood", p.altTitle)
+        assertEquals(2026, p.year)
+        // One word, a digit, a language or a tag stays in place; so does a head with no letters.
+        for (name in listOf("Hum Tum (Bobby) 2004.mkv", "Night Train (Part 2) 2021.mkv", "Night Train (Tamil Hindi) 2021.mkv", "Night Train (Director Cut 2) 2021.mkv", "(Two Words) 2021.mkv")) {
+            assertEquals(name, null, parsed(name).altTitle)
+        }
+    }
+
+    @Test
+    fun `garbage brackets never make a second title`() {
+        for (name in listOf("( )", "(((", "Title (a b", "Title (a b) c)", "Title ()", "Title (( a b ))", "Title (\u0000 \u0000)", "(" + "a b ".repeat(500) + ")")) {
+            parsed(name)
+        }
+        assertEquals(null, parsed("Title (a b").altTitle)
+        assertEquals(null, parsed("Title ()").altTitle)
+    }
+
     private val full = "Harbour Lights of the Northern Coast and the Hidden Lantern (2019) 1080p BluRay.mkv"
 
     @Test
