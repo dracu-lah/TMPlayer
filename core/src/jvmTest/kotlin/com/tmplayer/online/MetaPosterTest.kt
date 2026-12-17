@@ -20,20 +20,30 @@ class MetaPosterTest {
     )
 
     @Test
-    fun textlessComesFirstThenUiLanguage() {
-        val withArabic = amelie + poster("/ar.jpg", "ar", votes = 0.0, count = 0)
-        assertEquals("/none.jpg", MetaRules.poster(withArabic, "ar", "fr")?.path)
-        val withoutTextless = withArabic.filter { it.language != null }
-        assertEquals("/ar.jpg", MetaRules.poster(withoutTextless, "ar", "fr")?.path)
-        assertEquals("/fr-top.jpg", MetaRules.poster(amelie.filter { it.language != null }, "fr-FR", "fr")?.path)
+    fun uiLanguageComesFirstThenEnglishThenTextless() {
+        val withPt = amelie + poster("/pt.jpg", "pt", votes = 1.0, count = 1)
+        assertEquals("/pt.jpg", MetaRules.poster(withPt, "pt-BR", "fr")?.path)
+        assertEquals("/en-two.jpg", MetaRules.poster(amelie, "pt-BR", "fr")?.path)
+        val onlyTextless = listOf(poster("/none.jpg", null), poster("/xx.jpg", "xx", count = 9))
+        assertEquals("/xx.jpg", MetaRules.poster(onlyTextless, "pt-BR", "fr")?.path)
+        assertEquals("/fr-top.jpg", MetaRules.poster(amelie.filter { it.language == "fr" || it.language == "de" }, "fr-FR", "fr")?.path)
     }
 
     @Test
-    fun thenEnglishByVoteCountBeforeAverage() {
-        val withoutTextless = amelie.filter { it.language != null }
-        assertEquals("/en-two.jpg", MetaRules.poster(withoutTextless, "ar", "fr")?.path)
-        val wordlessBest = amelie + poster("/none-best.jpg", null, votes = 7.5, count = 2)
-        assertEquals("/none-best.jpg", MetaRules.poster(wordlessBest, "ar", "fr")?.path)
+    fun backdropsKeepTextlessFirst() {
+        val b = listOf(
+            poster("/en.jpg", "en", aspect = 1.778, width = 1920, count = 50),
+            poster("/none.jpg", null, aspect = 1.778, width = 1920, count = 1),
+        )
+        assertEquals("/none.jpg", MetaRules.backdrop(b, "en-US", null)?.path)
+    }
+
+    @Test
+    fun thenTextlessBeforeTheOriginalLanguage() {
+        val withTextless = amelie.filter { it.language == "fr" || it.language == null }
+        assertEquals("/none.jpg", MetaRules.poster(withTextless, "ar", "fr")?.path)
+        val wordlessBest = amelie + poster("/none-best.jpg", null, votes = 7.5, count = 20)
+        assertEquals("/en-two.jpg", MetaRules.poster(wordlessBest, "ar", "fr")?.path)
     }
 
     @Test
@@ -52,7 +62,7 @@ class MetaPosterTest {
             poster("/no-path.jpg".removePrefix("/"), "ar", votes = 10.0),
         )
         assertNull(MetaRules.poster(logos, "ar", "fr"))
-        assertEquals("/none.jpg", MetaRules.poster(logos + amelie, "ar", "fr")?.path)
+        assertEquals("/en-two.jpg", MetaRules.poster(logos + amelie, "ar", "fr")?.path)
     }
 
     @Test
