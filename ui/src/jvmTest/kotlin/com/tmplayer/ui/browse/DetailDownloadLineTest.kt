@@ -44,6 +44,16 @@ class DetailDownloadLineTest {
     }
 
     @Test
+    fun `a running download with a known rate ends with the time left, a paused one does not`() {
+        val running = progress(OfflineDownloads.Stage.Running, 140 * mb, 2_800 * mb)
+            .copy(bytesPerSecond = 10 * mb, rateSpanMs = 30_000)
+        assertTrue(downloadStatusLine(running, s).endsWith(s.formatter.eta(running.remainingSeconds)))
+        assertTrue(running.remainingSeconds != null)
+        val paused = running.copy(stage = OfflineDownloads.Stage.Paused)
+        assertFalse(downloadStatusLine(paused, s).contains(s.formatter.eta(running.remainingSeconds)))
+    }
+
+    @Test
     fun `a paused download says Download paused, not the bare word that reads as a button`() {
         val line = downloadStatusLine(progress(OfflineDownloads.Stage.Paused, 140 * mb, 2_800 * mb), s)
         assertTrue(line.startsWith(s.gridStagePausedLong))

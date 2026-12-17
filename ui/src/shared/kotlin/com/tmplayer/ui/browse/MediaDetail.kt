@@ -146,7 +146,8 @@ fun downloadStatusLine(progress: com.tmplayer.data.OfflineDownloads.Progress, s:
         progress.totalBytes > 0 -> s.formatter.bytes(progress.totalBytes)
         else -> null
     }
-    return listOfNotNull(stage, percent.takeIf { progress.downloadedBytes > 0 }, size).joinToString(", ")
+    val left = s.formatter.eta(progress.remainingSeconds).ifBlank { null }
+    return listOfNotNull(stage, percent.takeIf { progress.downloadedBytes > 0 }, size, left).joinToString(", ")
 }
 
 /**
