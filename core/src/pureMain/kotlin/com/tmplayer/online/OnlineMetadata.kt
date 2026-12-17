@@ -605,6 +605,20 @@ class OnlineMetadata(
         }
     }
 
+    /**
+     * The poster to show (T30): a titled TMDB one (UI language, English, original), else IMDb's through
+     * OMDb when the title has an IMDb id and OMDb can be asked, else the wordless one, else [fallback]
+     * (TMDB's own pick). With no TMDB poster listed at all, [fallback] stands in as before.
+     */
+    private suspend fun pickPoster(posters: List<MetaPoster>, lang: String, original: String, imdbId: String?, fallback: String?): String? {
+        val picked = MetaRules.poster(posters, lang, original) ?: return fallback
+        if (!MetaRules.wordless(picked)) return tmdb.posterUrl(picked)
+        val imdbPoster = imdbId?.takeIf { omdbUsable() }?.let { id ->
+            (omdb.poster(store.now.omdbKey, id) as? MetaReply.Ok)?.value?.takeIf { hostOf(it) in IMAGE_HOSTS }
+        }
+        return imdbPoster ?: tmdb.posterUrl(picked)
+    }
+
     private suspend fun localizeEdgeInfo(info: MetaInfo, lang: String): MetaInfo {
         if (lang == ENGLISH || info.provider != MetaProvider.Tmdb) return info
         val s = store.now
@@ -617,7 +631,7 @@ class OnlineMetadata(
         if (localized !is MetaReply.Ok) return info
         val (local, posters) = localized.value
         val original = local.originalLanguage.ifBlank { info.originalLanguage }
-        val poster = MetaRules.poster(posters, lang, original)?.let { tmdb.posterUrl(it) } ?: local.posterUrl ?: info.posterUrl
+        val poster = pickPoster(posters, lang, original, local.imdbId, local.posterUrl ?: info.posterUrl)
         return info.copy(
             title = local.names.firstOrNull { it.isNotBlank() } ?: info.title,
             overview = local.overview.ifBlank { info.overview },
@@ -938,7 +952,7 @@ class OnlineMetadata(
         if (localized is MetaReply.Ok) {
             val (local, posters) = localized.value
             val original = local.originalLanguage.ifBlank { candidate.originalLanguage }
-            poster = MetaRules.poster(posters, lang, original)?.let { tmdb.posterUrl(it) } ?: local.posterUrl ?: poster
+            poster = pickPoster(posters, lang, original, local.imdbId ?: candidate.imdbId, local.posterUrl ?: poster)
             candidate = local.copy(
                 names = (local.names + candidate.names).filter { it.isNotBlank() }.distinct(),
                 backdropUrl = local.backdropUrl ?: candidate.backdropUrl,
@@ -2813,6 +2827,7 @@ class OnlineMetadata(
          */
         val IMAGE_HOSTS = setOf(
             "image.tmdb.org",
+            "m.media-amazon.com",
             TmdbApi.ROUTE_HOST,
             "static.tvmaze.com",
             "s4.anilist.co",

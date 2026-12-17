@@ -2,6 +2,7 @@ package com.tmplayer.online
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** [MetaRules.poster]: which of a title's TMDB posters a tile shows, from fixtures shaped like TMDB's. */
@@ -39,9 +40,12 @@ class MetaPosterTest {
     }
 
     @Test
-    fun thenTextlessBeforeTheOriginalLanguage() {
+    fun theOriginalLanguageBeforeTextless() {
         val withTextless = amelie.filter { it.language == "fr" || it.language == null }
-        assertEquals("/none.jpg", MetaRules.poster(withTextless, "ar", "fr")?.path)
+        assertEquals("/fr-top.jpg", MetaRules.poster(withTextless, "ar", "fr")?.path)
+        assertTrue(MetaRules.wordless(poster("/none.jpg", null)))
+        assertTrue(MetaRules.wordless(poster("/xx.jpg", "xx")))
+        assertTrue(!MetaRules.wordless(poster("/en.jpg", "en")))
         val wordlessBest = amelie + poster("/none-best.jpg", null, votes = 7.5, count = 20)
         assertEquals("/en-two.jpg", MetaRules.poster(wordlessBest, "ar", "fr")?.path)
     }

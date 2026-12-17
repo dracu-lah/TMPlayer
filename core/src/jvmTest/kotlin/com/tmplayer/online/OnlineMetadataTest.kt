@@ -51,6 +51,7 @@ class OnlineMetadataTest {
         enabled: Boolean = true,
         cache: MetadataCache = MetadataCache(File(dir, "cache"), now = { clock }),
         metaProxy: String = "",
+        omdbProxy: String = "",
     ): OnlineMetadata {
         val store = MetadataStore(File(dir, "metadata.properties"))
         store.update { it.copy(enabled = enabled) }
@@ -63,6 +64,7 @@ class OnlineMetadataTest {
             now = { clock },
             sleep = { clock += it },
             language = { lang },
+            omdbProxyUrl = omdbProxy,
             // The APIs' own answers here; MetaProxyTest covers the cache in front of them.
             metaProxy = metaProxy,
         )
@@ -789,6 +791,44 @@ class OnlineMetadataTest {
         assertEquals("https://image.tmdb.org/t/p/w342/ar.jpg", info.posterUrl)
     }
 
+    private val wordlessOnlyAr = amelieLocalizedAr.replace(""""iso_639_1":"fr"""", """"iso_639_1":"ta"""").replace(""""iso_639_1":"en"""", """"iso_639_1":"ta"""")
+        .replace(""""original_language":"fr"""", """"original_language":"fr","imdb_id":"tt0211915"""")
+
+    @Test
+    fun aWordlessPosterGivesWayToIMDbs() = runBlocking {
+        http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=ar") { wordlessOnlyAr }
+        http.on("omdb/tt0211915") { """{"Response":"True","Poster":"https://m.media-amazon.com/images/M/amelie.jpg"}""" }
+        val info = (metadata(lang = "ar", omdbProxy = OmdbApi.PROXY_URL).lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
+        assertEquals("https://m.media-amazon.com/images/M/amelie.jpg", info.posterUrl)
+    }
+
+    @Test
+    fun aWordlessPosterStaysWhenIMDbHasNoneOrAnotherHost() = runBlocking {
+        http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=ar") { wordlessOnlyAr }
+        http.on("omdb/tt0211915") { """{"Response":"True","Poster":"N/A"}""" }
+        val none = (metadata(lang = "ar", omdbProxy = OmdbApi.PROXY_URL).lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
+        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", none.posterUrl)
+    }
+
+    @Test
+    fun aPosterFromAnotherHostIsNeverTaken() = runBlocking {
+        http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=ar") { wordlessOnlyAr }
+        http.on("omdb/tt0211915") { """{"Response":"True","Poster":"https://evil.example/p.jpg"}""" }
+        val info = (metadata(lang = "ar", omdbProxy = OmdbApi.PROXY_URL).lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
+        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", info.posterUrl)
+    }
+
+    @Test
+    fun aTitledPosterNeverAsksOMDb() = runBlocking {
+        http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=ar") { amelieLocalizedAr }
+        metadata(lang = "ar", omdbProxy = OmdbApi.PROXY_URL).lookup(query("Amelie.2001.mkv"))
+        assertEquals(0, http.count("omdb"))
+    }
+
     @Test
     fun aFailedPosterCallKeepsTheSearchsAnswer() = runBlocking {
         http.on("include_adult=false&language=ar") { amelieSearchAr }
@@ -813,8 +853,8 @@ class OnlineMetadataTest {
     @Test
     fun aMissKeptBeforeTheEnglishSearchIsAskedAgain() {
         val q = query("Amelie.2001.mkv")
-        assertEquals("Film|amelie|2001||||en-US|pv2", q.cacheKey("en-US"))
-        assertEquals("Film|amelie|2001||||ar+en|pv2", q.cacheKey("ar"))
+        assertEquals("Film|amelie|2001||||en-US|pv3", q.cacheKey("en-US"))
+        assertEquals("Film|amelie|2001||||ar+en|pv3", q.cacheKey("ar"))
     }
 
     @Test
@@ -822,9 +862,9 @@ class OnlineMetadataTest {
         val tamil = MetaQuery(title = "Idiot", year = 2022, languages = listOf("ta"))
         val hindi = tamil.copy(languages = listOf("hi"))
         val none = tamil.copy(languages = emptyList())
-        assertEquals("Film|idiot|2022||||en-US|ta|pv2", tamil.cacheKey("en-US"))
-        assertEquals("Film|idiot|2022||||ar+en|hi|pv2", hindi.cacheKey("ar"))
-        assertEquals("Film|idiot|2022||||en-US|pv2", none.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||en-US|ta|pv3", tamil.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||ar+en|hi|pv3", hindi.cacheKey("ar"))
+        assertEquals("Film|idiot|2022||||en-US|pv3", none.cacheKey("en-US"))
         assertNotEquals(tamil.cacheKey("en-US"), hindi.cacheKey("en-US"))
     }
 
@@ -832,7 +872,7 @@ class OnlineMetadataTest {
     fun audioLanguagesInAnyOrderShareOneKey() {
         val a = MetaQuery(title = "Idiot", year = 2022, languages = listOf("ta", "hi"))
         val b = a.copy(languages = listOf("hi", "ta"))
-        assertEquals("Film|idiot|2022||||en-US|hi-ta|pv2", a.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||en-US|hi-ta|pv3", a.cacheKey("en-US"))
         assertEquals(a.cacheKey("en-US"), b.cacheKey("en-US"))
     }
 

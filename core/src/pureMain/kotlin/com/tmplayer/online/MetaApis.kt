@@ -170,7 +170,7 @@ class TmdbApi(
      * codes, `null` for posters with no words), for [MetaRules.poster] to choose from.
      */
     suspend fun localized(key: String, film: Boolean, id: String, language: String, imageLanguages: List<String>): MetaReply<Pair<MetaCandidate, List<MetaPoster>>> =
-        get(key, if (film) "movie/$id" else "tv/$id", "language=$language&append_to_response=images&include_image_language=${imageLanguages.joinToString(",")}") { json ->
+        get(key, if (film) "movie/$id" else "tv/$id", "language=$language&append_to_response=images,external_ids&include_image_language=${imageLanguages.joinToString(",")}") { json ->
             val candidate = if (film) movieCandidate(json) else tvCandidate(json)
             val posters = objects(json.optJSONObject("images")?.optJSONArray("posters")).mapNotNull { p ->
                 val path = p.optString("file_path").takeIf { it.startsWith("/") } ?: return@mapNotNull null
@@ -466,6 +466,7 @@ class TmdbApi(
         backdropUrl = image(it, "backdrop_path", BACKDROP_SIZE),
         originalLanguage = it.optString("original_language"),
         runtimeMin = it.optInt("runtime").takeIf { r -> r > 0 },
+        imdbId = it.optString("imdb_id").takeIf { id -> id.startsWith("tt") },
     )
 
     private fun tvCandidate(it: JSONObject): MetaCandidate {
@@ -480,6 +481,7 @@ class TmdbApi(
             backdropUrl = image(it, "backdrop_path", BACKDROP_SIZE),
             originalLanguage = it.optString("original_language"),
             runtimeMin = runtime,
+            imdbId = it.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { id -> id.startsWith("tt") },
         )
     }
 
@@ -750,8 +752,13 @@ class OmdbApi(
     /** The web proxy's route, without the id; blank has no proxy, so a blank key asks nothing. */
     private val proxyUrl: String = "",
 ) {
-    suspend fun scores(key: String, imdbId: String): MetaReply<List<MetaScore>> {
-        if (key.isBlank()) return viaProxy(imdbId)
+    suspend fun scores(key: String, imdbId: String): MetaReply<List<MetaScore>> = ask(key, imdbId, ::read) { emptyList() }
+
+    /** IMDb's poster for [imdbId] (OMDb's `Poster`), or null when OMDb lists none ("N/A") or an address that is not https. */
+    suspend fun poster(key: String, imdbId: String): MetaReply<String?> = ask(key, imdbId, ::readPoster) { null }
+
+    private suspend fun <T> ask(key: String, imdbId: String, reader: (JSONObject) -> MetaReply<T>, empty: () -> T): MetaReply<T> {
+        if (key.isBlank()) return viaProxy(imdbId, reader)
         limiter.acquire()
         val url = "$BASE/?i=${enc(imdbId)}&apikey=${enc(key)}"
         val request = HttpRequest("GET", url, mapOf("Accept" to "application/json", "User-Agent" to userAgent))
@@ -762,12 +769,12 @@ class OmdbApi(
         }
         // OMDb answers a refused or spent key with a 401 and its reason in the body.
         val json = runCatching { JSONObject(response.text) }.getOrNull()
-        if (json != null && (response.code in 200..299 || json.has("Error"))) return read(json)
-        if (response.code !in 200..299) return sort(response, DEFAULT_WAIT_MS) { emptyList() }
+        if (json != null && (response.code in 200..299 || json.has("Error"))) return reader(json)
+        if (response.code !in 200..299) return sort(response, DEFAULT_WAIT_MS) { empty() }
         return MetaReply.Failed(response.code)
     }
 
-    private suspend fun viaProxy(imdbId: String): MetaReply<List<MetaScore>> {
+    private suspend fun <T> viaProxy(imdbId: String, reader: (JSONObject) -> MetaReply<T>): MetaReply<T> {
         if (proxyUrl.isBlank()) return MetaReply.Failed(0)
         limiter.acquire()
         val request = HttpRequest("GET", "${proxyUrl.trimEnd('/')}/${enc(imdbId)}", mapOf("Accept" to "application/json", "User-Agent" to userAgent))
@@ -779,7 +786,7 @@ class OmdbApi(
         return when (response.code) {
             // The proxy's own spent day; its Retry-After is the time to midnight UTC, which SPENT already means.
             429 -> MetaReply.Throttled(SPENT)
-            in 200..299 -> runCatching { read(JSONObject(response.text)) }.getOrElse { MetaReply.Failed(response.code) }
+            in 200..299 -> runCatching { reader(JSONObject(response.text)) }.getOrElse { MetaReply.Failed(response.code) }
                 // A key problem on the proxy side is the proxy's, never the viewer's refused key.
                 .let { if (it === MetaReply.Refused) MetaReply.Failed(response.code) else it }
             else -> MetaReply.Failed(response.code)
@@ -819,6 +826,20 @@ class OmdbApi(
                 ?.takeIf { it in 0.0..100.0 }
                 ?.let { scores += MetaScore(ScoreSource.Metacritic, it) }
             return MetaReply.Ok(scores.filter { it.value > 0.0 }.sortedBy { it.source.ordinal })
+        }
+
+        /** The `Poster` of one OMDb answer: an https address, else null. */
+        fun readPoster(json: JSONObject): MetaReply<String?> {
+            if (json.optString("Response").equals("False", ignoreCase = true)) {
+                return when (val r = read(json)) {
+                    is MetaReply.Ok -> MetaReply.Ok(null)
+                    is MetaReply.Throttled -> r
+                    MetaReply.Refused -> MetaReply.Refused
+                    is MetaReply.Failed -> r
+                }
+            }
+            val url = json.optString("Poster").trim()
+            return MetaReply.Ok(url.takeIf { it.startsWith("https://") && it.length <= 512 })
         }
 
         /** "8.5", "1,234,567" or "92" as a number; "N/A", blank or anything else as null. */

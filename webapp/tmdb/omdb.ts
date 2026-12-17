@@ -41,6 +41,8 @@ export interface OmdbScores {
     imdbRating?: string
     imdbVotes?: string
     Metascore?: string
+    /** IMDb's poster address; the app keeps it only from an allowed image host. */
+    Poster?: string
     Ratings?: { Source: string; Value: string }[]
 }
 
@@ -63,6 +65,7 @@ export function readOmdb(raw: unknown): OmdbVerdict {
             const v = text(o[k])
             if (v !== undefined) body[k] = v
         }
+        if (typeof o.Poster === 'string' && o.Poster.length <= 400 && o.Poster.startsWith('https://m.media-amazon.com/')) body.Poster = o.Poster
         if (Array.isArray(o.Ratings)) {
             const ratings: { Source: string; Value: string }[] = []
             for (const r of o.Ratings.slice(0, MAX_RATINGS)) {

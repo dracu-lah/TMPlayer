@@ -386,8 +386,9 @@ object MetaRules {
     enum class ArtKind { Poster, Backdrop }
 
     /**
-     * One art choice for every language. Posters: UI language first, then English, then textless
-     * (`null`/`xx`), then the title's [original] language, so a tile shows the title. Backdrops keep
+     * One art choice for every language. Posters: UI language first, then English, then the title's
+     * [original] language, and textless (`null`/`xx`) only last (T30: a tile shows the title, so
+     * the caller tries IMDb's poster before a wordless one, see [wordless]). Backdrops keep
      * textless first (the logo is drawn separately), then the same order. Within each tier, community vote count
      * comes before vote average (averages under [ART_MIN_VOTES] votes are ignored), and widest
      * wins a tie. Rejects wrong shapes (banners/squares for posters, tall/banner for backdrops)
@@ -407,10 +408,10 @@ object MetaRules {
             val lang = p.language?.lowercase()?.takeIf { it.isNotBlank() && it != "xx" }
             val poster = kind == ArtKind.Poster
             return when {
-                lang == null -> if (poster) 2 else 0
+                lang == null -> if (poster) 3 else 0
                 lang == ui -> if (poster) 0 else 1
                 lang == "en" -> if (poster) 1 else 2
-                lang == first -> 3
+                lang == first -> if (poster) 2 else 3
                 else -> null
             }
         }
@@ -435,6 +436,9 @@ object MetaRules {
         if (avgA != avgB) return avgA > avgB
         return a.width > b.width
     }
+
+    /** True for art with no words on it (no language, or TMDB's `xx`). */
+    fun wordless(p: MetaPoster): Boolean = p.language?.lowercase()?.takeIf { it.isNotBlank() && it != "xx" } == null
 
     fun poster(posters: List<MetaPoster>, uiLanguage: String, original: String?): MetaPoster? =
         art(posters, uiLanguage, original, ArtKind.Poster)

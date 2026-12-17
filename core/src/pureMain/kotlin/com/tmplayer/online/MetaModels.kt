@@ -165,7 +165,7 @@ data class MetaQuery(
 
     companion object {
         /** Marks the poster-pick rule in [cacheKey]: bump it and kept answers are asked again, so posters are chosen anew. */
-        private const val POSTER_RULE = "pv2"
+        private const val POSTER_RULE = "pv3"
         private val FORCED = Regex("""\{tmdb-(\d{1,9})\}""", RegexOption.IGNORE_CASE)
         private val FANSUB_GROUP = Regex("""^\s*\[[^\]]{2,40}\]""")
         private val DASH_EPISODE = Regex("""\s-\s\d{1,4}(?:v\d)?(?:\s|\(|\[|$)""")
