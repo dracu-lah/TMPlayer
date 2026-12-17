@@ -185,6 +185,9 @@ object MediaText {
         if (base.isEmpty()) return true
         // A story saved from Instagram is named by its media id: "AQN" or "AQO" and sixty random characters.
         if (INSTAGRAM_ID.matches(shown) || (shown.length >= 16 && looksLikeAnId(shown))) return true
+        // "Th.mp4": a Latin name of one or two letters and nothing else says nothing a viewer can choose by
+        // (a two character title in another script, "鬼滅", is a real one and stays).
+        if (base.length <= 2 && base.all { it in 'a'..'z' }) return true
         return GENERIC_NAMES.any { it.matches(base) }
     }
 
