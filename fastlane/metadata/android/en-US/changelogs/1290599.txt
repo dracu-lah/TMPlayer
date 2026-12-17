@@ -1,0 +1,2 @@
+- The Google Play version follows Play's rules for online search and subtitles
+- Desktop tests run on Windows again
