@@ -2,7 +2,6 @@ package com.tmplayer.data
 
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
-import com.tmplayer.player.StreamStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -221,6 +220,8 @@ object OfflineDownloads {
         /** Smoothed, not the last tick's delta. See [sample] for why that matters. */
         val bytesPerSecond: Long = 0,
         val sampledAtMs: Long = 0,
+        /** How long the rate has been measured while running; no time left is shown before [DownloadRate.MIN_SPAN_MS]. */
+        val rateSpanMs: Long = 0,
         /** When it was asked for, counting from the start of the queue: the order rows are drawn in. */
         val order: Long = 0,
         /** While [stage] is [Stage.Moving], how much of the file is in the Downloads folder so far. */
@@ -245,8 +246,8 @@ object OfflineDownloads {
         /** Seconds still to wait, or `null` while the rate is too slow or too new to mean anything. */
         val remainingSeconds: Long?
             get() {
-                if (totalBytes <= 0) return null
-                return StreamStats.secondsForBytes(totalBytes - downloadedBytes, bytesPerSecond)
+                if (totalBytes <= 0 || stage != Stage.Running) return null
+                return DownloadRate.etaSeconds(totalBytes - downloadedBytes, bytesPerSecond, rateSpanMs)
             }
 
         /**
@@ -497,6 +498,7 @@ object OfflineDownloads {
                     // on a paused row reads as though it were still coming down.
                     bytesPerSecond = if (stage == Stage.Running) previous.bytesPerSecond else 0,
                     sampledAtMs = if (stage == Stage.Running) previous.sampledAtMs else 0,
+                    rateSpanMs = if (stage == Stage.Running) previous.rateSpanMs else 0,
                     heldByPlayer = stage == Stage.Moving && previous.heldByPlayer,
                 )
                 )
@@ -521,23 +523,27 @@ object OfflineDownloads {
         if (previous.stage != Stage.Running) return@update map
         val elapsedMs = nowMs - previous.sampledAtMs
         val ready = previous.sampledAtMs > 0 && elapsedMs >= MIN_SAMPLE_MS
+        // A clock that went back gives a negative gap: start over from this reading.
+        val clockBack = previous.sampledAtMs > 0 && elapsedMs < 0
         val rate = when {
+            clockBack -> 0.0
             !ready -> previous.bytesPerSecond.toDouble()
             else -> {
                 val instant = ((downloadedBytes - previous.downloadedBytes) * 1000.0 / elapsedMs)
                     .coerceAtLeast(0.0)
-                if (previous.bytesPerSecond <= 0L) {
-                    instant
-                } else {
-                    previous.bytesPerSecond * (1 - SMOOTHING) + instant * SMOOTHING
-                }
+                DownloadRate.smooth(previous.bytesPerSecond.toDouble(), instant, elapsedMs)
             }
         }
         map + (
             fileId to previous.copy(
                 downloadedBytes = downloadedBytes,
-                bytesPerSecond = rate.toLong().coerceAtLeast(0L),
-                sampledAtMs = if (ready || previous.sampledAtMs == 0L) nowMs else previous.sampledAtMs,
+                bytesPerSecond = DownloadRate.toRate(rate),
+                sampledAtMs = if (ready || clockBack || previous.sampledAtMs == 0L) nowMs else previous.sampledAtMs,
+                rateSpanMs = when {
+                    clockBack -> 0L
+                    ready -> previous.rateSpanMs + elapsedMs
+                    else -> previous.rateSpanMs
+                },
             )
             )
         }
@@ -564,6 +570,7 @@ object OfflineDownloads {
                     heldByPlayer = heldByPlayer,
                     bytesPerSecond = 0,
                     sampledAtMs = 0,
+                    rateSpanMs = 0,
                 )
                 )
         }
@@ -581,8 +588,6 @@ object OfflineDownloads {
     /** Shorter than this and the clock, not the network, is what is being measured. */
     private const val MIN_SAMPLE_MS = 500L
 
-    /** How much of each new reading to believe: low enough that one stalled second does not show. */
-    private const val SMOOTHING = 0.3
 }
 
 /**

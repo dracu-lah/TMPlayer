@@ -1665,4 +1665,25 @@ class GarbageInputTest {
         }
         assertNoFailures()
     }
+
+    /** Download time left: NaN, negative, huge and zero inputs never throw and never draw a number. */
+    @Test
+    fun downloadRateGarbageGivesNoEstimate() {
+        val doubles = listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1.0, 0.0, 1e308)
+        val longs = listOf(Long.MIN_VALUE, -1L, 0L, 1L, Long.MAX_VALUE)
+        for (a in doubles) for (b in doubles) for (dt in longs) {
+            survive("DownloadRate.smooth", "$a $b $dt") {
+                val r = DownloadRate.smooth(a, b, dt)
+                check(r.isFinite() && r >= 0.0) { "bad rate $r" }
+                check(DownloadRate.toRate(r) >= 0L) { "bad toRate" }
+            }
+        }
+        for (rem in longs) for (rate in longs) for (span in longs) {
+            survive("DownloadRate.etaSeconds", "$rem $rate $span") {
+                val eta = DownloadRate.etaSeconds(rem, rate, span)
+                check(eta == null || eta in 1..DownloadRate.MAX_SECONDS) { "bad eta $eta" }
+            }
+        }
+        assertNoFailures()
+    }
 }
