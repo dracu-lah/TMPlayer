@@ -250,7 +250,10 @@ private fun logoInMemory(online: OnlineMetadata, meta: MetaInfo): Boolean {
  */
 @Composable
 fun rememberSeriesMetaState(series: com.tmplayer.data.Series): MetaState<MetaInfo> {
-    val own = rememberMetaState(series.cover, showOnly = true)
+    // A fix made on any episode's file counts, not only the cover's (newest correction wins).
+    val corrections by com.tmplayer.ui.components.rememberCorrections()
+    val carrier = remember(series, corrections) { com.tmplayer.data.VideoCorrections.matchCarrier(series, corrections) }
+    val own = rememberMetaState(carrier ?: series.cover, showOnly = true)
     var step by remember(series.key, series.cover.id) { mutableIntStateOf(0) }
     val needed = own.value == null && own.settled
     // Worked out only once the cover's own name has come back empty: most shows never need it.

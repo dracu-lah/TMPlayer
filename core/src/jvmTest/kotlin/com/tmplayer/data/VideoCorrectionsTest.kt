@@ -138,4 +138,38 @@ class VideoCorrectionsTest {
         // A hand-edited value that is no pick restores as no correction rather than breaking the restore.
         assertTrue(VideoCorrection.decode(restored.memory["fix_-1001234_57"] as? String).isEmpty)
     }
+
+    private fun episode(n: Long, date: Int) = MediaItem(
+        chatId = 7, messageId = n, fileId = n.toInt(), title = "Harbour.Notes.S01E0$n.mkv", sizeBytes = 1, durationSec = 60,
+        mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = date,
+        fileName = "Harbour.Notes.S01E0$n.mkv", caption = "",
+    )
+
+    @Test
+    fun `a fix made on episode 3 is found from a device whose cover is episode 1`() {
+        // Device B: episode 1 is the newest upload, so it is the cover; the fix lives on episode 3.
+        val files = listOf(episode(1, date = 90), episode(2, date = 20), episode(3, date = 30))
+        val series = (SeriesShelf.arrange(files, emptyMap()).single() as ShelfEntry.Show).series
+        assertEquals(1L, series.cover.messageId)
+        val fix = VideoCorrection(pick = PosterPick(321, show = true))
+        // Through sync: A writes the line, the document carries it, B reads it back.
+        val raw = mapOf<String, Any>("fix_7_3" to fix.encode(), "fixat_7_3" to 5L)
+        val doc = SyncDocument(corrections = SyncDocuments.correctionsOf(raw))
+        val read = (SyncDocuments.decode(SyncDocuments.encode(doc).bytes, 7) as SyncRead.Ok).doc
+        val onB = read.corrections.associate { "${it.chatId}:${it.messageId}" to VideoCorrection.decode(it.text) }
+        assertEquals(fix, onB["7:3"])
+        assertEquals(3L, VideoCorrections.matchCarrier(series, onB)?.messageId)
+        // No correction, or only a garbage one: the cover answers as before.
+        assertNull(VideoCorrections.matchCarrier(series, emptyMap()))
+        assertNull(VideoCorrections.matchCarrier(series, mapOf("7:3" to VideoCorrection.decode("tmdb=film:\u0000\ngarbage"))))
+        assertNull(VideoCorrections.matchCarrier(series, mapOf("7:3" to VideoCorrection(separate = true), "9:9" to fix)))
+    }
+
+    @Test
+    fun `with fixes on several episodes the newest file's fix wins`() {
+        val files = listOf(episode(1, date = 10), episode(2, date = 20), episode(3, date = 30))
+        val series = (SeriesShelf.arrange(files, emptyMap()).single() as ShelfEntry.Show).series
+        val all = mapOf("7:1" to VideoCorrection(title = "Old"), "7:2" to VideoCorrection(pick = PosterPick(5)))
+        assertEquals(2L, VideoCorrections.matchCarrier(series, all)?.messageId)
+    }
 }
