@@ -9,6 +9,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -208,11 +209,81 @@ class RarVolumesTest {
         assertTrue(ArchiveWindows.isRarVolume("Saw.VI.part3.rar"))
         assertFalse(ArchiveWindows.isRarVolume("Saw.VI.2160p.rar"))
         assertFalse(ArchiveWindows.isRarVolume("Saw.VI.2160p.rar.001"))
-        // Old style volumes are not followed: named, as before.
-        assertNull(SplitPieces.pieceOf("Saw.VI.2160p.r00"))
+        // Old style: .rar is volume 1, .r00 volume 2. Opened alone, a later volume is still named.
+        assertEquals(2, SplitPieces.pieceOf("Saw.VI.2160p.r00")?.number)
+        assertEquals(3, SplitPieces.pieceOf("Saw.VI.2160p.R01")?.number)
+        assertEquals("Saw.VI.2160p.rar", SplitPieces.pieceOf("Saw.VI.2160p.r01")?.base)
         assertFalse(Archives.opensAsContainer("Saw.VI.2160p.r00"))
-        // A title with "Part" in it is no volume.
-        assertNull(SplitPieces.pieceOf("Indie Top Part2-part1.rar"))
+        assertNotNull(Archives.blockedOnOpen("Saw.VI.2160p.r01"))
+        // A title with "Part" and no number is no volume.
+        assertNull(SplitPieces.pieceOf("Indie Top Part Two.rar"))
+    }
+
+    @Test
+    fun `part names with spaces, underscores and any case are volumes (Khris)`() {
+        for ((name, number) in listOf("Movie Part1.rar" to 1, "Movie Part3.RAR" to 3, "Movie_part01.rar" to 1, "Movie-Part_2.rar" to 2, "Movie.PART12.rar" to 12)) {
+            val piece = SplitPieces.pieceOf(name)
+            assertEquals(number, piece?.number, name)
+            assertEquals(true, piece?.rarVolume, name)
+            assertTrue(Archives.opensAsContainer(name), name)
+            assertNull(Archives.blockedOnOpen(name), name)
+        }
+        assertEquals(SplitPieces.pieceOf("Movie Part1.rar")?.key, SplitPieces.pieceOf("Movie_part02.rar")?.key)
+    }
+
+    @Test
+    fun `an old style set is one video joined by name, a lone later volume is not`() {
+        fun item(id: Long, name: String, size: Long) = MediaItem(
+            chatId = 1, messageId = id, fileId = id.toInt(), title = name, sizeBytes = size, durationSec = 0,
+            mimeType = "application/x-rar-compressed", thumbnailFileId = 0, miniThumbnail = null, date = id.toInt(), fileName = name,
+        )
+        val gb = 1_500_000_000L
+        val joined = SplitPieces.join(listOf(item(1, "Show.1080p.rar", gb), item(2, "Show.1080p.r00", gb), item(3, "Show.1080p.r01", 90_000_000)))
+        assertEquals(1, joined.size)
+        assertEquals(3, joined.single().pieces.size)
+        assertEquals("Show.1080p.rar", joined.single().pieces.first().fileName)
+        // A whole RAR beside others is not folded.
+        assertEquals(1, SplitPieces.join(listOf(item(1, "Other.rar", gb))).size)
+        // A lone .r01 is a set of one, whose first volume is missing.
+        val lone = SplitPieces.join(listOf(item(5, "Show.1080p.r01", gb))).single()
+        assertEquals(3, lone.splitPiece?.number)
+    }
+
+    @Test
+    fun `two raw MKV pieces named part001 and part002 join as one video (SAGAR)`() {
+        fun item(id: Long, name: String, size: Long) = MediaItem(
+            chatId = 1, messageId = id, fileId = id.toInt(), title = name, sizeBytes = size, durationSec = 0,
+            mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = id.toInt(), fileName = name,
+        )
+        val base = "Ramayana.2026.1080p.JHS.WEB-DL.Hindi.DDP5.1.H.264"
+        val joined = SplitPieces.join(listOf(item(1, "$base.part001.mkv", 4_294_967_296), item(2, "$base.part002.mkv", 2_790_000_000))).single()
+        assertEquals(2, joined.pieces.size)
+        assertEquals(7_084_967_296, joined.sizeBytes)
+    }
+
+    @Test
+    fun `zip and rar pieces whose dot became a separator are pieces (Arleyson)`() {
+        for (name in listOf("Movie_zip.001", "Movie zip.002", "Movie-ZIP.003", "Quarteto_Fant_leg_zip.001")) {
+            assertEquals(true, SplitPieces.pieceOf(name)?.base?.endsWith(".zip"), name)
+            assertTrue(Archives.opensAsContainer(name), name)
+            assertNull(Archives.blockedOnOpen(name), name)
+        }
+        assertEquals("Movie.rar", SplitPieces.pieceOf("Movie_rar.001")?.base)
+        assertEquals(SplitPieces.pieceOf("Movie_zip.001")?.key, SplitPieces.pieceOf("Movie.zip.002")?.key)
+        assertEquals(ArchiveKind.Zip, Archives.kindOf("Movie_zip.001"))
+        // Split .mkv names are untouched.
+        assertEquals("Movie.mkv", SplitPieces.pieceOf("Movie.mkv.001")?.base)
+    }
+
+    @Test
+    fun `content sniff tells a ZIP and a RAR from a video, and survives garbage`() {
+        assertEquals(ArchiveSniff.Kind.Zip, ArchiveSniff.kind(byteArrayOf(0x50, 0x4B, 3, 4, 0, 0)))
+        assertEquals(ArchiveSniff.Kind.Rar4, ArchiveSniff.kind("Rar!".encodeToByteArray() + byteArrayOf(0x1A, 7, 0, 9)))
+        assertEquals(ArchiveSniff.Kind.Rar5, ArchiveSniff.kind("Rar!".encodeToByteArray() + byteArrayOf(0x1A, 7, 1, 0, 9)))
+        assertNull(ArchiveSniff.kind(ByteArray(0)))
+        assertNull(ArchiveSniff.kind(byteArrayOf(0x50, 0x4B, 3)))
+        assertNull(ArchiveSniff.kind(Random(4).nextBytes(4096).also { it[0] = 0 }))
+        assertNull(ArchiveSniff.kind(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()) + ByteArray(100)))
     }
 
     @Test
