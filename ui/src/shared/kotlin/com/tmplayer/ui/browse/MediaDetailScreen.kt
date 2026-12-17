@@ -424,10 +424,13 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
         if (back.tookFocus()) return@LaunchedEffect
         // Play, else the first action or row; retried each frame until something takes focus
         // (the page closing cancels this), not a fixed three tries.
+        // With a Play action the Enter fallback waits about 2 s (Play can attach late on a slow
+        // box); Enter takes the first focusable in the tree, which is the Synopsis above Play.
+        val enterAfter = if (page.firstAction != null) 45 else 3
         var tries = 0
         while (true) {
             val landed = runCatching { page.firstAction?.requestFocus() }.getOrNull() == true ||
-                (tries >= 3 && focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter))
+                (tries >= enterAfter && focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter))
             if (landed) break
             tries++
             if (tries > 3) kotlinx.coroutines.delay(50) else androidx.compose.runtime.withFrameNanos { }

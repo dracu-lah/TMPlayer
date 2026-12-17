@@ -63,6 +63,13 @@ object SeasonDownload {
     fun anySavable(season: SeriesSeason): Boolean =
         season.episodes.any { episode -> episode.copies.any { it.canBeSaved } }
 
+    /**
+     * Whether [season] has copies and none may be saved: a chat that restricts saving. A season of
+     * only Missing episodes has no copies, so it is not restricted: its button shows, disabled.
+     */
+    fun restricted(season: SeriesSeason): Boolean =
+        season.episodes.any { it.copies.isNotEmpty() } && !anySavable(season)
+
     /** What a season's download button stands for now; see [state]. */
     enum class State {
         /** Something is left to fetch: the button queues it. */

@@ -122,6 +122,14 @@ class SeasonDownloadTest {
         val show = showOf((1..2).map { video("Closed.Room.S01E0$it.mkv", canBeSaved = false) })
         assertFalse(SeasonDownload.anySavable(show.seasons.single()))
         assertTrue(SeasonDownload.anySavable(twoSizes().seasons.first()))
+        assertTrue(SeasonDownload.restricted(show.seasons.single()))
+        assertFalse(SeasonDownload.restricted(twoSizes().seasons.first()))
+    }
+
+    @Test
+    fun `a season with no copies at all is not restricted so its button can show disabled`() {
+        val empty = SeriesSeason(number = 1, episodes = emptyList())
+        assertFalse(SeasonDownload.restricted(empty))
     }
 
     private fun state(
