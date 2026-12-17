@@ -6960,7 +6960,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             ) return
             if (retryWithoutTunneling(error)) return
             if ((error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
-                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED) &&
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                    EngineFailures.isExtractorBug(error)) &&
                 isExpectedVideoItem(mediaMime, mediaFileName) &&
                 retryWithFfmpegExtractor(error.errorCodeName)
             ) return
