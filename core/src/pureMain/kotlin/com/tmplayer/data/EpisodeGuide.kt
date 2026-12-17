@@ -196,7 +196,8 @@ object EpisodeGuide {
         val differs = known > 0 && (held.keys.maxOrNull() ?: 0) > known
         val counted = if (provider.isEmpty() && !differs && season > 0) (1..count).toList() else emptyList()
         val covered = if (held.isEmpty()) emptySet() else coveredByLongerFiles(held.values)
-        val numbers = (held.keys + (if (differs) emptyList() else provider.keys) + counted).sortedDistinct()
+        // Specials come from the chat alone: a provider's season 0 lists dozens that no chat holds (names kept for held ones).
+        val numbers = (held.keys + (if (differs || season == 0) emptyList() else provider.keys) + counted).sortedDistinct()
         val begun = info?.airDate?.let { it <= today } ?: true
         return numbers.mapNotNull { n ->
             val mine = held[n]

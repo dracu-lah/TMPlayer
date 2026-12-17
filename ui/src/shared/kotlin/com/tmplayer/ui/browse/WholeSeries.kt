@@ -21,10 +21,18 @@ import kotlinx.coroutines.CancellationException
  * so opening it again draws it whole at once and asks again only behind it.
  */
 @Composable
-fun rememberWholeSeries(series: Series): Series {
-    val whole by produceState(WholeSeries.peek(series) ?: series, series) {
-        val read = runCatching { WholeSeries.read(series) }.getOrElse { failure ->
-            if (failure is CancellationException) throw failure
+fun rememberWholeSeries(series: Series): Series = rememberWhole(series).series
+
+/** [rememberWholeSeries] with whether the show is known to be whole, for pages that count what is missing. */
+@Composable
+fun rememberWhole(series: Series): WholeSeries.Whole {
+    val whole by produceState(WholeSeries.peek(series) ?: WholeSeries.Whole(series, false), series) {
+        val read = try {
+            WholeSeries.read(series) { partial -> if (partial != value) value = partial }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            println("WholeSeries: read failed: ${failure.message}")
             null
         }
         if (read != null && read != value) value = read
@@ -34,7 +42,10 @@ fun rememberWholeSeries(series: Series): Series {
 
 /** The searches behind [rememberWholeSeries], and what they found, by show. */
 object WholeSeries {
-    private val kept = LruMap<String, Series>(KEPT)
+    /** A show as far as it was read, and whether its whole chat was (false: offline, over the budget, stopped). */
+    data class Whole(val series: Series, val complete: Boolean)
+
+    private val kept = LruMap<String, Whole>(KEPT)
 
     /**
      * The smallest video the search keeps: the viewer's "Smallest video shown", told by Home each
@@ -44,28 +55,44 @@ object WholeSeries {
     var floor: Long = SizeFilter.DEFAULT_MIN
 
     /** [series] as made whole before, when that still holds every episode it has now. */
-    fun peek(series: Series): Series? =
-        kept[keyOf(series)]?.takeIf { it.episodeCount >= series.episodeCount && it.key == series.key }
+    fun peek(series: Series): Whole? =
+        kept[keyOf(series)]?.takeIf { it.series.episodeCount >= series.episodeCount && it.series.key == series.key }
 
     /**
      * Searches [series]' chat for it ([fetch], Telegram by default), within the smallest video shown ([floor]) so a short sample is not taken for an episode, and folds in what belongs to it.
+     * [onFold] hears the show every [SeriesFill.FOLD_EVERY] pages. The result is complete only
+     * when the search reached the end of the chat; a failed or empty fetch, or the page budget, leaves it partial.
      */
     suspend fun read(
         series: Series,
         fetch: suspend (chatId: Long, query: String, cursors: MediaCursors, topicId: Int) -> MediaPage? = ::telegram,
-    ): Series {
-        val query = SeriesFill.queryOf(series) ?: return series
+        onFold: (Whole) -> Unit = {},
+    ): Whole {
+        val before = peek(series)
+        if (before?.complete == true) return before
+        val query = SeriesFill.queryOf(series) ?: return Whole(series, true)
         val chatId = series.cover.chatId
         val topic = series.cover.topicId
         val found = ArrayList<MediaItem>()
         var cursors = MediaCursors()
-        for (page in 0 until SeriesFill.MAX_PAGES) {
-            val read = fetch(chatId, query, cursors, topic) ?: break
-            found += read.items.filter { SizeFilter.matches(it.sizeBytes, floor, SizeFilter.DEFAULT_MAX) }
-            if (read.endReached || read.cursors.allDone) break
-            cursors = read.cursors
+        var complete = false
+        try {
+            for (page in 1..SeriesFill.MAX_PAGES) {
+                val read = fetch(chatId, query, cursors, topic) ?: break
+                found += read.items.filter { SizeFilter.matches(it.sizeBytes, floor, SizeFilter.DEFAULT_MAX) }
+                if (read.endReached || read.cursors.allDone) {
+                    complete = true
+                    break
+                }
+                cursors = read.cursors
+                if (page % SeriesFill.FOLD_EVERY == 0) onFold(Whole(SeriesFill.merge((before?.series ?: series), found), false))
+            }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            println("WholeSeries: search stopped: ${failure.message}")
         }
-        val whole = SeriesFill.merge(peek(series) ?: series, found)
+        val whole = Whole(SeriesFill.merge(before?.series ?: series, found), complete)
         kept[keyOf(series)] = whole
         return whole
     }

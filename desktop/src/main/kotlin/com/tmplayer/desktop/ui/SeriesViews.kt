@@ -240,7 +240,8 @@ internal fun SeriesPage(
     outsideChat: Boolean = true,
 ) {
     // Every episode its chat holds, not only those the screen behind had read.
-    val whole = com.tmplayer.ui.browse.rememberWholeSeries(shown)
+    val wholeRead = com.tmplayer.ui.browse.rememberWhole(shown)
+    val whole = wholeRead.series
     // Group versions of an episode (issue #43): one row with a versions chip, or a row per version.
     val groupVersions by state.settings.groupEpisodeVersions.collectAsState(initial = true)
     val picks by state.settings.copyPicks.collectAsState(initial = emptyMap())
@@ -285,6 +286,7 @@ internal fun SeriesPage(
         }
         SeriesPanel(
             series = series,
+            complete = wholeRead.complete,
             watch = watch,
             onFixMatch = if (fixItem != null) ({ fixing = true }) else null,
             versions = if (groupVersions) {

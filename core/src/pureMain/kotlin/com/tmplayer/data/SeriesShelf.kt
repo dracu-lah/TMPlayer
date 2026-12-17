@@ -894,6 +894,8 @@ object SeriesShelf {
             .groupBy { it.season }
             .sortedByKey()
             .map { (number, list) -> SeriesSeason(number, list.sortedWith(compareBy({ it.episode }, { it.part }))) }
+            // Specials (season 0) come last, so a show opens on its first season and "up next" is never a special.
+            .let { all -> all.filter { it.number != 0 } + all.filter { it.number == 0 } }
         // "harbour_notes_720p" is the same show as "Harbour.Notes", but the second is how to write it.
         // A file that joined under another name is a last resort for the title.
         // Each title keyed once, not once per comparison of a sort.
