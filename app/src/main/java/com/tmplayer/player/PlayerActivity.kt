@@ -7921,7 +7921,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             App.backgroundScope.launch { val _ = runCatching { WatchCache.claimAll(context, claimed, title) } }
         }
         boundPieces(streamed)
-        if (isZipName(all.first().fileName)) {
+        // The name says ZIP or RAR, or the first bytes do (a "Movie.mkv.001" that is a ZIP).
+        val archived = isZipName(all.first().fileName) || sniffedArchive(client, sources)
+        if (archived) {
             // A ZIP's directory is in its last piece: a missing piece means it cannot be read. A RAR
             // set's volumes each carry their own headers, so its video plays up to the first one missing.
             val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(all.first().fileName)
@@ -7938,14 +7940,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         return true
     }
 
-    /**
-     * Reads the archive's headers through the joined pieces and finds the stored video in it: where
-     * its bytes are in them ([com.tmplayer.data.ArchiveWindows]), one window for a ZIP or a RAR, one a
-     * volume for a RAR set ([volumes]), which [joinedUri] shows to the player as the whole file. Null
-     * with the reason on screen when the archive cannot be read, holds no video, or its video is
-     * compressed or locked and so cannot stream. A RAR set short of a volume plays up to it, and says so.
-     */
-    private suspend fun archiveWindows(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, volumes: Boolean): List<com.tmplayer.data.ArchiveSlice>? {
+    /** Whether piece 0's first bytes are a ZIP or a RAR whatever the name; logged under `Archive` without the file name. */
+    private suspend fun sniffedArchive(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): Boolean {
+        val kind = com.tmplayer.data.ArchiveSniff.kindOf(joinedReader(client, sources))
+        Log.i("Archive", "sniff: ${kind ?: "none"}")
+        return kind != null
+    }
+
+    private fun joinedReader(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): com.tmplayer.data.ZipSource {
         val whole = joinedUri(sources)
         val total = sources.sumOf { it.second }
         val factory = JoinedDataSource.Factory(
@@ -7953,7 +7955,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             DefaultDataSource.Factory(this, TdDataSource.Factory(client)),
             ::leftPiece,
         )
-        val archive = object : com.tmplayer.data.ZipSource {
+        return object : com.tmplayer.data.ZipSource {
             override val size: Long = total
             override suspend fun read(offset: Long, length: Int): ByteArray? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val want = minOf(length.toLong(), total - offset).toInt()
@@ -7978,6 +7980,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             }
         }
+    }
+
+    /**
+     * Reads the archive's headers through the joined pieces and finds the stored video in it: where
+     * its bytes are in them ([com.tmplayer.data.ArchiveWindows]), one window for a ZIP or a RAR, one a
+     * volume for a RAR set ([volumes]), which [joinedUri] shows to the player as the whole file. Null
+     * with the reason on screen when the archive cannot be read, holds no video, or its video is
+     * compressed or locked and so cannot stream. A RAR set short of a volume plays up to it, and says so.
+     */
+    private suspend fun archiveWindows(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, volumes: Boolean): List<com.tmplayer.data.ArchiveSlice>? {
+        val archive = joinedReader(client, sources)
         return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, if (volumes) sources.map { it.second } else null)) {
             is com.tmplayer.data.ArchiveWindows.Opened.Refused -> {
                 showError(opened.reason, retryable = opened.retryable)

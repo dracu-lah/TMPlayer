@@ -398,7 +398,13 @@ class TelegramPlayerMedia(
         )
         var name = SplitPieces.baseOf(playable.first().fileName.ifBlank { item.fileName })
         var played: StreamBytes = bytes
-        if (com.tmplayer.data.Archives.opensAsContainer(name)) {
+        // The name says ZIP or RAR, or the first bytes do (a "Movie.mkv.001" that is a ZIP).
+        val sniffed = com.tmplayer.data.ArchiveSniff.kindOf(object : com.tmplayer.data.ZipSource {
+            override val size: Long = bytes.size
+            override suspend fun read(offset: Long, length: Int): ByteArray? = bytes.readRange(offset, length)
+        })
+        if (sniffed != null) Logger.i("Archive", "sniff: $sniffed")
+        if (com.tmplayer.data.Archives.opensAsContainer(name) || sniffed != null) {
             // A ZIP's directory is in its last piece: a missing piece means it cannot be read. A RAR
             // set's volumes each carry their own headers, so its video plays up to the first one missing.
             val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(playable.first().fileName)

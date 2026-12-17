@@ -19,6 +19,17 @@ object ArchiveSniff {
         else -> null
     }
 
+    /** The archive the first 8 bytes of [source] say it is; null for a video, random bytes or a read that fails. */
+    suspend fun kindOf(source: ZipSource): Kind? {
+        if (source.size < 4) return null
+        val head = runCatching { source.read(0, minOf(8L, source.size).toInt()) }.getOrNull() ?: return null
+        return kind(head)
+    }
+
+    /** Whether the joined [source] takes the archive path: its name says so, or its first bytes do whatever the name. */
+    suspend fun takesArchivePath(name: String, source: ZipSource): Boolean =
+        Archives.opensAsContainer(name) || kindOf(source) != null
+
     private fun startsWith(head: ByteArray, magic: ByteArray): Boolean =
         head.size >= magic.size && magic.indices.all { head[it] == magic[it] }
 }
