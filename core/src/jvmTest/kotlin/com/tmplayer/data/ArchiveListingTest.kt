@@ -54,8 +54,8 @@ class ArchiveListingTest {
     fun `every reason says the file cannot be played and what to do`() {
         for (name in listOf("A.1080p.rar", "A.1080p.part1.rar", "A.1080p.7z")) {
             val reason = file(name).reason
-            assertTrue(reason.startsWith("Compressed"), reason)
-            assertTrue("cannot be played" in reason, reason)
+            assertTrue("cannot play" in reason, reason)
+            assertTrue("file manager" in reason, reason)
         }
         assertTrue("password" in file("A.1080p.rar", locked = true).reason)
         assertTrue("very large" in file("A.1080p.rar", size = 3 * gb).reason)
