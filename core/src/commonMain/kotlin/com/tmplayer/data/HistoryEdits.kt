@@ -115,6 +115,42 @@ object HistoryEdits {
         return HistoryUndo(resume, earlier, later, 1, marked)
     }
 
+    /**
+     * Mark as watched for many videos at once (a chat's selection, GitHub 59): one write for the ticks,
+     * each taken off Watch later with its copies, every place forgotten so they leave Continue
+     * watching. Only the ticks written here are taken off again by Undo, so a video that was already
+     * watched keeps its day.
+     */
+    suspend fun markManyWatched(
+        settings: SettingsStore,
+        watched: WatchedStore,
+        items: List<MediaItem>,
+        chatTitle: String,
+        now: Long = System.currentTimeMillis(),
+    ): HistoryUndo {
+        val videos = items.distinctBy { it.chatId to it.messageId }
+        if (videos.isEmpty()) return HistoryUndo(emptyMap(), emptyList(), emptyList(), 0)
+        val every = videos.flatMap { idsOf(it) }.distinct()
+        val already = watched.markedAmong(every)
+        val later = watched.watchLater.take(every)
+        val resume = settings.takeResume(every)
+        // A moment apart, so the Watched list keeps the selection's order.
+        val records = videos.mapIndexed { index, item ->
+            WatchedRecord.of(item, chatTitle, now - (videos.size - 1 - index), manual = true)
+        }
+        watched.markAllWatched(records, videos.flatMap { it.versions })
+        pushLater(settings, resume.isNotEmpty())
+        val written = videos.flatMap { listOf(it) + it.versions }
+            .filter { ProgressKeys.of(it.chatId, it.messageId) !in already }
+            .map { it.chatId to it.messageId }.distinct()
+        return HistoryUndo(resume, emptyList(), later, videos.size, written)
+    }
+
+    /** Mark as unwatched for many videos at once: the ticks off, on every copy, in one write. */
+    suspend fun markManyUnwatched(watched: WatchedStore, items: List<MediaItem>) {
+        watched.markUnwatchedMany(items.flatMap { listOf(it) + it.versions }.map { it.chatId to it.messageId })
+    }
+
     /** Takes [ids] off Watch later. */
     suspend fun removeLater(watched: WatchedStore, ids: Collection<String>, count: Int): HistoryUndo =
         HistoryUndo(emptyMap(), emptyList(), watched.watchLater.take(ids), count)

@@ -40,6 +40,8 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performClick
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
@@ -550,6 +552,48 @@ class PhoneLayoutFixesTest {
         rule.waitForIdle()
         assertTrue(selectAllNodes(L.gridSelectAllShown(300)) > 0)
         assertEquals("the plain words are not drawn beside it", 0, selectAllNodes(L.gridSelectAll))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun theTouchBarOffersMarkWatchedAndUnwatchedOnTheTickedVideos() {
+        FormFactor.override(false)
+        val marks = mutableListOf<Boolean>()
+        rule.setContent {
+            TMPlayerTheme { SelectionBar(count = 40, onDownload = null, onSelectAll = {}, onCancel = {}, edge = 0.dp, onMark = { marks += it }) }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(L.gridMarkWatched).performClick()
+        rule.onNodeWithContentDescription(L.gridMarkUnwatched).performClick()
+        assertEquals(listOf(true, false), marks)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun theMarkActionsWaitForSomethingTicked() {
+        FormFactor.override(false)
+        val marks = mutableListOf<Boolean>()
+        rule.setContent {
+            TMPlayerTheme { SelectionBar(count = 0, onDownload = null, onSelectAll = {}, onCancel = {}, edge = 0.dp, onMark = { marks += it }) }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(L.gridMarkWatched).assertIsNotEnabled()
+        rule.onNodeWithContentDescription(L.gridMarkUnwatched).assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun theTelevisionBarOffersMarkWatchedAndUnwatchedPills() {
+        FormFactor.override(true)
+        val marks = mutableListOf<Boolean>()
+        rule.setContent {
+            TMPlayerTheme { SelectionBar(count = 40, onDownload = null, onSelectAll = {}, onCancel = {}, edge = 0.dp, onMark = { marks += it }) }
+        }
+        rule.waitForIdle()
+        // Both are the heading's own pills (the shared focusable part), named and pressable.
+        rule.onNodeWithText(L.gridMarkWatched).performClick()
+        rule.onNodeWithText(L.gridMarkUnwatched).performClick()
+        assertEquals(listOf(true, false), marks)
     }
 
     @Test

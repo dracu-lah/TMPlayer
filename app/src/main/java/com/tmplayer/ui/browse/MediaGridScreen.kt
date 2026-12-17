@@ -338,6 +338,8 @@ fun MediaGridScreen(
     touchTimes: Map<String, Long> = emptyMap(),
     /** "Mark as watched" (true) or "Mark as unwatched" (false) from a tile's menu. */
     onSetWatched: (MediaItem, Boolean) -> Unit = { _, _ -> },
+    /** "Mark as watched" (true) or "Mark as unwatched" (false) for every ticked video, after one confirm (GitHub 59). */
+    onSetManyWatched: (List<MediaItem>, Boolean) -> Unit = { _, _ -> },
     onToggleFavorite: () -> Unit,
     /** Leaving the chat. On a phone this is the app bar's arrow as well as the hardware key. */
     onBack: () -> Unit = {},
@@ -624,6 +626,8 @@ fun MediaGridScreen(
     // handed the listing a fresh list, and an id with nothing to look it up in is not a video.
     var selected by remember(chatId) { mutableStateOf<Map<String, MediaItem>>(emptyMap()) }
     var selecting by remember(chatId) { mutableStateOf(false) }
+    // The batch Mark as watched (true) or unwatched (false) waiting for its one confirm.
+    var markAsk by remember(chatId) { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
     val settings = remember(context) { SettingsStore(context) }
     // The remote's hint on a tile, and the one slot a hint of this grid's visit shares (WP-14).
@@ -1490,6 +1494,24 @@ fun MediaGridScreen(
     val downloadSelected = { downloadThese(selected.values.toList()) }
         .takeIf { selected.isEmpty() || selected.values.any { it.canBeSaved } }
 
+    markAsk?.let { watched ->
+        val count = selected.size
+        // Nothing is deleted from Telegram, and the remote starts on Cancel (TvConfirm).
+        if (count == 0) markAsk = null else com.tmplayer.ui.components.TvConfirm(
+            title = if (watched) s.gridMarkManyWatchedTitle(count) else s.gridMarkManyUnwatchedTitle(count),
+            message = if (watched) s.gridMarkManyWatchedMessage else s.gridMarkManyUnwatchedMessage,
+            confirmLabel = if (watched) s.gridMarkWatched else s.gridMarkUnwatched,
+            destructive = false,
+            onConfirm = {
+                val picked = selected.values.toList()
+                markAsk = null
+                leaveSelection()
+                onSetManyWatched(picked, watched)
+            },
+            onDismiss = { markAsk = null },
+        )
+    }
+
     var chatInfoOpen by remember { mutableStateOf(false) }
     if (chatInfoOpen) {
         ChatInfoSheet(chatId, chatTitle, chatPhotoFileId, chatMiniThumbnail, onDismiss = { chatInfoOpen = false })
@@ -1525,6 +1547,7 @@ fun MediaGridScreen(
                         count = selected.size,
                         onDownload = downloadSelected,
                         onSelectAll = { selected = listedItems.associateBy { it.id } },
+                        onMark = { markAsk = it },
                         onCancel = { leaveSelection() },
                         edge = edge,
                         shown = listedItems.size,
@@ -1557,6 +1580,7 @@ fun MediaGridScreen(
                     count = selected.size,
                     onDownload = downloadSelected,
                     onSelectAll = { selected = listedItems.associateBy { it.id } },
+                    onMark = { markAsk = it },
                     onCancel = { leaveSelection() },
                     edge = edge,
                     shown = listedItems.size,
@@ -2226,6 +2250,8 @@ internal fun SelectionBar(
     onSelectAll: () -> Unit,
     onCancel: () -> Unit,
     edge: Dp,
+    /** Mark every ticked video watched (true) or unwatched (false); null leaves the two actions out. */
+    onMark: ((Boolean) -> Unit)? = null,
     /**
      * How many videos Select all takes: the ones the page has loaded so far, which in a very large chat is
      * not the chat (WP-44), so the action says the number. 0 keeps the plain words.
@@ -2252,10 +2278,19 @@ internal fun SelectionBar(
                 // what the viewer needs to see: the two actions shrink to icons, named for a screen
                 // reader and in a tooltip.
                 FloatingBarIcon(TmIcons.Check, selectAllLabel, onSelectAll)
+                if (onMark != null) {
+                    FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
+                    FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
+                }
                 if (onDownload != null) FloatingBarIcon(TmIcons.Download, s.gridDownloadSelected, onDownload, enabled = count > 0)
                 return@StickyActionBar
             }
             TextButton(onClick = onSelectAll) { M3Text(selectAllLabel, maxLines = 1) }
+            // Icons named for a screen reader and in a tooltip: the words would crowd out the count.
+            if (onMark != null) {
+                FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
+                FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
+            }
             // Words, not a bare arrow: this is the one control on the bar that acts on the
             // ticked videos, and a corner glyph would say nothing about what it starts.
             if (onDownload != null) PressButton(
@@ -2291,6 +2326,10 @@ internal fun SelectionBar(
         )
         if (onDownload != null) Pill(s.gridDownload, TmIcons.Download, onClick = onDownload)
         Pill(selectAllLabel, TmIcons.Check, onClick = onSelectAll)
+        if (onMark != null && count > 0) {
+            Pill(s.gridMarkWatched, TmIcons.Visibility, onClick = { onMark(true) })
+            Pill(s.gridMarkUnwatched, TmIcons.Close, onClick = { onMark(false) })
+        }
         Pill(s.commonCancel, TmIcons.Close, onClick = onCancel)
     }
 }

@@ -178,4 +178,35 @@ class HistoryEditsTest {
         assertEquals(7_000_000L, d.settings.resumePosition(-100L, 1L))
         assertEquals(listOf(mark(1L, 50)), d.watched.history.first())
     }
+
+    @Test
+    fun `mark many watched ticks all 40, undo takes only those it wrote, mark many unwatched reverses`() = runBlocking {
+        val d = Device()
+        val all = (1L..40L).map { video(it) }
+        // One was watched on an earlier day: Undo must leave its tick alone.
+        d.watched.markWatched(mark(7L, 50))
+        d.settings.saveResumePosition(-100L, 3L, 600_000L, 3_600_000L, line("Ep 3", 100))
+
+        val undo = HistoryEdits.markManyWatched(d.settings, d.watched, all, "Show", now = 10_000L)
+        assertEquals(40, undo.count)
+        assertEquals(40, d.watched.history.first().map { it.messageId }.toSet().size)
+        assertEquals(0L, d.settings.resumePosition(-100L, 3L))
+
+        HistoryEdits.undo(d.settings, d.watched, undo)
+        assertEquals(listOf(7L), d.watched.history.first().map { it.messageId })
+        assertEquals(600_000L, d.settings.resumePosition(-100L, 3L))
+
+        HistoryEdits.markManyWatched(d.settings, d.watched, all, "Show", now = 20_000L)
+        assertEquals(40, d.watched.history.first().size)
+        HistoryEdits.markManyUnwatched(d.watched, all)
+        assertTrue(d.watched.history.first().isEmpty())
+    }
+
+    @Test
+    fun `mark many watched on nothing changes nothing`() = runBlocking {
+        val d = Device()
+        val undo = HistoryEdits.markManyWatched(d.settings, d.watched, emptyList(), "Show")
+        assertTrue(undo.isEmpty)
+        assertTrue(d.watched.history.first().isEmpty())
+    }
 }
