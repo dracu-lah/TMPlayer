@@ -104,6 +104,11 @@ class PlayerControls(
     private val onShapes: () -> Unit = {},
     /** Whether this opening of the player says the words under the six icons ([ControlLabels]). */
     showLabels: Boolean = false,
+    /**
+     * Asked when the video pauses: gives [deliver] the cast line for the playing title from what is
+     * kept (never the network), now or a moment later, or null for none (T15).
+     */
+    private val pauseCast: (deliver: (String?) -> Unit) -> Unit = {},
 ) {
 
     private val container: View = root.findViewById(R.id.player_controls)
@@ -1356,11 +1361,14 @@ class PlayerControls(
      * list called Copies, T5) and names the one [playing] ("1080p") in its spoken name, or takes the
      * button away with null: a video with no other copy has nothing to switch to.
      */
-    fun setCopy(label: String?, playing: String? = null) {
+    fun setCopy(label: String?, playing: String? = null, choice: Boolean = true) {
         val wanted = if (label.isNullOrBlank()) View.GONE else View.VISIBLE
         copyLabel = label.orEmpty()
         copyPlaying = playing.orEmpty()
         copyButton.text = copyLabel
+        // A quality alone (one copy, nothing to switch to) is a caption, not a button to land on.
+        copyButton.isClickable = choice
+        copyButton.isFocusable = choice
         if (copyButton.visibility != wanted) {
             val hadFocus = copyButton.hasFocus()
             copyButton.visibility = wanted
@@ -1609,6 +1617,7 @@ class PlayerControls(
         if (!shown) return
         rememberSpots()
         shown = false
+        hideCast()
         glass.stop()
         // A row put away (by Back) with the reader on one of its parts may send no focus cleared
         // from a gone view: without this every later show would stay up for good (PB-11).
@@ -1663,6 +1672,7 @@ class PlayerControls(
         container.removeCallbacks(tick)
         if (shown) rememberSpots()
         shown = false
+        hideCast()
         glass.stop()
         container.animate().cancel()
         container.alpha = 0f
@@ -1787,6 +1797,49 @@ class PlayerControls(
         mark.layoutParams = params
     }
 
+    private var castLine: TextView? = null
+
+    /** Asks for the names once per pause, and draws them under the play disc while the row is up and the video is paused. */
+    private fun showCast() {
+        pauseCast { text ->
+            val exo = player()
+            val stillPaused = exo != null && !exo.playWhenReady && exo.playbackState != Player.STATE_ENDED
+            if (text.isNullOrBlank() || !stillPaused || !shown) return@pauseCast
+            val parent = container.parent as? android.widget.FrameLayout ?: return@pauseCast
+            val density = container.resources.displayMetrics.density
+            val line = castLine ?: TextView(container.context).apply {
+                bareShadow()
+                setTextColor(Color.WHITE)
+                textSize = if (isTv) 16f else 14f
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = android.view.Gravity.CENTER
+                // Text only: never a stop for the remote, so Up and Down move as before.
+                isFocusable = false
+                isClickable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                parent.addView(
+                    this,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.CENTER,
+                    ),
+                )
+                castLine = this
+            }
+            val side = ((if (isTv) 160 else 48) * density).toInt()
+            line.setPadding(side, 0, side, 0)
+            line.translationY = (if (isTv) 112 else 84) * density
+            line.text = text
+            line.visibility = View.VISIBLE
+        }
+    }
+
+    private fun hideCast() {
+        castLine?.visibility = View.GONE
+    }
+
     private fun hideMark() {
         container.removeCallbacks(moveMark)
         pauseMark?.visibility = View.GONE
@@ -1859,6 +1912,7 @@ class PlayerControls(
     fun paused() {
         resumeHideMs = null
         show()
+        showCast()
         // Not off a row button the viewer is on (HX22): a pause that came from elsewhere while
         // they work the row leaves them there, so their next OK is that button's again.
         if (isTv && !buttons.hasFocus()) centerPlay.requestFocus()
@@ -1888,6 +1942,7 @@ class PlayerControls(
     fun resumed(hideAfterMs: Long) {
         resumeHideMs = hideAfterMs
         resumedAt = SystemClock.uptimeMillis()
+        hideCast()
         if (!shown) show() else poke()
     }
 
@@ -2112,6 +2167,11 @@ internal fun layoutDirectionFor(rtl: Boolean): Int =
 
 /** The top chip's words (T3.38): the quality and the audio language of the version playing. */
 object CopyChip {
+    /** The copy button's words: "1080p · 15 copies", the quality alone for one copy, the count alone when it is unknown, null for neither. */
+    fun buttonLabel(quality: String?, count: String?): String? =
+        listOfNotNull(quality?.trim()?.takeIf { it.isNotEmpty() }, count?.trim()?.takeIf { it.isNotEmpty() })
+            .joinToString(" \u00B7 ").ifEmpty { null }
+
     /** "1080p · Malayalam", either alone when the other is unknown, null when both are. */
     fun label(quality: String?, language: String?): String? =
         listOfNotNull(quality?.trim()?.takeIf { it.isNotEmpty() }, language?.trim()?.takeIf { it.isNotEmpty() })

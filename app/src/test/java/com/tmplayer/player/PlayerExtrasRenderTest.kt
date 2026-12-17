@@ -678,6 +678,17 @@ class PlayerExtrasRenderTest {
     fun copyChipFitsOnTelevision() = chipFits(tv = true)
 
     @Test
+    fun copyButtonNamesTheQualityPlaying() {
+        assertEquals("1080p \u00B7 15 copies", CopyChip.buttonLabel("1080p", "15 copies"))
+        // One copy with a known quality: the quality alone.
+        assertEquals("1080p", CopyChip.buttonLabel("1080p", null))
+        // Quality unknown: the count alone, as before.
+        assertEquals("15 copies", CopyChip.buttonLabel(null, "15 copies"))
+        assertEquals("15 copies", CopyChip.buttonLabel("  ", "15 copies"))
+        assertEquals(null, CopyChip.buttonLabel(null, null))
+    }
+
+    @Test
     fun copyChipWordsAndUnknowns() {
         assertEquals("1080p", CopyChip.label("1080p", null))
         assertEquals("Malayalam", CopyChip.label(null, " Malayalam "))
