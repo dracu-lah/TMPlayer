@@ -133,4 +133,31 @@ class PromoCoversTest {
         assertEquals(1, found.flagged.size)
         assertTrue("took $millis ms", millis < 500)
     }
+
+    @Test
+    fun theSameSharpPictureOnNineFilesOfThreeTitlesIsFlaggedWhateverThePreviews() {
+        val sharp = SharpCovers()
+        val hash = PromoCovers.keyOf(byteArrayOf(7, 7, 7, 7))
+        val titles = listOf("appakutty", "crime 302", "o m operation mole")
+        var flaggedAt = -1
+        for (n in 0 until 9) if (sharp.note(hash, "file$n", titles[n % 3]) && flaggedAt < 0) flaggedAt = n
+        assertEquals(2, flaggedAt)
+    }
+
+    @Test
+    fun threeCopiesOfOneTitleWithOnePictureAreNotFlagged() {
+        val sharp = SharpCovers()
+        val hash = PromoCovers.keyOf(byteArrayOf(5, 5, 5))
+        for (n in 0 until 6) assertFalse(sharp.note(hash, "file$n", "harbour notes"))
+    }
+
+    @Test
+    fun garbageSharpNotesFlagNothing() {
+        val sharp = SharpCovers()
+        for (n in 0 until 10) {
+            assertFalse(sharp.note(0L, "file$n", "a$n"))
+            assertFalse(sharp.note(42L, "", "a$n"))
+            assertFalse(sharp.note(42L, "file$n", ""))
+        }
+    }
 }

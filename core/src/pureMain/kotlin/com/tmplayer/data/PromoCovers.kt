@@ -102,3 +102,46 @@ class PromoCovers private constructor(private val keys: Set<Long>) {
         }
     }
 }
+
+/**
+ * The second signal for an advert cover: the sharp thumbnail's own bytes, for when the inline
+ * previews are missing or not byte-equal across uploads ([PromoCovers] reads those). A picture
+ * (its [hash], from [PromoCovers.keyOf] of the downloaded file) seen on [MIN_FILES] different files
+ * under more than one title is an uploader's logo, not a poster. The same title many times (the
+ * 720p and the 1080p of one film) is not flagged. Not thread safe: callers hold their own lock.
+ */
+class SharpCovers {
+    private val tallies = HashMap<Long, Tally>()
+
+    /** Notes that [file] (any stable id of one video's picture) with [titleKey] wears [hash]; true when this note flags it. */
+    fun note(hash: Long, file: String, titleKey: String): Boolean {
+        // An empty file (hash of nothing) or a name with no title says nothing.
+        if (hash == 0L || file.isEmpty() || titleKey.isEmpty()) return false
+        if (tallies.size >= MAX_PICTURES && hash !in tallies) return false
+        val tally = tallies.getOrPut(hash) { Tally() }
+        if (tally.flagged) return false
+        tally.add(file, titleKey)
+        if (tally.files.size >= PromoCovers.MIN_FILES && tally.varied) {
+            tally.flagged = true
+            return true
+        }
+        return false
+    }
+
+    private class Tally {
+        val files = HashSet<String>()
+        var varied = false
+        var flagged = false
+        private var title: String? = null
+
+        fun add(file: String, titleKey: String) {
+            if (files.size < PromoCovers.MIN_FILES) files += file
+            val first = title
+            if (first == null) title = titleKey else if (first != titleKey) varied = true
+        }
+    }
+
+    private companion object {
+        const val MAX_PICTURES = 4096
+    }
+}

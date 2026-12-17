@@ -51,4 +51,15 @@ class PromoCoverBookTest {
         val last = PromoCoverBook.MAX_KEYS + 49
         assertTrue(PromoCoverBook.isPromo(byteArrayOf(last.toByte(), (last shr 8).toByte(), 9, 9)))
     }
+
+    @Test
+    fun aSharpPictureOnThreeTitlesIsKnownToEveryTile() {
+        PromoCoverBook.noteSharp(77L, "a", "appakutty")
+        PromoCoverBook.noteSharp(77L, "b", "crime 302")
+        assertFalse(PromoCoverBook.isSharpPromo(77L))
+        PromoCoverBook.noteSharp(77L, "c", "mookuthi amman")
+        assertTrue(PromoCoverBook.isSharpPromo(77L))
+        assertFalse(PromoCoverBook.isSharpPromo(0L))
+        PromoCoverBook.noteSharp(0L, "", "")
+    }
 }

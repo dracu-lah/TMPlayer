@@ -64,6 +64,10 @@ fun PosterArt(
     /** Telegram's stable id of the picture ([com.tmplayer.data.MediaItem.thumbnailKey]), or empty: see [Thumbnails.full]. */
     thumbnailKey: String = "",
 ) {
+    // A match with no picture of its own ("poster":"" from the provider) is no poster at all: the
+    // thumbnail or the generated cover shows, and the television does not wait for one.
+    @Suppress("NAME_SHADOWING")
+    val posterUrl = posterUrl?.takeIf { it.isNotBlank() }
     // The inline preview first, off the composition thread, then the thumbnail when it arrives.
     // Decoding: nothing drawn yet, so the colour cover is not flashed for a frame under a preview
     // about to land. [NoPreview] once there is none to decode.
@@ -116,7 +120,18 @@ fun PosterArt(
         if (posterUrl != null && online != null && withContext(Dispatchers.IO) { online.hasImage(posterUrl) }) return@LaunchedEffect
         full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
     }
-    val picture: Any? = if (promo) NoPreview else full ?: mini
+    // The same sharp picture on 3 files of different titles is the uploader's logo (second signal
+    // when the inline previews do not give it away, [SharpCovers]): the generated cover shows instead.
+    var sharpHash by remember(thumbnailFileId, thumbnailKey) { mutableStateOf(0L) }
+    LaunchedEffect(full) {
+        if (full == null || cover.title.isBlank()) return@LaunchedEffect
+        val hash = Thumbnails.sharpHash(thumbnailFileId, thumbnailKey)
+        if (hash == 0L) return@LaunchedEffect
+        sharpHash = hash
+        PromoCoverBook.noteSharp(hash, thumbnailKey.ifEmpty { thumbnailFileId.toString() }, com.tmplayer.data.SeriesShelf.keyOf(cover.title))
+    }
+    val sharpPromo = PromoCoverBook.isSharpPromo(sharpHash)
+    val picture: Any? = if (promo || sharpPromo) NoPreview else full ?: mini
     // On a television, once the online poster is fully drawn it covers the card edge to edge: the
     // surface and the preview under it are then left out, rather than drawn (and kept decoded)
     // for nothing on every frame. Known at once for a poster already in memory.

@@ -166,6 +166,7 @@ object Thumbnails {
             runCatching { decodeTdImage(fileId, path, lighter(MAX_THUMBNAIL_WIDTH), softwarePixelsNeeded = true) }.getOrNull()?.also { cache.put(key, it) }
         } ?: return null
         noteSharp(fromDisk = false)
+        withContext(Dispatchers.IO) { noteHash(java.io.File(path), key, if (stable) ThumbnailKeys.stable(stamp, stableKey) else null) }
         // Only a picture that decoded is kept, and only for the profile it was fetched for.
         if (stable) {
             cache.put(ThumbnailKeys.stable(stamp, stableKey), decoded)
@@ -173,6 +174,26 @@ object Thumbnails {
         }
         return decoded
     }
+
+    /** The hash of each sharp thumbnail's file ([PromoCovers.keyOf]) by its cache key: for the advert check ([sharpHash]). */
+    private val fileHashes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun noteHash(file: java.io.File, key: String, other: String?) {
+        // A thumbnail is about 20 KB: a file beyond 1 MB is not a thumbnail of an advert, and not read.
+        val hash = runCatching { if (file.length() in 1..MAX_HASHED_BYTES) PromoCovers.keyOf(file.readBytes()) else 0L }.getOrDefault(0L)
+        if (hash == 0L || fileHashes.size > MAX_HASHES) return
+        fileHashes[key] = hash
+        if (other != null) fileHashes[other] = hash
+    }
+
+    /** The hash of the sharp thumbnail drawn for [fileId] or [stableKey] when this run has read its file, else 0. */
+    fun sharpHash(fileId: Int, stableKey: String = ""): Long {
+        if (fileId > 0) fileHashes[fileKey(fileId)]?.let { return it }
+        return if (HomeThumbs.validKey(stableKey)) fileHashes[ThumbnailKeys.stable(Accounts.stamp, stableKey)] ?: 0L else 0L
+    }
+
+    private const val MAX_HASHED_BYTES = 1_000_000L
+    private const val MAX_HASHES = 20_000
 
     /** [stableKey]'s copy on the disk ([HomeThumbs]), decoded; one that does not decode is dropped. */
     private suspend fun fromDisk(stableKey: String, stamp: AccountStamp): ImageBitmap? {
@@ -186,6 +207,7 @@ object Thumbnails {
         }
         cache.put(ThumbnailKeys.stable(stamp, stableKey), decoded)
         noteSharp(fromDisk = true)
+        withContext(Dispatchers.IO) { noteHash(file, ThumbnailKeys.stable(stamp, stableKey), null) }
         return decoded
     }
 
