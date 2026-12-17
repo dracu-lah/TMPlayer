@@ -177,7 +177,35 @@ internal fun SelectionBar(
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val toast = rememberToast()
+    val undoToast = com.tmplayer.ui.components.rememberActionToast()
+    // Mark as watched (true) or unwatched (false) for the ticked posters, waiting for its one confirm (GitHub 59).
+    var markAsk by remember { mutableStateOf<Boolean?>(null) }
     val mixNote = remember(items, archives) { com.tmplayer.data.SelectionMix.of(items, archives).note }
+    markAsk?.let { watched ->
+        val chosen = items.filter { selection.isSelected(it.id) }
+        if (chosen.isEmpty()) markAsk = null else ConfirmDialog(
+            title = if (watched) s.gridMarkManyWatchedTitle(chosen.size) else s.gridMarkManyUnwatchedTitle(chosen.size),
+            message = if (watched) s.gridMarkManyWatchedMessage else s.gridMarkManyUnwatchedMessage,
+            confirmLabel = if (watched) s.gridMarkWatched else s.gridMarkUnwatched,
+            destructive = false,
+            onConfirm = {
+                markAsk = null
+                selection.clear()
+                val title = chatTitle.ifBlank { chosen.firstOrNull()?.let { state.chatTitleOf(it.chatId) }.orEmpty() }
+                if (watched) {
+                    runHistoryEdit(scope, state, undoToast, toast, { n -> s.mainMarkedManyWatched(n) }, s.browseUndo) { st, w ->
+                        com.tmplayer.data.HistoryEdits.markManyWatched(st, w, chosen, title)
+                    }
+                } else {
+                    com.tmplayer.platform.Background.scope.launch {
+                        runCatching { com.tmplayer.data.HistoryEdits.markManyUnwatched(state.watched, chosen) }
+                            .onFailure { toast(com.tmplayer.data.Failures.humanise(it)) }
+                    }
+                }
+            },
+            onDismiss = { markAsk = null },
+        )
+    }
     Surface(shape = MaterialTheme.shapes.large, color = Tone.surfaceHigh, tonalElevation = 6.dp, modifier = modifier) {
       Column(Modifier.widthIn(max = 640.dp)) {
         Row(
@@ -189,6 +217,8 @@ internal fun SelectionBar(
             Text(s.browseSelectedCount(count), style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = { selection.selectAll(items.filter { it.canBeSaved }.map { it.id }) }) { Text(s.browseSelectAll) }
             TextButton(onClick = { selection.clear() }) { Text(s.commonClear) }
+            TextButton(onClick = { markAsk = true }, enabled = count > 0) { Text(s.gridMarkWatched) }
+            TextButton(onClick = { markAsk = false }, enabled = count > 0) { Text(s.gridMarkUnwatched) }
             PressButton(onClick = {
                 val chosen = items.filter { selection.isSelected(it.id) }
                 selection.clear()

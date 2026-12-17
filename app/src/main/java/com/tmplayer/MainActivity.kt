@@ -1899,6 +1899,23 @@ private fun Root() {
         // Not said: the tick on the card, or the card leaving its row, shows it.
     }
 
+    /**
+     * Mark as watched or unwatched for a chat's ticked videos (GitHub 59), after the grid's one
+     * confirm: one write however many, and on a touch screen one Undo line for the lot.
+     */
+    fun setManyWatched(items: List<MediaItem>, chatTitle: String, watched: Boolean) {
+        if (items.isEmpty()) return
+        if (watched) {
+            historyRemoval.run({ L.mainMarkedManyWatched(it) }) { st, w ->
+                com.tmplayer.data.HistoryEdits.markManyWatched(st, w, items, chatTitle)
+            }
+            return
+        }
+        App.backgroundScope.launch {
+            val _ = runCatching { com.tmplayer.data.HistoryEdits.markManyUnwatched(watchedStore, items) }
+        }
+    }
+
     /** [openStored] once its guard is up. */
     suspend fun openStoredNow(stored: MediaItem, chatTitle: String) {
         settings.rememberChatOpened(stored.chatId)
@@ -2783,6 +2800,7 @@ private fun Root() {
                     watchedVideos = watchedVideos,
                     touchTimes = touchTimes,
                     onSetWatched = { item, watched -> setWatched(item, current.chat.title, watched) },
+                    onSetManyWatched = { items, watched -> setManyWatched(items, current.chat.title, watched) },
                     onToggleFavorite = {
                         scope.launch {
                             // The star on the chat's own bar fills in or empties: that is the answer.
