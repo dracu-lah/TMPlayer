@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
@@ -146,10 +147,20 @@ class DetailNoShiftTest {
         save("noshift-$shot-arrived.png")
 
         // Again, from the caches: complete on its first frame, and nothing moves after it.
+        // The close and the open are applied by hand and the frames given a beat of real time: the
+        // runtime composes on a thread of its own, and on a slow runner (Windows) the page was not
+        // composed yet at the first frame. What is asserted is unchanged: the first frame the page
+        // is on screen at all already has the extras in it.
         open = false
+        Snapshot.sendApplyNotifications()
         mainClock.advanceTimeByFrame()
         open = true
-        mainClock.advanceTimeByFrame()
+        Snapshot.sendApplyNotifications()
+        val deadline = System.nanoTime() + 60_000_000_000L
+        do {
+            Thread.sleep(20)
+            mainClock.advanceTimeByFrame()
+        } while (onAllNodesWithTag(PLAY_PILL_TAG).fetchSemanticsNodes().isEmpty() && System.nanoTime() < deadline)
         assertTrue("the second visit draws the extras at once", onAllNodesWithText(arrived, substring = true).fetchSemanticsNodes().isNotEmpty())
         val again = playBounds()
         repeat(10) { step() }
