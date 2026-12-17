@@ -199,7 +199,7 @@ class TvHeroWordsTest {
         show(Window.P1080, "")
         rule.onNode(hasText("Detectives", substring = true)).assertDoesNotExist()
         // The facts line is whole too, and the column still stands at the buttons' start edge.
-        assertWhole("Film", 1..1)
+        assertWhole("Video", 1..1)
         save("tv-hero-none.png")
     }
 
@@ -207,7 +207,7 @@ class TvHeroWordsTest {
         show(Window.P1080, long, fontScale = scale)
         val shown = rule.onAllNodes(hasText("Detectives", substring = true)).fetchSemanticsNodes().isNotEmpty()
         if (shown) assertWhole("Detectives", 1..3)
-        assertWhole("Film", 1..1)
+        assertWhole("Video", 1..1)
         save("tv-hero-font-${scale.toString().replace('.', '_')}.png")
     }
 
@@ -229,7 +229,7 @@ class TvHeroWordsTest {
         show(Window.P1080, long)
         val density = rule.activity.resources.displayMetrics.density
         val start = 48 * density
-        val words = rule.onNodeWithText("Film", substring = true).fetchSemanticsNode().boundsInRoot.left
+        val words = rule.onNodeWithText("Video", substring = true).fetchSemanticsNode().boundsInRoot.left
         val heading = rule.onNodeWithText("Recently added").fetchSemanticsNode().boundsInRoot.left
         val play = rule.onNodeWithText("Play S02E01").fetchSemanticsNode().boundsInRoot.left
         val details = rule.onNodeWithText("Details").fetchSemanticsNode().boundsInRoot
