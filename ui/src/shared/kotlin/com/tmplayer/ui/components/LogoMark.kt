@@ -75,4 +75,4 @@ private const val BAR_Y = 874.67f
 private val TILE = Color(0xFF1E1E28)
 private val SCREEN = Color(0xFF0E0E12)
 private val TRACK = Color(0xFF3A3A46)
-private val INK = Color(0xFFF6F7FB)
+private val INK = Color(0xFFEDEDF2)
