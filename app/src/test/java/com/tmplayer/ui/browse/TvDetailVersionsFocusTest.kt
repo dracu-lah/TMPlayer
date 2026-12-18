@@ -23,7 +23,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.tmplayer.data.DetailAction
@@ -247,5 +249,57 @@ class TvDetailVersionsFocusTest {
         remoteMode()
         assertEquals(2, picked.size)
         assertEquals("Back from More returns focus to More", "detail-action-more-overflow", focusedTag())
+    }
+
+    @Test
+    fun `TV More Details keeps visible focus on Back, Back key returns to the list, a second closes`() {
+        val item = copy(1, "Harbour.2024.1080p.English.WEB-DL.mkv", 1080, 2_400)
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                val first = remember { FocusRequester() }
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    MediaDetailScreen(
+                        item = item,
+                        chatTitle = "TV Vault",
+                        watched = null,
+                        finished = false,
+                        rows = listOf(
+                            DetailRow(DetailAction.Play, L.commonPlay, TmIcons.Play, onSelect = {}),
+                            DetailRow(DetailAction.AddWatchLater, L.detailWatchLaterAdd, TmIcons.Clock, onSelect = {}),
+                            DetailRow(DetailAction.MarkWatched, L.gridMarkWatched, TmIcons.Check, onSelect = {}),
+                            DetailRow(DetailAction.AddToList, L.listsAddTo, TmIcons.List, onSelect = {}),
+                        ),
+                        onClose = {},
+                        firstAction = first,
+                    )
+                }
+            }
+        }
+        remoteMode()
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+        press(Key.DirectionDown)
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertEquals("detail-action-more-overflow", focusedTag())
+        press(Key.DirectionCenter)
+        remoteMode()
+        // The dialog is on its first line (Play); Down reaches Details, OK opens the facts.
+        pressInNewestWindow(KeyEvent.KEYCODE_DPAD_DOWN)
+        pressInNewestWindow(KeyEvent.KEYCODE_DPAD_CENTER)
+        remoteMode()
+        rule.onNodeWithText(L.commonBack).assertIsFocused()
+
+        // Back inside the facts returns to the list on the Details line, the dialog still open.
+        backToNewestWindow()
+        remoteMode()
+        rule.onNodeWithText(L.commonBack).assertDoesNotExist()
+        rule.onNodeWithContentDescription(L.detailHeading).assertIsFocused()
+
+        // A second Back closes the dialog onto More.
+        backToNewestWindow()
+        remoteMode()
+        assertEquals("detail-action-more-overflow", focusedTag())
     }
 }
