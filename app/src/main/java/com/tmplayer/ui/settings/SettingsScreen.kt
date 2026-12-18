@@ -605,7 +605,7 @@ fun SettingsScreen(
     // Playback's Advanced group, collapsed until asked for (PR5).
     var playbackAdvancedOpen by rememberSaveable { mutableStateOf(false) }
     var whatsNew by remember { mutableStateOf(false) }
-    var reporting by remember { mutableStateOf<com.tmplayer.data.FeedbackReport.Kind?>(null) }
+    var reporting by rememberSaveable { mutableStateOf<com.tmplayer.data.FeedbackReport.Kind?>(null) }
     var onlineDialog by remember { mutableStateOf<OnlineDialog?>(null) }
     var editingTmdbKey by remember { mutableStateOf(false) }
     var editingOmdbKey by remember { mutableStateOf(false) }

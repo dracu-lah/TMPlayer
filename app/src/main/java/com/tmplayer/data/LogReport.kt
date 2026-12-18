@@ -88,15 +88,24 @@ object LogReport {
         val process = ProcessBuilder(
             "logcat", "-d", "-v", "threadtime", "-t", LogExport.MAX_LINES.toString(), "--pid=${Process.myPid()}",
         ).redirectErrorStream(true).start()
+        // Read on a thread of its own with a deadline: a logcat that never exits (some vendor builds) must not hold the report.
+        val lines = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val reader = Thread {
+            try {
+                process.inputStream.bufferedReader().useLines { seq -> seq.forEach { lines.add(it) } }
+            } catch (_: java.io.IOException) {
+                // Destroyed at the deadline: what was read stays.
+            }
+        }.apply { isDaemon = true; start() }
         return try {
-            process.inputStream.bufferedReader().useLines { it.toList() }.takeLast(LogExport.MAX_LINES)
+            reader.join(LOGCAT_DEADLINE_MS)
+            lines.toList().takeLast(LogExport.MAX_LINES)
         } finally {
-            // The timed wait is Android 8's. Earlier the output has already been read to its end,
-            // which logcat -d reaches only as it exits, so destroying it straight away loses nothing.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) process.waitFor(2, TimeUnit.SECONDS)
             process.destroy()
         }
     }
+
+    private const val LOGCAT_DEADLINE_MS = 5_000L
 
     private const val MB = 1024L * 1024L
 }

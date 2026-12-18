@@ -11,8 +11,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 /** "Report a problem" and "Request a feature" (HX64) walked step by step: what is shown, what is sent, what is kept. */
@@ -85,7 +87,7 @@ class FeedbackSenderTest {
         advanceUntilIdle()
         s.send(this)
         s.send(this)
-        advanceUntilIdle()
+        runCurrent()
         s.send(this)
         gate?.complete(Unit)
         advanceUntilIdle()
@@ -406,5 +408,93 @@ class FeedbackSenderTest {
         s.send(this)
         advanceUntilIdle()
         assertIs<State.Sent>(s.state.value)
+    }
+
+    @Test
+    fun `logs that hang give up after the timeout and the review goes on without them`() = runTest {
+        val s = sender()
+        s.buildLogs = { awaitCancellation() }
+        write(s)
+        s.edit { it.copy(includeLogs = true) }
+        s.review(this)
+        advanceUntilIdle()
+        val review = assertIs<State.Review>(s.state.value)
+        assertNull(review.logs)
+    }
+
+    @Test
+    fun `logs that throw an error give no logs instead of a stuck step`() = runTest {
+        val s = sender()
+        s.buildLogs = { throw NoSuchMethodError("vendor") }
+        write(s)
+        s.edit { it.copy(includeLogs = true) }
+        s.review(this)
+        advanceUntilIdle()
+        assertIs<State.Review>(s.state.value)
+    }
+
+    @Test
+    fun `an upload that throws keeps the report for later`() = runTest {
+        val s = FeedbackSender(store = MemoryFeedbackDraft(), upload = { throw IllegalStateException("boom") })
+        write(s)
+        s.review(this)
+        advanceUntilIdle()
+        s.send(this)
+        advanceUntilIdle()
+        assertIs<State.Queued>(s.state.value)
+    }
+
+    @Test
+    fun `an upload that hangs is kept for later after the timeout`() = runTest {
+        val s = FeedbackSender(store = MemoryFeedbackDraft(), upload = { awaitCancellation() })
+        write(s)
+        s.review(this)
+        advanceUntilIdle()
+        s.send(this)
+        advanceUntilIdle()
+        assertIs<State.Queued>(s.state.value)
+    }
+
+    @Test
+    fun `a log upload that throws queues the report`() = runTest {
+        val s = FeedbackSender(
+            store = MemoryFeedbackDraft(),
+            upload = { answer },
+            uploadLogs = { throw IllegalStateException("boom") },
+        ).also { it.buildLogs = { "logs" } }
+        write(s)
+        s.edit { it.copy(includeLogs = true) }
+        s.review(this)
+        advanceUntilIdle()
+        s.send(this)
+        advanceUntilIdle()
+        assertIs<State.Queued>(s.state.value)
+    }
+
+    @Test
+    fun `a code filed by a flush is shown the next time the window opens, once`() = runTest {
+        val store = MemoryFeedbackDraft()
+        val first = sender(store)
+        answer = TitleUpload.Outcome.NoConnection
+        write(first)
+        first.review(this)
+        advanceUntilIdle()
+        first.send(this)
+        advanceUntilIdle()
+        assertIs<State.Queued>(first.state.value)
+        first.close(this)
+        advanceUntilIdle()
+        answer = TitleUpload.Outcome.Sent("FB-AAAA-BBBB")
+        val second = sender(store)
+        second.flush()
+        assertNull(store.draft)
+        second.open(this, FeedbackReport.Kind.Problem, facts)
+        advanceUntilIdle()
+        assertEquals("FB-AAAA-BBBB", assertIs<State.Sent>(second.state.value).code)
+        second.close(this)
+        advanceUntilIdle()
+        second.open(this, FeedbackReport.Kind.Problem, facts)
+        advanceUntilIdle()
+        assertIs<State.Editing>(second.state.value)
     }
 }
