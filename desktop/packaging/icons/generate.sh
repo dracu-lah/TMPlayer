@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regenerates the desktop app icons from site/public/logo.svg, the same tile the site and the Android
-# adaptive icon use. Needs ImageMagick 7 with librsvg and Python 3 with Pillow.
+# Regenerates the desktop app icons from art/icon-square.svg, the gray card on the soft white ground the Android
+# launcher icon uses. Needs ImageMagick 7 with librsvg and Python 3 with Pillow.
 #
 #   desktop/packaging/icons/generate.sh
 #
@@ -9,11 +9,11 @@
 #   hicolor/<n>x<n>.png      the Linux icon theme sizes
 #   tmplayer.png             512 px, the Compose Linux iconFile and the AppImage icon
 #   tmplayer.ico             Windows, 16 to 256 px
-#   tmplayer.icns            macOS, 16 to 1024 px: the tile rounded and inset on Apple's icon grid
+#   tmplayer.icns            macOS, 16 to 1024 px: the square rounded and inset on Apple's icon grid
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-svg="$root/site/public/logo.svg"
+svg="$root/art/icon-square.svg"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -41,7 +41,7 @@ img(256).save(f"{here}/tmplayer.ico", format="ICO", sizes=[(n, n) for n in ico_s
               append_images=[img(n) for n in ico_sizes if n != 256])
 
 # macOS draws no mask of its own: an app icon is a rounded square of 824 on a 1024 canvas, with
-# corners of about 185, and the transparent margin around it. The full bleed tile is drawn that way.
+# corners of about 185, and the transparent margin around it. The full bleed square is drawn that way.
 from PIL import ImageDraw
 tile = img(1024).resize((824, 824), Image.LANCZOS)
 mask = Image.new("L", (824 * 4, 824 * 4), 0)
