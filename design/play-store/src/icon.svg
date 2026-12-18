@@ -1,11 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512" role="img" aria-labelledby="tmplayer-logo-title">
   <title id="tmplayer-logo-title">TMPlayer</title>
-  <!-- Full bleed tile with the launcher icon's mark (art/player.svg) at the launcher's size and place. -->
-  <rect x="0" y="0" width="108" height="108" fill="#1E1E28"/>
-  <g transform="translate(27.376 27.376) scale(0.052)">
-    <path fill="#0E0E12" d="M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z" />
-    <path fill="#3A3A46" d="M896 896H597.333333a21.333333 21.333333 0 1 1 0-42.666667h298.666667a21.333333 21.333333 0 1 1 0 42.666667z" />
-    <path fill="#2AABEE" d="M661.333333 896H128a21.333333 21.333333 0 1 1 0-42.666667h533.333333a21.333333 21.333333 0 1 1 0 42.666667z" />
-    <path fill="#EDEDF2" d="M640 960c-47.04 0-85.333333-38.293333-85.333333-85.333333s38.293333-85.333333 85.333333-85.333334 85.333333 38.293333 85.333333 85.333334-38.293333 85.333333-85.333333 85.333333zM426.666667 554.666667a21.269333 21.269333 0 0 1-21.333334-21.333334V277.333333a21.333333 21.333333 0 0 1 33.173334-17.749333l192 128a21.333333 21.333333 0 0 1 0 35.498667l-192 128A21.333333 21.333333 0 0 1 426.666667 554.666667z" />
+  <!--
+    The icon: a full bleed square of the soft white ground (#F6F7FB), never pre-rounded, because every
+    platform masks it itself. The app's Get started mark (rounded tile, 22% corners) sits inside it,
+    48 of 108 units across (66% of the launcher circle), the same size and place as the launcher foreground layer. The mark is a gray (#1E1E28) card.
+    Source of every icon file; art/make-square-icon.sh says where they are regenerated from.
+  -->
+  <rect width="512" height="512" fill="#F6F7FB"/>
+  <g transform="translate(30 30) scale(0.046875)">
+    <path fill="#1E1E28" d="M225.28 0H798.72A225.28 225.28 0 0 1 1024 225.28V798.72A225.28 225.28 0 0 1 798.72 1024H225.28A225.28 225.28 0 0 1 0 798.72V225.28A225.28 225.28 0 0 1 225.28 0Z"/>
+    <path fill="#0E0E12" d="M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z"/>
+    <path fill="#3A3A46" d="M896 896H597.333333a21.333333 21.333333 0 1 1 0-42.666667h298.666667a21.333333 21.333333 0 1 1 0 42.666667z"/>
+    <path fill="#2AABEE" d="M661.333333 896H128a21.333333 21.333333 0 1 1 0-42.666667h533.333333a21.333333 21.333333 0 1 1 0 42.666667z"/>
+    <path fill="#EDEDF2" d="M640 960c-47.04 0-85.333333-38.293333-85.333333-85.333333s38.293333-85.333333 85.333333-85.333334 85.333333 38.293333 85.333333 85.333334-38.293333 85.333333-85.333333 85.333333zM426.666667 554.666667a21.269333 21.269333 0 0 1-21.333334-21.333334V277.333333a21.333333 21.333333 0 0 1 33.173334-17.749333l192 128a21.333333 21.333333 0 0 1 0 35.498667l-192 128A21.333333 21.333333 0 0 1 426.666667 554.666667z"/>
   </g>
 </svg>
