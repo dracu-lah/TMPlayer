@@ -514,6 +514,32 @@ test('a compressed, locked or empty ZIP says which, and a missing last piece mak
     assert.equal(await why(Uint8Array.from([0x50, 0x4b, 3, 4, ...video(200, 5)])), 'unreadable')
 })
 
+test('a ZIP set missing its last pieces says so, and MKV pieces named zip play joined as they are', async () => {
+    const film = video(60_000)
+    const ok = zipOf('a.mkv', film)
+    const third = Math.floor(ok.length / 3)
+    // Only the first two thirds are in the chat: a tail with no end record, in a set of more than one piece.
+    const short = cut(ok.subarray(0, 2 * third), [third, third]).joined()
+    await assert.rejects(mountZip(short, true), (e: unknown) => e instanceof ZipProblem && e.kind === 'end_missing' && e.count === 2 && e.key === 'player.zip_last_missing')
+    short.close()
+    // One piece cut short stays "could not be read": there is no last part to wait for.
+    const one = cut(ok.subarray(0, 2 * third), [2 * third]).joined()
+    await assert.rejects(mountZip(one, true), (e: unknown) => e instanceof ZipProblem && e.kind === 'unreadable')
+    one.close()
+    // Raw video pieces named .zip.001: the first bytes win over the name.
+    const mkv = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, ...video(30_000, 8)])
+    const raw = new World(heldBytes(mkv), [10_000, 10_000, mkv.length - 20_000]).joined()
+    assert.equal(await mountZip(raw, true), false)
+    assert.equal(raw.size, mkv.length)
+    raw.close()
+    const ts = new Uint8Array(1_000)
+    ts[0] = 0x47
+    ts[188] = 0x47
+    const tsFile = new World(heldBytes(ts), [500, 500]).joined()
+    assert.equal(await mountZip(tsFile, true), false)
+    tsFile.close()
+})
+
 test('a 9.6 GB ZIP of three pieces (a real chat\'s sizes) is read from its tail without reading the rest', async () => {
     const sizes = [4_194_304_000, 4_194_304_000, 1_233_811_809]
     const total = sizes.reduce((a, b) => a + b, 0)
