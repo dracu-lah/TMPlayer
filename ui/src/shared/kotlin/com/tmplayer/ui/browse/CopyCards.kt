@@ -124,7 +124,7 @@ fun copyGroupKey(height: Int?): Int = when {
 /** [rows] under their resolution, the sharpest first and "not stated" last; each group keeps the order of [rows]. */
 fun groupCopyRows(rows: List<VersionChoices.VersionRow>, s: Messages): List<CopyGroup> =
     rows.groupBy { copyGroupKey(it.height) }
-        .toSortedMap(compareByDescending { it })
+        .entries.sortedByDescending { it.key }
         .map { (key, group) ->
             val label = when (key) {
                 2160 -> "4K"
