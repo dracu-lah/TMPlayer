@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 
 /**
  * Pure eligibility rules for Android's silent self-update path
@@ -72,7 +73,8 @@ object ApkCheck {
     fun verify(candidate: ApkFacts?, installed: ApkFacts): Verdict {
         if (candidate == null) return Verdict.Unreadable
         if (candidate.packageName != installed.packageName) return Verdict.WrongPackage
-        if (candidate.signers.isEmpty() || installed.signers.isEmpty()) return Verdict.WrongSigner
+        if (candidate.signers.isEmpty()) return Verdict.Unreadable
+        if (installed.signers.isEmpty()) return Verdict.WrongSigner
         val sameSigner = candidate.signers == installed.signers ||
             (candidate.pastSigners.isNotEmpty() && installed.signers.all { it in candidate.pastSigners })
         if (!sameSigner) return Verdict.WrongSigner
@@ -153,3 +155,15 @@ object SessionSteps {
         Step.Dead, Step.Failed -> Ending.Failed
     }
 }
+
+/**
+ * Flags for `getPackageArchiveInfo` so the APK's signers come back. API 28 and 29 fill signers
+ * only when GET_SIGNATURES is set, so both flags are passed from API 28 up.
+ */
+@Suppress("DEPRECATION")
+fun archiveSigningFlags(sdk: Int): Int =
+    if (sdk >= 28) {
+        PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+    } else {
+        PackageManager.GET_SIGNATURES
+    }

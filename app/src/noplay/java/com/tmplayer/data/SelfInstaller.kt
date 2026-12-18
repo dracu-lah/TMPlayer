@@ -561,7 +561,7 @@ object SelfInstaller {
 
     private fun readArchiveFacts(app: Context, file: File): ApkFacts? {
         if (!file.isFile) return null
-        val flags = signingFlags()
+        val flags = archiveSigningFlags(Build.VERSION.SDK_INT)
         val info = runCatching {
             val pm = app.packageManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -601,19 +601,22 @@ object SelfInstaller {
     }
 
     private fun extractSigners(info: PackageInfo): Pair<Set<String>, Set<String>> {
+        var current = emptySet<String>()
+        var past = emptySet<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signingInfo = info.signingInfo ?: return emptySet<String>() to emptySet()
-            val current = signingInfo.apkContentsSigners.orEmpty().map(::sha256Hex).toSet()
-            val past = if (!signingInfo.hasMultipleSigners()) {
-                signingInfo.signingCertificateHistory.orEmpty().map(::sha256Hex).toSet()
-            } else {
-                emptySet()
+            val signingInfo = info.signingInfo
+            if (signingInfo != null) {
+                current = signingInfo.apkContentsSigners.orEmpty().map(::sha256Hex).toSet()
+                if (!signingInfo.hasMultipleSigners()) {
+                    past = signingInfo.signingCertificateHistory.orEmpty().map(::sha256Hex).toSet()
+                }
             }
-            return current to past
         }
-        @Suppress("DEPRECATION")
-        val legacy = info.signatures.orEmpty().map(::sha256Hex).toSet()
-        return legacy to emptySet()
+        if (current.isEmpty()) {
+            @Suppress("DEPRECATION")
+            current = info.signatures.orEmpty().map(::sha256Hex).toSet()
+        }
+        return current to past
     }
 
     private fun sha256Hex(signature: Signature): String {

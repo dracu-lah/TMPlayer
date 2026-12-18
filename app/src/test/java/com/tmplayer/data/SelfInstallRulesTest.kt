@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -102,7 +103,7 @@ class SelfInstallRulesTest {
     @Test
     fun `unknown signers never match`() {
         val unsigned = installed.copy(signers = emptySet(), versionCode = 1290099)
-        assertEquals(ApkCheck.Verdict.WrongSigner, ApkCheck.verify(unsigned, installed))
+        assertEquals(ApkCheck.Verdict.Unreadable, ApkCheck.verify(unsigned, installed))
         assertEquals(ApkCheck.Verdict.WrongSigner, ApkCheck.verify(installed.copy(versionCode = 1290099), installed.copy(signers = emptySet())))
     }
 
@@ -169,5 +170,23 @@ class SelfInstallRulesTest {
                 assertEquals(SessionSteps.Next.Finish, SessionSteps.next(step, foreground = true))
             }
         }
+    }
+
+    @Test
+    fun `archive flags ask for legacy signatures on every api`() {
+        val legacy = PackageManager.GET_SIGNATURES
+        val modern = PackageManager.GET_SIGNING_CERTIFICATES
+        assertEquals(legacy, archiveSigningFlags(26))
+        for (sdk in listOf(28, 29, 30, 34)) {
+            assertEquals(legacy or modern, archiveSigningFlags(sdk))
+        }
+    }
+
+    @Test
+    fun `a real signer mismatch is still wrong signer`() {
+        assertEquals(
+            ApkCheck.Verdict.WrongSigner,
+            ApkCheck.verify(installed.copy(signers = setOf("bb"), versionCode = 1290099), installed),
+        )
     }
 }
