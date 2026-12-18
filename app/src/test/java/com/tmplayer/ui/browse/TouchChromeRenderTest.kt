@@ -353,6 +353,7 @@ class TouchChromeRenderTest {
                     androidx.compose.ui.platform.LocalLayoutDirection provides direction,
                 ) {
                     PhoneBrowse(
+                        onDownloadSeason = null,
                         tab = BrowseSection.of(BrowseTab.Chats),
                         account = null,
                         pane = { rows()() },
@@ -571,6 +572,7 @@ class TouchChromeRenderTest {
             TMPlayerTheme {
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
                     PhoneBrowse(
+                        onDownloadSeason = null,
                         tab = BrowseSection.of(BrowseTab.Home),
                         account = com.tmplayer.data.Account(name = "Asha", username = "asha", miniThumbnail = null, photoFileId = 0),
                         pane = {
