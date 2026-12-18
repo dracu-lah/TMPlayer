@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -637,10 +639,15 @@ internal fun DesktopSheet(onDismiss: () -> Unit, content: @Composable androidx.c
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // A tap outside the card closes it, as Esc does (the dialog's own).
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            contentAlignment = Alignment.Center,
+        ) {
             val tall = maxHeight * 0.85f
             Column(
                 Modifier
+                    .pointerInput(Unit) { detectTapGestures { } }
                     .widthIn(max = SHEET_WIDTH)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)

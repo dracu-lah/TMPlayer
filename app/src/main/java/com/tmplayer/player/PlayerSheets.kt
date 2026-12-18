@@ -1019,6 +1019,16 @@ internal fun CopiesSheet(
     val choices = remember(copies, playing) { com.tmplayer.data.VersionChoices.of(copies, currentId = playing) }
     val leads = remember(choices) { choices.rows.map { it.lead } }
     val groups = remember(choices, s) { groupCopyRows(choices.rows, s) }
+    // What every card would say the same is left off them; the three dots show it all.
+    val cardModels = remember(choices, leads, spans, s) {
+        val built = choices.rows.map { row ->
+            val chat = chatOf(row.lead).takeIf { spans && it.isNotBlank() }
+            copyCardModel(row, leads, choices.datesDiffer, chat, started = false, watched = false, s = s)
+        }
+        choices.rows.map { it.lead.id }.zip(com.tmplayer.ui.browse.withoutShared(built)).toMap()
+    }
+    var detailsOf by remember { androidx.compose.runtime.mutableStateOf<com.tmplayer.ui.browse.CopyDetails?>(null) }
+    detailsOf?.let { details -> com.tmplayer.ui.browse.CopyDetailsSheet(details, onClose = { detailsOf = null }, tv = !touch) }
     ChoiceSheet(title = s.playerCopies, note = s.playerCopiesNote, onDismiss = onClose, onClose = onClose, ignoreRelease = !touch, fullScreen = true) {
         ChoiceList {
             if (onAudio != null) {
@@ -1039,13 +1049,11 @@ internal fun CopiesSheet(
                     val here = row.same.any { it.id == playing }
                     // The upload is ticked only while no Telegram copy stands in for it.
                     val ticked = here && playingQuality == 0
-                    val chat = chatOf(copy).takeIf { spans && it.isNotBlank() }
-                    val model = copyCardModel(
-                        row, leads, choices.datesDiffer, chat, started = false, watched = false, playing = ticked, s = s,
-                    )
+                    val model = cardModels[copy.id] ?: return@forEach
                     CopyCard(
                         model = model,
-                        brief = chat?.let { ChatBriefs.of(copy.chatId, it) },
+                        brief = model.chat?.let { ChatBriefs.of(copy.chatId, it) },
+                        onMore = { detailsOf = model.details },
                         selected = ticked,
                         modifier = Modifier.padding(top = 6.dp),
                         focusRequester = if (ticked) focus else null,
