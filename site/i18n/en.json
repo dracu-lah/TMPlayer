@@ -2090,6 +2090,10 @@
   "sponsor": {
     "title": "Keep TMPlayer going",
     "body": "TMPlayer is built and looked after by one person. Everything stays free for everyone. If it earns its place on your device, sponsor what feels fair.",
+    "note_title": "40,000 downloads. Still one person.",
+    "note_body": "My job ends on December 31. Until I find a new one, I'll keep fixing bugs, but new features will have to wait. A coffee helps pay for the tools and the Apple account for an iPhone version.",
+    "note_small": "Optional. It unlocks nothing; TMPlayer stays free for everyone.",
+    "note_not_now": "Not now",
     "download_started": "Your download has started",
     "download_retry": "Download did not start? Try again",
     "one_time": "One time. No subscription.",

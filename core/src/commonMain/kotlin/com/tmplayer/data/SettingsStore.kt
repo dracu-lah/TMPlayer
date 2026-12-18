@@ -273,6 +273,8 @@ private val SUPPORT_NUDGED_AT = longPreferencesKey("support_nudged_at")
 // The notification's star rung (CP76): when it asked for a star, and whether Star was pressed.
 private val SUPPORT_STAR_ASKED_AT = longPreferencesKey("support_star_asked_at")
 private val SUPPORT_STARRED = booleanPreferencesKey("support_starred")
+// The one honest support note (2026-12-18): seen once per device, never asked again. Device only.
+private val SUPPORT_NOTE_SEEN = booleanPreferencesKey("support_note_seen")
 // "New videos in starred chats" (phone and desktop): the switch, whether the offer after a star
 // was made, and the newest video message each starred chat had at the last check. The account's,
 // so signing out clears them with everything else.
@@ -2735,6 +2737,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it[SUPPORT_SUPPORTER] = true
             if ((it[SUPPORT_SUPPORTER_SINCE] ?: 0L) <= 0L) it[SUPPORT_SUPPORTER_SINCE] = now
         }
+    }
+
+    /** Whether the one support note was shown and answered on this device. */
+    suspend fun supportNoteSeenNow(): Boolean = prefs.data.first()[SUPPORT_NOTE_SEEN] ?: false
+
+    /** The support note was seen (dismissed or acted on): it never shows by itself again. */
+    suspend fun markSupportNoteSeen() {
+        prefs.edit { it[SUPPORT_NOTE_SEEN] = true }
     }
 
     /** "Don't show again" on the window: no more windows or notifications, and no thank you. */

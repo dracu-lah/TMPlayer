@@ -40,13 +40,17 @@ const start = NOTCHES.indexOf(DEFAULT_NOTCH);
   data-notches={NOTCHES.join(',')} data-default={DEFAULT_NOTCH} data-days={SNOOZE_DAYS.join(',')} data-upi-base={UPI_LINK}
   data-t-rupees={t('sponsor.slider_rupees')} data-t-value={t('sponsor.slider_value')} data-t-value-suggested={t('sponsor.slider_value_suggested')}
   data-t-zero={t('sponsor.slider_zero')} data-t-amount={t('sponsor.sponsor_amount')} data-t-bmc={t('sponsor.sponsor_bmc')}
+  data-t-note-title={t('sponsor.note_title')} data-t-note-body={t('sponsor.note_body')}
   data-t-since={t('sponsor.medal_since')} data-t-no={t('sponsor.return_no_note')}>
 
   <div class="sup-state" data-sup-state="ask">
     {dialog && <p class="sup-eyebrow" data-sup-download hidden>{t('sponsor.download_started')}</p>}
     <ClayCut name="sponsor" size={dialog ? 96 : 140} frame="sup-art" lazy={dialog} />
-    <p class="sup-title" id={`${id}-ask-h`}>{t('sponsor.title')}</p>
-    <p class="sup-body">{t('sponsor.body')}</p>
+    {/* The one honest support note (2026-12-18): always on the support page, and in the dialog once
+        per visitor (app.js swaps these words in until it was seen, tm-support.note). */}
+    <p class="sup-title" id={`${id}-ask-h`} data-sup-title data-default={t('sponsor.title')}>{dialog ? t('sponsor.title') : t('sponsor.note_title')}</p>
+    <p class="sup-body" data-sup-body data-default={t('sponsor.body')}>{dialog ? t('sponsor.body') : t('sponsor.note_body')}</p>
+    <p class="sup-note-small" data-sup-note-small hidden={dialog}>{t('sponsor.note_small')}</p>
 
     <div class="sup-amount" data-sup-amount hidden>
       <div class="sup-amount-head">
@@ -67,7 +71,7 @@ const start = NOTCHES.indexOf(DEFAULT_NOTCH);
       <UpiButton label={t('home.pay_by_upi')} large class="sup-pay sup-pay-upi" />
       <CoffeeButton label={t('home.buy_me_a_coffee')} large class="sup-pay sup-pay-bmc" />
       <button type="button" class="btn btn-filled sup-pay sup-continue" data-sup-continue hidden>{t('sponsor.continue')}</button>
-      {dialog && <button type="button" class="btn sup-skip" data-sup-skip data-label-download={t('sponsor.skip')} data-label-ask={t('sponsor.maybe_later')} autofocus>{t('sponsor.maybe_later')}</button>}
+      {dialog && <button type="button" class="btn sup-skip" data-sup-skip data-label-download={t('sponsor.skip')} data-label-ask={t('sponsor.maybe_later')} data-label-note={t('sponsor.note_not_now')} autofocus>{t('sponsor.maybe_later')}</button>}
     </div>
     <a class="support-alt sup-coffee-alt" data-bmc href={BMC_URL} rel="noopener" hidden>{t('sponsor.coffee_alt')}</a>
     <p class="sup-note" data-sup-note data-note-in={t('sponsor.one_time')} data-note-world={t('sponsor.sponsor_bmc_note')}>{t('sponsor.one_time')}</p>

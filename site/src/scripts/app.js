@@ -2149,7 +2149,8 @@ function tmIsIndia() {
       until: num(s.until),
       never: s.never === true,
       gave: s.gave === true,
-      since: num(s.since)
+      since: num(s.since),
+      note: s.note === true
     };
   }
   function read() {
@@ -2176,6 +2177,8 @@ function tmIsIndia() {
     return { prev: prev, days: days };
   }
   function never() { var s = read(); s.never = true; write(s); }
+  /* The support note was seen: the dialog never swaps it in again (the support page always shows it). */
+  function noteSeen() { var s = read(); if (!s.note) { s.note = true; write(s); } }
   function gave() { var s = read(); s.gave = true; s.never = false; if (!s.since) { s.since = Date.now(); } write(s); }
 
   /* ---- Region: tmIsIndia(), defined once above the floating card ---- */
@@ -2223,6 +2226,16 @@ function tmIsIndia() {
 
     self.onAnswer = null;
     el.setAttribute('data-region', region);
+    var titleEl = q('[data-sup-title]');
+    var bodyEl = q('[data-sup-body]');
+    var smallEl = q('[data-sup-note-small]');
+    /* The note's words in the dialog's ask, or the sheet's own: one swap, never both. */
+    self.note = function (on) {
+      if (!dialogMode) { return; }
+      titleEl.textContent = on ? t('note-title') : titleEl.getAttribute('data-default');
+      bodyEl.textContent = on ? t('note-body') : bodyEl.getAttribute('data-default');
+      smallEl.hidden = !on;
+    };
 
     if (region === 'in') {
       q('[data-sup-amount]').hidden = false;
@@ -2355,6 +2368,7 @@ function tmIsIndia() {
   var opener = null;
   var answered = false;
   var shown = false;
+  var noted = false;
 
   function openDialog(kind, from, retry) {
     if (!sheet || dialog.open) { return; }
@@ -2362,12 +2376,14 @@ function tmIsIndia() {
     opener = from;
     answered = false;
     sheet.reset();
+    noted = !read().note;
+    sheet.note(noted);
     var download = kind === 'download';
     Array.prototype.forEach.call(inDialog.querySelectorAll('[data-sup-download]'), function (n) { n.hidden = !download; });
     var retryLink = inDialog.querySelector('[data-sup-retry]');
     if (retryLink && retry) { retryLink.setAttribute('href', retry); }
     var skip = inDialog.querySelector('[data-sup-skip]');
-    skip.textContent = skip.getAttribute(download ? 'data-label-download' : 'data-label-ask');
+    skip.textContent = skip.getAttribute(noted ? 'data-label-note' : download ? 'data-label-download' : 'data-label-ask');
     dialog.showModal();
     if (!skip.hidden) { skip.focus(); }
   }
@@ -2381,6 +2397,7 @@ function tmIsIndia() {
     // Skip, Esc, a click outside, Continue at 0 or Not this time: Maybe later, one step up the
     // ladder. Someone who said they supported or asked never to be asked has already answered.
     dialog.addEventListener('close', function () {
+      if (noted) { noteSeen(); noted = false; }
       if (!answered && !read().gave) { later(); }
       answered = true;
       if (opener && document.contains(opener) && opener.offsetParent !== null) { opener.focus(); }

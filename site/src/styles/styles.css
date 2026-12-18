@@ -5348,7 +5348,7 @@ html.dl-tabs-live[data-dl-tab] .platforms > .platform { animation: dl-tab-in 0.2
 .sup-title:focus { outline: none; }
 .sup-title:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: var(--shape-xs); }
 .sup-sheet .sup-body { margin: 0; max-width: 46ch; color: var(--on-surface-variant); font-size: 0.98rem; line-height: 1.6; text-wrap: pretty; }
-.sup-sheet .sup-note, .sup-sheet .sup-since { margin: 0; color: var(--on-surface-variant); font-size: 0.86rem; line-height: 1.45; }
+.sup-sheet .sup-note, .sup-sheet .sup-note-small, .sup-sheet .sup-since { margin: 0; color: var(--on-surface-variant); font-size: 0.86rem; line-height: 1.45; }
 .sup-sheet .sup-since { color: var(--on-surface); font-weight: 600; }
 .sup-said { margin: 0; color: var(--on-surface-variant); font-size: 0.9rem; }
 .sup-said:empty { display: none; }
