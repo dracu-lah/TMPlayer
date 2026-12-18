@@ -3,7 +3,7 @@
   Android TV launcher banner, 320x180 dp (art at 640x360 px).
 
   The launcher paints this into a wide 16:9 tile with no padding or rounding of its own. The art
-  is design/play-store/tv-banner.png (the mark and "TMPlayer" in Poppins on the dark gray) scaled to 640x360, with
+  is design/play-store/tv-banner.png (the card mark and "TMPlayer" in Poppins on the soft white #F6F7FB) scaled to 640x360, with
   the mark and name kept well inside the few percent a launcher crops for its focus animation.
   The preview build has its own tv_banner.xml that adds an amber band over this same art.
 -->
