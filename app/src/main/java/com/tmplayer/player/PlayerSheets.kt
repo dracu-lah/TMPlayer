@@ -1018,7 +1018,6 @@ internal fun CopiesSheet(
     val notes = remember(copies) { copyTagNotes(copies, s) }
     val choices = remember(copies, playing) { com.tmplayer.data.VersionChoices.of(copies, currentId = playing) }
     val leads = remember(choices) { choices.rows.map { it.lead } }
-    val groups = remember(choices, s) { groupCopyRows(choices.rows, s) }
     // What every card would say the same is left off them; the three dots show it all.
     val cardModels = remember(choices, leads, spans, s) {
         val built = choices.rows.map { row ->
@@ -1027,62 +1026,74 @@ internal fun CopiesSheet(
         }
         choices.rows.map { it.lead.id }.zip(com.tmplayer.ui.browse.withoutShared(built)).toMap()
     }
-    var detailsOf by remember { androidx.compose.runtime.mutableStateOf<com.tmplayer.ui.browse.CopyDetails?>(null) }
-    detailsOf?.let { details -> com.tmplayer.ui.browse.CopyDetailsSheet(details, onClose = { detailsOf = null }, tv = !touch) }
-    ChoiceSheet(title = s.playerCopies, note = s.playerCopiesNote, onDismiss = onClose, onClose = onClose, ignoreRelease = !touch, fullScreen = true) {
-        ChoiceList {
-            if (onAudio != null) {
-                ChoiceLine(title = s.playerAudio, detail = audio.orEmpty(), selected = false) { onAudio() }
-            }
-            if (notes.isNotEmpty()) {
-                Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(s.detailCopyTagsHeading, style = MaterialTheme.typography.labelLarge, color = Tone.text)
-                    notes.forEach { line -> Text(line, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
+    val chats = remember(choices, spans, chatOf) {
+        if (spans) choices.rows.map { chatOf(it.lead) }.filter { it.isNotBlank() }.distinct() else emptyList()
+    }
+    // The same heading as the detail page's sheet: the count and the chat, no title of its own.
+    val heading = listOfNotNull(
+        s.detailVersions(choices.rows.size),
+        if (chats.size > 1) s.detailCopyInChats(chats.size) else chats.firstOrNull(),
+    ).joinToString("  ·  ")
+    fun ticked(row: com.tmplayer.data.VersionChoices.VersionRow) = row.same.any { it.id == playing } && playingQuality == 0
+    ChoiceSheet(
+        title = heading,
+        onDismiss = onClose,
+        onClose = onClose,
+        ignoreRelease = !touch,
+        fullScreen = true,
+        closeButton = false,
+        panelMax = 920.dp,
+    ) {
+        com.tmplayer.ui.browse.CopyCardList(
+            rows = choices.rows,
+            models = cardModels,
+            playingId = playing,
+            tv = !touch,
+            modifier = Modifier.weight(1f, fill = false),
+            // The upload is ticked only while no Telegram copy stands in for it.
+            selected = ::ticked,
+            focusRequester = focus,
+            focusOn = ::ticked,
+            leadingCount = (if (onAudio != null) 1 else 0) + (if (notes.isNotEmpty()) 1 else 0),
+            leading = {
+                if (onAudio != null) {
+                    item(key = "copies-audio") {
+                        ChoiceLine(title = s.playerAudio, detail = audio.orEmpty(), selected = false) { onAudio() }
+                    }
                 }
-            }
-            // Grouped under their resolution, each copy a card with its chat's picture and its facts as
-            // chips; the one playing is the selected card, and the remote starts on it.
-            groups.forEach { group ->
-                CopyGroupHeader(group.label, group.key, group.rows.size)
-                group.rows.forEach { row ->
-                    val copy = row.lead
-                    val here = row.same.any { it.id == playing }
-                    // The upload is ticked only while no Telegram copy stands in for it.
-                    val ticked = here && playingQuality == 0
-                    val model = cardModels[copy.id] ?: return@forEach
-                    CopyCard(
-                        model = model,
-                        brief = model.chat?.let { ChatBriefs.of(copy.chatId, it) },
-                        onMore = { detailsOf = model.details },
-                        selected = ticked,
-                        modifier = Modifier.padding(top = 6.dp),
-                        focusRequester = if (ticked) focus else null,
-                        tv = !touch,
-                        onClick = {
-                            when {
-                                ticked -> onClose()
-                                here -> onQuality(0)
-                                else -> onPick(row.same.firstOrNull { it.id == playing } ?: copy)
-                            }
-                        },
-                    )
-                    if (here) {
-                        qualities.forEach { q ->
-                            val on = q.height == playingQuality
-                            ChoiceLine(
-                                title = s.detailTelegramQuality(com.tmplayer.data.TelegramQualities.label(q.height)),
-                                detail = listOfNotNull(
-                                    s.detailTelegramQualityDetail,
-                                    q.sizeBytes.takeIf { it > 0 }?.let { s.formatter.size(it) },
-                                ).joinToString("  ·  "),
-                                selected = on,
-                                modifier = if (on) Modifier.focusRequester(focus) else Modifier,
-                            ) { if (on) onClose() else onQuality(q.height) }
+                if (notes.isNotEmpty()) {
+                    item(key = "copies-notes") {
+                        Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(s.detailCopyTagsHeading, style = MaterialTheme.typography.labelLarge, color = Tone.text)
+                            notes.forEach { line -> Text(line, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
                         }
                     }
                 }
-            }
-        }
+            },
+            onChoose = { row ->
+                val here = row.same.any { it.id == playing }
+                when {
+                    ticked(row) -> onClose()
+                    here -> onQuality(0)
+                    else -> onPick(row.lead)
+                }
+            },
+            below = { _ ->
+                // Telegram's lighter copies of the upload playing, under its card.
+                qualities.forEach { q ->
+                    val on = q.height == playingQuality
+                    ChoiceLine(
+                        title = s.detailTelegramQuality(com.tmplayer.data.TelegramQualities.label(q.height)),
+                        detail = listOfNotNull(
+                            s.detailTelegramQualityDetail,
+                            q.sizeBytes.takeIf { it > 0 }?.let { s.formatter.size(it) },
+                        ).joinToString("  ·  "),
+                        selected = on,
+                        modifier = if (on) Modifier.focusRequester(focus) else Modifier,
+                    ) { if (on) onClose() else onQuality(q.height) }
+                }
+            },
+        )
         FocusOnOpen(focus)
     }
 }
