@@ -120,6 +120,30 @@ class ZipArchiveTest {
     }
 
     @Test
+    fun `a stored zip64 cut in four raw pieces is playable whole and says its end is missing with only the first three`() = runBlocking {
+        val archive = zip64Archive("Big.mkv", payload(400_000))
+        val cut = archive.size / 4
+        val pieces = (0 until 4).map { archive.copyOfRange(it * cut, if (it == 3) archive.size else (it + 1) * cut) }
+        val three = pieces.take(3).reduce { a, b -> a + b }
+        val missing = ZipArchive.inspect(Bytes(three), pieces = 3)
+        assertEquals(ZipVerdict.Kind.EndMissing, missing.kind)
+        assertEquals(com.tmplayer.i18n.L.playerZipLastMissing(3), missing.reason)
+        assertTrue(missing.retryable)
+        // A single file cut short is only unreadable: there is no "last part" to wait for.
+        assertEquals(ZipVerdict.Kind.Unreadable, ZipArchive.inspect(Bytes(three), pieces = 1).kind)
+        assertEquals(ZipVerdict.Kind.Unreadable, ZipArchive.inspect(Bytes(three)).kind)
+        // A set whose bytes are not a ZIP is not "a ZIP missing its end".
+        assertEquals(ZipVerdict.Kind.Unreadable, ZipArchive.inspect(Bytes(payload(90_000)), pieces = 3).kind)
+        // All four pieces: playable, through the player's own door too.
+        val whole = Bytes(pieces.reduce { a, b -> a + b })
+        assertEquals(ZipVerdict.Kind.Playable, ZipArchive.inspect(whole, pieces = 4).kind)
+        assertTrue(ArchiveWindows.open(whole, pieces = 4) is ArchiveWindows.Opened.Plays)
+        val refused = ArchiveWindows.open(Bytes(three), pieces = 3) as ArchiveWindows.Opened.Refused
+        assertTrue(refused.endMissing)
+        assertTrue(refused.retryable)
+    }
+
+    @Test
     fun `a source that cannot be read answers null`() = runBlocking {
         assertNull(ZipArchive.entries(Bytes(zip { stored("v.mkv", payload(5000), it) }, fail = true)))
     }
@@ -187,7 +211,8 @@ class ZipArchiveTest {
         assertEquals(l.playerZipTooLarge, ZipVerdict(ZipVerdict.Kind.TooLarge).reason)
         assertEquals(l.playerZipNoVideo, ZipVerdict(ZipVerdict.Kind.NoVideo).reason)
         assertEquals(l.playerZipUnreadable, ZipVerdict(ZipVerdict.Kind.Unreadable).reason)
-        for (kind in ZipVerdict.Kind.entries) assertEquals(kind == ZipVerdict.Kind.Unreadable, ZipVerdict(kind).retryable)
+        for (kind in ZipVerdict.Kind.entries) assertEquals(kind == ZipVerdict.Kind.Unreadable || kind == ZipVerdict.Kind.EndMissing, ZipVerdict(kind).retryable)
+        assertEquals(l.playerZipLastMissing(3), ZipVerdict(ZipVerdict.Kind.EndMissing, pieces = 3).reason)
         assertEquals(ZipVerdict.Kind.entries.size - 1, ZipVerdict.Kind.entries.mapNotNull { ZipVerdict(it).reason }.toSet().size)
     }
 

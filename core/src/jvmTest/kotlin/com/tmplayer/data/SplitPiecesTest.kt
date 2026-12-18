@@ -387,6 +387,19 @@ class SplitPiecesTest {
     }
 
     @Test
+    fun `a set that runs without a gap is searched for higher numbers when asked beyond the last`() = runBlocking {
+        val colony = colony()
+        val handed = colony.take(4)
+        // Whole as handed: no search without the flag.
+        assertEquals(4, SplitPieces.lookUp(colony[3], known = handed, fetch = pagesOf(colony))!!.size)
+        val found = SplitPieces.lookUp(colony[3], known = handed, beyondLast = true, fetch = pagesOf(colony))!!
+        assertEquals(18, found.size)
+        // Nothing higher in the chat: the same four come back, and the search ends.
+        val same = SplitPieces.lookUp(colony[3], known = handed, beyondLast = true, fetch = pagesOf(handed))!!
+        assertEquals(4, same.size)
+    }
+
+    @Test
     fun `the plain listing finds a first piece the title search does not match`() = runBlocking {
         val colony = colony()
         // Telegram's name search answers the pieces whose name it matched: here not the first.

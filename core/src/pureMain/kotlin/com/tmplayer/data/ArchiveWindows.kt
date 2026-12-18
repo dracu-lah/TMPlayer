@@ -16,15 +16,16 @@ object ArchiveWindows {
         data class Plays(val windows: List<ArchiveSlice>, val name: String, val notice: String?) : Opened
 
         /** It does not, and [reason] says why; [retryable] when another try could read it. */
-        data class Refused(val reason: String, val retryable: Boolean) : Opened
+        data class Refused(val reason: String, val retryable: Boolean, val endMissing: Boolean = false) : Opened
     }
 
     /**
      * The video in [source]: a whole archive (or one cut into raw byte pieces) for [volumeSizes]
      * null, else a RAR set whose volumes have these sizes, in order from the first, joined in [source].
+     * [pieces] is how many raw pieces [source] joins (more than 1 lets a ZIP with no end record say its last piece is missing).
      */
-    suspend fun open(source: ZipSource, volumeSizes: List<Long>? = null): Opened {
-        val opened = find(source, volumeSizes)
+    suspend fun open(source: ZipSource, volumeSizes: List<Long>? = null, pieces: Int = 0): Opened {
+        val opened = find(source, volumeSizes, pieces)
         // One line for a report (T5: a log carried no word on an archive), never the file's name.
         val what = if (volumeSizes == null) "one archive" else "RAR set of ${volumeSizes.size} volumes"
         Logger.i(TAG, "$what: " + when (opened) {
@@ -34,10 +35,10 @@ object ArchiveWindows {
         return opened
     }
 
-    private suspend fun find(source: ZipSource, volumeSizes: List<Long>?): Opened {
-        val verdict = if (volumeSizes == null) ZipArchive.inspect(source) else RarArchive.inspectVolumes(source, volumeSizes)
+    private suspend fun find(source: ZipSource, volumeSizes: List<Long>?, pieces: Int): Opened {
+        val verdict = if (volumeSizes == null) ZipArchive.inspect(source, pieces = pieces) else RarArchive.inspectVolumes(source, volumeSizes)
         val video = verdict.entry?.takeIf { verdict.kind == ZipVerdict.Kind.Playable }
-            ?: return Opened.Refused(verdict.reason.orEmpty(), verdict.retryable)
+            ?: return Opened.Refused(verdict.reason.orEmpty(), verdict.retryable, verdict.kind == ZipVerdict.Kind.EndMissing)
         val windows = verdict.slices.ifEmpty {
             val start = ZipArchive.dataOffset(source, video)
                 ?: return Opened.Refused(if (verdict.rar) L.playerRarUnreadable else L.playerZipUnreadable, retryable = true)

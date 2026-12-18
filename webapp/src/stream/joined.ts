@@ -6,7 +6,7 @@
 //
 // No imports of reader.ts but its types, so a Node test can run it against in-memory pieces.
 import type { MediaFile } from './reader'
-import { bestVideo, blockedVideo, blockerOf, dataOffset, looksLikeZip, zipEntries, type ZipSource } from './zip.ts'
+import { bestVideo, blockedVideo, blockerOf, dataOffset, endIsMissing, looksLikeVideo, looksLikeZip, zipEntries, type ZipSource } from './zip.ts'
 import { followVolumes, looksLikeRar, MAX_VOLUMES, rarWalk, splitVideo, volumeOf, type RarEntry } from './rar.ts'
 
 const KiB = 1024
@@ -326,16 +326,19 @@ export class JoinedFile implements MediaFile {
 }
 
 /** Why a video kept in a ZIP or a RAR cannot play, as the player says it (core's player.zip_* and player.rar_*; `too_large` and `volumes` are a RAR's alone). */
-export type ZipFailure = 'compressed' | 'encrypted' | 'no_video' | 'unreadable' | 'too_large' | 'volumes'
+export type ZipFailure = 'compressed' | 'encrypted' | 'no_video' | 'unreadable' | 'too_large' | 'volumes' | 'end_missing'
 
 export class ZipProblem extends Error {
     readonly kind: ZipFailure
     /** The archive is a RAR: the sentence is the RAR one. */
     readonly rar: boolean
-    constructor(kind: ZipFailure, cause?: unknown, rar = false) {
+    /** For `end_missing`: how many pieces of the set are in hand. */
+    readonly count: number
+    constructor(kind: ZipFailure, cause?: unknown, rar = false, count = 0) {
         super(`${rar ? 'rar' : 'zip'}: ${kind}`, { cause })
         this.kind = kind
         this.rar = rar
+        this.count = count
         this.name = 'ZipProblem'
     }
 
@@ -353,6 +356,8 @@ const ZIP_KEYS = {
     too_large: 'player.zip_unreadable',
     // A ZIP cut over volumes is read as one stream or not at all: a part missing is unreadable.
     volumes: 'player.zip_unreadable',
+    // A raw-piece set with no end record in its tail: the last pieces are not in the chat yet.
+    end_missing: 'player.zip_last_missing',
 } as const
 
 const RAR_KEYS = {
@@ -363,6 +368,7 @@ const RAR_KEYS = {
     too_large: 'player.rar_too_large',
     // A later volume of a set without the first: the video's start is not here.
     volumes: 'player.rar_first_missing',
+    end_missing: 'player.rar_unreadable',
 } as const
 
 /** Pieces of a video missing from the chat: with the first gone nothing starts, a later gap plays up to it (core's player.pieces_*). */
@@ -405,19 +411,27 @@ function sourceOf(file: JoinedFile): ZipSource {
 export async function mountZip(file: JoinedFile, expectZip: boolean, volumes = false): Promise<boolean> {
     let head: Uint8Array | null = null
     try {
-        head = await file.read(0, 8)
+        // Enough for a transport stream's second sync byte; the archive signatures are in the first 8.
+        head = await file.read(0, Math.min(192, file.joinedSize))
     } catch (e) {
         if (expectZip) throw new ZipProblem('unreadable', e)
         return false
     }
     if (looksLikeRar(head)) return mountRar(file, volumes)
+    // A video's own first bytes win over a name that says ZIP (MKV pieces named ".zip.001"): played joined, as it is.
+    if (looksLikeVideo(head)) return false
     if (!looksLikeZip(head)) {
         if (expectZip) throw new ZipProblem('unreadable')
         return false
     }
     const source = sourceOf(file)
     const entries = await zipEntries(source)
-    if (!entries) throw new ZipProblem('unreadable')
+    if (!entries) {
+        // Raw pieces whose directory (in the last piece) is not in hand: say so rather than "could not be read".
+        const pieces = file.pieceSizes.length
+        if (pieces > 1 && (await endIsMissing(source))) throw new ZipProblem('end_missing', undefined, false, pieces)
+        throw new ZipProblem('unreadable')
+    }
     const video = bestVideo(entries)
     if (!video || video.uncompressedSize <= 0) {
         const blocked = blockedVideo(entries)

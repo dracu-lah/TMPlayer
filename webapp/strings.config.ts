@@ -549,6 +549,7 @@ export const PAGE_STRINGS = [
     'settings.volume_warning',
     'player.zip_compressed',
     'player.zip_encrypted',
+    'player.zip_last_missing',
     'player.zip_no_video',
     'player.zip_unreadable',
     'profile.heading',

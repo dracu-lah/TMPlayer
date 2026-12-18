@@ -312,18 +312,18 @@ class TelegramPlayerMedia(
      * The pieces of this video, in order: from the grid, else searched for in the chat, else among
      * the Downloads for a player with no connection. Null for any other video.
      */
-    private suspend fun joinedPieces(): List<MediaItem>? {
+    private suspend fun joinedPieces(beyondLast: Boolean = false, handed: List<MediaItem> = item.pieces): List<MediaItem>? {
         if (item.chatId == 0L) return null
         // A joined set may be a window's worth (Home lists a chat's newest messages): one whole
         // from its first piece plays as handed, else the chat is searched for the rest.
-        val given = item.pieces
-        if (given.size > 1 && SplitPieces.report(given).complete) return given
+        val given = handed
+        if (!beyondLast && given.size > 1 && SplitPieces.report(given).complete) return given
         // A ZIP that is not split plays through the same stream, as a set of one.
         if (item.splitPiece == null && com.tmplayer.data.Archives.opensAsContainer(item.fileName)) return listOf(item)
         if (!SplitPieces.worthLookingUp(item.fileName, handed = given)) return null
         val found = runCatching {
             val repository = ChatRepository(Td.awaitAuthorizedSession().client)
-            SplitPieces.lookUp(item, known = given) { query, cursors ->
+            SplitPieces.lookUp(item, known = given, beyondLast = beyondLast) { query, cursors ->
                 runCatching { repository.mediaPage(item.chatId, cursors, query = query, topicId = item.topicId) }.getOrNull()
             }
         }.getOrNull().orEmpty()
@@ -338,7 +338,7 @@ class TelegramPlayerMedia(
      * for the whole video, every streamed piece is claimed as the cached video and bounded for
      * Low storage mode, and a piece a seek leaves behind stops downloading.
      */
-    private suspend fun openJoined(all: List<MediaItem>): MediaData {
+    private suspend fun openJoined(all: List<MediaItem>, extended: Boolean = false): MediaData {
         val loneZip = all.size == 1 && all[0].splitPiece == null
         val notice = if (loneZip) null else SplitPieces.playerNotice(all)
         val playable = if (loneZip) all else SplitPieces.playablePieces(all)
@@ -412,19 +412,32 @@ class TelegramPlayerMedia(
         )
         var name = SplitPieces.baseOf(playable.first().fileName.ifBlank { item.fileName })
         var played: StreamBytes = bytes
-        // The name says ZIP or RAR, or the first bytes do (a "Movie.mkv.001" that is a ZIP).
-        val sniffed = com.tmplayer.data.ArchiveSniff.kindOf(object : com.tmplayer.data.ZipSource {
+        // The first bytes win over the name: a video head plays joined whatever the name says (MKV pieces
+        // named ".zip.001"), an archive head opens as one whatever the name ("Movie.mkv.001" that is a ZIP).
+        val head = com.tmplayer.data.ArchiveSniff.headOf(object : com.tmplayer.data.ZipSource {
             override val size: Long = bytes.size
             override suspend fun read(offset: Long, length: Int): ByteArray? = bytes.readRange(offset, length)
-        })
-        if (sniffed != null) Logger.i("Archive", "sniff: $sniffed")
-        if (com.tmplayer.data.Archives.opensAsContainer(name) || sniffed != null) {
+        }) ?: ByteArray(0)
+        val archived = com.tmplayer.data.ArchiveSniff.archiveOrRaw(com.tmplayer.data.Archives.opensAsContainer(name), head)
+        Logger.i("Archive", "sniff: ${com.tmplayer.data.ArchiveSniff.kind(head) ?: if (com.tmplayer.data.ArchiveSniff.videoHead(head)) "video" else "none"}, archive path: $archived")
+        if (archived) {
             // A ZIP's directory is in its last piece: a missing piece means it cannot be read. A RAR
             // set's volumes each carry their own headers, so its video plays up to the first one missing.
             val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(playable.first().fileName)
             if (notice != null && !volumes) throw IOException(notice)
             val (window, inner) = try {
-                archiveWindows(bytes, if (volumes) sources.map { it.size } else null)
+                archiveWindows(bytes, if (volumes) sources.map { it.size } else null, pieces = if (volumes) 0 else sources.size)
+            } catch (end: EndMissing) {
+                bytes.close()
+                open.toList().forEach(::stopDownload)
+                open.clear()
+                // The numbers ran on without a gap yet the directory is in a last piece not in hand:
+                // look in the chat for pieces above the highest before saying it is not there.
+                if (!extended) {
+                    val more = joinedPieces(beyondLast = true, handed = all)
+                    if (more != null && more.size > all.size) return openJoined(more, extended = true)
+                }
+                throw IOException(end.message)
             } catch (e: IOException) {
                 bytes.close()
                 throw e
@@ -450,13 +463,16 @@ class TelegramPlayerMedia(
      * reason when the archive cannot be read, holds no video, or its video is compressed or locked
      * and so cannot stream. A RAR set short of a volume plays up to it, and its notice says so.
      */
-    private suspend fun archiveWindows(bytes: StreamBytes, volumeSizes: List<Long>?): Pair<StreamBytes, String> {
+    private class EndMissing(message: String) : IOException(message)
+
+    private suspend fun archiveWindows(bytes: StreamBytes, volumeSizes: List<Long>?, pieces: Int = 0): Pair<StreamBytes, String> {
         val archive = object : com.tmplayer.data.ZipSource {
             override val size: Long = bytes.size
             override suspend fun read(offset: Long, length: Int): ByteArray? = bytes.readRange(offset, length)
         }
-        return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, volumeSizes)) {
-            is com.tmplayer.data.ArchiveWindows.Opened.Refused -> throw IOException(opened.reason)
+        return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, volumeSizes, pieces)) {
+            is com.tmplayer.data.ArchiveWindows.Opened.Refused ->
+                throw if (opened.endMissing) EndMissing(opened.reason) else IOException(opened.reason)
             is com.tmplayer.data.ArchiveWindows.Opened.Plays -> {
                 if (joinedNotice == null && opened.notice != null) {
                     joinedNotice = opened.notice

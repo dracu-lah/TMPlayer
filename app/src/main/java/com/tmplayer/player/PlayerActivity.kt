@@ -3083,8 +3083,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 showError(why, retryable = false)
                 return@launch
             }
-            val joined = mayBeJoined() && findPieces(session.client)
-            if (joined && !prepareJoined(session.client)) return@launch
+            var joined = mayBeJoined() && findPieces(session.client)
+            // A refusal that Try again can change (a piece or the last part not posted yet) waits for the
+            // press, then looks the pieces up afresh: a retry never plays the lead piece on its own.
+            var tried = false
+            while (joined && !prepareJoined(session.client, extended = tried)) {
+                if (!failedRetryable) return@launch
+                val pressed = CompletableDeferred<Unit>()
+                joinedRetry = pressed
+                pressed.await()
+                joinedRetry = null
+                tried = true
+                joined = findPieces(session.client, fresh = true)
+            }
             // The download index first. Every way into this screen passes here, the next episode
             // and autoplay included, so a downloaded episode plays from its file however it was
             // reached.
@@ -7818,6 +7829,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Whether a missing piece cuts the video short, so its end is not the video's end. */
     private var piecesIncomplete = false
 
+    /** Waits while a refused joined video (pieces missing) is on the failure sheet; Try again completes it ([retryPlayback]). */
+    private var joinedRetry: CompletableDeferred<Unit>? = null
+
     /** Whether [piecesNotice] has been put up for this video yet. */
     private var piecesNoticeShown = false
 
@@ -7863,16 +7877,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * player opened on one piece (Continue watching, a link). False when there is only the one
      * file after all, which then plays as any other.
      */
-    private suspend fun findPieces(client: TdlClient): Boolean {
+    private suspend fun findPieces(client: TdlClient, fresh: Boolean = false): Boolean {
         // Pieces the intent carried may be a window's worth (Home lists the newest messages of a
         // chat, so a set of 18 can arrive as the last 17): a set with its first piece or a number
         // missing is looked for in the chat before it is said to be missing.
         val given = pieces
-        val whole = given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
+        val whole = !fresh && given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
         if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null)) {
             val repository = ChatRepository(client)
             val found = com.tmplayer.data.runCatchingCancellable {
-                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given) { query, cursors ->
+                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh) { query, cursors ->
                     com.tmplayer.data.runCatchingCancellable { repository.mediaPage(chatId, cursors, query = query, topicId = mediaTopicId) }.getOrNull()
                 }
             }.getOrNull().orEmpty()
@@ -7895,7 +7909,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * as the cached video, and bounds each streamed piece for Low storage mode or "Save mobile
      * data". False when nothing can play, with the reason on screen.
      */
-    private suspend fun prepareJoined(client: TdlClient): Boolean {
+    private suspend fun prepareJoined(client: TdlClient, extended: Boolean = false): Boolean {
         val all = pieces
         val loneZip = all.size == 1 && all[0].splitPiece == null
         val notice = if (loneZip) null else com.tmplayer.data.SplitPieces.playerNotice(all)
@@ -7949,17 +7963,30 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             App.backgroundScope.launch { val _ = runCatching { WatchCache.claimAll(context, claimed, title) } }
         }
         boundPieces(streamed)
-        // The name says ZIP or RAR, or the first bytes do (a "Movie.mkv.001" that is a ZIP).
-        val archived = isZipName(all.first().fileName) || sniffedArchive(client, sources)
+        // The first bytes win over the name: a video head plays joined whatever the name says (MKV pieces
+        // named ".zip.001"), an archive head opens as one whatever the name ("Movie.mkv.001" that is a ZIP).
+        val archived = sniffedArchive(client, sources, isZipName(all.first().fileName))
         if (archived) {
             // A ZIP's directory is in its last piece: a missing piece means it cannot be read. A RAR
             // set's volumes each carry their own headers, so its video plays up to the first one missing.
             val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(all.first().fileName)
             if (notice != null && !volumes) {
-                showError(notice, retryable = false)
+                showError(notice, retryable = true)
                 return false
             }
-            val windows = archiveWindows(client, sources, volumes) ?: return false
+            val windows = when (val result = archiveWindows(client, sources, volumes, quietEndMissing = !extended && !volumes)) {
+                is ArchiveResult.Failed -> return false
+                is ArchiveResult.EndMissing -> {
+                    // The end of a ZIP set is in its last piece, and the numbers ran on without a gap:
+                    // look in the chat for pieces above the highest before saying it is not there.
+                    val before = pieces.size
+                    findPieces(client, fresh = true)
+                    if (pieces.size > before) return prepareJoined(client, extended = true)
+                    showError(result.reason, retryable = true)
+                    return false
+                }
+                is ArchiveResult.Windows -> result.slices
+            }
             fileSizeBytes = windows.sumOf { it.length }
             joinedSource = joinedUri(sources, windows)
             return true
@@ -7968,11 +7995,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         return true
     }
 
-    /** Whether piece 0's first bytes are a ZIP or a RAR whatever the name; logged under `Archive` without the file name. */
-    private suspend fun sniffedArchive(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): Boolean {
-        val kind = com.tmplayer.data.ArchiveSniff.kindOf(joinedReader(client, sources))
-        Log.i("Archive", "sniff: ${kind ?: "none"}")
-        return kind != null
+    /** Whether the joined pieces take the archive path ([ArchiveSniff.archiveOrRaw]: the first bytes before the name); logged under `Archive` without the file name. */
+    private suspend fun sniffedArchive(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, nameIsArchive: Boolean): Boolean {
+        val head = com.tmplayer.data.ArchiveSniff.headOf(joinedReader(client, sources)) ?: ByteArray(0)
+        val archived = com.tmplayer.data.ArchiveSniff.archiveOrRaw(nameIsArchive, head)
+        Log.i("Archive", "sniff: ${com.tmplayer.data.ArchiveSniff.kind(head) ?: if (com.tmplayer.data.ArchiveSniff.videoHead(head)) "video" else "none"}, archive path: $archived")
+        return archived
+    }
+
+    private sealed interface ArchiveResult {
+        class Windows(val slices: List<com.tmplayer.data.ArchiveSlice>) : ArchiveResult
+        /** A ZIP set whose directory was not found in its last piece: [reason] says the last part is missing. */
+        class EndMissing(val reason: String) : ArchiveResult
+        /** Refused, the reason already on screen. */
+        object Failed : ArchiveResult
     }
 
     private fun joinedReader(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): com.tmplayer.data.ZipSource {
@@ -8017,19 +8053,23 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * with the reason on screen when the archive cannot be read, holds no video, or its video is
      * compressed or locked and so cannot stream. A RAR set short of a volume plays up to it, and says so.
      */
-    private suspend fun archiveWindows(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, volumes: Boolean): List<com.tmplayer.data.ArchiveSlice>? {
+    private suspend fun archiveWindows(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, volumes: Boolean, quietEndMissing: Boolean): ArchiveResult {
         val archive = joinedReader(client, sources)
-        return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, if (volumes) sources.map { it.second } else null)) {
+        return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, if (volumes) sources.map { it.second } else null, pieces = if (volumes) 0 else sources.size)) {
             is com.tmplayer.data.ArchiveWindows.Opened.Refused -> {
-                showError(opened.reason, retryable = opened.retryable)
-                null
+                if (opened.endMissing && quietEndMissing) {
+                    ArchiveResult.EndMissing(opened.reason)
+                } else {
+                    showError(opened.reason, retryable = opened.retryable)
+                    ArchiveResult.Failed
+                }
             }
             is com.tmplayer.data.ArchiveWindows.Opened.Plays -> {
                 if (piecesNotice == null && opened.notice != null) {
                     piecesNotice = opened.notice
                     piecesIncomplete = true
                 }
-                opened.windows
+                ArchiveResult.Windows(opened.windows)
             }
         }
     }
@@ -12803,6 +12843,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusRetry?.visibility = View.GONE
         recoveryAttempts = 0
         showStatus(L.playerTryingAgain)
+        // The pieces were refused before any player was built: look them up again and carry on from there.
+        joinedRetry?.let { waiting ->
+            waiting.complete(Unit)
+            return
+        }
         // VLC opens the same source again where it stood ([BackendEngine.prepareAgain]).
         sideEngine?.let { vlc ->
             vlc.player.prepare()

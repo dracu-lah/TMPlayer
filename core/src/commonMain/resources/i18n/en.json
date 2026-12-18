@@ -3004,6 +3004,7 @@
     "wifi_only": "Wi-Fi only is on and this video isn't downloaded, so it can't play on mobile data. Use Wi-Fi or switch it off.",
     "zip_compressed": "This ZIP is compressed, so it can't stream. Unpack it in a file manager, then play the video.",
     "zip_encrypted": "This ZIP is password protected, so its video cannot play.",
+    "zip_last_missing": "The last part of this ZIP is not in the chat yet. Parts 1 to {count} are here.",
     "zip_no_video": "No video found inside this ZIP.",
     "zip_too_large": "This ZIP lists too many files to open here. Unpack it with a file manager.",
     "zip_unreadable": "This ZIP could not be read. A part may be missing or damaged.",

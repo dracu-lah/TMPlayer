@@ -214,6 +214,18 @@ export async function dataOffset(source: ZipSource, entry: ZipEntry): Promise<nu
     return start
 }
 
+/**
+ * Whether the tail of `source` is readable and holds no ZIP end record: a set of raw pieces whose last
+ * pieces are not in hand yet (core's ZipVerdict EndMissing). False when the tail cannot be read at all.
+ */
+export async function endIsMissing(source: ZipSource): Promise<boolean> {
+    const total = source.size
+    if (!Number.isSafeInteger(total) || total < EOCD_MIN) return false
+    const tail = await readOrNull(source, total - Math.min(total, TAIL_READ), Math.min(total, TAIL_READ))
+    if (!tail || tail.length < EOCD_MIN) return false
+    return findEocd(tail) === null
+}
+
 /** The end record's place in the tail: the last one whose comment ends exactly at the end of the file. */
 function findEocd(tail: Uint8Array): number | null {
     for (let at = tail.length - EOCD_MIN; at >= 0; at--) {
@@ -224,6 +236,16 @@ function findEocd(tail: Uint8Array): number | null {
         }
     }
     return null
+}
+
+/**
+ * Whether `head` (a file's first bytes, 192 of them) is a video container itself: Matroska or WebM
+ * (EBML), MP4 or MOV (`ftyp` at 4), MPEG-TS (0x47 at 0 and again at 188). Core's ArchiveSniff.videoHead.
+ */
+export function looksLikeVideo(head: Uint8Array): boolean {
+    if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return true
+    if (head.length >= 8 && head[4] === 0x66 && head[5] === 0x74 && head[6] === 0x79 && head[7] === 0x70) return true
+    return head.length > 188 && head[0] === 0x47 && head[188] === 0x47
 }
 
 const u16 = (b: Uint8Array, at: number): number => b[at] | (b[at + 1] << 8)
