@@ -1723,7 +1723,7 @@ class GarbageInputTest {
                 Archives.kindOf(text)
             }
         }
-        for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body) }
+        for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body); ArchiveSniff.videoHead(body); ArchiveSniff.archiveOrRaw(true, body) }
         assertNoFailures()
     }
 

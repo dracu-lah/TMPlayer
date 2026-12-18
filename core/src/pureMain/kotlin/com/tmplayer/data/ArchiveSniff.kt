@@ -7,6 +7,11 @@ package com.tmplayer.data
 object ArchiveSniff {
     enum class Kind { Zip, Rar4, Rar5 }
 
+    private val EBML = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte())
+    private const val TS_SYNC: Byte = 0x47
+    private const val TS_PACKET = 188
+    const val HEAD_BYTES = 192
+
     private val ZIP = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
     private val RAR4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
     private val RAR5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
@@ -17,6 +22,32 @@ object ArchiveSniff {
         startsWith(head, RAR4) -> Kind.Rar4
         startsWith(head, ZIP) -> Kind.Zip
         else -> null
+    }
+
+    /**
+     * Whether [head] (a file's first bytes) is a video container itself: Matroska or WebM (EBML),
+     * MP4 or MOV (`ftyp` at 4), or MPEG-TS (`0x47`, the sync byte, again at 188 when the head reaches it).
+     */
+    fun videoHead(head: ByteArray): Boolean = when {
+        startsWith(head, EBML) -> true
+        head.size >= 8 && head[4] == 'f'.code.toByte() && head[5] == 't'.code.toByte() && head[6] == 'y'.code.toByte() && head[7] == 'p'.code.toByte() -> true
+        head.size > TS_PACKET -> head[0] == TS_SYNC && head[TS_PACKET] == TS_SYNC
+        else -> false
+    }
+
+    /**
+     * Whether a joined set plays through the archive path: false for a video head even when the name
+     * says ZIP (pieces of a video named `.zip.001`), else the name or an archive head says so.
+     */
+    fun archiveOrRaw(nameIsArchive: Boolean, head: ByteArray): Boolean = when {
+        videoHead(head) -> false
+        else -> nameIsArchive || kind(head) != null
+    }
+
+    /** The first bytes [archiveOrRaw] judges, up to [HEAD_BYTES], or null for a read that fails. */
+    suspend fun headOf(source: ZipSource): ByteArray? {
+        if (source.size <= 0) return ByteArray(0)
+        return runCatching { source.read(0, minOf(HEAD_BYTES.toLong(), source.size).toInt()) }.getOrNull()
     }
 
     /** The archive the first 8 bytes of [source] say it is; null for a video, random bytes or a read that fails. */

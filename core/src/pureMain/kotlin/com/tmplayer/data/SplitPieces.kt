@@ -317,20 +317,25 @@ object SplitPieces {
      * its words, and a splitter's first piece can be named differently) is followed by the chat's
      * plain listing, unless [deep] is false: Home asks for the title search only, the player for
      * both. Stops once the first piece is met and the pieces from it run on without a gap.
+     *
+     * [beyondLast] for a set whose numbers run without a gap yet whose end is not in hand (a ZIP
+     * needs its last piece): [known] are not taken for the whole set, and the search goes on through
+     * the chat for numbers above the highest, stopping only at the end of the listing.
      */
     suspend fun lookUp(
         lead: MediaItem,
         known: List<MediaItem> = lead.pieces,
         deep: Boolean = true,
+        beyondLast: Boolean = false,
         fetch: suspend (query: String, cursors: MediaCursors) -> MediaPage?,
     ): List<MediaItem>? {
         val wanted = lead.splitPiece ?: return null
-        if (known.size > 1 && report(known).complete) return ordered(known)
+        if (!beyondLast && known.size > 1 && report(known).complete) return ordered(known)
         val query = MediaName.parse(lead.fileName).title.ifBlank { wanted.key }
         val found = LinkedHashMap<String, MediaItem>()
         found[lead.id] = lead
         known.forEach { found[it.id] = it }
-        fun whole() = found.size > 1 && report(ordered(found.values.toList())).complete
+        fun whole() = !beyondLast && found.size > 1 && report(ordered(found.values.toList())).complete
         // Searches run newest first, so once the first piece is met every newer one was passed.
         var metFirst = false
         val searches = if (deep) listOf(query, "") else listOf(query)

@@ -70,6 +70,8 @@ data class ZipVerdict(
     val rar: Boolean = false,
     val slices: List<ArchiveSlice> = emptyList(),
     val missingPart: Int = 0,
+    /** For [Kind.EndMissing]: how many pieces of the set are in hand. */
+    val pieces: Int = 0,
 ) {
     enum class Kind {
         /** A stored video: it plays straight out of the archive. */
@@ -92,6 +94,9 @@ data class ZipVerdict(
 
         /** A later volume of a RAR set without the first: the video's start is in a volume not in hand. */
         Volumes,
+
+        /** A ZIP set cut into raw pieces whose last piece (the one with the directory) is not in hand. */
+        EndMissing,
     }
 
     /** The sentence the player shows for this verdict, or null for [Kind.Playable]. */
@@ -105,6 +110,7 @@ data class ZipVerdict(
                 Kind.NoVideo -> if (rar) playerRarNoVideo else playerZipNoVideo
                 Kind.Unreadable -> if (rar) playerRarUnreadable else playerZipUnreadable
                 Kind.Volumes -> playerRarFirstMissing
+                Kind.EndMissing -> playerZipLastMissing(pieces)
             }
         }
 
@@ -113,7 +119,7 @@ data class ZipVerdict(
         get() = if (kind == Kind.Playable && missingPart > 1) com.tmplayer.i18n.L.playerRarPartMissing(missingPart) else null
 
     /** Whether trying again could change the answer: only a directory that could not be read. */
-    val retryable: Boolean get() = kind == Kind.Unreadable
+    val retryable: Boolean get() = kind == Kind.Unreadable || kind == Kind.EndMissing
 }
 
 /**
@@ -170,7 +176,7 @@ object ZipArchive {
      * listing more files than [MAX_ENTRIES] or a directory larger than [MAX_DIRECTORY] are named
      * and left unopened.
      */
-    suspend fun inspect(source: ZipSource, diskStarts: List<Long> = emptyList()): ZipVerdict {
+    suspend fun inspect(source: ZipSource, diskStarts: List<Long> = emptyList(), pieces: Int = 0): ZipVerdict {
         val loaded = try {
             load(source, diskStarts)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -180,7 +186,12 @@ object ZipArchive {
         }
         if (loaded.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge)
         // Not a ZIP: a stored video in a RAR plays the same way ([RarArchive]), found by its signature.
-        val entries = loaded.entries ?: return rarOrUnreadable(source)
+        val entries = loaded.entries ?: return if (loaded.noEnd && pieces > 1 && startsLikeZip(source)) {
+            // A set of raw pieces with no end record in its tail: the last pieces are not in hand yet.
+            ZipVerdict(ZipVerdict.Kind.EndMissing, pieces = pieces)
+        } else {
+            rarOrUnreadable(source)
+        }
         bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it) }
         val blocked = blockedVideo(entries)
         return when (blocked?.blocker) {
@@ -188,6 +199,17 @@ object ZipArchive {
             ZipBlocker.Compressed -> ZipVerdict(ZipVerdict.Kind.Compressed, blocked)
             null -> ZipVerdict(ZipVerdict.Kind.NoVideo)
         }
+    }
+
+    private suspend fun startsLikeZip(source: ZipSource): Boolean {
+        val head = try {
+            source.read(0, 4)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            null
+        }
+        return head != null && looksLikeZip(head)
     }
 
     private suspend fun rarOrUnreadable(source: ZipSource): ZipVerdict {
@@ -202,7 +224,7 @@ object ZipArchive {
     }
 
     /** The directory read, or why it was not: [huge] is an archive named and left alone, not a broken one. */
-    private class Loaded(val entries: List<ZipEntry>?, val huge: Boolean = false)
+    private class Loaded(val entries: List<ZipEntry>?, val huge: Boolean = false, val noEnd: Boolean = false)
 
     private suspend fun load(source: ZipSource, diskStarts: List<Long>): Loaded {
         val total = source.size
@@ -212,7 +234,7 @@ object ZipArchive {
         val tail = source.read(tailStart, tailLength) ?: return Loaded(null)
         if (tail.size < EOCD_MIN) return Loaded(null)
 
-        val at = findEocd(tail) ?: return Loaded(null)
+        val at = findEocd(tail) ?: return Loaded(null, noEnd = true)
         var entryCount = u16(tail, at + 10).toLong()
         var directorySize = u32(tail, at + 12)
         var directoryOffset = u32(tail, at + 16)
