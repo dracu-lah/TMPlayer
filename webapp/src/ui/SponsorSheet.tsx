@@ -55,6 +55,8 @@ export default function SponsorSheet(props: { open: Open }) {
     let askTitle: HTMLHeadingElement | undefined
     const asks = props.open.place !== 'Settings' && props.open.place !== 'Thanks'
     const india = region()
+    // The one honest support note: an ask shows it until it was seen once, Settings always. Fixed when the sheet opens.
+    const note = R.noteDue(asks, sponsorState())
     const [view, setView] = createSignal<View>(props.open.thanks ? 'thanks' : 'ask')
     const [idx, setIdx] = createSignal(R.NOTCHES.indexOf(R.DEFAULT_NOTCH))
     const [said, setSaid] = createSignal('')
@@ -68,6 +70,7 @@ export default function SponsorSheet(props: { open: Open }) {
 
     /** Moves to another step and puts the focus on its heading (the screen reader reads where it is). */
     const go = (next: View) => {
+        if (next === 'ways' && note && asks) edit(R.markNoteSeen)
         setView(next)
         setSaid('')
         queueMicrotask(() => document.getElementById(`sponsor-${next}-h`)?.focus())
@@ -75,6 +78,7 @@ export default function SponsorSheet(props: { open: Open }) {
     const close = () => dialog.close()
     // Escape, a press outside, Remind me and Close all arrive here once the dialog is closed.
     const finished = () => {
+        if (note && asks) edit(R.markNoteSeen)
         if (asks && !answered && !state().supporter) announceDecline(remindMe(props.open.place))
         closeSponsor()
     }
@@ -125,14 +129,17 @@ export default function SponsorSheet(props: { open: Open }) {
             <Show when={view() === 'ask'}>
                 <div class="sponsor-state" data-state="ask">
                     <ClayArt name="sponsor" size={112} />
-                    <h2 class="sponsor-title" id="sponsor-ask-h" tabindex="-1" ref={askTitle}>{t('support.sheet_title')}</h2>
-                    <p class="sponsor-body">{t('support.sheet_body')}</p>
+                    <h2 class="sponsor-title" id="sponsor-ask-h" tabindex="-1" ref={askTitle}>{note ? t('support.note_title') : t('support.sheet_title')}</h2>
+                    <p class="sponsor-body">{note ? t('support.note_body') : t('support.sheet_body')}</p>
+                    <Show when={note}>
+                        <p class="sponsor-note muted small" data-sponsor-note>{t('support.note_small')}</p>
+                    </Show>
                     <div class="sponsor-actions">
                         <button type="button" class="primary sponsor-pay" onClick={() => go('ways')}>
                             {t('support.sponsor_button')}
                         </button>
                         <button type="button" class="outline-button sponsor-exit" ref={exit} onClick={close}>
-                            {asks ? t('support.maybe_later') : t('support.sheet_close')}
+                            {asks ? (note ? t('support.note_not_now') : t('support.maybe_later')) : t('support.sheet_close')}
                         </button>
                     </div>
                 </div>

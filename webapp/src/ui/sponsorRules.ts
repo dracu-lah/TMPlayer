@@ -51,10 +51,12 @@ export interface SponsorState {
     supporter: boolean
     /** When the badge was earned, or 0. */
     supporterSince: number
+    /** The one honest support note was shown and answered: it never shows by itself again (Settings always has it). */
+    noteSeen: boolean
     places: Partial<Record<SponsorPlace, PlaceCount>>
 }
 
-export const EMPTY_STATE: SponsorState = { firstSeenAt: 0, watches: 0, snoozedUntil: 0, step: 0, never: false, supporter: false, supporterSince: 0, places: {} }
+export const EMPTY_STATE: SponsorState = { firstSeenAt: 0, watches: 0, snoozedUntil: 0, step: 0, never: false, supporter: false, supporterSince: 0, noteSeen: false, places: {} }
 
 /** What the screen knows right now and the state cannot. */
 export interface SponsorGates {
@@ -159,6 +161,12 @@ export function dontAskAgain(s: SponsorState): Decline {
     return { state: { ...s, never: true }, days: null, undo: s }
 }
 
+/** The support note was seen (dismissed or acted on): no ask shows it again. */
+export const markNoteSeen = (s: SponsorState): SponsorState => (s.noteSeen ? s : { ...s, noteSeen: true })
+
+/** Whether the sheet shows the support note: Settings and Thanks always, an ask until it was seen once. */
+export const noteDue = (asks: boolean, s: SponsorState): boolean => !asks || !s.noteSeen
+
 /** "Yes, I supported": the badge, kept once with its date, and never an ask again. */
 export function markSupporter(s: SponsorState, now: number): SponsorState {
     return { ...s, supporter: true, never: false, supporterSince: s.supporterSince > 0 ? s.supporterSince : now }
@@ -257,6 +265,7 @@ export function recordOf(s: SponsorState): Record<string, unknown> {
         support_supporter: s.supporter,
         support_supporter_since: s.supporterSince,
         support_watches: s.watches,
+        support_note_seen: s.noteSeen,
         support_places: encodePlaces(s.places),
     }
 }
@@ -278,6 +287,7 @@ export function stateOf(text: string | null | undefined): SponsorState {
         never: flag(r.support_never),
         supporter: flag(r.support_supporter),
         supporterSince: num(r.support_supporter_since),
+        noteSeen: flag(r.support_note_seen),
         places: decodePlaces(r.support_places),
     }
 }
