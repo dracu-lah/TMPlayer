@@ -130,26 +130,28 @@ class ContinueBySeriesTest {
     }
 
     @Test
-    fun `removing a card takes its own place only, so a sync of the removal stays one video's`() = runBlocking {
+    fun `removing a show's card takes every episode of it in progress, so the show does not come back`() = runBlocking {
         val dir = Files.createTempDirectory("tm-continue-series").toFile()
         val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
         val watched = WatchedStore(WatchedStore.openDataStore(dir.resolve(WatchedStore.FILE_NAME)))
         val old = MediaItemFor("Harbour.Notes.S01E02.mkv", 1)
         val last = MediaItemFor("Harbour.Notes.S01E03.mkv", 2)
-        for ((item, at) in listOf(old to 10L, last to 20L)) {
+        val other = MediaItemFor("Other.Show.S01E01.mkv", 3)
+        for ((item, at) in listOf(old to 10L, last to 20L, other to 30L)) {
             settings.saveResumePosition(
                 item.chatId, item.messageId, 600_000L, 3_600_000L,
                 ResumeRecord.encode(fileId = 1, title = item.title, chatTitle = "Shows", sizeBytes = 5_000, durationSec = 3_600, updatedAt = at, fileName = item.fileName),
             )
         }
-        val cards = settings.continueWatching.first()
-        val card = HomeRows.foldSeries(HomeRows.foldCopies(cards)).single()
-        assertEquals(last.messageId, card.messageId)
-        HistoryEdits.removeContinueCards(settings, watched, listOf(card))
-        // The older episode in progress is the show's card now, never a broken or doubled one.
+        val cards = HomeRows.foldSeries(HomeRows.foldCopies(settings.continueWatching.first()))
+        val card = cards.first { it.messageId == last.messageId }
+        val undo = HistoryEdits.removeContinueCards(settings, watched, listOf(card))
         val after = HomeRows.foldSeries(HomeRows.foldCopies(settings.continueWatching.first()))
-        assertEquals(listOf(old.messageId), after.map { it.messageId })
-        assertFalse(after.any { it.messageId == last.messageId })
+        assertEquals(listOf(other.messageId), after.map { it.messageId })
+        // Undo brings the whole show back, in its old order.
+        HistoryEdits.undo(settings, watched, undo)
+        assertEquals(cards.map { it.messageId }, HomeRows.foldSeries(HomeRows.foldCopies(settings.continueWatching.first())).map { it.messageId })
+        assertEquals(setOf(old.messageId, last.messageId, other.messageId), settings.continueWatching.first().map { it.messageId }.toSet())
     }
 
     private fun MediaItemFor(name: String, id: Long) = MediaItem(
