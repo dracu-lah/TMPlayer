@@ -72,11 +72,10 @@ fun ArtBackdrop(
             when {
                 step == null -> Unit
                 step.picture != null && step.field == null -> Image(
-                    bitmap = step.picture,
+                    painter = remember(step) { step.painter!! },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = alignment,
-                    filterQuality = Thumbnails.drawFilter,
                     modifier = Modifier.fillMaxSize(),
                 )
                 // The field alone, full size: a low-res picture reads as a loading placeholder
@@ -182,6 +181,12 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
         // Not until the frame has been measured, so the first fetch is the size that is drawn.
         if (!measured) return@LaunchedEffect
         val started = System.nanoTime()
+        // A picture already there from an earlier look (the first frame's) gets its bars cut now:
+        // the online fetch below is not asked for when the cached copy is as sharp as can be.
+        art?.takeIf { it.picture != null && it.field == null && it.cropTop == 0 && it.cropFoot == 0 }?.let { shown ->
+            val (top, foot) = withContext(Dispatchers.Default) { LetterboxTrim.bars(shown.picture!!) }
+            if (top > 0 || foot > 0) art = BackdropArt(picture = shown.picture, cropTop = top, cropFoot = foot)
+        }
         val wide = source.wideUrl?.let { url ->
             Thumbnails.peekSharp(url, widest, ONLINE_WIDTH, MetaImageSize::atLeast)
                 ?.takeIf { it.width >= widest || MetaImageSize.atLeast(url, widest) == url }
@@ -214,14 +219,17 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
         }
         if (wide != null && wide.width >= SHARP_MIN_WIDTH) {
             if (art != null) PerfLog.mark("backdrop sharp", started)
-            art = BackdropArt(picture = wide)
+            art = withContext(Dispatchers.Default) { LetterboxTrim.bars(wide) }.let { (top, foot) -> BackdropArt(picture = wide, cropTop = top, cropFoot = foot) }
             return@LaunchedEffect
         }
         // Until the thumbnail is in, the inline preview stretched is the backdrop.
         if (art == null) {
             Thumbnails.backdrop(0, source.miniThumbnail)?.let { art = BackdropArt(field = it) }
         }
+        // Telegram's picture without the black bars a widescreen frame carries inside it, which
+        // cropped to a hero stood as a hard black band at the top (user, 2026-12-18).
         val full = Thumbnails.full(source.thumbnailFileId) ?: wide
+        val fullBars = full?.let { withContext(Dispatchers.Default) { LetterboxTrim.bars(it) } } ?: (0 to 0)
         // No wide picture and Telegram's own too small to stand: the online poster, sharp.
         if (full == null || full.width < SHARP_MIN_WIDTH) {
             val poster = source.posterUrl?.let { url ->
@@ -238,7 +246,7 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
         }
         val field = Thumbnails.backdrop(source.thumbnailFileId, source.miniThumbnail)
         art = when {
-            full != null && full.width >= SHARP_MIN_WIDTH -> BackdropArt(picture = full)
+            full != null && full.width >= SHARP_MIN_WIDTH -> BackdropArt(picture = full, cropTop = fullBars.first, cropFoot = fullBars.second)
             full != null -> BackdropArt(picture = full, field = field)
             field != null -> BackdropArt(field = field)
             else -> art ?: BackdropArt()
@@ -252,7 +260,24 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
 class BackdropArt(
     val picture: ImageBitmap? = null,
     val field: ImageBitmap? = null,
-)
+    /** Rows of black bar at the top and the foot of [picture] that are not drawn ([LetterboxTrim]). */
+    val cropTop: Int = 0,
+    val cropFoot: Int = 0,
+) {
+    /** The part of [picture] that is drawn, as a painter; null with no picture. */
+    val painter: androidx.compose.ui.graphics.painter.Painter?
+        get() = picture?.let {
+            androidx.compose.ui.graphics.painter.BitmapPainter(
+                it,
+                androidx.compose.ui.unit.IntOffset(0, cropTop),
+                androidx.compose.ui.unit.IntSize(it.width, (it.height - cropTop - cropFoot).coerceAtLeast(1)),
+                Thumbnails.drawFilter,
+            )
+        }
+
+    /** The height of the part of [picture] that is drawn. */
+    val pictureHeight: Int get() = (picture?.height ?: 0) - cropTop - cropFoot
+}
 
 /** The blur on a small stand-in; Android draws it from API 31, and earlier the stretched copy is soft enough. */
 internal val STAND_IN_BLUR = 18.dp
@@ -280,18 +305,24 @@ suspend fun prefetchBackdrop(wideUrl: String?, thumbnailFileId: Int) {
     val online = OnlineMetadata.current
     if (wideUrl != null && online != null) {
         val have = Thumbnails.peekSharp(wideUrl, wanted, ONLINE_WIDTH, MetaImageSize::atLeast)
-        if (have != null && (have.width >= wanted || MetaImageSize.atLeast(wideUrl, wanted) == wideUrl)) return
+        if (have != null && (have.width >= wanted || MetaImageSize.atLeast(wideUrl, wanted) == wideUrl)) { notePicture(have); return }
         val sharp = Thumbnails.sharp(wideUrl, wanted, ONLINE_WIDTH, MetaImageSize::atLeast) { online.image(it) }
-        if (sharp != null && sharp.width >= SHARP_MIN_WIDTH) return
+        if (sharp != null && sharp.width >= SHARP_MIN_WIDTH) { notePicture(sharp); return }
     }
     if (Thumbnails.peekFull(thumbnailFileId) == null) Thumbnails.full(thumbnailFileId)
+    Thumbnails.peekFull(thumbnailFileId)?.let { notePicture(it) }
+}
+
+/** Looks for black bars in a picture ahead of its page ([LetterboxTrim]), so it is first drawn without them. */
+private suspend fun notePicture(picture: ImageBitmap) {
+    withContext(Dispatchers.Default) { LetterboxTrim.bars(picture) }
 }
 
 /** What is already decoded for [source], so a backdrop seen before is there on the first frame. */
 private fun peek(source: BackdropSource, pixels: Int): BackdropArt? {
-    source.wideUrl?.let { url -> Thumbnails.peekSharp(url, pixels, ONLINE_WIDTH, MetaImageSize::atLeast)?.let { return BackdropArt(picture = it) } }
+    source.wideUrl?.let { url -> Thumbnails.peekSharp(url, pixels, ONLINE_WIDTH, MetaImageSize::atLeast)?.let { return LetterboxTrim.known(it).let { (top, foot) -> BackdropArt(picture = it, cropTop = top, cropFoot = foot) } } }
     val full = Thumbnails.peekFull(source.thumbnailFileId) ?: return null
-    return if (full.width >= SHARP_MIN_WIDTH) BackdropArt(picture = full) else null
+    return if (full.width >= SHARP_MIN_WIDTH) LetterboxTrim.known(full).let { (top, foot) -> BackdropArt(picture = full, cropTop = top, cropFoot = foot) } else null
 }
 
 /**

@@ -158,6 +158,9 @@ fun EdgeBackdropOf(
                 // Until the sharp picture is in, the inline preview stands in its place, blurry but
                 // the same picture, rather than a cover of other colours flashing first.
                 val picture = step.picture ?: step.field
+                // Black bars in the picture itself are not drawn ([LetterboxTrim]), nor counted in its shape.
+                val picHeight = if (step.picture != null) step.pictureHeight else picture?.height ?: 0
+                val picturePainter = remember(step) { step.painter ?: step.field?.let { androidx.compose.ui.graphics.painter.BitmapPainter(it, filterQuality = Thumbnails.drawFilter) } }
                 // The size the picture is drawn at, in pixels: its own shape at the share of the
                 // width, no taller than the frame (cropped from its foot then), and a small one
                 // capped at a few times its own pixels.
@@ -173,9 +176,9 @@ fun EdgeBackdropOf(
                 // An upright picture (the online poster, for a title with no wide one) cropped to
                 // the wide frame showed a slice of it: it stands whole at the frame's height
                 // instead, over a soft copy of itself filling the rest.
-                val upright = wide && !standIn && !small && picture != null && picture.height > picture.width
+                val upright = wide && !standIn && !small && picture != null && picHeight > picture.width
                 val extra = if (wide) (frameH * overhang.coerceAtLeast(0f)).toInt() else 0
-        val (w, h) = edgeSize(frameW, frameH, pictureW, wide, picture?.width ?: 0, picture?.height ?: 0, standIn, upright, extra)
+        val (w, h) = edgeSize(frameW, frameH, pictureW, wide, picture?.width ?: 0, picHeight, standIn, upright, extra)
                 // A picture drawn narrower than the frame has its own edge in the middle of the
                 // page, so it fades out to the page's colour there: the full-bleed fade keeps a
                 // hint of the picture, which would show as a hard line at its start.
@@ -234,30 +237,27 @@ fun EdgeBackdropOf(
                         // Not on a television: a blur that size is a full screen pass on a stick's GPU.
                         if (!Motion.television) {
                             Image(
-                                bitmap = picture,
+                                painter = picturePainter!!,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                filterQuality = Thumbnails.drawFilter,
                                 alpha = UPRIGHT_FIELD_ALPHA,
                                 modifier = Modifier.fillMaxSize().blur(UPRIGHT_FIELD_BLUR),
                             )
                         }
                         Image(
-                            bitmap = picture,
+                            painter = picturePainter!!,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.CenterEnd,
-                            filterQuality = Thumbnails.drawFilter,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
                 } else if (picture != null) {
                     Image(
-                        bitmap = picture,
+                        painter = picturePainter!!,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         alignment = CROP_ANCHOR,
-                        filterQuality = Thumbnails.drawFilter,
                         modifier = if (lowRes && !Motion.television) {
                             place.then(Modifier.blur(STAND_IN_BLUR))
                         } else {
