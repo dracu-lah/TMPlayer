@@ -632,6 +632,7 @@
     "copy_change": "Ganti",
     "copy_done": "Selesai",
     "copy_from": "dari {chat}",
+    "copy_group_lower": "Kualitas lebih rendah",
     "copy_in_chats": "{count, plural, other {di # chat}}",
     "copy_may_stutter": "Mungkin tersendat di {device, select, tv {TV ini} computer {komputer ini} other {ponsel ini}}",
     "copy_no_saving": "Tak bisa disimpan",

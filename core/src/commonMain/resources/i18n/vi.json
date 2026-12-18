@@ -632,6 +632,7 @@
     "copy_change": "Đổi",
     "copy_done": "Xong",
     "copy_from": "từ {chat}",
+    "copy_group_lower": "Chất lượng thấp hơn",
     "copy_in_chats": "{count, plural, other {trong # cuộc trò chuyện}}",
     "copy_may_stutter": "Có thể bị giật trên {device, select, tv {TV này} computer {máy tính này} other {điện thoại này}}",
     "copy_no_saving": "Không cho lưu",

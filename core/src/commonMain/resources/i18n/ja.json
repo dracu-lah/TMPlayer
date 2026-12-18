@@ -632,6 +632,7 @@
     "copy_change": "変更",
     "copy_done": "完了",
     "copy_from": "{chat} から",
+    "copy_group_lower": "低めの画質",
     "copy_in_chats": "{count, plural, other {#件のチャットに}}",
     "copy_may_stutter": "この{device, select, tv {テレビ} computer {パソコン} other {スマートフォン}}ではカクつくことがあります",
     "copy_no_saving": "保存不可",

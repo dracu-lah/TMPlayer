@@ -632,6 +632,7 @@
     "copy_change": "बदलें",
     "copy_done": "हो गया",
     "copy_from": "{chat} से",
+    "copy_group_lower": "कम गुणवत्ता",
     "copy_in_chats": "{count, plural, one {# चैट में} other {# चैट में}}",
     "copy_may_stutter": "इस {device, select, tv {टीवी} computer {कंप्यूटर} other {फ़ोन}} पर अटक सकता है",
     "copy_no_saving": "सहेजना बंद",

@@ -632,6 +632,7 @@
     "copy_change": "Cambia",
     "copy_done": "Fatto",
     "copy_from": "da {chat}",
+    "copy_group_lower": "Qualità inferiore",
     "copy_in_chats": "{count, plural, one {in # chat} many {in # di chat} other {in # chat}}",
     "copy_may_stutter": "Potrebbe scattare su {device, select, tv {questa TV} computer {questo computer} other {questo telefono}}",
     "copy_no_saving": "Salvataggio bloccato",

@@ -632,6 +632,7 @@
     "copy_change": "Değiştir",
     "copy_done": "Bitti",
     "copy_from": "{chat} sohbetinden",
+    "copy_group_lower": "Daha düşük kalite",
     "copy_in_chats": "{count, plural, one {# sohbette} other {# sohbette}}",
     "copy_may_stutter": "Bu {device, select, tv {TV'de} computer {bilgisayarda} other {telefonda}} takılabilir",
     "copy_no_saving": "Kaydetme kapalı",

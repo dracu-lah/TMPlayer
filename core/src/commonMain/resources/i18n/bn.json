@@ -632,6 +632,7 @@
     "copy_change": "বদলান",
     "copy_done": "হয়ে গেছে",
     "copy_from": "{chat} থেকে",
+    "copy_group_lower": "কম মান",
     "copy_in_chats": "{count, plural, one {#টি চ্যাটে} other {#টি চ্যাটে}}",
     "copy_may_stutter": "এই {device, select, tv {টিভিতে} computer {কম্পিউটারে} other {ফোনে}} আটকে আটকে চলতে পারে",
     "copy_no_saving": "সেভ বন্ধ",

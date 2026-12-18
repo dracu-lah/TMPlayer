@@ -632,6 +632,7 @@
     "copy_change": "Сменить",
     "copy_done": "Готово",
     "copy_from": "из {chat}",
+    "copy_group_lower": "Более низкое качество",
     "copy_in_chats": "{count, plural, one {в # чате} few {в # чатах} many {в # чатах} other {в # чата}}",
     "copy_may_stutter": "Может притормаживать на {device, select, tv {этом телевизоре} computer {этом компьютере} other {этом телефоне}}",
     "copy_no_saving": "Без сохранения",

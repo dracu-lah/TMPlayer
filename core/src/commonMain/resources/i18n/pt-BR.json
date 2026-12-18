@@ -632,6 +632,7 @@
     "copy_change": "Trocar",
     "copy_done": "Pronto",
     "copy_from": "de {chat}",
+    "copy_group_lower": "Qualidade menor",
     "copy_in_chats": "{count, plural, one {em # chat} many {em # de chats} other {em # chats}}",
     "copy_may_stutter": "Pode travar {device, select, tv {nesta TV} computer {neste computador} other {neste celular}}",
     "copy_no_saving": "Sem salvar",

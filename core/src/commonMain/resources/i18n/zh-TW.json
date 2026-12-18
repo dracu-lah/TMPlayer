@@ -632,6 +632,7 @@
     "copy_change": "更換",
     "copy_done": "完成",
     "copy_from": "來自 {chat}",
+    "copy_group_lower": "較低畫質",
     "copy_in_chats": "{count, plural, other {在 # 個聊天中}}",
     "copy_may_stutter": "在這台{device, select, tv {電視} computer {電腦} other {手機}}上可能會卡頓",
     "copy_no_saving": "無法儲存",

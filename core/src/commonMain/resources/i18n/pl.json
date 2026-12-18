@@ -632,6 +632,7 @@
     "copy_change": "Zmień",
     "copy_done": "Gotowe",
     "copy_from": "z {chat}",
+    "copy_group_lower": "Niższa jakość",
     "copy_in_chats": "{count, plural, one {w # czacie} few {w # czatach} many {w # czatach} other {w # czatu}}",
     "copy_may_stutter": "Może się zacinać na {device, select, tv {tym telewizorze} computer {tym komputerze} other {tym telefonie}}",
     "copy_no_saving": "Bez zapisywania",

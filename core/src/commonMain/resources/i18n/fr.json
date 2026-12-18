@@ -632,6 +632,7 @@
     "copy_change": "Changer",
     "copy_done": "OK",
     "copy_from": "de {chat}",
+    "copy_group_lower": "Qualité inférieure",
     "copy_in_chats": "{count, plural, one {dans # discussion} many {dans # de discussions} other {dans # discussions}}",
     "copy_may_stutter": "Peut saccader sur {device, select, tv {ce téléviseur} computer {cet ordinateur} other {ce téléphone}}",
     "copy_no_saving": "Enregistrement bloqué",

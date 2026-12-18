@@ -632,6 +632,7 @@
     "copy_change": "변경",
     "copy_done": "완료",
     "copy_from": "{chat}에서",
+    "copy_group_lower": "낮은 화질",
     "copy_in_chats": "{count, plural, other {채팅 #개에 있음}}",
     "copy_may_stutter": "이 {device, select, tv {TV} computer {컴퓨터} other {휴대폰}}에서는 끊길 수 있어요",
     "copy_no_saving": "저장 불가",

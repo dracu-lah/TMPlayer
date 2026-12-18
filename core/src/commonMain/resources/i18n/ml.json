@@ -632,6 +632,7 @@
     "copy_change": "മാറ്റുക",
     "copy_done": "കഴിഞ്ഞു",
     "copy_from": "{chat} എന്നതിൽ നിന്ന്",
+    "copy_group_lower": "കുറഞ്ഞ നിലവാരം",
     "copy_in_chats": "{count, plural, one {# ചാറ്റിൽ} other {# ചാറ്റുകളിൽ}}",
     "copy_may_stutter": "ഈ {device, select, tv {ടിവിയിൽ} computer {കമ്പ്യൂട്ടറിൽ} other {ഫോണിൽ}} തടസ്സപ്പെട്ടേക്കാം",
     "copy_no_saving": "സേവ് ഓഫ്",

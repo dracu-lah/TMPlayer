@@ -632,6 +632,7 @@
     "copy_change": "تغيير",
     "copy_done": "تم",
     "copy_from": "من {chat}",
+    "copy_group_lower": "جودة أقل",
     "copy_in_chats": "{count, plural, zero {في # محادثة} one {في محادثة واحدة} two {في محادثتين} few {في # محادثات} many {في # محادثة} other {في # محادثة}}",
     "copy_may_stutter": "قد يتقطع التشغيل على {device, select, tv {هذا التلفاز} computer {هذا الكمبيوتر} other {هذا الهاتف}}",
     "copy_no_saving": "الحفظ ممنوع",

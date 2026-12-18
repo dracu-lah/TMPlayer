@@ -632,6 +632,7 @@
     "copy_change": "تغییر",
     "copy_done": "تمام",
     "copy_from": "از {chat}",
+    "copy_group_lower": "کیفیت پایین‌تر",
     "copy_in_chats": "{count, plural, one {در # گفتگو} other {در # گفتگو}}",
     "copy_may_stutter": "ممکن است روی این {device, select, tv {تلویزیون} computer {رایانه} other {گوشی}} پرش داشته باشد",
     "copy_no_saving": "ذخیره ممنوع",
