@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +68,8 @@ import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.copyQuality
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.i18n.Messages
@@ -408,31 +411,20 @@ private fun CopiesOverlay(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        SeriesShelf.tileTitle(item),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Tone.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Tone.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                com.tmplayer.ui.components.FloatingRoundButton(
-                    TmIcons.Close,
-                    s.commonClose,
-                    onClose,
+                // The video's name is on the page behind and the same on every card: the heading is
+                // only the count and the chat. No close button: swipe, Back, Esc or a tap outside.
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Tone.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
                 )
             }
             Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
@@ -511,7 +503,7 @@ fun VersionsPicker(
 /**
  * A television's copies list: a page of its own over the details, the phone sheet's picture and
  * title at its top, the copies under it, the remote landing on the one that plays. Back closes it,
- * as the round Close at the top end does; a television has no sheet to drag away.
+ * as it does everywhere; there is no Close button to reach for with the remote.
  */
 @Composable
 private fun TvCopiesPage(
@@ -529,7 +521,7 @@ private fun TvCopiesPage(
         // The picture and the title stay put and the copies scroll lazily under them, so the remote
         // walking down a long list never loses what the list is of.
         Column(Modifier.fillMaxSize().background(com.tmplayer.ui.theme.FloatingTone.sheet)) {
-            CopiesHeader(source = source, title = title, subtitle = subtitle, onClose = onClose, tv = true)
+            CopiesHeader(source = source, title = title, subtitle = subtitle, tv = true)
             Box(
                 Modifier
                     .weight(1f)
@@ -551,14 +543,13 @@ private fun TvCopiesPage(
 
 /**
  * The top of the television copies page: the video's picture fading into the sheet, the title and
- * the count on its foot, and a focusable Close disc at the top end inside overscan.
+ * the count on its foot. No Close disc: Back closes a television page.
  */
 @Composable
 private fun CopiesHeader(
     source: com.tmplayer.ui.components.BackdropSource,
     title: String,
     subtitle: String,
-    onClose: () -> Unit,
     tv: Boolean = false,
 ) {
     val sheetColour = com.tmplayer.ui.theme.FloatingTone.sheet
@@ -575,21 +566,6 @@ private fun CopiesHeader(
                     ),
                 ),
         )
-        if (tv) {
-            PageDiscButton(
-                TmIcons.Close,
-                LocalStrings.current.commonClose,
-                onClose,
-                Modifier.align(Alignment.TopEnd).padding(horizontal = com.tmplayer.ui.theme.Tv.SafeH, vertical = com.tmplayer.ui.theme.Tv.SafeV),
-            )
-        } else {
-            com.tmplayer.ui.components.FloatingRoundButton(
-                TmIcons.Close,
-                LocalStrings.current.commonClose,
-                onClose,
-                Modifier.align(Alignment.TopEnd).padding(12.dp),
-            )
-        }
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = if (tv) com.tmplayer.ui.theme.Tv.SafeH else 20.dp, vertical = 12.dp)) {
             Text(
                 title,
@@ -659,6 +635,18 @@ internal fun CopyChooser(
             }
         }
     }
+    // What every card would say the same is left off them (the details keep it all).
+    val cardModels = remember(rows, allLeads, chats, choices.datesDiffer, watched, started, s) {
+        val built = rows.map { row ->
+            copyCardModel(
+                row, allLeads, choices.datesDiffer, chatOf(row.lead),
+                started = row.same.any(started), watched = watched, s = s,
+            )
+        }
+        rows.map { it.lead.id }.zip(withoutShared(built)).toMap()
+    }
+    var detailsOf by remember(item.id) { mutableStateOf<CopyDetails?>(null) }
+    detailsOf?.let { details -> CopyDetailsSheet(details, onClose = { detailsOf = null }, tv = tv) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= WIDE_LIST) 2 else 1
         val entries = remember(groups, columns) { copyListEntries(groups, columns) }
@@ -674,51 +662,37 @@ internal fun CopyChooser(
         ) {
             if (header) {
                 item(key = "copies-header") {
-                    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                        Text(
-                            SeriesShelf.tileTitle(item),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Tone.text,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            copiesSubtitle(item, rows, chatTitle, s),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Tone.muted,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                        )
-                    }
+                    Text(
+                        copiesSubtitle(item, rows, chatTitle, s),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Tone.text,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                    )
                 }
             }
             itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
                 when (entry) {
                     is CopyEntry.Header -> CopyGroupHeader(entry.group.label, entry.group.key, entry.group.rows.size)
                     is CopyEntry.Line -> Row(
-                        Modifier.fillMaxWidth().riseIn(index, enabled = touch && index < 8),
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min).riseIn(index, enabled = touch && index < 8),
                         horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
                     ) {
                         entry.rows.forEach { row ->
                             val copy = row.lead
                             val here = row.same.any { it.id == item.id }
                             val chosen = picked?.let { id -> row.same.any { it.id == id } } ?: here
-                            val chat = chatOf(copy)?.takeIf { chats.size > 1 || chatTitle.isNotBlank() }
-                            val model = remember(row, allLeads, chat, choices.datesDiffer, watched, chosen, s) {
-                                copyCardModel(
-                                    row, allLeads, choices.datesDiffer, chat,
-                                    started = row.same.any(started), watched = watched, playing = chosen, s = s,
-                                )
-                            }
+                            val model = cardModels[row.lead.id] ?: return@forEach
                             CopyCard(
                                 model = model,
-                                brief = if (chat == null) null else ChatBriefs.of(copy.chatId, chat),
+                                brief = model.chat?.let { ChatBriefs.of(copy.chatId, it) },
                                 selected = chosen,
                                 onClick = { choose(copy) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                                 focusRequester = chosenFocus?.takeIf { here },
                                 tv = tv,
                                 tag = if (here) COPY_PLAYING_TAG else COPY_CARD_TAG,
+                                onMore = { detailsOf = model.details },
                             )
                         }
                         // An odd last row keeps its column's width, so it never stretches across.
