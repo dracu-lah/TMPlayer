@@ -676,6 +676,8 @@ object HomeRows {
             .map { MediaName.parse(it.orEmpty()).title.trim() }
             .firstOrNull { it.isNotEmpty() && !BARE_CODE.matches(it) }
             ?.let { SeriesShelf.keyOf(it) }.orEmpty()
+        // No name left: a record keeps no forum topic, so nothing says these are one show. One card each.
+        if (named.isEmpty()) return null
         return "chat:${record.chatId}|$named|${parsed.year ?: ""}"
     }
 

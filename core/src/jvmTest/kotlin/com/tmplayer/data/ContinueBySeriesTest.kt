@@ -155,12 +155,12 @@ class ContinueBySeriesTest {
 
     @Test
     fun `bare episode files of one chat are one card, in two chats two cards`() {
-        val a = record("Episode 78.mkv", updatedAt = 10)
-        val b = record("Episode 82.mkv", updatedAt = 20)
-        val c = record("Episode 85.mkv", updatedAt = 30)
+        val a = record("Episode 78.mkv", updatedAt = 10).copy(caption = "Harbour Notes")
+        val b = record("Episode 82.mkv", updatedAt = 20).copy(caption = "Harbour Notes")
+        val c = record("Episode 85.mkv", updatedAt = 30).copy(caption = "Harbour Notes")
         assertEquals(listOf(c.messageId), continueRow(listOf(a, b, c))!!.records.map { it.messageId })
-        val x = record("Episode 78.mkv", chatId = 9, updatedAt = 15)
-        val y = record("Episode 85.mkv", chatId = 9, updatedAt = 25)
+        val x = record("Episode 78.mkv", chatId = 9, updatedAt = 15).copy(caption = "Harbour Notes")
+        val y = record("Episode 85.mkv", chatId = 9, updatedAt = 25).copy(caption = "Harbour Notes")
         assertEquals(2, continueRow(listOf(a, b, c, x, y))!!.records.size)
     }
 
@@ -182,7 +182,7 @@ class ContinueBySeriesTest {
         items.forEachIndexed { n, item ->
             settings.saveResumePosition(
                 item.chatId, item.messageId, 600_000L, 3_600_000L,
-                ResumeRecord.encode(fileId = 1, title = item.title, chatTitle = "Shows", sizeBytes = 5_000, durationSec = 3_600, updatedAt = 10L + n, fileName = item.fileName),
+                ResumeRecord.encode(fileId = 1, title = item.title, chatTitle = "Shows", sizeBytes = 5_000, durationSec = 3_600, updatedAt = 10L + n, fileName = item.fileName, caption = "Harbour Notes"),
             )
         }
         val cards = HomeRows.foldSeries(HomeRows.foldCopies(settings.continueWatching.first()))
@@ -208,6 +208,43 @@ class ContinueBySeriesTest {
         assertTrue(settings.continueWatching.first().isEmpty())
         val removals = settings.rawEntries().keys.filter { it.startsWith(SyncDocuments.RESUME_REMOVAL_PREFIX) }
         assertTrue(SyncDocuments.RESUME_REMOVAL_PREFIX + ProgressKeys.of(there.chatId, there.messageId) in removals)
+    }
+
+    @Test
+    fun `unnamed episodes are never folded, and removing one keeps the other's progress`() = runBlocking {
+        val a = record("Episode 78.mkv", updatedAt = 10)
+        val b = record("Episode 85.mkv", updatedAt = 20)
+        assertNull(HomeRows.seriesKeyOf(a))
+        assertEquals(2, continueRow(listOf(a, b))!!.records.size)
+        val dir = Files.createTempDirectory("tm-continue-unnamed").toFile()
+        val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+        val watched = WatchedStore(WatchedStore.openDataStore(dir.resolve(WatchedStore.FILE_NAME)))
+        for ((n, name) in listOf("Episode 78.mkv", "Episode 85.mkv").withIndex()) {
+            val item = MediaItemFor(name, n + 1L)
+            settings.saveResumePosition(
+                item.chatId, item.messageId, 600_000L, 3_600_000L,
+                ResumeRecord.encode(fileId = 1, title = item.title, chatTitle = "Shows", sizeBytes = 5_000, durationSec = 3_600, updatedAt = 10L + n, fileName = item.fileName),
+            )
+        }
+        val cards = HomeRows.foldSeries(HomeRows.foldCopies(settings.continueWatching.first()))
+        HistoryEdits.removeContinueCards(settings, watched, listOf(cards.first()))
+        assertEquals(1, settings.continueWatching.first().size)
+    }
+
+    @Test
+    fun `a finished copy with no place of its own notes no removal`() = runBlocking {
+        val dir = Files.createTempDirectory("tm-continue-noplace").toFile()
+        val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+        val here = MediaItemFor("Harbour.Notes.S01E02.mkv", 1)
+        val there = MediaItemFor("Harbour.Notes.S01E02.mkv", 2).copy(chatId = 9)
+        // Only the meta line of the other copy is left (its place already gone).
+        settings.saveResumePosition(
+            here.chatId, here.messageId, 600_000L, 3_600_000L,
+            ResumeRecord.encode(fileId = 1, title = here.title, chatTitle = "Shows", sizeBytes = 5_000, durationSec = 3_600, updatedAt = 10L, fileName = here.fileName),
+        )
+        settings.saveResumePosition(here.chatId, here.messageId, 3_590_000L, 3_600_000L)
+        val removals = settings.rawEntries().keys.filter { it.startsWith(SyncDocuments.RESUME_REMOVAL_PREFIX) }
+        assertFalse(SyncDocuments.RESUME_REMOVAL_PREFIX + ProgressKeys.of(there.chatId, there.messageId) in removals)
     }
 
     private fun MediaItemFor(name: String, id: Long) = MediaItem(
