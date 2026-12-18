@@ -5,26 +5,24 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!--
-      The themed icon is a silhouette: Android throws away these colours and refills the whole
-      layer with one wallpaper tint, so a shape that relied on a fill difference would merge into
-      its neighbour and vanish. The screen is therefore drawn as a solid rounded rect with the play triangle cut out of it (even-odd), so the one tint
-      still separates the triangle from the screen without a thin frame. design/logo-variations
-      shows the frame alternative. Same group transform as ic_launcher_foreground, so the
-      themed and coloured icons sit identically.
+      The themed icon (Android 13 and later): the launcher refills this one layer with a single
+      wallpaper tint and shows the wallpaper colour through every transparent part. Same artwork at
+      the same size and place as ic_launcher_foreground: the tile is filled, and the screen, the
+      played bar, the playhead and the track are cut out of it (even odd, so the pieces do not
+      overlap); the play triangle is filled inside the screen and the track is put back at 40
+      percent, so the slider reads as an opening in the tile.
     -->
-    <group android:translateX="27.376" android:translateY="27.376" android:scaleX="0.052" android:scaleY="0.052">
+    <group android:translateX="30" android:translateY="30" android:scaleX="0.046875" android:scaleY="0.046875">
         <path
             android:fillColor="#FFFFFF"
             android:fillType="evenOdd"
-            android:pathData="M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z M426.666667 554.666667a21.269333 21.269333 0 0 1-21.333334-21.333334V277.333333a21.333333 21.333333 0 0 1 33.173334-17.749333l192 128a21.333333 21.333333 0 0 1 0 35.498667l-192 128A21.333333 21.333333 0 0 1 426.666667 554.666667z" />
+            android:pathData="M225.28 0H798.72A225.28 225.28 0 0 1 1024 225.28V798.72A225.28 225.28 0 0 1 798.72 1024H225.28A225.28 225.28 0 0 1 0 798.72V225.28A225.28 225.28 0 0 1 225.28 0Z M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z M149.33 853.33H557.38V896H149.33A21.33 21.33 0 0 1 149.33 853.33Z M722.62 853.33H874.67A21.33 21.33 0 0 1 874.67 896H722.62Z M554.67 874.67A85.33 85.33 0 1 1 725.33 874.67A85.33 85.33 0 1 1 554.67 874.67Z" />
         <path
             android:fillColor="#FFFFFF"
-            android:pathData="M896 896H597.333333a21.333333 21.333333 0 1 1 0-42.666667h298.666667a21.333333 21.333333 0 1 1 0 42.666667z" />
+            android:pathData="M426.666667 554.666667a21.269333 21.269333 0 0 1-21.333334-21.333334V277.333333a21.333333 21.333333 0 0 1 33.173334-17.749333l192 128a21.333333 21.333333 0 0 1 0 35.498667l-192 128A21.333333 21.333333 0 0 1 426.666667 554.666667z" />
         <path
             android:fillColor="#FFFFFF"
-            android:pathData="M661.333333 896H128a21.333333 21.333333 0 1 1 0-42.666667h533.333333a21.333333 21.333333 0 1 1 0 42.666667z" />
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M640 960c-47.04 0-85.333333-38.293333-85.333333-85.333333s38.293333-85.333333 85.333333-85.333334 85.333333 38.293333 85.333333 85.333334-38.293333 85.333333-85.333333 85.333333z" />
+            android:fillAlpha="0.4"
+            android:pathData="M722.62 853.33H874.67A21.33 21.33 0 0 1 874.67 896H722.62Z" />
     </group>
 </vector>
