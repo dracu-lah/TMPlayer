@@ -2481,6 +2481,7 @@ private fun Root() {
         // each change to the chat list, recomposes that and the browser's Home, not the shell.
         val homeRows = remember { mutableStateOf(homeViewModel.lastRows, androidx.compose.runtime.referentialEqualityPolicy()) }
         val tvChannelsOn by settings.tvChannels.collectAsStateWithLifecycle(initialValue = null)
+        val upNextDismissed by settings.upNextDismissed.collectAsStateWithLifecycle(initialValue = emptyMap())
         ShellHomeRows(
             model = homeViewModel,
             chats = chatList,
@@ -2488,6 +2489,7 @@ private fun Root() {
             continueWatching = continueWatching,
             watchLater = watchLater,
             watched = watchedVideos.values,
+            upNextDismissed = upNextDismissed,
             layout = homeLayout,
             lists = namedLists.orEmpty(),
             watchProgress = watchProgress,
@@ -3431,6 +3433,7 @@ internal fun ShellHomeRows(
     continueWatching: List<ResumeRecord>,
     watchLater: List<com.tmplayer.data.WatchLaterRecord>,
     watched: Collection<WatchedRecord>,
+    upNextDismissed: Map<String, Long>,
     layout: com.tmplayer.data.HomeLayout?,
     lists: List<com.tmplayer.data.VisibleList>,
     watchProgress: Map<String, com.tmplayer.data.WatchPoint>,
@@ -3439,7 +3442,7 @@ internal fun ShellHomeRows(
     into: androidx.compose.runtime.MutableState<List<HomeRow>>,
 ) {
     val list = chats.value
-    val rows = rememberHomeRows(model, list, favourites, continueWatching, watchLater, watched, recentMinStarred = 1, layout = layout, lists = lists)
+    val rows = rememberHomeRows(model, list, favourites, continueWatching, watchLater, watched, upNextDismissed, recentMinStarred = 1, layout = layout, lists = lists)
     androidx.compose.runtime.SideEffect { into.value = rows }
     TvHomeChannels(model = model, rows = rows, chats = list, watchProgress = watchProgress, signedIn = signedIn, enabled = channelsOn)
 }

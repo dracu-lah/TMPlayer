@@ -61,7 +61,7 @@ class ShellHomeRowsTest {
             shell++
             ShellHomeRows(
                 model = model, chats = list, favourites = setOf(1L), continueWatching = emptyList(), watchLater = emptyList(),
-                watched = emptyList(), layout = HomeLayout(), lists = emptyList(), watchProgress = emptyMap(),
+                watched = emptyList(), upNextDismissed = emptyMap(), layout = HomeLayout(), lists = emptyList(), watchProgress = emptyMap(),
                 signedIn = false, channelsOn = null, into = into,
             )
         }

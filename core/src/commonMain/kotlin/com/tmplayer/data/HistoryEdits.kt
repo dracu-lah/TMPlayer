@@ -68,7 +68,10 @@ object HistoryEdits {
     suspend fun removeContinueCards(settings: SettingsStore, watched: WatchedStore, cards: List<ResumeRecord>): HistoryUndo {
         if (cards.isEmpty()) return HistoryUndo(emptyMap(), emptyList(), emptyList(), 0)
         val all = settings.continueWatching.first()
-        return remove(settings, watched, cards.flatMap { showIdsOf(it, all) }.distinct(), cards.size)
+        // An up next card has no stored place to take: the show's removal is remembered instead, until it is watched again.
+        settings.dismissUpNext(cards.mapNotNull { HomeRows.seriesKeyOf(it) }.distinct())
+        val undo = remove(settings, watched, cards.flatMap { showIdsOf(it, all) }.distinct(), cards.size)
+        return undo
     }
 
     /** Remove from history for Watched cards, each with the copies folded into it. */

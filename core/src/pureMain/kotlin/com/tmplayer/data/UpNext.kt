@@ -79,3 +79,21 @@ object UpNext {
         )
     }
 }
+
+/** How the removed up next cards are kept: "time|show key" lines, the newest [LIMIT] of them. */
+object UpNextDismissals {
+    const val LIMIT = 200
+
+    fun decode(lines: Set<String>?): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        for (line in lines.orEmpty()) {
+            val at = line.substringBefore('|').toLongOrNull() ?: continue
+            val key = line.substringAfter('|', "").takeIf { it.isNotEmpty() } ?: continue
+            if (at > (out[key] ?: Long.MIN_VALUE)) out[key] = at
+        }
+        return out
+    }
+
+    fun encode(dismissed: Map<String, Long>): Set<String> =
+        dismissed.entries.sortedByDescending { it.value }.take(LIMIT).mapTo(LinkedHashSet()) { "${it.value}|${it.key}" }
+}
