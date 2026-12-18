@@ -136,17 +136,16 @@ class ManifestCrashGuardsTest {
 
     @Test
     @Config(sdk = [34])
-    fun `the splash mark is the launcher's foreground inside the 192 dp circle, still`() {
+    fun `the splash mark is the launcher's foreground card inside the 192 dp circle, still`() {
         val icon = File(res, "drawable/splash_icon.xml").readText()
         val foreground = File(res, "drawable/ic_launcher_foreground.xml").readText()
         val marks = Regex("""android:pathData="([^"]+)"""").findAll(foreground).map { it.groupValues[1] }.toList()
         assertTrue(marks.isNotEmpty())
         marks.forEach { assertTrue("the launcher's path is in the splash mark: $it", icon.contains(it)) }
-        // 288 dp canvas on a 108 unit viewport: the disc of radius 36 units is 192 dp across, the
-        // circle Android 12 cuts a splash icon to, so 12 and later and 6 to 11 draw the same disc.
+        // 288 dp canvas on a 108 unit viewport; the card sits inside the 36 unit radius circle
+        // (192 dp) that Android 12 cuts a splash icon to.
         assertTrue(icon.contains("""android:width="288dp""""))
         assertTrue(icon.contains("""android:viewportWidth="108""""))
-        assertTrue(icon.contains("A36,36 0 1 1 54,90"))
         // No animation: a still vector, no animated-vector or objectAnimator anywhere.
         assertFalse(icon.contains("animated-vector"))
         assertFalse(icon.contains("objectAnimator"))

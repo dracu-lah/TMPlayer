@@ -8,8 +8,8 @@
       television has no light mode and never sees the light value: Android TV runs in night mode.
     -->
     <color name="window_background">#F6FAFD</color>
-    <!-- The launch splash's ground on a light phone: the window colour, so the splash and the app's first frame read as one step. -->
-    <color name="splash_background">@color/window_background</color>
+    <!-- The launch splash's ground: the icon's soft white, the same on every theme, so the splash matches the launcher icon. -->
+    <color name="splash_background">#F6F7FB</color>
     <color name="accent">#2AABEE</color>
     <color name="text_primary">#EDEDF2</color>
 

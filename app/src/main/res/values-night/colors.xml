@@ -6,5 +6,4 @@
       into and a mismatch reads as a flash.
     -->
     <color name="window_background">#0C0E10</color>
-    <color name="splash_background">#0C0E10</color>
 </resources>
