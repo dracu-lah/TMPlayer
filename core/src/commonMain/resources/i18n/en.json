@@ -3259,8 +3259,11 @@
   "series": {
     "all_watched": "All watched",
     "back": "Back to the chat",
+    "cancel_download": "Cancel download",
     "continue": "Continue {code}",
     "copy": "Play the {label} copy",
+    "download_episode": "Download this episode",
+    "download_episode_detail": "Saves it to this device to watch offline.",
     "download_season": "Download season",
     "download_unwatched": "Download unwatched",
     "episode": "Episode {number}",

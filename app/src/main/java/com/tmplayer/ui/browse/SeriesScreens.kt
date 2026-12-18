@@ -32,6 +32,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.cancel
 import com.tmplayer.data.Series
 import com.tmplayer.data.SeriesProgress
 import com.tmplayer.ui.components.isTouch
@@ -272,6 +274,7 @@ private fun SeriesPage(
     versions: EpisodeVersionChoice? = null,
     complete: Boolean = true,
 ) {
+    val cancelContext = androidx.compose.ui.platform.LocalContext.current
     val touch = isTouch()
     // On a touch screen the show's page rises from the bottom on the tap frame and drags down to close.
     val motion = com.tmplayer.ui.components.rememberPageMotion(onDismiss)
@@ -292,6 +295,7 @@ private fun SeriesPage(
                 onStartOver = onStartOver,
                 onLongClick = onLongClick,
                 onDownload = onDownload,
+                onCancelDownload = onDownload?.let { { item: MediaItem -> OfflineDownloads.cancel(cancelContext, item.fileId) } },
                 downloadedIds = downloadedIds,
                 chatTitle = chatTitle,
                 showActions = showActions,

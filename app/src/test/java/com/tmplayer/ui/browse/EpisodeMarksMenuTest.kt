@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -68,27 +69,29 @@ class EpisodeMarksMenuTest {
 
     private var nextId = 1L
 
-    private fun video(name: String): MediaItem {
+    private fun video(name: String, saveable: Boolean = true): MediaItem {
         val id = nextId++
         return MediaItem(
             chatId = 7, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 400_000_000,
             durationSec = 2600, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null,
-            date = (1000 - id).toInt(), fileName = name,
+            date = (1000 - id).toInt(), fileName = name, canBeSaved = saveable,
         )
     }
 
-    private fun show(): Series =
-        SeriesShelf.arrange((1..6).map { video("Harbour.Notes.S01E0$it.mkv") }).filterIsInstance<ShelfEntry.Show>().single().series
+    private fun show(saveable: Boolean = true): Series =
+        SeriesShelf.arrange((1..6).map { video("Harbour.Notes.S01E0$it.mkv", saveable) }).filterIsInstance<ShelfEntry.Show>().single().series
 
     private val marked = mutableListOf<ShowMarks.Choice>()
     private val more = mutableListOf<MediaItem>()
 
-    private fun open(touch: Boolean) {
+    private val requests = mutableListOf<SeasonDownloadRequest>()
+
+    private fun open(touch: Boolean, downloads: Boolean = false, saveable: Boolean = true) {
         FormFactor.override(!touch)
         Motion.reduced = true
         metadata = OnlineMetadata.current
         OnlineMetadata.current = null
-        val series = show()
+        val series = show(saveable)
         val actions = ShowActions(onMark = { marked += it }, chatTitle = "Shows")
         rule.setContent {
             TmMaterialTheme(dark = true) {
@@ -101,6 +104,7 @@ class EpisodeMarksMenuTest {
                     contentPadding = PaddingValues(start = 48.dp, end = 48.dp, bottom = 27.dp),
                     onLongClick = if (touch) ({ more += it }) else null,
                     showActions = actions,
+                    onDownload = if (downloads) ({ requests += it }) else null,
                 )
                 }
             }
@@ -191,6 +195,52 @@ class EpisodeMarksMenuTest {
         assertEquals(listOf(ShowMarks.Scope.Through to 3), marked.map { it.scope to it.count })
         assertEquals(3, marked.single().anchor?.episode)
         rule.onAllNodes(hasText(L.seriesMarkThrough)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a held OK offers Download this episode, reachable with Down, and OK queues that one episode`() {
+        open(touch = false, downloads = true)
+        remoteToEpisodeThree()
+        holdOk()
+        rule.onNode(hasText(L.messages.seriesDownloadEpisode)).assertExists()
+        // The marks come first, then the download line: Down twice reaches it, with focus on it.
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        rule.onNode(isFocused() and hasText(L.messages.seriesDownloadEpisode)).assertExists()
+        press(Key.DirectionCenter)
+        settleMenu()
+        val queued = requests.single().copies { false }
+        assertEquals(listOf("Harbour.Notes.S01E03.mkv"), queued.map { it.fileName })
+        rule.onAllNodes(hasText(L.messages.seriesDownloadEpisode)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a long press on a phone offers Download this episode`() {
+        open(touch = true, downloads = true)
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0].performScrollToNode(hasText("S1 E3", substring = true))
+        rule.waitForIdle()
+        episodeThree().performTouchInput { longClick() }
+        settleMenu()
+        rule.onNode(hasText(L.messages.seriesDownloadEpisode)).assertExists()
+        rule.onNode(hasText(L.seriesMarkThrough)).assertExists()
+    }
+
+    @Test
+    fun `the episode menu has no download line when downloads are off or saving is restricted`() {
+        open(touch = false, downloads = false)
+        remoteToEpisodeThree()
+        holdOk()
+        rule.onNode(hasText(L.seriesMarkThrough)).assertExists()
+        rule.onAllNodes(hasText(L.messages.seriesDownloadEpisode)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a chat that restricts saving leaves Download this episode out`() {
+        open(touch = false, downloads = true, saveable = false)
+        remoteToEpisodeThree()
+        holdOk()
+        rule.onNode(hasText(L.seriesMarkThrough)).assertExists()
+        rule.onAllNodes(hasText(L.messages.seriesDownloadEpisode)).assertCountEquals(0)
     }
 
     @Test
