@@ -124,8 +124,9 @@ class SeriesEpisodeRowsRenderTest {
                         when (row) {
                             is EpisodeGuide.Row.Have -> EpisodeRow(
                                 episode = row.episode,
-                                point = if (row.episode.episode == 2) WatchPoint(900_000, 2_580_000) else null,
-                                finished = row.episode.episode == 1,
+                                point = if (row.episode.episode == 2 || row.episode.episode == 3) WatchPoint(900_000, 2_580_000) else null,
+                                // Episode 3 is watched yet another copy kept a place: its bar is full.
+                                finished = row.episode.episode == 1 || row.episode.episode == 3,
                                 upNext = row.episode.episode == 2,
                                 onClick = {},
                                 guide = row.meta,

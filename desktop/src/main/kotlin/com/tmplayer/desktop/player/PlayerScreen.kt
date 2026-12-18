@@ -868,7 +868,7 @@ private class PlayerSession(
             val flushed = runCatching {
                 when {
                     forget -> {
-                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner)
+                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList())
                         true
                     }
                     heartbeat && !leaving ->
@@ -1277,7 +1277,7 @@ private class PlayerSession(
             markedHere.add(key)
             val chat = item.chatId
             val message = item.messageId
-            recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message, owner = accountOwner) }
+            recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList()) }
             showFlash(Flash.Kind.Text, L.playerMarkedWatched)
         }
     }
@@ -1299,7 +1299,7 @@ private class PlayerSession(
                     store.markUnwatched(target.chatId, target.messageId, copies = versions)
                 } else {
                     store.markWatched(WatchedRecord.of(target, chatTitle, System.currentTimeMillis(), manual = true), copies = versions)
-                    settings.clearResumePosition(target.chatId, target.messageId, owner = accountOwner)
+                    settings.clearResumePosition(target.chatId, target.messageId, owner = accountOwner, copies = versions)
                 }
             }
         }

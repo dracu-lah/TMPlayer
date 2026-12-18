@@ -13422,7 +13422,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val write = App.backgroundScope.launch {
             val _ = runCatching {
                 when {
-                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner)
+                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies)
                     heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at)
                     else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at)
                 }
@@ -13526,7 +13526,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
                 val _ = runCatching {
                     store.markWatched(record, copies = versions)
-                    settings.clearResumePosition(chat, message, item)
+                    settings.clearResumePosition(chat, message, item, copies = versions)
                 }
             })
             showGestureFeedback(L.playerMarkedWatched)

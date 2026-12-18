@@ -765,11 +765,7 @@ private fun EpisodeLine(
                     MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = cover, compactCover = true, showCoverTitle = false)
                     EpisodeStill(still, Modifier.fillMaxSize())
                 }
-                val fraction = when {
-                    point != null && point.fraction > 0f -> point.fraction
-                    finished -> 1f
-                    else -> 0f
-                }
+                val fraction = episodeBarFraction(point, finished)
                 if (fraction > 0f) {
                     Box(Modifier.matchParentSize().background(Scrims.tileFoot))
                     com.tmplayer.ui.components.ProgressLine(fraction, Modifier.align(Alignment.BottomCenter), inset = 6.dp)
@@ -2825,3 +2821,15 @@ private data class PageAction(
 
 /** How long a pressed season download shows its empty ring while the queue has not shown it. */
 private const val ASKED_RING_MS = 5_000L
+
+
+/**
+ * How full an episode card's bar is: a watched episode is a full bar, whatever place another copy
+ * still holds (E85 with two copies showed a part-filled bar next to Visto). A [WatchPoint] carries
+ * no time, so a rewatch in progress cannot be told from a stale place here: the mark wins.
+ */
+fun episodeBarFraction(point: com.tmplayer.data.WatchPoint?, finished: Boolean): Float = when {
+    finished -> 1f
+    point != null && point.fraction > 0f -> point.fraction
+    else -> 0f
+}

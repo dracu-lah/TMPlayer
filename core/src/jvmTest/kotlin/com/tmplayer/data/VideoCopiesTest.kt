@@ -240,6 +240,18 @@ class VideoCopiesTest {
     }
 
     @Test
+    fun `clearing with named copies removes a copy known only by its code`() = runBlocking {
+        val settings = store()
+        // Saved without a description: a resume line and no meta line for sameVideo to read.
+        settings.saveResumePosition(1, 10, 1_800_000, 7_200_000, null)
+        settings.saveResumePosition(1, 11, 1_000_000, 7_200_000, describe(sd, 100))
+        assertEquals(1_800_000L, settings.resumePosition(1, 10))
+        settings.clearResumePosition(1, 11, sd, copies = listOf(hd, sd))
+        assertEquals(0L, settings.resumePosition(1, 10))
+        assertEquals(0L, settings.resumePosition(1, 11))
+    }
+
+    @Test
     fun `finishing or starting over in one copy clears the others`() = runBlocking {
         val settings = store()
         settings.saveResumePosition(1, 10, 1_800_000, 7_200_000, describe(hd, 100))

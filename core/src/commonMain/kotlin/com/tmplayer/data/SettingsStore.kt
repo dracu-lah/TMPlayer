@@ -5071,7 +5071,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * leave another's older place to resume from. [item] names the video when this copy has no
      * place of its own to read it from (Start over on a copy never played).
      */
-    suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null) = owned(owner) {
+    suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null, copies: List<MediaItem> = emptyList()) = owned(owner) {
         val folder = activeWriteFolder(owner)
         liveResume.awaitFolded(folder)
         val ownerCheck = owner ?: currentCoroutineContext()[AccountOwner]?.stamp
@@ -5086,6 +5086,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(durationKey(chatId, messageId))
             it.remove(metaKey(chatId, messageId))
             if (played != null) forgetCopies(it, played)
+            // Copies the caller names, found by code or id where sameVideo cannot tell (a bare-code copy).
+            for (copy in copies) {
+                if (copy.chatId == chatId && copy.messageId == messageId) continue
+                if (it[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(it, progressKey(copy.chatId, copy.messageId))
+                it.remove(resumeKey(copy.chatId, copy.messageId))
+                it.remove(durationKey(copy.chatId, copy.messageId))
+                it.remove(metaKey(copy.chatId, copy.messageId))
+            }
             SyncRemovals.prune(it)
         }
         val matchPlayed = playedItem
