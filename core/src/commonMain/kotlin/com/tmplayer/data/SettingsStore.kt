@@ -4919,10 +4919,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }.filter { it.messageId != played.messageId || it.chatId != played.chatId }
             .filter { VideoCopies.sameVideo(played, it) }
         for (copy in copies) {
+            // A removal only for a place that was there, as the finished copy's own (HX96 review).
+            if (prefs[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(prefs, progressKey(copy.chatId, copy.messageId))
             prefs.remove(resumeKey(copy.chatId, copy.messageId))
             prefs.remove(durationKey(copy.chatId, copy.messageId))
             prefs.remove(metaKey(copy.chatId, copy.messageId))
-            SyncRemovals.resume(prefs, progressKey(copy.chatId, copy.messageId))
         }
     }
 
