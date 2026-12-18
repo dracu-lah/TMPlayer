@@ -1357,24 +1357,23 @@ class PlayerControls(
     }
 
     /**
-     * Words the copy button with what it opens ([label], "8 copies"; it said "1080p" and opened a
-     * list called Copies, T5) and names the one [playing] ("1080p") in its spoken name, or takes the
-     * button away with null: a video with no other copy has nothing to switch to.
+     * Keeps the words for the copy playing ([label], "8 copies"; [playing], "1080p"). The row no longer
+     * shows a copy pill of its own: the top chip ([setEngineChip]) carries the quality and the audio
+     * and opens one sheet with the copies and the audio (MarkS, 2026-12-18: the quality was shown
+     * twice). The button stays in the layout, gone, so the hidden-tap target and the fit steps still
+     * have a view to hold.
      */
     fun setCopy(label: String?, playing: String? = null, choice: Boolean = true) {
-        val wanted = if (label.isNullOrBlank()) View.GONE else View.VISIBLE
         copyLabel = label.orEmpty()
         copyPlaying = playing.orEmpty()
         copyButton.text = copyLabel
-        // A quality alone (one copy, nothing to switch to) is a caption, not a button to land on.
-        copyButton.isClickable = choice
-        copyButton.isFocusable = choice
-        if (copyButton.visibility != wanted) {
+        copyButton.isClickable = false
+        copyButton.isFocusable = false
+        if (copyButton.visibility != View.GONE) {
             val hadFocus = copyButton.hasFocus()
-            copyButton.visibility = wanted
+            copyButton.visibility = View.GONE
             if (hadFocus) focusRow()
         }
-        // Another label is another width.
         fitRow()
     }
 
@@ -1811,7 +1810,8 @@ class PlayerControls(
                 bareShadow()
                 setTextColor(Color.WHITE)
                 textSize = if (isTv) 16f else 14f
-                maxLines = 2
+                // The synopsis (clamped by PauseCast) over the names: up to four lines.
+                maxLines = 4
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = android.view.Gravity.CENTER
                 // Text only: never a stop for the remote, so Up and Down move as before.
@@ -1830,9 +1830,12 @@ class PlayerControls(
             }
             val side = ((if (isTv) 160 else 48) * density).toInt()
             line.setPadding(side, 0, side, 0)
-            line.translationY = (if (isTv) 112 else 84) * density
+            val base = (if (isTv) 112 else 84) * density
+            line.translationY = base
             line.text = text
             line.visibility = View.VISIBLE
+            // The block is centred, so a taller one grows up into the disc: push it down by half its extra lines to keep its top where one line began.
+            line.post { line.translationY = base + (line.height - line.lineHeight) / 2f }
         }
     }
 
