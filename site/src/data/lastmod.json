@@ -445,13 +445,13 @@
   },
   {
     "path": "/guides/",
-    "lastmod": "2026-12-16",
+    "lastmod": "2026-12-19",
     "changefreq": "monthly",
     "priority": "0.6"
   },
   {
     "path": "/guides/telegram-video-not-playing/",
-    "lastmod": "2026-12-10",
+    "lastmod": "2026-12-19",
     "changefreq": "monthly",
     "priority": "0.7"
   },
@@ -481,7 +481,7 @@
   },
   {
     "path": "/guides/keep-videos-in-telegram/",
-    "lastmod": "2026-12-10",
+    "lastmod": "2026-12-19",
     "changefreq": "monthly",
     "priority": "0.7"
   },
@@ -494,6 +494,30 @@
   {
     "path": "/guides/telegram-course-lectures/",
     "lastmod": "2026-12-10",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/split-large-video-for-telegram/",
+    "lastmod": "2026-12-19",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/send-videos-on-telegram-without-losing-quality/",
+    "lastmod": "2026-12-19",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/app-not-installed-android-tv-apk/",
+    "lastmod": "2026-12-19",
+    "changefreq": "monthly",
+    "priority": "0.7"
+  },
+  {
+    "path": "/guides/play-large-telegram-videos-on-tv/",
+    "lastmod": "2026-12-19",
     "changefreq": "monthly",
     "priority": "0.7"
   },
