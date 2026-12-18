@@ -1735,4 +1735,16 @@ class GarbageInputTest {
         SeriesShelf.arrange(items)
         SeriesShelf.arrange(items.filter { "S00" in it.fileName || "S0E" in it.fileName })
     }
+
+    @Test
+    fun captionTitleOfSurvivesGarbage() {
+        val texts = listOf(
+            "", "\n\n\n", ":", "File name:", "File name: ", "Title - ", "\uD835\uDC00\uD835\uDC01", "\uFE0F\u200B",
+            "Size: 1.2 GB\nQuality: 1080p", "x".repeat(50_000), "a:b:c:d\n".repeat(5_000),
+            "File name: " + "Movie.2020.1080p.".repeat(2_000), "\u0000\uFFFF\uD800",
+        )
+        for (t in texts) survive("captionTitleOf", t) { MediaText.captionTitleOf(t) }
+        assertEquals("", MediaText.captionTitleOf("Size: 1 GB\nQuality: 720p"))
+        assertNoFailures()
+    }
 }
