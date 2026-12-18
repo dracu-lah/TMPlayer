@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the one [FeedbackDraft] lives: the settings on a device, a variable in a test. */
 interface FeedbackDraftStore {
@@ -138,6 +139,11 @@ class FeedbackSender(
         _state.value = State.Opening
         saveScope = scope
         job = scope.launch {
+            flushedCode?.let { done ->
+                flushedCode = null
+                if (_state.value is State.Opening) _state.value = State.Sent(done.code, done.logsCode)
+                return@launch
+            }
             val stored = runCatching { store.read() }.getOrNull()
             val draft = when {
                 stored == null -> FeedbackDraft(kind = kind)
@@ -247,10 +253,10 @@ class FeedbackSender(
         _state.value = State.PreparingLogs(now.draft, now.facts)
         job = scope.launch {
             val text = try {
-                logs()
+                withTimeoutOrNull(WORK_TIMEOUT_MS) { logs() }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Logger.w(TAG, "Logs not built", e)
                 null
             }
@@ -311,7 +317,7 @@ class FeedbackSender(
             // The report is in the inbox already: only its screenshots are left, and the logs are not sent again.
             logsMissed = draft.includeLogs && draft.logsCode == null
         } else if (draft.includeLogs && draft.logsCode == null && logs != null && sendLogs != null) {
-            when (val got = sendLogs(logs.text)) {
+            when (val got = guardedLogs { sendLogs(logs.text) }) {
                 is LogUpload.Outcome.Sent -> {
                     // Kept the moment it exists: a cancel or a kill from here never sends the logs twice.
                     draft = draft.copy(logsCode = got.code)
@@ -338,7 +344,7 @@ class FeedbackSender(
             keep(draft)
             // The window's step holds it too, so a Cancel now keeps it queued rather than writing it back without.
             if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
-            val outcome = upload(report.toJson())
+            val outcome = guardedUpload { upload(report.toJson()) }
             when {
                 outcome is TitleUpload.Outcome.Sent -> code = outcome.code
                 // No status at all (a redirect not followed, a captive portal): the line, not the report.
@@ -471,7 +477,7 @@ class FeedbackSender(
         var current = draft
         if (current.filed == null) {
             val pending = current.pending ?: return
-            val outcome = upload(pending)
+            val outcome = guardedUpload { upload(pending) }
             if (outcome !is TitleUpload.Outcome.Sent) return
             current = current.copy(pending = null, filed = outcome.code)
         }
@@ -483,7 +489,34 @@ class FeedbackSender(
             val got = sendShots(current, list) { next -> if (_state.value is State.Idle) { val _ = runCatching { store.write(next) } } }
             if (got is ShotsRun.Wait) return
         }
-        if (_state.value is State.Idle) finish()
+        if (_state.value is State.Idle) {
+            // Shown the next time the window opens, so a report filed with no window is never lost to the viewer.
+            flushedCode = current.filed?.let { FlushedCode(it, current.logsToSend) }
+            finish()
+        }
+    }
+
+    private class FlushedCode(val code: String, val logsCode: String?)
+
+    /** The code of a queued report that [flush] filed, until the window shows it once. */
+    private var flushedCode: FlushedCode? = null
+
+    private suspend fun guardedUpload(block: suspend () -> TitleUpload.Outcome): TitleUpload.Outcome = try {
+        withTimeoutOrNull(WORK_TIMEOUT_MS) { block() } ?: TitleUpload.Outcome.NoConnection
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Logger.w(TAG, "Upload failed", e)
+        TitleUpload.Outcome.NoConnection
+    }
+
+    private suspend fun guardedLogs(block: suspend () -> LogUpload.Outcome): LogUpload.Outcome = try {
+        withTimeoutOrNull(WORK_TIMEOUT_MS) { block() } ?: LogUpload.Outcome.NoConnection
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Logger.w(TAG, "Log upload failed", e)
+        LogUpload.Outcome.NoConnection
     }
 
     companion object {
@@ -491,6 +524,9 @@ class FeedbackSender(
 
         /** How long typing rests before it is kept on the device. */
         const val SAVE_DELAY_MS = 1_500L
+
+        /** The longest the logs or one upload may take before the report is kept for later. */
+        const val WORK_TIMEOUT_MS = 20_000L
     }
 }
 

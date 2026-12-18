@@ -2,6 +2,7 @@ package com.tmplayer.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -122,6 +125,7 @@ object FeedbackTags {
     fun shot(number: Int) = "feedback-shot-$number"
     fun shotRemove(number: Int) = "feedback-shot-remove-$number"
     const val CODE = "feedback-code"
+    const val LOGS_CODE = "feedback-logs-code"
     fun kind(kind: FeedbackReport.Kind) = "feedback-kind-${kind.wire}"
 }
 
@@ -275,9 +279,10 @@ fun FeedbackBody(state: State, logsAvailable: Boolean, actions: FeedbackActions)
         is State.Sending -> Busy(s.feedbackSending)
         is State.Sent -> {
             // Large, in a monospace face, so it can be read out from across the room; FB-7K3Q-M4XP fits a phone.
+            val clipboard = LocalClipboardManager.current
             Text(
                 state.code,
-                modifier = Modifier.fillMaxWidth().testTag(FeedbackTags.CODE),
+                modifier = Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(state.code)) }.testTag(FeedbackTags.CODE),
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -287,6 +292,19 @@ fun FeedbackBody(state: State, logsAvailable: Boolean, actions: FeedbackActions)
                 ),
                 color = Tone.accent,
             )
+            state.logsCode?.let { logsCode ->
+                Text(
+                    logsCode,
+                    modifier = Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(logsCode)) }.testTag(FeedbackTags.LOGS_CODE),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp,
+                        textAlign = TextAlign.Center,
+                    ),
+                    color = Tone.accent,
+                )
+            }
             Text(s.feedbackSentBody(FeedbackUpload.KEEP_DAYS), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             if (state.logsMissed) Text(s.feedbackSentLogsMissed, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             if (state.shotsMissed > 0) Text(s.feedbackShotsSentMissed(state.shotsMissed), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
