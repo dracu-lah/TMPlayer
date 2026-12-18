@@ -335,6 +335,7 @@ internal fun SeriesPage(
                     )
                 }
             },
+            onCancelDownload = { item -> OfflineDownloads.cancel(state.downloads, item.fileId) },
             // The season's buttons say Downloaded once every episode is, from the same index.
             downloadedIds = index.keys,
             chatTitle = state.chatTitleOf(series.cover.chatId),

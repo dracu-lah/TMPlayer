@@ -240,6 +240,11 @@ class SeriesWatch(
         SeasonDownload.copies(series, season, which, finished, { point(it)?.fraction ?: 0f }, held)
     }
 
+    /** "Download this episode": the copy [chosen] plays, as [SeasonDownload.episodeCopy] picks it. */
+    fun downloadEpisode(episode: SeriesEpisode, chosen: MediaItem) = SeasonDownloadRequest { held ->
+        listOfNotNull(SeasonDownload.episodeCopy(episode, chosen, held))
+    }
+
     /** Where that button stands now, chosen as [download] chooses: see [SeasonDownload.state]. */
     fun downloadState(
         series: Series,
@@ -1076,6 +1081,8 @@ fun SeriesPanel(
      * null leaves the download buttons out.
      */
     onDownload: ((SeasonDownloadRequest) -> Unit)? = null,
+    /** Stops a copy that is coming down, from an episode's Cancel download line; null leaves that line out. */
+    onCancelDownload: ((MediaItem) -> Unit)? = null,
     /**
      * [MediaItem.id] of every episode copy in the Downloads folder, so the download buttons say
      * when the season is downloaded already, rather than offering it again. Kept up to date by
@@ -1221,6 +1228,21 @@ fun SeriesPanel(
     val downloads = onDownload != null && !SeasonDownload.restricted(shown)
     val buttons = rememberSeasonButtons(downloads, watch, series, shown, downloadedIds)
     val bothDownloads = downloads && SeasonDownload.unwatchedDiffers(shown, watch.finished)
+    // An episode's own download line follows the season's gate and its own saving rule; one already
+    // in the Downloads folder has none, one on the queue has Cancel.
+    val queueNow = com.tmplayer.ui.components.rememberDownloadQueue()
+    val episodeDownload = { episode: SeriesEpisode, chosen: MediaItem ->
+        if (!downloads || SeasonDownload.restricted(episode) || episode.copies.any { it.id in downloadedIds }) {
+            null
+        } else {
+            val coming = episode.copies.filter { queueNow.value[it.fileId]?.busy == true }
+            EpisodeDownload(
+                running = coming.isNotEmpty(),
+                onDownload = { onDownload?.invoke(watch.downloadEpisode(episode, chosen)) },
+                onCancel = onCancelDownload?.let { cancel -> { coming.forEach(cancel) } },
+            )
+        }
+    }
 
     // The provider's names under the chat's numbers, where the chat counts straight through (issue 31).
     val numbering = remember(series, extras) { EpisodeGuide.numbering(series, extras) }
@@ -1574,7 +1596,7 @@ fun SeriesPanel(
                         // The hold: this episode's own marks (HX108) where the show offers them, else the platform's menu.
                         onLongClick = if (showActions?.onMark != null || onLongClick != null) {
                             {
-                                if (hasEpisodeMarks(series, watch, episode, showActions)) {
+                                if (hasEpisodeMarks(series, watch, episode, showActions, episodeDownload(episode, chosen))) {
                                     episodeHold.value = EpisodeHold(episode, chosen)
                                 } else {
                                     onLongClick?.invoke(chosen)
@@ -1862,6 +1884,7 @@ fun SeriesPanel(
         EpisodeMarksMenu(
             series, watch, hold.episode, showActions,
             onDismiss = { episodeHold.value = null },
+            download = episodeDownload(hold.episode, hold.chosen),
             onMore = onLongClick?.let { more -> { more(hold.chosen) } },
         )
     }

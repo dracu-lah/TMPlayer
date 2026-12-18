@@ -18,7 +18,8 @@ import com.tmplayer.ui.icons.TmIcons
 /**
  * An episode's menu on a show's page (HX108): the hold on its card (a long press, a right click, a
  * held OK on a remote). Mark this and earlier as watched and Mark following as watched, each
- * naming how many episodes it changes ([ShowMarks.around]), and More options, the platform's own
+ * naming how many episodes it changes ([ShowMarks.around]), Download this episode (Cancel download
+ * while it comes; left out when downloads are off or saving is restricted), and More options, the platform's own
  * menu for the video, where it has one.
  *
  * A finger or a pointer picks a line and gets an Undo line ([ShowActions.onMark]). A remote cannot
@@ -35,6 +36,8 @@ fun EpisodeMarksMenu(
     onDismiss: () -> Unit,
     /** The platform's menu for the video itself, from the "More options" line; null leaves the line out. */
     onMore: (() -> Unit)? = null,
+    /** Download this episode, or Cancel download while it comes; null leaves the line out. */
+    download: EpisodeDownload? = null,
 ) {
     val s = LocalStrings.current
     val asks = !isTouch()
@@ -62,6 +65,13 @@ fun EpisodeMarksMenu(
                 },
             )
         }
+        download?.let { d ->
+            if (d.running) {
+                d.onCancel?.let { cancel -> add(MenuLine(s.seriesCancelDownload, TmIcons.Close, null) { onDismiss(); cancel() }) }
+            } else {
+                add(MenuLine(s.seriesDownloadEpisode, TmIcons.Download, s.seriesDownloadEpisodeDetail) { onDismiss(); d.onDownload() })
+            }
+        }
         onMore?.let { more -> add(MenuLine(s.commonMoreOptions, TmIcons.Info, null) { onDismiss(); more() }) }
     }
     MenuCard(
@@ -78,8 +88,15 @@ fun EpisodeMarksMenu(
  * Whether an episode's hold has something of its own to open: the marks the show offers, and a
  * menu to put them in. A show page without [ShowActions.onMark] keeps the platform's menu as it was.
  */
-internal fun hasEpisodeMarks(series: Series, watch: SeriesWatch, episode: SeriesEpisode, actions: ShowActions?): Boolean =
-    actions?.onMark != null && ShowMarks.around(series, episode, watch::finishedEpisode).isNotEmpty()
+internal fun hasEpisodeMarks(series: Series, watch: SeriesWatch, episode: SeriesEpisode, actions: ShowActions?, download: EpisodeDownload? = null): Boolean =
+    (download != null && (!download.running || download.onCancel != null)) ||
+        (actions?.onMark != null && ShowMarks.around(series, episode, watch::finishedEpisode).isNotEmpty())
+
+/**
+ * An episode's download line: [running] while a copy is on the queue (the line then cancels it,
+ * through [onCancel] where the platform has a way), otherwise it queues the copy through [onDownload].
+ */
+class EpisodeDownload(val running: Boolean, val onDownload: () -> Unit, val onCancel: (() -> Unit)?)
 
 /** The card of an episode and the copy it plays, kept as one value while its menu is open. */
 internal class EpisodeHold(val episode: SeriesEpisode, val chosen: MediaItem)

@@ -70,6 +70,20 @@ object SeasonDownload {
     fun restricted(season: SeriesSeason): Boolean =
         season.episodes.any { it.copies.isNotEmpty() } && !anySavable(season)
 
+    /**
+     * The copy "Download this episode" queues: [chosen], the one its card plays, or the nearest
+     * copy that may be saved when [chosen] is in a chat that restricts saving. Null when no copy
+     * may be saved, or when any copy of the episode is [held] (downloaded or on the queue).
+     */
+    fun episodeCopy(episode: SeriesEpisode, chosen: MediaItem, held: (MediaItem) -> Boolean = { false }): MediaItem? {
+        if (episode.copies.any(held)) return null
+        return if (chosen.canBeSaved) chosen else EpisodeCopies.closest(chosen, episode.copies.filter { it.canBeSaved })
+    }
+
+    /** Whether no copy of [episode] may be saved: the menu leaves its download line out. */
+    fun restricted(episode: SeriesEpisode): Boolean =
+        episode.copies.isNotEmpty() && episode.copies.none { it.canBeSaved }
+
     /** What a season's download button stands for now; see [state]. */
     enum class State {
         /** Something is left to fetch: the button queues it. */
