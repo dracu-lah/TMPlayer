@@ -22,7 +22,6 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * The intro's stage (UR-10, plan "Intro stage spec") as numbers: one fixed picture that morphs
@@ -106,17 +105,17 @@ object IntroStageGeometry {
 
     // ---- the four silhouettes, each starting at the top centre, clockwise ----
 
-    /** The mark's plate clipped to [TILE_CORNER], as `AppMark` draws it (D34). */
+    /**
+     * The mark's tile, as `AppLogo.Mark` draws it: the shared squircle scaled into the mark's box.
+     */
     internal val TILE_PATH: String = run {
-        val e = mx(Figures.PLATE_INSET)
-        val far = BOX - e
-        val r = TILE_CORNER * MARK_SIDE
-        val c = MARK_AT + r
-        // Where the clip's arc meets the plate's straight edge.
-        val meet = c - sqrt(r * r - (c - e) * (c - e))
-        val back = BOX - meet
-        "M100 $e H$back A$r $r 0 0 1 $far $meet V$back A$r $r 0 0 1 $back $far H$meet " +
-            "A$r $r 0 0 1 $e $back V$meet A$r $r 0 0 1 $meet $e Z"
+        val t = TILE_SQUIRCLE
+        fun pt(i: Int) = "${mx(t[i])} ${mx(t[i + 1])}"
+        buildString {
+            append("M${pt(0)}")
+            for (i in 2 until t.size step 6) append(" C${pt(i)} ${pt(i + 2)} ${pt(i + 4)}")
+            append(" Z")
+        }
     }
     private const val BUBBLE_PATH =
         "M100 38 H144 A30 30 0 0 1 174 68 V116 A30 30 0 0 1 144 146 H80 C68 146 56 156 38 168 C30 160 26 148 26 128 V68 A30 30 0 0 1 56 38 Z"

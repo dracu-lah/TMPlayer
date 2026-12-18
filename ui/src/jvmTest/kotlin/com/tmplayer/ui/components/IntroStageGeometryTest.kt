@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -248,7 +247,7 @@ class IntroStageGeometryTest {
                         Image(
                             AppLogo.Mark,
                             contentDescription = null,
-                            modifier = Modifier.offset(24.dp, 24.dp).size(152.dp).clip(RoundedCornerShape(152.dp * TILE_CORNER)),
+                            modifier = Modifier.offset(24.dp, 24.dp).size(152.dp).clip(LogoSquircleShape),
                         )
                     }
                 }

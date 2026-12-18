@@ -68,17 +68,29 @@ val LogoSquircleShape: Shape = object : Shape {
         Outline.Generic(Path().apply { buildTileSquircle(size.width / VIEWPORT, size.height / VIEWPORT) })
 }
 
+/**
+ * The tile's squircle (the C01 outline) in 1024 units: the start point, then eight cubics of three
+ * points each, x and y interleaved. [LogoSquircleShape], the drawn tile and the intro stage share it.
+ */
+internal val TILE_SQUIRCLE = floatArrayOf(
+    512f, 0f,
+    830f, 0f, 926f, 16f, 968f, 58f,
+    1008f, 98f, 1024f, 194f, 1024f, 512f,
+    1024f, 830f, 1008f, 926f, 968f, 968f,
+    926f, 1008f, 830f, 1024f, 512f, 1024f,
+    194f, 1024f, 98f, 1008f, 58f, 968f,
+    16f, 926f, 0f, 830f, 0f, 512f,
+    0f, 194f, 16f, 98f, 58f, 58f,
+    98f, 16f, 194f, 0f, 512f, 0f,
+)
+
 private fun Path.buildTileSquircle(sx: Float, sy: Float) {
     reset()
-    moveTo(512f * sx, 0f)
-    cubicTo(830f * sx, 0f, 926f * sx, 16f * sy, 968f * sx, 58f * sy)
-    cubicTo(1008f * sx, 98f * sy, 1024f * sx, 194f * sy, 1024f * sx, 512f * sy)
-    cubicTo(1024f * sx, 830f * sy, 1008f * sx, 926f * sy, 968f * sx, 968f * sy)
-    cubicTo(926f * sx, 1008f * sy, 830f * sx, 1024f * sy, 512f * sx, 1024f * sy)
-    cubicTo(194f * sx, 1024f * sy, 98f * sx, 1008f * sy, 58f * sx, 968f * sy)
-    cubicTo(16f * sx, 926f * sy, 0f, 830f * sy, 0f, 512f * sy)
-    cubicTo(0f, 194f * sy, 16f * sx, 98f * sy, 58f * sx, 58f * sy)
-    cubicTo(98f * sx, 16f * sy, 194f * sx, 0f, 512f * sx, 0f)
+    val t = TILE_SQUIRCLE
+    moveTo(t[0] * sx, t[1] * sy)
+    for (i in 2 until t.size step 6) {
+        cubicTo(t[i] * sx, t[i + 1] * sy, t[i + 2] * sx, t[i + 3] * sy, t[i + 4] * sx, t[i + 5] * sy)
+    }
     close()
 }
 
