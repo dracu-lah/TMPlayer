@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Draws the sponsor card in site/public/social/ (the portrait one posted on Telegram with the
-Buy Me a Coffee link): light, a TV with three phones, "Still free. Still one person.", the three
-stats and the coffee button.
+Buy Me a Coffee link): light, a TV with three phones, "<downloads> downloads. Still one person.", the honest job line, the three
+stats as cards, the coffee button and the UPI line.
 
-    python3 scripts/build-sponsor-card.py --downloads 27.3K
+    python3 scripts/build-sponsor-card.py --downloads 40K --name sponsor-2026-12
 
 The page is written to scripts/social-card-sponsor.html and rendered by headless Chromium at
 1080x1350 (4:5, what Telegram shows without cropping). Poppins, the site's own light screenshots,
@@ -30,7 +30,8 @@ def page(downloads: str, platforms: int, languages: int) -> str:
   @font-face {{ font-family: Poppins; src: url('../site/public/fonts/poppins-600.woff2') format('woff2'); font-weight: 600; }}
   @font-face {{ font-family: Poppins; src: url('../site/public/fonts/poppins-700.woff2') format('woff2'); font-weight: 700; }}
   * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-  body {{ width: 1080px; height: 1350px; overflow: hidden; background: #f5f6f8; color: #1a1c20;
+  body {{ width: 1080px; height: 1350px; overflow: hidden; color: #1a1c20;
+    background: radial-gradient(120% 70% at 50% 0%, #e3ecfb 0%, #f3f5fa 55%, #f7f7f9 100%);
     font-family: Poppins, sans-serif; text-align: center; }}
   .brand {{ position: absolute; top: 58px; left: 0; right: 0; display: flex; align-items: center;
     justify-content: center; gap: 18px; }}
@@ -59,26 +60,29 @@ def page(downloads: str, platforms: int, languages: int) -> str:
   .phone .screen {{ aspect-ratio: 9 / 20; border-radius: 14px; overflow: hidden; background: #000; }}
   .phone .screen img {{ display: block; width: 100%; height: 100%; object-fit: cover; }}
 
-  h1 {{ position: absolute; top: 712px; left: 0; right: 0; font-size: 86px; line-height: 1.02;
+  h1 {{ position: absolute; top: 700px; left: 0; right: 0; font-size: 86px; line-height: 1.02;
     font-weight: 700; letter-spacing: -0.045em; }}
   h1 span {{ display: block; color: #6b6f78; }}
-  .sub {{ position: absolute; top: 916px; left: 0; right: 0; font-size: 28px; line-height: 1.5;
+  .sub {{ position: absolute; top: 900px; left: 0; right: 0; font-size: 28px; line-height: 1.5;
     color: #6b6f78; }}
   .sub b {{ font-weight: 600; color: #1a1c20; }}
 
-  .stats {{ position: absolute; top: 1032px; left: 90px; right: 90px; display: flex;
+  .stats {{ position: absolute; top: 1010px; left: 90px; right: 90px; display: flex;
     justify-content: space-between; }}
-  .stat {{ width: 280px; }}
-  .stat b {{ display: block; font-size: 56px; line-height: 1.1; font-weight: 700;
+  .stat {{ width: 284px; padding: 18px 0 20px; background: #fff; border-radius: 28px;
+    box-shadow: 0 1px 0 rgba(15,23,42,0.04), 0 10px 30px -12px rgba(15,23,42,0.18); }}
+  .stat b {{ display: block; font-size: 52px; line-height: 1.1; font-weight: 700;
     letter-spacing: -0.03em; }}
-  .stat span {{ font-size: 26px; color: #6b6f78; }}
+  .stat span {{ font-size: 24px; color: #6b6f78; }}
 
-  .cta {{ position: absolute; top: 1146px; left: 84px; right: 84px; height: 112px;
+  .cta {{ position: absolute; top: 1160px; left: 84px; right: 84px; height: 112px;
     border-radius: 56px; background: #FFDD00; display: flex; align-items: center;
     justify-content: center; gap: 22px; font-size: 42px; font-weight: 700;
-    letter-spacing: -0.01em; color: #0d0c22; }}
+    letter-spacing: -0.01em; color: #0d0c22;
+    box-shadow: 0 14px 32px -14px rgba(180,140,0,0.55); }}
   .cta img {{ height: 52px; }}
-  .note {{ position: absolute; top: 1280px; left: 0; right: 0; font-size: 22px; color: #6b6f78; }}
+  .note {{ position: absolute; top: 1280px; left: 0; right: 0; font-size: 21px; line-height: 1.45; color: #6b6f78; }}
+  .note b {{ font-weight: 600; color: #1a1c20; }}
 </style>
 </head>
 <body>
@@ -91,8 +95,8 @@ def page(downloads: str, platforms: int, languages: int) -> str:
     <div class="slot c"><div class="phone"><div class="screen"><img src="../site/public/screenshots/phone-show-light.webp" alt=""></div></div></div>
   </div>
 
-  <h1>Still free.<span>Still one person.</span></h1>
-  <div class="sub">Your Telegram videos on TV, phone and computer.<br>If you love it, <b>a coffee keeps it going.</b></div>
+  <h1>{downloads} downloads.<span>Still one person.</span></h1>
+  <div class="sub">My job ends on December 31. Until I find a new one,<br>I'll keep fixing bugs. <b>A coffee keeps TMPlayer going.</b></div>
 
   <div class="stats">
     <div class="stat"><b>{downloads}</b><span>downloads</span></div>
@@ -101,7 +105,7 @@ def page(downloads: str, platforms: int, languages: int) -> str:
   </div>
 
   <div class="cta"><img src="../site/public/brand/bmc-cup-on-yellow.svg" alt="">buymeacoffee.com/nevil.dev</div>
-  <div class="note">Completely optional. It unlocks nothing; TMPlayer stays free for everyone.</div>
+  <div class="note">In India: UPI <b>nevilnicks4321@okaxis</b><br>Optional. It unlocks nothing; TMPlayer stays free for everyone.</div>
 </body>
 </html>
 """
@@ -109,7 +113,7 @@ def page(downloads: str, platforms: int, languages: int) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument('--downloads', default='27.3K')
+    ap.add_argument('--downloads', default='40K')
     ap.add_argument('--platforms', type=int, default=7)
     ap.add_argument('--languages', type=int, default=22)
     ap.add_argument('--name', default='sponsor')
