@@ -1,10 +1,13 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.HomeThumbs
 import com.tmplayer.data.MediaItem
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Before
 
 class PromoCoverBookTest {
     private var next = 1L
@@ -70,5 +73,61 @@ class PromoCoverBookTest {
         assertFalse(PromoCoverBook.isSharpPromo(88L))
         PromoCoverBook.noteSharp(88L, "other", PromoCoverBook.seriesKey("Another Show S02E01"))
         assertTrue(PromoCoverBook.isSharpPromo(88L))
+    }
+
+    private lateinit var dir: File
+
+    @Before
+    fun folder() {
+        dir = java.nio.file.Files.createTempDirectory("promo-book").toFile()
+        HomeThumbs.dir = dir
+    }
+
+    @After
+    fun unfolder() {
+        HomeThumbs.dir = null
+        dir.deleteRecursively()
+    }
+
+    private fun keep(key: String, bytes: ByteArray) {
+        val src = File(dir, "src-$key")
+        src.writeBytes(bytes)
+        HomeThumbs.keep(key, src)
+    }
+
+    @Test
+    fun thumbnailsOnTheDiskAreHashedWithNoTileAndFlagTheLogo() {
+        val logo = ByteArray(300) { (it % 7).toByte() }
+        val keys = listOf("AQADpCEA" to "Appakutty (2026)", "AQADnCEA" to "Crime 302 (2026)", "AQADgiEA" to "O.M (2026)", "AQADPCEA" to "Sathyavan (2026)")
+        for ((k, _) in keys) keep(k, logo)
+        PromoCoverBook.seedKeys(keys)
+        val hash = com.tmplayer.data.PromoCovers.keyOf(logo)
+        assertTrue(PromoCoverBook.isSharpPromo(hash))
+        // The flag is kept: a fresh run reads it back.
+        PromoCoverBook.clear()
+        assertFalse(PromoCoverBook.isSharpPromo(hash))
+        PromoCoverBook.load()
+        assertTrue(PromoCoverBook.isSharpPromo(hash))
+    }
+
+    @Test
+    fun oneTitleOnFourFilesOrASeriesCoverIsNotFlagged() {
+        val art = ByteArray(300) { (it % 5).toByte() }
+        val keys = (1..4).map { "AQAD${it}xxxx" to "Wednesday S01E0$it" }
+        for ((k, _) in keys) keep(k, art)
+        PromoCoverBook.seedKeys(keys)
+        assertFalse(PromoCoverBook.isSharpPromo(com.tmplayer.data.PromoCovers.keyOf(art)))
+        assertFalse(File(dir, "promo-covers.txt").exists())
+    }
+
+    @Test
+    fun garbageStoreAndEmptyFilesFlagNothing() {
+        File(dir, "promo-covers.txt").writeText("::,abc,0,\u0000,--")
+        PromoCoverBook.load()
+        assertFalse(PromoCoverBook.isSharpPromo(1L))
+        val keys = listOf("AQADaaaa" to "A (2020)", "AQADbbbb" to "B (2021)", "AQADcccc" to "C (2022)")
+        for ((k, _) in keys) File(HomeThumbs.dir, "x").also { keep(k, ByteArray(0)) }
+        PromoCoverBook.seedKeys(keys)
+        assertFalse(PromoCoverBook.isSharpPromo(0L))
     }
 }

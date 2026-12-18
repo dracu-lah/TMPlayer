@@ -78,7 +78,7 @@ fun MediaArt(
     var full by remember(thumbnailFileId, thumbnailKey, profile) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId, thumbnailKey)) }
     // An uploader's advert on the cover ([PromoCovers]): not drawn, not decoded, not fetched. The
     // stand-in is drawn instead, which is the generated cover wherever the caller gave one.
-    val promo = rememberIsPromoCover(miniThumbnail)
+    val promo = rememberIsPromoCover(miniThumbnail, thumbnailFileId, thumbnailKey)
     // Not at all when the sharp thumbnail is already in memory: a tile scrolling back into view
     // would decode and hash a preview it never shows.
     var mini by remember {

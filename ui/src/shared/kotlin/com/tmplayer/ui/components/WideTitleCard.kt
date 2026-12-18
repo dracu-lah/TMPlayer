@@ -512,7 +512,7 @@ private fun rememberWideCardFrame(
     val profile = Accounts.stamp
     val keep = LocalKeepThumbnails.current
     val stable = HomeThumbs.validKey(thumbnailKey)
-    val promo = rememberIsPromoCover(miniThumbnail)
+    val promo = rememberIsPromoCover(miniThumbnail, thumbnailFileId, thumbnailKey)
     var full by remember(thumbnailFileId, thumbnailKey, profile) {
         mutableStateOf(Thumbnails.peekFull(thumbnailFileId, thumbnailKey))
     }

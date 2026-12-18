@@ -147,7 +147,11 @@ data class BackdropSource(
 @Composable
 internal fun rememberBackdropArt(source: BackdropSource, drawn: Int): BackdropArt? {
     val hidden = source.gated?.let { SensitiveGate.hidden(it) } == true
-    return if (hidden) rememberHiddenBackdropArt(source) else rememberOpenBackdropArt(source, drawn)
+    // An uploader's logo is no backdrop: with the Telegram picture left out, the online art or
+    // the generated cover stands (T37).
+    val advert = rememberIsPromoCover(source.miniThumbnail, source.thumbnailFileId, source.gated?.thumbnailKey.orEmpty())
+    val shown = if (advert && source.thumbnailFileId != 0) remember(source) { BackdropSource(null, 0, source.cover, source.wideUrl, source.posterUrl, gated = source.gated) } else source
+    return if (hidden) rememberHiddenBackdropArt(shown) else rememberOpenBackdropArt(shown, drawn)
 }
 
 /** The backdrop of a video [SensitiveGate] hides: its minithumbnail, softened, and nothing fetched. */

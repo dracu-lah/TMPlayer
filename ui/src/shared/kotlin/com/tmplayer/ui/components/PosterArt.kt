@@ -63,6 +63,8 @@ fun PosterArt(
     posterPending: Boolean = false,
     /** Telegram's stable id of the picture ([com.tmplayer.data.MediaItem.thumbnailKey]), or empty: see [Thumbnails.full]. */
     thumbnailKey: String = "",
+    /** The title the sharp thumbnail is tallied under for the advert check, when [cover] is nameless. */
+    sharpTitle: String = cover.title,
 ) {
     // A match with no picture of its own ("poster":"" from the provider) is no poster at all: the
     // thumbnail or the generated cover shows, and the television does not wait for one.
@@ -76,7 +78,7 @@ fun PosterArt(
     // An uploader's advert on the cover ([PromoCovers]) and no online poster: the generated cover
     // is drawn, and neither the preview nor the thumbnail is decoded or fetched. A poster, when
     // there is one, is drawn over all of this as ever.
-    val promo = rememberIsPromoCover(miniThumbnail)
+    val promo = rememberIsPromoCover(miniThumbnail, thumbnailFileId, thumbnailKey)
     var mini by remember {
         mutableStateOf<Any?>(if (miniThumbnail == null || miniThumbnail.isEmpty()) NoPreview else null)
     }
@@ -124,11 +126,11 @@ fun PosterArt(
     // when the inline previews do not give it away, [SharpCovers]): the generated cover shows instead.
     var sharpHash by remember(thumbnailFileId, thumbnailKey) { mutableStateOf(0L) }
     LaunchedEffect(full) {
-        if (full == null || cover.title.isBlank()) return@LaunchedEffect
+        if (full == null || sharpTitle.isBlank()) return@LaunchedEffect
         val hash = Thumbnails.sharpHash(thumbnailFileId, thumbnailKey)
         if (hash == 0L) return@LaunchedEffect
         sharpHash = hash
-        PromoCoverBook.noteSharp(hash, thumbnailKey.ifEmpty { thumbnailFileId.toString() }, PromoCoverBook.seriesKey(cover.title))
+        PromoCoverBook.noteSharp(hash, thumbnailKey.ifEmpty { thumbnailFileId.toString() }, PromoCoverBook.seriesKey(sharpTitle))
     }
     val sharpPromo = PromoCoverBook.isSharpPromo(sharpHash)
     val picture: Any? = if (promo || sharpPromo) NoPreview else full ?: mini

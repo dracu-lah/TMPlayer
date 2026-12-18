@@ -192,6 +192,19 @@ object Thumbnails {
         return if (HomeThumbs.validKey(stableKey)) fileHashes[ThumbnailKeys.stable(Accounts.stamp, stableKey)] ?: 0L else 0L
     }
 
+    /**
+     * The hash of [stableKey]'s copy already on the disk ([HomeThumbs]), 0 when there is none or it is
+     * no thumbnail. Never downloads; kept for the run like the hash of a fetched one. Off the main thread.
+     */
+    fun hashOnDisk(stableKey: String): Long {
+        if (!HomeThumbs.validKey(stableKey)) return 0L
+        val key = ThumbnailKeys.stable(Accounts.stamp, stableKey)
+        fileHashes[key]?.let { return it }
+        val file = runCatching { HomeThumbs.find(stableKey) }.getOrNull() ?: return 0L
+        noteHash(file, key, null)
+        return fileHashes[key] ?: 0L
+    }
+
     private const val MAX_HASHED_BYTES = 1_000_000L
     private const val MAX_HASHES = 20_000
 

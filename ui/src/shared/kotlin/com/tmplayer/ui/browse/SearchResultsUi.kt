@@ -213,7 +213,8 @@ fun TopResultCard(
     val item = remember(group) { group.asItem() }
     val title = remember(group) { GlobalSearch.titleOf(group) }
     val facts = remember(group) { resultFacts(group) }
-    val metaState = rememberMetaState(item)
+    // A show's card reads the show's match, not one episode's.
+    val metaState = rememberMetaState(item, showOnly = group.isShow)
     val meta = metaState.value
     val own = rememberOwnPosterUrl(item)
     val fraction = group.copies.firstNotNullOfOrNull { progress(it) } ?: 0f
