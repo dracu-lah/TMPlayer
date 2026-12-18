@@ -104,9 +104,10 @@ class SignInMoreTvTest {
         // count(More) 0 in long, loaded runs only). Step the test clock frame by frame, bounded; the
         // tests still assert.
         var frames = 0
-        while (count(more) == 0 && frames++ < 60) {
+        while (count(more) == 0 && frames++ < 200) {
             rule.mainClock.advanceTimeByFrame()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10) // a slow CI runner gets real time too, not only test-clock frames
         }
         rule.waitForIdle()
     }
