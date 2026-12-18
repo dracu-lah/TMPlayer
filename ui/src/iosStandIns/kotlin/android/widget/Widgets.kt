@@ -403,6 +403,9 @@ open class TextView(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) 
             invalidate()
         }
 
+    /** The height of one line in pixels, Android's getLineHeight. */
+    val lineHeight: Int get() = kotlin.math.ceil(lineHeight()).toInt()
+
     /** Shown in capitals, the text itself kept as it is, Android's setAllCaps. */
     var isAllCaps: Boolean = false
         set(value) {

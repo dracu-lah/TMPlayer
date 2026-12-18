@@ -117,6 +117,8 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
             |        fun subtitleDelayUs(): Long
             |        fun durationHintUs(): Long
             |        fun onLeftPiece(uri: Uri)
+            |        fun onNearSeam(uri: Uri, offset: Long, lead: Long) = Unit
+            |        fun bytesPerSecond(): Long = 0L
             |        fun onCodecOutputFacts(facts: Map<String, String>)
             |        val transferListener: TransferListener
             |    }
