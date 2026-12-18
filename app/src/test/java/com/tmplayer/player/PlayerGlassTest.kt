@@ -93,20 +93,18 @@ class PlayerGlassTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun `a phone puts the card of round buttons on the left and the worded pills on the right`() {
+    fun `a phone puts the card of round buttons on the left and the Episodes pill on the right`() {
         val (root, _) = open(tv = false)
         val copy = root.findViewById<View>(R.id.control_copy)
+        assertEquals("the copy pill is merged into the top chip", View.GONE, copy.visibility)
         val episodes = root.findViewById<View>(R.id.control_episodes)
         val card = root.findViewById<View>(R.id.controls_buttons)
         val cluster = root.findViewById<View>(R.id.controls_cluster)
         assertEquals("the card starts the row", left(cluster) + cluster.paddingLeft, left(card))
-        assertTrue("the card before the pills", left(card) + card.width <= left(copy))
-        assertTrue("copy before Episodes", left(copy) < left(episodes))
+        assertTrue("the card before Episodes", left(card) + card.width <= left(episodes))
         // Episodes ends at the row's end, inside the cluster's padding.
         val end = left(cluster) + cluster.width - cluster.paddingRight
         assertEquals("Episodes ends at the row's end", end.toFloat(), (left(episodes) + episodes.width).toFloat(), 2f)
-        val gap = left(episodes) - (left(copy) + copy.width)
-        assertEquals(root.resources.getDimensionPixelSize(R.dimen.player_pill_gap), gap)
     }
 
     @Test

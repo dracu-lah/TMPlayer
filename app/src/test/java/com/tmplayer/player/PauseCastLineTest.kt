@@ -101,4 +101,44 @@ class PauseCastLineTest {
         assertFalse(line.isFocusable)
         assertTrue(root.findViewById<View>(R.id.center_play_pause).isFocused)
     }
+
+    @Test
+    fun `a synopsis over the names shows as one block of up to four lines`() {
+        playing = false
+        val text = "A baker finds a map.\nAnn, Bo"
+        val (controls, root) = row(tv = false, cast = text)
+        controls.paused()
+        val line = castView(root, text)!!
+        assertEquals(View.VISIBLE, line.visibility)
+        assertEquals(4, line.maxLines)
+        assertFalse(line.isFocusable)
+    }
+}
+
+/** One quality control (MarkS, 2026-12-18): the bottom copy pill is never shown, the top chip carries quality and audio. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class MergedQualityPillTest {
+    @Test
+    fun `setCopy never brings back the bottom pill and the chip is the one control`() {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity).apply { id = R.id.player_root }
+        LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
+        activity.setContentView(root)
+        var opened = 0
+        val controls = PlayerControls(
+            root = root, isTv = false, player = { null }, onVisibility = {}, onTogglePlay = {},
+            onPickSubtitles = {}, onPickAudio = {}, onPickSpeed = {}, onCycleOrientation = {}, onPlayEpisode = {},
+        )
+        controls.setCopy("1080p \u00B7 4 copies", "1080p", choice = true)
+        val copy = root.findViewById<View>(R.id.control_copy)
+        assertEquals(View.GONE, copy.visibility)
+        assertFalse(copy.isFocusable)
+        controls.setEngineChip("1080p \u00B7 Tamil", "change", { opened++ })
+        val chip = root.findViewById<TextView>(R.id.control_engine)
+        assertEquals(View.VISIBLE, chip.visibility)
+        assertEquals("1080p \u00B7 Tamil", chip.text.toString())
+        chip.performClick()
+        assertEquals(1, opened)
+    }
 }

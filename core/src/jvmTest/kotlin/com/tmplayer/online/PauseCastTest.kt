@@ -26,4 +26,25 @@ class PauseCastTest {
         val cast = listOf(MetaPerson("Ann"), MetaPerson("ann"), MetaPerson("Bo"))
         assertEquals("Ann, Bo", PauseCast.line(MetaExtras(cast = cast)))
     }
+
+    @Test
+    fun synopsisIsClampedAtAWordAndFlattened() {
+        assertNull(PauseCast.synopsis(null))
+        assertNull(PauseCast.synopsis("  \n "))
+        assertEquals("A short plot.", PauseCast.synopsis("A  short\nplot. "))
+        val long = "word ".repeat(100)
+        val out = PauseCast.synopsis(long)!!
+        assertEquals(true, out.length <= PauseCast.SYNOPSIS_MAX + 1)
+        assertEquals(true, out.endsWith("word\u2026"))
+        // No spaces at all: still cut, never throws.
+        assertEquals(PauseCast.SYNOPSIS_MAX + 1, PauseCast.synopsis("x".repeat(500))!!.length)
+    }
+
+    @Test
+    fun composePutsSynopsisAboveNames() {
+        assertEquals("Plot\nAnn, Bo", PauseCast.compose("Plot", "Ann, Bo"))
+        assertEquals("Plot", PauseCast.compose("Plot", null))
+        assertEquals("Ann", PauseCast.compose("", "Ann"))
+        assertNull(PauseCast.compose(null, " "))
+    }
 }

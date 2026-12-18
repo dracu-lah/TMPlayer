@@ -2516,7 +2516,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     deliver(null)
                 } else {
                     lifecycleScope.launch {
-                        deliver(withContext(Dispatchers.IO) { com.tmplayer.online.PauseCast.forItem(OnlineMetadata.current, item) })
+                        deliver(withContext(Dispatchers.IO) { com.tmplayer.online.PauseCast.withSynopsisForItem(OnlineMetadata.current, item) })
                     }
                 }
             },
@@ -4659,10 +4659,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val qualities = telegramQualities()
         if (copies.size <= 1 && qualities.isEmpty()) return
         val list = copies.ifEmpty { listOf(currentItem()) }
+        val audioPlaying = player?.let { CopyChip.selectedAudioLanguage(it.currentTracks) }
         showSheet {
             it.showCopies(
                 list, currentItem().id, ::copyChatTitle, ::switchCopy,
                 qualities = qualities, playingQuality = playingQuality, onQuality = ::switchQuality,
+                audio = audioPlaying, onAudio = { showTrackPicker(C.TRACK_TYPE_AUDIO) },
             )
         }
     }
