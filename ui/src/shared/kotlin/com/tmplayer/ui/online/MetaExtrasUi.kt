@@ -7,7 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.tmplayer.ui.components.scrimDismiss
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -488,6 +492,7 @@ private fun Modifier.onceOnScreen(seen: Boolean, onSeen: () -> Unit): Modifier =
     if (seen) this else onGloballyPositioned { if (!it.boundsInWindow().isEmpty) onSeen() }
 
 /** A heading, then the cast as a row of faces with their names and parts. Nothing without a cast. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun MetaCastRow(cast: List<MetaPerson>, modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(0.dp)) {
     if (cast.isEmpty()) return
@@ -497,6 +502,14 @@ fun MetaCastRow(cast: List<MetaPerson>, modifier: Modifier = Modifier, contentPa
     Column(modifier.onceOnScreen(seen) { seen = true }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(s.metadataCast, style = MaterialTheme.typography.titleSmall, color = Tone.text, modifier = Modifier.padding(contentPadding.startOnly()))
         LazyRow(
+            // Under a remote the first face is the row's left edge: Left there stays put.
+            modifier = if (tv) {
+                Modifier.focusProperties {
+                    exit = { if (it == FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default }
+                }.focusGroup()
+            } else {
+                Modifier
+            },
             horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
             // Room for a focused face to grow without its edge being cut off.
             contentPadding = PaddingValues(

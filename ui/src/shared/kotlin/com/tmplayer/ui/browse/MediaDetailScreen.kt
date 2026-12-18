@@ -51,6 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.composed
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -84,6 +87,7 @@ import com.tmplayer.online.MetaKind
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.toastFloor
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.revealFromTop
 import com.tmplayer.ui.i18n.LocalStrings
@@ -766,7 +770,7 @@ private fun Actions(
     ) {
         if (primary != null) {
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().playRowEdge(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, side),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -799,15 +803,18 @@ private fun Actions(
                 centered = true,
             )
         }
-        DetailActionBar(
-            model = model,
-            title = heading,
-            extrasWaiting = extrasWaiting,
-            align = side,
-            fileDetails = {
-                DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
-            },
-        )
+        // Under a remote the toast stands above the bar, not over the button the viewer just pressed.
+        Box(if (isTouch()) Modifier else Modifier.toastFloor()) {
+            DetailActionBar(
+                model = model,
+                title = heading,
+                extrasWaiting = extrasWaiting,
+                align = side,
+                fileDetails = {
+                    DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
+                },
+            )
+        }
         page.rows.firstNotNullOfOrNull { it.status }?.let { line ->
             Text(
                 line,
@@ -822,6 +829,21 @@ private fun Actions(
         if (why != null && page.meta == null) {
             PosterWhyLine(why, onTurnOn = { online?.setEnabled(true) }, onFix = fixMatchOf(page.rows))
         }
+    }
+}
+
+/**
+ * The Play row ends at its last button: under a remote, Right there stays put rather than jumping
+ * diagonally to the bar below.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+internal fun Modifier.playRowEdge(): Modifier = composed {
+    if (isTouch()) {
+        this
+    } else {
+        focusProperties {
+            exit = { if (it == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
+        }.focusGroup()
     }
 }
 
