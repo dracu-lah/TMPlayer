@@ -762,7 +762,12 @@ object HomeRows {
     fun watchedKeys(watched: Collection<WatchedRecord>, resume: List<ResumeRecord>): Set<String> {
         val keys = HashSet<String>()
         watched.forEach { keys += keyOf(it.chatId, it.messageId) }
-        resume.forEach { if (ResumeRules.watched(it.positionMs, it.durationMs)) keys += keyOf(it.chatId, it.messageId) }
+        // A video finished once and picked up again is being watched now: it stays on Home (VK, 2026-12-18).
+        resume.forEach {
+            val key = keyOf(it.chatId, it.messageId)
+            if (ResumeRules.watched(it.positionMs, it.durationMs)) keys += key
+            else if (ResumeRules.canResume(it.positionMs, it.durationMs)) keys -= key
+        }
         return keys
     }
 
