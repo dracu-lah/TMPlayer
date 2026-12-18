@@ -46,7 +46,7 @@ test('a video cut into three raw pieces plays as one', async ({ page }) => {
 
 test('a ZIP whose video is compressed says so, not a decoder error', async ({ page }) => {
     await openCard(page, 'Deflated Clip')
-    await expect(page.getByText('The video in this ZIP is compressed')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('This ZIP is compressed, so it can\'t stream')).toBeVisible({ timeout: 15_000 })
 })
 
 test('a ZIP with a piece missing says which, and does not try', async ({ page }) => {

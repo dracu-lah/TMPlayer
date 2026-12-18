@@ -154,7 +154,8 @@ class SeriesGuideTest {
         untilText("Season 3")
         onNodeWithText("Season 4").assertExists()
         onNodeWithText("Specials").assertExists()
-        assertTrue(onAllNodesWithText("Not in your chats yet").fetchSemanticsNodes().isNotEmpty())
+        // The "Not in your chats yet" legend was dropped from the filter bar: the picker rows alone mark the seasons.
+        assertTrue(onAllNodesWithText("Not in your chats yet").fetchSemanticsNodes().isEmpty())
         // Season 1 holds episodes 1 and 3: the gap comes by number with the data's title and words.
         onNodeWithText("Season 1").performClick()
         waitForIdle()

@@ -102,7 +102,7 @@ class ArchiveRowsFocusTest {
         rule.onNodeWithText("Night.Train.2019.1080p.part2.rar").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(1, explained.size)
-        assertTrue(explained.single(), explained.single().startsWith("This is one part of a multi-part RAR archive"))
+        assertTrue(explained.single(), explained.single().startsWith("This is one part of a split RAR archive"))
         press(Key.DirectionDown)
         rule.onNodeWithText("Season.1.1080p.7z").assertIsFocused()
         press(Key.DirectionCenter)
