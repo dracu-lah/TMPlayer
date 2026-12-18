@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -186,4 +187,74 @@ class TvDetailRowTest {
         assertEquals(DetailAction.AddToList, ran.last())
         assertEquals(listOf(DetailAction.Download, DetailAction.MarkWatched, DetailAction.AddToList), ran.toList())
     }
+
+    private fun enterRemoteMode() {
+        val viewRoot = rule.activity.window.decorView.parent
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "ensureTouchMode",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "windowFocusChanged",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+        )
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `Right from the round Download stays on it and never jumps down to the bar`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val rows = listOf(
+            row(DetailAction.Play, "Play"),
+            row(DetailAction.MarkWatched, "Watched"),
+            row(DetailAction.AddToList, "List"),
+            row(DetailAction.Download, "Download"),
+        )
+        rule.setContent {
+            TMPlayerTheme {
+                CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None) {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        MediaDetailScreen(clip, "Clips", null, false, rows, onClose = {})
+                    }
+                }
+            }
+        }
+        enterRemoteMode()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        rule.onNode(named("Play")).requestFocus()
+        press(Key.DirectionRight)
+        assertEquals("Download", focusedDescription())
+        press(Key.DirectionRight)
+        assertEquals("Download", focusedDescription())
+    }
+
+    @Test
+    fun `Left from the first cast face stays in the cast row`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val cast = listOf(
+            com.tmplayer.online.MetaPerson("Ann Lee", "Role A"),
+            com.tmplayer.online.MetaPerson("Bo Kim", "Role B"),
+        )
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.material3.Text("Above", Modifier.focusable())
+                        com.tmplayer.ui.online.MetaCastRow(cast)
+                    }
+                }
+            }
+        }
+        enterRemoteMode()
+        rule.onNode(hasText("Ann Lee") and hasClickAction()).requestFocus()
+        press(Key.DirectionRight)
+        press(Key.DirectionLeft)
+        rule.onNode(hasText("Ann Lee") and hasClickAction()).assertIsFocused()
+        press(Key.DirectionLeft)
+        rule.onNode(hasText("Ann Lee") and hasClickAction()).assertIsFocused()
+    }
+
 }

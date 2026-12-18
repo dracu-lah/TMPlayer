@@ -171,7 +171,8 @@ fun Modifier.toastFloor(): Modifier {
     DisposableEffect(owner) { onDispose { ToastFloor.clear(owner) } }
     return this.onGloballyPositioned { coordinates ->
         val top = coordinates.boundsInWindow().top
-        if (top.isFinite()) ToastFloor.report(owner, max(0, windowHeight - top.roundToInt()))
+        // A bar scrolled off the top must not push the toast out of the window: clamp to the height.
+        if (top.isFinite()) ToastFloor.report(owner, (windowHeight - top.roundToInt()).coerceIn(0, windowHeight))
     }
 }
 
