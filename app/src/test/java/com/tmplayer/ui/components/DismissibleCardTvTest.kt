@@ -149,6 +149,31 @@ class DismissibleCardTvTest {
     }
 
     @Test
+    fun `Not now on the favourites card moves the remote up one row only, not two`() {
+        FormFactor.override(true)
+        val store = settings
+        remoteWindow()
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                Column(Modifier.fillMaxSize()) {
+                    Text("Row one", Modifier.focusable().testTag("one"))
+                    Text("Row two", Modifier.focusable().testTag("two"))
+                    // As Home builds it: the card moves the remote itself, so the dismissal does not.
+                    val card = rememberCardDismissal(CardIds.FAVOURITES_HINT, store, refocus = null)
+                    if (card.shown) FavouritesHintCard("Star a chat", start = androidx.compose.ui.unit.Dp(16f), end = androidx.compose.ui.unit.Dp(16f), onDismiss = card.dismiss)
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNode(hasTestTag("two")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        press(Key.DirectionDown)
+        rule.onNodeWithText(L.homeFavouritesNotNow).assertIsFocused()
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText(L.homeFavouritesNotNow)).fetchSemanticsNodes().isEmpty() }
+        rule.onNode(hasTestTag("two")).assertIsFocused()
+    }
+
+    @Test
     fun `on a television the close button lies inside the migration card`() {
         FormFactor.override(true)
         rule.setContent { TmMaterialTheme(dark = true) { MigrationCard() } }
