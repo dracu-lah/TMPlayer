@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -34,9 +38,9 @@ fun LogoMark(size: Dp, modifier: Modifier = Modifier, progress: () -> Float = { 
         val u = this.size.width / VIEWPORT
         fun at(x: Float, y: Float) = Offset(x * u, y * u)
 
-        // Rounded as [BrandLockup] clips the drawn mark, and the screen rounded inside it, so the
-        // dark screen's corners do not stand square inside a round tile.
-        drawRoundRect(TILE, Offset.Zero, this.size, CornerRadius(this.size.width * TILE_CORNER))
+        // The tile is the squircle of art/icon-square.svg (the C01 outline), and the screen is
+        // rounded inside it, so the dark screen's corners do not stand square inside the tile.
+        drawPath(Path().apply { buildTileSquircle(u, u) }, TILE, style = Fill)
         drawRoundRect(SCREEN, at(64f, 64f), Size(896f * u, 682.67f * u), CornerRadius(SCREEN_CORNER * u))
 
         val play = Path().apply {
@@ -56,6 +60,26 @@ fun LogoMark(size: Dp, modifier: Modifier = Modifier, progress: () -> Float = { 
         drawLine(accent, start, at(headX, BAR_Y), strokeWidth = bar, cap = StrokeCap.Round)
         drawCircle(INK, radius = 85.33f * u, center = at(headX, BAR_Y))
     }
+}
+
+/** Continuous superellipse clip matching the tile's 1024 unit squircle. */
+val LogoSquircleShape: Shape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Generic(Path().apply { buildTileSquircle(size.width / VIEWPORT, size.height / VIEWPORT) })
+}
+
+private fun Path.buildTileSquircle(sx: Float, sy: Float) {
+    reset()
+    moveTo(512f * sx, 0f)
+    cubicTo(830f * sx, 0f, 926f * sx, 16f * sy, 968f * sx, 58f * sy)
+    cubicTo(1008f * sx, 98f * sy, 1024f * sx, 194f * sy, 1024f * sx, 512f * sy)
+    cubicTo(1024f * sx, 830f * sy, 1008f * sx, 926f * sy, 968f * sx, 968f * sy)
+    cubicTo(926f * sx, 1008f * sy, 830f * sx, 1024f * sy, 512f * sx, 1024f * sy)
+    cubicTo(194f * sx, 1024f * sy, 98f * sx, 1008f * sy, 58f * sx, 968f * sy)
+    cubicTo(16f * sx, 926f * sy, 0f, 830f * sy, 0f, 512f * sy)
+    cubicTo(0f, 194f * sy, 16f * sx, 98f * sy, 58f * sx, 58f * sy)
+    cubicTo(98f * sx, 16f * sy, 194f * sx, 0f, 512f * sx, 0f)
+    close()
 }
 
 /** Where the playhead rests when nothing moves it: where the launcher icon has it. */

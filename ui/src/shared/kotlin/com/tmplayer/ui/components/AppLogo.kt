@@ -95,9 +95,7 @@ object AppLogo {
     }
 
     private const val TILE =
-        "M960 1002.666667H64a42.666667 42.666667 0 0 1-42.666667-42.666667V64a42.666667 42.666667 0 0 1 " +
-            "42.666667-42.666667h896a42.666667 42.666667 0 0 1 42.666667 42.666667v896a42.666667 " +
-            "42.666667 0 0 1-42.666667 42.666667z"
+        "M512,0 C830,0 926,16 968,58 C1008,98 1024,194 1024,512 C1024,830 1008,926 968,968 C926,1008 830,1024 512,1024 C194,1024 98,1008 58,968 C16,926 0,830 0,512 C0,194 16,98 58,58 C98,16 194,0 512,0 Z"
     private const val SCREEN = "M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z"
     private const val TRACK =
         "M896 896H597.333333a21.333333 21.333333 0 1 1 0-42.666667h298.666667a21.333333 21.333333 0 1 1 " +
@@ -190,7 +188,7 @@ fun BrandLockup(
                     Image(
                         AppLogo.Mark,
                         contentDescription = null,
-                        modifier = Modifier.size(size.mark).clip(RoundedCornerShape(size.mark * MARK_CORNER)),
+                        modifier = Modifier.size(size.mark).clip(LogoSquircleShape),
                     )
                 }
             },
@@ -263,5 +261,3 @@ fun BrandLockup(
     }
 }
 
-/** The mark's corner as a share of its side, as the desktop has always clipped it. */
-private const val MARK_CORNER = TILE_CORNER
