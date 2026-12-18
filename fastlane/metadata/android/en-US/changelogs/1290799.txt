@@ -1,0 +1,8 @@
+- Series in forum groups show every season, from every topic
+- Continue watching keeps one card per show and drops finished episodes, also after sync
+- Hide watched keeps a video you picked up again
+- Copies grouped by quality, with the chat and file facts
+- Download or cancel one episode from its hold menu
+- One quality chip in the player, with copies and audio inside
+- Split ZIP sets play more often and say when the last part is missing
+- Android TV: focus fixes on Home, detail and the More dialog
