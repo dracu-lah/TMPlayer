@@ -60,7 +60,7 @@ object AccountKeys {
         "support_watches", "support_watch_ms", "support_asked", "support_supporter", "support_recent",
         "support_asked_at", "support_windows", "support_nudged_at", "support_star_asked_at", "support_starred",
         "support_snooze_step", "support_armed_at", "support_supporter_since", "support_downloads", "support_places",
-        "support_clock",
+        "support_clock", "support_note_seen",
         "new_video_alerts", "sponsor_reminders", "notify_downloads", "notify_episodes", "notify_low_storage",
         "notify_pieces", "notify_update", "low_storage_alert", "update_alerted_version",
         "player_tap_plays_pauses", "double_tap_ms", "hold_speed", "controls_timeout_ms", "gesture_seek",

@@ -26,7 +26,7 @@ object UpNext {
         val inProgress = resume.mapNotNullTo(HashSet()) { HomeRows.seriesKeyOf(it) }
         val finishedKeys = watched.mapTo(HashSet()) { it.key }
         val chatTitles = HashMap<Long, String>()
-        watched.forEach { if (it.chatTitle.isNotBlank()) chatTitles.putIfAbsent(it.chatId, it.chatTitle) }
+        watched.forEach { if (it.chatTitle.isNotBlank() && it.chatId !in chatTitles) chatTitles[it.chatId] = it.chatTitle }
         resume.forEach { if (it.chatTitle.isNotBlank()) chatTitles[it.chatId] = it.chatTitle }
         val positions = resume.associate { ProgressKeys.of(it.chatId, it.messageId) to it.fraction }
         val byShow = LinkedHashMap<String, ResumeRecord>()

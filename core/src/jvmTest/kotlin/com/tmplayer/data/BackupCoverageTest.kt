@@ -77,6 +77,8 @@ class BackupCoverageTest {
         // version. All this device's, like the counters above.
         "support_snooze_step", "support_armed_at", "support_supporter_since", "support_downloads",
         "support_places", "support_clock",
+        // The one support note (2026-12-18): seen once per device, so a restore never repeats or hides it.
+        "support_note_seen",
         // Which video each starred chat had at the last new videos check, and whether the offer
         // after a star was made: this account on this device, started afresh on another.
         "new_video_seen", "new_video_offered",
