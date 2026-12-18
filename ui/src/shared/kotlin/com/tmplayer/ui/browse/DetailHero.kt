@@ -472,6 +472,7 @@ fun Synopsis(
     val bodyStyle = androidx.compose.material3.LocalTextStyle.current.merge(style)
     Layout(
         modifier = modifier
+            .playIsNextDown(LocalPlayFocus.current)
             .clip(shape)
             .background(if (focused) Tone.surfaceHigh else Color.Transparent)
             .focusRing(focused, shape, filled = false)
