@@ -39,6 +39,10 @@ device, and a hand-rolled number is easy to get wrong.
 
 ## Before you tag
 
+- **Translations.** Every key in `core/src/commonMain/resources/i18n/en.json` must be in the 21
+  other catalogs. Translate any that are missing, run
+  `./gradlew :core:jvmTest --tests 'com.tmplayer.i18n.*'`, and commit before the tag, so no
+  English text ships in another language.
 - **The 16 KB page-size gate.** Google Play needs apps that target Android 15 or later to run on
   devices with 16 KB memory pages, and a native library whose ELF segments are aligned to less than
   `0x4000` does not load there. After any change that touches a native library (a new FFmpeg or

@@ -1,0 +1,8 @@
+- New app icon: a gray card on a soft white ground
+- Continue watching offers the next episode, and a show can be removed
+- Series in forum groups show every season, from every topic
+- Copies grouped by quality in a compact versions sheet
+- One quality chip in the player, with copies and audio inside
+- Download or cancel one episode from its hold menu
+- The updater works again on Android 9 and 10
+- Android TV: focus fixes on Home, detail and the More dialog
