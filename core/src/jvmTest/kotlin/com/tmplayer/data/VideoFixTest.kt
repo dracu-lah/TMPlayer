@@ -225,4 +225,18 @@ class VideoFixTest {
         assertTrue(emoji.length <= VideoCorrections.TITLE_MAX)
         assertFalse(emoji.last().isHighSurrogate())
     }
+
+    @Test
+    fun `use the caption skips fact labels in small caps and reads a file name down to its title`() {
+        assertEquals("The Appakutty", VideoFix.captionTitle("\u2022 F\u026a\u029f\u1d07 \u0274\u1d00\u1d0d\u1d07 :  The.Appakutty.2026.1080p.AMZN.WEB-DL.Tamil.DDP5.1.H.265-.mkv"))
+        assertEquals("Crime 302", VideoFix.captionTitle("\uD83D\uDCC1 File Name: Crime.302.2026.720p.mkv"))
+        assertEquals("Kulfi", VideoFix.captionTitle("Title - Kulfi"))
+        assertEquals("Dusk Road", VideoFix.captionTitle("Size: 1.2 GB\n\u2022 F\u026a\u029f\u1d07 \u0274\u1d00\u1d0d\u1d07 : \nDusk Road"))
+        assertEquals("", VideoFix.captionTitle("Size: 1.2 GB"))
+        // Garbage: no letters, a label with no value, labels only.
+        assertEquals("", VideoFix.captionTitle("\u2022 :"))
+        assertEquals("", VideoFix.captionTitle(":::"))
+        assertEquals("", VideoFix.captionTitle("\ua730\u026a\u029f\u1d07 \u0274\u1d00\u1d0d\u1d07 :"))
+        assertEquals("", VideoFix.captionTitle("\u2022 \u2022\n:\n\uFF26\uFF49\uFF4C\uFF45 \uFF4E\uFF41\uFF4D\uFF45:"))
+    }
 }
