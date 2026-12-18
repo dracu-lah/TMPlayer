@@ -52,11 +52,23 @@ object HistoryEdits {
         return HistoryUndo(resume, marks, emptyList(), count)
     }
 
-    /** Remove from history for Continue watching cards, each with the copies folded into it. */
+    /**
+     * Every in-progress episode of the show a Continue watching card stands for
+     * ([HomeRows.foldSeries]), with their copies; just [idsOf] for a film or a video that names no
+     * show. A card that left only its own episode brought the show straight back through the next
+     * one in progress (TV report, 1.29.0: "a deleted show comes back").
+     */
+    private fun showIdsOf(card: ResumeRecord, all: List<ResumeRecord>): List<String> {
+        val show = HomeRows.seriesKeyOf(card) ?: return idsOf(card, all)
+        val episodes = all.filter { HomeRows.seriesKeyOf(it) == show }
+        return (listOf(card) + episodes).flatMap { idsOf(it, all) }.distinct()
+    }
+
+    /** Remove from history for Continue watching cards, each with the copies and the show's other episodes folded into it. */
     suspend fun removeContinueCards(settings: SettingsStore, watched: WatchedStore, cards: List<ResumeRecord>): HistoryUndo {
         if (cards.isEmpty()) return HistoryUndo(emptyMap(), emptyList(), emptyList(), 0)
         val all = settings.continueWatching.first()
-        return remove(settings, watched, cards.flatMap { idsOf(it, all) }.distinct(), cards.size)
+        return remove(settings, watched, cards.flatMap { showIdsOf(it, all) }.distinct(), cards.size)
     }
 
     /** Remove from history for Watched cards, each with the copies folded into it. */

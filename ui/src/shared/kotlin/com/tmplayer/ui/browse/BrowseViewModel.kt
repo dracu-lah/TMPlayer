@@ -887,6 +887,7 @@ class ChatListViewModel(
         // cannot be added if the only list in memory is the one already narrowed to what was.
         memory?.put(QueryKey.ChatList(), everything)
         _everything.value = everything
+        ChatBriefs.remember(everything)
         val allowed = ChatGate.browsing.value
         val loaded = KidsLock.chats(everything, allowed)
         val withStarred = mergeStarred(everything, loaded, starred, ChatGate.allowed.value)
