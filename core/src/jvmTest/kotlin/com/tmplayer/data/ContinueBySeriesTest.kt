@@ -251,4 +251,14 @@ class ContinueBySeriesTest {
         chatId = 7, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 1, durationSec = 60, mimeType = "video/mp4",
         thumbnailFileId = 0, miniThumbnail = null, date = 1, fileName = name,
     )
+
+    @Test
+    fun `an up next card stands for a show with no resume record, and is folded away by a real one`() {
+        val next = record("Harbour.Notes.S01E03.mkv", updatedAt = 30, positionMs = 0)
+        val row = HomeRows.build(emptyList(), emptyList(), emptyMap(), null, upNext = listOf(next)).filterIsInstance<HomeRow.Continue>().single()
+        assertEquals(listOf(next.messageId), row.records.map { it.messageId })
+        val real = record("Harbour.Notes.S01E04.mkv", updatedAt = 20)
+        val both = HomeRows.build(listOf(real), emptyList(), emptyMap(), null, upNext = listOf(next)).filterIsInstance<HomeRow.Continue>().single()
+        assertEquals(listOf(next.messageId), both.records.map { it.messageId })
+    }
 }

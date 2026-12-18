@@ -1,0 +1,132 @@
+package com.tmplayer.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Continue watching's up next card: the episode after a finished one, for a show with no resume record. */
+class UpNextTest {
+
+    private var nextId = 1L
+    private val visit = 1_000_000_000L
+
+    private fun video(name: String, chatId: Long = 1, caption: String = "", sizeBytes: Long = 500_000_000) = MediaItem(
+        chatId = chatId, messageId = nextId++, fileId = 1, title = name, sizeBytes = sizeBytes, durationSec = 1_400,
+        mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = 900_000,
+        fileName = name, caption = caption,
+    )
+
+    private fun watched(item: MediaItem, at: Long = visit) = WatchedRecord.of(item, "Chat", watchedAt = at, manual = false)
+
+    private fun cards(
+        pool: List<MediaItem>,
+        watched: List<WatchedRecord>,
+        resume: List<ResumeRecord> = emptyList(),
+        dismissed: Map<String, Long> = emptyMap(),
+    ): List<ResumeRecord> {
+        val shows = NewEpisodes.inProgress(resume, watched)
+        return UpNext.cards(shows, shows.associate { it.key to pool }, resume, watched, dismissed)
+    }
+
+    private fun resume(item: MediaItem) = ResumeRecord(
+        chatId = item.chatId, messageId = item.messageId, fileId = 1, title = item.title, chatTitle = "Chat",
+        sizeBytes = 1, durationSec = 1_400, positionMs = 300_000, durationMs = 1_400_000, updatedAt = visit, fileName = item.fileName,
+    )
+
+    @Test
+    fun `the episode after the finished one is a card at the start, dated at the last watch`() {
+        val one = video("Harbour.Notes.S01E01.1080p.mkv")
+        val two = video("Harbour.Notes.S01E02.1080p.mkv")
+        val three = video("Harbour.Notes.S01E03.1080p.mkv")
+        val found = cards(listOf(one, two, three), listOf(watched(one), watched(two)))
+        assertEquals(listOf(three.messageId), found.map { it.messageId })
+        assertEquals(0L, found.single().positionMs)
+        assertEquals(visit, found.single().updatedAt)
+    }
+
+    @Test
+    fun `the last episode of a season goes on to the first of the next`() {
+        val last = video("Harbour.Notes.S01E10.1080p.mkv")
+        val first = video("Harbour.Notes.S02E01.1080p.mkv")
+        val found = cards(listOf(last, first, video("Harbour.Notes.S01E09.1080p.mkv")), listOf(watched(last)))
+        assertEquals(listOf(first.messageId), found.map { it.messageId })
+    }
+
+    @Test
+    fun `the last episode of the show has no card, and nothing wraps back to the start`() {
+        val one = video("Harbour.Notes.S01E01.1080p.mkv")
+        val two = video("Harbour.Notes.S01E02.1080p.mkv")
+        assertTrue(cards(listOf(one, two), listOf(watched(two))).isEmpty())
+    }
+
+    @Test
+    fun `an episode that is in no chat has no card`() {
+        val one = video("Harbour.Notes.S01E01.1080p.mkv")
+        val two = video("Harbour.Notes.S01E02.1080p.mkv")
+        val four = video("Harbour.Notes.S01E04.1080p.mkv")
+        // E03 is missing: the next one the chat holds is E04, which is a gap-skip, still the next present.
+        assertEquals(listOf(four.messageId), cards(listOf(one, two, four), listOf(watched(two))).map { it.messageId })
+        assertTrue(cards(listOf(one), listOf(watched(one))).isEmpty())
+    }
+
+    @Test
+    fun `an episode that names no number has no card`() {
+        val odd = video("Harbour Notes finale.mkv")
+        assertTrue(cards(listOf(odd, video("Harbour Notes opener.mkv")), listOf(watched(odd))).isEmpty())
+    }
+
+    @Test
+    fun `season zero is never the next one`() {
+        val one = video("Harbour.Notes.S01E01.1080p.mkv")
+        val special = video("Harbour.Notes.S00E01.1080p.mkv")
+        assertTrue(cards(listOf(one, special), listOf(watched(one))).isEmpty())
+    }
+
+    @Test
+    fun `of several copies the one most like the watched copy is the card`() {
+        val seen = video("Harbour.Notes.S01E01.720p.mkv", sizeBytes = 200_000_000)
+        val low = video("Harbour.Notes.S01E02.720p.mkv", sizeBytes = 200_000_000)
+        val high = video("Harbour.Notes.S01E02.2160p.mkv", sizeBytes = 4_000_000_000)
+        val found = cards(listOf(seen, high, low), listOf(watched(seen)))
+        assertEquals(listOf(low.messageId), found.map { it.messageId })
+    }
+
+    @Test
+    fun `a show with a resume record already stands in Continue watching`() {
+        val one = video("Harbour.Notes.S01E01.1080p.mkv")
+        val two = video("Harbour.Notes.S01E02.1080p.mkv")
+        val three = video("Harbour.Notes.S01E03.1080p.mkv")
+        assertTrue(cards(listOf(one, two, three), listOf(watched(one)), resume = listOf(resume(two))).isEmpty())
+    }
+
+    @Test
+    fun `the same show in two chats is one card`() {
+        val a1 = video("Harbour.Notes.S01E01.1080p.mkv", chatId = 1)
+        val a2 = video("Harbour.Notes.S01E02.1080p.mkv", chatId = 1)
+        val b1 = video("Harbour.Notes.S01E01.1080p.mkv", chatId = 2)
+        val b2 = video("Harbour.Notes.S01E02.1080p.mkv", chatId = 2)
+        val records = listOf(watched(a1, visit), watched(b1, visit + 5))
+        val shows = NewEpisodes.inProgress(emptyList(), records)
+        val pools = shows.associate { it.key to listOf(a1, a2, b1, b2) }
+        val found = UpNext.cards(shows, pools, emptyList(), records)
+        assertEquals(1, found.size)
+        assertEquals(b2.messageId, found.single().messageId)
+    }
+
+    @Test
+    fun `a removed card stays gone until the show is watched again`() {
+        val one = video("Harbour.Notes.S01E01.1080p.mkv")
+        val two = video("Harbour.Notes.S01E02.1080p.mkv")
+        val key = HomeRows.seriesKeyOf(cards(listOf(one, two), listOf(watched(one))).single())!!
+        assertTrue(cards(listOf(one, two), listOf(watched(one)), dismissed = mapOf(key to visit + 1)).isEmpty())
+        assertEquals(1, cards(listOf(one, two), listOf(watched(one, visit + 10)), dismissed = mapOf(key to visit + 1)).size)
+    }
+
+    @Test
+    fun `empty and garbage input gives nothing and never throws`() {
+        assertTrue(UpNext.cards(emptyList(), emptyMap(), emptyList(), emptyList()).isEmpty())
+        val junk = video("\u0000\u0000....mkv")
+        assertTrue(cards(emptyList(), listOf(watched(junk))).isEmpty())
+        assertTrue(cards(listOf(junk), listOf(watched(junk))).isEmpty())
+    }
+}
