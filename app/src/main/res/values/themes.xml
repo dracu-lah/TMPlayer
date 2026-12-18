@@ -8,7 +8,7 @@
 
     <!--
       The launch splash (androidx.core.splashscreen, Android 6 to 17 alike): the app's mark, still,
-      centred on the soft white (#F6F7FB), so the first thing drawn is the same on a light phone, a dark
+      centred on the window colour, so the first thing drawn is the same on a light phone, a dark
       phone and a television, and nothing moves or flashes between it and the app. MainActivity
       calls installSplashScreen() and never holds it: it goes away on the app's first frame, the
       way the platform's own splash does. After it the activity runs on Theme.TMPlayer.

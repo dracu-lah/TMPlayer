@@ -6,7 +6,7 @@
       light theme at all.
     -->
     <color name="window_background">#0C0E10</color>
-    <color name="splash_background">#0C0E10</color>
+    <color name="splash_background">@color/window_background</color>
 
     <!-- No hairline round the player's glass: a television's dark sheet has none (floatingBorder). -->
     <color name="player_glass_edge">#00000000</color>

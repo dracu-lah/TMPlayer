@@ -5,25 +5,16 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!--
-      The mark is the intro's: the screen, the play triangle and the progress bar of ic_logo.xml
-      (art/player.svg), the tile left to the background layer. The group scales its 1024 unit
-      paths to 0.052 and centres them, which keeps every shape, rounded screen corners included,
-      inside a circle of radius 31 around the centre of the 108 unit canvas. A circular or pill
-      launcher mask only guarantees the middle 66 units, and the Android 12 splash screen is
-      tighter still at roughly the middle 65, so anything further out would be sliced.
+      The Get started mark (rounded dark tile, screen, play, progress bar) at 48 of 108 units (66% of the 72 unit circle a launcher shows), centred
+      on the soft white background layer. A corner of the tile is 29.6 units from the centre, inside
+      the 36 unit circle a launcher shows, so a circular mask trims nothing and leaves an even gap. Same artwork as
+      art/icon-square.svg.
     -->
-    <group android:translateX="27.376" android:translateY="27.376" android:scaleX="0.052" android:scaleY="0.052">
-        <path
-            android:fillColor="#0E0E12"
-            android:pathData="M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z" />
-        <path
-            android:fillColor="#3A3A46"
-            android:pathData="M896 896H597.333333a21.333333 21.333333 0 1 1 0-42.666667h298.666667a21.333333 21.333333 0 1 1 0 42.666667z" />
-        <path
-            android:fillColor="#2AABEE"
-            android:pathData="M661.333333 896H128a21.333333 21.333333 0 1 1 0-42.666667h533.333333a21.333333 21.333333 0 1 1 0 42.666667z" />
-        <path
-            android:fillColor="#EDEDF2"
-            android:pathData="M640 960c-47.04 0-85.333333-38.293333-85.333333-85.333333s38.293333-85.333333 85.333333-85.333334 85.333333 38.293333 85.333333 85.333334-38.293333 85.333333-85.333333 85.333333zM426.666667 554.666667a21.269333 21.269333 0 0 1-21.333334-21.333334V277.333333a21.333333 21.333333 0 0 1 33.173334-17.749333l192 128a21.333333 21.333333 0 0 1 0 35.498667l-192 128A21.333333 21.333333 0 0 1 426.666667 554.666667z" />
+    <group android:translateX="30" android:translateY="30" android:scaleX="0.046875" android:scaleY="0.046875">
+        <path android:fillColor="#1E1E28" android:pathData="M512,0 C830,0 926,16 968,58 C1008,98 1024,194 1024,512 C1024,830 1008,926 968,968 C926,1008 830,1024 512,1024 C194,1024 98,1008 58,968 C16,926 0,830 0,512 C0,194 16,98 58,58 C98,16 194,0 512,0 Z" />
+        <path android:fillColor="#0E0E12" android:pathData="M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z" />
+        <path android:fillColor="#3A3A46" android:pathData="M896 896H597.333333a21.333333 21.333333 0 1 1 0-42.666667h298.666667a21.333333 21.333333 0 1 1 0 42.666667z" />
+        <path android:fillColor="#2AABEE" android:pathData="M661.333333 896H128a21.333333 21.333333 0 1 1 0-42.666667h533.333333a21.333333 21.333333 0 1 1 0 42.666667z" />
+        <path android:fillColor="#EDEDF2" android:pathData="M640 960c-47.04 0-85.333333-38.293333-85.333333-85.333333s38.293333-85.333333 85.333333-85.333334 85.333333 38.293333 85.333333 85.333334-38.293333 85.333333-85.333333 85.333333zM426.666667 554.666667a21.269333 21.269333 0 0 1-21.333334-21.333334V277.333333a21.333333 21.333333 0 0 1 33.173334-17.749333l192 128a21.333333 21.333333 0 0 1 0 35.498667l-192 128A21.333333 21.333333 0 0 1 426.666667 554.666667z" />
     </group>
 </vector>

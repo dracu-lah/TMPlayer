@@ -189,14 +189,14 @@
       img("../../../site/public/logo.svg", null, m, { width: px(it.size * 1.4), height: px(it.size * 1.4) });
       el("div", null, m, { fontSize: px(it.size), fontWeight: "500", letterSpacing: "-0.02em", color: INK }).textContent = "TMPlayer";
     } else if (it.type === "banner") {
-      // The TV banner as drawn on 2026-12-05 (kept): its backdrop, the mark and the name.
-      img(it.bg, "layer", canvas, { inset: "0", width: "100%", height: "100%", objectFit: "cover" });
+      // The TV banner: the card mark and the name in dark on the soft white ground.
+      el("div", "layer", canvas, { inset: "0", background: "#F6F7FB" });
       const box = el("div", "layer", canvas, { inset: "0", display: "flex", alignItems: "center", justifyContent: "center", gap: px(40) });
       img("../../../site/public/logo.svg", null, box, { width: px(220), height: px(220) });
-      el("div", null, box, { fontSize: px(150), fontWeight: "600", letterSpacing: "-0.03em", color: "#fff" }).textContent = "TMPlayer";
+      el("div", null, box, { fontSize: px(150), fontWeight: "600", letterSpacing: "-0.03em", color: "#1E1E28" }).textContent = "TMPlayer";
     } else if (it.type === "app-icon") {
-      // The plain mark, square: Play rounds the corners itself.
-      const box = el("div", "layer", canvas, { inset: "0", background: "#1E1E28" });
+      // The gray card on the soft white ground, square: Play rounds the corners itself.
+      const box = el("div", "layer", canvas, { inset: "0", background: "#F6F7FB" });
       img("icon.svg", null, box, { width: "100%", height: "100%", display: "block" });
     }
   }
