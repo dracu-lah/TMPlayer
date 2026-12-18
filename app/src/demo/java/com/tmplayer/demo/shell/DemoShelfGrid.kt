@@ -106,5 +106,5 @@ fun DemoShelfGrid(
             }
         }
     }
-    openSeries?.let { SeriesOpened(series = it, watch = watch, onPlay = {}, onDismiss = { openSeries = null }) }
+    openSeries?.let { SeriesOpened(series = it, watch = watch, onPlay = {}, onDismiss = { openSeries = null }, onDownload = null) }
 }

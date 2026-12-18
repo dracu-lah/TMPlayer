@@ -425,6 +425,13 @@ internal fun BrowseScreen(
     LaunchedEffect(searchConnected) { if (searchConnected) search.reconnected() }
     val panelScope = rememberCoroutineScope()
     val panelContext = LocalContext.current
+    // Download season on a show opened from Search (phone and TV): the same queue as Home's page.
+    val searchChats = (state as? UiState.Content)?.value?.chats.orEmpty()
+    val downloadFromSearch: ((SeasonDownloadRequest) -> Unit)? = if (onDownloadMedia != null) null else { request ->
+        panelScope.launch {
+            queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { item -> searchChats.firstOrNull { it.id == item.chatId }?.title.orEmpty() }?.let(onMessage)
+        }
+    }
     // "Keep my place on all my devices?", asked once at the end of Home (FQ12).
     val keepPlaceCard = rememberKeepPlaceCardState(remember(panelContext) { SettingsStore(panelContext) }, eligible = homeRowsReady, say = onMessage)
     // A hold, the info key or a right click: the quick menu, which leads to the page by Details.
@@ -1148,6 +1155,7 @@ internal fun BrowseScreen(
             onPlayMedia = onPlayMedia,
             onResume = openResume,
             onMessage = onMessage,
+            onDownloadSeason = downloadFromSearch,
         )
     } else if (tvNav != null) {
         // The search across every chat: the bar's Search, and the remote's search key.
@@ -1281,6 +1289,7 @@ internal fun BrowseScreen(
                         onOpenMedia = openMedia,
                         onPlayMedia = onPlayMedia,
                         onMessage = onMessage,
+                        onDownloadSeason = downloadFromSearch,
                         pageOpen = details.top != null,
                         account = (state as? UiState.Content)?.value?.account ?: account,
                     )

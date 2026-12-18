@@ -1169,6 +1169,8 @@ internal fun TvSearchPage(
     onOpenMedia: (MediaItem, String) -> Unit,
     onPlayMedia: (MediaItem, String) -> Unit,
     onMessage: (String) -> Unit,
+    /** Download season on a show opened from Search; null where downloads are handled elsewhere. */
+    onDownloadSeason: ((SeasonDownloadRequest) -> Unit)?,
     /** A video's page is up over the search (the shell's detail page). */
     pageOpen: Boolean = false,
     account: com.tmplayer.data.Account? = null,
@@ -1272,7 +1274,7 @@ internal fun TvSearchPage(
     )
     opened?.let { (series, chatTitle) ->
         SeriesOpened(
-            series = series, watch = watch, onPlay = { onPlayMedia(it, chatTitle) }, onDismiss = { opened = null }, chatTitle = chatTitle,
+            series = series, watch = watch, onPlay = { onPlayMedia(it, chatTitle) }, onDismiss = { opened = null }, onDownload = onDownloadSeason, chatTitle = chatTitle,
             onOpenChat = chats.firstOrNull { it.id == series.cover.chatId }?.let { chat -> { opened = null; search.remember(); onOpenChat(chat) } },
         )
     }

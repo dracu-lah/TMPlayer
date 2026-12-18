@@ -127,7 +127,7 @@ internal fun SeriesOpened(
     onDismiss: () -> Unit,
     onLongClick: ((MediaItem) -> Unit)? = null,
     /** Download season and Download unwatched; see [queueSeason]. Null leaves them out. */
-    onDownload: ((SeasonDownloadRequest) -> Unit)? = null,
+    onDownload: ((SeasonDownloadRequest) -> Unit)?,
     /** The chat the show is in, for the page's facts line. */
     chatTitle: String? = null,
     /** The show's chat, from a page opened outside it (Home, search, Watch later); null leaves Go to out. */
