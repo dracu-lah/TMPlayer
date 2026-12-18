@@ -56,7 +56,7 @@ export const GUIDES: Article[] = [
         blocks: [
           { p: 'Telegram treats a video in one of two ways. Sent as a video, it gets a preview and plays as it arrives. Sent as a file (common for MKV, AVI and large MP4 files), it shows a file icon, and Telegram\'s apps want to download it first and then hand it to another app.' },
           { p: 'TMPlayer plays both the same way: it reads the file straight from the chat and starts while it is still arriving, MKV included, with its subtitle and audio tracks. Nothing is converted and nothing is uploaded anywhere. See <a href="/formats/mkv/">MKV files from Telegram</a>.' },
-          { p: 'A video posted in pieces (Name.part001, Name.mkv.001) plays once every piece is in the chat; TMPlayer says which piece is missing. A video inside a compressed ZIP or RAR has to be unpacked first.' },
+          { p: 'A video posted in pieces (Name.part001, Name.mkv.001) plays once every piece is in the chat; TMPlayer says which piece is missing. A video inside a compressed ZIP or RAR has to be unpacked first. <a href="/guides/split-large-video-for-telegram/">Splitting a large video</a> without compressing it avoids that.' },
         ],
       },
       {
@@ -412,8 +412,8 @@ export const GUIDES: Article[] = [
         blocks: [
           { ul: [
             'No total storage limit: Telegram does not cap how much you keep in your chats.',
-            'Each file up to 2 GB, or 4 GB with Premium. Larger videos have to be split or compressed.',
-            'Send a video as a file to keep it exactly as it was; sent as a video, Telegram may compress it.',
+            'Each file up to 2 GB, or 4 GB with Premium. Larger videos have to be <a href="/guides/split-large-video-for-telegram/">split</a> or compressed.',
+            'Send a video as a file to keep it exactly as it was; sent as a video, Telegram may compress it (<a href="/guides/send-videos-on-telegram-without-losing-quality/">how</a>).',
             'Uploads use the same connection as everything else; a large one goes faster on Wi-Fi with nothing else running.',
           ] },
         ],
@@ -527,6 +527,339 @@ export const GUIDES: Article[] = [
       { href: '/guides/keep-videos-in-telegram/', title: 'Telegram as a video cloud', body: 'Keep your own courses and recordings organised.', art: 'guide-cloud' },
       { href: '/guides/watch-telegram-videos-without-downloading/', title: 'Watch without downloading', body: 'Long lectures without filling the phone.', art: 'guide-streaming' },
       { href: '/guides/telegram-videos-on-android-tv/', title: 'Lectures on the TV', body: 'Install TMPlayer on Android TV and watch on the big screen.', art: 'guide-android-tv' },
+    ],
+  },
+
+  {
+    path: '/guides/split-large-video-for-telegram/',
+    hub: HUB,
+    crumb: 'Split a large video',
+    title: 'Split a large video for Telegram without re-encoding',
+    description: 'A video over Telegram\'s 2 GB limit (4 GB with Premium)? Split it with WinRAR (Store) or MKVToolNix by size, with no re-encoding, then play the parts in order.',
+    h1: 'Split a large video',
+    em: 'for Telegram',
+    lede: 'Telegram takes files up to 2 GB, or 4 GB with Premium, and it does not cut a bigger one for you. You can compress it, which costs quality, or cut it into parts of your own, which costs nothing. Two free tools do the cutting.',
+    art: 'guide-cloud',
+    datePublished: '2026-12-19',
+    kind: 'TechArticle',
+    sections: [
+      {
+        id: 'limit',
+        h: 'Split or compress',
+        blocks: [
+          { p: 'A file over the limit cannot be sent. Compressing it re-encodes the picture, so it takes a while and loses some detail. Splitting only cuts the file, so every part keeps the original quality and the job takes seconds. This guide is for videos you own or have the right to share, such as your own recordings, lessons or family clips.' },
+          { p: 'Aim for parts of about 1.9 GB (1900 MB) so each stays safely under the 2 GB limit. Telegram counts the size of each file, not the total, and a chat has no cap on how many files it holds.' },
+        ],
+      },
+      {
+        id: 'pick',
+        h: 'Which method to pick',
+        blocks: [
+          { table: {
+            caption: 'Two ways to cut a video, and what you get',
+            head: ['Method', 'You get', 'Good for', 'In TMPlayer'],
+            rows: [
+              ['WinRAR, compression method Store', 'Name.part1.rar, Name.part2.rar and so on', 'Any video format, a quick job', 'Plays as one video once every part is in the chat'],
+              ['MKVToolNix, split after size', 'Name-001.mkv, Name-002.mkv and so on', 'MKV files, and files MKVToolNix can read', 'Each part is a video that plays by itself, in order'],
+            ],
+          } },
+          { note: 'Store means no compression. A RAR or ZIP that really compresses, or has a password, cannot be played from the archive: it has to be unpacked first, in any player.' },
+        ],
+      },
+      {
+        id: 'winrar',
+        h: 'Split with WinRAR, no compression',
+        blocks: [
+          { steps: [
+            { h: 'Add the video to an archive', p: 'Right-click the video in Windows and choose Add to archive. WinRAR opens its Archive name and parameters window.' },
+            { h: 'Choose RAR and Store', p: 'Set Archive format to RAR and Compression method to Store. Leave the password empty and do not tick Create SFX archive.' },
+            { h: 'Set the volume size', p: 'In Split to volumes, size, type 1900 MB (pick MB in the list beside it) and press OK. WinRAR writes Name.part1.rar, Name.part2.rar and the rest next to the original.' },
+            { h: 'Send the parts as files', p: 'Send every .rar part to the chat in order, as files, not as videos. Keep the numbers in the names.' },
+          ] },
+          { p: 'On macOS and Linux the command line does the same: <code>rar a -m0 -v1900m Name.rar Name.mkv</code>. The <code>-m0</code> is Store and <code>-v1900m</code> sets the part size.' },
+        ],
+      },
+      {
+        id: 'mkvtoolnix',
+        h: 'Split an MKV with MKVToolNix, by size',
+        blocks: [
+          { p: 'MKVToolNix is free and open source. It copies the picture and sound into new files without re-encoding them, so the quality is exactly the original. It cuts at a keyframe, so the parts come out a little different in size: another reason to leave a margin under the limit.' },
+          { ol: [
+            'Open MKVToolNix GUI and drag the video into the Input files list.',
+            'Open the Output tab and find Splitting.',
+            'Tick Enable splitting and set the mode to After output file size.',
+            'Type 1900M as the size, choose where the output goes and press Start multiplexing.',
+          ] },
+          { p: 'It writes Name-001.mkv, Name-002.mkv and the rest. From a terminal: <code>mkvmerge -o Name.mkv --split size:1900M Source.mkv</code>. Each part is a complete video with a start and an end, so it plays on its own.' },
+        ],
+      },
+      {
+        id: 'watch',
+        h: 'Watching the parts',
+        blocks: [
+          { ul: [
+            '<strong>WinRAR parts:</strong> in Telegram\'s own apps they are archive files, so the whole set has to be downloaded and unpacked first. TMPlayer reads the stored video out of the set instead, and plays it as one video once every part is in the chat. If one is missing it says which, and a Missing parts alert tells you when it is posted.',
+            '<strong>MKVToolNix parts:</strong> each is an ordinary video, so any player opens it. Play them in numbered order. In TMPlayer, numbered names also sort correctly under <strong>Name A to Z</strong>.',
+            '<strong>Cut by a splitter tool</strong> into Name.mkv.001, Name.mkv.002: TMPlayer joins those too, since only the first holds the file\'s header.',
+          ] },
+          { p: 'On a TV, install TMPlayer from the <a href="/guides/telegram-videos-on-android-tv/">Android TV guide</a> and the parts play from the remote. Streaming means a 10 GB video does not need 10 GB free: see <a href="/guides/watch-telegram-videos-without-downloading/">watching without downloading</a>.' },
+          { p: 'TMPlayer plays the videos already in your own chats and nothing else; its <a href="/legal/">legal page</a> says what it does and does not do.' },
+        ],
+      },
+    ],
+    cta: { after: 'watch', ...DL },
+    howTo: { section: 'winrar', totalTime: 'PT10M' },
+    faq: [
+      { q: 'How big should each part be?', a: 'About 1.9 GB (1900 MB) keeps every part under the 2 GB limit for a normal account. With Telegram Premium the limit is 4 GB, so parts of about 3.9 GB work.' },
+      { q: 'Does splitting lower the quality?', a: 'No. Both methods cut the file without re-encoding, so the picture and sound are the original. Compressing is what loses quality.' },
+      { q: 'Why Store and not normal RAR compression?', a: 'Video is already compressed, so RAR gains almost nothing, and a compressed archive cannot be played until it is unpacked. Store keeps the video readable from the parts.' },
+      { q: 'Can I split an MP4 with MKVToolNix?', a: 'It can read an MP4, but it writes MKV, so the parts are MKV files. For an MP4 that must stay MP4, use WinRAR with Store.' },
+      { q: 'Do I send the parts as videos or as files?', a: 'As files. A part sent as a video may be compressed again by Telegram, and a part of a split file is not a playable video on its own anyway.' },
+    ],
+    more: [
+      { href: '/guides/keep-videos-in-telegram/', title: 'Telegram as a video cloud', body: 'Where to keep your own videos, and the limits that matter.', art: 'guide-cloud' },
+      { href: '/guides/send-videos-on-telegram-without-losing-quality/', title: 'Send without losing quality', body: 'Send a video as a file so Telegram leaves it alone.', art: 'guide-download' },
+      { href: '/guides/telegram-video-not-playing/', title: 'Video not playing', body: 'Pick the symptom you see and go to its fix.', art: 'guide-not-playing' },
+    ],
+  },
+
+  {
+    path: '/guides/send-videos-on-telegram-without-losing-quality/',
+    hub: HUB,
+    crumb: 'Send without losing quality',
+    title: 'Send videos on Telegram without losing quality',
+    description: 'Telegram can recompress a video you send from the gallery. Send it as a file to keep the original, what that changes for playback, and how to check the result.',
+    h1: 'Send videos on Telegram',
+    em: 'without losing quality',
+    lede: 'A video sent from a phone\'s gallery can be compressed on the way, and a recording that looked sharp arrives soft. Sending the same video as a file keeps it exactly as it was. The cost is small and worth knowing.',
+    art: 'guide-download',
+    datePublished: '2026-12-19',
+    sections: [
+      {
+        id: 'why',
+        h: 'Video or file: what Telegram does with each',
+        blocks: [
+          { table: {
+            head: ['', 'Sent as a video', 'Sent as a file'],
+            rows: [
+              ['Quality', 'Telegram may compress it', 'Kept exactly as it was'],
+              ['In the chat', 'A preview that plays', 'A file icon with the name and size'],
+              ['Streams in Telegram\'s apps', 'Yes', 'Usually it downloads first'],
+              ['Size limit', '2 GB, 4 GB with Premium', '2 GB, 4 GB with Premium'],
+            ],
+          } },
+          { p: 'Telegram does not publish a table of what it changes, so check the result yourself (the last section). The file route is the dependable way to keep the original, which is why it is the habit to build for recordings you want to keep.' },
+        ],
+      },
+      {
+        id: 'steps',
+        h: 'Send a video as a file',
+        blocks: [
+          { steps: [
+            { h: 'Open the attach menu', p: 'In a chat or Saved Messages, tap the paperclip (on a computer, the paperclip beside the message box).' },
+            { h: 'Choose File, not Gallery', p: 'Pick File and then the video from your files, or from the gallery list that File can show. The names of the menus change a little between Telegram versions, so look for the word file.' },
+            { h: 'Look for the compress choice', p: 'If Telegram shows the video with an option to compress or send as a video, switch it off, and send.' },
+            { h: 'Check what arrived', p: 'The message should show a file icon and a size close to the original. If it shows a preview with a duration instead, it went as a video.' },
+          ] },
+        ],
+      },
+      {
+        id: 'trade',
+        h: 'What the file route changes for watching',
+        blocks: [
+          { p: 'In Telegram\'s apps a file usually has to download before it plays, and a large one takes a while. TMPlayer plays it from the chat as it arrives, with every audio and subtitle track, so a video sent as a file costs nothing at watching time. See <a href="/guides/watch-telegram-videos-without-downloading/">watching without downloading</a>.' },
+          { p: 'A video over 2 GB cannot go as one file. <a href="/guides/split-large-video-for-telegram/">Splitting it</a> keeps the quality, where compressing does not.' },
+        ],
+      },
+      {
+        id: 'check',
+        h: 'Check the result',
+        blocks: [
+          { ul: [
+            'Compare the size in the chat with the size of the original on your device.',
+            'Open the sent copy and look at a fast scene or small text, where compression shows first.',
+            'Keep the original until you have checked. A second copy on a drive at home is the safe habit, as the <a href="/guides/keep-videos-in-telegram/">video cloud guide</a> explains.',
+          ] },
+        ],
+      },
+    ],
+    cta: { after: 'trade', ...DL },
+    howTo: { section: 'steps' },
+    faq: [
+      { q: 'Does Telegram always compress videos?', a: 'Not always, and it depends on the app and the version. Sending as a file is the way to be sure it does not.' },
+      { q: 'Will the file play in the chat?', a: 'Telegram\'s apps usually download a file first. A player such as TMPlayer starts it while it arrives.' },
+      { q: 'Does a bigger file mean better quality?', a: 'Only if the original is. Sending as a file keeps what you have, it cannot add detail.' },
+      { q: 'Is there a limit for files?', a: '2 GB, or 4 GB with Telegram Premium. Over that, split the video.' },
+    ],
+    more: [
+      { href: '/guides/split-large-video-for-telegram/', title: 'Split a large video', body: 'Parts under the limit, with no re-encoding.', art: 'guide-cloud' },
+      { href: '/guides/keep-videos-in-telegram/', title: 'Telegram as a video cloud', body: 'Saved Messages, a private channel, naming and a second copy.', art: 'guide-cloud' },
+      { href: '/guides/save-telegram-videos/', title: 'Save Telegram videos', body: 'Keep a copy on each device too.', art: 'guide-download' },
+    ],
+  },
+
+  {
+    path: '/guides/app-not-installed-android-tv-apk/',
+    hub: HUB,
+    crumb: 'App not installed',
+    title: 'App not installed or package conflict: fix an APK install',
+    description: 'An APK that says App not installed, a package conflict, a signature error or a parse problem on Android, Android TV or Fire TV: the causes and the fix for each.',
+    h1: 'App not installed',
+    em: 'and other APK errors',
+    lede: 'When you install an APK by hand, Android checks the file, the space and who signed it. A failure gives one blunt message, but the cause is nearly always one of five, and each has a short fix.',
+    art: 'error',
+    datePublished: '2026-12-19',
+    kind: 'TechArticle',
+    sections: [
+      {
+        id: 'pick',
+        h: 'Pick what you see',
+        blocks: [
+          { symptoms: [
+            { see: '"App not installed as package conflicts with an existing package"', why: 'A copy of the same app, signed with a different key, is already installed.', fix: 'Remove the other copy', href: '#conflict' },
+            { see: '"There was a problem parsing the package"', why: 'The file is incomplete, damaged, or built for a newer Android than the device has.', fix: 'Check the file and version', href: '#file' },
+            { see: 'Nothing opens, or it says the install is blocked', why: 'The app you opened the file with may not install unknown apps, or a phone security setting stops it.', fix: 'Allow the install', href: '#allow' },
+            { see: '"App not installed" with plenty of apps already', why: 'Too little free space, or a newer copy is installed.', fix: 'Free space or read the reason', href: '#reason' },
+            { see: 'A Samsung or LG television', why: 'Those TVs do not run Android apps, so no APK installs.', fix: 'Read the TV guide', href: '/guides/telegram-on-samsung-or-lg-tv/' },
+          ] },
+        ],
+      },
+      {
+        id: 'allow',
+        h: 'Allow the install',
+        blocks: [
+          { p: 'Android lets only chosen apps install files. Open Settings, Apps, Special app access, Install unknown apps, and switch on the app you opened the APK with: the browser, the file manager or the Downloader app. On Fire TV the switch sits under Developer options once Downloader is installed. On some Samsung phones, Auto Blocker also stops installs from outside the store: turn it off for the install and on again after.' },
+          { p: 'Get the file only from <a href="/download/">tmplayer.org</a> or the project\'s GitHub releases. A copy on an APK site is not ours and may be signed by someone else, which is the next cause.' },
+        ],
+      },
+      {
+        id: 'conflict',
+        h: 'A package conflict or signature error',
+        blocks: [
+          { p: 'Every Android app is signed. An update has to carry the same signature as the app it replaces, so Android refuses a copy signed with another key. This happens when a TMPlayer from an APK site, a test build or a rebuilt copy is already installed.' },
+          { steps: [
+            { h: 'Uninstall the copy that is there', p: 'Open Settings, Apps, TMPlayer, Uninstall. On a TV the path is Settings, Apps, See all apps, TMPlayer, Uninstall.' },
+            { h: 'Install the official file', p: 'Install the universal APK from tmplayer.org again. Uninstalling removes the app\'s own settings and downloads. Your Telegram account and chats are untouched: sign in again and Home fills as before.' },
+            { h: 'Keep updating the same way', p: 'From then on, updates of the official file install over it without removing anything.' },
+          ] },
+        ],
+      },
+      {
+        id: 'file',
+        h: 'A parsing problem or a damaged file',
+        blocks: [
+          { ul: [
+            'Download it again, on a steady connection, and wait for the download to finish before opening it.',
+            'Compare the file with the published checksum: the <a href="/security/#verify">security page</a> shows how to check a SHA-256.',
+            'Check the Android version. TMPlayer needs Android 6.0 or newer, and on Fire TV, Fire OS 6 or newer.',
+            'Use the universal APK, which holds the builds for phones and TVs alike.',
+          ] },
+        ],
+      },
+      {
+        id: 'reason',
+        h: 'Read the real reason with adb',
+        blocks: [
+          { p: 'The screen message is vague, but adb prints the exact cause. On a computer with Android platform tools, connect the device and run <code>adb install -r TMPlayer-&lt;version&gt;-universal.apk</code>. The line it ends with names the problem:' },
+          { table: {
+            head: ['adb says', 'It means', 'Fix'],
+            rows: [
+              ['INSTALL_FAILED_UPDATE_INCOMPATIBLE', 'Another signature is installed', 'Uninstall it, then install again'],
+              ['INSTALL_FAILED_VERSION_DOWNGRADE', 'A newer version is installed', 'Keep it, or uninstall to go back'],
+              ['INSTALL_FAILED_INSUFFICIENT_STORAGE', 'Not enough space', 'Free space, then install'],
+              ['INSTALL_FAILED_OLDER_SDK', 'Android is too old', 'Use a device with Android 6.0 or newer'],
+              ['INSTALL_PARSE_FAILED_NOT_APK', 'A damaged or wrong file', 'Download it again'],
+            ],
+          } },
+          { p: 'The full steps for setting up adb on a TV are in the <a href="/guides/telegram-videos-on-android-tv/">Android TV guide</a> and the <a href="/guides/telegram-videos-on-fire-tv/">Fire TV guide</a>. On Windows or a Mac, a warning when you open the installer is a different thing: see <a href="/install-warnings/">install warnings</a>.' },
+        ],
+      },
+    ],
+    cta: { after: 'conflict', ...DL },
+    howTo: { section: 'conflict' },
+    faq: [
+      { q: 'Will uninstalling TMPlayer delete my Telegram videos?', a: 'No. Telegram keeps them in your chats. Uninstalling removes only what TMPlayer stored on the device, such as settings and downloads.' },
+      { q: 'Why does a package conflict happen?', a: 'Android only lets an app be updated by a file signed with the same key. A copy signed with another key counts as a different app that happens to use the same name.' },
+      { q: 'Is it safe to install an APK from outside the store?', a: 'Only from a source you trust. TMPlayer\'s releases are built by GitHub from the public source, and the security page shows how to check the file\'s SHA-256.' },
+      { q: 'It installed but I cannot find it', a: 'Apps installed from outside the store go to the end of the app list on Fire TV, and under Settings, Apps on Android TV.' },
+    ],
+    more: [
+      { href: '/guides/telegram-videos-on-android-tv/', title: 'Telegram on Android TV', body: 'The whole install, from the TV check to the first video.', art: 'guide-android-tv' },
+      { href: '/guides/telegram-videos-on-fire-tv/', title: 'Telegram on Fire TV', body: 'Downloader with the remote, screen by screen.', art: 'fire-tv' },
+      { href: '/security/', title: 'Check the file', body: 'Compare a download with its published SHA-256.', art: 'shield-session' },
+    ],
+  },
+
+  {
+    path: '/guides/play-large-telegram-videos-on-tv/',
+    hub: HUB,
+    crumb: 'Large videos on a TV',
+    title: 'Play large Telegram videos on a TV stick or Android TV',
+    description: 'A 10 GB video on a TV stick with little storage: stream it, keep the connection steady, move downloads to a drive and check the picture format for the TV.',
+    h1: 'Play large Telegram videos',
+    em: 'on a TV',
+    lede: 'A TV stick often has less free space than a single long video. The video can still play: it does not have to fit on the stick. What decides it is the connection, the space TMPlayer is allowed to use and whether the TV can decode the picture.',
+    art: 'guide-android-tv',
+    datePublished: '2026-12-19',
+    sections: [
+      {
+        id: 'stream',
+        h: 'Stream it, do not store it',
+        blocks: [
+          { p: 'In TMPlayer, Settings, Playing videos, <strong>Stream</strong> (the default) keeps only the part you are watching, so a video bigger than the free space still plays. <strong>Download while playing</strong> fetches all of it and needs room for all of it. When a video does not fit, TMPlayer offers to switch to Stream and play it. Seeking to a part that has not arrived yet jumps straight there.' },
+          { p: 'The background is in <a href="/guides/watch-telegram-videos-without-downloading/">watching without downloading</a>.' },
+        ],
+      },
+      {
+        id: 'connection',
+        h: 'Keep the connection steady',
+        blocks: [
+          { ul: [
+            'Start a video and read the speed TMPlayer shows. At 0 the network is the cause, not the player.',
+            'A cable (an Ethernet adapter, if the stick or TV has a port for one) is steadier than Wi-Fi, which a wall or a microwave can disturb. If you stay on Wi-Fi, use a 5 GHz network near the router.',
+            'Accounts without Telegram Premium download more slowly, and no app can lift that. The <a href="/guides/telegram-download-speed/">download speed guide</a> covers what helps.',
+            'Pause other downloads on the network while you watch. TMPlayer itself pauses its downloads while a video plays.',
+          ] },
+        ],
+      },
+      {
+        id: 'space',
+        h: 'Give it room when you do download',
+        blocks: [
+          { ul: [
+            'In Downloads, <strong>Free up space</strong> shows what TMPlayer holds and removes what you have watched. Nothing is removed from Telegram.',
+            '<strong>Storage location</strong> in Settings moves TMPlayer\'s files to a memory card or drive the device offers.',
+            'A FAT32 card or USB stick cannot hold a file over 4 GB, and TMPlayer warns before it tries. Format it as exFAT, or keep the large video on the stick\'s own storage.',
+          ] },
+          { p: 'More in <a href="/troubleshooting/phone-storage-full/">downloads stopped or storage full</a>.' },
+        ],
+      },
+      {
+        id: 'picture',
+        h: 'Check that the TV can decode the picture',
+        blocks: [
+          { p: 'Large videos are often 4K or HEVC. Many sticks decode HEVC in hardware, and TMPlayer falls back to software decoding when a device cannot, which a low-end stick may do slowly. If the picture stutters, try <strong>Try the other decoder</strong> in the player menu, or see the <a href="/formats/hevc/">HEVC page</a> and the <a href="/troubleshooting/video-stutters/">stutter guide</a>.' },
+        ],
+      },
+      {
+        id: 'parts',
+        h: 'A video posted in parts',
+        blocks: [
+          { p: 'A video over Telegram\'s file limit is often posted in parts. TMPlayer plays a set cut in raw pieces (Name.part001, Name.mkv.001) or stored RAR volumes as one video once every part is in the chat, and says which part is missing. How the parts are made is in <a href="/guides/split-large-video-for-telegram/">splitting a large video</a>.' },
+        ],
+      },
+    ],
+    cta: { after: 'stream', ...DL },
+    faq: [
+      { q: 'Can a TV stick play a video bigger than its free space?', a: 'Yes, with Stream, which keeps only the part you are watching. Download while playing needs room for the whole video.' },
+      { q: 'Why does a large video keep buffering?', a: 'Usually the connection or the speed limit of an account without Premium. The speed TMPlayer shows tells you which: at 0, it is the network.' },
+      { q: 'Can I put downloads on a USB drive?', a: 'Storage location in Settings moves TMPlayer\'s files to a memory card or drive the device offers. FAT32 drives cannot hold files over 4 GB.' },
+      { q: 'Do I need to install TMPlayer on the TV?', a: 'To play on the TV itself, yes: TMPlayer runs on Android TV, Google TV and Fire TV. Casting from a phone is the other way: see the Chromecast guide.' },
+    ],
+    more: [
+      { href: '/guides/telegram-videos-on-android-tv/', title: 'Telegram on Android TV', body: 'Install TMPlayer and sign in with a QR code.', art: 'guide-android-tv' },
+      { href: '/guides/telegram-download-speed/', title: 'Download speed', body: 'Why it is slow without Premium and what helps.', art: 'guide-speed' },
+      { href: '/troubleshooting/video-stutters/', title: 'Video stutters', body: 'The line, the device or the file, and the fix for each.', art: 'error' },
     ],
   },
 ];
