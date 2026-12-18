@@ -330,11 +330,12 @@ class EpisodeVersionsPickerTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h740dp-port-night-xhdpi")
-    fun `an episode watched in any version says Watched on every version`() {
+    fun `an episode watched in any version leaves Watched off the cards, as every card says it`() {
         open(tv = false, watched = true)
         chip().performClick()
         rule.waitForIdle()
-        assertEquals(2, rule.onAllNodesWithText("Watched", substring = true).fetchSemanticsNodes().size)
+        // What every card would say the same is left off them (the versions sheet's redesign).
+        assertEquals(0, rule.onAllNodesWithText("Watched", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test

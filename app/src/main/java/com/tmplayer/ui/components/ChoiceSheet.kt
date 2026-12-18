@@ -103,6 +103,10 @@ fun ChoiceSheet(
      * pickers, which a landscape phone otherwise squeezes to three lines. See [FullScreenChoiceSheet].
      */
     fullScreen: Boolean = false,
+    /** False for a sheet closed by swipe, Back or a tap outside, as the detail page's versions sheet: no X on a full-screen phone sheet. */
+    closeButton: Boolean = true,
+    /** A wider panel than the 560/640 dp default, for a picker that sets its choices in two columns. */
+    panelMax: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Inside a panel that shows pickers as pages of its own (the player's More), the page is
@@ -118,10 +122,10 @@ fun ChoiceSheet(
     val filled = fullScreen && touch && minOf(screen.screenWidthDp, screen.screenHeightDp).dp < FULL_SCREEN_BELOW
     FloatingWindow(onDismiss = onDismiss, ignoreRelease = ignoreRelease, immersive = filled) {
         if (filled) {
-            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, content)
+            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeButton = closeButton, content = content)
             return@FloatingWindow
         }
-        val panel = min(maxWidth - PhonePad.Side * 2, if (touch) 560.dp else 640.dp)
+        val panel = min(maxWidth - PhonePad.Side * 2, panelMax ?: if (touch) 560.dp else 640.dp)
         Column(
             Modifier
                 .width(panel)
@@ -194,6 +198,7 @@ private fun FullScreenChoiceSheet(
     note: String?,
     onClose: () -> Unit,
     wide: Boolean,
+    closeButton: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val close = LocalStrings.current.commonClose
@@ -213,9 +218,11 @@ private fun FullScreenChoiceSheet(
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
                 if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
-            com.tmplayer.ui.components.IconTip(close, side = com.tmplayer.ui.components.TipSide.Below) {
-                PressIconButton(onClick = onClose) {
-                    M3Icon(TmIcons.Close, contentDescription = close, tint = Tone.text)
+            if (closeButton) {
+                com.tmplayer.ui.components.IconTip(close, side = com.tmplayer.ui.components.TipSide.Below) {
+                    PressIconButton(onClick = onClose) {
+                        M3Icon(TmIcons.Close, contentDescription = close, tint = Tone.text)
+                    }
                 }
             }
         }

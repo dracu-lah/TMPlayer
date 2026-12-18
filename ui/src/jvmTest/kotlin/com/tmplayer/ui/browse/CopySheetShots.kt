@@ -97,4 +97,45 @@ class CopySheetShots {
 
     @Test
     fun tv() = scene(1920, 1080, 1f, tv = true, file = "tv.png")
+
+    /** The player's sheet: the count and chat as its heading, then the same card list [CopyChooser] draws. */
+    private fun playerScene(widthDp: Int, heightDp: Int, density: Float, tv: Boolean, file: String) {
+        Motion.television = tv
+        val playing = copies[1]
+        val choices = VersionChoices.of(copies, currentId = playing.id, allowed = null)
+        val focus = FocusRequester()
+        val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
+            CompositionLocalProvider(LocalFocusStyle provides (if (tv) FocusStyle.tv(highContrast = false) else LocalFocusStyle.current)) {
+                TmMaterialTheme(dark = true) {
+                    val s = com.tmplayer.ui.i18n.LocalStrings.current
+                    val leads = choices.rows.map { it.lead }
+                    val models = remember {
+                        val built = choices.rows.map { row -> copyCardModel(row, leads, choices.datesDiffer, chats[row.lead.chatId], started = false, watched = false, s = s) }
+                        choices.rows.map { it.lead.id }.zip(withoutShared(built)).toMap()
+                    }
+                    Column(Modifier.fillMaxSize().background(FloatingTone.sheet).padding(horizontal = if (tv) 48.dp else 8.dp, vertical = if (tv) 27.dp else 12.dp)) {
+                        Text("5 versions  \u00b7  in 3 chats", style = MaterialTheme.typography.headlineSmall, color = Tone.text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                        Box(Modifier.widthIn(max = 920.dp)) {
+                            CopyCardList(
+                                rows = choices.rows, models = models, playingId = playing.id, tv = tv,
+                                selected = { row -> row.same.any { it.id == playing.id } },
+                                onChoose = {}, focusRequester = focus,
+                            )
+                        }
+                    }
+                    LaunchedEffect(Unit) { if (tv) runCatching { focus.requestFocus() } }
+                }
+            }
+        }
+        repeat(6) { scene.render(it * 50_000_000L) }
+        val png = scene.render(400_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+        File(out, file).writeBytes(png)
+        scene.close()
+    }
+
+    @Test
+    fun playerPhone() = playerScene(412, 915, 2.625f, tv = false, file = "player-phone.png")
+
+    @Test
+    fun playerTv() = playerScene(1920, 1080, 1f, tv = true, file = "player-tv.png")
 }

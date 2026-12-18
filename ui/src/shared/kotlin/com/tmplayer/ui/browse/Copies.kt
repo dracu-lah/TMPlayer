@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -615,7 +616,6 @@ internal fun CopyChooser(
     val allLeads = remember(rows) { rows.map { it.lead } }
     val chatOf: (MediaItem) -> String? = { copyChat(it, item, chatTitle) }
     val chats = remember(rows, item.id, chatTitle) { rows.mapNotNull { chatOf(it.lead) }.distinct() }
-    val groups = remember(rows, s) { groupCopyRows(rows, s) }
     val touch = !tv
     val still = com.tmplayer.ui.components.rememberLessMotion()
     val tick = com.tmplayer.ui.components.rememberStepTick()
@@ -645,21 +645,16 @@ internal fun CopyChooser(
         }
         rows.map { it.lead.id }.zip(withoutShared(built)).toMap()
     }
-    var detailsOf by remember(item.id) { mutableStateOf<CopyDetails?>(null) }
-    detailsOf?.let { details -> CopyDetailsSheet(details, onClose = { detailsOf = null }, tv = tv) }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= WIDE_LIST) 2 else 1
-        val entries = remember(groups, columns) { copyListEntries(groups, columns) }
-        val chosenIndex = remember(entries, item.id) {
-            entries.indexOfFirst { e -> e is CopyEntry.Line && e.rows.any { r -> r.same.any { it.id == item.id } } }.coerceAtLeast(0)
-        }
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (chosenIndex > 2) chosenIndex - 1 else 0)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = if (touch) 12.dp else 0.dp, end = if (touch) 12.dp else 0.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
-        ) {
+    CopyCardList(
+        rows = rows,
+        models = cardModels,
+        playingId = item.id,
+        tv = tv,
+        selected = { row -> picked?.let { id -> row.same.any { it.id == id } } ?: row.same.any { it.id == item.id } },
+        onChoose = { row -> choose(row.lead) },
+        focusRequester = chosenFocus,
+        leadingCount = if (header) 1 else 0,
+        leading = {
             if (header) {
                 item(key = "copies-header") {
                     Text(
@@ -671,32 +666,80 @@ internal fun CopyChooser(
                     )
                 }
             }
+        },
+    )
+}
+
+/**
+ * The cards of a versions list, shared by the detail page's sheet ([CopyChooser]) and the player's:
+ * grouped under their resolution, two symmetric columns where the list is wide, the three dots on a
+ * card opening its details. [selected] marks the card chosen; [playingId] picks the card the list
+ * opens scrolled to and the one that takes [focusRequester]. [below] draws extra lines under a card
+ * that is playing (the player's lighter Telegram qualities), [leading] items above the first group
+ * ([leadingCount] of them).
+ */
+@Composable
+fun CopyCardList(
+    rows: List<VersionChoices.VersionRow>,
+    models: Map<String, CopyCardModel>,
+    playingId: String,
+    tv: Boolean,
+    selected: (VersionChoices.VersionRow) -> Boolean,
+    onChoose: (VersionChoices.VersionRow) -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    focusOn: (VersionChoices.VersionRow) -> Boolean = { row -> row.same.any { it.id == playingId } },
+    leadingCount: Int = 0,
+    leading: LazyListScope.() -> Unit = {},
+    below: (@Composable (VersionChoices.VersionRow) -> Unit)? = null,
+) {
+    val s = LocalStrings.current
+    val touch = !tv
+    val groups = remember(rows, s) { groupCopyRows(rows, s) }
+    var detailsOf by remember(playingId) { mutableStateOf<CopyDetails?>(null) }
+    detailsOf?.let { details -> CopyDetailsSheet(details, onClose = { detailsOf = null }, tv = tv) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= WIDE_LIST) 2 else 1
+        val entries = remember(groups, columns) { copyListEntries(groups, columns) }
+        val chosenIndex = remember(entries, playingId) {
+            entries.indexOfFirst { e -> e is CopyEntry.Line && e.rows.any { r -> r.same.any { it.id == playingId } } }.coerceAtLeast(0)
+        }
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (chosenIndex > 2) chosenIndex - 1 + leadingCount else 0)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = if (touch) 12.dp else 0.dp, end = if (touch) 12.dp else 0.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
+        ) {
+            leading()
             itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
                 when (entry) {
                     is CopyEntry.Header -> CopyGroupHeader(entry.group.label, entry.group.key, entry.group.rows.size)
-                    is CopyEntry.Line -> Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Min).riseIn(index, enabled = touch && index < 8),
-                        horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
-                    ) {
-                        entry.rows.forEach { row ->
-                            val copy = row.lead
-                            val here = row.same.any { it.id == item.id }
-                            val chosen = picked?.let { id -> row.same.any { it.id == id } } ?: here
-                            val model = cardModels[row.lead.id] ?: return@forEach
-                            CopyCard(
-                                model = model,
-                                brief = model.chat?.let { ChatBriefs.of(copy.chatId, it) },
-                                selected = chosen,
-                                onClick = { choose(copy) },
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                focusRequester = chosenFocus?.takeIf { here },
-                                tv = tv,
-                                tag = if (here) COPY_PLAYING_TAG else COPY_CARD_TAG,
-                                onMore = { detailsOf = model.details },
-                            )
+                    is CopyEntry.Line -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().height(IntrinsicSize.Min).riseIn(index, enabled = touch && index < 8),
+                            horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
+                        ) {
+                            entry.rows.forEach { row ->
+                                val copy = row.lead
+                                val here = row.same.any { it.id == playingId }
+                                val model = models[row.lead.id] ?: return@forEach
+                                CopyCard(
+                                    model = model,
+                                    brief = model.chat?.let { ChatBriefs.of(copy.chatId, it) },
+                                    selected = selected(row),
+                                    onClick = { onChoose(row) },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    focusRequester = focusRequester?.takeIf { focusOn(row) },
+                                    tv = tv,
+                                    tag = if (here) COPY_PLAYING_TAG else COPY_CARD_TAG,
+                                    onMore = { detailsOf = model.details },
+                                )
+                            }
+                            // An odd last row keeps its column's width, so it never stretches across.
+                            repeat(columns - entry.rows.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        // An odd last row keeps its column's width, so it never stretches across.
-                        repeat(columns - entry.rows.size) { Spacer(Modifier.weight(1f)) }
+                        if (below != null) entry.rows.filter { r -> r.same.any { it.id == playingId } }.forEach { below(it) }
                     }
                 }
             }
