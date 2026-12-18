@@ -21,14 +21,14 @@ import kotlinx.coroutines.CancellationException
  * so opening it again draws it whole at once and asks again only behind it.
  */
 @Composable
-fun rememberWholeSeries(series: Series): Series = rememberWhole(series).series
+fun rememberWholeSeries(series: Series, topicId: Int = 0): Series = rememberWhole(series, topicId).series
 
 /** [rememberWholeSeries] with whether the show is known to be whole, for pages that count what is missing. */
 @Composable
-fun rememberWhole(series: Series): WholeSeries.Whole {
-    val whole by produceState(WholeSeries.peek(series) ?: WholeSeries.Whole(series, false), series) {
+fun rememberWhole(series: Series, topicId: Int = 0): WholeSeries.Whole {
+    val whole by produceState(WholeSeries.peek(series) ?: WholeSeries.Whole(series, false), series, topicId) {
         val read = try {
-            WholeSeries.read(series) { partial -> if (partial != value) value = partial }
+            WholeSeries.read(series, topicId = topicId) { partial -> if (partial != value) value = partial }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
@@ -60,19 +60,21 @@ object WholeSeries {
 
     /**
      * Searches [series]' chat for it ([fetch], Telegram by default), within the smallest video shown ([floor]) so a short sample is not taken for an episode, and folds in what belongs to it.
+     * [topicId] 0 searches the whole chat (a show's seasons can sit in other topics than its newest episode); a caller passes a topic only when its grid showed one.
      * [onFold] hears the show every [SeriesFill.FOLD_EVERY] pages. The result is complete only
      * when the search reached the end of the chat; a failed or empty fetch, or the page budget, leaves it partial.
      */
     suspend fun read(
         series: Series,
         fetch: suspend (chatId: Long, query: String, cursors: MediaCursors, topicId: Int) -> MediaPage? = ::telegram,
+        topicId: Int = 0,
         onFold: (Whole) -> Unit = {},
     ): Whole {
         val before = peek(series)
         if (before?.complete == true) return before
         val query = SeriesFill.queryOf(series) ?: return Whole(series, true)
         val chatId = series.cover.chatId
-        val topic = series.cover.topicId
+        val topic = topicId
         val found = ArrayList<MediaItem>()
         var cursors = MediaCursors()
         var complete = false

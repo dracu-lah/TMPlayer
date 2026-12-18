@@ -32,9 +32,18 @@ object SeriesFill {
         val pool = (own + found.filter { it.chatId == chatId })
             .distinctBy { it.id }
             .sortedWith(FeedMerge.newestFirst)
-        val whole = SeriesShelf.arrange(pool)
-            .firstNotNullOfOrNull { entry -> (entry as? ShelfEntry.Show)?.series?.takeIf { it.key == series.key } }
+        val ownIds = own.mapTo(HashSet()) { it.id }
+        val ownSpelling = spellingOf(series)
+        val shows = SeriesShelf.arrange(pool).mapNotNull { (it as? ShelfEntry.Show)?.series }
+        // The same key, or its spelling twin (a larger pool can flip which spelling wins the key), or the show that holds most of its episodes.
+        val whole = shows.firstOrNull { it.key == series.key }
+            ?: shows.firstOrNull { ownSpelling.isNotEmpty() && spellingOf(it) == ownSpelling }
+            ?: shows.maxByOrNull { show -> show.episodes.sumOf { e -> e.copies.count { it.id in ownIds } } }
+                ?.takeIf { show -> show.episodes.sumOf { e -> e.copies.count { it.id in ownIds } } * 2 > ownIds.size }
             ?: return series
         return if (whole.episodeCount >= series.episodeCount && whole.episodes.sumOf { it.copies.size } >= own.size) whole else series
     }
+
+    private fun spellingOf(series: Series): String =
+        queryOf(series)?.let { MediaName.spellingKey(it) }.orEmpty()
 }

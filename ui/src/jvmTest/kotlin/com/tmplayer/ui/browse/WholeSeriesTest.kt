@@ -97,4 +97,16 @@ class WholeSeriesTest {
         assertTrue(whole.complete)
         assertEquals(1000, whole.series.episodeCount)
     }
+
+    @Test
+    fun `seasons in other topics than the cover's are found`() = runBlocking {
+        fun inTopic(i: MediaItem, t: Int) = i.copy(topicId = t)
+        val topics = all.mapIndexed { i, item -> inTopic(item.copy(chatId = 77L), 1 + i * 3 / all.size) }
+        val opened = show(topics.filter { it.topicId == 3 }.take(10))
+        val searched = mutableListOf<Int>()
+        val base = fetcher(topics)
+        val whole = WholeSeries.read(opened, { c, q, cur, t -> searched += t; base(c, q, cur, t) })
+        assertEquals(setOf(0), searched.toSet())
+        assertEquals(37, whole.series.episodes.map { it.season }.distinct().count { it > 0 })
+    }
 }

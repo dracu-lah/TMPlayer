@@ -32,4 +32,20 @@ class SeriesFillTest {
         assertSame(opened, SeriesFill.merge(opened, emptyList()))
         assertEquals(opened.episodeCount, SeriesFill.merge(opened, listOf(episode(1, 2, show = "Other Show"))).episodeCount)
     }
+
+    @Test
+    fun `a spelling twin that flips the key on a larger pool keeps every episode`() {
+        val opened = show((1..10).map { episode(1, it, show = "Simpsons") })
+        val found = (1..30).map { episode(1, 100 + it, show = "The Simpsons") } + (1..10).map { episode(1, it, show = "Simpsons") }
+        val whole = SeriesFill.merge(opened, found)
+        assertEquals(40, whole.episodes.sumOf { it.copies.size })
+    }
+
+    @Test
+    fun `a sequel under a similar name stays out`() {
+        val opened = show((1..5).map { episode(1, it, show = "Quiet Hills") })
+        val found = (1..8).map { episode(1, 200 + it, show = "Quiet Hills Returns") }
+        val whole = SeriesFill.merge(opened, found)
+        assertEquals(5, whole.episodes.sumOf { it.copies.size })
+    }
 }
