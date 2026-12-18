@@ -1,4 +1,4 @@
-// WP-98: the status line (ui/WorkStatus.tsx) over the fake Telegram's line (fake/mtcute.ts: `linkdown`
+// WP-98: the status line (ui/WorkStatusLine.tsx) over the fake Telegram's line (fake/mtcute.ts: `linkdown`
 // reports connecting, `linkupdating` reports updating). "Connecting…" comes after 3 s of that line and
 // "Updating…" after a 2 s settle, as a polite `role=status` that never takes focus; the toast does not
 // slide when the viewer asked for less motion. The page's clock is the test's (page.clock), the

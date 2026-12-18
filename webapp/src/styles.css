@@ -491,7 +491,7 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 /* The same, when Reduce motion is On in Settings (WP-60). */
 html[data-motion="reduce"] .toast, html[data-motion="reduce"] .toast.leaving { animation: none; }
 html[data-motion="reduce"] .toast-icon, html[data-motion="reduce"] .toast-draw { animation: none; stroke-dashoffset: 0; }
-/* The status line (ui/WorkStatus.tsx, WP-98): a quiet line in the page, or a pill in the offline line's place. */
+/* The status line (ui/WorkStatusLine.tsx, WP-98): a quiet line in the page, or a pill in the offline line's place. */
 .work-status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 28px; margin: 0 0 8px; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
 .work-status-line p { margin: 0; }
 .work-status-line button.link { padding: 4px 0; }
@@ -1536,7 +1536,7 @@ html[data-motion="reduce"] .you-menu { animation: none; }
 .list-head-actions .round-button { width: 40px; height: 40px; }
 .list-head-actions .choose-chats { margin-bottom: 0; }
 .home-head .refresh-button { width: 40px; height: 40px; flex: none; }
-/* The phone's pull (ui/AskedRefresh.tsx): the browser's own pull to reload must not take the same drag. */
+/* The phone's pull (ui/RefreshControls.tsx): the browser's own pull to reload must not take the same drag. */
 html[data-pull] { overscroll-behavior-y: contain; }
 .pull-indicator {
   position: fixed; z-index: 6; top: calc(-24px + env(safe-area-inset-top)); left: 50%; width: 40px; height: 40px; display: grid; place-items: center;

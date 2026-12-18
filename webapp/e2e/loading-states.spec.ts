@@ -1,6 +1,6 @@
 // WP-102: what the web says while a chat's first page comes late (fake/mtcute.ts `slow`: a chat's pages
 // answer after 3 s) and once the lists are in. A chat says "Finding videos…" in the one status line
-// (ui/WorkStatus.tsx: a polite role=status region), words and a spinner, no button, never focusable; the
+// (ui/WorkStatusLine.tsx: a polite role=status region), words and a spinner, no button, never focusable; the
 // line ends with the answer and leaves no spinner behind, and the region takes no height while Idle (the
 // grid under it does not shift when the line comes and goes). On the TV skin the remote's arrows never
 // land in the line, its text is at least 14 dp and it stays inside the screen. The words are the apps'

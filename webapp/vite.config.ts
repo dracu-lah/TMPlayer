@@ -11,6 +11,7 @@ import { coreJs, notices } from './notices.config'
 import { createHandler } from './tmdb/handler.ts'
 import { PAGE_STRINGS } from './strings.config'
 import { LANGUAGES } from './src/ui/language'
+import { importDir } from './iconPath'
 
 // The app's own api_id and hash: from the environment in CI, else from the repo's local.properties
 // (the same secrets the Gradle builds read). Never a sample one.
@@ -138,7 +139,7 @@ function tooOldStrings(): Plugin {
  */
 function hugeiconsPerIcon(): Plugin {
     const from = /import\s*\{([^}]*)\}\s*from\s*(['"])@hugeicons\/core-free-icons\2/g
-    const dir = fileURLToPath(new URL('./node_modules/@hugeicons/core-free-icons/dist/esm/', import.meta.url))
+    const dir = importDir(fileURLToPath(new URL('./node_modules/@hugeicons/core-free-icons/dist/esm/', import.meta.url)))
     // An icon has several names (Cancel01Icon, CancelIcon, Cancel ...): the index says which file holds each.
     let files: Map<string, string> | null = null
     const fileOf = (name: string): string | undefined => {
