@@ -662,14 +662,21 @@ object HomeRows {
      * show cost a tap while one card hiding a second show costs the video. Two episodes with no year
      * on either side fold by the title alone, as before (in any chat: nothing else tells them apart).
      */
-    fun seriesKeyOf(record: ResumeRecord): String? = seriesKeyOf(SeriesShelf.episodeOf(record.toMediaItem()))
-
-    private fun seriesKeyOf(parsed: ParsedName): String? {
+    fun seriesKeyOf(record: ResumeRecord): String? {
+        val parsed = SeriesShelf.episodeOf(record.toMediaItem())
         if (parsed.episode == null || parsed.extra != null) return null
         val title = parsed.title.trim()
-        if (title.isEmpty() || BARE_CODE.matches(title)) return null
-        val name = SeriesShelf.keyOf(title).takeIf { it.isNotBlank() } ?: return null
-        return "$name|${parsed.year ?: ""}"
+        if (title.isNotEmpty() && !BARE_CODE.matches(title)) {
+            val name = SeriesShelf.keyOf(title).takeIf { it.isNotBlank() } ?: return null
+            return "$name|${parsed.year ?: ""}"
+        }
+        // A file named only by its code ("Episode 85.mkv"): the show is the chat, plus whatever
+        // name the caption or the record's title still carries. Never the translated tile title.
+        val named = listOf(record.caption, record.title)
+            .map { MediaName.parse(it.orEmpty()).title.trim() }
+            .firstOrNull { it.isNotEmpty() && !BARE_CODE.matches(it) }
+            ?.let { SeriesShelf.keyOf(it) }.orEmpty()
+        return "chat:${record.chatId}|$named|${parsed.year ?: ""}"
     }
 
     /** A title that is only an episode's code ("S01E02", "1x03", "E5"): it names no show. */

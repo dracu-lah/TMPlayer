@@ -70,12 +70,11 @@ class ContinueBySeriesTest {
     }
 
     @Test
-    fun `a file that names no show, and an old line with only a caption's code, fold with nothing`() {
+    fun `a file that names no show, and an old line with only a caption's code, fold with nothing else`() {
         val bare = record("S01E02.mkv", updatedAt = 10)
-        val other = record("S01E03.mkv", updatedAt = 20)
+        val other = record("S01E03.mkv", chatId = 9, updatedAt = 20)
         val film = record("Khalifa.2026.mkv", updatedAt = 5)
         val film2 = record("Another.Film.2025.mkv", updatedAt = 4)
-        assertNull(HomeRows.seriesKeyOf(bare))
         assertNull(HomeRows.seriesKeyOf(film))
         assertEquals(4, continueRow(listOf(bare, other, film, film2))!!.records.size)
     }
@@ -152,6 +151,63 @@ class ContinueBySeriesTest {
         HistoryEdits.undo(settings, watched, undo)
         assertEquals(cards.map { it.messageId }, HomeRows.foldSeries(HomeRows.foldCopies(settings.continueWatching.first())).map { it.messageId })
         assertEquals(setOf(old.messageId, last.messageId, other.messageId), settings.continueWatching.first().map { it.messageId }.toSet())
+    }
+
+    @Test
+    fun `bare episode files of one chat are one card, in two chats two cards`() {
+        val a = record("Episode 78.mkv", updatedAt = 10)
+        val b = record("Episode 82.mkv", updatedAt = 20)
+        val c = record("Episode 85.mkv", updatedAt = 30)
+        assertEquals(listOf(c.messageId), continueRow(listOf(a, b, c))!!.records.map { it.messageId })
+        val x = record("Episode 78.mkv", chatId = 9, updatedAt = 15)
+        val y = record("Episode 85.mkv", chatId = 9, updatedAt = 25)
+        assertEquals(2, continueRow(listOf(a, b, c, x, y))!!.records.size)
+    }
+
+    @Test
+    fun `a blank file name and a blank caption do not crash`() {
+        val blank = record("", updatedAt = 1).copy(title = "", caption = "")
+        val spaces = record("   ", updatedAt = 2).copy(title = " ", caption = "  ")
+        HomeRows.seriesKeyOf(blank)
+        HomeRows.seriesKeyOf(spaces)
+        continueRow(listOf(blank, spaces))
+    }
+
+    @Test
+    fun `removing a bare-code card removes all of its episodes`() = runBlocking {
+        val dir = Files.createTempDirectory("tm-continue-bare").toFile()
+        val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+        val watched = WatchedStore(WatchedStore.openDataStore(dir.resolve(WatchedStore.FILE_NAME)))
+        val items = listOf("Episode 78.mkv", "Episode 82.mkv", "Episode 85.mkv").mapIndexed { n, name -> MediaItemFor(name, n + 1L) }
+        items.forEachIndexed { n, item ->
+            settings.saveResumePosition(
+                item.chatId, item.messageId, 600_000L, 3_600_000L,
+                ResumeRecord.encode(fileId = 1, title = item.title, chatTitle = "Shows", sizeBytes = 5_000, durationSec = 3_600, updatedAt = 10L + n, fileName = item.fileName),
+            )
+        }
+        val cards = HomeRows.foldSeries(HomeRows.foldCopies(settings.continueWatching.first()))
+        assertEquals(1, cards.size)
+        HistoryEdits.removeContinueCards(settings, watched, cards)
+        assertTrue(settings.continueWatching.first().isEmpty())
+    }
+
+    @Test
+    fun `a finished episode drops the copy in another chat and notes its removal for sync`() = runBlocking {
+        val dir = Files.createTempDirectory("tm-continue-finish").toFile()
+        val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+        val here = MediaItemFor("Harbour.Notes.S01E02.mkv", 1)
+        val there = MediaItemFor("Harbour.Notes.S01E02.mkv", 2).copy(chatId = 9)
+        for (item in listOf(here, there)) {
+            settings.saveResumePosition(
+                item.chatId, item.messageId, 600_000L, 3_600_000L,
+                ResumeRecord.encode(fileId = 1, title = item.title, chatTitle = "Shows", sizeBytes = 5_000, durationSec = 3_600, updatedAt = 10L, fileName = item.fileName),
+            )
+        }
+        // Played to the credits in the first chat.
+        settings.saveResumePosition(here.chatId, here.messageId, 3_590_000L, 3_600_000L)
+        assertTrue(settings.continueWatching.first().isEmpty())
+        val removals = settings.rawEntries().keys.filter { it.startsWith(SyncDocuments.RESUME_REMOVAL_PREFIX) }
+        assertTrue(SyncDocuments.RESUME_REMOVAL_PREFIX + ProgressKeys.of(there.chatId, there.messageId) in removals)
     }
 
     private fun MediaItemFor(name: String, id: Long) = MediaItem(
