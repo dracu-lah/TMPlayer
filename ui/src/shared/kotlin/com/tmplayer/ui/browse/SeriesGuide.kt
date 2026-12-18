@@ -85,6 +85,16 @@ internal object SeriesGuideRows {
         return EpisodeGuide.seasons(series, numbering.seasons, numbering.next, today).takeIf { it.isNotEmpty() }
     }
 
+    /**
+     * Seasons and episodes of the tabs [guide] draws: numbered seasons only, each with the episodes
+     * the provider lists (what the chat holds when it lists none). Null with no guide.
+     */
+    fun counts(guide: List<EpisodeGuide.Season>?): Pair<Int, Int>? {
+        val numbered = guide?.filter { it.number > 0 } ?: return null
+        if (numbered.isEmpty()) return null
+        return numbered.size to numbered.sumOf { it.total ?: it.inChat }
+    }
+
     /** The seasons the chats hold alone, as picker entries. */
     fun held(series: Series): List<EpisodeGuide.Season> {
         val episodes = series.seasons.map { EpisodeGuide.Season(it.number, it.episodes.size, null, EpisodeGuide.State.InChat) }
