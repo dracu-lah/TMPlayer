@@ -157,6 +157,15 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun `a watched video picked up again is in progress and is not hidden`() {
+        val a = loaded.getValue(2)[0]
+        val record = WatchedRecord(a.chatId, a.messageId, 1, a.title, "", 1, 60, 1, true)
+        val again = resume(a).copy(positionMs = 20_000, durationMs = 60_000)
+        assertTrue(HomeRows.watchedKeys(listOf(record), listOf(again)).isEmpty())
+        assertEquals(setOf(ProgressKeys.of(a.chatId, a.messageId)), HomeRows.watchedKeys(listOf(record), emptyList()))
+    }
+
+    @Test
     fun `an old stored layout reads Hide watched off`() {
         assertFalse(HomeLayout.of(true, true, true, true, order = null).hideWatched)
         assertFalse(HomeLayout.of(false, null, null, null).hideWatched)

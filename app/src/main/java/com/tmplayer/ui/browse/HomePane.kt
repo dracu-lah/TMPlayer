@@ -699,7 +699,7 @@ internal fun HomePane(
                             active = active,
                             onPlay = onPlayNow,
                             onDetails = { pick ->
-                                val series = pick.series
+                                val series = pick.series ?: if (pick.loneEpisode != null) HomeLaunch.showOf(pick.item, rows) else null
                                 if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
                             },
                             // With a notice above it, the notice keeps the bar's room instead.
@@ -736,7 +736,7 @@ internal fun HomePane(
                             active = active,
                             onPlay = onPlayNow,
                             onDetails = { pick ->
-                                val series = pick.series
+                                val series = pick.series ?: if (pick.loneEpisode != null) HomeLaunch.showOf(pick.item, rows) else null
                                 if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
                             },
                             onHold = { pick ->
@@ -997,7 +997,12 @@ internal fun HomePane(
                     item(key = "favourites-hint", contentType = "favourites-hint") {
                         val context = androidx.compose.ui.platform.LocalContext.current
                         val settings = remember { SettingsStore(context.applicationContext) }
-                        val card = com.tmplayer.ui.components.rememberCardDismissal(com.tmplayer.data.CardIds.FAVOURITES_HINT, settings)
+                        val card = com.tmplayer.ui.components.rememberCardDismissal(
+                            com.tmplayer.data.CardIds.FAVOURITES_HINT, settings,
+                            // The card moves the remote up itself ([FavouritesHintCard]); a second move here
+                            // climbed one row too many while the list shrank (.hack//, 2026-12-18).
+                            refocus = null,
+                        )
                         if (card.shown && touch && onChooseFavourites != null) {
                             // A phone's card has a button: "press and hold" in a card was an
                             // instruction to find a gesture (Raju 4.4).

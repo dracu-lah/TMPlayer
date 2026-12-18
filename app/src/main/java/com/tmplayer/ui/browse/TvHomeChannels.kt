@@ -33,6 +33,28 @@ object HomeLaunch {
     fun find(ask: TvChannels.Target.Show, rows: List<HomeRow>): com.tmplayer.data.Series? =
         find(ask.seriesKey, ask.chatId, rows)
 
+    /**
+     * The show that holds [item] among [rows], or null when Home has no show page for it. A lone
+     * episode of the hero (one picked from Continue watching) has no show of its own, so its
+     * Details button would open the Episode page with no way to the Series page (sleepy_wolf, 2026-12-18).
+     */
+    fun showOf(item: com.tmplayer.data.MediaItem, rows: List<HomeRow>): com.tmplayer.data.Series? =
+        rows.asSequence()
+            .flatMap { row ->
+                when (row) {
+                    is HomeRow.Recent -> row.entries.asSequence()
+                    is HomeRow.Chat -> row.entries.asSequence()
+                    else -> emptySequence()
+                }
+            }
+            .filterIsInstance<com.tmplayer.data.ShelfEntry.Show>()
+            .map { it.series }
+            .firstOrNull { series ->
+                series.cover.chatId == item.chatId && series.episodes.any { episode ->
+                    episode.item.id == item.id || episode.copies.any { it.id == item.id }
+                }
+            }
+
     /** The show with [seriesKey] in [chatId] among [rows], or null while it is not there (yet). */
     fun find(seriesKey: String, chatId: Long, rows: List<HomeRow>): com.tmplayer.data.Series? =
         rows.asSequence()
