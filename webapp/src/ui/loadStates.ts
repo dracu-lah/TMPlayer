@@ -1,6 +1,6 @@
 // What Home, a chat and a profile switch say when they load, fail or are asked twice (WP-99, LS-25 to
 // LS-30). Pure, so `node --test src/ui/loadStates.test.ts` (pnpm test:ui) drives it without a page;
-// the screens draw the result with ui/WorkStatus.tsx (the one status line, WP-98).
+// the screens draw the result with ui/WorkStatusLine.tsx (the one status line, WP-98).
 import { idle, type WorkStatus } from './workStatus.ts'
 
 /**
