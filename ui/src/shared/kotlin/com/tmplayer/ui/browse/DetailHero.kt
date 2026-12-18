@@ -97,6 +97,7 @@ import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.focusFillOver
+import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.focusRing
 import com.tmplayer.ui.theme.focusRingOnSameFill
 import kotlin.math.roundToInt
@@ -1035,10 +1036,24 @@ internal fun DetailMoreSheet(
     val s = LocalStrings.current
     val sheet = LocalSheetHost.current?.takeIf { isTouch() }
     var showingDetails by remember { mutableStateOf(false) }
+    val detailsWasOpen = remember { androidx.compose.runtime.mutableStateOf(false) }
     // A remote or a keyboard lands on the first line as the dialog opens; Back closes it ([onDismiss]).
     val firstLine = remember { androidx.compose.ui.focus.FocusRequester() }
+    val detailsLine = remember { androidx.compose.ui.focus.FocusRequester() }
+    val backPill = remember { androidx.compose.ui.focus.FocusRequester() }
+    // Back inside the file facts returns to the list (a sub-page closes first), then closes the dialog.
+    val back: () -> Unit = { if (showingDetails) showingDetails = false else onDismiss() }
     if (sheet == null) {
-        LaunchedEffect(showingDetails) { requestFocusWhenReady(firstLine) }
+        LaunchedEffect(showingDetails) {
+            requestFocusWhenReady(
+                when {
+                    showingDetails -> backPill
+                    detailsWasOpen.value -> detailsLine
+                    else -> firstLine
+                },
+            )
+            detailsWasOpen.value = showingDetails
+        }
     }
 
     val content: @Composable () -> Unit = {
@@ -1064,14 +1079,20 @@ internal fun DetailMoreSheet(
                     modifier = Modifier.weight(1f),
                 )
                 if (showingDetails) {
+                    val pillShape = CircleShape
+                    val pillInteractions = remember { MutableInteractionSource() }
+                    val pillFocused by pillInteractions.collectIsFocusVisibleAsState()
                     Text(
                         s.commonBack,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = Tone.text,
+                        color = if (pillFocused) Tone.onFocusFill else Tone.text,
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button) { showingDetails = false }
+                            .focusRequester(backPill)
+                            .clip(pillShape)
+                            .background(if (pillFocused) Tone.focusFill else Color.Transparent)
+                            .focusRing(pillFocused, pillShape)
+                            .clickable(interactionSource = pillInteractions, indication = LocalIndication.current, role = Role.Button) { showingDetails = false }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
@@ -1098,7 +1119,7 @@ internal fun DetailMoreSheet(
                 }
                 if (fileDetails != null) {
                     DetailMoreLine(
-                        modifier = if (rows.isEmpty()) Modifier.focusRequester(firstLine) else Modifier,
+                        modifier = Modifier.focusRequester(detailsLine).then(if (rows.isEmpty()) Modifier.focusRequester(firstLine) else Modifier),
                         label = s.detailHeading,
                         icon = TmIcons.Info,
                         detail = null,
@@ -1118,6 +1139,7 @@ internal fun DetailMoreSheet(
             content()
         }
     } else {
+        BackHandler(enabled = showingDetails) { showingDetails = false }
         val cardBody: @Composable () -> Unit = {
             Column(
                 Modifier
@@ -1133,7 +1155,7 @@ internal fun DetailMoreSheet(
         if (LocalMenuCardInline.current) {
             cardBody()
         } else {
-            androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = back) {
                 cardBody()
             }
         }
