@@ -56,7 +56,6 @@ object AppLogo {
      */
     object Figures {
         const val SIDE = 1024f
-        const val PLATE_INSET = 21.333333f
         const val SCREEN_LEFT = 64f
         const val SCREEN_TOP = 64f
         const val SCREEN_RIGHT = 960f
