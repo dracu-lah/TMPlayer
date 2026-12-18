@@ -212,7 +212,9 @@ fun MediaDetailScreen(
         val title = remember(page.item, page.meta) { headingOf(page.item, page.meta) }
         // Until the first frame only the page's own ground and its way out, while the caches are asked.
         if (firstPaint) {
-            if (wide) CinemaLayout(page, holds, maxHeight, scroll) else StackedLayout(page, holds, maxWidth, maxHeight, scroll)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPlayFocus provides page.firstAction) {
+                if (wide) CinemaLayout(page, holds, maxHeight, scroll) else StackedLayout(page, holds, maxWidth, maxHeight, scroll)
+            }
         }
         if (com.tmplayer.ui.components.usesFloatingChrome()) {
             if (!tv) {
@@ -783,6 +785,7 @@ private fun Actions(
                 )
                 model.download?.let { dl ->
                     SecondaryRoundIconButton(
+                        modifier = Modifier.playIsNextUp(page.firstAction),
                         label = dl.label,
                         icon = dl.roundIcon,
                         onClick = dl.onSelect,
@@ -845,6 +848,23 @@ internal fun Modifier.playRowEdge(): Modifier = composed {
             exit = { if (it == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
         }.focusGroup()
     }
+}
+
+/**
+ * Under a remote the description's "More" and the Download button next to Play both step to Play,
+ * not past it: Down from the description and Up from Download land on [LocalPlayFocus]. Without a
+ * Play action, nothing changes.
+ */
+internal val LocalPlayFocus = androidx.compose.runtime.staticCompositionLocalOf<FocusRequester?> { null }
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+internal fun Modifier.playIsNextUp(play: FocusRequester?): Modifier = composed {
+    if (isTouch() || play == null) this else focusProperties { up = play }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+internal fun Modifier.playIsNextDown(play: FocusRequester?): Modifier = composed {
+    if (isTouch() || play == null) this else focusProperties { down = play }
 }
 
 internal val HEADLINE_ACTIONS = setOf(

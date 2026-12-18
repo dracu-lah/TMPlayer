@@ -136,13 +136,13 @@ class MediaDetailTvFocusTest {
         date = 1_710_000_001, fileName = "Harbour.2024.1080p.mkv", width = 1920, height = 1080,
     )
 
-    private fun show(rows: List<DetailRow>, withFirst: Boolean) {
+    private fun show(rows: List<DetailRow>, withFirst: Boolean, caption: String = "") {
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 val first = remember { FocusRequester() }
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
                     MediaDetailScreen(
-                        item = item(),
+                        item = item().copy(caption = caption),
                         chatTitle = "TV Vault",
                         watched = null,
                         finished = false,
@@ -191,5 +191,24 @@ class MediaDetailTvFocusTest {
         rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(1, played)
+    }
+
+    private val longCaption = List(40) { "A long line of the poster's own words about the video, number $it." }.joinToString(" ")
+
+    private fun playAndDownload() = listOf(
+        DetailRow(DetailAction.Play, L.commonPlay, TmIcons.Play, onSelect = {}),
+        DetailRow(DetailAction.Download, "Download", TmIcons.Download, onSelect = {}),
+    )
+
+    @Test
+    fun `a long description still opens on Play and Up and Down between More and Play reach Play`() {
+        show(playAndDownload(), withFirst = true, caption = longCaption)
+        rule.mainClock.advanceTimeBy(2_500)
+        rule.waitForIdle()
+        rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
+        press(Key.DirectionUp)
+        assertTrue("Up from Play lands on the description", focusedTag() != PLAY_PILL_TAG)
+        press(Key.DirectionDown)
+        rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
     }
 }
