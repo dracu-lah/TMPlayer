@@ -59,6 +59,8 @@ class CaptionsAndLessonsTest {
         assertNull(MediaText.overviewOf("FILE NAME : Pulimada 1080P 10bit Web Dl Dolby hevc mkv", name, "Pulimada"))
         assertNull(MediaText.overviewOf("📁 File Name: x\n💾 Size: 1.4 GB\nQuality - 1080p\nAudio = Malayalam\nJoin @movies_hub", name, "x"))
         assertNull(MediaText.overviewOf("Pulimada 1080P 10bit Web Dl Dolby hevc", name, "Pulimada"))
+        // Labels in small capitals and fullwidth letters are facts too.
+        assertNull(MediaText.overviewOf("\u2022 F\u026a\u029f\u1d07 \u0274\u1d00\u1d0d\u1d07 :  Pulimada.mkv\n\u2022 S\u026a\u1d22\u1d07 : 1.4 GB\n\uFF31uality: 1080p", name, "x"))
         assertNull(MediaText.overviewOf("Pulimada", name, "Pulimada"))
         assertNull(MediaText.overviewOf("", name, "Pulimada"))
         assertNull(MediaText.overviewOf(null, null, null))

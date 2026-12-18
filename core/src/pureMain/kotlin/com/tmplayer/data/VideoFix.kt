@@ -139,8 +139,7 @@ data class VideoFix(
          * [VideoCorrections.TITLE_MAX] at a whole character, or "" when the caption has none.
          */
         fun captionTitle(caption: String): String {
-            val line = caption.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return ""
-            return clean(cut(line))
+            return clean(cut(MediaText.captionTitleOf(caption)))
         }
 
         /** The sheet for a video whose stored correction is [correction], which the app names [automaticName]. */

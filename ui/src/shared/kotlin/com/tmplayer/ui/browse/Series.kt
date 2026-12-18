@@ -286,6 +286,16 @@ fun keepNextHasNext(series: Series, finished: (MediaItem) -> Boolean): Boolean {
 fun seriesSummary(series: Series): String =
     LocalStrings.current.seriesSummary(series.seasons.size, series.episodeCount)
 
+/**
+ * The show page's header count: the seasons and episodes of the tabs it draws ([guide], the whole
+ * list the metadata knows), so the header and the tabs agree; the chat's own count with no guide.
+ */
+@Composable
+fun seriesSummary(series: Series, guide: List<EpisodeGuide.Season>?): String {
+    val counts = SeriesGuideRows.counts(guide) ?: return seriesSummary(series)
+    return LocalStrings.current.seriesSummary(counts.first, counts.second)
+}
+
 /** "3 of 18 watched", "All watched", or nothing for a show not yet started. */
 @Composable
 fun seriesProgressLine(progress: SeriesProgress): String? {
@@ -1407,6 +1417,7 @@ fun SeriesPanel(
             if (portraitCentered) {
                 SeriesPortraitFacts(
                     series = series,
+                    guide = guide,
                     progress = progress,
                     meta = meta,
                     extras = extras,
@@ -1421,7 +1432,7 @@ fun SeriesPanel(
                     FactLine(
                         listOfNotNull(
                             meta?.year?.takeIf { yearInFacts }?.let { Fact(it.toString()) },
-                            Fact(seriesSummary(series)),
+                            Fact(seriesSummary(series, guide)),
                             seriesProgressLine(progress)?.let { Fact(it, accent = true) },
                             chatTitle?.takeIf { it.isNotBlank() }?.let { Fact(it) },
                         ),
@@ -2272,6 +2283,7 @@ private fun filterSeriesEpisodeRows(
 @Composable
 private fun SeriesPortraitFacts(
     series: Series,
+    guide: List<EpisodeGuide.Season>?,
     progress: SeriesProgress,
     meta: com.tmplayer.online.MetaInfo?,
     extras: com.tmplayer.online.MetaExtras?,
@@ -2285,7 +2297,7 @@ private fun SeriesPortraitFacts(
     val score = remember(extras, meta?.provider) {
         primaryScoreOf(extras, meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb)
     }
-    val summary = seriesSummary(series)
+    val summary = seriesSummary(series, guide)
     val progressText = seriesProgressLine(progress)
     val facts = remember(meta?.year, extras, summary, progressText, chatTitle, unmatched, s) {
         if (unmatched) {

@@ -1238,20 +1238,43 @@ object MediaName {
     }
 
     /**
-     * Mathematical alphanumerics (U+1D400 to U+1D7FF: "𝙰𝚜𝙷", "𝐇𝐞𝐥𝐥𝐨") as the plain letters and digits
-     * they are drawn from, so a styled name reads, matches and searches like the plain one.
+     * Styled Latin letters as the plain ones they are drawn from, so a styled name reads, matches
+     * and searches like the plain one: mathematical alphanumerics (U+1D400 to U+1D7FF: "𝙰𝚜𝙷",
+     * "𝐇𝐞𝐥𝐥𝐨"), the small capitals ("Fɪʟᴇ ɴᴀᴍᴇ"), fullwidth forms ("Ｆｉｌｅ") and circled letters.
+     * Anything else, and text with none of these, comes back as it was.
      */
-    private fun foldedLetters(name: String): String {
-        if (name.none { it.isHighSurrogate() }) return name
+    fun foldedLetters(name: String): String {
+        if (name.none { it.isHighSurrogate() || isBmpStyled(it.code) }) return name
         return buildString(name.length) {
             var i = 0
             while (i < name.length) {
                 val code = name.codePointAtIndex(i)
-                val plain = plainOfStyled(code)
+                val plain = plainOfStyled(code) ?: plainOfBmpStyled(code)
                 if (plain != null) append(plain) else appendCodePointValue(code)
                 i += charCountOf(code)
             }
         }
+    }
+
+    private val SMALL_CAPS = mapOf(
+        0x1D00 to 'a', 0x0299 to 'b', 0x1D04 to 'c', 0x1D05 to 'd', 0x1D07 to 'e', 0xA730 to 'f',
+        0x0262 to 'g', 0x029C to 'h', 0x026A to 'i', 0x1D0A to 'j', 0x1D0B to 'k', 0x029F to 'l',
+        0x1D0D to 'm', 0x0274 to 'n', 0x1D0F to 'o', 0x1D18 to 'p', 0x01EB to 'q', 0x0280 to 'r',
+        0xA731 to 's', 0x1D1B to 't', 0x1D1C to 'u', 0x1D20 to 'v', 0x1D21 to 'w', 0x028F to 'y',
+        0x1D22 to 'z',
+    )
+
+    private fun isBmpStyled(code: Int): Boolean =
+        code in 0xFF10..0xFF5A || code in 0x24B6..0x24E9 || code in SMALL_CAPS
+
+    /** The plain letter or digit a small capital, fullwidth or circled letter stands for, else null. */
+    private fun plainOfBmpStyled(code: Int): Char? = when (code) {
+        in 0xFF10..0xFF19 -> '0' + (code - 0xFF10)
+        in 0xFF21..0xFF3A -> 'A' + (code - 0xFF21)
+        in 0xFF41..0xFF5A -> 'a' + (code - 0xFF41)
+        in 0x24B6..0x24CF -> 'A' + (code - 0x24B6)
+        in 0x24D0..0x24E9 -> 'a' + (code - 0x24D0)
+        else -> SMALL_CAPS[code]
     }
 
     /** The ASCII letter or digit a mathematical alphanumeric code stands for, or null for any other code. */

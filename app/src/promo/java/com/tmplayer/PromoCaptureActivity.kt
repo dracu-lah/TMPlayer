@@ -721,7 +721,7 @@ private class PromoSeries(
     @Composable
     fun Opened() {
         val show = opened ?: return
-        SeriesOpened(series = show, watch = PROMO_WATCH, onPlay = {}, onDismiss = close)
+        SeriesOpened(series = show, watch = PROMO_WATCH, onPlay = {}, onDismiss = close, onDownload = null)
     }
 }
 

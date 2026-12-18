@@ -133,6 +133,8 @@ internal fun PhoneBrowse(
     onPlayMedia: (MediaItem, String) -> Unit,
     onResume: (ResumeRecord) -> Unit,
     onMessage: (String) -> Unit,
+    /** Download season on a show opened from Search; null where downloads are handled elsewhere. */
+    onDownloadSeason: ((SeasonDownloadRequest) -> Unit)?,
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -402,6 +404,7 @@ internal fun PhoneBrowse(
             watch = watch,
             onPlay = { onPlayMedia(it, chatTitle) },
             onDismiss = { searchSeries = null },
+            onDownload = onDownloadSeason,
             chatTitle = chatTitle,
             onOpenChat = chats.firstOrNull { it.id == series.cover.chatId }?.let { chat -> { searchSeries = null; search.remember(); onOpenChat(chat) } },
         )

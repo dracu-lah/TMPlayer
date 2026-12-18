@@ -419,9 +419,44 @@ object MediaText {
         RegexOption.IGNORE_CASE,
     )
 
-    private fun isFactLine(line: String): Boolean {
-        val match = FACT_LINE.find(line) ?: return false
-        return match.groupValues[1].lowercase().replace(SPACES, " ").trim() in FACT_KEYS
+    private fun isFactLine(line: String): Boolean = factOf(line)?.first in FACT_KEYS
+
+    /** The keys that name the video itself, for a caption's title. */
+    private val NAME_KEYS = setOf("file name", "filename", "name", "title", "movie name", "video name")
+
+    /**
+     * A caption line "key: value" as (key, value), the key folded to plain lowercase letters (so
+     * small capitals and styled letters read as plain ones), or null for a line that is no fact.
+     */
+    private fun factOf(line: String): Pair<String, String>? {
+        val folded = MediaName.foldedLetters(line)
+        val match = FACT_LINE.find(folded) ?: return null
+        val key = match.groupValues[1].lowercase().replace(SPACES, " ").trim()
+        return key to folded.substring(match.range.last + 1).trim()
+    }
+
+    /** A letter, a digit or a symbol outside the basic plane (an emoji): a line of bullets and colons has none. */
+    private fun hasWords(text: String): Boolean = text.any { it.isLetterOrDigit() || it.isSurrogate() }
+
+    /**
+     * The title a caption gives: the first line that is no fact about the file (size, quality,
+     * links) as it is, or the value of a name line ("File name: ...", "Title - ..."), a file name
+     * read down to its title. "" when the caption has none.
+     */
+    fun captionTitleOf(caption: String): String {
+        for (raw in caption.lineSequence()) {
+            val line = raw.trim()
+            if (!hasWords(line)) continue
+            val fact = factOf(line)
+            val text = when {
+                fact == null || fact.first !in FACT_KEYS -> line
+                fact.first in NAME_KEYS -> fact.second
+                else -> continue
+            }
+            if (!hasWords(text)) continue
+            return if (isReleaseNameLine(text, emptySet())) MediaName.parse(text.take(RELEASE_LINE_CAP)).title else text
+        }
+        return ""
     }
 
     /** Lowercase letters and digits with one space between runs, so "A.B_C" and "a b c" match. */
