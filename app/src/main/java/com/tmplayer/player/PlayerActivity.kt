@@ -8116,7 +8116,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun nearSeam(uri: android.net.Uri, offset: Long, lead: Long) {
         if (uri.scheme != "tdfile") return
         val id = uri.authority?.toIntOrNull() ?: return
+        // Asked from the reader's thread: nothing is asked once the player is gone, the piece is no
+        // longer this session's, or the viewer's data-saver or low-storage bound is on for it.
+        val allowed = SeamPrefetch.allowed(
+            playerBound = player != null && !isFinishing && !isDestroyed,
+            pieceInSession = id in heldPieceIds,
+            saveDataActive = SaveDataStreams.isActive(id),
+            lowStorageRolling = LowStorageStreams.isRolling(id),
+        )
+        if (!allowed) return
         App.backgroundScope.launch {
+            if (player == null || isFinishing || isDestroyed) return@launch
             if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
             val started = android.os.SystemClock.elapsedRealtime()
             val result = runCatching {

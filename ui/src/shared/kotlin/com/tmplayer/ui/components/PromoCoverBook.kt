@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.MediaName
 import com.tmplayer.data.PromoCovers
+import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.SharpCovers
 
 /**
@@ -63,6 +65,15 @@ object PromoCoverBook {
             while (sharpHeld.size > MAX_KEYS) sharpHeld.remove(sharpHeld.first())
             sharpKeys = sharpHeld.toSet()
         }
+    }
+
+    /**
+     * The key of the show a cover's title belongs to: season and episode marks taken off, so 3
+     * episodes of one show are one title, not three, and a real series cover is no advert.
+     */
+    fun seriesKey(title: String): String {
+        val show = MediaName.parse(title).title.ifBlank { title }
+        return SeriesShelf.keyOf(show)
     }
 
     /** True when the sharp thumbnail with this [hash] was found to be an advert. Reads state. */

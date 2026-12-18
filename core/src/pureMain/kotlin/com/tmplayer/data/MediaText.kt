@@ -51,6 +51,8 @@ object MediaText {
 
     /** The smallest plain `.zip` that is a video in a box: phone backups and mod zips are smaller or unnamed like a release. */
     const val MIN_ZIP_VIDEO_BYTES = 100L * 1024 * 1024
+    const val UNNAMED_SET_PIECE_BYTES = 700L * 1024 * 1024
+    const val UNNAMED_LATER_PIECE_BYTES = 150L * 1024 * 1024
 
     /**
      * Whether a document is a video kept in a ZIP or a RAR, to be played out of it ([ZipArchive],
@@ -87,11 +89,14 @@ object MediaText {
             qualityTags(stem).isNotEmpty() || EpisodeCopies.markers(stem).isNotEmpty()
         if (!release) {
             if (byNameOnly) return false
-            // A set named like nothing ("Family Trip (2025).part1.rar", a hash, a bare title): its pieces are
-            // cut from one big file, so a piece as large as a video, or any later piece (the remainder is
-            // small), is one. The first piece of a small set stays an archive row, and a lone small archive
-            // too. Whether the video inside is stored is read from the RAR headers when it is opened.
-            return piece != null && (piece.number >= 2 || sizeBytes >= MIN_ZIP_VIDEO_BYTES)
+            // A set named like nothing ("Family Trip (2025).part1.rar", a hash, a bare title) is cut from one big
+            // file, and only a video-sized set counts: a single piece of UNNAMED_SET_PIECE_BYTES or more, or a
+            // later piece of UNNAMED_LATER_PIECE_BYTES or more (the first is as large, so 2 pieces make 300 MB).
+            // A small piece alone (a photo pack, a small part 2) stays an archive row, and so does any name with
+            // a photo, document or audio word. The set's total is judged again by Archives.listed. Whether the
+            // video inside is stored is read from the RAR headers when it is opened.
+            if (piece == null || hasNonVideoWord(stem)) return false
+            return sizeBytes >= UNNAMED_SET_PIECE_BYTES || (piece.number >= 2 && sizeBytes >= UNNAMED_LATER_PIECE_BYTES)
         }
         // A piece of a numbered set is one whatever its size (the last is the remainder); a lone
         // archive has to be as large as a video to be taken for one.
@@ -132,6 +137,16 @@ object MediaText {
         if (words.any { it in VIDEO_EXTENSIONS }) return false
         return !Regex("""\b(2160p|1080p|720p|480p)\b""", RegexOption.IGNORE_CASE).containsMatchIn(stem)
     }
+
+    /** Words that say an unnamed archive holds photos, documents or audio, whatever its size. */
+    private val NON_VIDEO_WORDS = setOf(
+        "photo", "photos", "picture", "pictures", "pics", "images", "image", "wallpapers", "scans", "scan",
+        "document", "documents", "docs", "doc", "pdf", "ebook", "ebooks", "books", "backup", "backups",
+        "music", "audio", "audiobook", "mp3", "flac", "soundtrack", "ost", "album", "songs",
+    )
+
+    private fun hasNonVideoWord(stem: String): Boolean =
+        stem.lowercase().split(Regex("[^a-z0-9]+")).any { it in NON_VIDEO_WORDS || it in AUDIO_WORDS }
 
     private val ARCHIVE_SUFFIX = Regex("""\.(zip|rar)(\.\d{1,4})?$""", RegexOption.IGNORE_CASE)
 
@@ -223,8 +238,13 @@ object MediaText {
     fun isHashToken(word: String): Boolean {
         if (word.length !in 6..15 || !word.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return false
         if (word.none { it.isDigit() } || word.none { it.isLetter() }) return false
+        // At least 2 digits (a real hash may hold a single letter: "356d77"), so "Dec2023" and "Feb2024" (a month and a year) are no hash.
+        if (word.count { it.isDigit() } < 2) return false
+        if (MONTH_YEAR.matches(word)) return false
         return !EPISODE_TOKEN.matches(word)
     }
+
+    private val MONTH_YEAR = Regex("""(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\d{2,4}""", RegexOption.IGNORE_CASE)
 
     private val HASH_NAME = Regex("""(?:(\d{1,4})[ _.-]+)?([0-9a-fA-F]{6,15})""")
     private val EPISODE_TOKEN = Regex("""(s\d+)?(e\d+){1,3}""", RegexOption.IGNORE_CASE)

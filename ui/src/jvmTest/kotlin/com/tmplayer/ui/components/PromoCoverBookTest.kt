@@ -62,4 +62,13 @@ class PromoCoverBookTest {
         assertFalse(PromoCoverBook.isSharpPromo(0L))
         PromoCoverBook.noteSharp(0L, "", "")
     }
+
+    @Test
+    fun aSeriesCoverOnThreeEpisodesIsNoAdvert() {
+        PromoCoverBook.clear()
+        for (n in 1..3) PromoCoverBook.noteSharp(88L, "ep$n", PromoCoverBook.seriesKey("Harbour Notes S01E0$n"))
+        assertFalse(PromoCoverBook.isSharpPromo(88L))
+        PromoCoverBook.noteSharp(88L, "other", PromoCoverBook.seriesKey("Another Show S02E01"))
+        assertTrue(PromoCoverBook.isSharpPromo(88L))
+    }
 }

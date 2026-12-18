@@ -427,16 +427,34 @@ class PartsAndArchivesTest {
     fun `a RAR set with no release name is a video when its pieces are large`() {
         assertTrue(MediaText.looksLikeVideoArchive("Family Trip (2025).part1.rar", 1_900 * MB))
         assertTrue(MediaText.looksLikeVideoArchive("Family Trip (2025).part2.rar", 1_900 * MB))
-        assertTrue(MediaText.looksLikeVideoArchive("Family Trip (2025).part3.rar", 40 * MB))
         assertTrue(MediaText.looksLikeVideoArchive("Name.rar.001", 1_000 * MB))
-        assertTrue(MediaText.looksLikeVideoArchive("Name_rar.002", 3 * MB))
+        // Mark S's 2.1 GB set of 3 pieces of 700 MB.
+        for (n in 1..3) assertTrue(MediaText.looksLikeVideoArchive("Mark S Trip.part$n.rar", 700 * MB))
         // A small first piece, and a plain lone archive, stay archive rows.
         assertFalse(MediaText.looksLikeVideoArchive("Backup.part1.rar", 20 * MB))
         assertFalse(MediaText.looksLikeVideoArchive("Backup.rar", 2_000 * MB))
         assertFalse(MediaText.looksLikeVideoArchive("Soundtrack_FLAC.part1.rar", 2_000 * MB))
         assertFalse(MediaText.looksLikeVideoArchive("Name.r00", 2_000 * MB))
-        // A later piece is kept whatever its size (the remainder is small); alone it is a set with its first piece missing.
-        assertTrue(MediaText.looksLikeVideoArchive("Backup.part2.rar", 5 * MB))
+    }
+
+    @Test
+    fun `a small or photo set is no video`() {
+        assertFalse(MediaText.looksLikeVideoArchive("Holiday.part1.rar", 150 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Holiday.part2.rar", 5 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Name_rar.002", 3 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Holiday.part2.rar", 100 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Holiday Photos.part1.rar", 2_000 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Backup.part2.rar", 900 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Scanned Documents.part2.rar", 900 * MB))
+    }
+
+    @Test
+    fun `a month and a year is no hash`() {
+        for (word in listOf("Dec2023", "Feb2024", "jan2025", "Mar24")) assertFalse(word, MediaText.isHashToken(word))
+        assertTrue(MediaText.isHashToken("356d77"))
+        assertTrue(MediaText.isHashToken("f16e1c"))
+        assertFalse(MediaText.isHashToken("123456"))
+        assertFalse(MediaText.isHashToken("abcdef"))
     }
 
     @Test

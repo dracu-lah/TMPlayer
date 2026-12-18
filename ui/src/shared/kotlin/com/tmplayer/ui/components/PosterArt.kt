@@ -128,7 +128,7 @@ fun PosterArt(
         val hash = Thumbnails.sharpHash(thumbnailFileId, thumbnailKey)
         if (hash == 0L) return@LaunchedEffect
         sharpHash = hash
-        PromoCoverBook.noteSharp(hash, thumbnailKey.ifEmpty { thumbnailFileId.toString() }, com.tmplayer.data.SeriesShelf.keyOf(cover.title))
+        PromoCoverBook.noteSharp(hash, thumbnailKey.ifEmpty { thumbnailFileId.toString() }, PromoCoverBook.seriesKey(cover.title))
     }
     val sharpPromo = PromoCoverBook.isSharpPromo(sharpHash)
     val picture: Any? = if (promo || sharpPromo) NoPreview else full ?: mini
