@@ -104,6 +104,8 @@ class CopyCardsTest {
         assertEquals(s.detailCopyOther, model.title)
         assertNull(model.size)
         assertNull(model.chat)
+        // The chat list is process-wide state that other tests fill; start from none known.
+        ChatBriefs.remember(emptyList())
         assertNull(ChatBriefs.of(junk.chatId, null))
         assertNull(ChatBriefs.of(junk.chatId, "   "))
         assertEquals("Club", ChatBriefs.of(junk.chatId, "Club")?.title)
