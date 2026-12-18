@@ -539,7 +539,7 @@ export const GUIDES: Article[] = [
     h1: 'Split a large video',
     em: 'for Telegram',
     lede: 'Telegram takes files up to 2 GB, or 4 GB with Premium, and it does not cut a bigger one for you. You can compress it, which costs quality, or cut it into parts of your own, which costs nothing. Two free tools do the cutting.',
-    art: 'guide-cloud',
+    art: 'guide-split-video',
     datePublished: '2026-12-19',
     kind: 'TechArticle',
     sections: [
@@ -618,7 +618,7 @@ export const GUIDES: Article[] = [
     ],
     more: [
       { href: '/guides/keep-videos-in-telegram/', title: 'Telegram as a video cloud', body: 'Where to keep your own videos, and the limits that matter.', art: 'guide-cloud' },
-      { href: '/guides/send-videos-on-telegram-without-losing-quality/', title: 'Send without losing quality', body: 'Send a video as a file so Telegram leaves it alone.', art: 'guide-download' },
+      { href: '/guides/send-videos-on-telegram-without-losing-quality/', title: 'Send without losing quality', body: 'Send a video as a file so Telegram leaves it alone.', art: 'guide-send-quality' },
       { href: '/guides/telegram-video-not-playing/', title: 'Video not playing', body: 'Pick the symptom you see and go to its fix.', art: 'guide-not-playing' },
     ],
   },
@@ -632,7 +632,7 @@ export const GUIDES: Article[] = [
     h1: 'Send videos on Telegram',
     em: 'without losing quality',
     lede: 'A video sent from a phone\'s gallery can be compressed on the way, and a recording that looked sharp arrives soft. Sending the same video as a file keeps it exactly as it was. The cost is small and worth knowing.',
-    art: 'guide-download',
+    art: 'guide-send-quality',
     datePublished: '2026-12-19',
     sections: [
       {
@@ -692,7 +692,7 @@ export const GUIDES: Article[] = [
       { q: 'Is there a limit for files?', a: '2 GB, or 4 GB with Telegram Premium. Over that, split the video.' },
     ],
     more: [
-      { href: '/guides/split-large-video-for-telegram/', title: 'Split a large video', body: 'Parts under the limit, with no re-encoding.', art: 'guide-cloud' },
+      { href: '/guides/split-large-video-for-telegram/', title: 'Split a large video', body: 'Parts under the limit, with no re-encoding.', art: 'guide-split-video' },
       { href: '/guides/keep-videos-in-telegram/', title: 'Telegram as a video cloud', body: 'Saved Messages, a private channel, naming and a second copy.', art: 'guide-cloud' },
       { href: '/guides/save-telegram-videos/', title: 'Save Telegram videos', body: 'Keep a copy on each device too.', art: 'guide-download' },
     ],
@@ -707,7 +707,7 @@ export const GUIDES: Article[] = [
     h1: 'App not installed',
     em: 'and other APK errors',
     lede: 'When you install an APK by hand, Android checks the file, the space and who signed it. A failure gives one blunt message, but the cause is nearly always one of five, and each has a short fix.',
-    art: 'error',
+    art: 'guide-apk-not-installed',
     datePublished: '2026-12-19',
     kind: 'TechArticle',
     sections: [
@@ -799,7 +799,7 @@ export const GUIDES: Article[] = [
     h1: 'Play large Telegram videos',
     em: 'on a TV',
     lede: 'A TV stick often has less free space than a single long video. The video can still play: it does not have to fit on the stick. What decides it is the connection, the space TMPlayer is allowed to use and whether the TV can decode the picture.',
-    art: 'guide-android-tv',
+    art: 'guide-large-video-tv',
     datePublished: '2026-12-19',
     sections: [
       {

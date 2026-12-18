@@ -316,3 +316,35 @@ Story: your session stays on your device and is protected.
 Subject: exactly one chunky toy phone in cream #F4EFE6 clay with a dark screen (a single phone, no second phone), a large rounded glossy shield in sky blue #79D0F5 clay standing in front of it, and a small chunky toy key in warm sun #FFB800 clay leaning at the side, no text, no logo, no brand marks. Background flat #00677F.
 ```
 Motion: none.
+
+## 43 guide-split-video
+Use: site guide "Split a large video for Telegram" (cut-out). Background `#12A150`.
+Story: one big video becomes a few parts that each fit the limit, nothing re-encoded.
+```
+Subject: one very large long chunky toy video slab in cream #F4EFE6 clay, filling the width of the canvas, cut cleanly into three separate rounded parts with clear gaps between them, each part with a dark screen showing a glossy white play triangle, and a big chunky toy pair of scissors in warm sun #FFB800 clay lying across the gaps, the scissors made of solid filled rounded shapes with thick solid disc handles (no see-through holes), no logo, no text. Background flat #12A150.
+```
+Motion: none.
+
+## 44 guide-send-quality
+Use: site guide "Send videos on Telegram without losing quality" (cut-out). Background `#7B4DFF`.
+Story: send the video as a file so it stays untouched.
+```
+Subject: a chunky thick toy document file in cream #F4EFE6 clay, fully solid and opaque cream with a thick bevelled edge and a folded top right corner, a dark screen panel on its front showing one large glossy white play triangle, a thick solid sky blue #79D0F5 clay paperclip clipped to its top edge, and a round deep teal #00677F clay badge with a thick white check mark overlapping its bottom right corner, no logo, no text. Background flat #7B4DFF.
+```
+Motion: none.
+
+## 45 guide-apk-not-installed
+Use: site guide "App not installed on Android TV (APK)" (cut-out). Background `#FF7A1A`.
+Story: the APK install is refused on the TV; the fix is in the file and the settings.
+```
+Subject: a chunky toy television in cream #F4EFE6 clay with a dark screen showing a rounded square app tile in brand blue #1B64DA with a glossy white play triangle, a chunky open toy parcel box in warm sun #FFB800 clay in front of it with its flaps folded out and a thick sky blue #79D0F5 downward arrow above the box, and a round red #E5262B clay warning badge with a thick ink #0D0E10 exclamation shape (a rounded bar above a round dot, not a letter) overlapping the corner of the television, no logo, no text. Background flat #FF7A1A.
+```
+Motion: none.
+
+## 46 guide-large-video-tv
+Use: site guide "Play large Telegram videos on the TV" (cut-out). Background `#00677F`.
+Story: a heavy, big video file played smoothly on the TV.
+```
+Subject: a chunky toy television in cream #F4EFE6 clay with a dark screen showing one large glossy white play triangle, and standing in front of it a huge, very thick, wide toy video slab in brand blue #1B64DA clay, as deep as it is wide, with a glossy white play triangle on its front, towering over a small chunky sky blue #79D0F5 remote beside it to show how large it is, no handle, no lock shape, no logo, no text. Background flat #00677F.
+```
+Motion: none.
