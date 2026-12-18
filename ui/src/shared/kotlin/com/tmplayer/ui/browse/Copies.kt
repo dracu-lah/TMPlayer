@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -188,9 +189,6 @@ fun copyChat(copy: MediaItem, item: MediaItem, chatTitle: String): String? =
  * it, so Play, the download line and the facts all speak of that copy.
  */
 const val DETAIL_VERSIONS_ROW_TAG = "detail-versions-row"
-
-private fun displayLanguageOf(code: String, locale: java.util.Locale = java.util.Locale.getDefault()): String =
-    java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
 
 /**
  * Detail page versions block (T3.42, T3.43): one compact `"N versions, 1080p, 3.2 GB"` row opening
@@ -460,7 +458,7 @@ private fun CopiesOverlay(
                 val cap = (maxHeight * 0.90f).coerceAtLeast(240.dp)
                 Column(
                     Modifier
-                        .widthIn(max = 560.dp)
+                        .widthIn(max = 920.dp)
                         .fillMaxWidth()
                         .heightIn(max = cap)
                         .clip(com.tmplayer.ui.theme.Floating.SheetShape)
@@ -539,7 +537,7 @@ private fun TvCopiesPage(
                     .padding(horizontal = com.tmplayer.ui.theme.Tv.SafeH)
                     .padding(bottom = com.tmplayer.ui.theme.Tv.SafeV),
             ) {
-                Box(Modifier.widthIn(max = 760.dp)) { list(chosen) }
+                Box(Modifier.fillMaxWidth().widthIn(max = 1280.dp)) { list(chosen) }
             }
         }
     }
@@ -619,12 +617,13 @@ private fun copiesSubtitle(item: MediaItem, rows: List<VersionChoices.VersionRow
 }
 
 /**
- * Every copy of [item] to choose from (T3.43), rendered lazily via [LazyColumn] so even 300 copies
- * open within one frame: row title `quality · codec · source`, line under it
- * `language · subtitles · size · chat` (plus fit, length, posted date when dates differ, and state).
+ * Every copy of [item] to choose from (T3.43), grouped under its resolution and drawn as cards
+ * ([CopyCard]): the chat's picture and name, the sound and size, the other facts as chips. The copy
+ * playing is the selected card and takes the focus first. Lazy, so 300 copies open within one
+ * frame; two columns where the list is wide (a television, a tablet, the desktop card).
  */
 @Composable
-private fun CopyChooser(
+internal fun CopyChooser(
     header: Boolean,
     item: MediaItem,
     choices: VersionChoices,
@@ -632,6 +631,7 @@ private fun CopyChooser(
     started: (MediaItem) -> Boolean,
     watched: Boolean = false,
     chosenFocus: androidx.compose.ui.focus.FocusRequester? = null,
+    tv: Boolean = !isTouch(),
     onChoose: (MediaItem) -> Unit,
 ) {
     val s = LocalStrings.current
@@ -639,13 +639,8 @@ private fun CopyChooser(
     val allLeads = remember(rows) { rows.map { it.lead } }
     val chatOf: (MediaItem) -> String? = { copyChat(it, item, chatTitle) }
     val chats = remember(rows, item.id, chatTitle) { rows.mapNotNull { chatOf(it.lead) }.distinct() }
-    val chosenIndex = remember(rows, item.id) {
-        rows.indexOfFirst { row -> row.same.any { it.id == item.id } }.coerceAtLeast(0)
-    }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = if (chosenIndex > 2) chosenIndex - 1 else 0,
-    )
-    val touch = isTouch()
+    val groups = remember(rows, s) { groupCopyRows(rows, s) }
+    val touch = !tv
     val still = com.tmplayer.ui.components.rememberLessMotion()
     val tick = com.tmplayer.ui.components.rememberStepTick()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -664,82 +659,92 @@ private fun CopyChooser(
             }
         }
     }
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(
-            start = if (touch) 12.dp else 0.dp,
-            end = if (touch) 12.dp else 0.dp,
-            bottom = 20.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        if (header) {
-            item(key = "copies-header") {
-                Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                    Text(
-                        SeriesShelf.tileTitle(item),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Tone.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        copiesSubtitle(item, rows, chatTitle, s),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Tone.muted,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= WIDE_LIST) 2 else 1
+        val entries = remember(groups, columns) { copyListEntries(groups, columns) }
+        val chosenIndex = remember(entries, item.id) {
+            entries.indexOfFirst { e -> e is CopyEntry.Line && e.rows.any { r -> r.same.any { it.id == item.id } } }.coerceAtLeast(0)
+        }
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (chosenIndex > 2) chosenIndex - 1 else 0)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = if (touch) 12.dp else 0.dp, end = if (touch) 12.dp else 0.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
+        ) {
+            if (header) {
+                item(key = "copies-header") {
+                    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                        Text(
+                            SeriesShelf.tileTitle(item),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Tone.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            copiesSubtitle(item, rows, chatTitle, s),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Tone.muted,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
+                when (entry) {
+                    is CopyEntry.Header -> CopyGroupHeader(entry.group.label, entry.group.key, entry.group.rows.size)
+                    is CopyEntry.Line -> Row(
+                        Modifier.fillMaxWidth().riseIn(index, enabled = touch && index < 8),
+                        horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
+                    ) {
+                        entry.rows.forEach { row ->
+                            val copy = row.lead
+                            val here = row.same.any { it.id == item.id }
+                            val chosen = picked?.let { id -> row.same.any { it.id == id } } ?: here
+                            val chat = chatOf(copy)?.takeIf { chats.size > 1 || chatTitle.isNotBlank() }
+                            val model = remember(row, allLeads, chat, choices.datesDiffer, watched, chosen, s) {
+                                copyCardModel(
+                                    row, allLeads, choices.datesDiffer, chat,
+                                    started = row.same.any(started), watched = watched, playing = chosen, s = s,
+                                )
+                            }
+                            CopyCard(
+                                model = model,
+                                brief = if (chat == null) null else ChatBriefs.of(copy.chatId, chat),
+                                selected = chosen,
+                                onClick = { choose(copy) },
+                                modifier = Modifier.weight(1f),
+                                focusRequester = chosenFocus?.takeIf { here },
+                                tv = tv,
+                                tag = if (here) COPY_PLAYING_TAG else COPY_CARD_TAG,
+                            )
+                        }
+                        // An odd last row keeps its column's width, so it never stretches across.
+                        repeat(columns - entry.rows.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
-        itemsIndexed(rows, key = { _, row -> row.lead.id }) { index, row ->
-            val copy = row.lead
-            val same = row.same
-            val rowTitle = listOfNotNull(
-                row.quality ?: MediaMapper.formatSize(row.sizeBytes).ifEmpty { null } ?: copyHeading(copy),
-                com.tmplayer.data.SplitPieces.countLabel(copy),
-                row.videoCodec,
-                row.dynamicRange,
-                row.source,
-            ).distinct().joinToString("  ·  ")
-            val languageLine = row.languages.map { displayLanguageOf(it) }.let { langs ->
-                (langs + listOfNotNull(row.audio)).distinct().joinToString("  ·  ").ifBlank { null }
-            }
-            val subLine = listOfNotNull(
-                languageLine,
-                s.detailTrackSubtitles.takeIf { row.hasSubtitles },
-                row.sizeBytes.takeIf { it > 0 }?.let { com.tmplayer.data.SplitPieces.sizeFact(copy, s.formatter.size(it)) },
-                chatOf(copy)?.takeIf { chats.size > 1 || chatTitle.isNotBlank() }?.let { s.detailCopyFrom(it) },
-                copyBest(copy, s, allLeads),
-                copyFit(copy, s, allLeads),
-                copy.durationSec.takeIf { it > 0 }?.let { s.formatter.duration(it.toLong()) },
-                copy.date.takeIf { choices.datesDiffer && it > 0 }?.let { s.detailCopyPosted(s.formatter.date(it * 1000L)) },
-                when (copy.locality) {
-                    MediaItem.Locality.Downloaded -> s.gridBadgeDownloaded
-                    MediaItem.Locality.Cached -> s.detailCopyOnDevice
-                    MediaItem.Locality.Remote -> null
-                },
-                s.seriesWatchedLabel.takeIf { watched },
-                s.detailCopyStarted.takeIf { same.any(started) && !watched },
-                postedAgain(same, s),
-            ).distinct().joinToString("  ·  ")
-            val spokenName = listOfNotNull(rowTitle, languageLine).joinToString("  ·  ").ifBlank { copyHeading(copy) }
-            CopyOption(
-                copy = copy,
-                title = rowTitle,
-                what = "",
-                facts = subLine,
-                chosen = picked?.let { id -> same.any { it.id == id } } ?: same.any { it.id == item.id },
-                onClick = { choose(copy) },
-                modifier = Modifier.riseIn(index, enabled = touch && index < 8),
-                focusRequester = chosenFocus?.takeIf { same.any { it.id == item.id } },
-                name = spokenName,
-            )
-        }
     }
 }
+
+/** One item of the lazy list: a resolution's heading, or a line of one or two cards. */
+internal sealed class CopyEntry(val key: String) {
+    class Header(val group: CopyGroup) : CopyEntry("h-${group.key}")
+    class Line(val rows: List<VersionChoices.VersionRow>) : CopyEntry("l-${rows.first().lead.id}")
+}
+
+/** [groups] as list items, [columns] cards to a line. */
+internal fun copyListEntries(groups: List<CopyGroup>, columns: Int): List<CopyEntry> =
+    groups.flatMap { group -> listOf<CopyEntry>(CopyEntry.Header(group)) + group.rows.chunked(columns.coerceAtLeast(1)).map { CopyEntry.Line(it) } }
+
+/** The list turns to two columns from this width. */
+private val WIDE_LIST = 720.dp
+
+const val COPY_CARD_TAG = "copy-card"
+const val COPY_PLAYING_TAG = "copy-card-playing"
 
 /** One copy in [CopyChooser]: a radio, `quality · codec · source` as the title, and its details under that. */
 @Composable

@@ -43,8 +43,11 @@ import androidx.tv.material3.Text
 import com.tmplayer.data.Bookmark
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.VideoCopies
-import com.tmplayer.ui.browse.copyDetail
-import com.tmplayer.ui.browse.copyHeading
+import com.tmplayer.ui.browse.ChatBriefs
+import com.tmplayer.ui.browse.CopyCard
+import com.tmplayer.ui.browse.CopyGroupHeader
+import com.tmplayer.ui.browse.copyCardModel
+import com.tmplayer.ui.browse.groupCopyRows
 import com.tmplayer.ui.browse.copyTagNotes
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.components.ChoiceLine
@@ -1013,6 +1016,9 @@ internal fun CopiesSheet(
     val spans = remember(copies) { VideoCopies.spansChats(copies) }
     // One plain line per tag the copies carry, so rows that differ by "WEB-DL", "HDRip" or "AV1" say what that is.
     val notes = remember(copies) { copyTagNotes(copies, s) }
+    val choices = remember(copies, playing) { com.tmplayer.data.VersionChoices.of(copies, currentId = playing) }
+    val leads = remember(choices) { choices.rows.map { it.lead } }
+    val groups = remember(choices, s) { groupCopyRows(choices.rows, s) }
     ChoiceSheet(title = s.playerCopies, note = s.playerCopiesNote, onDismiss = onClose, onClose = onClose, ignoreRelease = !touch, fullScreen = true) {
         ChoiceList {
             if (onAudio != null) {
@@ -1024,34 +1030,47 @@ internal fun CopiesSheet(
                     notes.forEach { line -> Text(line, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
                 }
             }
-            copies.forEach { copy ->
-                val here = copy.id == playing
-                // The upload is ticked only while no Telegram copy stands in for it.
-                val ticked = here && playingQuality == 0
-                ChoiceLine(
-                    title = if (here && qualities.isNotEmpty()) "${copyHeading(copy)}  ·  ${s.detailUploadQuality}" else copyHeading(copy),
-                    detail = copyDetail(copy, s, chatOf(copy).takeIf { spans }, among = copies),
-                    selected = ticked,
-                    modifier = if (ticked) Modifier.focusRequester(focus) else Modifier,
-                ) {
-                    when {
-                        ticked -> onClose()
-                        here -> onQuality(0)
-                        else -> onPick(copy)
-                    }
-                }
-                if (here) {
-                    qualities.forEach { q ->
-                        val on = q.height == playingQuality
-                        ChoiceLine(
-                            title = s.detailTelegramQuality(com.tmplayer.data.TelegramQualities.label(q.height)),
-                            detail = listOfNotNull(
-                                s.detailTelegramQualityDetail,
-                                q.sizeBytes.takeIf { it > 0 }?.let { s.formatter.size(it) },
-                            ).joinToString("  ·  "),
-                            selected = on,
-                            modifier = if (on) Modifier.focusRequester(focus) else Modifier,
-                        ) { if (on) onClose() else onQuality(q.height) }
+            // Grouped under their resolution, each copy a card with its chat's picture and its facts as
+            // chips; the one playing is the selected card, and the remote starts on it.
+            groups.forEach { group ->
+                CopyGroupHeader(group.label, group.key, group.rows.size)
+                group.rows.forEach { row ->
+                    val copy = row.lead
+                    val here = row.same.any { it.id == playing }
+                    // The upload is ticked only while no Telegram copy stands in for it.
+                    val ticked = here && playingQuality == 0
+                    val chat = chatOf(copy).takeIf { spans && it.isNotBlank() }
+                    val model = copyCardModel(
+                        row, leads, choices.datesDiffer, chat, started = false, watched = false, playing = ticked, s = s,
+                    )
+                    CopyCard(
+                        model = model,
+                        brief = chat?.let { ChatBriefs.of(copy.chatId, it) },
+                        selected = ticked,
+                        modifier = Modifier.padding(top = 6.dp),
+                        focusRequester = if (ticked) focus else null,
+                        tv = !touch,
+                        onClick = {
+                            when {
+                                ticked -> onClose()
+                                here -> onQuality(0)
+                                else -> onPick(row.same.firstOrNull { it.id == playing } ?: copy)
+                            }
+                        },
+                    )
+                    if (here) {
+                        qualities.forEach { q ->
+                            val on = q.height == playingQuality
+                            ChoiceLine(
+                                title = s.detailTelegramQuality(com.tmplayer.data.TelegramQualities.label(q.height)),
+                                detail = listOfNotNull(
+                                    s.detailTelegramQualityDetail,
+                                    q.sizeBytes.takeIf { it > 0 }?.let { s.formatter.size(it) },
+                                ).joinToString("  ·  "),
+                                selected = on,
+                                modifier = if (on) Modifier.focusRequester(focus) else Modifier,
+                            ) { if (on) onClose() else onQuality(q.height) }
+                        }
                     }
                 }
             }
