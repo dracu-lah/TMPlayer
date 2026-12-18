@@ -4922,6 +4922,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             prefs.remove(resumeKey(copy.chatId, copy.messageId))
             prefs.remove(durationKey(copy.chatId, copy.messageId))
             prefs.remove(metaKey(copy.chatId, copy.messageId))
+            SyncRemovals.resume(prefs, progressKey(copy.chatId, copy.messageId))
         }
     }
 
