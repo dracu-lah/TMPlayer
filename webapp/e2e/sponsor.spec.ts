@@ -92,7 +92,8 @@ test('Maybe later on the card answers warmly with Undo, and Undo puts the ladder
 })
 
 test('the sheet in India: Sponsor opens the ways, UPI holds the slider from 99, and Escape is Maybe later with Undo', async ({ page }) => {
-    await seed(page, usedFor(4))
+    // The one-time support note was already shown, so this is the plain ask with Maybe later.
+    await seed(page, usedFor(4, { support_note_seen: true }))
     await page.goto('/?sup-region=in')
     await page.locator('.sponsor-card').getByRole('button', { name: 'Sponsor', exact: true }).click()
     const dialog = sheet(page)
