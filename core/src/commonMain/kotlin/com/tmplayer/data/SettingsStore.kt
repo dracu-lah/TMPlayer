@@ -127,6 +127,8 @@ private val HIGH_CONTRAST_FOCUS = booleanPreferencesKey("high_contrast_focus")
 private val DEVICE_CARD_DISMISSED = booleanPreferencesKey("device_card_dismissed")
 // The ids of the informational cards the viewer closed (see CardIds), one set for every such card.
 private val DISMISSED_CARDS = stringSetPreferencesKey("dismissed_cards")
+// Up next cards the viewer removed from Continue watching: "time|show key" lines (see UpNext).
+private val UP_NEXT_DISMISSED = stringSetPreferencesKey("up_next_dismissed")
 private val DEVICE_HINT_SHOWN = booleanPreferencesKey("device_hint_shown")
 private val TRICKPLAY = booleanPreferencesKey("trickplay")
 private val WATCH_NEXT = booleanPreferencesKey("watch_next")
@@ -1791,6 +1793,15 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** Lets the card [id] show again, for a card whose condition went away and may return. */
     suspend fun reviveCard(id: String) {
         prefs.edit { p -> p[DISMISSED_CARDS]?.takeIf { id in it }?.let { p[DISMISSED_CARDS] = it - id } }
+    }
+
+    /** The shows whose up next card was removed from Continue watching, by [HomeRows.seriesKeyOf], with when ([UpNext.cards]). */
+    val upNextDismissed: Flow<Map<String, Long>> = read { UpNextDismissals.decode(it[UP_NEXT_DISMISSED]) }
+
+    /** Removes the up next cards of the shows [keys] ([HomeRows.seriesKeyOf]): they return once the show is watched again. */
+    suspend fun dismissUpNext(keys: Collection<String>, nowMs: Long = System.currentTimeMillis()) {
+        if (keys.isEmpty()) return
+        prefs.edit { it[UP_NEXT_DISMISSED] = UpNextDismissals.encode(UpNextDismissals.decode(it[UP_NEXT_DISMISSED]) + keys.associateWith { nowMs }) }
     }
 
     /** The one-time hint after a stutter or a memory warning: once per install, sign outs included. */

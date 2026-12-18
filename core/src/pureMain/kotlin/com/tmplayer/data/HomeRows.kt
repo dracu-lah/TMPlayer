@@ -293,8 +293,10 @@ object HomeRows {
         noneChosen: Boolean = false,
         lists: List<VisibleList> = emptyList(),
         watchedKeys: Set<String> = emptySet(),
+        /** The next episode of each show whose last record went on finishing ([UpNext.cards]): cards of Continue watching at 0. */
+        upNext: List<ResumeRecord> = emptyList(),
     ): List<HomeRow> = HomeOrder.sort(buildDefault(
-        continueWatching, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
+        if (upNext.isEmpty()) continueWatching else continueWatching + upNext, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
         starred, autoFill, chatsPending, layout, recentFrom, noneChosen, watchedKeys,
     ) + listRows(lists), layout.order)
 

@@ -23,6 +23,7 @@ import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.NewEpisode
 import com.tmplayer.data.NewEpisodes
+import com.tmplayer.data.UpNext
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShowReached
@@ -490,7 +491,14 @@ class HomeViewModel(
     private val following = LinkedHashMap<Long, AutoCloseable>()
 
     /** The shows in progress, and every video the viewer has watched or started, by progress key. */
-    private class Tracked(val shows: List<ShowReached>, val touched: Set<String>)
+    private class Tracked(
+        val shows: List<ShowReached>,
+        val touched: Set<String>,
+        /** What [UpNext.cards] reads: the records the shows came from, and the up next cards the viewer removed. */
+        val resume: List<ResumeRecord> = emptyList(),
+        val watched: Collection<WatchedRecord> = emptyList(),
+        val dismissed: Map<String, Long> = emptyMap(),
+    )
 
     /** Everything the New episodes row is drawn from, gathered for one pass of [NewEpisodes.collect]. */
     private class NewInputs(
@@ -499,8 +507,11 @@ class HomeViewModel(
         val loaded: Map<Long, List<MediaItem>>,
         val recent: List<MediaItem>?,
     ) {
-        fun newEpisodes(): List<NewEpisode> {
-            val pools = tracked.shows.associate { show ->
+        fun newEpisodes(): List<NewEpisode> = NewEpisodes.collect(tracked.shows, pools()) { SettingsStore.progressKey(it.chatId, it.messageId) in tracked.touched }
+
+        /** Each show's videos by [ShowReached.key]: its search, and the rows of its chat. */
+        fun pools(): Map<String, List<MediaItem>> {
+            return tracked.shows.associate { show ->
                 val searched = found[show.key].orEmpty()
                 // A search kept to a forum topic says which topic the show is in; the rows' videos
                 // join only from that topic, or from a chat without topics when nothing says.
@@ -509,7 +520,6 @@ class HomeViewModel(
                     .filter { it.topicId == topic }
                 show.key to searched + alongside
             }
-            return NewEpisodes.collect(tracked.shows, pools) { SettingsStore.progressKey(it.chatId, it.messageId) in tracked.touched }
         }
     }
 
@@ -519,6 +529,14 @@ class HomeViewModel(
     private val found = MutableStateFlow<Map<String, List<MediaItem>>>(emptyMap())
 
     private val _newEpisodes = MutableStateFlow<List<NewEpisode>>(emptyList())
+
+    private val _upNext = MutableStateFlow<List<ResumeRecord>>(emptyList())
+
+    /**
+     * Continue watching's up next cards: the episode after the one finished, for each show with no
+     * resume record ([UpNext.cards]). Merged with the real records when Home's rows are built.
+     */
+    val upNext: StateFlow<List<ResumeRecord>> = _upNext.asStateFlow()
 
     /** The New episodes row's tiles, empty until a show in progress turns one up. */
     val newEpisodes: StateFlow<List<NewEpisode>> = _newEpisodes.asStateFlow()
@@ -586,9 +604,14 @@ class HomeViewModel(
             }.collectLatest { inputs ->
                 if (inputs.tracked.shows.isEmpty()) {
                     _newEpisodes.value = emptyList()
+                    _upNext.value = emptyList()
                     return@collectLatest
                 }
-                _newEpisodes.value = withContext(work) { inputs.newEpisodes() }
+                val (fresh, next) = withContext(work) {
+                    inputs.newEpisodes() to UpNext.cards(inputs.tracked.shows, inputs.pools(), inputs.tracked.resume, inputs.tracked.watched, inputs.tracked.dismissed)
+                }
+                _newEpisodes.value = fresh
+                _upNext.value = next
             }
         }
         // The line to Telegram back: the rows it cost are fetched again.
@@ -1160,11 +1183,11 @@ class HomeViewModel(
      * shows, one small search apiece, each answer kept for [SHOW_TTL_MS] across visits to Home.
      * Called again whenever the records change; a show already asked is not asked again.
      */
-    fun followShows(resume: List<ResumeRecord>, watched: Collection<WatchedRecord>) {
+    fun followShows(resume: List<ResumeRecord>, watched: Collection<WatchedRecord>, upNextDismissed: Map<String, Long> = emptyMap()) {
         showsJob?.cancel()
         showsJob = viewModelScope.launch {
             val next = withContext(work) {
-                Tracked(NewEpisodes.inProgress(resume, watched), NewEpisodes.touchTimes(resume, watched).keys)
+                Tracked(NewEpisodes.inProgress(resume, watched), NewEpisodes.touchTimes(resume, watched).keys, resume, watched, upNextDismissed)
             }
             tracked.value = next
             next.shows.forEach { requestShow(it) }
@@ -1529,6 +1552,8 @@ fun rememberHomeRows(
     continueWatching: List<ResumeRecord>,
     watchLater: List<WatchLaterRecord> = emptyList(),
     watched: Collection<WatchedRecord> = emptyList(),
+    /** The shows whose up next card the viewer removed, with when ([SettingsStore.upNextDismissed]). */
+    upNextDismissed: Map<String, Long> = emptyMap(),
     /** See [HomeRows.build]: one on a phone, whose Recently added is the featured carousel. */
     recentMinStarred: Int = HomeRows.RECENT_MIN_STARRED,
     /**
@@ -1563,8 +1588,9 @@ fun rememberHomeRows(
     val recent = remember(recentAll, added) { recentAll?.let { all -> com.tmplayer.data.AddedChats.filter(all, added) { it.chatId } } }
     val partial by model.partial.collectAsState()
     val fresh by model.newEpisodes.collectAsState()
+    val upNext by model.upNext.collectAsState()
     val stalled by model.stalled.collectAsState()
-    LaunchedEffect(model, continueWatching, watched) { model.followShows(continueWatching, watched) }
+    LaunchedEffect(model, continueWatching, watched, upNextDismissed) { model.followShows(continueWatching, watched, upNextDismissed) }
     // Recently added's search across chats only while it or the carousel is on; turned back on,
     // it is asked for at once, so the row fills without a restart.
     val needsRecent = layout?.needsRecent
@@ -1601,7 +1627,7 @@ fun rememberHomeRows(
     val watchedKeys = remember(hideWatched, watched, continueWatching) {
         if (!hideWatched) emptySet() else HomeRows.watchedKeys(watched, continueWatching)
     }
-    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, watchedKeys) {
+    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, watchedKeys) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1663,7 +1689,7 @@ fun rememberHomeRows(
             // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
             val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
             val recentIn = if (stalled) recent ?: emptyList() else recent
-            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, watchedKeys)
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, watchedKeys)
             if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs) && !homeMemo.heroDeferred) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
             // Whether the rows come from last session's saved Home rather than this run's answers:
@@ -1678,7 +1704,7 @@ fun rememberHomeRows(
                     continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
                     recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
-                    lists = lists, watchedKeys = watchedKeys,
+                    lists = lists, watchedKeys = watchedKeys, upNext = upNext,
                 )
                 HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
             } }

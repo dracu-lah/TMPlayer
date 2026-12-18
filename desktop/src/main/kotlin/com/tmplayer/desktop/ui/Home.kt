@@ -173,7 +173,8 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // once the chat list has loaded and the row is drawn: the loader waits on the carousel, and
     // the carousel on this row. Only while the row or the carousel is on.
     val named by remember { state.watched.lists.visible }.collectAsState(initial = emptyList())
-    val rows = rememberHomeRows(model, list, favourites, history, later, watched.values, recentMinStarred = 1, layout = layout, lists = named)
+    val upNextDismissed by state.settings.upNextDismissed.collectAsState(initial = emptyMap())
+    val rows = rememberHomeRows(model, list, favourites, history, later, watched.values, upNextDismissed, recentMinStarred = 1, layout = layout, lists = named)
     // With nothing of its own to show yet, Home waits on the chat list, or says why it failed,
     // rather than greet somebody with starred chats as a first run. With starred chats it waits a
     // moment for them, so the carousel does not land over Continue watching, but never for the
