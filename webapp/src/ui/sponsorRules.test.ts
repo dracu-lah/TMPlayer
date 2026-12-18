@@ -16,7 +16,9 @@ import {
     dontAskAgain,
     encodePlaces,
     isIndia,
+    markNoteSeen,
     markSupporter,
+    noteDue,
     noteFirstSeen,
     noteWatch,
     remindLater,
@@ -258,6 +260,7 @@ test('a state survives its own text', () => {
         never: false,
         supporter: true,
         supporterSince: T0 + 5,
+        noteSeen: true,
         places: { Web: { shown: 2, tapped: 1, reminded: 1 }, Empty: { shown: 1, tapped: 0, reminded: 0 } },
     }
     assert.deepEqual(stateOf(textOf(s)), s)
@@ -320,4 +323,14 @@ test('random bytes in storage never throw', () => {
         stateOf(text)
         decodePlaces(text)
     }
+})
+
+test('the support note shows once in an ask, not again once seen, and always from Settings', () => {
+    assert.equal(noteDue(true, EMPTY_STATE), true)
+    const seen = stateOf(textOf(markNoteSeen(EMPTY_STATE)))
+    assert.equal(seen.noteSeen, true, 'kept on the device record')
+    assert.equal(noteDue(true, seen), false)
+    assert.equal(noteDue(false, seen), true)
+    assert.equal(markNoteSeen(seen), seen)
+    assert.equal(stateOf('{"support_note_seen":"yes"}').noteSeen, false)
 })

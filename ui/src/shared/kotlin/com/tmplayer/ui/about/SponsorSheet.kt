@@ -136,6 +136,7 @@ fun SponsorSheet(
     initialIndex: Int = -1,
     onPick: (Int) -> Unit = {},
     compact: Boolean = false,
+    supportNote: Boolean = false,
 ) {
     val notches = way.notches
     val start = when {
@@ -199,6 +200,7 @@ fun SponsorSheet(
                     note = note,
                     form = form,
                     firstFocus = firstFocus,
+                    supportNote = supportNote,
                 )
                 SponsorStep.Intro -> IntroStep(
                     art = art,
@@ -209,6 +211,7 @@ fun SponsorSheet(
                     onSponsor = { onStep(SponsorStep.Ways) },
                     onClose = onClose,
                     firstFocus = firstFocus,
+                    supportNote = supportNote,
                 )
                 SponsorStep.Ways -> WaysStep(
                     way = way,
@@ -261,18 +264,19 @@ private fun ColumnScope.IntroStep(
     onSponsor: () -> Unit,
     onClose: () -> Unit,
     firstFocus: FocusRequester,
+    supportNote: Boolean,
 ) {
     val s = LocalStrings.current
     val full = Modifier.fillMaxWidth()
     SponsorArt(art, size = artSize)
     Text(
-        s.supportSheetTitle,
+        if (supportNote) s.supportNoteTitle else s.supportSheetTitle,
         style = MaterialTheme.typography.headlineSmall,
         color = Tone.text,
         textAlign = TextAlign.Center,
         modifier = Modifier.semantics { heading() },
     )
-    Text(s.supportSheetBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
+    SupportNoteBody(supportNote)
     SupportButton(
         s.supportSponsorButton,
         onSponsor,
@@ -284,7 +288,7 @@ private fun ColumnScope.IntroStep(
     if (note != null) NoteLine(note)
     // The one quiet answer: Maybe later is the viewer's put off (the ladder and its warm line); from Settings it is just Close.
     SupportButton(
-        if (asking) s.supportMaybeLater else s.supportSheetClose,
+        if (asking) (if (supportNote) s.supportNoteNotNow else s.supportMaybeLater) else s.supportSheetClose,
         onClose,
         full.testTag(if (asking) SponsorTags.REMIND else SponsorTags.CLOSE),
         quiet = true,
@@ -310,18 +314,19 @@ private fun ColumnScope.AskStep(
     note: String?,
     form: DeviceForm,
     firstFocus: FocusRequester,
+    supportNote: Boolean,
 ) {
     val s = LocalStrings.current
     // A window too short for the picture (a television at 720p, a phone on its side) drops it, so the button shows at once.
     if (showArt) SponsorArt(art, size = artSize)
     Text(
-        s.supportSheetTitle,
+        if (supportNote) s.supportNoteTitle else s.supportSheetTitle,
         style = MaterialTheme.typography.headlineSmall,
         color = Tone.text,
         textAlign = TextAlign.Center,
         modifier = Modifier.semantics { heading() },
     )
-    Text(s.supportSheetBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
+    SupportNoteBody(supportNote)
     SponsorAmountSlider(notches, selected, onSelect, form = form, focus = firstFocus)
     val notch = notches.getOrNull(selected)
     val paid = notch != null && notch.amount > 0 && notch.offered
@@ -334,6 +339,21 @@ private fun ColumnScope.AskStep(
         enabled = !busy || !paid,
     )
     if (note != null) NoteLine(note)
+    if (supportNote) {
+        SupportButton(s.supportNoteNotNow, onContinue, Modifier.fillMaxWidth().testTag(SponsorTags.NOT_NOW), quiet = true)
+    }
+}
+
+/** The sheet's body line, or the one honest support note: the words, then the small line that says it unlocks nothing. */
+@Composable
+private fun ColumnScope.SupportNoteBody(supportNote: Boolean) {
+    val s = LocalStrings.current
+    if (supportNote) {
+        Text(s.supportNoteBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
+        Text(s.supportNoteSmall, style = MaterialTheme.typography.bodySmall, color = Tone.muted, textAlign = TextAlign.Center, modifier = Modifier.testTag(SponsorTags.NOTE))
+    } else {
+        Text(s.supportSheetBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable
@@ -509,6 +529,7 @@ fun SponsorDialog(
     note: String? = null,
     art: Painter? = null,
     form: DeviceForm = deviceForm(),
+    supportNote: Boolean = false,
 ) {
     BasicAlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         SponsorFrame(form, narrow = true, onEscape = onEscape) {
@@ -526,6 +547,7 @@ fun SponsorDialog(
                 note = note,
                 art = art,
                 form = form,
+                supportNote = supportNote,
             )
         }
     }

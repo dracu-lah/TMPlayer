@@ -181,7 +181,7 @@ class PlayerSponsorTest {
         rule.waitUntil(5_000) { cardText().isNotEmpty() }
         sponsorButton().performClick()
         rule.waitUntil(5_000) { sponsor.host.ask != null }
-        assertEquals(SponsorAsk(SponsorPlace.PlayerEnd, asking = true), sponsor.host.ask)
+        assertEquals(SponsorAsk(SponsorPlace.PlayerEnd, asking = true), sponsor.host.ask?.copy(note = false))
         assertFalse(sponsor.isShown)
         rule.waitUntil(5_000) { counters().places[SponsorPlace.PlayerEnd]?.tapped == 1 }
     }

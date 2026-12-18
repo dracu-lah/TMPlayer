@@ -326,6 +326,7 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
             onBack = host::backOrPutOff,
             onEscape = host::putOff,
             index = ask.index,
+            supportNote = ask.note,
             onPick = host::pick,
             art = clayPainter(ClayPicture.Sponsor),
             form = DeviceForm.Desktop,
@@ -358,6 +359,7 @@ internal fun DesktopSponsorLayer(host: SponsorHost, settings: SettingsStore) {
             onDismiss = host::backOrPutOff,
             onEscape = host::putOff,
             asking = ask.asking,
+            supportNote = ask.note,
             art = clayPainter(ClayPicture.Sponsor),
             form = DeviceForm.Desktop,
         )

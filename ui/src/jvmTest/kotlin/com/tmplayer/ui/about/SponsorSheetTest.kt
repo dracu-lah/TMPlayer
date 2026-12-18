@@ -110,6 +110,7 @@ class SponsorSheetTest {
         form: DeviceForm = DeviceForm.Phone,
         start: SponsorStep = SponsorStep.Intro,
         asks: Boolean = true,
+        note: Boolean = false,
     ) {
         var step by remember { mutableStateOf(start) }
         SponsorSheet(
@@ -126,6 +127,7 @@ class SponsorSheetTest {
             asking = asks,
             onContinue = { calls.continued++ },
             form = form,
+            supportNote = note,
         )
     }
 
@@ -153,6 +155,19 @@ class SponsorSheetTest {
             assertFalse("the first step shows \"$banned\":\n$words", banned in words)
         }
         onNodeWithTag(SponsorTags.SLIDER).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the support note replaces the words once, keeps the coffee action and Not now, and unlocks nothing`() = runComposeUiTest {
+        val calls = Calls()
+        show { Sheet(upi, calls, note = true) }
+        assertEquals("40,000 downloads. Still one person.", s.supportNoteTitle)
+        onNodeWithText(s.supportNoteTitle).assertExists()
+        onNodeWithText(s.supportNoteBody).assertExists()
+        onNodeWithTag(SponsorTags.NOTE).assertTextEquals(s.supportNoteSmall)
+        onNodeWithTag(SponsorTags.SPONSOR).assertTextEquals(s.supportSponsorButton)
+        onNodeWithTag(SponsorTags.REMIND).assertTextEquals(s.supportNoteNotNow).performClick()
+        assertEquals(1, calls.close)
     }
 
     @Test

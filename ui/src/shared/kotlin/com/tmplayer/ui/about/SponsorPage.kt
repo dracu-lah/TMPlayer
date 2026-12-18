@@ -62,6 +62,7 @@ fun SponsorPage(
     note: String? = null,
     art: Painter? = null,
     form: DeviceForm = deviceForm(),
+    supportNote: Boolean = false,
 ) {
     val hold = remember { ClayHold() }
     BackHandler(enabled = true, onBack = onBack)
@@ -103,6 +104,7 @@ fun SponsorPage(
                     note = note,
                     art = art,
                     form = form,
+                    supportNote = supportNote,
                 )
             }
         }

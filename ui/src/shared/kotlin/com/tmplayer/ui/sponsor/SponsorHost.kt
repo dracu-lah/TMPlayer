@@ -51,6 +51,8 @@ data class SponsorAsk(
     val asking: Boolean,
     val step: SponsorStep = if (asking && place.fullScreen) SponsorStep.Amount else SponsorStep.Intro,
     val index: Int = UNPICKED,
+    /** The one honest support note stands in the sheet's words: Settings always, an ask until it was seen once. */
+    val note: Boolean = false,
 ) {
     /** The full screen page: no close button, no Maybe later link. */
     val page: Boolean get() = asking && place.fullScreen
@@ -137,6 +139,30 @@ class SponsorHost(
 
     private var returning = false
 
+    // Whether the support note was seen on this device; null until read, which counts as seen (fails closed).
+    private var noteSeen: Boolean? = null
+
+    init {
+        scope.launch {
+            try {
+                noteSeen = settings.supportNoteSeenNow()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun noteDue(): Boolean = noteSeen == false
+
+    /** The ask that is up showed the note: it was seen, so it is never shown by itself again. */
+    private fun noteWasSeen() {
+        if (ask?.note == true && ask?.asking == true) {
+            noteSeen = true
+            write { settings.markSupportNoteSeen() }
+        }
+    }
+
     /** Whether a payment screen may be shown at all: asking is on, nothing blocks it, and there is a way to pay. */
     val available: Boolean
         get() = SupportReminder.asking && !kidsLock && !pinProfile && way != null
@@ -151,7 +177,7 @@ class SponsorHost(
     /** The Settings row and About: the sheet with one Close, no clock. */
     fun openFromSettings() {
         if (!available) return
-        ask = SponsorAsk(SponsorPlace.Settings, asking = false)
+        ask = SponsorAsk(SponsorPlace.Settings, asking = false, note = true)
     }
 
     /** A card or a quiet row was pressed: the sheet with both exits. Counted as tapped, not as a second ask. */
@@ -159,7 +185,7 @@ class SponsorHost(
         if (!available) return
         cards.remove(place)
         write { settings.noteSponsorTapped(place) }
-        ask = SponsorAsk(place, asking = true)
+        ask = SponsorAsk(place, asking = true, note = noteDue())
     }
 
     /**
@@ -171,7 +197,8 @@ class SponsorHost(
         // A storage popup that is up keeps its place: asking now would count an ask nobody saw.
         if (StorageNudgeSession.up) return false
         if (!claim(place)) return false
-        ask = SponsorAsk(place, asking = true)
+        noteSeen = runCatching { settings.supportNoteSeenNow() }.getOrDefault(true)
+        ask = SponsorAsk(place, asking = true, note = noteDue())
         return true
     }
 
@@ -202,7 +229,8 @@ class SponsorHost(
     suspend fun showFirstRun(): Boolean {
         if (!available || up) return false
         if (!claimSetup()) return false
-        ask = SponsorAsk(SponsorPlace.Setup, asking = true)
+        noteSeen = runCatching { settings.supportNoteSeenNow() }.getOrDefault(true)
+        ask = SponsorAsk(SponsorPlace.Setup, asking = true, note = noteDue())
         return true
     }
 
@@ -237,12 +265,14 @@ class SponsorHost(
 
     /** Remind me (or Back, a swipe, the card's X): the next step of the 7, 14, 30 day ladder for every place. */
     fun remindLater(place: SponsorPlace) {
+        noteWasSeen()
         close(place)
         write { onDeclined(settings.sponsorRemindLater(now(), place)) }
     }
 
     /** Don't ask again: no place asks any more; the Settings row and About stay. */
     fun never(place: SponsorPlace) {
+        noteWasSeen()
         close(place)
         write { onDeclined(settings.sponsorDontAskAgain()) }
     }
@@ -263,6 +293,7 @@ class SponsorHost(
      */
     fun showScan(code: SponsorScan) {
         tapped(code.place)
+        noteWasSeen()
         beforeScan = ask
         ask = null
         scan = code
@@ -284,6 +315,7 @@ class SponsorHost(
 
     /** The sheet moves to [step] (Sponsor to the list of ways, a way to its amount). */
     fun go(step: SponsorStep) {
+        noteWasSeen()
         ask = ask?.copy(step = step)
     }
 
@@ -327,6 +359,7 @@ class SponsorHost(
 
     /** A UPI app or the Buy Me a Coffee page opened: the sheet goes, and the return asks how it went. */
     fun linkedOut() {
+        noteWasSeen()
         ask = null
         returning = true
     }

@@ -64,6 +64,8 @@ class SponsorHostTest {
         host.pinProfile = false
         host.gatesRead = true
         host.way = SponsorWay.Coffee()
+        // The device's note flag is read in the host's first moment; wait for it.
+        settle()
     }
 
     /** Ten days of use and a video watched to the end: every place's threshold but the download's. */
@@ -93,6 +95,33 @@ class SponsorHostTest {
         // Answered: the same prompt may come at the next moment.
         com.tmplayer.data.FirstUseAsks.reset()
         assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+    }
+
+    @Test
+    fun theSupportNoteShowsOnceInTheAskAndNotAgainAfterItIsDismissedAndSettingsAlwaysHasIt() {
+        open()
+        realUse()
+        settle()
+        assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
+        assertTrue("the first ask carries the note", host.ask?.note == true)
+        host.putOff()
+        settle()
+        assertTrue("dismissing stored that it was seen", runBlocking { store.supportNoteSeenNow() })
+        // A fresh host on the same store, a later ask: no note.
+        val again = SponsorHost(store, CoroutineScope(job + Dispatchers.Default)) { clock }
+        again.kidsLock = false
+        again.pinProfile = false
+        again.gatesRead = true
+        again.way = SponsorWay.Coffee()
+        settle()
+        clock += 40 * DAY
+        SupportReminder.resetSession()
+        assertTrue(runBlocking { again.prompt(SponsorPlace.FinishedVideo) })
+        assertFalse("seen once, never again", again.ask?.note == true)
+        again.dismiss()
+        // Settings always shows it.
+        again.openFromSettings()
+        assertTrue(again.ask?.note == true)
     }
 
     @Test
@@ -173,7 +202,7 @@ class SponsorHostTest {
         open()
         realUse()
         host.openFromSettings()
-        assertEquals(SponsorAsk(SponsorPlace.Settings, asking = false), host.ask)
+        assertEquals(SponsorAsk(SponsorPlace.Settings, asking = false, note = true), host.ask)
         host.dismiss()
         assertNull(host.ask)
         assertEquals(0L, counters().snoozedUntil)
@@ -187,7 +216,7 @@ class SponsorHostTest {
         assertFalse(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
         realUse()
         assertTrue(runBlocking { host.prompt(SponsorPlace.FinishedVideo) })
-        assertEquals(SponsorAsk(SponsorPlace.FinishedVideo, asking = true), host.ask)
+        assertEquals(SponsorAsk(SponsorPlace.FinishedVideo, asking = true, note = true), host.ask)
         host.dismiss()
         // One ask per run, whatever the place.
         assertFalse(runBlocking { host.claimCard(SponsorPlace.Home) })
@@ -249,7 +278,7 @@ class SponsorHostTest {
         host.open(SponsorPlace.Home)
         settle()
         assertFalse(SponsorPlace.Home in host.cards)
-        assertEquals(SponsorAsk(SponsorPlace.Home, asking = true), host.ask)
+        assertEquals(SponsorAsk(SponsorPlace.Home, asking = true, note = true), host.ask)
         assertEquals(1, counters().places[SponsorPlace.Home]?.tapped)
     }
 
@@ -360,7 +389,7 @@ class SponsorHostTest {
         assertTrue(host.firstRunReady)
         assertFalse(host.firstRunOpen)
         assertTrue(runBlocking { host.showFirstRun() })
-        assertEquals(SponsorAsk(SponsorPlace.Setup, asking = true), host.ask)
+        assertEquals(SponsorAsk(SponsorPlace.Setup, asking = true, note = true), host.ask)
         assertTrue(host.firstRunOpen)
         val shown = counters()
         assertEquals(1, shown.places[SponsorPlace.Setup]?.shown)
@@ -486,7 +515,7 @@ class SponsorHostTest {
         assertTrue(host.up)
         host.scanBack()
         assertNull(host.scan)
-        assertEquals(SponsorAsk(SponsorPlace.Home, asking = true), host.ask)
+        assertEquals(SponsorAsk(SponsorPlace.Home, asking = true, note = true), host.ask)
         settle()
         // The card's press and then Sponsor's, each counted at the place.
         assertEquals(2, counters().places[SponsorPlace.Home]?.tapped)
