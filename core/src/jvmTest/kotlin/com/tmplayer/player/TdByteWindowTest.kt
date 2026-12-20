@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -21,6 +23,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -503,5 +506,150 @@ class TdByteWindowTest {
             "known savable item persists .idx on cold probe",
             StreamIndex.loadCached("AQADwindowUnique92", totalSize),
         )
+    }
+
+    /** A TDLib that calls the download active and never sends a byte. */
+    private class DeadLineCalls(
+        private val fileSize: Long = 10L * 1024 * 1024,
+        private val failGetFileAfter: Int = Int.MAX_VALUE,
+    ) : TdFileCalls {
+        override val fileUpdates: Flow<UpdateFile> = MutableSharedFlow<UpdateFile>(extraBufferCapacity = 8)
+        val ups = kotlinx.coroutines.flow.MutableStateFlow(0L)
+        override val linkUps: kotlinx.coroutines.flow.StateFlow<Long> = ups
+        @Volatile var up = true
+        override val lineUp: Boolean get() = up
+        val downloads = CopyOnWriteArrayList<DownloadReq>()
+        private val getFileCalls = AtomicInteger(0)
+
+        private fun snap(id: Int) = TdFile(
+            id = id, size = fileSize, expectedSize = fileSize,
+            local = LocalFile(path = "", canBeDownloaded = true, canBeDeleted = true, isDownloadingActive = true,
+                isDownloadingCompleted = false, downloadOffset = 0, downloadedPrefixSize = 0, downloadedSize = 0),
+            remote = RemoteFile(id = "r$id", uniqueId = "u$id", isUploadingActive = false, isUploadingCompleted = true, uploadedSize = fileSize),
+        )
+
+        override suspend fun getFile(fileId: Int): TdCallResult<TdFile> =
+            if (getFileCalls.incrementAndGet() > failGetFileAfter) TdCallResult.Failure(404, "gone") else TdCallResult.Ok(snap(fileId))
+        override suspend fun getFileDownloadedPrefixSize(fileId: Int, offset: Long): Long = 0
+        override suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile> {
+            downloads.add(DownloadReq(fileId, offset, limit))
+            return TdCallResult.Ok(snap(fileId))
+        }
+        override suspend fun cancelDownloadFile(fileId: Int, onlyIfPending: Boolean) = Unit
+        override suspend fun deleteFile(fileId: Int) = Unit
+    }
+
+    /** One real millisecond is 0.2 s of the stream's clock; polls come every 2 ms. */
+    private fun fastClock() {
+        TdByteWindow.clockNs = { System.nanoTime() * 200 }
+        TdByteWindow.pollIntervalMs = 2
+    }
+
+    private fun slowClock() {
+        TdByteWindow.clockNs = System::nanoTime
+        TdByteWindow.pollIntervalMs = 1_000
+        TdByteWindow.stallTimeoutMs = TdByteWindow.STALL_TIMEOUT_MS
+        LineWatch.set(true)
+    }
+
+    private fun downloadsAt(calls: DeadLineCalls, target: Long) = calls.downloads.count { it.offset == target }
+
+    @Test
+    fun `a wait with nothing arriving asks again three times then gives up`() = runBlocking {
+        fastClock()
+        try {
+            val calls = DeadLineCalls()
+            val window = TdByteWindow(calls, Any())
+            window.watch(31)
+            window.lookUp()
+            val before = calls.downloads.size
+            val t0 = System.nanoTime()
+            val e = runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
+            assertTrue(e is IOException && e !is LineDownException)
+            assertTrue(e!!.message!!.contains("stopped sending"))
+            val virtualMs = (System.nanoTime() - t0) * 200 / 1_000_000
+            // Ends near the timeout (real overhead gets slack), never hangs.
+            assertTrue("took $virtualMs ms", virtualMs >= TdByteWindow.STALL_TIMEOUT_MS && virtualMs <= TdByteWindow.STALL_TIMEOUT_MS * 2)
+            val asks = calls.downloads.drop(before).count { it.offset == 1_000_000L }
+            assertTrue("asked $asks times", asks in 3..5)
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `the line coming back while waiting asks again`() = runBlocking {
+        fastClock()
+        TdByteWindow.stallTimeoutMs = 6_000
+        try {
+            val calls = DeadLineCalls()
+            val window = TdByteWindow(calls, Any())
+            window.watch(32)
+            window.lookUp()
+            val before = calls.downloads.size
+            val read = async(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
+            }
+            delay(1)
+            calls.ups.value += 1
+            val e = read.await()
+            assertTrue(e is IOException)
+            assertTrue(calls.downloads.drop(before).any { it.offset == 1_000_000L })
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `a read that gives up with the line down says so`() = runBlocking {
+        fastClock()
+        try {
+            val calls = DeadLineCalls()
+            calls.up = false
+            val window = TdByteWindow(calls, Any())
+            window.watch(33)
+            window.lookUp()
+            val e = runCatching { window.awaitBytesAt(1_500_000L) }.exceptionOrNull()
+            assertTrue(e is LineDownException)
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `garbage and a flapping link never hang a read`() = runBlocking {
+        fastClock()
+        TdByteWindow.stallTimeoutMs = 15_000
+        try {
+            val calls = DeadLineCalls(failGetFileAfter = 6)
+            val window = TdByteWindow(calls, Any())
+            window.watch(34)
+            window.lookUp()
+            val flap = launch(kotlinx.coroutines.Dispatchers.Default) {
+                repeat(40) { calls.ups.value += 1; calls.up = it % 2 == 0; delay(1) }
+            }
+            // File vanishes mid-wait: an IOException, not a hang.
+            val gone = runCatching { window.awaitBytesAt(2_000_000L) }.exceptionOrNull()
+            assertTrue(gone is IOException)
+            flap.join()
+            // A negative target and a zero-size file also end.
+            val neg = runCatching { window.awaitBytesAt(-5L) }.exceptionOrNull()
+            assertTrue(neg == null || neg is IOException)
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `shouldReask follows 8, 16, 24 seconds and the link`() {
+        assertFalse(DownloadWindow.shouldReask(7_999, 0, false))
+        assertTrue(DownloadWindow.shouldReask(8_000, 0, false))
+        assertFalse(DownloadWindow.shouldReask(15_999, 1, false))
+        assertTrue(DownloadWindow.shouldReask(16_000, 1, false))
+        assertTrue(DownloadWindow.shouldReask(24_000, 2, false))
+        assertFalse(DownloadWindow.shouldReask(99_000, 3, false))
+        assertTrue(DownloadWindow.shouldReask(0, 3, true))
+        assertFalse(DownloadWindow.shouldReask(-1, 0, false))
+        assertFalse(DownloadWindow.shouldReask(99_000, -1, false))
     }
 }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -61,7 +62,37 @@ internal interface TdFileCalls {
     suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile>
     suspend fun cancelDownloadFile(fileId: Int, onlyIfPending: Boolean)
     suspend fun deleteFile(fileId: Int)
+
+    /** Counts each time the line to Telegram came back or was forced to reconnect. */
+    val linkUps: StateFlow<Long> get() = LineWatch.ups
+
+    /** Whether Telegram's link reads up right now. */
+    val lineUp: Boolean get() = LineWatch.up
 }
+
+/**
+ * What the byte window needs to know about the line to Telegram. `Td` feeds it: [lineBack] on each
+ * transition to up and on each forced `setNetworkType`, [set] on every link change.
+ */
+object LineWatch {
+    private val _ups = MutableStateFlow(0L)
+    val ups: StateFlow<Long> = _ups
+
+    @Volatile
+    var up: Boolean = true
+        private set
+
+    fun set(isUp: Boolean) {
+        up = isUp
+    }
+
+    fun lineBack() {
+        _ups.value += 1
+    }
+}
+
+/** A read gave up while the line to Telegram was down: the viewer is told so, not given a decoder error. */
+class LineDownException : IOException(Failures.OFFLINE)
 
 internal class RealTdFileCalls(val td: TdlClient) : TdFileCalls {
     override val fileUpdates: Flow<UpdateFile> get() = td.fileUpdates
@@ -597,16 +628,38 @@ class TdByteWindow internal constructor(
         }
         if (isFar(target)) probeAt(s, target)?.let { return it }
 
-        val deadline = System.nanoTime() + STALL_TIMEOUT_MS * 1_000_000
-        var nudgeAt = System.nanoTime() + NUDGE_AFTER_MS * 1_000_000
+        val deadline = clockNs() + stallTimeoutMs * 1_000_000
+        var nudgeAt = clockNs() + NUDGE_AFTER_MS * 1_000_000
         var totalAtAsk = s.downloadedTotal
         var nudges = 0
+        var lastTotal = s.downloadedTotal
+        var lastMoveAt = clockNs()
+        var idleAsks = 0
+        var linkSeen = calls.linkUps.value
         while (available == 0L) {
             if (shut) throw IOException("File $fileId was closed while a read waited")
             val known = s.window
+            val total = s.downloadedTotal
+            if (total != lastTotal) {
+                lastTotal = total
+                lastMoveAt = clockNs()
+            }
+            val linkNow = calls.linkUps.value
+            val linkChanged = linkNow != linkSeen
+            linkSeen = linkNow
+            if (DownloadWindow.shouldReask((clockNs() - lastMoveAt) / 1_000_000, idleAsks, linkChanged)) {
+                if (!linkChanged) idleAsks++
+                Logger.i(TAG, "No bytes at $target of file $fileId; line back or idle, asking again (${if (linkChanged) "link" else idleAsks})")
+                if (!OfflineDownloads.isDownloading(fileId)) {
+                    calls.cancelDownloadFile(fileId, onlyIfPending = false)
+                }
+                requestDownloadFrom(target)
+                lastMoveAt = clockNs()
+                if (linkChanged) idleAsks = 0
+            }
             if (
                 s.downloading &&
-                System.nanoTime() >= nudgeAt &&
+                clockNs() >= nudgeAt &&
                 s.downloadedTotal - totalAtAsk >= NUDGE_ELSEWHERE_BYTES
             ) {
                 val from = if (nudges % 2 == 0) target else target - target % NUDGE_ALIGN_BYTES
@@ -616,7 +669,7 @@ class TdByteWindow internal constructor(
                     calls.cancelDownloadFile(fileId, onlyIfPending = false)
                 }
                 requestDownloadFrom(from)
-                nudgeAt = System.nanoTime() + NUDGE_AFTER_MS * 1_000_000
+                nudgeAt = clockNs() + NUDGE_AFTER_MS * 1_000_000
                 totalAtAsk = s.downloadedTotal
             }
             if (DownloadWindow.needsRestart(
@@ -632,7 +685,7 @@ class TdByteWindow internal constructor(
             }
 
             val seen = s.revision.value
-            val heard = withTimeoutOrNull(POLL_INTERVAL_MS) {
+            val heard = withTimeoutOrNull(pollIntervalMs) {
                 s.revision.first { it != seen }
             } != null
 
@@ -643,7 +696,8 @@ class TdByteWindow internal constructor(
                     ?: throw IOException("File $fileId disappeared")
                 available(s, fresh, target)
             }
-            if (available == 0L && System.nanoTime() >= deadline) {
+            if (available == 0L && clockNs() >= deadline) {
+                if (!calls.lineUp) throw LineDownException()
                 throw IOException("Telegram stopped sending file $fileId at byte $target")
             }
         }
@@ -1251,6 +1305,11 @@ class TdByteWindow internal constructor(
 
         /** How long a read may wait for its byte before the stream is declared stalled. */
         const val STALL_TIMEOUT_MS = 60_000L
+
+        /** Test hooks: a faster clock and poll so a 60 s wait runs in milliseconds. */
+        internal var clockNs: () -> Long = System::nanoTime
+        internal var pollIntervalMs: Long = POLL_INTERVAL_MS
+        internal var stallTimeoutMs: Long = STALL_TIMEOUT_MS
 
         private const val PLAYBACK_PRIORITY = 32
         private const val POLL_INTERVAL_MS = 1_000L
