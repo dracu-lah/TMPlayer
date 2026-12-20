@@ -75,6 +75,14 @@ object DownloadWindow {
         return idleMs >= NUDGE_IDLE_MS * (asked + 1)
     }
 
+    /**
+     * Whether coming back after [awayMs] tells TDLib the network again: away more than 30 s, and
+     * not already done within the last 30 s ([sinceLastWakeMs]). Negative input never does.
+     */
+    fun wakeNeedsReconnect(awayMs: Long, sinceLastWakeMs: Long): Boolean =
+        awayMs > WAKE_AWAY_MS && sinceLastWakeMs > WAKE_AWAY_MS
+
+    const val WAKE_AWAY_MS = 30_000L
     const val NUDGE_IDLE_MS = 8_000L
     const val MAX_IDLE_ASKS = 3
 

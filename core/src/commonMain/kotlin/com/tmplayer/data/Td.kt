@@ -1678,13 +1678,34 @@ object Td {
     fun onForegroundChanged(visible: Boolean) {
         if (foreground.value == visible) return
         foreground.value = visible
-        if (!visible) return
+        if (!visible) {
+            leftAtMs = System.currentTimeMillis()
+            return
+        }
+        if (leftAtMs != 0L && _link.value.isUp) onWake(System.currentTimeMillis() - leftAtMs)
         foregroundEpoch.value++
         val td = current ?: return
         if (_auth.value !is AuthState.Ready || _link.value.isUp) return
         Logger.i(TAG, "back in view with no line; reopening connections")
         scope.launch { tellNetworkType(td, force = true) }
     }
+
+    /**
+     * The screen came back after [awayMs] (sleep, standby, Doze). Away more than 30 s, TDLib
+     * is told the network again even when the link reads up: its sockets may be dead and a read would
+     * wait out its 60 s ([com.tmplayer.player.DownloadWindow.wakeNeedsReconnect]).
+     */
+    fun onWake(awayMs: Long, nowMs: Long = System.currentTimeMillis()) {
+        if (!com.tmplayer.player.DownloadWindow.wakeNeedsReconnect(awayMs, nowMs - lastWakeAtMs)) return
+        val td = current ?: return
+        if (_auth.value !is AuthState.Ready) return
+        lastWakeAtMs = nowMs
+        Logger.i(TAG, "woke after ${awayMs / 1000} s; asking TDLib to reconnect")
+        scope.launch { tellNetworkType(td, force = true) }
+    }
+
+    private var lastWakeAtMs = 0L
+    private var leftAtMs = 0L
 
     private suspend fun tellNetworkType(td: TdlClient, force: Boolean = false) {
         val facts = _network.value

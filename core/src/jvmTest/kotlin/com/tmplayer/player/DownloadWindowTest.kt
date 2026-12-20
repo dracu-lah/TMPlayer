@@ -514,4 +514,15 @@ class DownloadWindowTest {
     fun `the back buffer and its alignment stay inside the seek slack`() {
         assertTrue(LowStorageWindow.BACK_BYTES + LowStorageWindow.ALIGN_BYTES <= DownloadWindow.FORWARD_SLACK_BYTES)
     }
+
+    @Test
+    fun `wake reconnects only after a long away and not twice in a row`() {
+        assertFalse(DownloadWindow.wakeNeedsReconnect(30_000, 1_000_000))
+        assertTrue(DownloadWindow.wakeNeedsReconnect(30_001, 1_000_000))
+        assertFalse(DownloadWindow.wakeNeedsReconnect(120_000, 5_000))
+        // Garbage: negative or absurd values never throw.
+        assertFalse(DownloadWindow.wakeNeedsReconnect(-1, 1_000_000))
+        assertFalse(DownloadWindow.wakeNeedsReconnect(Long.MIN_VALUE, Long.MIN_VALUE))
+        assertTrue(DownloadWindow.wakeNeedsReconnect(Long.MAX_VALUE, Long.MAX_VALUE))
+    }
 }

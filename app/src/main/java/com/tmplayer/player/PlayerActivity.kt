@@ -358,6 +358,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The switch [statusDecoder] would make, worked out from the failure on screen. */
     private var decoderPlan: DecoderSwitch.Plan? = null
 
+    /** When this screen last stopped, for [Td.onWake]; 0 before the first stop. */
+    private var stoppedAtMs = 0L
+
     /** The stuck stop on FFmpeg went back to the device decoder for this video already: once, never a loop. */
     private var hardwareHopTried = false
 
@@ -6981,6 +6984,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 leaveForSignIn()
                 return
             }
+            // The stream gave up while the line to Telegram was down: say so, with Retry, no decoder step.
+            if (generateSequence<Throwable>(error) { it.cause }.take(MAX_CAUSE_HOPS).any { it is com.tmplayer.player.LineDownException }) {
+                Log.w(START_TAG, "Line to Telegram down for file $fileId; Retry offered")
+                showError(Failures.OFFLINE)
+                return
+            }
             // The container points past the last byte there is: no decoder, engine or retry
             // reads bytes the file does not have, so the sheet says which part is wanting (TMP-5XBU).
             if (EngineFailures.isReadPastEnd(error)) {
@@ -13163,6 +13172,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             finish()
             return
         }
+        // Back from sleep or standby: TDLib is asked to reconnect, as Telegram's own apps do on resume.
+        if (stoppedAtMs != 0L) Td.onWake(System.currentTimeMillis() - stoppedAtMs)
         if (openingFilm) watchOpening()
         // Back in front: the session comes home from the notification, the sound never stopped,
         // and the picture comes back on (turned off only while nobody could see it).
@@ -13232,6 +13243,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     override fun onStop() {
         super.onStop()
+        stoppedAtMs = System.currentTimeMillis()
         steadyRate()
         controls?.cancelLiveScrub()
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
