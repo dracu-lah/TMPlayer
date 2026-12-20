@@ -1903,7 +1903,7 @@
   },
   "main": {
     "archived": "{title} arquivado",
-    "back_again": "Toque em Voltar de novo para sair",
+    "back_again": "Toque em Voltar de novo para ir à barra de menu",
     "back_online": "De volta online. Biblioteca atualizada.",
     "connect_to_play": "Conecte-se à internet para reproduzir este vídeo.",
     "crash_always": "Sempre enviar relatórios de falhas",

@@ -1903,7 +1903,7 @@
   },
   "main": {
     "archived": "{title} 보관됨",
-    "back_again": "나가려면 뒤로를 한 번 더 누르세요",
+    "back_again": "메뉴 바로 가려면 뒤로를 한 번 더 누르세요",
     "back_online": "다시 온라인이에요. 라이브러리를 업데이트했어요.",
     "connect_to_play": "이 영상을 재생하려면 인터넷에 연결하세요.",
     "crash_always": "충돌 보고서 항상 보내기",

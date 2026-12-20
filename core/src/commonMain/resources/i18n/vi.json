@@ -1903,7 +1903,7 @@
   },
   "main": {
     "archived": "Đã lưu trữ {title}",
-    "back_again": "Nhấn Quay lại lần nữa để thoát",
+    "back_again": "Nhấn Quay lại lần nữa để về thanh menu",
     "back_online": "Đã có mạng trở lại. Thư viện đã được cập nhật.",
     "connect_to_play": "Hãy kết nối internet để phát video này.",
     "crash_always": "Luôn gửi báo cáo sự cố",

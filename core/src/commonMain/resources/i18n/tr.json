@@ -1903,7 +1903,7 @@
   },
   "main": {
     "archived": "{title} arşivlendi",
-    "back_again": "Çıkmak için Geri'ye tekrar bas",
+    "back_again": "Menü çubuğuna gitmek için Geri'ye tekrar bas",
     "back_online": "Yeniden çevrimiçi. Kitaplık güncellendi.",
     "connect_to_play": "Bu videoyu oynatmak için internete bağlan.",
     "crash_always": "Çökme raporlarını her zaman gönder",

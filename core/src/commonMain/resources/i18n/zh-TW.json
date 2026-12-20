@@ -1903,7 +1903,7 @@
   },
   "main": {
     "archived": "已封存 {title}",
-    "back_again": "再按一次返回鍵即可離開",
+    "back_again": "再按一次返回鍵進入選單列",
     "back_online": "已恢復連線。媒體庫已更新。",
     "connect_to_play": "請連上網路以播放這部影片。",
     "crash_always": "一律傳送當機報告",

@@ -1903,7 +1903,7 @@
   },
   "main": {
     "archived": "Zarchiwizowano: {title}",
-    "back_again": "Naciśnij Wstecz ponownie, aby wyjść",
+    "back_again": "Naciśnij Wstecz ponownie, aby przejść do paska menu",
     "back_online": "Połączenie wróciło. Biblioteka zaktualizowana.",
     "connect_to_play": "Połącz się z internetem, aby odtworzyć ten film.",
     "crash_always": "Zawsze wysyłaj raporty o awariach",

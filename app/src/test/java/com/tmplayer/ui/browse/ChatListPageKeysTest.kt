@@ -16,6 +16,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -154,9 +157,70 @@ class ChatListPageKeysTest {
         frames()
         assertEquals("the first Back only goes to the top", 0, leaves)
         assertTrue("on the first rows", indexOnFocus() <= 12)
-        rule.onNodeWithText("Press Back again to leave").assertExists()
+        rule.onNodeWithText("Press Back again for the menu bar").assertExists()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         frames(2)
         assertEquals("the second Back leaves", 1, leaves)
+    }
+}
+
+/**
+ * D1: typing in the search line changes the list's first chat each letter; while the remote is on
+ * the search line (`mayTakeFocus` false) the list must not pull the focus to its first row.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+class ChatListTypingKeepsFocusTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    @After
+    fun tearDown() {
+        FormFactor.override(false)
+        Motion.reduced = false
+    }
+
+    private fun chat(id: Long) = ChatSummary(id, "Chat %04d".format(id), miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel, unreadCount = 0)
+
+    @Test
+    fun `the first chat changing while the search line holds the remote leaves the focus there`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val away = FocusRequester()
+        val list = androidx.compose.runtime.mutableStateOf((1L..20L).map(::chat))
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    Box(Modifier.size(20.dp).focusRequester(away).focusable().testTag("search"))
+                    Box(Modifier.fillMaxSize().padding(top = 24.dp)) {
+                        ChatSection(
+                            chats = list.value,
+                            favorites = emptySet(),
+                            recentChats = emptyList(),
+                            insets = TouchInsets,
+                            autoFocus = true,
+                            mayTakeFocus = { false },
+                            onOpenChat = {},
+                            onHold = {},
+                            launchChatId = 0,
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.runOnUiThread { away.requestFocus() }
+        rule.waitForIdle()
+        list.value = (5L..20L).map(::chat)
+        rule.waitForIdle()
+        list.value = (9L..20L).map(::chat)
+        rule.waitForIdle()
+        rule.onNodeWithTag("search").assertIsFocused()
     }
 }
