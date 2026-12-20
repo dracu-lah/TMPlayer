@@ -514,4 +514,33 @@ class DownloadWindowTest {
     fun `the back buffer and its alignment stay inside the seek slack`() {
         assertTrue(LowStorageWindow.BACK_BYTES + LowStorageWindow.ALIGN_BYTES <= DownloadWindow.FORWARD_SLACK_BYTES)
     }
+
+    @Test
+    fun `playing a file never deletes it, a roll or a far seek asks from the offset and keeps what is held`() {
+        val held = listOf(r(0, w))
+        val rolled = LowStorageWindow.planKeeping(held, w - 1 * mb, film, w, roll = true)
+        assertFalse(rolled.deleteFirst)
+        assertTrue(rolled.ranges.any { it.start == 0L })
+        val far = LowStorageWindow.planKeeping(held, 700 * mb, film, w)
+        assertFalse(far.deleteFirst)
+        assertTrue(far.limit > 0)
+        assertTrue(far.ranges.any { it.start <= 700 * mb && it.end > 700 * mb })
+        // Garbage: unknown size, offset 0 on an empty disk.
+        assertFalse(LowStorageWindow.planKeeping(emptyList(), 0, 0, w, roll = true).deleteFirst)
+        assertFalse(LowStorageWindow.planKeeping(emptyList(), 0, film, 0, roll = true).deleteFirst)
+        // Where nothing would be deleted anyway the answer is the plain plan.
+        assertEquals(LowStorageWindow.plan(emptyList(), 0, film, w), LowStorageWindow.planKeeping(emptyList(), 0, film, w))
+    }
+
+    @Test
+    fun `a played file is never reported as to be deleted`() {
+        LowStorageStreams.allow(4242, w)
+        try {
+            LowStorageStreams.plan(4242, 0, film)
+            assertFalse(LowStorageStreams.plan(4242, 800 * mb, film, roll = true)!!.deleteFirst)
+            assertFalse(LowStorageStreams.wouldDelete(4242, 900 * mb, film))
+        } finally {
+            LowStorageStreams.revoke(4242)
+        }
+    }
 }

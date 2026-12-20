@@ -3250,11 +3250,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun targetBufferBytes(): Int {
         val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
             ?: return com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW
+        val avail = runCatching { android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo).availMem }.getOrDefault(0L)
         return com.tmplayer.data.MemoryBudget.playerBufferBytes(
             lowRamDevice = manager.isLowRamDevice,
             memoryClassMb = manager.memoryClass,
             tight = com.tmplayer.data.LowEndProbe.isMemoryTight(this),
             tv = FormFactor.isTv(this),
+            availRamBytes = avail,
         )
     }
 

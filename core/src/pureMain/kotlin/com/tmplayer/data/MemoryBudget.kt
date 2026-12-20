@@ -68,23 +68,50 @@ object MemoryBudget {
      * A TV stick or box reports a roomy heap but has 1 to 2 GB in all, shared with the decoder and
      * the picture: 1.27.1's 20 MB played there, the 64 MB that followed lagged.
      */
-    fun playerBufferBytes(lowRamDevice: Boolean, memoryClassMb: Int, tight: Boolean, tv: Boolean): Int = when {
-        tight && memoryClassMb in 1..SMALL_HEAP_MB -> PLAYER_BUFFER_SMALLEST
-        lowRamDevice || memoryClassMb < SMALL_HEAP_MB || tight -> PLAYER_BUFFER_LOW
-        tv && memoryClassMb < LARGE_HEAP_MB -> PLAYER_BUFFER_LOW
-        memoryClassMb >= LARGE_HEAP_MB -> PLAYER_BUFFER_LARGE
-        else -> PLAYER_BUFFER_MID
+    fun playerBufferBytes(
+        lowRamDevice: Boolean,
+        memoryClassMb: Int,
+        tight: Boolean,
+        tv: Boolean,
+        availRamBytes: Long = 0,
+    ): Int {
+        val base = when {
+            tight && memoryClassMb in 1..SMALL_HEAP_MB -> PLAYER_BUFFER_SMALLEST
+            lowRamDevice || memoryClassMb < SMALL_HEAP_MB || tight -> PLAYER_BUFFER_LOW
+            tv && memoryClassMb < LARGE_HEAP_MB -> PLAYER_BUFFER_LOW
+            memoryClassMb >= LARGE_HEAP_MB -> PLAYER_BUFFER_LARGE
+            else -> PLAYER_BUFFER_MID
+        }
+        return if (tv && base <= PLAYER_BUFFER_LOW) scaledBufferBytes(base, memoryClassMb, availRamBytes) else base
     }
+
+    /**
+     * A TV's small buffer ([base], never lowered: it is the floor that 1.5 GB boxes ran on) grown
+     * with the RAM free right now ([availRamBytes], `ActivityManager.MemoryInfo.availMem`): an
+     * eighth of it, and never past a fifth of the heap ([memoryClassMb]) or [PLAYER_BUFFER_TV_MAX].
+     * 4K at 40 to 80 Mbps fills 16 MB in 2 to 3 s, which RZ9D showed as `readWaitMs` of 3 to 5 s.
+     * An unknown or garbage reading (0, negative) or heap leaves [base].
+     */
+    fun scaledBufferBytes(base: Int, memoryClassMb: Int, availRamBytes: Long): Int {
+        if (availRamBytes <= 0 || memoryClassMb <= 0) return base
+        val byHeap = memoryClassMb.toLong() * 1024 * 1024 / 5
+        val cap = minOf(availRamBytes / 8, byHeap, PLAYER_BUFFER_TV_MAX.toLong())
+        return maxOf(base.toLong(), cap).toInt()
+    }
+
+    /** The most a TV's buffer grows to with free RAM: about 13 s of a 40 Mbps remux, under [PLAYER_BUFFER_MID]. */
+    const val PLAYER_BUFFER_TV_MAX = 48 * 1024 * 1024
 
     /**
      * How far past its byte target ([targetBytes]) the player may load to reach the time it needs
      * ([com.tmplayer.player.AheadFirstLoadControl]): half again on [PLAYER_BUFFER_SMALLEST] (24 MB),
-     * twice it on [PLAYER_BUFFER_LOW], where a big buffer is what gets the app
+     * twice it on [PLAYER_BUFFER_LOW], half again on a grown TV buffer, where a big buffer is what gets the app
      * killed, else three fifths of the heap ([maxHeapBytes]), never under the target itself.
      */
     fun playerBufferCeiling(targetBytes: Int, maxHeapBytes: Long): Long = when {
         targetBytes <= PLAYER_BUFFER_SMALLEST -> targetBytes.toLong() * 3 / 2
         targetBytes <= PLAYER_BUFFER_LOW -> 2L * targetBytes
+        targetBytes < PLAYER_BUFFER_MID -> minOf(targetBytes.toLong() * 3 / 2, maxOf(targetBytes.toLong(), maxHeapBytes / 5 * 3))
         else -> maxOf(targetBytes.toLong(), maxHeapBytes / 5 * 3)
     }
 }

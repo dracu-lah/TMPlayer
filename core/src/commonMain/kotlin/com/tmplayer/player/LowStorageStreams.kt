@@ -68,7 +68,7 @@ object LowStorageStreams {
         // The download queue shares this file in TDLib: it is the viewer's now, and not ours to
         // delete or to cut short.
         if (OfflineDownloads.isDownloading(fileId)) return null
-        val request = LowStorageWindow.plan(state.ranges, offset, size, state.window, roll, indexAt(fileId))
+        val request = LowStorageWindow.planKeeping(state.ranges, offset, size, state.window, roll, indexAt(fileId))
         state.ranges = request.ranges
         return request
     }
@@ -87,13 +87,14 @@ object LowStorageStreams {
         return answer.use
     }
 
-    /** Whether a request from [offset] of [fileId] would delete the file first. Records nothing. */
+    /**
+     * Whether a request from [offset] of [fileId] would delete the file first. Never: a file in
+     * this registry is being played, and [plan] ([LowStorageWindow.planKeeping]) does not delete
+     * under a player. Kept for the callers that guard a delete.
+     */
     @Synchronized
-    fun wouldDelete(fileId: Int, offset: Long, size: Long): Boolean {
-        val state = files[fileId] ?: return false
-        if (OfflineDownloads.isDownloading(fileId)) return false
-        return LowStorageWindow.plan(state.ranges, offset, size, state.window, indexStart = indexAt(fileId)).deleteFirst
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun wouldDelete(fileId: Int, offset: Long, size: Long): Boolean = false
 
     /** Whether [position] of [fileId] lies in a stretch the mode asked for or found on the disk. */
     @Synchronized
