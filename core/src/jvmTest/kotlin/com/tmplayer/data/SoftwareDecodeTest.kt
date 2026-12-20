@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -125,5 +126,28 @@ class SoftwareDecodeTest {
         assertFalse(hop(starved = true))
         assertFalse(hop(software = false))
         assertFalse(hop(hw = false))
+    }
+
+    @Test
+    fun `a picture with no size, no codec or a nan frame rate never throws in the judge`() {
+        val cpu = DecodeJudge.Cpu(4, 1.7f, false)
+        for (mime in listOf("", "video/unknown", DecodeJudge.MIME_HEVC)) {
+            for (fps in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+                val picture = DecodeJudge.Picture(mime, 8, 0, 0, fps)
+                DecodeJudge.judge(picture, hardware = false, cpu = cpu)
+                DecodeJudge.load(picture, cpu)
+            }
+        }
+        assertFalse(SoftwareDecode.vetoSoftwarePick(tv = true, softwarePick = true, tooSlow = false, hardwareListed = false))
+    }
+
+    @Test
+    fun `the hop back to hardware is once only`() {
+        var hopped = false
+        var hops = 0
+        repeat(3) {
+            if (SoftwareDecode.hopBackToHardware(true, true, false, true, true, hopped)) { hops++; hopped = true }
+        }
+        assertEquals(1, hops)
     }
 }

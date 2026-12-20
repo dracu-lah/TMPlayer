@@ -126,7 +126,9 @@ object DeviceDecode {
             ) ?: return false
             val tooSlow = DecodeJudge.judge(picture, hardware = false, cpu = cpu, remembered = remembered(picture)) ==
                 DecodeJudge.Verdict.SOFTWARE_TOO_SLOW
-            val hardware = HardwareDecoders.has(appContext, formatOf(picture))
+            // Unknown size or codec: the pick is kept. The chip must list the profile (10-bit HDR included).
+            val known = picture.width > 0 && picture.height > 0
+            val hardware = known && HardwareDecoders.fitOf(appContext, formatOf(picture)) != CodecLevel.Fit.NONE
             if (tooSlow) {
                 android.util.Log.i("TMPlayer", "Software pick on ${picture.label}: load ${DecodeJudge.load(picture, cpu)}% of $cpu, hardware listed=$hardware")
             }

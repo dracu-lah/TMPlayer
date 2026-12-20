@@ -3314,8 +3314,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (pickSoftware == true && DeviceDecode.softwarePickVetoed(currentItem(), softwarePick = true)) {
             Log.i(START_TAG, "software pick ignored for file $fileId: the picture is too slow in software here, the device decoder takes it")
             pickSoftware = false
-            dropSoftwarePick()
-            feedback?.message(L.playerDecoderSoftwareSlow, holdMs = SEEK_NOTICE_MS)
+            // Only the viewer's own pick for this video is forgotten and said; a device pick is set aside quietly.
+            if (decision?.reason == EngineReason.VideoPick) {
+                dropSoftwarePick()
+                feedback?.message(L.playerDecoderSoftwareSlow, holdMs = SEEK_NOTICE_MS)
+            }
         }
         // A pick that cannot run here is said once, so the chip's HW is not a mystery (T9).
         if (decision?.reason == EngineReason.PickUnavailable || decision?.reason == EngineReason.PickCrashed) {
@@ -6997,7 +7000,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     tv = FormFactor.isTv(this@PlayerActivity),
                     stuck = EngineFailures.isStuckPlaying(error),
                     starved = starved,
-                    softwareChosen = DecoderSwitch.softwareVideoChosen(player),
+                    // Only a software choice the viewer made or the judge calls too slow: not the app's own fallback to FFmpeg.
+                    softwareChosen = DecoderSwitch.softwareVideoChosen(player) && (
+                        pickSoftware == true ||
+                            DeviceDecode.softwareVerdictOf(stalled) == com.tmplayer.data.DecodeJudge.Verdict.SOFTWARE_TOO_SLOW
+                        ),
                     hardwareListed = runCatching { HardwareDecoders.has(this@PlayerActivity, stalled) }.getOrDefault(false),
                     alreadyHopped = hardwareHopTried,
                 )
