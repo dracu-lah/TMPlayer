@@ -1,50 +1,47 @@
 {
   "schema": 1,
-  "version": "1.29.6",
-  "versionCode": 1290699,
-  "published": "2026-12-18T04:40:47Z",
-  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.6",
-  "notes": "Archives RAR and split archives play, including sets with plain names, with no stalls between parts. Short, clear messages when an archive can't play. Series and posters Posters with titles, with a fallback poster when one has no title. Series show seasons and episodes, the missing ones marked, specials last. Download season is easy to find: open a show, pick a season, tap Download season (also from Search). Library Hide watched videos on Home. Select videos and mark them watched or unwatched. Time left shows on downloads. \"Use the caption\" in Fix. Player The player shows the quality it plays. Cast names show under the play button when paused. Subtitles in your language. Android TV Focus fixes and one keyboard in search. Translations in 22 languages",
+  "version": "1.29.8",
+  "versionCode": 1290899,
+  "published": "2026-12-20T23:00:18Z",
+  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.8",
+  "notes": "New app icon: a gray card on a soft white ground. Continue watching offers the next episode, and a show can be removed. Series in forum groups show every season, from every topic. Copies grouped by quality in a compact versions sheet. One quality chip in the player, with copies and audio inside. Download or cancel one episode from its hold menu. Split ZIP sets play more often and say when a part is missing. Report a problem shows its code and no longer hangs. The updater works again on Android 9 and 10. Android TV: focus fixes on Home, detail and the More dialog.",
   "changes": [
-    "RAR and split archives play, including sets with plain names, with no stalls between parts",
-    "Short, clear messages when an archive can't play",
-    "Posters with titles, with a fallback poster when one has no title",
-    "Series show seasons and episodes, the missing ones marked, specials last",
-    "Download season is easy to find: open a show, pick a season, tap Download season (also from Search)",
-    "Hide watched videos on Home",
-    "Select videos and mark them watched or unwatched",
-    "Time left shows on downloads",
-    "\"Use the caption\" in Fix",
-    "The player shows the quality it plays",
-    "Cast names show under the play button when paused",
-    "Subtitles in your language",
-    "Focus fixes and one keyboard in search"
+    "New app icon: a gray card on a soft white ground",
+    "Continue watching offers the next episode, and a show can be removed",
+    "Series in forum groups show every season, from every topic",
+    "Copies grouped by quality in a compact versions sheet",
+    "One quality chip in the player, with copies and audio inside",
+    "Download or cancel one episode from its hold menu",
+    "Split ZIP sets play more often and say when a part is missing",
+    "Report a problem shows its code and no longer hangs",
+    "The updater works again on Android 9 and 10",
+    "Android TV: focus fixes on Home, detail and the More dialog"
   ],
   "assets": {
     "android-universal": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.6/TMPlayer-1.29.6-universal.apk",
-      "sha256": "00da984d09373c5fbd0ec4f8ae6f882078777ce439fda90e820cc312cb2e40ca",
-      "size": 38849245
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-universal.apk",
+      "sha256": "b02b141610c9d49a6e93b4ab03f4c7b7fd0eb20d948020f739e36c0103224024",
+      "size": 38847014
     },
     "windows-x64-msi-v2": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.6/TMPlayer-1.29.6-windows-x64.msi",
-      "sha256": "cd71354a99d1813e6efd321d4dae10f551fc745f38b2b1bc40257fbe521336b7",
-      "size": 120747932
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-windows-x64.msi",
+      "sha256": "9302e4df6920d8a6f23e5a056093dbaff682cb5f4099dd0a26f95b9a46a6a60b",
+      "size": 120874907
     },
     "macos-arm64-dmg": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.6/TMPlayer-1.29.6-macos-arm64.dmg",
-      "sha256": "483db6d1894b5898a85910144677298a9769d46aebf2b83a16cdd830f9dc5c68",
-      "size": 132855296
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-macos-arm64.dmg",
+      "sha256": "078f2b454f1d81a48c2df7b1be223e50cbded8445bd72bbe4e803c7abe8d3610",
+      "size": 132817920
     },
     "linux-x64-appimage": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.6/TMPlayer-1.29.6-x86_64.AppImage",
-      "sha256": "d52b0c5e9d59e2933b1aa3e6d6aed159ca98971c83a1de25bb3df7bdf346d1ff",
-      "size": 115100152
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-x86_64.AppImage",
+      "sha256": "1646dfff8e7122d6928a183a0739ffdac831b407e7bf5aaea9cf13a32021b777",
+      "size": 115153400
     },
     "linux-x64-tarball": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.6/TMPlayer-1.29.6-linux-x64.tar.xz",
-      "sha256": "686660bd4f7c5c742d3ab691403934fc2daccb48b00f9e0dc081cd96af350e69",
-      "size": 83085008
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-linux-x64.tar.xz",
+      "sha256": "0ce43b6a3d6b4326106721ae0560f67a8099cdb8dc432cd7715be305f1bbd763",
+      "size": 83001772
     }
   }
 }
