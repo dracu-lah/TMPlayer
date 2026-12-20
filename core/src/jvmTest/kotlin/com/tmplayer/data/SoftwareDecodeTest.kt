@@ -100,4 +100,30 @@ class SoftwareDecodeTest {
             }
         }
     }
+
+    @Test
+    fun `a software pick is set aside only on a tv, too slow, with a hardware decoder listed`() {
+        fun veto(tv: Boolean = true, pick: Boolean = true, slow: Boolean = true, hw: Boolean = true) =
+            SoftwareDecode.vetoSoftwarePick(tv, pick, slow, hw)
+        assertTrue(veto())
+        assertFalse(veto(tv = false))
+        assertFalse(veto(pick = false))
+        assertFalse(veto(slow = false))
+        assertFalse(veto(hw = false))
+    }
+
+    @Test
+    fun `a stuck stop on software hops back to hardware once, on a tv, never when starved`() {
+        fun hop(
+            tv: Boolean = true, stuck: Boolean = true, starved: Boolean = false,
+            software: Boolean = true, hw: Boolean = true, hopped: Boolean = false,
+        ) = SoftwareDecode.hopBackToHardware(tv, stuck, starved, software, hw, hopped)
+        assertTrue(hop())
+        assertFalse(hop(hopped = true))
+        assertFalse(hop(tv = false))
+        assertFalse(hop(stuck = false))
+        assertFalse(hop(starved = true))
+        assertFalse(hop(software = false))
+        assertFalse(hop(hw = false))
+    }
 }

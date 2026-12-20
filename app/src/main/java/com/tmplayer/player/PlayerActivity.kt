@@ -358,6 +358,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The switch [statusDecoder] would make, worked out from the failure on screen. */
     private var decoderPlan: DecoderSwitch.Plan? = null
 
+    /** The stuck stop on FFmpeg went back to the device decoder for this video already: once, never a loop. */
+    private var hardwareHopTried = false
+
     /** Settings' Decoder, read before the player is built: it decides the renderers' order. */
     private var videoDecoder = com.tmplayer.data.VideoDecoder.Automatic
 
@@ -2918,6 +2921,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         copyHandPicked = false
         heavyLabel = null
         heavyKind = null
+        hardwareHopTried = false
         passedOver = SmootherPick.take(from.getLongExtra(EXTRA_CHAT_ID, 0), from.getLongExtra(EXTRA_MESSAGE_ID, 0))
         storyboardFrames?.let { board ->
             board.release()
@@ -3305,6 +3309,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 decision.takeIf { it.engine == com.tmplayer.data.PlayerEngine.ExoPlayer }?.let { it.decoder == com.tmplayer.data.DecoderHint.Software }
             else -> null
         }
+        // A television never starts a software pick the CPU judge finds too slow when its chip decodes
+        // the picture (TMP-RZ9D: 4K HDR10 HEVC in FFmpeg, stuck for 10 s): the pick is dropped, said once.
+        if (pickSoftware == true && DeviceDecode.softwarePickVetoed(currentItem(), softwarePick = true)) {
+            Log.i(START_TAG, "software pick ignored for file $fileId: the picture is too slow in software here, the device decoder takes it")
+            pickSoftware = false
+            dropSoftwarePick()
+            feedback?.message(L.playerDecoderSoftwareSlow, holdMs = SEEK_NOTICE_MS)
+        }
         // A pick that cannot run here is said once, so the chip's HW is not a mystery (T9).
         if (decision?.reason == EngineReason.PickUnavailable || decision?.reason == EngineReason.PickCrashed) {
             engineInput?.pick?.let { feedback?.message(L.playerEngineFellBack(engine = engineName(it)), holdMs = SEEK_NOTICE_MS) }
@@ -3320,6 +3332,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (side != null) engineDecision = EngineDecision(com.tmplayer.data.PlayerEngine.ExoPlayer, EngineReason.PickUnavailable)
         startExoPlayback(client)
         refreshCopyChip()
+    }
+
+    /** Forgets this video's stored software pick, so the chip and the next start agree with the hardware decoder now playing. */
+    private fun dropSoftwarePick() {
+        enginePickVideo = null
+        engineInput = engineInput?.copy(pick = null)
+        if (!hasMessage()) return
+        val store = settings
+        val chat = chatId
+        val message = messageId
+        com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setVideoEnginePick(chat, message, null) } }
     }
 
     /**
@@ -6968,10 +6991,28 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Stuck playing while the stream waited for bytes: the line, so no decoder or engine step (TMP-9USY).
             val starved = starvedStall(error)
             if (starved && answerStarvedStall()) return
-            // Stuck on a 4K picture the software decoder cannot keep up with: the "too large" sheet, no other engine.
-            // Not on TV: it keeps the remedy ladder below as before.
+            // Stuck while FFmpeg decodes a picture the TV's chip decodes: back to the chip, once, and forget the software pick.
             val stalled = player?.videoFormat
-            if (stalled != null && !FormFactor.isTv(this@PlayerActivity) && com.tmplayer.data.SoftwareDecode.stallBeyondSoftware(
+            if (stalled != null && com.tmplayer.data.SoftwareDecode.hopBackToHardware(
+                    tv = FormFactor.isTv(this@PlayerActivity),
+                    stuck = EngineFailures.isStuckPlaying(error),
+                    starved = starved,
+                    softwareChosen = DecoderSwitch.softwareVideoChosen(player),
+                    hardwareListed = runCatching { HardwareDecoders.has(this@PlayerActivity, stalled) }.getOrDefault(false),
+                    alreadyHopped = hardwareHopTried,
+                )
+            ) {
+                hardwareHopTried = true
+                Log.w(START_TAG, "Stuck on the software decoder (${stalled.sampleMimeType} ${stalled.width}x${stalled.height}): back to the device decoder")
+                pickSoftware = false
+                dropSoftwarePick()
+                decoderPlan = DecoderSwitch.Plan(C.TRACK_TYPE_VIDEO, toFfmpeg = false)
+                tryOtherDecoder()
+                return
+            }
+            // Stuck on a 4K picture the software decoder cannot keep up with and no chip takes: the "too large" sheet
+            // (TV too, D-pad focusable like the rest), no other engine.
+            if (stalled != null && com.tmplayer.data.SoftwareDecode.stallBeyondSoftware(
                     stuck = EngineFailures.isStuckPlaying(error),
                     starved = starved,
                     softwareChosen = DecoderSwitch.softwareVideoChosen(player),

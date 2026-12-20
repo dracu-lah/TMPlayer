@@ -111,6 +111,35 @@ object DeviceDecode {
     }
 
     /**
+     * Whether a software pick for [item] is set aside on this television
+     * ([com.tmplayer.data.SoftwareDecode.vetoSoftwarePick]): the picture its name and size state is
+     * too slow in software here and a hardware decoder takes it. False when the name does not say.
+     */
+    fun softwarePickVetoed(item: MediaItem, softwarePick: Boolean): Boolean {
+        if (!::appContext.isInitialized || !softwarePick) return false
+        return runCatching {
+            val picture = DecodeJudge.pictureOfName(
+                item.fileName.ifBlank { item.title },
+                item.width,
+                item.height,
+                VideoCopies.heightOf(item),
+            ) ?: return false
+            val tooSlow = DecodeJudge.judge(picture, hardware = false, cpu = cpu, remembered = remembered(picture)) ==
+                DecodeJudge.Verdict.SOFTWARE_TOO_SLOW
+            val hardware = HardwareDecoders.has(appContext, formatOf(picture))
+            if (tooSlow) {
+                android.util.Log.i("TMPlayer", "Software pick on ${picture.label}: load ${DecodeJudge.load(picture, cpu)}% of $cpu, hardware listed=$hardware")
+            }
+            com.tmplayer.data.SoftwareDecode.vetoSoftwarePick(
+                tv = com.tmplayer.data.FormFactor.isTv(appContext),
+                softwarePick = true,
+                tooSlow = tooSlow,
+                hardwareListed = hardware,
+            )
+        }.getOrDefault(false)
+    }
+
+    /**
      * Whether the FFmpeg video decoder takes [format] in its light mode
      * ([DecodeJudge.wantsLightDecode]): asked by the decoder each time it is created.
      */

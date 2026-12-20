@@ -82,6 +82,30 @@ object SoftwareDecode {
         beyondSoftware(mime, width, height, hardware = false, weak = false, judgedTooSlow = judgedTooSlow)
 
     /**
+     * Whether a software decoder pick for this video is set aside on this start: on a television
+     * ([tv]) the viewer's [softwarePick] (FFmpeg first) meets a picture the CPU judge found
+     * [tooSlow] in software while a hardware decoder is [hardwareListed] for it. Nothing plays at
+     * a few frames a second then, and the stuck stop 10 s later says nothing useful.
+     */
+    fun vetoSoftwarePick(tv: Boolean, softwarePick: Boolean, tooSlow: Boolean, hardwareListed: Boolean): Boolean =
+        tv && softwarePick && tooSlow && hardwareListed
+
+    /**
+     * Whether a stuck stop on the FFmpeg decoder goes back to the device's decoder, once
+     * ([alreadyHopped] false): on a television ([tv]), when nothing moved ([stuck]), the line was
+     * not the cause ([starved]), the software decoder was playing ([softwareChosen]) and a
+     * hardware decoder is [hardwareListed] for the picture.
+     */
+    fun hopBackToHardware(
+        tv: Boolean,
+        stuck: Boolean,
+        starved: Boolean,
+        softwareChosen: Boolean,
+        hardwareListed: Boolean,
+        alreadyHopped: Boolean,
+    ): Boolean = tv && stuck && !starved && softwareChosen && hardwareListed && !alreadyHopped
+
+    /**
      * Whether the device is weak enough for [heavy] to matter: a television (the sticks are
      * phone chips of years ago at best) or a phone [DeviceFit] finds short of memory.
      */
