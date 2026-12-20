@@ -9,6 +9,7 @@ import dev.g000sha256.tdl.dto.UpdateFile
 import com.tmplayer.data.StreamPulse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
@@ -28,6 +29,7 @@ import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 class TdByteWindowTest {
 
@@ -520,6 +522,7 @@ class TdByteWindowTest {
         override val lineUp: Boolean get() = up
         val downloads = CopyOnWriteArrayList<DownloadReq>()
         private val getFileCalls = AtomicInteger(0)
+        val cancels = AtomicInteger(0)
 
         private fun snap(id: Int) = TdFile(
             id = id, size = fileSize, expectedSize = fileSize,
@@ -539,9 +542,11 @@ class TdByteWindowTest {
         override suspend fun deleteFile(fileId: Int) = Unit
     }
 
-    /** One real millisecond is 0.2 s of the stream's clock; polls come every 2 ms. */
+    /** The stream's clock is a counter: 20 ms per look. Polls come every 2 ms. */
     private fun fastClock() {
-        TdByteWindow.clockNs = { System.nanoTime() * 200 }
+        val ticks = AtomicLong(0)
+        // Each look at the clock is 20 ms later: virtual time, no wall time, no wrap.
+        TdByteWindow.clockNs = { ticks.addAndGet(20_000_000L) }
         TdByteWindow.pollIntervalMs = 2
     }
 
@@ -552,8 +557,6 @@ class TdByteWindowTest {
         LineWatch.set(true)
     }
 
-    private fun downloadsAt(calls: DeadLineCalls, target: Long) = calls.downloads.count { it.offset == target }
-
     @Test
     fun `a wait with nothing arriving asks again three times then gives up`() = runBlocking {
         fastClock()
@@ -563,15 +566,12 @@ class TdByteWindowTest {
             window.watch(31)
             window.lookUp()
             val before = calls.downloads.size
-            val t0 = System.nanoTime()
             val e = runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
             assertTrue(e is IOException && e !is LineDownException)
             assertTrue(e!!.message!!.contains("stopped sending"))
-            val virtualMs = (System.nanoTime() - t0) * 200 / 1_000_000
-            // Ends near the timeout (real overhead gets slack), never hangs.
-            assertTrue("took $virtualMs ms", virtualMs >= TdByteWindow.STALL_TIMEOUT_MS && virtualMs <= TdByteWindow.STALL_TIMEOUT_MS * 2)
+            // Idle asks at 8, 16 and 24 s of the fake clock, then the timeout: exactly three.
             val asks = calls.downloads.drop(before).count { it.offset == 1_000_000L }
-            assertTrue("asked $asks times", asks in 3..5)
+            assertEquals(3, asks)
         } finally {
             slowClock()
         }
@@ -595,6 +595,29 @@ class TdByteWindowTest {
             val e = read.await()
             assertTrue(e is IOException)
             assertTrue(calls.downloads.drop(before).any { it.offset == 1_000_000L })
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `a flapping link while bytes move re-asks without cancelling`() = runBlocking {
+        fastClock()
+        try {
+            // The whole wait (1.5 s of the fake clock) sits inside the 2 s quiet window.
+            TdByteWindow.stallTimeoutMs = 1_500
+            val calls = DeadLineCalls()
+            val window = TdByteWindow(calls, Any())
+            window.watch(35)
+            window.lookUp()
+            val before = calls.downloads.size
+            val read = async(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
+            }
+            repeat(3) { calls.ups.update { it + 1 }; delay(1) }
+            read.await()
+            assertEquals(0, calls.cancels.get())
+            assertTrue(calls.downloads.size > before)
         } finally {
             slowClock()
         }

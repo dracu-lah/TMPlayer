@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -87,7 +88,7 @@ object LineWatch {
     }
 
     fun lineBack() {
-        _ups.value += 1
+        _ups.update { it + 1 }
     }
 }
 
@@ -645,9 +646,17 @@ class TdByteWindow internal constructor(
                 lastMoveAt = clockNs()
             }
             val linkNow = calls.linkUps.value
-            val linkChanged = linkNow != linkSeen
+            val idleMs = (clockNs() - lastMoveAt) / 1_000_000
+            val bumped = linkNow != linkSeen
             linkSeen = linkNow
-            if (DownloadWindow.shouldReask((clockNs() - lastMoveAt) / 1_000_000, idleAsks, linkChanged)) {
+            // A bump while bytes still move is a plain re-ask, no cancel: no restart storm on a flapping link.
+            val moving = idleMs < LINK_QUIET_MS
+            if (bumped && moving) {
+                Logger.i(TAG, "Line back while file $fileId still moves; asking again from $target")
+                requestDownloadFrom(target)
+            }
+            val linkChanged = bumped && !moving
+            if (DownloadWindow.shouldReask(idleMs, idleAsks, linkChanged)) {
                 if (!linkChanged) idleAsks++
                 Logger.i(TAG, "No bytes at $target of file $fileId; line back or idle, asking again (${if (linkChanged) "link" else idleAsks})")
                 if (!OfflineDownloads.isDownloading(fileId)) {
@@ -1305,11 +1314,12 @@ class TdByteWindow internal constructor(
 
         /** How long a read may wait for its byte before the stream is declared stalled. */
         const val STALL_TIMEOUT_MS = 60_000L
+        private const val LINK_QUIET_MS = 2_000L
 
         /** Test hooks: a faster clock and poll so a 60 s wait runs in milliseconds. */
-        internal var clockNs: () -> Long = System::nanoTime
-        internal var pollIntervalMs: Long = POLL_INTERVAL_MS
-        internal var stallTimeoutMs: Long = STALL_TIMEOUT_MS
+        @Volatile internal var clockNs: () -> Long = System::nanoTime
+        @Volatile internal var pollIntervalMs: Long = POLL_INTERVAL_MS
+        @Volatile internal var stallTimeoutMs: Long = STALL_TIMEOUT_MS
 
         private const val PLAYBACK_PRIORITY = 32
         private const val POLL_INTERVAL_MS = 1_000L
