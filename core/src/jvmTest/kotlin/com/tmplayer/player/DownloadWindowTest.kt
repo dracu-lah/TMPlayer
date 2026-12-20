@@ -543,4 +543,33 @@ class DownloadWindowTest {
             LowStorageStreams.revoke(4242)
         }
     }
+
+    @Test
+    fun `held bytes stay bounded over a long play of a huge file on little free space`() {
+        val big = 40L * 1024 * mb
+        val window = LowStorageWindow.windowBytes(3L * 1024 * mb, 0)
+        var ranges = emptyList<LowStorageWindow.Range>()
+        var pos = 0L
+        var peak = 0L
+        var deletes = 0
+        var req = LowStorageWindow.planKeeping(ranges, 0, big, window)
+        ranges = req.ranges
+        while (pos < big - window) {
+            pos += 1 * mb
+            if (LowStorageWindow.shouldRoll(pos, ranges, big)) {
+                req = LowStorageWindow.planKeeping(ranges, pos, big, window, roll = true)
+                if (req.deleteFirst) deletes++
+                ranges = req.ranges
+            }
+            peak = maxOf(peak, LowStorageWindow.bytes(ranges))
+        }
+        assertTrue("peak $peak", peak <= LowStorageWindow.keepBudget(window) + window)
+        assertTrue("it deletes once over budget", deletes > 0)
+    }
+
+    @Test
+    fun `over budget a played file may be deleted again`() {
+        val huge = listOf(r(0, 2 * w + LowStorageWindow.SLACK_BYTES))
+        assertTrue(LowStorageWindow.planKeeping(huge, 700 * mb, film, w, roll = true).deleteFirst)
+    }
 }

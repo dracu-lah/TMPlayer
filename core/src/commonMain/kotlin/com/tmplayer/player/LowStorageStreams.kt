@@ -88,13 +88,15 @@ object LowStorageStreams {
     }
 
     /**
-     * Whether a request from [offset] of [fileId] would delete the file first. Never: a file in
-     * this registry is being played, and [plan] ([LowStorageWindow.planKeeping]) does not delete
-     * under a player. Kept for the callers that guard a delete.
+     * Whether a request from [offset] of [fileId] would delete the file first: only once the disk
+     * holds more than [LowStorageWindow.keepBudget] ([LowStorageWindow.planKeeping]). Records nothing.
      */
     @Synchronized
-    @Suppress("UNUSED_PARAMETER")
-    fun wouldDelete(fileId: Int, offset: Long, size: Long): Boolean = false
+    fun wouldDelete(fileId: Int, offset: Long, size: Long): Boolean {
+        val state = files[fileId] ?: return false
+        if (OfflineDownloads.isDownloading(fileId)) return false
+        return LowStorageWindow.planKeeping(state.ranges, offset, size, state.window, indexStart = indexAt(fileId)).deleteFirst
+    }
 
     /** Whether [position] of [fileId] lies in a stretch the mode asked for or found on the disk. */
     @Synchronized
