@@ -65,6 +65,20 @@ object DownloadWindow {
     }
 
     /**
+     * Whether a read that waits with nothing arriving asks TDLib again: at once when the line came
+     * back ([linkChanged]), else after [idleMs] with no byte moving, at 8, 16 and 24 s, three
+     * times at most ([asked] so far). Garbage in (negative idle or count) never asks.
+     */
+    fun shouldReask(idleMs: Long, asked: Int, linkChanged: Boolean): Boolean {
+        if (linkChanged) return true
+        if (idleMs < 0 || asked < 0 || asked >= MAX_IDLE_ASKS) return false
+        return idleMs >= NUDGE_IDLE_MS * (asked + 1)
+    }
+
+    const val NUDGE_IDLE_MS = 8_000L
+    const val MAX_IDLE_ASKS = 3
+
+    /**
      * A seek within this many bytes ahead of what is already downloaded is left alone: the
      * running download will reach it sooner than a restart would.
      */

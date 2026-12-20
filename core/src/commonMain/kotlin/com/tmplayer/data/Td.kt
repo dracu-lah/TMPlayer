@@ -816,6 +816,8 @@ object Td {
                     // iOS), the posters that could not be fetched are asked for again (2026-12-07).
                     if (now.isUp && !_link.value.isUp && linkWasUp) com.tmplayer.online.OnlineMetadata.current?.telegramReconnected()
                     if (now.isUp) linkWasUp = true
+                    if (now.isUp && !_link.value.isUp) com.tmplayer.player.LineWatch.lineBack()
+                    com.tmplayer.player.LineWatch.set(now.isUp)
                     _link.value = now
                     _connected.value = now.isUp
                     // A line is the end of any wait: what was found out about it is history.
@@ -1697,6 +1699,7 @@ object Td {
         }
         val result = runCatching { td.setNetworkType(type) }.getOrNull()
         if (result is TdlResult.Failure) Logger.w(TAG, "setNetworkType failed: ${result.message}")
+        else com.tmplayer.player.LineWatch.lineBack()
     }
 
     /**

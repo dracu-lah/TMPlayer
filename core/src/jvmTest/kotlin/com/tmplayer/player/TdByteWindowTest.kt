@@ -9,8 +9,11 @@ import dev.g000sha256.tdl.dto.UpdateFile
 import com.tmplayer.data.StreamPulse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -21,10 +24,12 @@ import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 class TdByteWindowTest {
 
@@ -503,5 +508,171 @@ class TdByteWindowTest {
             "known savable item persists .idx on cold probe",
             StreamIndex.loadCached("AQADwindowUnique92", totalSize),
         )
+    }
+
+    /** A TDLib that calls the download active and never sends a byte. */
+    private class DeadLineCalls(
+        private val fileSize: Long = 10L * 1024 * 1024,
+        private val failGetFileAfter: Int = Int.MAX_VALUE,
+    ) : TdFileCalls {
+        override val fileUpdates: Flow<UpdateFile> = MutableSharedFlow<UpdateFile>(extraBufferCapacity = 8)
+        val ups = kotlinx.coroutines.flow.MutableStateFlow(0L)
+        override val linkUps: kotlinx.coroutines.flow.StateFlow<Long> = ups
+        @Volatile var up = true
+        override val lineUp: Boolean get() = up
+        val downloads = CopyOnWriteArrayList<DownloadReq>()
+        private val getFileCalls = AtomicInteger(0)
+        val cancels = AtomicInteger(0)
+
+        private fun snap(id: Int) = TdFile(
+            id = id, size = fileSize, expectedSize = fileSize,
+            local = LocalFile(path = "", canBeDownloaded = true, canBeDeleted = true, isDownloadingActive = true,
+                isDownloadingCompleted = false, downloadOffset = 0, downloadedPrefixSize = 0, downloadedSize = 0),
+            remote = RemoteFile(id = "r$id", uniqueId = "u$id", isUploadingActive = false, isUploadingCompleted = true, uploadedSize = fileSize),
+        )
+
+        override suspend fun getFile(fileId: Int): TdCallResult<TdFile> =
+            if (getFileCalls.incrementAndGet() > failGetFileAfter) TdCallResult.Failure(404, "gone") else TdCallResult.Ok(snap(fileId))
+        override suspend fun getFileDownloadedPrefixSize(fileId: Int, offset: Long): Long = 0
+        override suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile> {
+            downloads.add(DownloadReq(fileId, offset, limit))
+            return TdCallResult.Ok(snap(fileId))
+        }
+        override suspend fun cancelDownloadFile(fileId: Int, onlyIfPending: Boolean) = Unit
+        override suspend fun deleteFile(fileId: Int) = Unit
+    }
+
+    /** The stream's clock is a counter: 20 ms per look. Polls come every 2 ms. */
+    private fun fastClock() {
+        val ticks = AtomicLong(0)
+        // Each look at the clock is 20 ms later: virtual time, no wall time, no wrap.
+        TdByteWindow.clockNs = { ticks.addAndGet(20_000_000L) }
+        TdByteWindow.pollIntervalMs = 2
+    }
+
+    private fun slowClock() {
+        TdByteWindow.clockNs = System::nanoTime
+        TdByteWindow.pollIntervalMs = 1_000
+        TdByteWindow.stallTimeoutMs = TdByteWindow.STALL_TIMEOUT_MS
+        LineWatch.set(true)
+    }
+
+    @Test
+    fun `a wait with nothing arriving asks again three times then gives up`() = runBlocking {
+        fastClock()
+        try {
+            val calls = DeadLineCalls()
+            val window = TdByteWindow(calls, Any())
+            window.watch(31)
+            window.lookUp()
+            val before = calls.downloads.size
+            val e = runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
+            assertTrue(e is IOException && e !is LineDownException)
+            assertTrue(e!!.message!!.contains("stopped sending"))
+            // Idle asks at 8, 16 and 24 s of the fake clock, then the timeout: exactly three.
+            val asks = calls.downloads.drop(before).count { it.offset == 1_000_000L }
+            assertEquals(3, asks)
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `the line coming back while waiting asks again`() = runBlocking {
+        fastClock()
+        TdByteWindow.stallTimeoutMs = 6_000
+        try {
+            val calls = DeadLineCalls()
+            val window = TdByteWindow(calls, Any())
+            window.watch(32)
+            window.lookUp()
+            val before = calls.downloads.size
+            val read = async(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
+            }
+            delay(1)
+            calls.ups.value += 1
+            val e = read.await()
+            assertTrue(e is IOException)
+            assertTrue(calls.downloads.drop(before).any { it.offset == 1_000_000L })
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `a flapping link while bytes move re-asks without cancelling`() = runBlocking {
+        fastClock()
+        try {
+            // The whole wait (1.5 s of the fake clock) sits inside the 2 s quiet window.
+            TdByteWindow.stallTimeoutMs = 1_500
+            val calls = DeadLineCalls()
+            val window = TdByteWindow(calls, Any())
+            window.watch(35)
+            window.lookUp()
+            val before = calls.downloads.size
+            val read = async(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
+            }
+            repeat(3) { calls.ups.update { it + 1 }; delay(1) }
+            read.await()
+            assertEquals(0, calls.cancels.get())
+            assertTrue(calls.downloads.size > before)
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `a read that gives up with the line down says so`() = runBlocking {
+        fastClock()
+        try {
+            val calls = DeadLineCalls()
+            calls.up = false
+            val window = TdByteWindow(calls, Any())
+            window.watch(33)
+            window.lookUp()
+            val e = runCatching { window.awaitBytesAt(1_500_000L) }.exceptionOrNull()
+            assertTrue(e is LineDownException)
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `garbage and a flapping link never hang a read`() = runBlocking {
+        fastClock()
+        TdByteWindow.stallTimeoutMs = 15_000
+        try {
+            val calls = DeadLineCalls(failGetFileAfter = 6)
+            val window = TdByteWindow(calls, Any())
+            window.watch(34)
+            window.lookUp()
+            val flap = launch(kotlinx.coroutines.Dispatchers.Default) {
+                repeat(40) { calls.ups.value += 1; calls.up = it % 2 == 0; delay(1) }
+            }
+            // File vanishes mid-wait: an IOException, not a hang.
+            val gone = runCatching { window.awaitBytesAt(2_000_000L) }.exceptionOrNull()
+            assertTrue(gone is IOException)
+            flap.join()
+            // A negative target and a zero-size file also end.
+            val neg = runCatching { window.awaitBytesAt(-5L) }.exceptionOrNull()
+            assertTrue(neg == null || neg is IOException)
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `shouldReask follows 8, 16, 24 seconds and the link`() {
+        assertFalse(DownloadWindow.shouldReask(7_999, 0, false))
+        assertTrue(DownloadWindow.shouldReask(8_000, 0, false))
+        assertFalse(DownloadWindow.shouldReask(15_999, 1, false))
+        assertTrue(DownloadWindow.shouldReask(16_000, 1, false))
+        assertTrue(DownloadWindow.shouldReask(24_000, 2, false))
+        assertFalse(DownloadWindow.shouldReask(99_000, 3, false))
+        assertTrue(DownloadWindow.shouldReask(0, 3, true))
+        assertFalse(DownloadWindow.shouldReask(-1, 0, false))
+        assertFalse(DownloadWindow.shouldReask(99_000, -1, false))
     }
 }
