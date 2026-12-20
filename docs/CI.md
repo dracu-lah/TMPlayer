@@ -39,8 +39,8 @@ follow its `object.sha` to the commit).
 ## OMDb proxy secrets (Cloudflare Pages, not GitHub)
 
 The app builds hold no OMDb key. `webapp/tmdb` serves `/tmdb/omdb/:imdbId` and needs, on the Pages
-project `tmplayer-webapp` (Settings, Production and Preview): the secret `OMDB_API_KEY` and the KV
-binding `OMDB_CACHE` (namespace `tmplayer-omdb-cache`). Set in the dashboard; the production web deploy
+project `tmplayer-webapp` (Settings, Production and Preview): the secret `OMDB_API_KEY` and the D1
+binding `RESOLVE_DB` (the same database as `/tmdb/resolve`; scores live in its `omdb_cache` table, created on first use). No KV: its free tier allows 1,000 writes a day. Set in the dashboard; the production web deploy
 carries them. Without the binding the route falls back to the edge cache alone.
 
 ## Things that happen without anyone clicking

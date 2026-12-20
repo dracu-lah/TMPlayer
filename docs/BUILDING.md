@@ -44,7 +44,7 @@ Downloads work without an account; signing in with a free one gives the viewer t
 IMDb, Rotten Tomatoes and Metacritic scores come from OMDb through the web proxy, not from a key in
 the app: `OMDB_PROXY_URL` (in `local.properties` or the environment, `https://web.tmplayer.org/tmdb/omdb`
 when unset) is the only setting an app build has. The key is the Pages secret `OMDB_API_KEY` on
-`tmplayer-webapp`, with the KV binding `OMDB_CACHE` (see [CI.md](CI.md)).
+`tmplayer-webapp`, with the D1 binding `RESOLVE_DB` (see [CI.md](CI.md)).
 
 ## The commands
 

@@ -44,7 +44,7 @@
 //   GET /tmdb/omdb/<imdb id: tt + 7 to 10 digits>
 //        OMDb's scores for one title with the server's key (omdb.ts): { Response, imdbRating, imdbVotes, Ratings,
 //        Metascore } as OmdbApi.read takes them, or { Response: "False", Error } for an unknown title. Edge cache,
-//        then KV (OMDB_CACHE, optional); 30 days found, 7 days unknown. 400 bad id; 503 no or refused key; 502
+//        then D1 (RESOLVE_DB, optional); 30 days found, 7 days unknown. 400 bad id; 503 no or refused key; 502
 //        OMDb down or garbled (never kept); 429 + Retry-After until 00:00 UTC once OMDb's day is spent.
 //   GET /tmdb/img/<w92|w154|w185|w300|w342|w500|w780|w1280>/<file>.<jpg|png|webp>   (and .../al/<cover|banner|character>/... for AniList's)
 //        a picture's bytes from TMDB's image host, same origin so the page can keep them in the
@@ -81,7 +81,7 @@ import { best, accepts, matchesAlias, normalise, sameLanguageTitle, undottedAcro
 import * as guide from '../shared/animeGuide.ts'
 import * as src from './anime-sources.ts'
 import * as skipSrc from './skiptimes.ts'
-import { createOmdb, type OmdbKv } from './omdb.ts'
+import { createOmdb } from './omdb.ts'
 import { createMetaProxy } from './metaproxy.ts'
 import { createFanart, FANART_ASSETS_HOST, FANART_TTL, FANART_UNCONFIGURED_TTL, fanartAddress, fanartLogoPath } from './fanart.ts'
 import { BASE as ANILIST, DEFAULT_WAIT_MS as ANILIST_WAIT, EXTRAS_QUERY, SEARCH_QUERY, candidates as aniCandidates, extrasOf as aniExtras, imageAddress, plain as stripHtml } from './anilist.ts'
@@ -92,8 +92,6 @@ export interface Env {
     TMDB_API_KEY?: string
     /** OMDb's key, kept server side (omdb.ts). Absent: /tmdb/omdb answers 503. */
     OMDB_API_KEY?: string
-    /** KV namespace shared by every data centre. Optional: the edge cache works alone without it. */
-    OMDB_CACHE?: OmdbKv
     /** fanart.tv v3 project key, kept server side (fanart.ts). Absent: degrades to null logo / short negative skip. */
     FANART_API_KEY?: string
     /** Cloudflare D1 database for global /tmdb/resolve caching (schema.sql). Absent: /tmdb/resolve answers 503 no-store. */
