@@ -107,7 +107,10 @@ object MediaMapper {
 
     /** The size of a cover photo to draw on a card: the largest no wider than a television's card. */
     internal fun coverSize(photo: dev.g000sha256.tdl.dto.Photo): dev.g000sha256.tdl.dto.PhotoSize? {
-        val sizes = photo.sizes.orEmpty().filter { it.photo.id != 0 }
+        // A size that names no file is no picture; one that reports no width is the last pick,
+        // since nothing says how big it is.
+        val listed = photo.sizes.orEmpty().filter { it.photo.id != 0 }
+        val sizes = listed.filter { it.width > 0 }.ifEmpty { listed }
         return sizes.filter { it.width <= COVER_MAX_WIDTH }.maxByOrNull { it.width } ?: sizes.minByOrNull { it.width }
     }
 

@@ -139,6 +139,16 @@ class TelegramQualitiesTest {
     }
 
     @Test
+    fun `a cover with no sizes, no file or no width still gives a safe pick`() {
+        assertNull(MediaMapper.coverSize(Photo(false, null, emptyArray())))
+        assertNull(MediaMapper.coverSize(Photo(false, null, arrayOf(PhotoSize("s", file(0, 1), 320, 180, intArrayOf())))))
+        val mixed = Photo(false, null, arrayOf(PhotoSize("a", file(1, 1), 0, 0, intArrayOf()), PhotoSize("b", file(2, 1), 640, 360, intArrayOf()), PhotoSize("c", file(3, 1), 1280, 720, intArrayOf())))
+        assertEquals(2, MediaMapper.coverSize(mixed)?.photo?.id)
+        val zero = Photo(false, null, arrayOf(PhotoSize("a", file(4, 1), 0, 0, intArrayOf())))
+        assertEquals(4, MediaMapper.coverSize(zero)?.photo?.id)
+    }
+
+    @Test
     fun `a software heavy upload plays the tallest copy the hardware decodes, H264 first`() {
         val hevc720 = TelegramQuality(21, 1280, 720, "h265", 800_000_000)
         val av1720 = TelegramQuality(22, 1280, 720, "av1", 700_000_000)
