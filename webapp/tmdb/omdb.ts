@@ -1,8 +1,10 @@
 // GET /tmdb/omdb/<imdb id>: OMDb's scores for one title, asked with the server's own key so no key
-// ships in an app. Order: the edge cache (this data centre), then KV (worldwide), then OMDb, and a
-// fresh answer is written back to both. Without the KV binding (a preview deploy) the edge cache
-// works alone. When OMDb says the day's requests are spent, a flag lasts until 00:00 UTC and every
-// miss answers 429 with Retry-After, so nothing more is asked of OMDb that day.
+// ships in an app. Order: the edge cache (this data centre), then D1 (worldwide, the RESOLVE_DB
+// database), then OMDb, and a fresh answer is written back to both. KV is not used: its free tier
+// allows 1,000 writes a day, which one busy day of new titles exceeded. Without the D1 binding (a
+// preview deploy) the edge cache works alone. When OMDb says the day's requests are spent, a flag
+// lasts until 00:00 UTC in the edge cache and every miss answers 429 with Retry-After, so nothing
+// more is asked of OMDb that day.
 
 const DAY = 24 * 60 * 60
 /** Scores are kept as long as the apps keep them; an unknown title for a week; errors never. */
@@ -11,20 +13,25 @@ export const OMDB_MISS_TTL = 7 * DAY
 const MAX_BODY = 64 * 1024
 const MAX_RATINGS = 10
 const MAX_FIELD = 64
-/** KV refuses an expiry under 60 seconds. */
-const KV_MIN_TTL = 60
-/** An answer filled into the edge cache from KV stays there a day, so a data centre looks at KV again. */
-const EDGE_FROM_KV_TTL = DAY
+/** An answer filled into the edge cache from D1 stays there a day, so a data centre looks at D1 again. */
+const EDGE_FROM_DB_TTL = DAY
+const SCHEMA_DDL = 'CREATE TABLE IF NOT EXISTS omdb_cache (id TEXT PRIMARY KEY, json TEXT NOT NULL, expires_at INTEGER NOT NULL)'
 const ID = /^tt\d{7,10}$/
 
-export interface OmdbKv {
-    get(key: string): Promise<string | null>
-    put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>
+/** The slice of a D1 database this file uses. */
+export interface OmdbD1 {
+    prepare(query: string): {
+        bind(...values: unknown[]): {
+            first<T = unknown>(): Promise<T | null>
+            run(): Promise<unknown>
+        }
+        run(): Promise<unknown>
+    }
 }
 
 export interface OmdbEnv {
     OMDB_API_KEY?: string
-    OMDB_CACHE?: OmdbKv
+    RESOLVE_DB?: OmdbD1
 }
 
 export interface OmdbDeps {
@@ -128,26 +135,63 @@ export function createOmdb(deps: OmdbDeps) {
     const scoresResponse = (body: OmdbScores, ttl: number, how: 'hit' | 'miss') =>
         answer(body, 200, { 'Cache-Control': `public, max-age=3600, s-maxage=${ttl}`, 'X-Poster-Cache': how })
 
-    async function spentToday(env: OmdbEnv, origin: string): Promise<boolean> {
-        const flag = `spent:${day(deps.now())}`
-        if (env.OMDB_CACHE) return (await env.OMDB_CACHE.get(flag).catch(() => null)) !== null
-        // No KV: the edge cache holds the flag for this data centre.
-        return (await deps.cache?.match(new Request(`${origin}/tmdb/omdb-${flag}`)).catch(() => undefined)) !== undefined
+    const spentRequest = (origin: string) => new Request(`${origin}/tmdb/omdb-spent:${day(deps.now())}`)
+
+    // The flag lives in the edge cache only (no KV, no D1 write): it is one write per data centre per day.
+    async function spentToday(origin: string): Promise<boolean> {
+        return (await deps.cache?.match(spentRequest(origin)).catch(() => undefined)) !== undefined
     }
 
-    async function markSpent(env: OmdbEnv, origin: string): Promise<void> {
+    async function markSpent(origin: string): Promise<void> {
         const left = untilMidnightUtc(deps.now())
-        const flag = `spent:${day(deps.now())}`
-        if (env.OMDB_CACHE) await env.OMDB_CACHE.put(flag, '1', { expirationTtl: Math.max(KV_MIN_TTL, left) }).catch(() => {})
-        else if (deps.cache) await deps.cache.put(new Request(`${origin}/tmdb/omdb-${flag}`), answer({ spent: true }, 200, { 'Cache-Control': `public, s-maxage=${left}` })).catch(() => {})
+        if (deps.cache) await deps.cache.put(spentRequest(origin), answer({ spent: true }, 200, { 'Cache-Control': `public, s-maxage=${left}` })).catch(() => {})
     }
 
     const spentResponse = () => failure('daily limit reached', 429, { 'Retry-After': String(untilMidnightUtc(deps.now())) })
 
+    const schemaReady = new WeakMap<OmdbD1, Promise<boolean>>()
+    function ensureSchema(db: OmdbD1): Promise<boolean> {
+        let p = schemaReady.get(db)
+        if (!p) {
+            p = db
+                .prepare(SCHEMA_DDL)
+                .run()
+                .then(
+                    () => true,
+                    () => {
+                        schemaReady.delete(db)
+                        return false
+                    },
+                )
+            schemaReady.set(db, p)
+        }
+        return p
+    }
+
+    async function readStored(db: OmdbD1, id: string): Promise<string | null> {
+        try {
+            if (!(await ensureSchema(db))) return null
+            const row = await db.prepare('SELECT json FROM omdb_cache WHERE id = ? AND expires_at > ?').bind(id, Math.floor(deps.now() / 1000)).first<{ json: string }>()
+            return typeof row?.json === 'string' ? row.json : null
+        } catch {
+            return null
+        }
+    }
+
+    async function writeStored(db: OmdbD1, id: string, body: OmdbScores, ttl: number): Promise<void> {
+        try {
+            if (!(await ensureSchema(db))) return
+            await db
+                .prepare('INSERT OR REPLACE INTO omdb_cache (id, json, expires_at) VALUES (?, ?, ?)')
+                .bind(id, JSON.stringify(body), Math.floor(deps.now() / 1000) + ttl)
+                .run()
+        } catch {}
+    }
+
     function keep(cacheKey: Request, env: OmdbEnv, id: string, body: OmdbScores, ttl: number): void {
         const work: Promise<unknown>[] = []
         if (deps.cache) work.push(deps.cache.put(cacheKey, scoresResponse(body, ttl, 'hit')).catch(() => {}))
-        if (env.OMDB_CACHE) work.push(env.OMDB_CACHE.put(`omdb:${id}`, JSON.stringify(body), { expirationTtl: Math.max(KV_MIN_TTL, ttl) }).catch(() => {}))
+        if (env.RESOLVE_DB) work.push(writeStored(env.RESOLVE_DB, id, body, ttl))
         if (work.length) deps.later?.(Promise.all(work))
     }
 
@@ -160,7 +204,7 @@ export function createOmdb(deps: OmdbDeps) {
             headers.set('X-Poster-Cache', 'hit')
             return new Response(kept.body, { status: kept.status, headers })
         }
-        const stored = await env.OMDB_CACHE?.get(`omdb:${id}`).catch(() => null)
+        const stored = env.RESOLVE_DB ? await readStored(env.RESOLVE_DB, id) : null
         if (stored) {
             let verdict: OmdbVerdict = { kind: 'broken' }
             try {
@@ -168,13 +212,13 @@ export function createOmdb(deps: OmdbDeps) {
             } catch {}
             if (verdict.kind === 'scores' || verdict.kind === 'unknown') {
                 const ttl = verdict.kind === 'scores' ? OMDB_FOUND_TTL : OMDB_MISS_TTL
-                if (deps.cache) deps.later?.(deps.cache.put(cacheKey, scoresResponse(verdict.body, Math.min(ttl, EDGE_FROM_KV_TTL), 'hit')).catch(() => {}))
+                if (deps.cache) deps.later?.(deps.cache.put(cacheKey, scoresResponse(verdict.body, Math.min(ttl, EDGE_FROM_DB_TTL), 'hit')).catch(() => {}))
                 return scoresResponse(verdict.body, ttl, 'hit')
             }
         }
         const key = env.OMDB_API_KEY
         if (!key) return failure('not configured', 503, { 'Retry-After': '3600' })
-        if (await spentToday(env, url.origin)) return spentResponse()
+        if (await spentToday(url.origin)) return spentResponse()
 
         let verdict: OmdbVerdict
         try {
@@ -194,7 +238,7 @@ export function createOmdb(deps: OmdbDeps) {
 
         switch (verdict.kind) {
             case 'spent':
-                await markSpent(env, url.origin)
+                await markSpent(url.origin)
                 return spentResponse()
             case 'refused':
                 if (!refusedLogged) {

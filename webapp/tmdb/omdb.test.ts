@@ -1,9 +1,9 @@
-// /tmdb/omdb/<imdb id> over a mocked OMDb: the id check, edge cache then KV then OMDb, an unknown title
+// /tmdb/omdb/<imdb id> over a mocked OMDb: the id check, edge cache then D1 then OMDb, an unknown title
 // kept 7 days, the spent-day flag, no key, failures never kept, and garbage bodies.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHandler } from './handler.ts'
-import { OMDB_FOUND_TTL, OMDB_MISS_TTL, readOmdb, untilMidnightUtc, validOmdbId, type OmdbKv } from './omdb.ts'
+import { OMDB_FOUND_TTL, OMDB_MISS_TTL, readOmdb, untilMidnightUtc, validOmdbId, type OmdbD1 } from './omdb.ts'
 
 const ORIGIN = 'https://web.example'
 const ID = 'tt0111161'
@@ -14,11 +14,23 @@ const LIMIT = { Response: 'False', Error: 'Request limit reached!' }
 function setup(answer: () => Response | Promise<Response>, withKv = true, t = Date.UTC(2026, 11, 12, 22, 0, 0)) {
     const calls: URL[] = []
     const edge = new Map<string, Response>()
-    const kv = new Map<string, { value: string; ttl?: number }>()
+    const rows = new Map<string, { json: string; expires: number }>()
     const pending: Promise<unknown>[] = []
-    const store: OmdbKv = {
-        get: async (k) => kv.get(k)?.value ?? null,
-        put: async (k, value, o) => void kv.set(k, { value, ttl: o?.expirationTtl }),
+    const puts: string[] = []
+    const store: OmdbD1 = {
+        prepare: (q) => ({
+            run: async () => undefined,
+            bind: (...v) => ({
+                run: async () => {
+                    puts.push(q)
+                    rows.set(String(v[0]), { json: String(v[1]), expires: Number(v[2]) })
+                },
+                first: async <T,>() => {
+                    const r = rows.get(String(v[0]))
+                    return (r && r.expires > Number(v[1]) ? { json: r.json } : null) as T | null
+                },
+            }),
+        }),
     }
     const handle = createHandler({
         fetch: async (r) => {
@@ -32,13 +44,13 @@ function setup(answer: () => Response | Promise<Response>, withKv = true, t = Da
         now: () => t,
         later: (w) => void pending.push(w),
     })
-    const env = (key: string | undefined = 'omdb-key') => ({ OMDB_API_KEY: key, ...(withKv ? { OMDB_CACHE: store } : {}) })
+    const env = (key: string | undefined = 'omdb-key') => ({ OMDB_API_KEY: key, ...(withKv ? { RESOLVE_DB: store as never } : {}) })
     const ask = async (id = ID, key?: string) => {
         const r = await handle(new Request(`${ORIGIN}/tmdb/omdb/${id}`), env(key))
         await Promise.all(pending.splice(0))
         return r
     }
-    return { calls, edge, kv, ask, env }
+    return { calls, edge, rows, puts, ask, env, t }
 }
 const j = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -52,7 +64,7 @@ test('a good id is asked of OMDb with the key, answered slim and kept 30 days in
     assert.equal(s.calls.length, 1)
     assert.equal(s.calls[0].searchParams.get('i'), ID)
     assert.equal(s.calls[0].searchParams.get('apikey'), 'omdb-key')
-    assert.equal(s.kv.get(`omdb:${ID}`)?.ttl, OMDB_FOUND_TTL)
+    assert.equal(s.rows.get(ID)?.expires, Math.floor(s.t / 1000) + OMDB_FOUND_TTL)
     assert.ok(s.edge.has(`${ORIGIN}/tmdb/omdb/${ID}`))
 })
 
@@ -61,17 +73,17 @@ test('the key never goes back to the caller', async () => {
     assert.ok(!(await (await s.ask()).text()).includes('omdb-key'))
 })
 
-test('an edge cache hit skips OMDb and KV', async () => {
+test('an edge cache hit skips OMDb and D1', async () => {
     const s = setup(() => j(GOOD))
     await s.ask()
-    s.kv.clear()
+    s.rows.clear()
     const r = await s.ask()
     assert.equal(r.headers.get('X-Poster-Cache'), 'hit')
     assert.deepEqual(await r.json(), SLIM)
     assert.equal(s.calls.length, 1)
 })
 
-test('a KV hit skips OMDb and fills the edge cache', async () => {
+test('a D1 hit skips OMDb and fills the edge cache', async () => {
     const s = setup(() => j(GOOD))
     await s.ask()
     s.edge.clear()
@@ -82,7 +94,7 @@ test('a KV hit skips OMDb and fills the edge cache', async () => {
     assert.ok(s.edge.has(`${ORIGIN}/tmdb/omdb/${ID}`))
 })
 
-test('without the KV binding the edge cache works alone', async () => {
+test('without the D1 binding the edge cache works alone', async () => {
     const s = setup(() => j(GOOD), false)
     assert.equal((await s.ask()).status, 200)
     assert.equal((await s.ask()).headers.get('X-Poster-Cache'), 'hit')
@@ -95,7 +107,7 @@ test('an unknown title is kept 7 days', async () => {
     assert.equal(r.status, 200)
     assert.equal((await r.json() as { Response: string }).Response, 'False')
     assert.match(r.headers.get('cache-control')!, new RegExp(`s-maxage=${OMDB_MISS_TTL}`))
-    assert.equal(s.kv.get(`omdb:${ID}`)?.ttl, OMDB_MISS_TTL)
+    assert.equal(s.rows.get(ID)?.expires, Math.floor(s.t / 1000) + OMDB_MISS_TTL)
     await s.ask()
     assert.equal(s.calls.length, 1)
 })
@@ -121,7 +133,7 @@ test('a refused key answers 503 and is not kept', async () => {
     const s = setup(() => j({ Response: 'False', Error: 'Invalid API key!' }, 401))
     const r = await s.ask()
     assert.equal(r.status, 503)
-    assert.equal(s.kv.size, 0)
+    assert.equal(s.rows.size, 0)
     assert.equal(s.edge.size, 0)
 })
 
@@ -130,20 +142,21 @@ test('a spent day sets the flag, answers 429 until midnight UTC and stops asking
     const r = await s.ask()
     assert.equal(r.status, 429)
     assert.equal(r.headers.get('Retry-After'), String(2 * 3600))
-    assert.ok(s.kv.has('spent:2026-12-12'))
+    assert.ok(s.edge.has(`${ORIGIN}/tmdb/omdb-spent:2026-12-12`))
+    assert.equal(s.rows.size, 0)
     assert.equal((await s.ask('tt7654321')).status, 429)
     assert.equal(s.calls.length, 1)
-    assert.equal(s.kv.has(`omdb:${ID}`), false)
+    assert.equal(s.rows.has(ID), false)
 })
 
 test('a cached title is still answered on a spent day', async () => {
     const s = setup(() => j(GOOD))
     await s.ask()
-    s.kv.set('spent:2026-12-12', { value: '1' })
+    s.edge.set(`${ORIGIN}/tmdb/omdb-spent:2026-12-12`, new Response('{}'))
     assert.equal((await s.ask()).status, 200)
 })
 
-test('a spent day works without KV too, through the edge cache', async () => {
+test('a spent day works without D1 too, through the edge cache', async () => {
     const s = setup(() => j(LIMIT), false)
     assert.equal((await s.ask()).status, 429)
     assert.equal((await s.ask('tt7654321')).status, 429)
@@ -176,7 +189,7 @@ test('a 5xx, a network error and garbage bodies are 502 and never kept', async (
     for (const body of bodies) {
         const s = setup(body)
         assert.equal((await s.ask()).status, 502)
-        assert.equal(s.kv.size, 0)
+        assert.equal(s.rows.size, 0)
         assert.equal(s.edge.size, 0)
     }
 })
@@ -192,17 +205,17 @@ test('an oversized body is refused by its length or by the stream, and the strea
     const s = setup(() => new Response(stream))
     assert.equal((await s.ask()).status, 502)
     assert.ok(cancelled)
-    assert.equal(s.kv.size, 0)
+    assert.equal(s.rows.size, 0)
 })
 
 test('"Error getting data" is a failure, not an unknown title', async () => {
     const s = setup(() => j({ Response: 'False', Error: 'Error getting data.' }))
     assert.equal((await s.ask()).status, 502)
-    assert.equal(s.kv.size, 0)
+    assert.equal(s.rows.size, 0)
     assert.equal(s.edge.size, 0)
 })
 
-test('an answer filled into the edge cache from KV stays there one day at most', async () => {
+test('an answer filled into the edge cache from D1 stays there one day at most', async () => {
     const s = setup(() => j(GOOD))
     await s.ask()
     s.edge.clear()

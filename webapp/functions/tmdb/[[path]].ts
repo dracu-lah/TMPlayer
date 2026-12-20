@@ -1,6 +1,6 @@
 // /tmdb/*: the poster proxy (webapp/tmdb/handler.ts) as a Cloudflare Pages Function. It deploys with
 // the site (`wrangler pages deploy`, run from webapp/ so this folder is found) and reads its secrets
-// and bindings from the Pages project (`TMDB_API_KEY`, optional `OMDB_API_KEY` / `OMDB_CACHE`,
+// and bindings from the Pages project (`TMDB_API_KEY`, optional `OMDB_API_KEY`,
 // optional `FANART_API_KEY`, and optional `RESOLVE_DB` D1 + Workers AI `AI` / `AI_MODEL` for
 // `POST /tmdb/resolve`). Without a required binding a route answers 503 no-store and the page keeps
 // its thumbnails.
