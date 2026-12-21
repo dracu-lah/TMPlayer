@@ -1903,7 +1903,7 @@
   },
   "main": {
     "archived": "{title} archivado",
-    "back_again": "Presiona Atrás otra vez para salir",
+    "back_again": "Presiona Atrás otra vez para ir a la barra de menú",
     "back_online": "Conectado de nuevo. Biblioteca actualizada.",
     "connect_to_play": "Conéctate a internet para reproducir este video.",
     "crash_always": "Enviar siempre los informes de fallos",

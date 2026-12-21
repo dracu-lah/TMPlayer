@@ -12,6 +12,7 @@ import com.tmplayer.ui.components.pageWork
 import com.tmplayer.ui.components.failureOnly
 import com.tmplayer.ui.components.BackToTop
 import com.tmplayer.ui.components.keepTopInSight
+import com.tmplayer.ui.components.bringIntoViewMargin
 import com.tmplayer.ui.components.pageKeys
 import com.tmplayer.ui.components.pageTile
 import com.tmplayer.ui.components.dropStaleArrowRepeats
@@ -627,7 +628,10 @@ internal fun BrowseScreen(
     // Home's carousel Play: Down from the TV top bar lands there at once, with nothing scrolled,
     // while the carousel is on screen.
     val tvPlayFocus = remember { FocusRequester() }
-    val listMayTakeFocus: () -> Boolean = { !chipsFocused && !tvBarHasFocus }
+    // Nor while the viewer is on the search line (D1): each typed letter changes the list's first
+    // chat, and pulling the focus to that row closed the keyboard after one letter.
+    var searchRowFocused by remember { mutableStateOf(false) }
+    val listMayTakeFocus: () -> Boolean = { !chipsFocused && !tvBarHasFocus && !searchRowFocused }
     // The Chats page's chips: the order, All chats, the viewer's Telegram folders, then TMPlayer's
     // own filters (chatPageChips). A folder chip narrows the chats this page lists to that folder.
     val chatChips: @Composable (BrowseSection) -> Unit = { section ->
@@ -934,7 +938,7 @@ internal fun BrowseScreen(
                             }
                             // The top bar names the page; the search line carries its buttons.
                             Spacer(Modifier.height(4.dp))
-                            SearchRow(query = query, insets = insets, onQuery = { query = it }, actions = chatActions)
+                            SearchRow(query = query, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
                             Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
                         }
                         // Up from the top of the list reaches the chips, and Up again the search.
@@ -980,6 +984,7 @@ internal fun BrowseScreen(
                                 insets = insets,
                                 autoFocus = !touch,
                                 mayTakeFocus = listMayTakeFocus,
+                                query = query,
                                 onOpenChat = onOpenChat,
                                 onHold = { chatMenu = it },
                                 launchChatId = launchChatId,
@@ -2183,6 +2188,8 @@ private fun SearchRow(
     onQuery: (String) -> Unit,
     /** The page's own buttons at the end of the line, where the bar has taken the heading's place. */
     actions: (@Composable () -> Unit)? = null,
+    /** Whether the remote is anywhere on this line (the field, the mic, Clear or a page button). */
+    onFocusChange: (Boolean) -> Unit = {},
 ) {
     val s = LocalStrings.current
     // On Fire TV the voice button opens the keyboard, which the remote's mic dictates into.
@@ -2194,7 +2201,7 @@ private fun SearchRow(
     )
     val searchField = remember { FocusRequester() }
     Row(
-        Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end),
+        Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.hasFocus) }.padding(start = insets.start, end = insets.end),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2213,9 +2220,17 @@ private fun SearchRow(
             // Clearing the query removes this pill, and a control that deletes itself while
             // focused takes the focus with it, leaving the D-pad nowhere to go. Move focus to the
             // search field first, which is where the viewer wants to be next anyway.
+            val scope = rememberCoroutineScope()
             PillButton(s.commonClear, TmIcons.Close) {
                 val _ = runCatching { searchField.requestFocus() }
                 onQuery("")
+                // Again once the pill has left the composition (D2): the first request can land
+                // on a focus that is dropped with it.
+                scope.launch {
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    val _ = runCatching { searchField.requestFocus() }
+                }
             }
         }
         if (actions != null) {
@@ -2664,6 +2679,8 @@ internal fun ChatSection(
     launchChatId: Long,
     /** Asked before [autoFocus] acts: false while the chips over the list hold the focus. */
     mayTakeFocus: () -> Boolean = { true },
+    /** The search text: a new one lists from the top rather than following the old first key (D2). */
+    query: String = "",
     /** The list's order, for the fast scroller's bubble: a letter when listed by name. */
     sort: ChatSort = ChatSort.Recent,
     /** Whether Telegram may hold older chats than were read, and whether they are on their way. */
@@ -2763,6 +2780,13 @@ internal fun ChatSection(
             if (twoColumns) rowsState.scrollToItem(0) else listState.scrollToItem(0)
         }
     }
+    var lastQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query != lastQuery) {
+            lastQuery = query
+            if (twoColumns) rowsState.scrollToItem(0) else listState.scrollToItem(0)
+        }
+    }
     // The strip of recent chats, over the list on either device.
     val strip: @Composable () -> Unit = {
         // The rows below are full bleed on a phone, but a heading is not a row: with
@@ -2840,7 +2864,7 @@ internal fun ChatSection(
                         opensOnLaunch = chat.id == launchChatId,
                         onClick = { open(chat, chat.id) },
                         onHold = { onHold(chat) },
-                        modifier = focusOf(chat, inStrip = false).pageTile(pageTiles, chat.id).then(backOf(chat.id)),
+                        modifier = focusOf(chat, inStrip = false).pageTile(pageTiles, chat.id).then(backOf(chat.id)).bringIntoViewMargin(CHAT_FOOT_ROOM),
                     )
                 }
                 if (paging.loading || paging.failure != null) {
@@ -3467,3 +3491,6 @@ private val LocalJustStarred = androidx.compose.runtime.compositionLocalOf<Long?
 /** [content] for a page's action pill, or none at all where [hidden]. */
 private fun unlessHidden(hidden: Boolean, content: @Composable RowScope.() -> Unit): (@Composable RowScope.() -> Unit)? =
     if (hidden) null else content
+
+/** The room a television's chat row keeps under it as the remote scrolls down to it (D4). */
+private val CHAT_FOOT_ROOM = 72.dp

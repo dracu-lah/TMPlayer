@@ -1903,7 +1903,7 @@
   },
   "main": {
     "archived": "{title} 已归档",
-    "back_again": "再按一次返回键退出",
+    "back_again": "再按一次返回键进入菜单栏",
     "back_online": "已恢复网络，资料库已更新。",
     "connect_to_play": "请连接互联网后播放此视频。",
     "crash_always": "始终发送崩溃报告",
