@@ -319,8 +319,8 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 // Android's phone screens (app/src/main/java/com/tmplayer/ui), compiled for iOS as upstream wrote
 // them, against the stand ins for the Android APIs they touch (src/iosStandIns). Copied at build
 // time so they never drift from upstream (docs/IOS.md, "Android's phone screens on iOS").
-/** Upstream's Home carousel page timer, as written in HomeCarousel.kt (see the rewrite below). */
-val CAROUSEL_TIMER = "progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))"
+/** The per-frame page timer upstream's Home carousel used before the 120 ms dwell clock (see the check below). */
+val CAROUSEL_FRAME_TIMER = "progress.animateTo(1f"
 
 // The Apple variant's own links in three of those screens (gradle/ios-apple-variant.gradle.kts).
 apply(from = rootProject.file("gradle/ios-apple-variant.gradle.kts"))
@@ -395,14 +395,12 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
     // Android's ViewModelProvider.Factory takes a Class, the multiplatform one a KClass and extras;
     // and a dialog's DialogProperties.decorFitsSystemWindows (fit inside the system bars, or draw
     // under them) is called usePlatformInsets on iOS; and Compose's Dialog becomes one that also
-    // closes on iOS's back swipe (com.tmplayer.ios.DialogWithBack); and the Home carousel's page
-    // timer, an animation nothing draws, waits out the same time with a timer instead, since on iOS
-    // each frame an animation waits for is a frame drawn whole (com.tmplayer.ios.QuietTimer).
+    // closes on iOS's back swipe (com.tmplayer.ios.DialogWithBack). The Home carousel's page timer
+    // needs no rewrite: it ticks in 120 ms steps upstream, so an idle Home draws nothing between ticks.
     // Gradle does not see inside the filter: this names its rewrites, so a change to them reruns it.
-    inputs.property("rewrites", "decorFitsSystemWindows to usePlatformInsets; ViewModel factories to KClass; Dialog with Back; carousel timer Motion.HeroAdvanceMs")
+    inputs.property("rewrites", "decorFitsSystemWindows to usePlatformInsets; ViewModel factories to KClass; Dialog with Back")
     filter { line ->
         line.replace("decorFitsSystemWindows = ", "usePlatformInsets = ")
-            .replace(CAROUSEL_TIMER, "com.tmplayer.ios.QuietTimer.run(progress, (Motion.HeroAdvanceMs * left).toLong())")
             .replace(Regex("^import androidx\\.compose\\.ui\\.window\\.Dialog$"), "import com.tmplayer.ios.DialogWithBack as Dialog")
             .replace(
             Regex("override fun <T : ((?:androidx\\.lifecycle\\.)?ViewModel)> create\\(modelClass: Class<T>\\): T"),
@@ -410,12 +408,12 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         )
     }
     into(layout.buildDirectory.dir("android-screens/kotlin"))
-    // The carousel's timer is rewritten by its exact text: should upstream change it, the build
-    // stops here rather than ship the frame-a-vsync timer again unseen.
+    // The carousel's timer ticks in coarse steps upstream: should a per-frame animation come back,
+    // the build stops here rather than ship the frame-a-vsync timer to iOS unseen.
     doLast {
         val carousel = destinationDir.resolve("com/tmplayer/ui/browse/HomeCarousel.kt")
-        if (carousel.isFile && "QuietTimer.run(" !in carousel.readText()) {
-            throw GradleException("HomeCarousel.kt's page timer changed upstream: update the iOS rewrite (CAROUSEL_TIMER in ios/build.gradle.kts)")
+        if (carousel.isFile && CAROUSEL_FRAME_TIMER in carousel.readText()) {
+            throw GradleException("HomeCarousel.kt's page timer animates per frame again: tick it in steps, or bring back an iOS rewrite (CAROUSEL_FRAME_TIMER in ios/build.gradle.kts)")
         }
         appleScreens.forEach { path ->
             val file = destinationDir.resolve(path)
