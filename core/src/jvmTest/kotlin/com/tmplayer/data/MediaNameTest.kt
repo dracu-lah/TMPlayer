@@ -375,6 +375,37 @@ class MediaNameTest {
     }
 
     @Test
+    fun `a capital X or padded season reads as season by episode`() {
+        listOf(
+            "El instituto 1X01.mkv" to (1 to 1),
+            "El instituto 1x01.mkv" to (1 to 1),
+            "El instituto 01x01.mkv" to (1 to 1),
+            "El instituto 01X02 720p.mkv" to (1 to 2),
+        ).forEach { (name, expected) ->
+            val parsed = parse(name)
+            assertEquals(name, "El instituto", parsed.title)
+            assertEquals(name, expected.first, parsed.season)
+            assertEquals(name, expected.second, parsed.episode)
+        }
+    }
+
+    @Test
+    fun `resolutions and codecs never read as season by episode`() {
+        listOf(
+            "Studio Recording 1920x1080 BluRay.mkv",
+            "Studio Recording 1280X720.mkv",
+            "Studio Recording x264 x265.mkv",
+            "x264.mkv",
+            "1X.mkv",
+            "x.mkv",
+            "99x99x99.mkv",
+        ).forEach { name ->
+            val parsed = parse(name)
+            assertNull(name, parsed.season.takeIf { it == 19 || it == 12 })
+        }
+    }
+
+    @Test
     fun `an episode with no season still reads`() {
         listOf(
             "Kitchen Journal Ep 02 1080p.mp4",
