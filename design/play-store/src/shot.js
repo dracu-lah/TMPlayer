@@ -195,8 +195,8 @@
       img("../../../site/public/logo.svg", null, box, { width: px(220), height: px(220) });
       el("div", null, box, { fontSize: px(150), fontWeight: "600", letterSpacing: "-0.03em", color: "#1E1E28" }).textContent = "TMPlayer";
     } else if (it.type === "app-icon") {
-      // The gray card on the soft white ground, square: Play rounds the corners itself.
-      const box = el("div", "layer", canvas, { inset: "0", background: "#F6F7FB" });
+      // The gray card on the dark ground, square: Play rounds the corners itself.
+      const box = el("div", "layer", canvas, { inset: "0", background: "#14141A" });
       img("icon.svg", null, box, { width: "100%", height: "100%", display: "block" });
     }
   }
