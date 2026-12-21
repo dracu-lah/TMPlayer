@@ -26,7 +26,6 @@ import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -547,7 +546,7 @@ internal fun ReviewButton(
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
         if (busy) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = foreground, strokeWidth = 2.dp)
+            IndeterminateSpinner(Modifier.size(18.dp), color = foreground, strokeWidth = 2.dp)
         } else if (icon != null) {
             Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(20.dp))
         }

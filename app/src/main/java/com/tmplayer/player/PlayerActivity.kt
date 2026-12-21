@@ -2366,13 +2366,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /**
      * The player's views fade in over [openingBackdrop] in [OPEN_FADE_MS]. Where motion is not
-     * allowed (Reduce motion, animations off, a low-end device) they are there at once.
+     * allowed (Reduce motion, animations off) they are there at once.
      */
     private fun fadeContentThrough() {
         val motion = com.tmplayer.ui.theme.Motion.allowed(
             appReduced = com.tmplayer.ui.theme.Motion.reduced,
             systemReduced = !com.tmplayer.ui.theme.systemAnimatorsEnabled(this),
-            lowEnd = com.tmplayer.ui.theme.Motion.lowEnd,
         )
         if (!motion) return
         val content = findViewById<View>(android.R.id.content)
@@ -12221,8 +12220,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             poster.clipToOutline = true
             poster.animate().alpha(1f).translationY(0f).setDuration(ART_FADE_MS).start()
         }
-        // Under the loader nobody sees the old sheet's drift; it would only cost frames.
-        if (artDrift == null && loaderHost?.shown != true) {
+        // Under the loader nobody sees the old sheet's drift; it would only cost frames. A
+        // television and a weak GPU never run it: a full-screen zoom is invisible at three metres.
+        if (artDrift == null && loaderHost?.shown != true && !FormFactor.isTv(this) && !com.tmplayer.ui.theme.Motion.lowEnd) {
             artDrift = android.animation.ObjectAnimator.ofPropertyValuesHolder(
                 art,
                 android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, ART_DRIFT_SCALE),

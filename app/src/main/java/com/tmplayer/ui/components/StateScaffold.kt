@@ -1,14 +1,5 @@
 package com.tmplayer.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,8 +26,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
@@ -311,98 +299,17 @@ fun SlowAnswerNotice(
 }
 
 /**
- * The indeterminate circular progress indicator Android draws everywhere.
- *
- * Two motions at once, which is what makes it recognisable: the whole arc rotates steadily while
- * its head and tail sweep at different rates, so the arc grows and shrinks as it spins.
+ * The loading circle, on the phone and the television alike: [IndeterminateSpinner], Android's own
+ * progress view, which is animated on the RenderThread and so keeps turning while the main thread
+ * is busy (the hand-drawn Compose arc froze and jumped there). A still arc under Reduce motion.
  */
 @Composable
 fun Spinner(size: Dp = 56.dp, color: Color = Color.Unspecified, strokeWidth: Dp = 5.dp) {
     // Unspecified rather than a literal, so a caller that says nothing gets the device's own
     // accent: the scheme's primary on a phone, the app's amber on a television.
-    @Suppress("NAME_SHADOWING") val color = if (color == Color.Unspecified) Tone.accent else color
-    // On a phone, Material's own: the same two motions drawn below, but kept in step with every
-    // other spinner on the device and with the system's animation scale, including the
-    // accessibility setting that turns animation off. The hand-drawn one is for the television,
-    // where TV Material ships no progress indicator at all.
-    if (isTouch()) {
-        CircularProgressIndicator(
-            color = color,
-            strokeWidth = strokeWidth,
-            modifier = Modifier.size(size),
-        )
-        return
-    }
-
-    // Reduce motion: the arc stands still, three quarters round, and the label under it carries
-    // the state. No infinite transition, so nothing repaints while the page waits.
-    if (rememberLessMotion()) {
-        Canvas(Modifier.size(size).progressSemantics()) {
-            drawArc(
-                color = color,
-                startAngle = STILL_START,
-                sweepAngle = STILL_SWEEP,
-                useCenter = false,
-                style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round),
-            )
-        }
-        return
-    }
-
-    val transition = rememberInfiniteTransition(label = "spinner")
-
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(ROTATION_MS, easing = LinearEasing)),
-        label = "rotation",
-    )
-    val head by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(SWEEP_MS, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "head",
-    )
-    val tail by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            // Delayed against the head, so the gap between them is what opens and closes.
-            keyframes {
-                durationMillis = SWEEP_MS
-                0f at 0 using FastOutSlowInEasing
-                0f at SWEEP_MS / 2 using FastOutSlowInEasing
-                1f at SWEEP_MS
-            },
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "tail",
-    )
-
-    Canvas(Modifier.size(size).progressSemantics()) {
-        val start = rotation + tail * MAX_SWEEP
-        val sweep = (head - tail) * MAX_SWEEP
-        drawArc(
-            color = color,
-            startAngle = start,
-            sweepAngle = sweep.coerceAtLeast(MIN_SWEEP),
-            useCenter = false,
-            style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round),
-        )
-    }
+    val ink = if (color == Color.Unspecified) Tone.accent else color
+    IndeterminateSpinner(Modifier.size(size), color = ink, strokeWidth = strokeWidth)
 }
-
-private const val ROTATION_MS = 1_332
-private const val SWEEP_MS = 1_332
-private const val MAX_SWEEP = 300f
-private const val MIN_SWEEP = 12f
-
-/** The still arc under Reduce motion: from twelve o'clock, 270 degrees round. */
-private const val STILL_START = -90f
-private const val STILL_SWEEP = 270f
 
 /**
  * A calm, final statement. No Retry button, because there is nothing to retry.

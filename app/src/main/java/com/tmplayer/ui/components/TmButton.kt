@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button as TouchButton
 import androidx.compose.material3.ButtonDefaults as TouchButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton as TouchTonalButton
 import androidx.compose.material3.LocalContentColor as TouchContentColor
 import androidx.compose.material3.MaterialTheme as TouchMaterialTheme
@@ -355,7 +354,7 @@ private fun BusySpinner(loading: Boolean, color: Color) {
 /** Small enough to sit on the text's own line, and in the label's colour rather than the accent. */
 @Composable
 private fun Spinner(color: Color) {
-    CircularProgressIndicator(
+    IndeterminateSpinner(
         modifier = Modifier.size(SPINNER),
         color = color,
         strokeWidth = 2.dp,

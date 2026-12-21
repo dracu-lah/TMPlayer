@@ -11,8 +11,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import com.tmplayer.ui.components.IndeterminateSpinner
 import kotlinx.coroutines.launch
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -132,7 +132,7 @@ fun ChatsGateWaiting(modifier: Modifier = Modifier) {
     }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            CircularProgressIndicator(color = Tone.accent)
+            IndeterminateSpinner(color = Tone.accent)
             Text(s.pickerLoading, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             if (wayOut) {
                 QuietButton(s.pickerContinueWithout, modifier = Modifier.focusRequester(focus), onClick = ChatsGate::waive)

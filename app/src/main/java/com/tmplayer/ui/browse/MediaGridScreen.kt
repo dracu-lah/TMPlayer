@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.theme.focusScale
 import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.components.COMPACT_THUMB_LARGE
@@ -1978,7 +1979,7 @@ private fun MediaSearchField(
             )
             if (busy && query.isNotEmpty()) {
                 // Shown only once Telegram is asked, never while the typing settles.
-                androidx.compose.material3.CircularProgressIndicator(
+                IndeterminateSpinner(
                     strokeWidth = 2.dp,
                     color = Tone.muted,
                     modifier = Modifier.padding(horizontal = 4.dp).size(18.dp),

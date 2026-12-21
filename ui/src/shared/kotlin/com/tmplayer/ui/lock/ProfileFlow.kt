@@ -3,11 +3,11 @@ package com.tmplayer.ui.lock
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.snapshotFlow
+import com.tmplayer.ui.components.IndeterminateSpinner
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Row
@@ -1141,7 +1141,7 @@ private fun AddingPanel(flow: ProfileFlow, onCancel: (() -> Unit)? = null) {
         actions = actions,
         onDismiss = { cancel?.invoke() },
         header = {
-            CircularProgressIndicator(
+            IndeterminateSpinner(
                 Modifier.padding(bottom = 16.dp).size(32.dp).clearAndSetSemantics { },
                 color = Tone.accent,
                 strokeWidth = 3.dp,
@@ -1218,7 +1218,7 @@ fun SlowSignOutPanel(onSkip: () -> Unit) {
         // Back has nothing to cancel: the logout is already on its way.
         onDismiss = {},
         header = {
-            CircularProgressIndicator(
+            IndeterminateSpinner(
                 Modifier.padding(bottom = 16.dp).size(32.dp).clearAndSetSemantics { },
                 color = Tone.accent,
                 strokeWidth = 3.dp,

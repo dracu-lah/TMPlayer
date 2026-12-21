@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
@@ -83,6 +82,7 @@ import com.tmplayer.online.SubtitleNotice
 import com.tmplayer.online.SubtitleTarget
 import com.tmplayer.player.browse.SubtitleBrowserSheet
 import com.tmplayer.ui.components.ChoiceLine
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.SubtitlePreview
 import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.components.ChoiceColumns
@@ -703,7 +703,7 @@ class TrackPickerFragment : Fragment() {
             val shown = result
             if (shown == null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = Tone.accent, strokeWidth = 2.dp)
+                    IndeterminateSpinner(Modifier.size(18.dp), color = Tone.accent, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                     Text(if (msone) L.msoneSearching else if (submaker) L.submakerSearching else L.onlineSearching, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                 }

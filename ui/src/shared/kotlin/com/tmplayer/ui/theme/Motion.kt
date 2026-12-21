@@ -29,7 +29,7 @@ import androidx.compose.runtime.setValue
  *
  * Whether anything moves at all is one answer, [allowed] (in a composition [rememberMotionAllowed]):
  * the viewer's Reduce motion ([reduced]), the system's animations ([rememberReducedMotion], which on
- * Android is the animator duration scale), and a low-end device ([lowEnd], LowEndProbe in :app).
+ * Android is the animator duration scale). A weak GPU ([lowEnd], LowEndProbe in :app) does not decide it.
  * Where it is false, shimmer stands still, nothing scales or slides, and fades land at once.
  */
 object Motion {
@@ -123,17 +123,19 @@ object Motion {
 
     /**
      * Set by the Android app from LowEndProbe (Android's low RAM flag, or under 2 GiB on a phone
-     * and 1.5 GiB on a television): no shimmer, no scale, no slide there, as under [reduced]. The
-     * desktop and the web never set it.
+     * and 1.5 GiB on a television): the weak-GPU budget. Heavy effects (blur, large zooms, second
+     * downloads) stay off there. It does not stop motion: that is only [reduced] or the system's
+     * animations off (see [allowed]). The desktop and the web never set it.
      */
     var lowEnd: Boolean by mutableStateOf(false)
 
     /**
-     * The one answer to "may this move?": none of the viewer's Reduce motion, the system's
-     * animations off, or a low-end device. Pure, so a test holds every combination.
+     * The one answer to "may this move?": on unless the viewer's Reduce motion or the system's
+     * animations are off. A weak GPU ([lowEnd]) does not decide it: it only drops heavy effects.
+     * Pure, so a test holds every combination.
      */
-    fun allowed(appReduced: Boolean, systemReduced: Boolean, lowEnd: Boolean): Boolean =
-        !appReduced && !systemReduced && !lowEnd
+    fun allowed(appReduced: Boolean, systemReduced: Boolean): Boolean =
+        !appReduced && !systemReduced
 
     /**
      * Whether an animator duration scale read from the system lets things move: only a real,
@@ -187,12 +189,11 @@ object Motion {
 }
 
 /**
- * [Motion.allowed] for this composition: the viewer's Reduce motion, the system's animations and
- * a low-end device. Reads snapshot state, so a change in any of them reaches a screen already open.
+ * [Motion.allowed] for this composition: the viewer's Reduce motion and the system's animations. Reads snapshot state, so a change in any of them reaches a screen already open.
  */
 @Composable
 fun rememberMotionAllowed(): Boolean =
-    Motion.allowed(appReduced = Motion.reduced, systemReduced = rememberReducedMotion(), lowEnd = Motion.lowEnd)
+    Motion.allowed(appReduced = Motion.reduced, systemReduced = rememberReducedMotion())
 
 /**
  * Material 3's standard spatial spring ([Motion.Springs]), [fast] for a small thing such as a press

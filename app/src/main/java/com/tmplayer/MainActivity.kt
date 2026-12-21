@@ -1,5 +1,6 @@
 package com.tmplayer
 
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TopMessageHost
 import androidx.compose.ui.zIndex
@@ -2388,7 +2389,7 @@ private fun Root() {
                 com.tmplayer.data.SetupFlow.Next.Card ->
                     com.tmplayer.ui.sponsor.FirstRunSponsorStep(settings, com.tmplayer.ui.sponsor.LocalSponsor.current)
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.CircularProgressIndicator(color = Tone.accent)
+                    IndeterminateSpinner(color = Tone.accent)
                 }
             }
             return@Box

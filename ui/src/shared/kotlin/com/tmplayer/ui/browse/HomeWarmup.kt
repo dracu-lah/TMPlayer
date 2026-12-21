@@ -54,12 +54,12 @@ object HomeWarmup {
 /**
  * A thin line along the top edge while Home is being brought up to date behind rows drawn from the
  * disk: no spinner, no words on screen ([label] is for a screen reader). A short bar sweeps along
- * a faint track; with Reduce motion or on a television (a 1 GB stick has no frames to spare for it)
- * the track stands still, a little brighter than it rests.
+ * a faint track; with Reduce motion or the system's animations off the track stands still, a
+ * little brighter than it rests.
  */
 @Composable
 fun HomeUpdatingLine(label: String, modifier: Modifier = Modifier) {
-    val still = Motion.reduced || Motion.television
+    val still = !com.tmplayer.ui.theme.rememberMotionAllowed()
     val ink = Tone.accent
     // Read in the draw phase only, so the sweep never recomposes anything.
     val sweep = if (still) {

@@ -159,7 +159,7 @@ private fun WorkIndicator(status: WorkStatus, color: Color, size: Dp = 20.dp) {
             )
         // Still under less motion: an arc three quarters round, and the words say it runs.
         reduced -> CircularProgressIndicator(progress = { STILL_ARC }, modifier = mark, color = color, strokeWidth = 2.dp, trackColor = Color.Transparent)
-        else -> CircularProgressIndicator(modifier = mark, color = color, strokeWidth = 2.dp)
+        else -> IndeterminateSpinner(modifier = mark, color = color, strokeWidth = 2.dp)
     }
 }
 

@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +35,7 @@ import com.tmplayer.data.TitleHit
 import com.tmplayer.i18n.L
 import com.tmplayer.online.PosterChoice
 import com.tmplayer.online.WhereToWatch
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -160,7 +160,7 @@ fun WhereToWatchLines(answer: WhereToWatch?, modifier: Modifier = Modifier, text
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (answer) {
             null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                IndeterminateSpinner(Modifier.size(18.dp), strokeWidth = 2.dp)
                 Text(s.searchWatchLooking, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
             is WhereToWatch.Found -> {
