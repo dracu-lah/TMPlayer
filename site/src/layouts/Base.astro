@@ -167,6 +167,8 @@ const strings = lang.path ? jsStrings(lang) : {};
 <UpiDialog />
 {Object.keys(strings).length > 0 && <script type="application/json" id="tm-strings" set:html={json(strings)} is:inline></script>}
 <script is:inline src={appUrl}></script>
+{/* Seasonal snow, Dec 1 to Jan 6 by the reader's local date; the script exits outside it. */}
+<script is:inline defer src="/snow.js"></script>
 <!--
   Vercel Web Analytics. Served from this domain rather than from anybody else, sets no cookie and
   records no identifier that follows a reader between visits: it counts page views and where they
