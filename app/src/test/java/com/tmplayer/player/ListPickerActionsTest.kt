@@ -65,12 +65,12 @@ class ListPickerActionsTest {
         val made = runBlocking { lists.create("Weekend") }!!
         val record = video()
         actions(record).pick(visible().first(), inIt = false)
-        until("added") { visible().first().ids.contains(record.id) }
+        until("added") { visible().firstOrNull()?.ids?.contains(record.id) == true }
         until("said") { said.any { it.contains("Weekend") } }
 
         val before = said.size
         actions(record).pick(visible().first(), inIt = true)
-        until("removed") { !visible().first().ids.contains(record.id) }
+        until("removed") { visible().firstOrNull()?.ids?.contains(record.id) != true }
         until("said again") { said.size > before }
         assertEquals(made.id, visible().first().info.id)
     }

@@ -329,6 +329,9 @@ class SignOutFlowTest {
         measureGate = behind
         show()
         ask()
+        // The dialog's own open animation is not what is under test: let it end while the measure is still held.
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
         val first = rule.onNode(isDialog()).fetchSemanticsNode().boundsInRoot.height
         val cached = tickWords()
         assertTrue("the downloads' tick is there with the question: $cached", cached != null)
