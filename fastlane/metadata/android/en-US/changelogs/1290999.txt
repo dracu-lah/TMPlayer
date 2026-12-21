@@ -1,0 +1,8 @@
+- Playback picks the connection back up after sleep or a dropped line
+- Low storage no longer deletes or restarts the video you are watching
+- Split videos with long names keep their first part
+- Sharper covers for videos with small thumbnails
+- Android TV: subtitle search keyboard closes with Back, the remote reaches results
+- Android TV: chat search keeps focus while typing, Clear goes back to the top
+- Android TV: weak decoders hand 4K back to the hardware chip, a bigger buffer on boxes with more memory
+- Smoother loading animations on TV
