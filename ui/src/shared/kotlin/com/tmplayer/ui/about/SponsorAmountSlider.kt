@@ -265,7 +265,6 @@ object SponsorTags {
     const val SPONSOR = "sponsor-button"
     const val COFFEE = "sponsor-coffee"
     const val REMIND = "sponsor-remind"
-    const val NOT_NOW = "sponsor-not-now"
     const val NOTE = "sponsor-support-note"
     const val WAYS = "sponsor-ways"
     const val WAY_UPI = "sponsor-way-upi"

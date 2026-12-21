@@ -339,9 +339,6 @@ private fun ColumnScope.AskStep(
         enabled = !busy || !paid,
     )
     if (note != null) NoteLine(note)
-    if (supportNote) {
-        SupportButton(s.supportNoteNotNow, onContinue, Modifier.fillMaxWidth().testTag(SponsorTags.NOT_NOW), quiet = true)
-    }
 }
 
 /** The sheet's body line, or the one honest support note: the words, then the small line that says it unlocks nothing. */
