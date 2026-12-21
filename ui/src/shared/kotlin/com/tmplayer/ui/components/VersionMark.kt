@@ -60,7 +60,11 @@ private val MARK_SIZE = 18.dp
  */
 @Composable
 fun AppTile(size: Dp, modifier: Modifier = Modifier) {
-    SeasonalMark(size, modifier, RoundedCornerShape(size * TILE_CORNER))
+    Image(
+        AppLogo.Mark,
+        contentDescription = null,
+        modifier = modifier.size(size).clip(RoundedCornerShape(size * TILE_CORNER)),
+    )
 }
 
 /**
