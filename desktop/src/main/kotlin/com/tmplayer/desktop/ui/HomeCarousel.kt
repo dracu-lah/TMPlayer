@@ -4,9 +4,6 @@ import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusDrawn
 import com.tmplayer.ui.theme.focusRingColor
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,7 +30,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -117,10 +116,8 @@ import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * The featured carousel at the top of Home, the phone's brought to the window: a mix of the newest
@@ -199,22 +196,30 @@ internal fun FeaturedCarousel(
         }
         val auto = count > 1 && !still
         val paused = hovered || focusedWithin || dragged || touchHeld
-        val progress = remember { Animatable(0f) }
+        // Ticks in coarse steps, not per frame, so an idle Home draws nothing between steps.
+        val progress = remember { mutableFloatStateOf(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
         val settled = pager.settledPage
         LaunchedEffect(settled, paused, auto, count) {
-            if (progressPage != settled || progress.value >= 1f) {
-                progress.snapTo(0f)
+            if (progressPage != settled || progress.floatValue >= 1f) {
+                progress.floatValue = 0f
                 progressPage = settled
             }
             if (!auto || paused) return@LaunchedEffect
-            val left = (1f - progress.value).coerceIn(0f, 1f)
-            progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
+            val from = progress.floatValue.coerceIn(0f, 1f)
+            val start = withFrameMillis { it }
+            while (true) {
+                val at = from + (withFrameMillis { it } - start).toFloat() / Motion.HeroAdvanceMs
+                if (at >= 1f) break
+                progress.floatValue = at
+                delay(120L)
+            }
+            progress.floatValue = 1f
             try {
                 pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
             } catch (e: CancellationException) {
                 if (pager.settledPage == settled) {
-                    withContext(NonCancellable) { progress.snapTo(0f) }
+                    progress.floatValue = 0f
                 }
                 throw e
             }
@@ -375,7 +380,7 @@ internal fun FeaturedCarousel(
                 current = pager.currentPage,
                 // A pause freezes the fill where it is; the clock carries on from there.
                 progress = if (auto) {
-                    { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.value else 0f }
+                    { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.floatValue else 0f }
                 } else {
                     null
                 },

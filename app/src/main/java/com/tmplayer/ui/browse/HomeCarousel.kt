@@ -1,11 +1,8 @@
 package com.tmplayer.ui.browse
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -31,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,9 +80,8 @@ import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
@@ -172,25 +170,34 @@ internal fun FeaturedCarousel(
         val moving = rememberMotionAllowed()
         // A turn slides on the hero's spring; with motion off it lands at once.
         val turn: FiniteAnimationSpec<Float> = if (moving) Motion.HeroTurn else snap()
-        val progress = remember { Animatable(0f) }
+        // The dwell's clock ticks in coarse steps (DOT_STEP_MS), not per frame: between two ticks nothing
+        // changes, so Home draws no frame at all (a per-frame animation kept the GPU at full load).
+        val progress = remember { mutableFloatStateOf(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
         val settled = pager.settledPage
         LaunchedEffect(settled, paused, auto, count) {
             // A new page starts its time from empty, as does a turn interrupted after the dwell finished;
             // a pause during the dwell keeps it where it stopped.
-            if (progressPage != settled || progress.value >= 1f) {
-                progress.snapTo(0f)
+            if (progressPage != settled || progress.floatValue >= 1f) {
+                progress.floatValue = 0f
                 progressPage = settled
             }
             if (!auto || paused) return@LaunchedEffect
-            val left = (1f - progress.value).coerceIn(0f, 1f)
-            progress.animateTo(1f, tween((Motion.HeroAdvanceMs * left).toInt(), easing = LinearEasing))
+            val from = progress.floatValue.coerceIn(0f, 1f)
+            val start = withFrameMillis { it }
+            while (true) {
+                val at = from + (withFrameMillis { it } - start).toFloat() / Motion.HeroAdvanceMs
+                if (at >= 1f) break
+                progress.floatValue = at
+                delay(DOT_STEP_MS)
+            }
+            progress.floatValue = 1f
             try {
                 val next = if (settled + 1 < pager.pageCount) settled + 1 else loopStartPage(count, actualSlideIndex(settled + 1, count))
                 pager.animateScrollToPage(next, animationSpec = turn)
             } catch (e: CancellationException) {
                 if (pager.settledPage == settled) {
-                    withContext(NonCancellable) { progress.snapTo(0f) }
+                    progress.floatValue = 0f
                 }
                 throw e
             }
@@ -199,7 +206,7 @@ internal fun FeaturedCarousel(
         // frozen where it is while a finger holds the carousel (it carries on from there), whole only
         // when the dwell is not running at all.
         val dotProgress: (() -> Float)? = if (auto && active) {
-            { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.value else 0f }
+            { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.floatValue else 0f }
         } else {
             null
         }
@@ -298,6 +305,9 @@ internal fun FeaturedCarousel(
 }
 
 private const val LOOP_CYCLES = 400
+
+/** How often the dwell clock moves the dot fill: about 8 a second, a pixel or so of a 24 dp pill. */
+private const val DOT_STEP_MS = 120L
 
 internal fun loopPageCount(count: Int): Int = if (count > 1) count * LOOP_CYCLES else count.coerceAtLeast(1)
 
