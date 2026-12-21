@@ -23,7 +23,9 @@ import java.awt.Frame
 internal class SnapLayoutsWindows(private val frame: Frame) : WindowProcHooks {
 
     /** The frame's place on screen, for the pointer's client position and the leave notice. */
-    val host: SnapHost = object : SnapHost {
+    val host: SnapHost get() = hostImpl
+
+    private val hostImpl = object : SnapHost {
         // The handle and the window's rectangles are looked up once and kept until a move, resize
         // or scale message says otherwise: the hit test runs on every mouse move.
         @Volatile private var hwndCache: WinDef.HWND? = null
@@ -32,6 +34,12 @@ internal class SnapLayoutsWindows(private val frame: Frame) : WindowProcHooks {
         @Volatile private var scaleCache: Double? = null
 
         private fun hwnd(): WinDef.HWND? = hwndCache ?: NativeFullscreen.windowsHandle(frame)?.also { hwndCache = it }
+
+        /** The frame's window can change (fullscreen, a recreated peer): look it up again. */
+        fun resetHandle() {
+            hwndCache = null
+            invalidate()
+        }
 
         override fun invalidate() {
             winRect = null
@@ -87,29 +95,52 @@ internal class SnapLayoutsWindows(private val frame: Frame) : WindowProcHooks {
         if (!OsInfo.isWindows || !frame.isDisplayable) return null
         val hwnd = NativeFullscreen.windowsHandle(frame) ?: return null
         val hooks = mutableListOf<Hook>()
-        val first = Hook(hwnd, top)
-        if (!first.attach()) return null
-        hooks += first
+        val tracker = ChildHookTracker<Long>()
+        var lastCheck = 0L
+
         // Only the drawing surface needs the "ask the window behind" answer, and it is the largest
         // window inside the frame: every other child keeps its own procedure and costs no callback.
-        var surface: WinDef.HWND? = null
-        var area = 0
-        User32.INSTANCE.EnumChildWindows(hwnd, { h, _ ->
-            val r = WinDef.RECT()
-            if (User32.INSTANCE.GetWindowRect(h, r)) {
-                val a = (r.right - r.left) * (r.bottom - r.top)
-                if (a > area) {
-                    area = a
-                    surface = h
+        fun hookLargestChild() {
+            var surface: WinDef.HWND? = null
+            var area = 0L
+            User32.INSTANCE.EnumChildWindows(hwnd, { h, _ ->
+                val r = WinDef.RECT()
+                if (User32.INSTANCE.GetWindowRect(h, r)) {
+                    val a = (r.right - r.left).toLong() * (r.bottom - r.top)
+                    if (a > area) {
+                        area = a
+                        surface = h
+                    }
+                }
+                true
+            }, null)
+            val kid = surface ?: return
+            val id = Pointer.nativeValue(kid.pointer)
+            if (!tracker.shouldHook(id)) return
+            val hook = Hook(kid, child)
+            if (hook.attach()) {
+                synchronized(hooks) { hooks += hook }
+                tracker.hooked(id)
+            }
+        }
+
+        // A recreated canvas (fullscreen, a DPI change) is a new window: look again on those messages.
+        val watching: WindowProc = { msg, w, l ->
+            if (SnapRehook.isRelayout(msg)) {
+                val now = System.nanoTime() / 1_000_000
+                if (SnapRehook.due(msg, now, lastCheck)) {
+                    lastCheck = now
+                    hostImpl.resetHandle()
+                    runCatching { hookLargestChild() }
                 }
             }
-            true
-        }, null)
-        surface?.let { kid ->
-            val hook = Hook(kid, child)
-            if (hook.attach()) hooks += hook
+            top(msg, w, l)
         }
-        return AutoCloseable { hooks.asReversed().forEach { it.detach() } }
+        val first = Hook(hwnd, watching)
+        if (!first.attach()) return null
+        synchronized(hooks) { hooks += first }
+        hookLargestChild()
+        return AutoCloseable { synchronized(hooks) { hooks.asReversed().toList() }.forEach { it.detach() } }
     }
 
     /** One window's procedure: [proc] first, the procedure that was there before for everything else. */
@@ -170,4 +201,24 @@ internal class SnapLayoutsWindows(private val frame: Frame) : WindowProcHooks {
         const val TME_LEAVE = 0x2
         const val TME_NONCLIENT = 0x10
     }
+}
+
+/** Remembers which windows already carry a hook, so a re-check hooks only a new one. */
+internal class ChildHookTracker<T> {
+    private val seen = HashSet<T>()
+    fun shouldHook(candidate: T): Boolean = synchronized(seen) { candidate !in seen }
+    fun hooked(candidate: T) { synchronized(seen) { seen += candidate } }
+}
+
+/** Which messages mean the drawing window may have changed, and how often to look. */
+internal object SnapRehook {
+    const val WM_SIZE = 0x0005
+    const val WM_WINDOWPOSCHANGED = 0x0047
+    const val WM_DPICHANGED = 0x02E0
+    private const val MIN_GAP_MS = 250L
+
+    fun isRelayout(msg: Int): Boolean = msg == WM_SIZE || msg == WM_WINDOWPOSCHANGED || msg == WM_DPICHANGED
+
+    /** A DPI change always checks; size and move messages come in bursts, so at most every 250 ms. */
+    fun due(msg: Int, nowMs: Long, lastMs: Long): Boolean = msg == WM_DPICHANGED || nowMs - lastMs >= MIN_GAP_MS
 }
