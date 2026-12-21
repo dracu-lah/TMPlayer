@@ -9,22 +9,6 @@
    always works, and this script swaps in the file itself once it has read the
    release list. */
 
-/* The Christmas hat on the logo, Dec 1 to Jan 6 (design/logo-hat-2026-12-21). The inline brand marks carry
-   the hat and show it through html.xmas; the favicon and the header image on inner pages swap to
-   favicon-xmas.svg. The Android and web player apps apply the same window. */
-(function () {
-  var now = new Date();
-  var month = now.getMonth() + 1;
-  if (!(month === 12 || (month === 1 && now.getDate() <= 6))) { return; }
-  document.documentElement.classList.add('xmas');
-  function swap() {
-    Array.prototype.forEach.call(document.querySelectorAll('link[rel="icon"][href="/favicon.svg"], img.brand-mark[src="/favicon.svg"]'), function (el) {
-      el.setAttribute(el.tagName === 'LINK' ? 'href' : 'src', '/favicon-xmas.svg');
-    });
-  }
-  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', swap); } else { swap(); }
-})();
-
 /* Text this script writes, in the page's language.
 
    Every sentence below goes through tmT(key, english, values). The
