@@ -12,6 +12,7 @@ import { installModalHistory } from './ui/modalHistory'
 import { languageFailedToast, startLanguage } from './i18n'
 import { names } from './accounts'
 import { usePicksDatabase } from './player/subpicks-db'
+import { applySeasonalFavicon } from './ui/seasonal'
 import './styles.css'
 
 const START_WAIT_MS = 1200
@@ -46,6 +47,7 @@ if (!document.documentElement.dataset.old) {
         if (root.dataset.started) return
         root.dataset.started = '1'
         root.textContent = ''
+        applySeasonalFavicon()
         render(() => <App />, root)
     }
     // The viewer's language first (WB12), so the page does not paint in English and then change: from

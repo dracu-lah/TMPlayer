@@ -29,6 +29,7 @@ import { createFocusMap, resting } from './focus'
 import type { HomeRow, Tile } from '../tg/types'
 import { blurredNow } from '../ui/sensitive'
 import './tv.css'
+import { markSrc } from '../ui/seasonal'
 
 /** The four places the bar holds: their addresses, and which pages each stands for. */
 const isTop = (p: string) => p === '/' || p === '/chats' || p === '/search' || p === '/settings'
@@ -208,7 +209,7 @@ export function TvBar() {
                 </Show>
                 <TvFullscreenToggle />
                 <div class="tv-brand" aria-hidden="true">
-                    <img src="/icon.svg" alt="" width="40" height="40" />
+                    <img src={markSrc()} alt="" width="40" height="40" />
                     <span>TMPlayer</span>
                 </div>
             </div>

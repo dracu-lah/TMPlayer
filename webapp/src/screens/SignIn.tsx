@@ -17,6 +17,7 @@ import { PasswordField, Problem, SignInFooter, StepHead, StepLinks } from './sig
 import { QrStep, type QrView } from './signin/QrStep'
 import { codeBlurb, resendLabel, typedAsDigits } from './signin/words'
 import type { Country, Me, QrEvent, SentCode } from '../tg/types'
+import { markSrc } from '../ui/seasonal'
 
 type Step =
     | { kind: 'qr' }
@@ -447,7 +448,7 @@ export function SignIn() {
         <main class="signin" classList={{ "is-qr": step().kind === 'qr' }}>
             {/* The mark and the name beside it, as the apps open sign in (AppLogo). */}
             <div class="signin-brand">
-                <img class="signin-mark" src="/icon.svg" alt="" width="42" height="42" />
+                <img class="signin-mark" src={markSrc()} alt="" width="42" height="42" />
                 <span class="signin-word">TMPlayer</span>
             </div>
             {/* Telegram ended the session (HX23): why the sign in is back, as in the apps. */}

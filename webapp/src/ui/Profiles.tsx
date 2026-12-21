@@ -24,6 +24,7 @@ import { Icon } from './Icon'
 import { Initial } from './PageBar'
 import Keypad from '../tv/Keypad'
 import './profiles.css'
+import { markSrc } from './seasonal'
 
 /** The name a profile shows: its own, Telegram's for the one in use, else "Profile 2". */
 function nameOf(p: B.Profile): string {
@@ -124,7 +125,7 @@ export function Profiles() {
                     <Icon icon={Cancel01Icon} size={22} />
                 </button>
             </Show>
-            <img class="boot-mark profiles-mark" src="/icon.svg" alt="" width="48" height="48" />
+            <img class="boot-mark profiles-mark" src={markSrc()} alt="" width="48" height="48" />
             <h1 id="profiles-title">{t('accounts.title')}</h1>
             <p class="visually-hidden" role="status" aria-live="polite">
                 <Show when={switchingId()}>{(id) => { const target = profileOf(id()); return target ? t('profiles.switching', { name: nameOf(target) }) : '' }}</Show>
