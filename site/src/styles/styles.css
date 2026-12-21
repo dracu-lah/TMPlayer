@@ -481,6 +481,10 @@ summary {
 }
 .brand:hover { text-decoration: none; color: var(--on-surface); }
 .brand-mark { border-radius: 0; flex: none; }
+/* The Christmas hat overhangs the mark: shown only in season (html.xmas, scripts/app.js). */
+.brand-mark { overflow: visible; }
+.brand-mark .xmas-hat { display: none; }
+html.xmas .brand-mark .xmas-hat { display: inline; }
 .brand-name {
   font-size: 1.34rem;
   font-weight: 600;
