@@ -11,6 +11,14 @@ class SnapLayoutsTest {
 
     private class FakeHost(var origin: Pair<Int, Int> = 0 to 0) : SnapHost {
         var tracked = 0
+        var size: Pair<Int, Int>? = 1920 to 1080
+        var factor = 1.0
+        var invalidated = 0
+        override fun clientSize() = size
+        override fun scale() = factor
+        override fun invalidate() {
+            invalidated++
+        }
         override fun toClient(screenX: Int, screenY: Int) = (screenX - origin.first) to (screenY - origin.second)
         override fun trackLeave() {
             tracked++
@@ -114,5 +122,33 @@ class SnapLayoutsTest {
         assertEquals(SnapLayouts.Outcome.Installed, result.outcome)
         result.close()
         assertEquals(1, closed)
+    }
+
+    @Test
+    fun `bounds are scaled to physical pixels before the hit`() {
+        host.factor = 1.5
+        // 1000..1060 drawn is 1500..1590 physical.
+        assertEquals(SnapLayouts.HTMAXBUTTON, logic.onTopLevel(SnapLayouts.WM_NCHITTEST, 0, point(1550, 30)))
+        assertNull(logic.onTopLevel(SnapLayouts.WM_NCHITTEST, 0, point(1010, 20)))
+        assertEquals(PixelRect(1500, 0, 1590, 72), SnapLayouts.hitRect(button, 1.5, 1920, 1080))
+    }
+
+    @Test
+    fun `stale bounds outside the client area claim nothing`() {
+        host.size = 800 to 600
+        assertNull(logic.onTopLevel(SnapLayouts.WM_NCHITTEST, 0, point(1010, 20)))
+        assertNull(SnapLayouts.hitRect(button, 1.0, 1050, 600))
+        assertNull(SnapLayouts.hitRect(PixelRect(10, 10, 10, 20), 1.0, 800, 600))
+        assertNull(SnapLayouts.hitRect(button, 0.0, 1920, 1080))
+        host.size = null
+        assertNull(logic.onTopLevel(SnapLayouts.WM_NCHITTEST, 0, point(1010, 20)))
+    }
+
+    @Test
+    fun `a move, resize or scale message drops the host cache`() {
+        logic.onTopLevel(SnapLayouts.WM_SIZE, 0, 0)
+        logic.onTopLevel(SnapLayouts.WM_MOVE, 0, 0)
+        logic.onTopLevel(SnapLayouts.WM_DPICHANGED, 0, 0)
+        assertEquals(3, host.invalidated)
     }
 }

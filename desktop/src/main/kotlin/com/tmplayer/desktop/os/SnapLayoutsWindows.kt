@@ -24,17 +24,55 @@ internal class SnapLayoutsWindows(private val frame: Frame) : WindowProcHooks {
 
     /** The frame's place on screen, for the pointer's client position and the leave notice. */
     val host: SnapHost = object : SnapHost {
+        // The handle and the window's rectangles are looked up once and kept until a move, resize
+        // or scale message says otherwise: the hit test runs on every mouse move.
+        @Volatile private var hwndCache: WinDef.HWND? = null
+        @Volatile private var winRect: WinDef.RECT? = null
+        @Volatile private var client: Pair<Int, Int>? = null
+        @Volatile private var scaleCache: Double? = null
+
+        private fun hwnd(): WinDef.HWND? = hwndCache ?: NativeFullscreen.windowsHandle(frame)?.also { hwndCache = it }
+
+        override fun invalidate() {
+            winRect = null
+            client = null
+            scaleCache = null
+        }
+
         override fun toClient(screenX: Int, screenY: Int): Pair<Int, Int>? {
-            val hwnd = NativeFullscreen.windowsHandle(frame) ?: return null
-            val rect = WinDef.RECT()
-            if (!User32.INSTANCE.GetWindowRect(hwnd, rect)) return null
+            val rect = winRect ?: run {
+                val hwnd = hwnd() ?: return null
+                val r = WinDef.RECT()
+                if (!User32.INSTANCE.GetWindowRect(hwnd, r)) return null
+                r.also { winRect = it }
+            }
             // An undecorated window has no frame around its client area, so the two share a corner.
             return (screenX - rect.left) to (screenY - rect.top)
         }
 
+        override fun clientSize(): Pair<Int, Int>? {
+            client?.let { return it }
+            val hwnd = hwnd() ?: return null
+            val r = WinDef.RECT()
+            if (!User32.INSTANCE.GetClientRect(hwnd, r)) return null
+            return (r.right - r.left to r.bottom - r.top).also { client = it }
+        }
+
+        override fun scale(): Double {
+            scaleCache?.let { return it }
+            // Compose draws in the AWT scale's pixels; Windows reports the same physical pixels when
+            // the process is per monitor DPI aware. Measure instead of assuming: client width over
+            // the drawn width, and 1.0 when the two agree within rounding or make no sense.
+            val drawn = frame.width * (frame.graphicsConfiguration?.defaultTransform?.scaleX ?: 1.0)
+            val physical = clientSize()?.first ?: return 1.0
+            val ratio = if (drawn > 0) physical / drawn else 1.0
+            val value = if (ratio.isNaN() || ratio < 0.5 || ratio > 4.0 || kotlin.math.abs(ratio - 1.0) < 0.02) 1.0 else ratio
+            return value.also { scaleCache = it }
+        }
+
         override fun trackLeave() {
             val _ = runCatching {
-                val hwnd = NativeFullscreen.windowsHandle(frame) ?: return
+                val hwnd = hwnd() ?: return
                 val track = TrackMouseEvent().apply {
                     cbSize = size()
                     dwFlags = TME_LEAVE or TME_NONCLIENT
@@ -52,12 +90,22 @@ internal class SnapLayoutsWindows(private val frame: Frame) : WindowProcHooks {
         val first = Hook(hwnd, top)
         if (!first.attach()) return null
         hooks += first
-        val children = mutableListOf<WinDef.HWND>()
+        // Only the drawing surface needs the "ask the window behind" answer, and it is the largest
+        // window inside the frame: every other child keeps its own procedure and costs no callback.
+        var surface: WinDef.HWND? = null
+        var area = 0
         User32.INSTANCE.EnumChildWindows(hwnd, { h, _ ->
-            children += h
+            val r = WinDef.RECT()
+            if (User32.INSTANCE.GetWindowRect(h, r)) {
+                val a = (r.right - r.left) * (r.bottom - r.top)
+                if (a > area) {
+                    area = a
+                    surface = h
+                }
+            }
             true
         }, null)
-        for (kid in children) {
+        surface?.let { kid ->
             val hook = Hook(kid, child)
             if (hook.attach()) hooks += hook
         }
