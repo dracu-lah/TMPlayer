@@ -16,7 +16,10 @@ class HintRegistryTest {
 
     private val file = Files.createTempDirectory("tm-hints").resolve(SettingsStore.FILE_NAME).toFile()
     private val data = SettingsStore.openDataStore(file)
-    private val settings = SettingsStore(data)
+    // Built on first use, after a test has written an old flag straight to the file: the store's warm
+    // launch snapshot follows the file on its own thread, so a store made before the write can answer
+    // `...SeenNow` from the older snapshot.
+    private val settings by lazy { SettingsStore(data) }
 
     private fun setOld(name: String) = runBlocking { data.edit { it[booleanPreferencesKey(name)] = true } }
 
