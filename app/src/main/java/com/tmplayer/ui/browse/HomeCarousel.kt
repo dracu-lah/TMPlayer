@@ -306,8 +306,8 @@ internal fun FeaturedCarousel(
 
 private const val LOOP_CYCLES = 400
 
-/** How often the dwell clock moves the dot fill: about 8 a second, a pixel or so of a 24 dp pill. */
-private const val DOT_STEP_MS = 120L
+/** How often the dwell clock moves the dot fill: about 4 a second, a pixel or two of a 24 dp pill. */
+private const val DOT_STEP_MS = 250L
 
 internal fun loopPageCount(count: Int): Int = if (count > 1) count * LOOP_CYCLES else count.coerceAtLeast(1)
 

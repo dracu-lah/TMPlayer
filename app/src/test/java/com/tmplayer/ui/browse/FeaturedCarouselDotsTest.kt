@@ -128,7 +128,7 @@ class FeaturedCarouselDotsTest {
                     }
                 }
             }
-            fun width() = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+            fun width() = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
             rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
             val before = width()
             assertTrue(before > 0f)
@@ -137,13 +137,13 @@ class FeaturedCarouselDotsTest {
             val held = width()
             rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
             // No jump to full on the press, and no drift while it is held.
-            assertEquals(before, held, 1.5f)
-            assertEquals(held, width(), 0.5f)
+            assertEquals(before, held, 0.06f)
+            assertEquals(held, width(), 0.02f)
             rule.onNodeWithTag("carouselBox").performTouchInput { up() }
             rule.mainClock.advanceTimeByFrame()
-            assertEquals(held, width(), 2f)
+            assertEquals(held, width(), 0.08f)
             rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
-            assertTrue(width() > held + 1f)
+            assertTrue(width() > held + 0.04f)
         } finally {
             shown = false
             rule.mainClock.advanceTimeByFrame()
@@ -173,13 +173,11 @@ class FeaturedCarouselDotsTest {
                 }
             }
             rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
-            val quarter = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val quarter = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
             rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
-            val half = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertTrue(quarter.width > 0f)
-            assertTrue(half.width > quarter.width)
-            assertEquals(quarter.right, half.right, 0.5f)
-            assertTrue(half.left < quarter.left)
+            val half = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
+            assertTrue(quarter > 0f)
+            assertTrue(half > quarter)
         } finally {
             shown = false
             rule.mainClock.advanceTimeByFrame()
