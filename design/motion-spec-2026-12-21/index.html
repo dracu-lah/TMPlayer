@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion spec</title>
+<meta name="description" content="TMPlayer micro-interaction motion spec, TV first, for approval before building (2026-12-21).">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e1013; --card: #171a1f; --card-2: #1f242a; --line: #2a2f36; --fg: #e6e8eb; --muted: #aab0b8;
+    --accent: #7cc4ff; --fill: #e6e8eb; --on-fill: #0e1013; --scrim: rgba(0, 0, 0, .6);
+    /* Motion tokens: the exact values of the plan (Motion.kt names in comments). */
+    --slow: 1;                                     /* page control: 4 = watch at quarter speed */
+    --ease-standard: cubic-bezier(.2, 0, 0, 1);    /* Motion.Standard */
+    --ease-decel: cubic-bezier(.05, .7, .1, 1);    /* Motion.Decelerate: arriving */
+    --ease-accel: cubic-bezier(.3, 0, .8, .15);    /* Motion.Accelerate: leaving */
+    --ease-sheet: cubic-bezier(.32, .72, 0, 1);    /* Motion.Sheet (new): panels, iOS drawer curve */
+    --spring-fast: cubic-bezier(.25, 1, .5, 1);    /* stands in for Springs.fastSpatial (1400, 0.9), settles ~150 ms */
+    --release: cubic-bezier(.25, 1, .5, 1);        /* stands in for Micro.release (critically damped) */
+    --d100: calc(100ms * var(--slow)); --d120: calc(120ms * var(--slow)); --d150: calc(150ms * var(--slow));
+    --d180: calc(180ms * var(--slow)); --d200: calc(200ms * var(--slow)); --d250: calc(250ms * var(--slow));
+    --d300: calc(300ms * var(--slow));
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) { color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 40px 0 8px; }
+  h3 { font-size: 16px; margin: 0 0 4px; }
+  p, li { color: var(--muted); }
+  p { margin: 4px 0 12px; max-width: 80ch; }
+  code { font-size: 13px; color: var(--fg); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: start; padding: 6px 8px; border-block-end: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-block-end: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 0; }
+  .bar label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .demo { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  .demo .vals { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .demo .vals b { color: var(--fg); font-weight: 600; }
+  .stage { position: relative; background: #0a0c0f; border-radius: 8px; padding: 16px; min-height: 140px; overflow: hidden; }
+  button.ctl { font: inherit; font-size: 13px; color: var(--fg); background: var(--card-2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  button.ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .id { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+
+  /* M01 tile focus, M04 press, M05 scroll */
+  .rowview { overflow: hidden; }
+  .row { display: flex; gap: 16px; padding: 10px 8px; transition: transform var(--d180) var(--ease-standard); will-change: transform; }
+  .tile { flex: 0 0 96px; height: 136px; border-radius: 12px; background: linear-gradient(160deg, #3b4a5c, #232a33);
+    position: relative; transform: scale(1); transition: transform var(--d100) var(--ease-standard); }
+  .tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--accent);
+    opacity: 0; transition: opacity var(--d100) var(--ease-standard); }
+  .tile.f { transform: scale(1.04); transition-duration: var(--d150); }
+  .tile.f::after { opacity: 1; transition-duration: var(--d150); }
+  .tile.f.down { transform: scale(1); transition: transform var(--d100) var(--ease-standard); }
+  .tile.f.up { transition: transform var(--d200) var(--release); }
+  .lift .tile::before { content: ""; position: absolute; inset: 8px 4px -10px; border-radius: 16px; background: rgba(0, 0, 0, .9);
+    filter: blur(10px); opacity: 0; z-index: -1; transition: opacity var(--d100) var(--ease-standard); }
+  .lift .tile.f::before { opacity: .55; transition-duration: var(--d150); }
+  .repeat .tile, .repeat .tile::after, .repeat .row, .repeat .ind, .repeat .key { transition-duration: 0ms !important; }
+
+  /* M03 fill roles, M04 press */
+  .pills { display: flex; gap: 12px; flex-wrap: wrap; }
+  .pill { font: inherit; border: 0; border-radius: 999px; padding: 10px 20px; background: rgba(255, 255, 255, .12); color: var(--fg);
+    transition: background-color var(--d100) var(--ease-standard), color var(--d100) var(--ease-standard), transform var(--d200) var(--release); }
+  .pill.f { background: var(--fill); color: var(--on-fill); }
+  .pill.down { transform: scale(.97); transition: background-color var(--d100) var(--ease-standard), color var(--d100) var(--ease-standard), transform var(--d100) var(--ease-standard); }
+
+  /* M06 indicators */
+  .tabs { position: relative; display: flex; gap: 0; }
+  .tabs span { position: relative; z-index: 1; padding: 8px 16px; color: var(--muted); }
+  .tabs span.sel { color: var(--on-fill); }
+  .tabs .ind { position: absolute; top: 0; left: 0; height: 100%; border-radius: 999px; background: var(--fill);
+    transform-origin: left center; transition: transform var(--d150) var(--spring-fast), width var(--d150) var(--spring-fast); }
+  .rail { position: relative; display: grid; gap: 4px; width: 200px; }
+  .rail span { padding: 8px 16px; color: var(--muted); }
+  .rail span.sel { color: var(--fg); font-weight: 600; }
+  .rail .ind { position: absolute; left: 0; top: 0; width: 3px; height: 40px; background: var(--accent); border-radius: 2px;
+    transition: transform var(--d150) var(--spring-fast); }
+
+  /* M07 item placement */
+  .list { display: flex; flex-wrap: wrap; gap: 8px; position: relative; }
+  .chip { padding: 6px 12px; border-radius: 8px; background: var(--card-2); }
+
+  /* M08 page, M09 stagger, M10 hero */
+  .page { position: absolute; inset: 0; padding: 16px; }
+  .page .art { position: absolute; inset: 0; background: linear-gradient(120deg, #2b3d52, #121820 70%); }
+  .page .words { position: relative; }
+  .enter .art { animation: fadeIn var(--d200) var(--ease-standard) both; }
+  .enter .words { animation: rise16 var(--d250) var(--ease-decel) both; animation-delay: calc(50ms * var(--slow)); }
+  .exit { animation: fadeOut var(--d150) var(--ease-accel) both; }
+  .back-enter { animation: fadeIn var(--d200) var(--ease-standard) both; }
+  .back-exit { animation: drop8 var(--d150) var(--ease-accel) both; }
+  .sec { height: 22px; border-radius: 6px; background: var(--card-2); margin: 8px 0; }
+  .stag .sec { animation: rise8 var(--d200) var(--ease-decel) both; }
+  .hero { position: absolute; inset: 0; transition: opacity var(--d300) var(--ease-standard); }
+  .hero.a { background: linear-gradient(120deg, #4a2b52, #121820 70%); }
+  .hero.b { background: linear-gradient(120deg, #2b5246, #121820 70%); opacity: 0; }
+  .hero-title { position: relative; font-weight: 700; transition: opacity var(--d200) var(--ease-standard); transition-delay: calc(50ms * var(--slow)); }
+
+  /* M11 sheet, M12 dialog, M13 menu, M14 toast */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity var(--d200) var(--ease-standard); pointer-events: none; }
+  .sheet { position: absolute; top: 0; bottom: 0; right: 0; width: 45%; background: var(--card-2); padding: 12px;
+    opacity: 0; transform: translateX(24px); transition: opacity var(--d180) var(--ease-accel), transform var(--d180) var(--ease-accel); }
+  .open .scrim { opacity: 1; }
+  .open .sheet { opacity: 1; transform: none; transition: opacity var(--d250) var(--ease-sheet), transform var(--d250) var(--ease-sheet); }
+  .dialog { position: absolute; left: 50%; top: 50%; width: 60%; translate: -50% -50%; background: var(--card-2); border-radius: 16px; padding: 12px;
+    opacity: 0; transform: scale(.98); transition: opacity var(--d120) var(--ease-accel), transform var(--d120) var(--ease-accel); }
+  .open .dialog { opacity: 1; transform: none; transition: opacity var(--d200) var(--ease-decel), transform var(--d200) var(--ease-decel); }
+  .dialog.from { transform: scale(.96); }
+  .menu { position: absolute; left: 16px; top: 56px; width: 160px; background: var(--card-2); border-radius: 12px; padding: 6px;
+    transform-origin: top left; opacity: 0; transform: scale(.95); transition: opacity var(--d100) var(--ease-standard), transform 0ms linear var(--d100); }
+  .open .menu { opacity: 1; transform: none; transition: opacity var(--d150) var(--ease-decel), transform var(--d150) var(--ease-decel); }
+  .menu div { padding: 6px 8px; border-radius: 8px; }
+  .toast { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; background: var(--fill); color: var(--on-fill);
+    border-radius: 999px; padding: 6px 16px; font-size: 14px; opacity: 0; transform: translateY(12px);
+    transition: opacity var(--d100) var(--ease-accel), transform 0ms linear var(--d100); }
+  .open .toast { opacity: 1; transform: none; transition: opacity var(--d150) var(--ease-decel), transform var(--d150) var(--ease-decel); }
+
+  /* M15 toggle, M16 slider */
+  .sw { width: 52px; height: 32px; border-radius: 999px; background: #3a4048; position: relative; transition: background-color var(--d150) var(--ease-standard); }
+  .sw i { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #c9ced4;
+    transition: transform var(--d150) var(--ease-standard), background-color var(--d150) var(--ease-standard); }
+  .sw.on { background: var(--accent); }
+  .sw.on i { transform: translateX(20px); background: #0e1013; }
+  .track { position: relative; height: 4px; border-radius: 2px; background: #3a4048; margin: 24px 8px; }
+  .track .done { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transition: transform var(--d150) var(--spring-fast); }
+  .track .thumb { position: absolute; top: -6px; left: -8px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+    transition: left var(--d150) var(--spring-fast), transform var(--d150) var(--ease-standard); }
+  .track.f .thumb { transform: scale(1.33); }
+
+  /* M17 player overlay, M18 prompt */
+  .video { position: absolute; inset: 0; background: linear-gradient(90deg, #1a2a20, #102030); }
+  .controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .7));
+    opacity: 0; transform: translateY(12px); transition: opacity var(--d250) var(--ease-accel), transform 0ms linear var(--d250); }
+  .open .controls { opacity: 1; transform: none; transition: opacity var(--d200) var(--ease-decel), transform var(--d200) var(--ease-decel); }
+  .prompt { position: absolute; right: 12px; bottom: 64px; padding: 6px 14px; border-radius: 999px; background: var(--fill); color: var(--on-fill);
+    opacity: 0; transform: translateX(16px); transition: opacity var(--d150) var(--ease-accel), transform 0ms linear var(--d150); }
+  .prompt-on .prompt { opacity: 1; transform: none; transition: opacity var(--d250) var(--ease-decel), transform var(--d250) var(--ease-decel); }
+
+  /* M19 keyboard */
+  .keys { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; max-width: 360px; }
+  .key { aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .08);
+    transition: background-color var(--d100) var(--ease-standard), color var(--d100) var(--ease-standard), transform var(--d200) var(--release); }
+  .key.f { background: var(--fill); color: var(--on-fill); }
+  .key.down { transform: scale(.94); transition: background-color var(--d100) var(--ease-standard), transform var(--d100) var(--ease-standard); }
+
+  /* M20 arrival, M21 error, M22 swap */
+  .skel { height: 60px; border-radius: 8px; background: var(--card-2); transition: opacity var(--d200) var(--ease-standard); }
+  .content { position: absolute; left: 16px; right: 16px; top: 16px; height: 60px; border-radius: 8px; background: linear-gradient(120deg, #3b4a5c, #232a33);
+    opacity: 0; transition: opacity var(--d200) var(--ease-standard); }
+  .arrived .skel { opacity: 0; }
+  .arrived .content { opacity: 1; }
+  .err { opacity: 0; }
+  .err.in { animation: rise8 var(--d200) var(--ease-decel) both; }
+  .tick { display: inline-block; transition: transform var(--d200) var(--ease-standard), opacity var(--d100) var(--ease-standard); }
+  .tick.off { transform: scale(.6); opacity: 0; }
+
+  @keyframes fadeIn { from { opacity: 0; } }
+  @keyframes fadeOut { to { opacity: 0; } }
+  @keyframes rise16 { from { opacity: 0; transform: translateY(16px); } }
+  @keyframes rise8 { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes drop8 { to { opacity: 0; transform: translateY(8px); } }
+
+  /* Reduce motion (the viewer's switch): no movement, colour and opacity stay at 100 to 150 ms. */
+  .reduce .tile.f, .reduce .tile.f.down, .reduce .pill.down, .reduce .key.down, .reduce .track.f .thumb { transform: none; }
+  .reduce .row { transition-duration: 0ms; }
+  .reduce .tabs .ind, .reduce .rail .ind, .reduce .track .thumb, .reduce .track .done { transition-duration: 0ms; }
+  .reduce .sheet, .reduce .dialog, .reduce .menu, .reduce .toast, .reduce .controls, .reduce .prompt { transform: none !important; }
+  .reduce .enter .words, .reduce .stag .sec, .reduce .err.in { animation-name: fadeIn; animation-duration: var(--d150); }
+  .reduce .back-exit { animation-name: fadeOut; }
+  .reduce .stag .sec { animation-delay: 0ms !important; }
+  /* Animator scale 0 (the system's switch): everything lands at once. */
+  .still *, .still *::before, .still *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; animation-delay: 0ms !important; }
+  @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } .tile { flex-basis: 72px; height: 104px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Motion spec: TV first (2026-12-21)</h1>
+<p>Every micro-interaction of TMPlayer with its exact values, for your OK before building. Plan: <code>private/plans/motion-plan-2026-12-21.md</code>. Rules for the Mi TV (Mali-450, 1 GB): only scale, translation and alpha in the graphics layer or the draw phase; no blur, shadow, elevation or size animation; nothing runs while idle; a held arrow key snaps instead of animating; motion is on by default on every TV.</p>
+
+<div class="bar" role="group" aria-label="Demo controls">
+  <label><input type="checkbox" id="slowmo"> Quarter speed</label>
+  <label><input type="checkbox" id="reduce"> Reduce motion (app setting)</label>
+  <label><input type="checkbox" id="still"> Animations off (system scale 0)</label>
+  <label><input type="checkbox" id="lift"> Tile lift shadow (phase 2, measured)</label>
+</div>
+
+<h2>Tokens</h2>
+<div class="scroll"><table>
+<thead><tr><th>Token</th><th>Value</th><th>Use</th></tr></thead>
+<tbody>
+<tr><td><code>Motion.Fast</code></td><td>100 ms</td><td>focus out, colour swaps, press down, exits of small things</td></tr>
+<tr><td><code>Motion.Quick</code> (new)</td><td>150 ms</td><td>focus in, menus, toasts, toggles, page exit</td></tr>
+<tr><td><code>Motion.Normal</code></td><td>200 ms</td><td>section rise, dialogs, item placement, overlay show</td></tr>
+<tr><td><code>Motion.Panel</code> (new)</td><td>250 ms</td><td>side panels, page words rise, prompts</td></tr>
+<tr><td><code>Motion.Slow</code></td><td>300 ms (cap)</td><td>hero crossfade, progress value</td></tr>
+<tr><td><code>Motion.Standard</code></td><td>cubic-bezier(0.2, 0, 0, 1)</td><td>on-screen change, focus, colour</td></tr>
+<tr><td><code>Motion.Decelerate</code></td><td>cubic-bezier(0.05, 0.7, 0.1, 1)</td><td>anything arriving</td></tr>
+<tr><td><code>Motion.Accelerate</code></td><td>cubic-bezier(0.3, 0, 0.8, 0.15)</td><td>anything leaving (exits are faster than entries)</td></tr>
+<tr><td><code>Motion.Sheet</code> (new)</td><td>cubic-bezier(0.32, 0.72, 0, 1)</td><td>side panels and sheets (iOS drawer curve)</td></tr>
+<tr><td><code>Springs.fastSpatial</code></td><td>stiffness 1400, damping 0.9 (~150 ms)</td><td>indicators that slide: tab pill, rail bar, segmented, dots, slider thumb</td></tr>
+<tr><td><code>Micro.release()</code></td><td>damping 1, stiffness 1500</td><td>coming back up after a press</td></tr>
+<tr><td><code>FocusStyle.TvScale</code></td><td>1.04 (desktop keyboard 1.05)</td><td>tile and avatar focus only; buttons, rows, pills, keys never scale (your 2026-11-01 rule)</td></tr>
+<tr><td><code>KeyRepeat.active</code> (new)</td><td>true from the first repeat of an arrow until 120 ms after key up</td><td>focus, scroll and indicators snap while true</td></tr>
+</tbody></table></div>
+
+<h2>Demos</h2>
+<p>Click a demo, then use the arrow keys and Enter like a remote. Hold an arrow: everything snaps while the key repeats.</p>
+<div class="grid">
+
+<section class="demo" id="m01" tabindex="0" aria-label="M01 tile focus demo">
+  <span class="id">M01 + M04 + M05</span><h3>Tile focus, press, scroll to focus</h3>
+  <div class="stage rowview"><div class="row" id="row1"></div></div>
+  <p class="vals"><b>Focus in</b>: scale 1.00 to 1.04, edge ring alpha 0 to 1, 150 ms Standard. <b>Focus out</b>: 100 ms Standard. <b>OK down</b>: 1.04 to 1.00, 100 ms; <b>up</b>: back on Micro.release. <b>Row glide</b>: 180 ms Standard per single press; held key snaps (today: always snaps). Reduce motion: ring only.</p>
+</section>
+
+<section class="demo" id="m03" tabindex="0" aria-label="M03 fill focus demo">
+  <span class="id">M03 + M04</span><h3>Buttons, rows, pills: fill swap and press</h3>
+  <div class="stage"><div class="pills" id="pills"><button class="pill" tabindex="-1">Play</button><button class="pill" tabindex="-1">Details</button><button class="pill" tabindex="-1">Watchlist</button></div></div>
+  <p class="vals"><b>Focus</b>: fill and ink crossfade 100 ms Standard, no scale. <b>OK down</b>: scale 0.97, 100 ms Standard; <b>up</b>: Micro.release. Phone and desktop keep pressScale (0.97 pill, 0.92 icon). Reduce motion: fill only.</p>
+</section>
+
+<section class="demo" id="m06" tabindex="0" aria-label="M06 indicator demo">
+  <span class="id">M06</span><h3>Selected indicator slides (tabs, rail, segmented, dots)</h3>
+  <div class="stage" style="display:grid;gap:16px">
+    <div class="tabs" id="tabs"><i class="ind"></i><span class="sel">Home</span><span>Chats</span><span>Search</span><span>Settings</span></div>
+    <div class="rail" id="rail"><i class="ind"></i><span class="sel">Playback</span><span>Library</span><span>Accounts</span></div>
+  </div>
+  <p class="vals"><b>Move</b>: translationX/Y and scaleX in graphicsLayer, Springs.fastSpatial (1400, 0.9). Held key: snap. Selected weight change has no animation (it is layout). Reduce motion: snap.</p>
+</section>
+
+<section class="demo">
+  <span class="id">M07</span><h3>Item placement (filter, sort, remove)</h3>
+  <div class="stage"><div class="list" id="list"></div></div>
+  <p class="vals"><b>animateItem</b>: fade in 150 ms Decelerate, placement 200 ms Standard, fade out 100 ms Accelerate. Only on a change the user asked for, never on first load or paging. Reduce motion: fades only. <button class="ctl" id="shuffle">Filter</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M08</span><h3>Page forward and back</h3>
+  <div class="stage" id="pages" style="height:170px"></div>
+  <p class="vals"><b>Forward in</b>: art alpha 200 ms Standard; words alpha + rise 16 dp, 250 ms Decelerate, 50 ms after the art. <b>Forward out</b>: alpha 150 ms Accelerate. <b>Back in</b>: alpha 200 ms; <b>back out</b>: alpha + drop 8 dp, 150 ms Accelerate. Full-screen fades use CompositingStrategy.ModulateAlpha (no offscreen layer). Focus is set on frame 1. <button class="ctl" id="fwd">Forward</button> <button class="ctl" id="back">Back</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M09</span><h3>Sections arrive (Detail, Series, Settings page)</h3>
+  <div class="stage" id="stag"></div>
+  <p class="vals"><b>Each block</b>: alpha + rise 8 dp, 200 ms Decelerate, delays 0, 30, 55, 75, 90 ms (max 5, then together). First composition of a page only, above the fold only. Reduce motion: plain fade 150 ms. <button class="ctl" id="restag">Replay</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M10</span><h3>Hero / backdrop change</h3>
+  <div class="stage" id="hero" style="height:150px"><div class="hero a"></div><div class="hero b"></div><div class="hero-title" id="htitle">Title A</div></div>
+  <p class="vals"><b>Crossfade</b> 300 ms Standard, only after focus rests 400 ms on a tile (moving fast changes nothing). Title alpha 200 ms, 50 ms behind the art. Reduce motion: crossfade 150 ms. <button class="ctl" id="heroBtn">Rest on next tile</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M11</span><h3>Side panel (TV menu, player sheets)</h3>
+  <div class="stage" id="sheetStage" style="height:150px"><div class="scrim"></div><div class="sheet">Audio<br>Subtitles<br>Speed</div></div>
+  <p class="vals"><b>In</b>: translateX 24 dp + alpha, 250 ms Motion.Sheet; scrim alpha 200 ms Standard. <b>Out</b>: 180 ms Accelerate. Phone bottom sheets keep Material's. Reduce motion: fade 150 ms. <button class="ctl" data-toggle="sheetStage">Open / close</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M12</span><h3>Dialog (TvConfirm, sign out)</h3>
+  <div class="stage" id="dlgStage" style="height:150px"><div class="scrim"></div><div class="dialog from">Sign out?<br><small>Cancel is focused first</small></div></div>
+  <p class="vals"><b>In</b>: scale 0.96 to 1 + alpha, 200 ms Decelerate, centred. <b>Out</b>: scale 0.98 + alpha, 120 ms Accelerate. Reduce motion: alpha only. <button class="ctl" data-toggle="dlgStage">Open / close</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M13</span><h3>Menu / popover</h3>
+  <div class="stage" id="menuStage" style="height:150px"><span class="pill" style="display:inline-block">Sort</span><div class="menu"><div>Newest</div><div>Name</div><div>Size</div></div></div>
+  <p class="vals"><b>In</b>: scale 0.95 to 1 from the anchor corner + alpha, 150 ms Decelerate. <b>Out</b>: alpha 100 ms. Never from scale 0. <button class="ctl" data-toggle="menuStage">Open / close</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M14</span><h3>Toast</h3>
+  <div class="stage" id="toastStage" style="height:120px"><div class="toast">Saved to Downloads</div></div>
+  <p class="vals"><b>In</b>: rise 12 dp + alpha, 150 ms Decelerate (ToastLayout.EnterMs). <b>Out</b>: alpha 100 ms (ExitMs). Same on TV. <button class="ctl" data-toggle="toastStage">Show / hide</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M15 + M16</span><h3>Toggle and slider</h3>
+  <div class="stage"><div class="sw" id="sw"><i></i></div><div class="track" id="track"><div class="done"></div><div class="thumb"></div></div></div>
+  <p class="vals"><b>Toggle</b>: thumb translateX + track colour, 150 ms Standard. <b>Slider focus</b>: thumb scale 1 to 1.33, 150 ms. <b>Step</b>: thumb moves on fastSpatial; held key snaps per step. <button class="ctl" id="swBtn">Toggle</button> <button class="ctl" id="stepBtn">Step</button></p>
+</section>
+
+<section class="demo">
+  <span class="id">M17 + M18</span><h3>Player overlay and Skip intro</h3>
+  <div class="stage" id="plStage" style="height:150px"><div class="video"></div><div class="controls">00:12:04 ━━━━━━━━━━━━━━━━━━━━━━━ 01:48:00</div><div class="prompt">Skip intro</div></div>
+  <p class="vals"><b>Controls in</b>: alpha + rise 12 dp, 200 ms Decelerate. <b>Out</b>: alpha 250 ms Accelerate (timeout), 150 ms on Back. <b>Prompt in</b>: translateX 16 dp + alpha, 250 ms Decelerate; out alpha 150 ms. <button class="ctl" data-toggle="plStage">Controls</button> <button class="ctl" id="promptBtn">Prompt</button></p>
+</section>
+
+<section class="demo" id="m19" tabindex="0" aria-label="M19 keyboard demo">
+  <span class="id">M19</span><h3>TV keyboard key</h3>
+  <div class="stage"><div class="keys" id="keys"></div></div>
+  <p class="vals"><b>Focus</b>: fill 100 ms, no scale. <b>OK</b>: scale 0.94, 100 ms, Micro.release back. Typed letters appear at once (used hundreds of times). Held key snaps.</p>
+</section>
+
+<section class="demo">
+  <span class="id">M20 + M21 + M22</span><h3>Content arrives, error, tick swap</h3>
+  <div class="stage" id="arr" style="height:150px"><div class="skel"></div><div class="content"></div><p class="err" id="err" style="margin-top:16px">Could not load. <u>Retry</u></p></div>
+  <p class="vals"><b>Skeleton to content</b>: crossfade 200 ms Standard per block; a cached picture shows at once. <b>Error / empty</b>: alpha + rise 8 dp, 200 ms Decelerate. <b>Tick</b>: SwapIcon, alpha 100 ms + scale 0.6 to 1, 200 ms. <button class="ctl" id="arrBtn">Load</button> <button class="ctl" id="errBtn">Error</button> <span class="tick off" id="tick">&#10003;</span> <button class="ctl" id="tickBtn">Tick</button></p>
+</section>
+
+</div>
+
+<h2>Not animated, on purpose</h2>
+<ul>
+  <li>Typing, search results narrowing per letter, settings search: instant.</li>
+  <li>Blur, shadows, elevation, RenderEffect, corner radius, sizes and padding: never animated (Mali-450 fill rate, per-frame layout).</li>
+  <li>Spinners and placeholder pulse: tasks L1 and L2 (RenderThread spinner, draw-phase pulse), already planned.</li>
+  <li>Disabled controls: no motion, 38 % alpha.</li>
+  <li>Phone-only motion (collapsing top bar, pull to refresh, predictive back) keeps what it has.</li>
+</ul>
+</main>
+<script>
+(() => {
+  const root = document.documentElement;
+  const bind = (id, fn) => document.getElementById(id).addEventListener('change', e => fn(e.target.checked));
+  bind('slowmo', on => root.style.setProperty('--slow', on ? 4 : 1));
+  bind('reduce', on => document.body.classList.toggle('reduce', on));
+  bind('still', on => document.body.classList.toggle('still', on));
+  bind('lift', on => document.body.classList.toggle('lift', on));
+  let repeatTimer;
+  const markRepeat = (e, host) => {
+    if (e.repeat) { host.classList.add('repeat'); clearTimeout(repeatTimer); }
+  };
+  document.addEventListener('keyup', () => {
+    clearTimeout(repeatTimer);
+    repeatTimer = setTimeout(() => document.querySelectorAll('.repeat').forEach(n => n.classList.remove('repeat')), 120);
+  });
+
+  // M01 tiles
+  const row = document.getElementById('row1');
+  for (let i = 0; i < 12; i++) { const t = document.createElement('div'); t.className = 'tile'; row.appendChild(t); }
+  const tiles = [...row.children]; let ti = 0; tiles[0].classList.add('f');
+  const view = row.parentElement;
+  const scrollTo = () => {
+    const step = tiles[0].offsetWidth + 16, visible = Math.floor((view.clientWidth - 16) / step);
+    const first = Math.max(0, Math.min(ti - visible + 2, tiles.length - visible));
+    row.style.transform = `translateX(${-Math.max(0, first) * step}px)`;
+  };
+  const setTile = i => { tiles[ti].classList.remove('f', 'down', 'up'); ti = Math.max(0, Math.min(tiles.length - 1, i)); tiles[ti].classList.add('f'); scrollTo(); };
+  tiles.forEach((t, i) => t.addEventListener('mouseenter', () => setTile(i)));
+  const m01 = document.getElementById('m01');
+  m01.addEventListener('keydown', e => {
+    markRepeat(e, m01);
+    if (e.key === 'ArrowRight') { setTile(ti + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { setTile(ti - 1); e.preventDefault(); }
+    if (e.key === 'Enter' && !e.repeat) { tiles[ti].classList.remove('up'); tiles[ti].classList.add('down'); }
+  });
+  m01.addEventListener('keyup', e => { if (e.key === 'Enter') { tiles[ti].classList.remove('down'); tiles[ti].classList.add('up'); } });
+
+  // M03 pills
+  const pills = [...document.querySelectorAll('#pills .pill')]; let pi = 0; pills[0].classList.add('f');
+  const setPill = i => { pills[pi].classList.remove('f', 'down'); pi = Math.max(0, Math.min(pills.length - 1, i)); pills[pi].classList.add('f'); };
+  pills.forEach((p, i) => { p.addEventListener('mouseenter', () => setPill(i)); p.addEventListener('mousedown', () => p.classList.add('down')); p.addEventListener('mouseup', () => p.classList.remove('down')); p.addEventListener('mouseleave', () => p.classList.remove('down')); });
+  const m03 = document.getElementById('m03');
+  m03.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { setPill(pi + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { setPill(pi - 1); e.preventDefault(); }
+    if (e.key === 'Enter') pills[pi].classList.add('down');
+  });
+  m03.addEventListener('keyup', e => { if (e.key === 'Enter') pills[pi].classList.remove('down'); });
+
+  // M06 indicators
+  const tabs = [...document.querySelectorAll('#tabs span')], tind = document.querySelector('#tabs .ind');
+  const rails = [...document.querySelectorAll('#rail span')], rind = document.querySelector('#rail .ind');
+  let tabI = 0, railI = 0;
+  const place = () => {
+    const t = tabs[tabI]; tind.style.width = t.offsetWidth + 'px'; tind.style.transform = `translateX(${t.offsetLeft}px)`;
+    tabs.forEach((s, i) => s.classList.toggle('sel', i === tabI));
+    const r = rails[railI]; rind.style.transform = `translateY(${r.offsetTop}px)`; rind.style.height = r.offsetHeight + 'px';
+    rails.forEach((s, i) => s.classList.toggle('sel', i === railI));
+  };
+  tabs.forEach((s, i) => s.addEventListener('click', () => { tabI = i; place(); }));
+  rails.forEach((s, i) => s.addEventListener('click', () => { railI = i; place(); }));
+  const m06 = document.getElementById('m06');
+  m06.addEventListener('keydown', e => {
+    markRepeat(e, m06);
+    if (e.key === 'ArrowRight') tabI = Math.min(tabs.length - 1, tabI + 1);
+    if (e.key === 'ArrowLeft') tabI = Math.max(0, tabI - 1);
+    if (e.key === 'ArrowDown') railI = Math.min(rails.length - 1, railI + 1);
+    if (e.key === 'ArrowUp') railI = Math.max(0, railI - 1);
+    if (e.key.startsWith('Arrow')) { e.preventDefault(); place(); }
+  });
+  requestAnimationFrame(place);
+
+  // M07 FLIP placement
+  const list = document.getElementById('list');
+  const names = ['Action', 'Drama', 'Comedy', 'Kids', 'Docs', 'Anime', 'Music', 'Sport', 'News'];
+  names.forEach(n => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = n; list.appendChild(c); });
+  const dur = ms => ms * parseFloat(getComputedStyle(root).getPropertyValue('--slow') || 1) * (document.body.classList.contains('still') ? 0 : 1);
+  document.getElementById('shuffle').addEventListener('click', () => {
+    const items = [...list.children], first = new Map(items.map(c => [c, c.getBoundingClientRect()]));
+    const drop = items.filter(() => Math.random() < .3);
+    drop.forEach(c => c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur(100), easing: 'cubic-bezier(.3,0,.8,.15)', fill: 'forwards' }));
+    setTimeout(() => {
+      drop.forEach(c => c.remove());
+      const rest = [...list.children]; rest.sort(() => Math.random() - .5).forEach(c => list.appendChild(c));
+      const reduce = document.body.classList.contains('reduce');
+      rest.forEach(c => {
+        const a = first.get(c), b = c.getBoundingClientRect();
+        if (!reduce) c.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: dur(200), easing: 'cubic-bezier(.2,0,0,1)' });
+      });
+      setTimeout(() => {
+        const n = 9 - list.children.length; const have = new Set([...list.children].map(c => c.textContent));
+        names.filter(x => !have.has(x)).slice(0, n).forEach(x => {
+          const c = document.createElement('span'); c.className = 'chip'; c.textContent = x; list.appendChild(c);
+          c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(150), easing: 'cubic-bezier(.05,.7,.1,1)' });
+        });
+      }, dur(400));
+    }, dur(100));
+  });
+
+  // M08 pages
+  const stage = document.getElementById('pages'); let n = 1;
+  const mk = (cls, label) => { const p = document.createElement('div'); p.className = 'page ' + cls; p.innerHTML = `<div class="art"></div><div class="words"><b>${label}</b><br><span class="pill f" style="display:inline-block;margin-top:8px">Play</span></div>`; return p; };
+  stage.appendChild(mk('', 'Home'));
+  const go = (fwd) => {
+    const old = stage.lastElementChild; old.className = 'page ' + (fwd ? 'exit' : 'back-exit');
+    setTimeout(() => old.remove(), dur(150) + 20);
+    n += fwd ? 1 : -1; stage.appendChild(mk(fwd ? 'enter' : 'back-enter', fwd ? 'Detail ' + n : 'Page ' + n));
+  };
+  document.getElementById('fwd').addEventListener('click', () => go(true));
+  document.getElementById('back').addEventListener('click', () => go(false));
+
+  // M09 stagger
+  const stag = document.getElementById('stag'); const delays = [0, 30, 55, 75, 90, 90];
+  const restag = () => {
+    stag.classList.remove('stag'); stag.innerHTML = '';
+    delays.forEach(d => { const s = document.createElement('div'); s.className = 'sec'; s.style.animationDelay = `calc(${d}ms * var(--slow))`; stag.appendChild(s); });
+    void stag.offsetWidth; stag.classList.add('stag');
+  };
+  document.getElementById('restag').addEventListener('click', restag); restag();
+
+  // M10 hero
+  let hb = false; const hB = document.querySelector('#hero .hero.b'), ht = document.getElementById('htitle'); let restT;
+  document.getElementById('heroBtn').addEventListener('click', () => {
+    clearTimeout(restT);
+    restT = setTimeout(() => { hb = !hb; hB.style.opacity = hb ? 1 : 0; ht.style.opacity = 0; setTimeout(() => { ht.textContent = hb ? 'Title B' : 'Title A'; ht.style.opacity = 1; }, dur(200)); }, dur(400));
+  });
+
+  // Toggles for sheet, dialog, menu, toast, player
+  document.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', () => {
+    const s = document.getElementById(b.dataset.toggle); s.classList.toggle('open');
+    const d = s.querySelector('.dialog'); if (d) d.classList.toggle('from', !s.classList.contains('open'));
+  }));
+  document.getElementById('promptBtn').addEventListener('click', () => document.getElementById('plStage').classList.toggle('prompt-on'));
+
+  // M15 M16
+  const sw = document.getElementById('sw'), track = document.getElementById('track'); let v = 2;
+  document.getElementById('swBtn').addEventListener('click', () => sw.classList.toggle('on'));
+  const setV = () => { track.querySelector('.thumb').style.left = `calc(${v * 10}% - 8px)`; track.querySelector('.done').style.transform = `scaleX(${v / 10})`; };
+  document.getElementById('stepBtn').addEventListener('click', () => { track.classList.add('f'); v = (v + 1) % 11; setV(); });
+  setV();
+
+  // M19 keys
+  const keys = document.getElementById('keys');
+  'abcdefghijklmnopqrstuvwx'.split('').forEach(ch => { const k = document.createElement('div'); k.className = 'key'; k.textContent = ch; keys.appendChild(k); });
+  const ks = [...keys.children]; let ki = 0; ks[0].classList.add('f');
+  const setK = i => { ks[ki].classList.remove('f', 'down'); ki = Math.max(0, Math.min(ks.length - 1, i)); ks[ki].classList.add('f'); };
+  const m19 = document.getElementById('m19');
+  m19.addEventListener('keydown', e => {
+    markRepeat(e, m19);
+    const map = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 8, ArrowUp: -8 };
+    if (map[e.key]) { setK(ki + map[e.key]); e.preventDefault(); }
+    if (e.key === 'Enter') ks[ki].classList.add('down');
+  });
+  m19.addEventListener('keyup', e => { if (e.key === 'Enter') ks[ki].classList.remove('down'); });
+
+  // M20 M21 M22
+  document.getElementById('arrBtn').addEventListener('click', () => document.getElementById('arr').classList.toggle('arrived'));
+  document.getElementById('errBtn').addEventListener('click', () => { const e = document.getElementById('err'); e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); });
+  document.getElementById('tickBtn').addEventListener('click', () => document.getElementById('tick').classList.toggle('off'));
+})();
+</script>
+</body>
+</html>
