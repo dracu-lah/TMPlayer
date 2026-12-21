@@ -23,6 +23,8 @@ class PackageManager private constructor() {
         internal val Shared = PackageManager()
         const val PERMISSION_GRANTED = 0
         const val PERMISSION_DENIED = -1
+        const val GET_SIGNATURES = 0x00000040
+        const val GET_SIGNING_CERTIFICATES = 0x08000000
         const val MATCH_DEFAULT_ONLY = 0x00010000
         const val FEATURE_LEANBACK = "android.software.leanback"
         const val FEATURE_TELEVISION = "android.hardware.type.television"

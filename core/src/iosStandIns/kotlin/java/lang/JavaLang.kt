@@ -14,6 +14,8 @@ import platform.Foundation.NSRecursiveLock
 import platform.Foundation.NSThread
 import platform.Foundation.timeIntervalSince1970
 import platform.darwin.DISPATCH_TIME_FOREVER
+import platform.darwin.DISPATCH_TIME_NOW
+import platform.darwin.dispatch_time
 import platform.darwin.dispatch_semaphore_create
 import platform.darwin.dispatch_semaphore_signal
 import platform.darwin.dispatch_semaphore_wait
@@ -142,6 +144,14 @@ open class Thread(private val target: Runnable? = null, var name: String = "Thre
         if (!isAlive) return
         dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER)
         dispatch_semaphore_signal(done)
+    }
+
+    /** Waits up to [millis] for the thread to end; 0 waits for ever, as the JDK's does. */
+    fun join(millis: kotlin.Long) {
+        if (millis <= 0L) return join()
+        if (!isAlive) return
+        val got = dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, millis * 1_000_000L))
+        if (got == 0L) dispatch_semaphore_signal(done)
     }
 
     /** Kotlin/Native has no interruption; a waiting thread is woken by its own condition instead. */

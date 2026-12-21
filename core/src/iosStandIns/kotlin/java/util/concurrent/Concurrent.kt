@@ -156,3 +156,17 @@ enum class TimeUnit(private val nanos: Long) {
     fun toHours(duration: Long): Long = duration * nanos / 3_600_000_000_000
     fun toDays(duration: Long): Long = duration * nanos / 86_400_000_000_000
 }
+
+/** java.util.concurrent.ConcurrentLinkedQueue: a queue behind its own lock; iteration walks a copy. */
+class ConcurrentLinkedQueue<E : Any> : Iterable<E> {
+    private val items = ArrayDeque<E>()
+    private inline fun <R> locked(block: () -> R): R = Monitors.synchronized(this, block)
+    val size: Int get() = locked { items.size }
+    fun isEmpty(): Boolean = locked { items.isEmpty() }
+    fun add(element: E): Boolean = locked { items.addLast(element); true }
+    fun offer(element: E): Boolean = add(element)
+    fun poll(): E? = locked { items.removeFirstOrNull() }
+    fun peek(): E? = locked { items.firstOrNull() }
+    fun clear() = locked { items.clear() }
+    override fun iterator(): Iterator<E> = locked { items.toList() }.iterator()
+}
