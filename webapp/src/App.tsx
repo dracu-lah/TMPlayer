@@ -32,7 +32,6 @@ import { t } from './i18n'
 import { saveData } from './ui/saveData'
 import { focusTarget, pageName, pageTitle } from './ui/pageTitle'
 import { PAGE_TITLES, pageFor } from './ui/settingsMap'
-import { markSrc } from './ui/seasonal'
 
 // Home comes with the first load. Sign in (with its QR code), the watch page (with the player and
 // its remuxer) and the other pages load when needed; once signed in they are fetched while idle.
@@ -384,7 +383,7 @@ function NotFound() {
 function OtherTab() {
     return (
         <div class="other-tab" role="alertdialog" aria-labelledby="other-tab-title">
-            <img class="boot-mark" src={markSrc()} alt="" width="64" height="64" />
+            <img class="boot-mark" src="/icon.svg" alt="" width="64" height="64" />
             <h1 id="other-tab-title">{t('web.other_tab_title')}</h1>
             <p class="muted">{t('web.other_tab_body')}</p>
             {/* An alert dialog takes the keyboard: Enter on its one button works at once. */}

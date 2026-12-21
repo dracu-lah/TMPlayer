@@ -27,7 +27,6 @@ import { Card, ContinueCard, tileCard, useLeft, useProgress, useWarmDataCentres,
 import { mergePendingRows, sameKeys } from './stableCards'
 import { form } from '../form'
 import type { HomePage, HomeRow, HomeView, Tile } from '../tg/types'
-import { markSrc } from '../ui/seasonal'
 
 /** The TV layout's carousel, in the TV chunk (plan 8.5). */
 const TvHero = lazy(() => import('../tv').then((m) => ({ default: m.TvHero })))
@@ -166,7 +165,7 @@ export function Home() {
             {/* The app's Home opens on its mark and name, not on a heading (the page is still called Home). */}
             <div class="home-head">
                 <h1 class="page-title home-title">
-                    <img class="home-mark" src={markSrc()} alt="" width="28" height="28" />
+                    <img class="home-mark" src="/icon.svg" alt="" width="28" height="28" />
                     <span class="home-brand" aria-hidden="true">TMPlayer</span>
                     <span class="visually-hidden">{t('browse.tab_home')}</span>
                 </h1>
