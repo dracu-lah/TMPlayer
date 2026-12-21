@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -76,14 +77,20 @@ class Shimmer internal constructor(
      * greys, so a light window does not shimmer a dark block.
      */
     private val colors: List<Color>,
+    /**
+     * A pulse instead of a sweep (television): the whole placeholder is one flat colour that goes
+     * from the first stop to the second and back, so there is no gradient to build per frame.
+     */
+    private val pulse: Boolean = false,
 ) {
-    /** Whether the band moves, so a placeholder has to be painted again every frame. */
+    /** Whether the placeholder moves, so it has to be painted again every frame. */
     internal val moving: Boolean get() = progress != null
 
     internal fun brush(width: Float): Brush {
         // A zero-width element would ask for a gradient whose two ends are the same point, and a
         // still placeholder is one flat colour.
         if (width <= 0f || progress == null) return SolidColor(colors.first())
+        if (pulse) return SolidColor(lerp(colors.first(), colors[1], pulseLevel(progress.value)))
         // The band is as wide as the element and travels from just off its left edge to just off
         // its right, so every placeholder sweeps in step with its neighbours whatever its width,
         // and is fully outside the element at both ends, hiding the jump back to the start.
@@ -95,6 +102,10 @@ class Shimmer internal constructor(
         )
     }
 }
+
+/** The pulse's place, 0 to 1 over one loop, as a triangle: 0 at the ends, 1 in the middle. Garbage reads as 0. */
+internal fun pulseLevel(phase: Float): Float =
+    if (!phase.isFinite()) 0f else 1f - kotlin.math.abs(phase.coerceIn(0f, 1f) * 2f - 1f)
 
 /**
  * What the placeholders under this point stand for ("Loading your chats…"): the scaffold that draws
@@ -149,25 +160,26 @@ fun rememberSkeletonLabelDue(key: Any?): Boolean {
 fun rememberShimmer(raised: Boolean = false): Shimmer {
     val base = if (raised) Tone.surfaceHigh else Tone.surface
     val band = if (raised) Tone.surfaceHighest else Tone.surfaceHigh
-    // Wherever motion is not allowed (Reduce motion, CP68; the system's animations off; a low-end
-    // device), and always on a television: the placeholders stand still, drawn once. A sweep on a
-    // TV stick repainted every placeholder on screen every frame while a screen was loading, the
-    // time the stick has least to spare.
-    if (!com.tmplayer.ui.theme.rememberMotionAllowed() || com.tmplayer.ui.theme.Motion.television) {
+    // Where motion is not allowed (Reduce motion, CP68; the system's animations off) the
+    // placeholders stand still, drawn once. On a television they pulse in one flat colour: a
+    // sweep repainted a gradient per placeholder per frame on a TV stick, the time it has least
+    // to spare, and a still block read as a frozen screen.
+    if (!com.tmplayer.ui.theme.rememberMotionAllowed()) {
         return remember(base) { Shimmer(null, listOf(base, base, base)) }
     }
+    val pulse = com.tmplayer.ui.theme.Motion.television
     val transition = rememberInfiniteTransition(label = "shimmer")
     val progress = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            tween(SWEEP_MS, easing = LinearEasing),
+            tween(if (pulse) PULSE_MS else SWEEP_MS, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "sweep",
+        label = if (pulse) "pulse" else "sweep",
     )
     val colors = listOf(base, band, base)
-    return remember(progress, base, band) { Shimmer(progress, colors) }
+    return remember(progress, base, band, pulse) { Shimmer(progress, colors, pulse) }
 }
 
 /** Marks every [SkeletonBox] in the semantics tree, without touching a caller's own `testTag`. */
@@ -502,6 +514,10 @@ private fun rowsToFill(height: Dp, step: Dp): Int {
 const val SHIMMER_SWEEP_MS = 1_600
 
 private const val SWEEP_MS = SHIMMER_SWEEP_MS
+
+/** One loop of the television's placeholder pulse. */
+const val SHIMMER_PULSE_MS = 1_200
+private const val PULSE_MS = SHIMMER_PULSE_MS
 
 /** A ceiling on the row count, so a very tall window cannot ask for a hundred placeholders. */
 private const val MAX_ROWS = 12
