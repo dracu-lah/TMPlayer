@@ -189,31 +189,21 @@ class PauseControlsRowTest {
 
     // ---- the pause dim on a television (WP-21) ------------------------------------------------
 
-    private fun mark(root: View): android.widget.TextView? =
-        (root.findViewById<View>(R.id.player_controls).parent as android.view.ViewGroup).let { group ->
-            (0 until group.childCount).map { group.getChildAt(it) }
-                .filterIsInstance<android.widget.TextView>()
-                .firstOrNull { it.text == com.tmplayer.i18n.L.playerPaused }
-        }
-
     @Test
-    fun `on a television a pause of ten seconds takes the row away and leaves a small mark, any key brings the row back`() {
+    fun `on a television a pause of ten seconds takes the row away and leaves the bare picture, any key brings the row back`() {
         val (controls, disc) = row(tv = true)
         playing = false
         controls.paused()
         controls.onPlayingChanged()
         idle(9_000)
         assertTrue("the row stays for the first ten seconds", controls.visible)
-        assertTrue(mark(disc.rootView)?.visibility != View.VISIBLE)
         idle(2_000)
         assertFalse("then it goes", controls.visible)
-        assertEquals(View.VISIBLE, mark(disc.rootView)?.visibility)
-        assertTrue(controls.pauseMarkShown)
-        // A key: the row, and the mark is gone.
+        assertTrue(controls.pauseRowHidden)
+        // A key: the row is back.
         val remote = BarePicture(controls)
         remote.tap(android.view.KeyEvent.KEYCODE_DPAD_UP)
         assertTrue(controls.visible)
-        assertEquals(View.GONE, mark(disc.rootView)?.visibility)
         // And a pause that goes on counts ten seconds again from that key.
         idle(9_000)
         assertTrue(controls.visible)
@@ -223,18 +213,18 @@ class PauseControlsRowTest {
 
     /**
      * The activity's order for a key over the bare picture on a television, event by event, with
-     * the real [PlayerRemoteKeys.PauseMarkKeys] first (PlayerActivity.dispatchKeyEvent; the
+     * the real [PlayerRemoteKeys.PausedRowKeys] first (PlayerActivity.dispatchKeyEvent; the
      * activity itself cannot start under Robolectric, its order is checked from the source below):
      * Back leaves, Left and Right seek, OK toggles on its release.
      */
     private inner class BarePicture(private val controls: PlayerControls) {
-        val keys = PlayerRemoteKeys.PauseMarkKeys()
+        val keys = PlayerRemoteKeys.PausedRowKeys()
         var left = false
         var positionMs = 600_000L
         var okDown = false
 
         fun send(event: android.view.KeyEvent) {
-            if (keys.onKey(event.keyCode, event.action, controls.pauseMarkShown) { controls.paused() }) return
+            if (keys.onKey(event.keyCode, event.action, controls.pauseRowHidden) { controls.paused() }) return
             val down = event.action == android.view.KeyEvent.ACTION_DOWN
             when (event.keyCode) {
                 android.view.KeyEvent.KEYCODE_BACK -> if (down) {
@@ -258,19 +248,19 @@ class PauseControlsRowTest {
         }
     }
 
-    /** The mark up after ten seconds of a pause on a television. */
+    /** The row away after ten seconds of a pause on a television. */
     private fun dimmed(): Pair<PlayerControls, View> {
         val (controls, disc) = row(tv = true)
         playing = false
         controls.paused()
         controls.onPlayingChanged()
         idle(11_000)
-        assertTrue(controls.pauseMarkShown)
+        assertTrue(controls.pauseRowHidden)
         return controls to disc
     }
 
     @Test
-    fun `with the pause mark up Back, a held Right and OK only bring the row back (PB2-03)`() {
+    fun `with the row away for the pause Back, a held Right and OK only bring the row back (PB2-03)`() {
         for (code in listOf(android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_CENTER)) {
             val (controls, disc) = dimmed()
             val remote = BarePicture(controls)
@@ -280,7 +270,7 @@ class PauseControlsRowTest {
             assertFalse("$code: still paused, the release did not resume", playing)
             assertTrue("$code: the row is back", controls.visible)
             assertTrue("$code: the play disc has the remote", disc.isFocused)
-            assertFalse(controls.pauseMarkShown)
+            assertFalse(controls.pauseRowHidden)
             // The row is up now: the next Back puts it away, the one after leaves, as always.
             remote.tap(android.view.KeyEvent.KEYCODE_BACK)
             assertFalse(remote.left)
@@ -290,56 +280,43 @@ class PauseControlsRowTest {
     }
 
     @Test
-    fun `with the pause mark up the media keys keep their meaning`() {
+    fun `with the row away for the pause the media keys keep their meaning`() {
         val (controls, _) = dimmed()
-        val keys = PlayerRemoteKeys.PauseMarkKeys()
+        val keys = PlayerRemoteKeys.PausedRowKeys()
         for (code in listOf(
             android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_STOP,
             android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, android.view.KeyEvent.KEYCODE_CAPTIONS,
             android.view.KeyEvent.KEYCODE_VOLUME_UP,
         )) {
-            assertFalse("$code passes", keys.onKey(code, android.view.KeyEvent.ACTION_DOWN, controls.pauseMarkShown) { controls.paused() })
+            assertFalse("$code passes", keys.onKey(code, android.view.KeyEvent.ACTION_DOWN, controls.pauseRowHidden) { controls.paused() })
         }
-        assertTrue("the mark is still up", controls.pauseMarkShown)
+        assertTrue("the row is still away", controls.pauseRowHidden)
     }
 
     @Test
-    fun `the activity asks the pause mark first, before OK's release, Back and the arrows`() {
+    fun `the activity asks the paused-row keys first, before OK's release, Back and the arrows`() {
         val here = java.io.File("src/main/java/com/tmplayer/player/PlayerActivity.kt")
         val source = (if (here.exists()) here else java.io.File("app/${here.path}")).readText()
         val dispatch = source.substringAfter("override fun dispatchKeyEvent(event: KeyEvent): Boolean {").substringBefore("/** A key while the screen is locked")
-        val mark = dispatch.indexOf("pauseMarkKeys.onKey(")
-        assertTrue("dispatchKeyEvent asks PauseMarkKeys", mark > 0)
+        val mark = dispatch.indexOf("pausedRowKeys.onKey(")
+        assertTrue("dispatchKeyEvent asks PausedRowKeys", mark > 0)
         assertTrue("{ controls?.paused() }" in dispatch)
         for (later in listOf("okPress.pausesOnRelease", "KeyEvent.KEYCODE_BACK ->", "KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT ->", "commitScan()", "KEYCODE_INFO && event.action == KeyEvent.ACTION_UP")) {
-            assertTrue("$later comes after the pause mark", dispatch.indexOf(later) > mark)
+            assertTrue("$later comes after the paused-row keys", dispatch.indexOf(later) > mark)
         }
     }
 
     @Test
-    fun `the mark steps to another corner every minute, and stays put under Reduce motion`() {
+    fun `the pause leaves no text over the picture, the row is just away`() {
         val (controls, disc) = row(tv = true)
         playing = false
         controls.paused()
         controls.onPlayingChanged()
         idle(11_000)
-        val gravity = { (mark(disc.rootView)!!.layoutParams as FrameLayout.LayoutParams).gravity }
-        val first = gravity()
-        idle(60_000)
-        assertTrue("another corner after a minute", gravity() != first)
-        com.tmplayer.ui.theme.Motion.reduced = true
-        try {
-            val (still, stillDisc) = row(tv = true)
-            playing = false
-            still.paused()
-            still.onPlayingChanged()
-            idle(11_000)
-            val stayed = (mark(stillDisc.rootView)!!.layoutParams as FrameLayout.LayoutParams).gravity
-            idle(120_000)
-            assertEquals("it does not move", stayed, (mark(stillDisc.rootView)!!.layoutParams as FrameLayout.LayoutParams).gravity)
-            assertTrue("it only dims", mark(stillDisc.rootView)!!.alpha < 1f)
-        } finally {
-            com.tmplayer.ui.theme.Motion.reduced = false
+        val group = disc.rootView.findViewById<View>(R.id.player_controls).parent as android.view.ViewGroup
+        for (i in 0 until group.childCount) {
+            val v = group.getChildAt(i)
+            assertFalse("no text is added beside the row", v is android.widget.TextView && v.visibility == View.VISIBLE && v.text.isNotBlank() && v !== disc)
         }
     }
 
@@ -353,21 +330,19 @@ class PauseControlsRowTest {
         controls.stopPauseDim()
         idle(30_000)
         assertTrue(controls.visible)
-        assertTrue(mark(disc.rootView)?.visibility != View.VISIBLE)
         // Playing again: nothing dims, however long.
         playing = true
         controls.resumed(PauseControls.hideAfterResumeMs(controls.timeoutMs, downBeforePause = false))
         controls.onPlayingChanged()
         idle(60_000)
-        assertTrue(mark(disc.rootView)?.visibility != View.VISIBLE)
-        // A phone keeps the row up for the whole pause (above), and has no mark.
+        // A phone keeps the row up for the whole pause (above) and never hides it.
         val (phone, phoneDisc) = row(tv = false)
         playing = false
         phone.paused()
         phone.onPlayingChanged()
         idle(60_000)
         assertTrue(phone.visible)
-        assertEquals(null, mark(phoneDisc.rootView))
+        assertFalse(phone.pauseRowHidden)
     }
 
     @Test
