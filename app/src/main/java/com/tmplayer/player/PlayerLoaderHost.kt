@@ -100,7 +100,7 @@ class PlayerLoaderHost(
                 status = status,
                 note = note,
                 tv = tv,
-                motion = com.tmplayer.ui.theme.systemAnimatorsEnabled(root.context),
+                motion = !com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(root.context),
                 insets = insets,
             )
         }

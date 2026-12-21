@@ -227,7 +227,8 @@ private fun rememberOnlinePicture(url: String?, maxWidth: Int): ImageBitmap? {
  * @param status the one small status line: "Resuming from 13:54", "Starting", or what is wrong.
  * @param note the slow wait's speed ("Caching · 160 KB/s"), muted beside [status]; null for none.
  * @param tv a television: overscan safe margins and the television's larger floor for text.
- * @param motion false where the system says no animation: the backdrop stays still.
+ * @param motion false where the system says no animation: the backdrop stays still. The slow push
+ * in also stays off on a television and on a weak GPU.
  * @param insets the system bars and cutout, which pad the words and never the picture.
  */
 @Composable
@@ -242,6 +243,8 @@ fun PlayerLoader(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val drift = loaderDrifts(motion, tv, com.tmplayer.ui.theme.Motion.lowEnd)
+    val fadeMs = loaderFadeMs(tv)
     BoxWithConstraints(modifier.fillMaxSize().background(scheme.surface)) {
         val w = maxWidth
         val h = maxHeight
@@ -275,7 +278,7 @@ fun PlayerLoader(
             TonalBackdrop()
         } else if (portrait) {
             Box(Modifier.fillMaxWidth().height(h * ART_SHARE)) {
-                Picture(art, cover, motion)
+                Picture(art, cover, drift, fadeMs)
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
@@ -288,7 +291,7 @@ fun PlayerLoader(
                 )
             }
         } else {
-            Picture(art, cover, motion)
+            Picture(art, cover, drift, fadeMs)
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.horizontalGradient(
@@ -368,12 +371,12 @@ fun PlayerLoader(
             ) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     content.poster?.let { poster ->
-                        Poster(poster, Modifier.width(posterWidth).height(posterHeight))
+                        Poster(poster, Modifier.width(posterWidth).height(posterHeight), fadeMs)
                         Spacer(Modifier.width(16.dp))
                     }
                     Column(Modifier.weight(1f)) { head(w * 0.6f, 3) }
                 }
-                Overview(words.overview, bodySp, maxLines = 4, Modifier.padding(top = gap))
+                Overview(words.overview, bodySp, maxLines = 4, fadeMs = fadeMs, modifier = Modifier.padding(top = gap))
                 Progress(progress, status, note, labelSp, Modifier.fillMaxWidth().padding(top = gap * 1.4f))
             }
         } else {
@@ -387,12 +390,12 @@ fun PlayerLoader(
             Column(Modifier.align(Alignment.BottomStart).padding(start = start, end = end, bottom = bottom)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     content.poster?.let { poster ->
-                        Poster(poster, Modifier.width(posterWidth).height(posterHeight))
+                        Poster(poster, Modifier.width(posterWidth).height(posterHeight), fadeMs)
                         Spacer(Modifier.width(side))
                     }
                     Column(Modifier.widthIn(max = measure)) {
                         head(measure * 0.8f, 2)
-                        Overview(words.overview, bodySp, maxLines = 3, Modifier.padding(top = gap))
+                        Overview(words.overview, bodySp, maxLines = 3, fadeMs = fadeMs, modifier = Modifier.padding(top = gap))
                     }
                 }
                 val track = (if (content.poster != null) posterWidth + side + measure else measure).coerceAtMost(w - start - end)
@@ -436,19 +439,28 @@ private fun TonalBackdrop() {
  * surface.
  */
 @Composable
-private fun Picture(art: ImageBitmap?, cover: Cover?, motion: Boolean) {
+private fun Picture(art: ImageBitmap?, cover: Cover?, drift: Boolean, fadeMs: Int) {
     cover?.let { GeneratedCover(it, Modifier.fillMaxSize(), showTitle = false) }
-    art?.let { Backdrop(it, motion) }
+    art?.let { Backdrop(it, drift, fadeMs) }
 }
 
-/** The backdrop: faded in when it arrives, then a slow push in (1.00 to 1.06 over 12 s) unless motion is off. */
+/**
+ * Whether the backdrop pushes in slowly: motion is allowed and it is not a television (the push
+ * is invisible at three metres and costs the start) and not a weak GPU (a full-screen scale).
+ */
+internal fun loaderDrifts(motion: Boolean, tv: Boolean, weakGpu: Boolean): Boolean = motion && !tv && !weakGpu
+
+/** How long a picture or the overview fades in: shorter on a television, so the wait shows words sooner. */
+internal fun loaderFadeMs(tv: Boolean): Int = if (tv) FADE_TV_MS else FADE_MS
+
+/** The backdrop: faded in when it arrives, then (where [drift]) a slow push in, 1.00 to 1.06 over 12 s. */
 @Composable
-private fun Backdrop(bitmap: ImageBitmap, motion: Boolean) {
+private fun Backdrop(bitmap: ImageBitmap, drift: Boolean, fadeMs: Int) {
     val alpha = remember(bitmap) { Animatable(0f) }
     val scale = remember { Animatable(1f) }
-    LaunchedEffect(bitmap) { alpha.animateTo(1f, tween(FADE_MS)) }
-    LaunchedEffect(motion) {
-        if (motion) scale.animateTo(DRIFT_SCALE, tween(DRIFT_MS, easing = LinearEasing)) else scale.snapTo(1f)
+    LaunchedEffect(bitmap) { alpha.animateTo(1f, tween(fadeMs)) }
+    LaunchedEffect(drift) {
+        if (drift) scale.animateTo(DRIFT_SCALE, tween(DRIFT_MS, easing = LinearEasing)) else scale.snapTo(1f)
     }
     Image(
         bitmap,
@@ -464,9 +476,9 @@ private fun Backdrop(bitmap: ImageBitmap, motion: Boolean) {
 }
 
 @Composable
-private fun Poster(bitmap: ImageBitmap, modifier: Modifier) {
+private fun Poster(bitmap: ImageBitmap, modifier: Modifier, fadeMs: Int) {
     val alpha = remember(bitmap) { Animatable(0f) }
-    LaunchedEffect(bitmap) { alpha.animateTo(1f, tween(FADE_MS)) }
+    LaunchedEffect(bitmap) { alpha.animateTo(1f, tween(fadeMs)) }
     Image(
         bitmap,
         contentDescription = null,
@@ -504,8 +516,8 @@ private fun Line(text: String, sizeSp: Float, modifier: Modifier = Modifier, max
 }
 
 @Composable
-private fun Overview(text: String, sizeSp: Float, maxLines: Int, modifier: Modifier = Modifier) {
-    AnimatedVisibility(text.isNotBlank(), modifier, enter = fadeIn(tween(FADE_MS))) {
+private fun Overview(text: String, sizeSp: Float, maxLines: Int, fadeMs: Int, modifier: Modifier = Modifier) {
+    AnimatedVisibility(text.isNotBlank(), modifier, enter = fadeIn(tween(fadeMs))) {
         Text(
             text,
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.45f).sp),
@@ -552,6 +564,7 @@ private const val SCORES_SHOWN = 3
 private const val LOGO_LINES = 2.4f
 private const val ART_SHARE = 0.72f
 private const val FADE_MS = 600
+private const val FADE_TV_MS = 300
 private const val DRIFT_MS = 12_000
 private const val DRIFT_SCALE = 1.06f
 private const val POSTER_DECODE_WIDTH = 342
