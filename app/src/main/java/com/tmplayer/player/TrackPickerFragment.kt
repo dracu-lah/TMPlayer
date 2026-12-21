@@ -618,24 +618,13 @@ class TrackPickerFragment : Fragment() {
                         .distinct()
                         .take(5)
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    androidx.compose.material3.OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        placeholder = { Text(L.onlineSearchQueryHint, maxLines = 1) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    com.tmplayer.ui.components.PressTonalButton(
-                        onClick = { attempt++ },
-                    ) {
-                        Text(L.commonSearch, maxLines = 1)
-                    }
-                }
+                com.tmplayer.ui.components.SubtitleQueryField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    hint = L.onlineSearchQueryHint,
+                    searchLabel = L.commonSearch,
+                    onSearch = { attempt++ },
+                )
                 androidx.compose.foundation.lazy.LazyRow(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
