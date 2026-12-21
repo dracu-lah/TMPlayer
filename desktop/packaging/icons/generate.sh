@@ -13,10 +13,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
-# XMAS=1 draws the Christmas variant (art/icon-square-xmas.svg) into icons/xmas/, leaving the normal icons alone.
-svg="$root/art/icon-square${XMAS:+-xmas}.svg"
-out="$here${XMAS:+/xmas}"
-mkdir -p "$out"
+svg="$root/art/icon-square.svg"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -28,13 +25,13 @@ render() { # size out
   magick -background none -density "$density" "$svg" -resize "${1}x${1}!" "PNG32:$2"
 }
 
-cp "$svg" "$out/tmplayer.svg"
-mkdir -p "$out/hicolor"
-for n in 16 24 32 48 64 128 256 512; do render "$n" "$out/hicolor/${n}x${n}.png"; done
-cp "$out/hicolor/512x512.png" "$out/tmplayer.png"
+cp "$svg" "$here/tmplayer.svg"
+mkdir -p "$here/hicolor"
+for n in 16 24 32 48 64 128 256 512; do render "$n" "$here/hicolor/${n}x${n}.png"; done
+cp "$here/hicolor/512x512.png" "$here/tmplayer.png"
 
 for n in 16 20 24 32 40 48 64 128 256 1024; do render "$n" "$tmp/$n.png"; done
-python3 - "$tmp" "$out" <<'EOF'
+python3 - "$tmp" "$here" <<'EOF'
 import sys
 from PIL import Image
 tmp, here = sys.argv[1], sys.argv[2]
@@ -54,4 +51,4 @@ mac = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
 mac.paste(tile, (100, 100), tile)
 mac.save(f"{here}/tmplayer.icns", format="ICNS")
 EOF
-echo "icons written to $out"
+echo "icons written to $here"
