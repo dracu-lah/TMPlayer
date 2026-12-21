@@ -78,6 +78,24 @@ fun ArtBackdrop(
                     alignment = alignment,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // A picture too small to fill the frame: shown at its own size, never upscaled,
+                // over a blurred copy of itself that fills the rest.
+                step.picture != null && step.field != null -> Box(Modifier.fillMaxSize()) {
+                    Image(
+                        bitmap = step.field,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.Low,
+                        modifier = Modifier.fillMaxSize().then(if (!com.tmplayer.ui.theme.Motion.television) Modifier.blur(STAND_IN_BLUR) else Modifier),
+                    )
+                    Image(
+                        painter = remember(step) { step.painter!! },
+                        contentDescription = null,
+                        contentScale = ContentScale.Inside,
+                        alignment = alignment,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 // The field alone, full size: a low-res picture reads as a loading placeholder
                 // blurred whole, not as a small sharp inset over a blurred field (user, 2026-10-31:
                 // the inset read as its own, oddly small picture rather than part of the backdrop).
