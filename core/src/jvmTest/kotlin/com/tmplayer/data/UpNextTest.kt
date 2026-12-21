@@ -129,4 +129,45 @@ class UpNextTest {
         assertTrue(cards(emptyList(), listOf(watched(junk))).isEmpty())
         assertTrue(cards(listOf(junk), listOf(watched(junk))).isEmpty())
     }
+
+    @Test
+    fun `ten shows of two thousand videos make their cards in one quick pass, the same as one by one`() {
+        val shows = (0 until 10).map { n ->
+            val name = "Show.Number.${"abcdefghij"[n]}"
+            val seen = video("$name.S01E01.1080p.mkv")
+            val after = video("$name.S01E02.1080p.mkv")
+            val filler = (3..1_000).map { video("$name.S01E${it.toString().padStart(4, '0')}.1080p.mkv") }
+            val noise = (0 until 1_000).map { video("Unrelated clip $n $it.mkv") }
+            Triple(seen, after, filler + noise)
+        }
+        val watchedAll = shows.map { watched(it.first) }
+        val found = NewEpisodes.inProgress(emptyList(), watchedAll)
+        val pools = found.associate { show ->
+            val owner = shows.first { it.first.id == show.item.id }
+            show.key to listOf(owner.first, owner.second) + owner.third
+        }
+        val memo = UpNext.Memo()
+        UpNext.cards(found, pools, emptyList(), watchedAll, memo = memo) // the first pass arranges every show
+        var out = emptyList<ResumeRecord>()
+        // a later pass, the pools the same: nothing is arranged again
+        val took = kotlin.system.measureTimeMillis { out = UpNext.cards(found, pools, emptyList(), watchedAll, memo = memo) }
+        assertEquals(shows.map { it.second.messageId }.toSet(), out.map { it.messageId }.toSet())
+        assertTrue("one pass took $took ms", took < 50)
+        // the same answer with no memo, and when each show is asked alone
+        assertEquals(UpNext.cards(found, pools, emptyList(), watchedAll).map { it.messageId }, out.map { it.messageId })
+        val alone = found.flatMap { UpNext.cards(listOf(it), pools, emptyList(), watchedAll) }
+        assertEquals(alone.map { it.messageId }.toSet(), out.map { it.messageId }.toSet())
+    }
+
+    @Test
+    fun `a show with a resume record is skipped without being worked out`() {
+        val one = video("Harbour.Notes.S01E01.1080p.mkv")
+        val two = video("Harbour.Notes.S01E02.1080p.mkv")
+        val three = video("Harbour.Notes.S01E03.1080p.mkv")
+        var worked = 0
+        val shows = NewEpisodes.inProgress(listOf(resume(two)), listOf(watched(one)))
+        val found = UpNext.cards(shows, shows.associate { it.key to listOf(one, two, three) }, listOf(resume(two)), listOf(watched(one)), onShow = { worked++ })
+        assertTrue(found.isEmpty())
+        assertEquals(0, worked)
+    }
 }

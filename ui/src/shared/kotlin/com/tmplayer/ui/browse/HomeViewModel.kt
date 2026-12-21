@@ -36,7 +36,11 @@ import com.tmplayer.data.Failures
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -507,7 +511,7 @@ class HomeViewModel(
         val loaded: Map<Long, List<MediaItem>>,
         val recent: List<MediaItem>?,
     ) {
-        fun newEpisodes(): List<NewEpisode> = NewEpisodes.collect(tracked.shows, pools()) { SettingsStore.progressKey(it.chatId, it.messageId) in tracked.touched }
+        fun newEpisodes(pools: Map<String, List<MediaItem>> = pools()): List<NewEpisode> = NewEpisodes.collect(tracked.shows, pools) { SettingsStore.progressKey(it.chatId, it.messageId) in tracked.touched }
 
         /** Each show's videos by [ShowReached.key]: its search, and the rows of its chat. */
         fun pools(): Map<String, List<MediaItem>> {
@@ -590,6 +594,32 @@ class HomeViewModel(
 
     @Volatile private var firstFresh = false
 
+    private val upNextMemo = UpNext.Memo()
+
+    @OptIn(FlowPreview::class)
+    private fun followNewEpisodes() {
+        viewModelScope.launch {
+            combine(tracked, found, _loaded, _recent) { tracked, found, loaded, recent ->
+                NewInputs(tracked, found, loaded, recent)
+            }.debounce(UP_NEXT_DEBOUNCE_MS).collectLatest { inputs ->
+                if (inputs.tracked.shows.isEmpty()) {
+                    _newEpisodes.value = emptyList()
+                    _upNext.value = emptyList()
+                    return@collectLatest
+                }
+                val (fresh, next) = withContext(work) {
+                    // The pools are built once for both passes; each show checks for a cancel, so a
+                    // newer answer stops this one between shows instead of queueing behind it.
+                    val pools = inputs.pools()
+                    val stop = currentCoroutineContext()
+                    inputs.newEpisodes(pools) to UpNext.cards(inputs.tracked.shows, pools, inputs.tracked.resume, inputs.tracked.watched, inputs.tracked.dismissed, upNextMemo) { stop.ensureActive() }
+                }
+                _newEpisodes.value = fresh
+                _upNext.value = next
+            }
+        }
+    }
+
     init {
         // Home as it was last time, drawn on the first frame (no placeholder strips), then
         // brought up to date in place once Telegram answers: see [restore].
@@ -598,22 +628,7 @@ class HomeViewModel(
         // a search landing, a starred chat's row or the recent row arriving or refreshing (which
         // is how a post in a starred chat shows up here without a search of its own), or the
         // viewer watching something. Off the main thread, and only the latest answer counts.
-        viewModelScope.launch {
-            combine(tracked, found, _loaded, _recent) { tracked, found, loaded, recent ->
-                NewInputs(tracked, found, loaded, recent)
-            }.collectLatest { inputs ->
-                if (inputs.tracked.shows.isEmpty()) {
-                    _newEpisodes.value = emptyList()
-                    _upNext.value = emptyList()
-                    return@collectLatest
-                }
-                val (fresh, next) = withContext(work) {
-                    inputs.newEpisodes() to UpNext.cards(inputs.tracked.shows, inputs.pools(), inputs.tracked.resume, inputs.tracked.watched, inputs.tracked.dismissed)
-                }
-                _newEpisodes.value = fresh
-                _upNext.value = next
-            }
-        }
+        followNewEpisodes()
         // The line to Telegram back: the rows it cost are fetched again.
         viewModelScope.launch {
             connected.collect { connected ->
@@ -1189,7 +1204,10 @@ class HomeViewModel(
             val next = withContext(work) {
                 Tracked(NewEpisodes.inProgress(resume, watched), NewEpisodes.touchTimes(resume, watched).keys, resume, watched, upNextDismissed)
             }
+            val before = tracked.value
             tracked.value = next
+            // Only the up next cards the viewer removed changed (a dismissal): the same shows are not asked again.
+            if (before.shows.map { it.key } == next.shows.map { it.key } && before.touched == next.touched) return@launch
             next.shows.forEach { requestShow(it) }
         }
     }
@@ -1501,6 +1519,9 @@ class HomeViewModel(
          * arrives while the app is open asks again on its own.
          */
         const val SHOW_TTL_MS = 10 * 60 * 1000L
+
+        /** Inputs of the up next and new episodes pass settle this long before it runs. */
+        const val UP_NEXT_DEBOUNCE_MS = 300L
 
         /**
          * Where Home's read of each chat stopped, for a See all page to read on from ([seeAll]).
