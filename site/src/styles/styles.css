@@ -481,6 +481,9 @@ summary {
 }
 .brand:hover { text-decoration: none; color: var(--on-surface); }
 .brand-mark { border-radius: 0; flex: none; }
+/* Christmas hat, Dec 1 to Jan 6 (scripts/app.js wraps the mark and adds the image). V2a placement as fractions of the mark: pivot at (897.3, 128.7) of 1024, width 450/1024, rotated 40deg, brim inserted ~10%. */
+.mark-wrap { position: relative; display: inline-flex; flex: none; }
+.xmas-hat { position: absolute; left: 87.62%; top: 12.57%; width: 43.95%; height: auto; transform-origin: 43.33% 84.55%; transform: translate(-43.33%, -84.55%) rotate(40deg); filter: drop-shadow(-0.04em 0.08em 0.04em rgba(0, 0, 0, 0.35)); pointer-events: none; }
 .brand-name {
   font-size: 1.34rem;
   font-weight: 600;

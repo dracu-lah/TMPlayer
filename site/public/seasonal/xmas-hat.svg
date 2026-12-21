@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg aria-hidden="true" viewBox="0 0 15 11" xmlns="http://www.w3.org/2000/svg">
+  <path fill="#1a1424" d="M5 0h3v1h-3zM4 1h1v1h-1zM8 1h2v1h-2zM3 2h1v1h-1zM10 2h2v1h-2zM2 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM8 4h2v1h-2zM13 4h1v1h-1zM1 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM1 6h1v1h-1zM9 6h3v1h-3zM13 6h1v1h-1zM0 7h1v1h-1zM11 7h2v1h-2zM0 8h1v1h-1zM12 8h1v1h-1zM0 9h1v1h-1zM12 9h1v1h-1zM1 10h11v1h-11z"/>
+  <path fill="#e8384f" d="M5 1h3v1h-3zM4 2h6v1h-6zM4 3h8v1h-8zM4 4h4v1h-4zM10 4h2v1h-2zM4 5h4v1h-4zM4 6h5v1h-5z"/>
+  <path fill="#a3203a" d="M3 3h1v1h-1zM3 4h1v1h-1zM2 5h2v1h-2zM2 6h2v1h-2z"/>
+  <path fill="#ffffff" d="M12 4h1v1h-1zM11 5h3v1h-3zM12 6h1v1h-1zM1 7h10v1h-10zM1 8h11v1h-11z"/>
+  <path fill="#bcd4ee" d="M1 9h11v1h-11z"/>
+</svg>
