@@ -374,6 +374,9 @@ internal fun BrowseScreen(
     // Home is the first destination on every device: it leads with what is half watched, so it
     // is never a worse landing than Continue watching was, and it is never empty for long.
     val tab = picked ?: BrowseSection.of(BrowseTab.Home)
+    androidx.compose.runtime.LaunchedEffect(tab) {
+        com.tmplayer.data.PerfTag.screen("browse." + ((tab as? BrowseSection.Tab)?.tab?.name ?: "other"))
+    }
     var query by remember { mutableStateOf("") }
     // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
     var chatMenu by remember { mutableStateOf<ChatSummary?>(null) }

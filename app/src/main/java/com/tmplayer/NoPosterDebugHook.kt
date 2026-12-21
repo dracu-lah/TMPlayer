@@ -12,4 +12,14 @@ internal object NoPosterDebugHook {
             runCatching { Class.forName("com.tmplayer.dev.NoPosterDebug").getMethod("install").invoke(null) }
         }
     }
+
+    /** The frame profiler (`com.tmplayer.dev.ScreenProfiler`, src/dev), found by name like the switch above. */
+    fun installProfiler(app: android.app.Application) {
+        if (BuildConfig.DEBUG) {
+            runCatching {
+                Class.forName("com.tmplayer.dev.ScreenProfiler")
+                    .getMethod("install", android.app.Application::class.java).invoke(null, app)
+            }
+        }
+    }
 }

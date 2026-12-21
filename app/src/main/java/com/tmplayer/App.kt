@@ -102,6 +102,7 @@ class App : Application() {
         Translator.pseudoEnabled = BuildConfig.DEBUG
         // The debug tools' words ("No poster only"), found by name in debug and preview builds.
         NoPosterDebugHook.install()
+        NoPosterDebugHook.installProfiler(this)
         // Android 13 and later also keep a per-app language of their own, which AppLocales holds
         // in step with this one in both directions.
         backgroundScope.launch {
