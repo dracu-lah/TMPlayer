@@ -27,6 +27,7 @@ class SnapLayouts(
     fun onTopLevel(msg: Int, wParam: Long, lParam: Long): Long? {
         val onButton = wParam.toInt().toLong() == HTMAXBUTTON
         when (msg) {
+            WM_MOVE, WM_SIZE, WM_WINDOWPOSCHANGED, WM_DPICHANGED -> host.invalidate()
             WM_NCHITTEST -> return if (overButton(lParam)) HTMAXBUTTON else null
             WM_NCMOUSEMOVE -> {
                 onHover(onButton)
@@ -51,7 +52,9 @@ class SnapLayouts(
         if (msg == WM_NCHITTEST && overButton(lParam)) HTTRANSPARENT else null
 
     private fun overButton(lParam: Long): Boolean {
-        val rect = maximizeButton() ?: return false
+        val drawn = maximizeButton() ?: return false
+        val (cw, ch) = host.clientSize() ?: return false
+        val rect = hitRect(drawn, host.scale(), cw, ch) ?: return false
         val (sx, sy) = screenPoint(lParam)
         val (x, y) = host.toClient(sx, sy) ?: return false
         return rect.contains(x, y)
@@ -66,6 +69,10 @@ class SnapLayouts(
     }
 
     companion object {
+        const val WM_MOVE = 0x0003
+        const val WM_SIZE = 0x0005
+        const val WM_WINDOWPOSCHANGED = 0x0047
+        const val WM_DPICHANGED = 0x02E0
         const val WM_NCHITTEST = 0x0084
         const val WM_NCMOUSEMOVE = 0x00A0
         const val WM_NCLBUTTONDOWN = 0x00A1
@@ -76,6 +83,23 @@ class SnapLayouts(
         /** The hit test answers: over the maximize button, and "ask the window behind". */
         const val HTMAXBUTTON = 9L
         const val HTTRANSPARENT = -1L
+
+        /**
+         * The drawn button in the physical pixels the hit test sees: [drawn] times [scale], or null
+         * when it is empty or not inside the [clientWidth] by [clientHeight] client area, which means
+         * the bounds are stale (a button gone from a window that has since shrunk) and must not claim
+         * clicks.
+         */
+        fun hitRect(drawn: PixelRect, scale: Double, clientWidth: Int, clientHeight: Int): PixelRect? {
+            if (scale <= 0.0 || scale.isNaN()) return null
+            val r = PixelRect(
+                Math.round(drawn.left * scale).toInt(), Math.round(drawn.top * scale).toInt(),
+                Math.round(drawn.right * scale).toInt(), Math.round(drawn.bottom * scale).toInt(),
+            )
+            if (r.right <= r.left || r.bottom <= r.top) return null
+            if (r.left < 0 || r.top < 0 || r.right > clientWidth || r.bottom > clientHeight) return null
+            return r
+        }
 
         /** A mouse message's `lParam` is the screen point, x in the low word and y in the high word, each signed. */
         fun screenPoint(lParam: Long): Pair<Int, Int> =
@@ -115,6 +139,15 @@ data class PixelRect(val left: Int, val top: Int, val right: Int, val bottom: In
 interface SnapHost {
     /** A screen point in the window's client pixels, or null when the window is gone. */
     fun toClient(screenX: Int, screenY: Int): Pair<Int, Int>?
+
+    /** The client area in physical pixels, from a cache the window messages keep fresh; null when gone. */
+    fun clientSize(): Pair<Int, Int>?
+
+    /** Physical pixels per drawn pixel (1.0 when the picture is drawn in physical pixels). */
+    fun scale(): Double = 1.0
+
+    /** The window moved, resized or changed scale: drop what was cached. */
+    fun invalidate() {}
 
     /** Asks Windows for a `WM_NCMOUSELEAVE` once the pointer leaves the non client area. */
     fun trackLeave()
