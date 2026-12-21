@@ -8928,10 +8928,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // media ones only brings the row back, the play disc holding the remote, and its repeats
         // and release are taken too (PB2-03). Back does not leave, the arrows do not seek, OK does
         // not resume from a screen that shows no row.
-        if (FormFactor.isTv(this) && pauseMarkKeys.onKey(
+        if (FormFactor.isTv(this) && pausedRowKeys.onKey(
                 event.keyCode,
                 event.action,
-                markShown = controls?.pauseMarkShown == true && statusOverlay.visibility != View.VISIBLE,
+                markShown = controls?.pauseRowHidden == true && statusOverlay.visibility != View.VISIBLE,
             ) { controls?.paused() }
         ) {
             return true
@@ -9441,8 +9441,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The television's OK press now down: where it began, whether it handed over (WP-19). */
     private val okPress = PlayerRemoteKeys.OkPress()
 
-    /** The key that brought the row back from the pause mark, taken until its release (PB2-03). */
-    private val pauseMarkKeys = PlayerRemoteKeys.PauseMarkKeys()
+    /** The key that brought the row back from the pause, taken until its release (PB2-03). */
+    private val pausedRowKeys = PlayerRemoteKeys.PausedRowKeys()
 
     /** The CC key press now down (WP-19). */
     private val captionsKey = PlayerRemoteKeys.CaptionsKeyPress()
@@ -13237,7 +13237,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         stoppedAtMs = System.currentTimeMillis()
         steadyRate()
         controls?.cancelLiveScrub()
-        // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
+        // The pause timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()
         controls?.setInForeground(false)
