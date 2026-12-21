@@ -101,18 +101,6 @@ class PauseCastLineTest {
         assertFalse(line.isFocusable)
         assertTrue(root.findViewById<View>(R.id.center_play_pause).isFocused)
     }
-
-    @Test
-    fun `a synopsis over the names shows as one block of up to four lines`() {
-        playing = false
-        val text = "A baker finds a map.\nAnn, Bo"
-        val (controls, root) = row(tv = false, cast = text)
-        controls.paused()
-        val line = castView(root, text)!!
-        assertEquals(View.VISIBLE, line.visibility)
-        assertEquals(4, line.maxLines)
-        assertFalse(line.isFocusable)
-    }
 }
 
 /** One quality control (MarkS, 2026-12-18): the bottom copy pill is never shown, the top chip carries quality and audio. */

@@ -1810,8 +1810,7 @@ class PlayerControls(
                 bareShadow()
                 setTextColor(Color.WHITE)
                 textSize = if (isTv) 16f else 14f
-                // The synopsis (clamped by PauseCast) over the names: up to four lines.
-                maxLines = 4
+                maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = android.view.Gravity.CENTER
                 // Text only: never a stop for the remote, so Up and Down move as before.
@@ -1830,12 +1829,9 @@ class PlayerControls(
             }
             val side = ((if (isTv) 160 else 48) * density).toInt()
             line.setPadding(side, 0, side, 0)
-            val base = (if (isTv) 112 else 84) * density
-            line.translationY = base
+            line.translationY = (if (isTv) 112 else 84) * density
             line.text = text
             line.visibility = View.VISIBLE
-            // The block is centred, so a taller one grows up into the disc: push it down by half its extra lines to keep its top where one line began.
-            line.post { line.translationY = base + (line.height - line.lineHeight) / 2f }
         }
     }
 
