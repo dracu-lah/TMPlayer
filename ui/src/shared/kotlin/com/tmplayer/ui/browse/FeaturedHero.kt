@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -44,7 +45,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.i18n.Messages
@@ -354,22 +354,29 @@ private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: B
     ) {
         val moving = rememberMotionAllowed()
         if (progress != null) {
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val track = Tone.text.copy(alpha = offAlpha)
+            // One draw-only node: a tick invalidates this draw, never measure or layout.
             Box(
                 Modifier
                     .width(width)
                     .height(size)
-                    .clip(CircleShape)
-                    .background(Tone.text.copy(alpha = offAlpha)),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Box(
-                    Modifier
-                        .testTag(DOT_FILL_TAG)
-                        .fillAmount { dotFill(progress(), moving) }
-                        .height(size)
-                        .background(ink),
-                )
-            }
+                    .testTag(DOT_FILL_TAG)
+                    .semantics { this[DotFillFraction] = { dotFill(progress(), moving) } }
+                    .drawBehind {
+                        val r = CornerRadius(this.size.height / 2f)
+                        drawRoundRect(track, cornerRadius = r)
+                        val w = this.size.width * dotFill(progress(), moving)
+                        if (w > 0f) {
+                            drawRoundRect(
+                                ink,
+                                topLeft = Offset(if (rtl) this.size.width - w else 0f, 0f),
+                                size = Size(w, this.size.height),
+                                cornerRadius = r,
+                            )
+                        }
+                    },
+            )
         } else {
             Box(
                 Modifier
@@ -388,11 +395,8 @@ internal fun dotFill(progress: Float, moving: Boolean): Float =
 
 const val DOT_FILL_TAG = "carouselDotFill"
 
-private fun Modifier.fillAmount(fraction: () -> Float): Modifier = layout { measurable, constraints ->
-    val w = (constraints.maxWidth * fraction()).roundToInt()
-    val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
-    layout(w, placeable.height) { placeable.place(0, 0) }
-}
+/** The share of the active pill filled right now, read lazily so a test sees it without a layout pass. */
+val DotFillFraction = androidx.compose.ui.semantics.SemanticsPropertyKey<() -> Float>("dotFillFraction")
 
 private const val FACTS_SEPARATOR = "  ·  "
 
