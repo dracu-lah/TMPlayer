@@ -15,6 +15,15 @@
                 <action android:name="com.tmplayer.DUMP_NAMES" />
             </intent-filter>
         </receiver>
+        <!-- The frame profiler's summary per screen (scripts/perf/profile_screens.py). -->
+        <receiver
+            android:name="com.tmplayer.dev.PerfDumpReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.tmplayer.DUMP_PERF" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name="com.tmplayer.dev.ChatDumpReceiver"
             android:exported="true"

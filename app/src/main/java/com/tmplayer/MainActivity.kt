@@ -2626,6 +2626,11 @@ private fun Root() {
         // The page shrinking under a back gesture (WP-44): chat, Settings and About leave with the system's preview.
         val pageBack = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         val screens: @Composable (Screen) -> Unit = screens@{ current ->
+        // The debug frame profiler files frames under this name; release builds have no sink.
+        androidx.compose.runtime.LaunchedEffect(screen) {
+            // The browse screen names its own tab.
+            if (screen !is Screen.Chats) com.tmplayer.data.PerfTag.screen(screen::class.simpleName.orEmpty().lowercase())
+        }
         when (current) {
             is Screen.Chats -> {
                 BrowseScreen(
