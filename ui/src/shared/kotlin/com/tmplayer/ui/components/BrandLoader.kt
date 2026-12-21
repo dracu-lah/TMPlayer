@@ -113,12 +113,8 @@ fun BrandLoader(
                 modifier = spinnerModifier,
             )
         } else {
-            androidx.compose.material3.CircularProgressIndicator(
-                color = ink,
-                trackColor = Color.Transparent,
-                strokeWidth = size.stroke,
-                modifier = spinnerModifier,
-            )
+            // The platform's own spinner on Android: it keeps turning while the main thread stalls.
+            IndeterminateSpinner(modifier = spinnerModifier, color = ink, strokeWidth = size.stroke)
         }
         Column(
             Modifier

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.components.Haptic
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.PlayPress
 import com.tmplayer.ui.components.isTouch
@@ -168,7 +168,7 @@ fun HeroPill(
                 Crossfade(PlayPress.starting, label = "heroPillBusy") { busy ->
                     if (busy) {
                         Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = ink, strokeWidth = 2.5.dp, modifier = Modifier.size(iconSize - 2.dp))
+                            IndeterminateSpinner(color = ink, strokeWidth = 2.5.dp, modifier = Modifier.size(iconSize - 2.dp))
                         }
                     } else {
                         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(iconSize))

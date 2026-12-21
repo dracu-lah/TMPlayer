@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.Text
@@ -154,7 +153,7 @@ fun GlobalStatusPill(
             horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (shown !is GlobalLine.SyncNeedsYou) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = onContainer)
+            if (shown !is GlobalLine.SyncNeedsYou) IndeterminateSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = onContainer)
             Text(
                 text = words,
                 style = if (touch) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge.let { it.copy(fontSize = if (it.fontSize.value >= TV_STATUS_TEXT.value) it.fontSize else TV_STATUS_TEXT) },

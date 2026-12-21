@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +75,7 @@ import com.tmplayer.online.TrailerEmbed
 import com.tmplayer.online.TrailerPageLabels
 import com.tmplayer.online.TrailerPhase
 import com.tmplayer.online.TrailerRules
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -345,7 +345,7 @@ internal fun TrailerDialog(
             if (page != null) AndroidView(factory = { page.view }, modifier = Modifier.fillMaxSize())
             when {
                 state.fallsBack -> Notice(s.trailerUnavailableInApp, Modifier.align(Alignment.Center))
-                state.phase == TrailerPhase.Loading -> CircularProgressIndicator(
+                state.phase == TrailerPhase.Loading -> IndeterminateSpinner(
                     color = Color.White,
                     strokeWidth = 3.dp,
                     modifier = Modifier.align(Alignment.Center).size(if (remote) 56.dp else 44.dp),

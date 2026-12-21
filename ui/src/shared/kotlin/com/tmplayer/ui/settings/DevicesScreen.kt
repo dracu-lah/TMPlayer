@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +46,7 @@ import com.tmplayer.data.AccountSession
 import com.tmplayer.data.AccountSessions
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.i18n.Messages
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -127,7 +127,7 @@ fun DevicesScreen(onClose: () -> Unit, modifier: Modifier = Modifier, preview: L
                     SetupButton(s.commonTryAgain, primary = true, onClick = { error = null; scope.launch { reload() } })
                 }
                 list == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Tone.accent)
+                    IndeterminateSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = Tone.accent)
                     Text(s.sessionsLoading, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                 }
                 else -> {

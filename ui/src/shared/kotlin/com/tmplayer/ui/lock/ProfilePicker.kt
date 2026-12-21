@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -84,6 +83,7 @@ import com.tmplayer.data.Thumbnails
 import com.tmplayer.data.TileStatus
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.DrawnLetter
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.NameArt
 import com.tmplayer.ui.components.NameArtTile
 import com.tmplayer.ui.components.Haptic
@@ -231,7 +231,7 @@ fun WhoIsWatching(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         // Only a picture of the wait: the words are what is spoken, and a change of
                         // them ("Opening Asha", then "Finishing first: ...") is heard as it comes.
-                        CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics { }, color = Tone.accent, strokeWidth = 2.dp)
+                        IndeterminateSpinner(Modifier.size(24.dp).clearAndSetSemantics { }, color = Tone.accent, strokeWidth = 2.dp)
                         Text(
                             status,
                             style = MaterialTheme.typography.bodyMedium,

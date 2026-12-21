@@ -1,5 +1,6 @@
 package com.tmplayer.ui.onboarding
 
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.Canvas
@@ -193,7 +194,7 @@ internal fun SetupButton(
             if (com.tmplayer.ui.components.rememberLessMotion()) {
                 CircularProgressIndicator(progress = { 0.75f }, modifier = mark, color = color, strokeWidth = 2.dp, trackColor = Color.Transparent)
             } else {
-                CircularProgressIndicator(modifier = mark, color = color, strokeWidth = 2.dp)
+                IndeterminateSpinner(modifier = mark, color = color, strokeWidth = 2.dp)
             }
             Spacer(Modifier.width(8.dp))
         }

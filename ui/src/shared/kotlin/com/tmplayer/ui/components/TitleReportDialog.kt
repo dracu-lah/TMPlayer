@@ -16,7 +16,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -148,7 +147,7 @@ fun TitleReportBody(state: State, onAgree: (Boolean) -> Unit, onIncludeChat: (Bo
             state.chatOffer?.let { chat -> TitleTick(s.titlesChatTick(chat), state.includeChat, onIncludeChat) }
         }
         is State.Sending -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CircularProgressIndicator(modifier = Modifier.width(24.dp), strokeWidth = 3.dp, color = Tone.accent)
+            IndeterminateSpinner(modifier = Modifier.width(24.dp), strokeWidth = 3.dp, color = Tone.accent)
             Text(s.titlesSending, style = MaterialTheme.typography.bodyMedium)
         }
         is State.Sent -> {

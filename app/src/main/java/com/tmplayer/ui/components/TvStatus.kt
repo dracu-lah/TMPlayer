@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -242,11 +241,10 @@ fun TvStatusPill(input: TvStatusInput, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (shown.spinner) {
-                CircularProgressIndicator(
+                IndeterminateSpinner(
                     Modifier.size(20.dp),
                     strokeWidth = 2.dp,
                     color = Tone.accent,
-                    trackColor = androidx.compose.ui.graphics.Color.Transparent,
                 )
             }
             // Never cut mid sentence: when the room is too small the first word stands alone.

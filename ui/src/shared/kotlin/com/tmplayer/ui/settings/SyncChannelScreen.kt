@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import com.tmplayer.data.Td
 import com.tmplayer.data.TdChannelProbe
 import com.tmplayer.i18n.Messages
 import com.tmplayer.platform.Background
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.nav.BackHandler
@@ -284,7 +284,7 @@ fun SyncChannelContent(state: SyncChannelUiState, actions: SyncChannelActions, m
                         modifier = Modifier.focusRequester(createFocus),
                         onClick = actions.onAskCreate,
                     )
-                    if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Tone.accent)
+                    if (state.busy) IndeterminateSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = Tone.accent)
                 }
                 SetupButton(s.syncchannelButtonChoose, enabled = !state.busy && !state.loadingOptions, onClick = actions.onShowOptions)
                 if (state.choice != null) {
@@ -294,7 +294,7 @@ fun SyncChannelContent(state: SyncChannelUiState, actions: SyncChannelActions, m
 
             if (state.loadingOptions) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Tone.accent)
+                    IndeterminateSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = Tone.accent)
                     Text(s.syncchannelChooseLoading, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                 }
             }

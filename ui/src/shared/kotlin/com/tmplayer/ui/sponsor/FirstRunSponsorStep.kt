@@ -2,13 +2,13 @@ package com.tmplayer.ui.sponsor
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -48,7 +48,7 @@ fun FirstRunSponsorStep(settings: SettingsStore, host: SponsorHost?, modifier: M
         withContext(NonCancellable) { val _ = runCatching { settings.markSetupDone() } }
     }
     // Under the card, and for the moment before it: the plain spinner the other setup waits use.
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Tone.accent) }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IndeterminateSpinner(color = Tone.accent) }
 }
 
 /** How long the card waits for the sponsor flow's gates and prices, in milliseconds. */

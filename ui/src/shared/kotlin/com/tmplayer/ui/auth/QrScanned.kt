@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -287,7 +288,7 @@ fun QrRefreshButton(onRefresh: () -> Unit, modifier: Modifier = Modifier, onWhit
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (busy) {
-            androidx.compose.material3.CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            IndeterminateSpinner(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
         } else {
             Icon(TmIcons.Refresh, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
         }

@@ -33,7 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.cast.CastPhase
 import com.tmplayer.i18n.Messages
 import com.tmplayer.ui.components.IconTip
+import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.SwapIcon
 import com.tmplayer.ui.components.TipSide
 import com.tmplayer.ui.components.pressScale
@@ -332,7 +332,7 @@ private fun StateLine(state: CastRemoteState, s: Messages) {
     AnimatedContent(line to busy, transitionSpec = { fadeIn(tween(Motion.Fast)) togetherWith fadeOut(tween(Motion.Fast)) }, label = "state") { (text, spinning) ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
             if (spinning) {
-                CircularProgressIndicator(Modifier.size(12.dp), color = Tone.muted, strokeWidth = 1.5.dp)
+                IndeterminateSpinner(Modifier.size(12.dp), color = Tone.muted, strokeWidth = 1.5.dp)
                 Spacer(Modifier.width(6.dp))
             }
             Text(
@@ -419,7 +419,7 @@ private fun PlayButton(state: CastRemoteState, s: Messages, size: Dp, enabled: B
             contentAlignment = Alignment.Center,
         ) {
             if (loading) {
-                CircularProgressIndicator(Modifier.size(size * 0.42f), color = if (enabled) Tone.onHero else Tone.muted, strokeWidth = 2.5.dp)
+                IndeterminateSpinner(Modifier.size(size * 0.42f), color = if (enabled) Tone.onHero else Tone.muted, strokeWidth = 2.5.dp)
             } else {
                 SwapIcon(if (state.showsPause) TmIcons.PauseSolid else TmIcons.PlaySolid, tint = if (enabled) Tone.onHero else Tone.muted, size = size * 0.46f)
             }
