@@ -64,8 +64,10 @@ object SplitPieces {
         val piece = pieceOfExact(fileName) ?: return null
         // A splitter that cuts the name to 64 characters leaves less room for ".zip.002" than for
         // ".001", so the first piece and the rest spell the base differently (Mark's Ramayana set).
-        // Such names share only the first characters of the base: that is their key.
-        if (fileName.trim().length < CLIPPED_NAME) return piece
+        // Such names share only the first characters of the base: that is their key. Only a name of
+        // exactly 64 characters was cut; a longer one is whole, and keying it by its first characters
+        // would join two videos whose names differ late (an episode tag past character 56).
+        if (fileName.trim().length != CLIPPED_NAME) return piece
         val stem = piece.base.removeSuffix(".zip").removeSuffix(".rar").removeSuffix(".ZIP").removeSuffix(".RAR")
         return piece.copy(clipKey = keyOf(stem.take(CLIPPED_BASE)))
     }

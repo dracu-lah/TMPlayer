@@ -57,6 +57,16 @@ class SplitPiecesTest {
     }
 
     @Test
+    fun `long whole names that differ past the clip point keep their own sets`() {
+        val stem = "Some.Show.2026.Complete.Season.1080p.WEB-DL.DDP5.1.H.264.MULTi"
+        val a = SplitPieces.pieceOf("$stem.S01E01.mkv.001")
+        val b = SplitPieces.pieceOf("$stem.S01E02.mkv.001")
+        assertNotNull(a)
+        assertNotNull(b)
+        assertTrue(a!!.key != b!!.key)
+    }
+
+    @Test
     fun `short names of different videos keep their own sets`() {
         assertTrue(SplitPieces.pieceOf("Movie.A.mkv.001")?.key != SplitPieces.pieceOf("Movie.B.mkv.001")?.key)
     }
