@@ -6,6 +6,7 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.tmplayer.ui.components.SHIMMER_PULSE_MS
 import com.tmplayer.ui.components.SHIMMER_SWEEP_MS
 import com.tmplayer.ui.components.rememberShimmer
 import org.junit.After
@@ -29,11 +30,21 @@ class MotionRulesTest {
     }
 
     @Test
-    fun anyOneReasonTurnsMotionOff() {
-        assertTrue(Motion.allowed(appReduced = false, systemReduced = false, lowEnd = false))
-        for (app in listOf(true, false)) for (system in listOf(true, false)) for (low in listOf(true, false)) {
-            if (app || system || low) assertFalse("$app $system $low", Motion.allowed(app, system, low))
+    fun onlyTheViewersChoiceOrTheSystemTurnsMotionOff() {
+        assertTrue(Motion.allowed(appReduced = false, systemReduced = false))
+        for (app in listOf(true, false)) for (system in listOf(true, false)) {
+            if (app || system) assertFalse("$app $system", Motion.allowed(app, system))
         }
+    }
+
+    @Test
+    fun aWeakGpuAndATelevisionDoNotTurnMotionOff() {
+        Motion.lowEnd = true
+        Motion.television = true
+        var allowed = false
+        compose.setContent { allowed = rememberMotionAllowed() }
+        compose.waitForIdle()
+        assertTrue(allowed)
     }
 
     @Test
@@ -135,7 +146,7 @@ class MotionRulesTest {
     }
 
     @Test
-    fun theShimmerStandsStillWhereverMotionIsOff() {
+    fun theShimmerStandsStillOnlyWhereMotionIsOff() {
         val moving = mutableListOf<Boolean>()
         val phase = androidx.compose.runtime.mutableStateOf(0)
         compose.setContent {
@@ -158,8 +169,10 @@ class MotionRulesTest {
         compose.waitForIdle()
         assertTrue(moving.first())
         assertFalse(moving[1])
-        assertFalse(moving[2])
-        assertFalse(moving.last())
+        // A weak GPU and a television still move: the sweep, and the television's flat pulse.
+        assertTrue(moving[2])
+        assertTrue(moving.last())
         assertEquals(1_600, SHIMMER_SWEEP_MS)
+        assertEquals(1_200, SHIMMER_PULSE_MS)
     }
 }

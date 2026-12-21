@@ -148,20 +148,13 @@ class PressFeelTest {
     }
 
     @Test
-    fun withReducedMotionOrALowEndDeviceNothingMoves() {
+    fun withReducedMotionNothingMoves() {
         Motion.reduced = true
         show()
         val rest = redWidth()
         press()
         compose.waitForIdle()
         assertEquals("Reduce motion", rest, redWidth())
-        release()
-        compose.waitForIdle()
-        Motion.reduced = false
-        Motion.lowEnd = true
-        press()
-        compose.waitForIdle()
-        assertEquals("a low-end device", rest, redWidth())
     }
 
     // ---- the buttons themselves ------------------------------------------------------------------
