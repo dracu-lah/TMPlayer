@@ -70,16 +70,18 @@ object PromoCoverBook {
      * on 3 files of 2 or more titles is an advert ([SharpCovers]), whatever the inline previews say.
      */
     fun noteSharp(hash: Long, file: String, titleKey: String) {
+        val version: Long
         val kept = synchronized(lock) {
             if (!sharp.note(hash, file, titleKey)) return
             sharpHeld.add(hash)
             while (sharpHeld.size > MAX_KEYS) sharpHeld.remove(sharpHeld.first())
             val copy = sharpHeld.toSet()
             publishSharp(copy)
+            version = saveVersion.incrementAndGet()
             copy
         }
         // The file is written after the lock is let go: a tile noting a hash never waits on the disk.
-        save(kept)
+        save(kept, version)
     }
 
     /**
@@ -154,11 +156,16 @@ object PromoCoverBook {
     }
 
     private val saveLock = Any()
+    private val saveVersion = java.util.concurrent.atomic.AtomicLong()
+    private var writtenVersion = 0L
 
     /** Writes [hashes] out; one write at a time, never while [lock] is held. */
-    private fun save(hashes: Set<Long>) {
+    private fun save(hashes: Set<Long>, version: Long) {
         val file = storeFile() ?: return
         synchronized(saveLock) {
+            // A newer set was already written by another thread: this one is stale.
+            if (version < writtenVersion) return
+            writtenVersion = version
             runCatching {
                 file.parentFile?.mkdirs()
                 val temp = File(file.parentFile, file.name + ".tmp")

@@ -599,9 +599,18 @@ class HomeViewModel(
     @OptIn(FlowPreview::class)
     private fun followNewEpisodes() {
         viewModelScope.launch {
+            // The first answer and a dismissal go through at once; only the churn after is debounced.
+            var first = true
+            var lastDismissed: Map<String, Long>? = null
             combine(tracked, found, _loaded, _recent) { tracked, found, loaded, recent ->
                 NewInputs(tracked, found, loaded, recent)
-            }.debounce(UP_NEXT_DEBOUNCE_MS).collectLatest { inputs ->
+            }.debounce { inputs ->
+                val dismissals = inputs.tracked.dismissed
+                val now = first || (lastDismissed != null && dismissals != lastDismissed)
+                first = false
+                lastDismissed = dismissals
+                if (now) 0L else UP_NEXT_DEBOUNCE_MS
+            }.collectLatest { inputs ->
                 if (inputs.tracked.shows.isEmpty()) {
                     _newEpisodes.value = emptyList()
                     _upNext.value = emptyList()
