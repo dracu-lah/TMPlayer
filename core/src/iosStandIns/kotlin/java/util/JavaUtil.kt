@@ -145,6 +145,7 @@ object Base64 {
 object Collections {
     fun <T> synchronizedSet(set: MutableSet<T>): MutableSet<T> = LockedSet(set)
     fun <T> synchronizedList(list: MutableList<T>): MutableList<T> = LockedList(list)
+    fun <K, V> synchronizedMap(map: MutableMap<K, V>): MutableMap<K, V> = LockedMap(map)
     fun <T> emptyList(): List<T> = kotlin.collections.emptyList()
     fun <T> unmodifiableList(list: List<T>): List<T> = list.toList()
     fun <T> unmodifiableSet(set: Set<T>): Set<T> = set.toSet()
@@ -184,4 +185,33 @@ private class LockedList<T>(private val list: MutableList<T>) : MutableList<T> b
     override fun add(element: T): Boolean = Monitors.synchronized(this) { list.add(element) }
     override fun remove(element: T): Boolean = Monitors.synchronized(this) { list.remove(element) }
     override fun iterator(): MutableIterator<T> = Monitors.synchronized(this) { list.toMutableList() }.iterator()
+}
+
+/**
+ * java.util.WeakHashMap with no weak references to hold on to here: a map that keeps at most
+ * [CAP] entries and drops the oldest, so a cache keyed by pictures cannot grow without bound.
+ */
+class WeakHashMap<K, V> private constructor(private val map: LinkedHashMap<K, V>) : MutableMap<K, V> by map {
+    constructor() : this(LinkedHashMap())
+
+    override fun put(key: K, value: V): V? {
+        val old = map.put(key, value)
+        while (map.size > CAP) map.remove(map.keys.first())
+        return old
+    }
+
+    private companion object {
+        const val CAP = 64
+    }
+}
+
+/** A map behind its own lock; reads and writes of single keys are atomic. */
+private class LockedMap<K, V>(private val map: MutableMap<K, V>) : MutableMap<K, V> by map {
+    private inline fun <R> locked(block: () -> R): R = Monitors.synchronized(this, block)
+    override val size: Int get() = locked { map.size }
+    override fun get(key: K): V? = locked { map[key] }
+    override fun put(key: K, value: V): V? = locked { map.put(key, value) }
+    override fun remove(key: K): V? = locked { map.remove(key) }
+    override fun containsKey(key: K): Boolean = locked { map.containsKey(key) }
+    override fun clear() = locked { map.clear() }
 }
