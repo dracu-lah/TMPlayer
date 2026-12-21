@@ -1,7 +1,6 @@
 package com.tmplayer.ui.browse
 
 import com.tmplayer.ui.components.EdgeStep
-import com.tmplayer.ui.components.keepTopInSight
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -629,8 +628,10 @@ internal fun HomePane(
             if (!touch && !headerOnArt) tvHeader?.invoke(false)
             LazyColumn(
                 state = listState,
-                // The heading on the carousel's picture comes back whole with the carousel's buttons.
-                modifier = Modifier.fillMaxSize().keepTopInSight(listState, enabled = !touch).then(
+                // No keepTopInSight here: with one row it scrolled the page back to the top after `held` had
+                // put the row under the bar, so every Left or Right moved the page up and down (2026-12-21).
+                // The carousel comes back whole by scrollToItem(0) and FEATURED_KEY in `held`.
+                modifier = Modifier.fillMaxSize().then(
                     if (touch) {
                         Modifier
                     } else {
