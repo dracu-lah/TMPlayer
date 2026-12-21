@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.HomeThumbs
 import com.tmplayer.data.MediaItem
@@ -44,9 +45,14 @@ object PromoCoverBook {
                 held.add(key)
             }
             while (held.size > MAX_KEYS) held.remove(held.first())
-            keys = held.toSet()
+            publishKeys(held.toSet())
         }
     }
+
+    /** State is written in one mutable snapshot, so a composition sees the set change whole and once. */
+    private fun publishKeys(next: Set<Long>) = Snapshot.withMutableSnapshot { keys = next }
+
+    private fun publishSharp(next: Set<Long>) = Snapshot.withMutableSnapshot { sharpKeys = next }
 
     /** True when a preview with these bytes is a flagged advert. Reads state, so a composition follows it. */
     fun isPromo(bytes: ByteArray?): Boolean {
@@ -64,13 +70,16 @@ object PromoCoverBook {
      * on 3 files of 2 or more titles is an advert ([SharpCovers]), whatever the inline previews say.
      */
     fun noteSharp(hash: Long, file: String, titleKey: String) {
-        synchronized(lock) {
+        val kept = synchronized(lock) {
             if (!sharp.note(hash, file, titleKey)) return
             sharpHeld.add(hash)
             while (sharpHeld.size > MAX_KEYS) sharpHeld.remove(sharpHeld.first())
-            sharpKeys = sharpHeld.toSet()
-            save()
+            val copy = sharpHeld.toSet()
+            publishSharp(copy)
+            copy
         }
+        // The file is written after the lock is let go: a tile noting a hash never waits on the disk.
+        save(kept)
     }
 
     /**
@@ -140,17 +149,22 @@ object PromoCoverBook {
             if (sharpHeld.containsAll(hashes)) return
             sharpHeld.addAll(hashes)
             while (sharpHeld.size > MAX_KEYS) sharpHeld.remove(sharpHeld.first())
-            sharpKeys = sharpHeld.toSet()
+            publishSharp(sharpHeld.toSet())
         }
     }
 
-    private fun save() {
+    private val saveLock = Any()
+
+    /** Writes [hashes] out; one write at a time, never while [lock] is held. */
+    private fun save(hashes: Set<Long>) {
         val file = storeFile() ?: return
-        runCatching {
-            file.parentFile?.mkdirs()
-            val temp = File(file.parentFile, file.name + ".tmp")
-            temp.writeText(sharpHeld.joinToString(","))
-            if (!temp.renameTo(file)) { file.delete(); temp.renameTo(file) }
+        synchronized(saveLock) {
+            runCatching {
+                file.parentFile?.mkdirs()
+                val temp = File(file.parentFile, file.name + ".tmp")
+                temp.writeText(hashes.joinToString(","))
+                if (!temp.renameTo(file)) { file.delete(); temp.renameTo(file) }
+            }
         }
     }
 
@@ -170,9 +184,9 @@ object PromoCoverBook {
     fun clear() {
         synchronized(lock) {
             held.clear()
-            keys = emptySet()
+            publishKeys(emptySet())
             sharpHeld.clear()
-            sharpKeys = emptySet()
+            publishSharp(emptySet())
             seeded.clear()
             sharp = SharpCovers()
         }
