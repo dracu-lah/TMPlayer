@@ -804,19 +804,19 @@ class MpvPlaybackEngine internal constructor(
     override fun play() {
         if (_state.value.ended) seekToExact(0)
         _state.update { it.copy(playing = true, ended = false) }
-        onEdt { player.play() }
+        onEdtAfterQueue { player.play() }
     }
 
     override fun pause() {
         _state.update { it.copy(playing = false) }
-        onEdt { player.pause() }
+        onEdtAfterQueue { player.pause() }
     }
 
     override fun stop() {
         // mediamp puts its position back to zero on the way out; the state keeps where it was.
         seekTarget = null
         _state.update { it.copy(playing = false, opened = false, buffering = false, seekPending = false) }
-        onEdt { player.stopPlayback() }
+        onEdtAfterQueue { player.stopPlayback() }
     }
 
     override fun togglePlay() = if (_state.value.playing) pause() else play()
@@ -852,7 +852,7 @@ class MpvPlaybackEngine internal constructor(
         _state.update { it.copy(positionMs = target, seekPending = true, buffering = true, ended = false) }
         // After the end mediamp's own seek, which also takes it out of its ended state.
         if (exact || ended) {
-            onEdt { player.seekTo(target) }
+            onEdtAfterQueue { player.seekTo(target) }
             return
         }
         mpvQueue.post {
@@ -1427,10 +1427,13 @@ class MpvPlaybackEngine internal constructor(
         inUse.set(false)
         closed = true
         scope.cancel()
-        mpvQueue.close()
-        val _ = runCatching { player.close() }
-        val _ = runCatching { stereoShaderFile?.delete() }
+        val shader = stereoShaderFile
         stereoShaderFile = null
+        // After the queue truly drained, off the UI thread: no native call runs on a closed player.
+        mpvQueue.closeThen {
+            val _ = runCatching { player.close() }
+            val _ = runCatching { shader?.delete() }
+        }
     }
 
     @Synchronized
@@ -1456,6 +1459,12 @@ class MpvPlaybackEngine internal constructor(
     private fun onEdt(block: () -> Unit) {
         if (closed) return
         if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater { if (!closed) block() }
+    }
+
+    /** Keeps the order with mpv calls already queued: the UI call is handed over after them. */
+    private fun onEdtAfterQueue(block: () -> Unit) {
+        if (closed) return
+        if (!mpvQueue.postThenEdt({ if (!closed) block() })) onEdt(block)
     }
 
     private fun onEdtSync(block: () -> Unit) {

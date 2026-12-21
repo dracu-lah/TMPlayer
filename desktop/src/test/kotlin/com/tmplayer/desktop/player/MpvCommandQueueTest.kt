@@ -75,4 +75,35 @@ class MpvCommandQueueTest {
         assertTrue(RenderInfo.describe(null).startsWith("Render:"))
         assertTrue(RenderInfo.describe(Any()).contains("surface=unknown"))
     }
+
+    @Test
+    fun seekThenPlayKeepOrderEvenWhenTheSeekIsSlow() {
+        val q = MpvCommandQueue("test-mpv-order")
+        val seen = CopyOnWriteArrayList<String>()
+        val done = CountDownLatch(2)
+        // A fake UI thread: runs handed blocks in order.
+        val edt = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val toEdt: (Runnable) -> Unit = { r -> edt.execute(r) }
+        q.postThenEdt({ seen += "seekTo"; done.countDown() }, { Thread.sleep(100) }, toEdt)
+        q.postThenEdt({ seen += "play"; done.countDown() }, {}, toEdt)
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("seekTo", "play"), seen.toList())
+        q.close()
+        edt.shutdown()
+    }
+
+    @Test
+    fun closeThenRunsActionOnlyAfterRunningJobEnds() {
+        val q = MpvCommandQueue("test-mpv-closethen")
+        val order = CopyOnWriteArrayList<String>()
+        val started = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        q.post { started.countDown(); Thread.sleep(800); order += "job" }
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        val t0 = System.nanoTime()
+        q.closeThen { order += "destroy"; finished.countDown() }
+        assertTrue("closeThen must not block", (System.nanoTime() - t0) / 1_000_000 < 400)
+        assertTrue(finished.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("job", "destroy"), order.toList())
+    }
 }
