@@ -351,13 +351,10 @@ internal fun TvTopBar(
             Spacer(Modifier.width(18.dp))
             // The app's own mark at the picture's size, the way a television's home screen signs
             // itself. The name is left out.
-            Image(
-                com.tmplayer.ui.components.AppLogo.Mark,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(CLUSTER_ITEM)
-                    .clip(RoundedCornerShape(CLUSTER_ITEM * com.tmplayer.ui.components.TILE_CORNER))
-                    .clearAndSetSemantics { contentDescription = com.tmplayer.ui.components.BRAND_NAME },
+            com.tmplayer.ui.components.SeasonalMark(
+                CLUSTER_ITEM,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = com.tmplayer.ui.components.BRAND_NAME },
+                shape = RoundedCornerShape(CLUSTER_ITEM * com.tmplayer.ui.components.TILE_CORNER),
             )
         }
     }

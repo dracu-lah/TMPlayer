@@ -184,11 +184,7 @@ fun BrandLockup(
                 if (mark != null) {
                     mark(size.mark)
                 } else {
-                    Image(
-                        AppLogo.Mark,
-                        contentDescription = null,
-                        modifier = Modifier.size(size.mark).clip(LogoSquircleShape),
-                    )
+                    SeasonalMark(size.mark)
                 }
             },
             {
