@@ -525,4 +525,62 @@ class DownloadWindowTest {
         assertFalse(DownloadWindow.wakeNeedsReconnect(Long.MIN_VALUE, Long.MIN_VALUE))
         assertTrue(DownloadWindow.wakeNeedsReconnect(Long.MAX_VALUE, Long.MAX_VALUE))
     }
+
+    @Test
+    fun `playing a file never deletes it, a roll or a far seek asks from the offset and keeps what is held`() {
+        val held = listOf(r(0, w))
+        val rolled = LowStorageWindow.planKeeping(held, w - 1 * mb, film, w, roll = true)
+        assertFalse(rolled.deleteFirst)
+        assertTrue(rolled.ranges.any { it.start == 0L })
+        val far = LowStorageWindow.planKeeping(held, 700 * mb, film, w)
+        assertFalse(far.deleteFirst)
+        assertTrue(far.limit > 0)
+        assertTrue(far.ranges.any { it.start <= 700 * mb && it.end > 700 * mb })
+        // Garbage: unknown size, offset 0 on an empty disk.
+        assertFalse(LowStorageWindow.planKeeping(emptyList(), 0, 0, w, roll = true).deleteFirst)
+        assertFalse(LowStorageWindow.planKeeping(emptyList(), 0, film, 0, roll = true).deleteFirst)
+        // Where nothing would be deleted anyway the answer is the plain plan.
+        assertEquals(LowStorageWindow.plan(emptyList(), 0, film, w), LowStorageWindow.planKeeping(emptyList(), 0, film, w))
+    }
+
+    @Test
+    fun `a played file is never reported as to be deleted`() {
+        LowStorageStreams.allow(4242, w)
+        try {
+            LowStorageStreams.plan(4242, 0, film)
+            assertFalse(LowStorageStreams.plan(4242, 800 * mb, film, roll = true)!!.deleteFirst)
+            assertFalse(LowStorageStreams.wouldDelete(4242, 900 * mb, film))
+        } finally {
+            LowStorageStreams.revoke(4242)
+        }
+    }
+
+    @Test
+    fun `held bytes stay bounded over a long play of a huge file on little free space`() {
+        val big = 40L * 1024 * mb
+        val window = LowStorageWindow.windowBytes(3L * 1024 * mb, 0)
+        var ranges = emptyList<LowStorageWindow.Range>()
+        var pos = 0L
+        var peak = 0L
+        var deletes = 0
+        var req = LowStorageWindow.planKeeping(ranges, 0, big, window)
+        ranges = req.ranges
+        while (pos < big - window) {
+            pos += 1 * mb
+            if (LowStorageWindow.shouldRoll(pos, ranges, big)) {
+                req = LowStorageWindow.planKeeping(ranges, pos, big, window, roll = true)
+                if (req.deleteFirst) deletes++
+                ranges = req.ranges
+            }
+            peak = maxOf(peak, LowStorageWindow.bytes(ranges))
+        }
+        assertTrue("peak $peak", peak <= LowStorageWindow.keepBudget(window) + window)
+        assertTrue("it deletes once over budget", deletes > 0)
+    }
+
+    @Test
+    fun `over budget a played file may be deleted again`() {
+        val huge = listOf(r(0, 2 * w + LowStorageWindow.SLACK_BYTES))
+        assertTrue(LowStorageWindow.planKeeping(huge, 700 * mb, film, w, roll = true).deleteFirst)
+    }
 }

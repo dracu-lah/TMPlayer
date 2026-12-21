@@ -218,6 +218,28 @@ object LowStorageWindow {
     }
 
     /**
+     * What a played file may hold on disk before a delete is allowed again: twice the window and
+     * the slack. Under it a roll or seek keeps what is held; over it the old delete and restart
+     * is the only way to stay inside the disk Low storage mode exists for.
+     */
+    fun keepBudget(window: Long): Long = 2 * window + SLACK_BYTES
+
+    /**
+     * [plan] for a file that is being played: it asks for a delete only when the ranges held pass
+     * [keepBudget]. Below that, what would have been a delete and restart (a roll, a seek past the
+     * window) goes out as a plain request from [offset] with the old ranges kept, so the stretch
+     * being read is not thrown away under the player (RZ9D and RAYD logs, 2026-12-21: "deleting
+     * file ... to restart" 6 s after start). The disk is thus bounded by [keepBudget] plus one
+     * window, not by the film.
+     */
+    fun planKeeping(ranges: List<Range>, offset: Long, size: Long, window: Long, roll: Boolean = false, indexStart: Long = NO_INDEX): Request {
+        val asked = plan(ranges, offset, size, window, roll, indexStart)
+        if (!asked.deleteFirst) return asked
+        if (bytes(ranges) + asked.limit > keepBudget(window)) return asked
+        return Request(asked.limit, deleteFirst = false, ranges = merge(ranges + Range(offset, offset + asked.limit)))
+    }
+
+    /**
      * Whether reading at [position] should roll the window on now.
      *
      * Only inside a range that stops short of the end of the file: a read outside every range is a

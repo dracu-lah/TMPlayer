@@ -167,4 +167,42 @@ class MemoryBudgetTest {
         cache.update<ChatGrid>(key) { it?.trimmedTo(MemoryBudget.keptGridItems(160, tight = true)) }
         assertEquals(MemoryBudget.GRID_ITEMS_TIGHT, cache.data<ChatGrid>(key)?.items?.size)
     }
+
+    private val mb = 1024L * 1024
+
+    @Test
+    fun `a TV buffer grows with free RAM, never under its floor, never past a fifth of the heap`() {
+        // 160 MB heap, tight, 1 GB stick: floor 16 MB, cap a fifth of the heap (32 MB).
+        assertEquals(16 * mb.toInt(), MemoryBudget.playerBufferBytes(false, 160, true, true, 100 * mb))
+        assertEquals(24 * mb.toInt(), MemoryBudget.playerBufferBytes(false, 160, true, true, 192 * mb))
+        assertEquals(32 * mb.toInt(), MemoryBudget.playerBufferBytes(false, 160, true, true, 2048 * mb))
+        // 256 MB heap TV: 20 MB floor, grows to the 48 MB top or a fifth of the heap (51 MB).
+        assertEquals(20 * mb.toInt(), MemoryBudget.playerBufferBytes(false, 256, false, true, 50 * mb))
+        assertEquals(48 * mb.toInt(), MemoryBudget.playerBufferBytes(false, 256, false, true, 4096 * mb))
+    }
+
+    @Test
+    fun `a TV buffer keeps the old values on garbage RAM or heap`() {
+        for (avail in listOf(0L, -1L, Long.MIN_VALUE)) {
+            assertEquals(MemoryBudget.PLAYER_BUFFER_SMALLEST, MemoryBudget.playerBufferBytes(false, 160, true, true, avail))
+            assertEquals(MemoryBudget.PLAYER_BUFFER_LOW, MemoryBudget.playerBufferBytes(false, 256, false, true, avail))
+        }
+        assertEquals(MemoryBudget.PLAYER_BUFFER_LOW, MemoryBudget.playerBufferBytes(false, 0, false, true, 4096 * mb))
+        assertEquals(MemoryBudget.PLAYER_BUFFER_LOW, MemoryBudget.playerBufferBytes(false, -5, false, true, Long.MAX_VALUE))
+        val huge = MemoryBudget.playerBufferBytes(false, 256, false, true, Long.MAX_VALUE)
+        assertTrue(huge <= MemoryBudget.PLAYER_BUFFER_TV_MAX)
+    }
+
+    @Test
+    fun `phones and big heaps ignore free RAM`() {
+        assertEquals(MemoryBudget.PLAYER_BUFFER_MID, MemoryBudget.playerBufferBytes(false, 256, false, false, 8192 * mb))
+        assertEquals(MemoryBudget.PLAYER_BUFFER_LARGE, MemoryBudget.playerBufferBytes(false, 512, false, true, 8192 * mb))
+        assertEquals(MemoryBudget.PLAYER_BUFFER_LOW, MemoryBudget.playerBufferBytes(false, 160, false, false, 8192 * mb))
+    }
+
+    @Test
+    fun `a grown TV buffer gets a ceiling of half again, within the heap`() {
+        assertEquals(48L * mb, MemoryBudget.playerBufferCeiling(32 * mb.toInt(), 160 * mb))
+        assertEquals(32L * mb, MemoryBudget.playerBufferCeiling(32 * mb.toInt(), 40 * mb))
+    }
 }
