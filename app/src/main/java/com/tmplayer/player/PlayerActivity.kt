@@ -2514,17 +2514,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onQuickSpeed = ::swapSpeed,
             onCycleOrientation = ::cycleOrientation,
             onPlayEpisode = ::playEpisode,
-            // The names under the play disc while paused: from what is kept, read off the main thread, never asked of the network (T15).
-            pauseCast = { deliver ->
-                val item = runCatching { currentItem() }.getOrNull()
-                if (item == null) {
-                    deliver(null)
-                } else {
-                    lifecycleScope.launch {
-                        deliver(withContext(Dispatchers.IO) { com.tmplayer.online.PauseCast.forItem(OnlineMetadata.current, item) })
-                    }
-                }
-            },
             onEpisodes = ::openEpisodes,
             onCopies = ::openCopies,
             // The row's picture shape button: the next shape along, as W does on the desktop.

@@ -104,11 +104,6 @@ class PlayerControls(
     private val onShapes: () -> Unit = {},
     /** Whether this opening of the player says the words under the six icons ([ControlLabels]). */
     showLabels: Boolean = false,
-    /**
-     * Asked when the video pauses: gives [deliver] the cast line for the playing title from what is
-     * kept (never the network), now or a moment later, or null for none (T15).
-     */
-    private val pauseCast: (deliver: (String?) -> Unit) -> Unit = {},
 ) {
 
     private val container: View = root.findViewById(R.id.player_controls)
@@ -1616,7 +1611,6 @@ class PlayerControls(
         if (!shown) return
         rememberSpots()
         shown = false
-        hideCast()
         glass.stop()
         // A row put away (by Back) with the reader on one of its parts may send no focus cleared
         // from a gone view: without this every later show would stay up for good (PB-11).
@@ -1671,7 +1665,6 @@ class PlayerControls(
         container.removeCallbacks(tick)
         if (shown) rememberSpots()
         shown = false
-        hideCast()
         glass.stop()
         container.animate().cancel()
         container.alpha = 0f
@@ -1796,49 +1789,6 @@ class PlayerControls(
         mark.layoutParams = params
     }
 
-    private var castLine: TextView? = null
-
-    /** Asks for the names once per pause, and draws them under the play disc while the row is up and the video is paused. */
-    private fun showCast() {
-        pauseCast { text ->
-            val exo = player()
-            val stillPaused = exo != null && !exo.playWhenReady && exo.playbackState != Player.STATE_ENDED
-            if (text.isNullOrBlank() || !stillPaused || !shown) return@pauseCast
-            val parent = container.parent as? android.widget.FrameLayout ?: return@pauseCast
-            val density = container.resources.displayMetrics.density
-            val line = castLine ?: TextView(container.context).apply {
-                bareShadow()
-                setTextColor(Color.WHITE)
-                textSize = if (isTv) 16f else 14f
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                gravity = android.view.Gravity.CENTER
-                // Text only: never a stop for the remote, so Up and Down move as before.
-                isFocusable = false
-                isClickable = false
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                parent.addView(
-                    this,
-                    android.widget.FrameLayout.LayoutParams(
-                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                        android.view.Gravity.CENTER,
-                    ),
-                )
-                castLine = this
-            }
-            val side = ((if (isTv) 160 else 48) * density).toInt()
-            line.setPadding(side, 0, side, 0)
-            line.translationY = (if (isTv) 112 else 84) * density
-            line.text = text
-            line.visibility = View.VISIBLE
-        }
-    }
-
-    private fun hideCast() {
-        castLine?.visibility = View.GONE
-    }
-
     private fun hideMark() {
         container.removeCallbacks(moveMark)
         pauseMark?.visibility = View.GONE
@@ -1911,7 +1861,6 @@ class PlayerControls(
     fun paused() {
         resumeHideMs = null
         show()
-        showCast()
         // Not off a row button the viewer is on (HX22): a pause that came from elsewhere while
         // they work the row leaves them there, so their next OK is that button's again.
         if (isTv && !buttons.hasFocus()) centerPlay.requestFocus()
@@ -1941,7 +1890,6 @@ class PlayerControls(
     fun resumed(hideAfterMs: Long) {
         resumeHideMs = hideAfterMs
         resumedAt = SystemClock.uptimeMillis()
-        hideCast()
         if (!shown) show() else poke()
     }
 
