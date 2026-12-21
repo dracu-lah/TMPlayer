@@ -2521,7 +2521,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     deliver(null)
                 } else {
                     lifecycleScope.launch {
-                        deliver(withContext(Dispatchers.IO) { com.tmplayer.online.PauseCast.withSynopsisForItem(OnlineMetadata.current, item) })
+                        deliver(withContext(Dispatchers.IO) { com.tmplayer.online.PauseCast.forItem(OnlineMetadata.current, item) })
                     }
                 }
             },
