@@ -150,9 +150,15 @@ class UpNextTest {
         UpNext.cards(found, pools, emptyList(), watchedAll, memo = memo) // the first pass arranges every show
         var out = emptyList<ResumeRecord>()
         // a later pass, the pools the same: nothing is arranged again
-        val took = kotlin.system.measureTimeMillis { out = UpNext.cards(found, pools, emptyList(), watchedAll, memo = memo) }
+        var arrangeCalls = 0
+        UpNext.onArrange = { arrangeCalls++ }
+        try {
+            out = UpNext.cards(found, pools, emptyList(), watchedAll, memo = memo)
+        } finally {
+            UpNext.onArrange = null
+        }
         assertEquals(shows.map { it.second.messageId }.toSet(), out.map { it.messageId }.toSet())
-        assertTrue("one pass took $took ms", took < 50)
+        assertEquals("a memoised pass arranges nothing", 0, arrangeCalls)
         // the same answer with no memo, and when each show is asked alone
         assertEquals(UpNext.cards(found, pools, emptyList(), watchedAll).map { it.messageId }, out.map { it.messageId })
         val alone = found.flatMap { UpNext.cards(listOf(it), pools, emptyList(), watchedAll) }
@@ -169,5 +175,26 @@ class UpNextTest {
         val found = UpNext.cards(shows, shows.associate { it.key to listOf(one, two, three) }, listOf(resume(two)), listOf(watched(one)), onShow = { worked++ })
         assertTrue(found.isEmpty())
         assertEquals(0, worked)
+    }
+
+    @Test
+    fun `the memo notices a changed caption`() {
+        val seen = video("Harbour.Notes.S01E01.1080p.mkv")
+        val after = video("Harbour.Notes.S01E02.1080p.mkv")
+        val show = NewEpisodes.inProgress(emptyList(), listOf(watched(seen))).first()
+        val memo = UpNext.Memo()
+        var calls = 0
+        UpNext.onArrange = { calls++ }
+        try {
+            val pool = listOf(seen, after)
+            UpNext.cards(listOf(show), mapOf(show.key to pool), emptyList(), listOf(watched(seen)), memo = memo)
+            UpNext.cards(listOf(show), mapOf(show.key to pool), emptyList(), listOf(watched(seen)), memo = memo)
+            assertEquals(1, calls)
+            val edited = listOf(seen, after.copy(caption = "new caption"))
+            UpNext.cards(listOf(show), mapOf(show.key to edited), emptyList(), listOf(watched(seen)), memo = memo)
+            assertEquals(2, calls)
+        } finally {
+            UpNext.onArrange = null
+        }
     }
 }

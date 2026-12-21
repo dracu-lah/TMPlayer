@@ -48,7 +48,10 @@ object UpNext {
         return byShow.values.toList()
     }
 
-    private fun arranged(items: List<MediaItem>, show: ShowReached): Series? = SeriesShelf.arrange(items).asSequence()
+    /** Test hook: told each time a show's pool is really arranged (a memo miss). */
+    internal var onArrange: (() -> Unit)? = null
+
+    private fun arranged(items: List<MediaItem>, show: ShowReached): Series? = SeriesShelf.arrange(items.also { onArrange?.invoke() }).asSequence()
         .filterIsInstance<ShelfEntry.Show>().map { it.series }
         .firstOrNull { s -> s.episodes.any { e -> e.copies.any { it.id == show.item.id } || e.alsoIn.any { it.id == show.item.id } } }
 
@@ -64,7 +67,10 @@ object UpNext {
 
         private fun fingerprint(show: ShowReached, items: List<MediaItem>): Long {
             var h = 17L * 31 + show.item.id.hashCode()
-            for (item in items) h = h * 31 + item.id.hashCode() * 31L + item.title.hashCode() + item.fileName.hashCode()
+            for (item in items) {
+                h = h * 31 + item.id.hashCode() * 31L + item.title.hashCode() + item.fileName.hashCode()
+                h = h * 31 + item.caption.hashCode() * 31L + item.thumbnailFileId + item.onDevice.hashCode() + item.locality.hashCode()
+            }
             return h * 31 + VideoCorrections.current.hashCode()
         }
 
