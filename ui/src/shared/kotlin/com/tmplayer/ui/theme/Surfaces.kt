@@ -89,7 +89,28 @@ object Frost {
      * where a blur over a moving page costs frames a stick does not have.
      */
     val allowed: Boolean
-        get() = wanted && supported && !highContrast && !Motion.lowEnd && !Motion.television
+        get() = wanted && supported && deviceCapable && !highContrast && !Motion.lowEnd && !Motion.television
+
+    /**
+     * Whether this phone can re-blur the page behind the bar every frame, set by the app from
+     * [capableOfBlur] at start. A live blur on a 60 Hz mid-range GPU cost frames on every scroll
+     * and tab switch (measured on a Poco M2 Pro, 2026-12-21), so those phones get the flat surface.
+     */
+    @Volatile
+    var deviceCapable: Boolean = true
+
+    /** Media Performance Class from which a phone is taken to draw the live blur smoothly. */
+    const val MIN_PERFORMANCE_CLASS = 12
+
+    /** The refresh rate (Hz) over which a display counts as a fast one. */
+    const val FAST_DISPLAY_HZ = 60.5f
+
+    /**
+     * The tier rule: blur only on a phone that is not low-RAM, whose display can go faster than
+     * 60 Hz, and that declares Media Performance Class 12 or more ([performanceClass] 0 is none).
+     */
+    fun capableOfBlur(peakRefreshHz: Float, performanceClass: Int, lowRam: Boolean): Boolean =
+        !lowRam && peakRefreshHz > FAST_DISPLAY_HZ && performanceClass >= MIN_PERFORMANCE_CLASS
 
     /** Whether this platform can draw the blur at all: Android 12 and later, the desktop. */
     val supported: Boolean get() = blurSupported

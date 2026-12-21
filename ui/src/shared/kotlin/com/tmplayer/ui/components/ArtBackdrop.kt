@@ -237,7 +237,10 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
         }
         if (wide != null && wide.width >= SHARP_MIN_WIDTH) {
             if (art != null) PerfLog.mark("backdrop sharp", started)
-            art = withContext(Dispatchers.Default) { LetterboxTrim.bars(wide) }.let { (top, foot) -> BackdropArt(picture = wide, cropTop = top, cropFoot = foot) }
+            // Shown at once with the bars already known; the crop follows when the scan is done.
+            art = LetterboxTrim.known(wide).let { (top, foot) -> BackdropArt(picture = wide, cropTop = top, cropFoot = foot) }
+            val (top, foot) = withContext(Dispatchers.Default) { LetterboxTrim.bars(wide) }
+            if (top > 0 || foot > 0) art = BackdropArt(picture = wide, cropTop = top, cropFoot = foot)
             return@LaunchedEffect
         }
         // Until the thumbnail is in, the inline preview stretched is the backdrop.

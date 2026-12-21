@@ -24,6 +24,7 @@ class FrostRulesTest {
         Frost.highContrast = false
         Motion.lowEnd = false
         Motion.television = false
+        Frost.deviceCapable = true
     }
 
     @Test
@@ -45,6 +46,21 @@ class FrostRulesTest {
         reset()
         Motion.television = true
         assertFalse("television", Frost.allowed)
+    }
+
+    @Test
+    fun `no glass on a phone the tier rule turns away`() {
+        Frost.deviceCapable = false
+        assertFalse(Frost.allowed)
+    }
+
+    @Test
+    fun `the tier rule lets a fast display with performance class 12 blur and no other`() {
+        assertTrue(Frost.capableOfBlur(120f, 12, false))
+        assertFalse("60 Hz", Frost.capableOfBlur(60f, 12, false))
+        assertFalse("class 11", Frost.capableOfBlur(120f, 11, false))
+        assertFalse("no class", Frost.capableOfBlur(120f, 0, false))
+        assertFalse("low RAM", Frost.capableOfBlur(120f, 33, true))
     }
 
     @Test
