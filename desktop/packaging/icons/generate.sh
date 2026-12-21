@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regenerates the desktop app icons from art/icon-square.svg, the gray card on the soft white ground the Android
-# launcher icon uses. Needs ImageMagick 7 with librsvg and Python 3 with Pillow.
+# Regenerates the desktop app icons from art/icon-square.svg, keeping only the gray card: the soft white ground
+# is dropped and the viewBox cropped to the card, so every icon is the logo on a transparent background. Needs ImageMagick 7 with librsvg and Python 3 with Pillow.
 #
 #   desktop/packaging/icons/generate.sh
 #
@@ -9,7 +9,7 @@
 #   hicolor/<n>x<n>.png      the Linux icon theme sizes
 #   tmplayer.png             512 px, the Compose Linux iconFile and the AppImage icon
 #   tmplayer.ico             Windows, 16 to 256 px
-#   tmplayer.icns            macOS, 16 to 1024 px: the square rounded and inset on Apple's icon grid
+#   tmplayer.icns            macOS, 16 to 1024 px: the card inset on Apple's icon grid
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
@@ -19,13 +19,22 @@ trap 'rm -rf "$tmp"' EXIT
 
 # The SVG is declared 108 px square at 96 dpi (its viewBox is 1024 units); this density makes librsvg rasterise it at exactly
 # the target size, so each bitmap comes straight from the vector.
+# The card sits at 30,30 and spans 48 of the 108 units; the ground rect is removed.
+card="$tmp/card.svg"
+sed -e '/<rect width="108" height="108"/d' \
+    -e 's/viewBox="0 0 108 108" width="108" height="108"/viewBox="30 30 48 48" width="48" height="48"/' \
+    -e 's/a full bleed square of the soft white ground (#F6F7FB), never pre-rounded, because every/the card only, on a transparent ground (the Android launcher icon adds the soft white ground), because every/' \
+    "$svg" > "$card"
+grep -q 'viewBox="30 30 48 48"' "$card" || { echo "card.svg crop failed" >&2; exit 1; }
+! grep -q '<rect' "$card" || { echo "ground rect still present" >&2; exit 1; }
+
 render() { # size out
   local density
-  density="$(awk -v n="$1" 'BEGIN { printf "%.4f", 96 * n / 108 }')"
-  magick -background none -density "$density" "$svg" -resize "${1}x${1}!" "PNG32:$2"
+  density="$(awk -v n="$1" 'BEGIN { printf "%.4f", 96 * n / 48 }')"
+  magick -background none -density "$density" "$card" -resize "${1}x${1}!" "PNG32:$2"
 }
 
-cp "$svg" "$here/tmplayer.svg"
+cp "$card" "$here/tmplayer.svg"
 mkdir -p "$here/hicolor"
 for n in 16 24 32 48 64 128 256 512; do render "$n" "$here/hicolor/${n}x${n}.png"; done
 cp "$here/hicolor/512x512.png" "$here/tmplayer.png"
@@ -40,13 +49,9 @@ ico_sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 img(256).save(f"{here}/tmplayer.ico", format="ICO", sizes=[(n, n) for n in ico_sizes],
               append_images=[img(n) for n in ico_sizes if n != 256])
 
-# macOS draws no mask of its own: an app icon is a rounded square of 824 on a 1024 canvas, with
-# corners of about 185, and the transparent margin around it. The full bleed square is drawn that way.
-from PIL import ImageDraw
+# macOS draws no mask of its own: the card (already a squircle) is inset to 824 on a 1024 canvas, with the
+# transparent margin around it.
 tile = img(1024).resize((824, 824), Image.LANCZOS)
-mask = Image.new("L", (824 * 4, 824 * 4), 0)
-ImageDraw.Draw(mask).rounded_rectangle((0, 0, 824 * 4 - 1, 824 * 4 - 1), radius=185 * 4, fill=255)
-tile.putalpha(Image.composite(tile.getchannel("A"), Image.new("L", (824, 824), 0), mask.resize((824, 824), Image.LANCZOS)))
 mac = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
 mac.paste(tile, (100, 100), tile)
 mac.save(f"{here}/tmplayer.icns", format="ICNS")
