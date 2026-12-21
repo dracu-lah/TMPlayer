@@ -644,7 +644,12 @@ class MpvPlaybackEngine internal constructor(
         }
     }
 
+    /** The media the engine opened last: the one a scrub preview decodes ([PreviewReads]). */
+    @Volatile
+    private var openedData: MediaData? = null
+
     override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) {
+        openedData = data
         beginOpenGeneration(startAtMs)
         seekTarget = null
         _state.value = PlaybackStatus(
@@ -1329,8 +1334,9 @@ class MpvPlaybackEngine internal constructor(
     override suspend fun previewFrame(positionMs: Long, width: Int, height: Int): androidx.compose.ui.graphics.ImageBitmap? {
         if (closed || !_state.value.opened) return null
         val preview = runCatching { player.features[org.openani.mediamp.features.FramePreview] }.getOrNull() ?: return null
+        val previewed = openedData as? TdMediaData
         val frame = previewLock.withLock {
-            PreviewReads.active.incrementAndGet()
+            PreviewReads.media = previewed
             try {
                 try {
                     preview.getPreviewFrame(positionMs, width, height)
@@ -1342,7 +1348,7 @@ class MpvPlaybackEngine internal constructor(
                     null
                 }
             } finally {
-                PreviewReads.active.decrementAndGet()
+                PreviewReads.media = null
             }
         } ?: return null
         if (frame.width <= 0 || frame.height <= 0 || frame.pixels.size < frame.width * frame.height) return null

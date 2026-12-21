@@ -48,7 +48,7 @@ class TdMediaData(
     override suspend fun createInput(coroutineContext: CoroutineContext): SeekableInput {
         if (closed.get()) throw IOException("Media closed")
         // The scrub preview's own decoder reads only what is on the disk ([PreviewReads]).
-        if (PreviewReads.active.get() > 0) return DiskOnlyInput(bytes)
+        if (PreviewReads.media === this) return DiskOnlyInput(bytes)
         return StreamInput(bytes, coroutineContext[Job], onClosed = ::forget).also { inputs += it }
     }
 
@@ -122,13 +122,18 @@ object StarvedEnd {
 }
 
 /**
- * Up while the engine asks mediamp's frame preview for a picture: an input made then is the preview
- * decoder's (mediamp makes it lazily inside that call), and [TdMediaData] hands it a
+ * Set while the engine asks mediamp's frame preview for a picture of one media: an input that
+ * media makes then is the preview decoder's (mediamp makes it lazily inside that call), and [TdMediaData] hands it a
  * [DiskOnlyInput] instead of a reader that would move the playing video's download. The playing
  * video's own input is made inside the engine's open, never inside a preview call.
  */
 object PreviewReads {
-    val active = java.util.concurrent.atomic.AtomicInteger()
+    /**
+     * The media a preview call is decoding now, or null. Tied to the media, not a counter: a video
+     * opened meanwhile (Next) must get its real input, not a disk-only one that fails at once.
+     */
+    @Volatile
+    var media: TdMediaData? = null
 }
 
 /**
@@ -159,7 +164,7 @@ class DiskOnlyInput(private val bytes: StreamBytes) : SeekableInput {
         if (pos >= bytes.size) return -1
         val n = runBlocking { bytes.readOnDisk(pos, buffer, offset, length) }
         if (n < 0) return -1
-        if (n == 0) throw IOException("Not on the disk yet at $pos")
+        if (n == 0) throw NotOnDiskYet(pos)
         pos += n
         return n
     }
@@ -344,5 +349,13 @@ class StreamInput(
  * and no cause: one line that says what happened.
  */
 class ReadStopped(why: String) : IOException("Read stopped: $why") {
+    override fun fillInStackTrace(): Throwable = this
+}
+
+/**
+ * A preview read of a part not on the disk yet. Like [ReadStopped] it carries no frames: libmpv
+ * prints a read's stack trace on every miss, which read as the failure itself (RAYD, 2026-12-20).
+ */
+class NotOnDiskYet(at: Long) : IOException("Not on the disk yet at $at") {
     override fun fillInStackTrace(): Throwable = this
 }

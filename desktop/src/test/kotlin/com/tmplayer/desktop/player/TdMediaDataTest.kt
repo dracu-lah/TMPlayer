@@ -277,6 +277,38 @@ class TdMediaDataTest {
         override fun close() = Unit
     }
 
+    private class Empty(override val size: Long = 1000) : StreamBytes {
+        override fun cachedAvailable(position: Long): Long? = null
+        override suspend fun awaitBytesAt(position: Long): Long = 0
+        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int = 0
+        override suspend fun askAgain(position: Long) = Unit
+        override fun close() = Unit
+    }
+
+    @Test
+    fun `a disk-only read of a part not on the disk throws one line with no frames`() {
+        val input = DiskOnlyInput(Empty())
+        try {
+            input.read(ByteArray(8), 0, 8)
+            fail("expected NotOnDiskYet")
+        } catch (e: NotOnDiskYet) {
+            assertEquals(0, e.stackTrace.size)
+        }
+    }
+
+    @Test
+    fun `only the previewed media gets a disk-only input`() = runBlocking {
+        val a = TdMediaData(Empty(), "a")
+        val b = TdMediaData(Empty(), "b")
+        try {
+            PreviewReads.media = a
+            assertTrue(a.createInput(kotlin.coroutines.EmptyCoroutineContext) is DiskOnlyInput)
+            assertTrue(b.createInput(kotlin.coroutines.EmptyCoroutineContext) is StreamInput)
+        } finally {
+            PreviewReads.media = null
+        }
+    }
+
     @Test
     fun `64 KiB small-read buffer coalesces tiny demuxer probe reads and intra-block seeks`() {
         var underlyingReads = 0
