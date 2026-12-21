@@ -1,0 +1,4 @@
+- Desktop player is steadier: seeking and closing a video no longer freeze the window
+- Home "Up next" loads faster and no longer refetches when you dismiss a show
+- Windows: the maximize button's snap layouts follow the window after resize and DPI changes
+- New desktop icons on a clean transparent background
