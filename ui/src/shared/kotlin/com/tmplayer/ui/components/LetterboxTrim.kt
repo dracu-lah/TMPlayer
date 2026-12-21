@@ -40,16 +40,19 @@ internal object LetterboxTrim {
     }
 
     /** The rows of [pixels] (ARGB, [width] across) that are dark. */
-    fun darkRows(pixels: IntArray, width: Int, height: Int): BooleanArray = BooleanArray(height) { y ->
+    fun darkRows(pixels: IntArray, width: Int, height: Int): BooleanArray =
+        BooleanArray(height) { y -> darkRow(pixels, y * width, width) }
+
+    private fun darkRow(pixels: IntArray, start: Int, width: Int): Boolean {
         var bright = 0
         var x = 0
         while (x < width) {
-            val p = pixels[y * width + x]
+            val p = pixels[start + x]
             val luma = maxOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF)
             if (luma > bright) bright = luma
             x += 2
         }
-        bright <= DARK
+        return bright <= DARK
     }
 
     private val done = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ImageBitmap, Pair<Int, Int>>())
@@ -59,7 +62,7 @@ internal object LetterboxTrim {
 
     /**
      * The rows of black bar at the top and at the foot of [picture], 0 to 0 when it has none, is
-     * large, or cannot be read. Only the outer bands are read, so call it off the main thread; the
+     * large, or cannot be read. The picture is read once, so call it off the main thread; the
      * answer is kept for the picture, and a picture is drawn without the bars with [BackdropArt.cropTop]
      * and [BackdropArt.cropFoot] (a hardware bitmap cannot be copied, so it is cropped as it is drawn).
      */
@@ -75,14 +78,15 @@ internal object LetterboxTrim {
         val h = picture.height
         if (w <= 0 || h < 8 || w > MAX_WIDTH) return 0 to 0
         return runCatching {
-            // Only the outer bands are read, a row at a time; the middle is never a bar.
+            // One read of the whole picture: on a hardware bitmap every readPixels call copies the
+            // full bitmap off the GPU, so a row at a time cost hundreds of copies per picture.
+            val pixels = IntArray(w * h)
+            picture.readPixels(pixels, 0, 0, w, h)
             val reach = (h * MAX_SHARE).toInt() + 1
-            val row = IntArray(w)
             val dark = BooleanArray(h)
             for (y in 0 until h) {
                 if (y > reach && y < h - reach) continue
-                picture.readPixels(row, 0, y, w, 1)
-                dark[y] = darkRows(row, w, 1)[0]
+                dark[y] = darkRow(pixels, y * w, w)
             }
             bands(dark)
         }.getOrDefault(0 to 0)
