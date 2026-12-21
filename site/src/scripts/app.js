@@ -9,6 +9,30 @@
    always works, and this script swaps in the file itself once it has read the
    release list. */
 
+/* The Christmas hat on the logo, Dec 1 to Jan 6. The hat is its own file (/seasonal/xmas-hat.svg) laid over the
+   normal mark by CSS (.xmas-hat), so the logo files never change and nothing is regenerated each year. */
+(function () {
+  var now = new Date();
+  var month = now.getMonth() + 1;
+  if (!(month === 12 || (month === 1 && now.getDate() <= 6))) { return; }
+  function wear() {
+    Array.prototype.forEach.call(document.querySelectorAll('.brand-mark, .footer-brand svg'), function (mark) {
+      if (mark.parentNode.classList.contains('mark-wrap')) { return; }
+      var wrap = document.createElement('span');
+      wrap.className = 'mark-wrap';
+      mark.parentNode.insertBefore(wrap, mark);
+      wrap.appendChild(mark);
+      var hat = document.createElement('img');
+      hat.className = 'xmas-hat';
+      hat.src = '/seasonal/xmas-hat.svg';
+      hat.alt = '';
+      hat.setAttribute('aria-hidden', 'true');
+      wrap.appendChild(hat);
+    });
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wear); } else { wear(); }
+})();
+
 /* Text this script writes, in the page's language.
 
    Every sentence below goes through tmT(key, english, values). The
