@@ -1,47 +1,36 @@
 {
   "schema": 1,
-  "version": "1.29.8",
-  "versionCode": 1290899,
-  "published": "2026-12-20T23:00:18Z",
-  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.8",
-  "notes": "New app icon: a gray card on a soft white ground. Continue watching offers the next episode, and a show can be removed. Series in forum groups show every season, from every topic. Copies grouped by quality in a compact versions sheet. One quality chip in the player, with copies and audio inside. Download or cancel one episode from its hold menu. Split ZIP sets play more often and say when a part is missing. Report a problem shows its code and no longer hangs. The updater works again on Android 9 and 10. Android TV: focus fixes on Home, detail and the More dialog.",
-  "changes": [
-    "New app icon: a gray card on a soft white ground",
-    "Continue watching offers the next episode, and a show can be removed",
-    "Series in forum groups show every season, from every topic",
-    "Copies grouped by quality in a compact versions sheet",
-    "One quality chip in the player, with copies and audio inside",
-    "Download or cancel one episode from its hold menu",
-    "Split ZIP sets play more often and say when a part is missing",
-    "Report a problem shows its code and no longer hangs",
-    "The updater works again on Android 9 and 10",
-    "Android TV: focus fixes on Home, detail and the More dialog"
-  ],
+  "version": "1.29.11",
+  "versionCode": 1291199,
+  "published": "2026-12-21T10:46:49Z",
+  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.11",
+  "notes": "Fixes and improvements. The release page lists everything that changed.",
+  "changes": [],
   "assets": {
     "android-universal": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-universal.apk",
-      "sha256": "b02b141610c9d49a6e93b4ab03f4c7b7fd0eb20d948020f739e36c0103224024",
-      "size": 38847014
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-universal.apk",
+      "sha256": "bc11ae21fd70d7cce4c323e30edaeaa20321d6d82dbcdae6577778aeef21bc44",
+      "size": 38869845
     },
     "windows-x64-msi-v2": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-windows-x64.msi",
-      "sha256": "9302e4df6920d8a6f23e5a056093dbaff682cb5f4099dd0a26f95b9a46a6a60b",
-      "size": 120874907
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-windows-x64.msi",
+      "sha256": "929692b54175beaf9fa9b59e4ca9bbfb27f046561b3d2bacf9b79c641bf15a75",
+      "size": 120932251
     },
     "macos-arm64-dmg": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-macos-arm64.dmg",
-      "sha256": "078f2b454f1d81a48c2df7b1be223e50cbded8445bd72bbe4e803c7abe8d3610",
-      "size": 132817920
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-macos-arm64.dmg",
+      "sha256": "c4b98b9fa0e2fe80024aac29c99eb689bbc7fc3f65a812b5f2c6145cf5b2623b",
+      "size": 132928512
     },
     "linux-x64-appimage": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-x86_64.AppImage",
-      "sha256": "1646dfff8e7122d6928a183a0739ffdac831b407e7bf5aaea9cf13a32021b777",
-      "size": 115153400
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-x86_64.AppImage",
+      "sha256": "0828c03b34655876accd980c6d921662d86dbf7c0664199b6f2f514a7899abd7",
+      "size": 115194360
     },
     "linux-x64-tarball": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.8/TMPlayer-1.29.8-linux-x64.tar.xz",
-      "sha256": "0ce43b6a3d6b4326106721ae0560f67a8099cdb8dc432cd7715be305f1bbd763",
-      "size": 83001772
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-linux-x64.tar.xz",
+      "sha256": "8c680e8605342c0f95af3fd573e5fb3c809f07891a776f316c896ebe86cee9b8",
+      "size": 83145240
     }
   }
 }
