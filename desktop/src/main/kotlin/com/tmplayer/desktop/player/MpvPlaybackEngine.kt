@@ -296,6 +296,9 @@ class MpvPlaybackEngine internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.tmplayer.platform.JobFailures.handler("MpvPlaybackEngine"))
 
+    /** Native handle calls from the UI thread's callers run here, in order, off the EDT. */
+    private val mpvQueue = MpvCommandQueue(onFailure = { Logger.w("MpvPlaybackEngine", "mpv command failed", it) })
+
     val player: MpvMediampPlayer
 
     private val handle: MPVHandle get() = player.impl as MPVHandle
@@ -651,6 +654,13 @@ class MpvPlaybackEngine internal constructor(
     override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) {
         openedData = data
         beginOpenGeneration(startAtMs)
+        if (RenderInfo.claim()) {
+            // The surface attaches a moment after the first open, so the backend is read later.
+            scope.launch {
+                delay(RENDER_INFO_DELAY_MS)
+                Logger.i(TAG, RenderInfo.describe(player))
+            }
+        }
         seekTarget = null
         _state.value = PlaybackStatus(
             positionMs = startAtMs,
@@ -845,7 +855,7 @@ class MpvPlaybackEngine internal constructor(
             onEdt { player.seekTo(target) }
             return
         }
-        onEdt {
+        mpvQueue.post {
             val sent = runCatching {
                 if (relative) {
                     handle.command("seek", seconds(target - base), "relative+keyframes")
@@ -853,7 +863,7 @@ class MpvPlaybackEngine internal constructor(
                     handle.command("seek", seconds(target), "absolute+keyframes")
                 }
             }.getOrDefault(false)
-            if (sent) followKeyframeSeek(generation) else player.seekTo(target)
+            if (sent) followKeyframeSeek(generation) else onEdt { player.seekTo(target) }
         }
     }
 
@@ -887,25 +897,25 @@ class MpvPlaybackEngine internal constructor(
 
     override fun frameStep(forward: Boolean) {
         _state.update { it.copy(playing = false) }
-        val _ = runCatching { handle.command(if (forward) "frame-step" else "frame-back-step") }
+        val _ = mpvQueue.post { runCatching { handle.command(if (forward) "frame-step" else "frame-back-step") } }
     }
 
     override fun setSpeed(speed: Float) {
         val s = speed.coerceIn(SeekMath.MIN_SPEED, SeekMath.MAX_SPEED)
-        val _ = runCatching { handle.setPropertyDouble("speed", s.toDouble()) }
+        val _ = mpvQueue.post { runCatching { handle.setPropertyDouble("speed", s.toDouble()) } }
         _state.update { it.copy(speed = s) }
     }
 
     override fun setVolume(percent: Int) {
         val v = percent.coerceIn(0, 100)
-        val _ = runCatching { handle.setPropertyDouble("volume", mpvVolume(v)) }
+        val _ = mpvQueue.post { runCatching { handle.setPropertyDouble("volume", mpvVolume(v)) } }
         // Turning the volume up is a way out of mute, as in every other player.
         if (v > 0 && _state.value.muted) setMuted(false)
         _state.update { it.copy(volume = v) }
     }
 
     override fun setMuted(muted: Boolean) {
-        val _ = runCatching { handle.setPropertyBoolean("mute", muted) }
+        val _ = mpvQueue.post { runCatching { handle.setPropertyBoolean("mute", muted) } }
         _state.update { it.copy(muted = muted) }
     }
 
@@ -915,7 +925,7 @@ class MpvPlaybackEngine internal constructor(
             TrackType.Subtitle -> "sid"
             TrackType.Video -> "vid"
         }
-        val _ = runCatching { handle.setPropertyString(property, id?.toString() ?: "no") }
+        val _ = mpvQueue.post { runCatching { handle.setPropertyString(property, id?.toString() ?: "no") } }
         _tracks.update { list ->
             list.map { if (it.type == type) it.copy(selected = it.id == id) else it }
         }
@@ -1417,6 +1427,7 @@ class MpvPlaybackEngine internal constructor(
         inUse.set(false)
         closed = true
         scope.cancel()
+        mpvQueue.close()
         val _ = runCatching { player.close() }
         val _ = runCatching { stereoShaderFile?.delete() }
         stereoShaderFile = null
@@ -1465,6 +1476,7 @@ class MpvPlaybackEngine internal constructor(
     }
 
     internal companion object {
+        const val RENDER_INFO_DELAY_MS = 3000L
         const val SHADER_CACHE_DIR_NAME = "mpv-shaders"
         const val CACHE_SECS = 30
         const val DEMUXER_HYSTERESIS_SECS = 10
