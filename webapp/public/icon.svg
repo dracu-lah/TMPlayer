@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-labelledby="tmplayer-logo-title">
   <title id="tmplayer-logo-title">TMPlayer</title>
   <!--
-    The icon: a full bleed square of the soft white ground (#F6F7FB), never pre-rounded, because every
+    The icon: a full bleed square of the dark ground (#14141A), never pre-rounded, because every
     platform masks it itself. The app's Get started mark (rounded tile, 22% corners) sits inside it,
     48 of 108 units across (66% of the launcher circle), the same size and place as the launcher foreground layer. The mark is a gray (#1E1E28) card.
     Source of every icon file; art/make-square-icon.sh says where they are regenerated from.
   -->
-  <rect width="108" height="108" fill="#F6F7FB"/>
+  <rect width="108" height="108" fill="#14141A"/>
   <g transform="translate(30 30) scale(0.046875)">
     <path fill="#1E1E28" d="M512,0 C830,0 926,16 968,58 C1008,98 1024,194 1024,512 C1024,830 1008,926 968,968 C926,1008 830,1024 512,1024 C194,1024 98,1008 58,968 C16,926 0,830 0,512 C0,194 16,98 58,58 C98,16 194,0 512,0 Z"/>
     <path fill="#0E0E12" d="M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z"/>
