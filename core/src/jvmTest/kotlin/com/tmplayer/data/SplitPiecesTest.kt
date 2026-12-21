@@ -46,6 +46,22 @@ class SplitPiecesTest {
     }
 
     @Test
+    fun `a splitter that clips the name to 64 characters still joins its first piece with the rest`() {
+        val first = file("Ramayana.2026.IMAX.1080p.DS4K.60FPS.JHS.WEBRip.MULTi.[HIN+KA.001", size = 4000L)
+        val rest = (2..5).map { n -> file("Ramayana.2026.IMAX.1080p.DS4K.60FPS.JHS.WEBRip.MULTi.[HI.zip.00$n", size = if (n == 5) 3613L else 4000L) }
+        assertEquals(first.splitPiece?.key, rest[0].splitPiece?.key)
+        val joined = SplitPieces.join(listOf(first) + rest.reversed())
+        assertEquals(1, joined.size)
+        assertEquals(5, joined.single().pieces.size)
+        assertNull(SplitPieces.missingLine(joined.single()))
+    }
+
+    @Test
+    fun `short names of different videos keep their own sets`() {
+        assertTrue(SplitPieces.pieceOf("Movie.A.mkv.001")?.key != SplitPieces.pieceOf("Movie.B.mkv.001")?.key)
+    }
+
+    @Test
     fun `the exact name from the chat is a piece`() {
         val piece = SplitPieces.pieceOf("$SPIDER.part007")
         assertNotNull(piece)

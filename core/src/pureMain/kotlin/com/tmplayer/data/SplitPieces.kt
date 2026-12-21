@@ -21,9 +21,15 @@ data class SplitPiece(
      * and the stored video is read across them ([RarArchive.inspectVolumes]), never their bytes end to end.
      */
     val rarVolume: Boolean = false,
+    /**
+     * Set when the file name was cut short by the splitter (64 characters), so its pieces do not
+     * spell the base alike: "...MULTi.[HIN+KA.001" beside "...MULTi.[HI.zip.002". It is the part of
+     * the base every piece of the set keeps, see [SplitPieces.CLIPPED_BASE].
+     */
+    val clipKey: String? = null,
 ) {
     /** What pieces of one file share, whatever separators or case each was written with. */
-    val key: String get() = SplitPieces.keyOf(base)
+    val key: String get() = clipKey ?: SplitPieces.keyOf(base)
 }
 
 /**
@@ -55,6 +61,22 @@ object SplitPieces {
      * file in a listing; [MediaItem.splitPiece] keeps the answer.
      */
     fun pieceOf(fileName: String): SplitPiece? {
+        val piece = pieceOfExact(fileName) ?: return null
+        // A splitter that cuts the name to 64 characters leaves less room for ".zip.002" than for
+        // ".001", so the first piece and the rest spell the base differently (Mark's Ramayana set).
+        // Such names share only the first characters of the base: that is their key.
+        if (fileName.trim().length < CLIPPED_NAME) return piece
+        val stem = piece.base.removeSuffix(".zip").removeSuffix(".rar").removeSuffix(".ZIP").removeSuffix(".RAR")
+        return piece.copy(clipKey = keyOf(stem.take(CLIPPED_BASE)))
+    }
+
+    /** Characters of a name a splitter keeps when it cuts the name to [CLIPPED_NAME]. */
+    const val CLIPPED_NAME = 64
+
+    /** The base the pieces of a clipped name share: the name less its longest suffix (".zip.001"). */
+    const val CLIPPED_BASE = CLIPPED_NAME - 8
+
+    private fun pieceOfExact(fileName: String): SplitPiece? {
         val name = fileName.trim()
         if (name.isEmpty()) return null
         // Nearly every name ends in a media extension and holds no "part": no regex for those, as
