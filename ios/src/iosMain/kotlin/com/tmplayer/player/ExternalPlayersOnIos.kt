@@ -52,6 +52,16 @@ object ExternalPlayRouter {
     private val _closed = MutableStateFlow<Closed?>(null)
     val closed: StateFlow<Closed?> = _closed
 
+    /** A video no other app had room for, and a home screen press the shell plays: never set on iOS. */
+    data class NoRoom(val item: MediaItem, val chatTitle: String, val text: String)
+
+    data class HomePress(val item: MediaItem, val chatTitle: String)
+
+    private val _noRoom = MutableStateFlow<NoRoom?>(null)
+    val noRoom: StateFlow<NoRoom?> = _noRoom
+
+    val asked = MutableStateFlow<HomePress?>(null)
+
     /** Set by [ExternalPlayHost]: starts an intent for a result (no other app is ever started here), and plays a video in TMPlayer's own player. */
     @Volatile
     var launcher: ((Intent) -> Unit)? = null
@@ -100,6 +110,27 @@ object ExternalPlayRouter {
         _closed.value = null
         playHere(offer.item, offer.chatTitle)
     }
+
+    fun dismissNoRoom() {
+        _noRoom.value = null
+    }
+
+    fun playHereFromNoRoom() {
+        val refused = _noRoom.value ?: return
+        _noRoom.value = null
+        playHere(refused.item, refused.chatTitle)
+    }
+
+    /** False: a tap on the home screen opens TMPlayer's player at once. */
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun homeTap(settings: SettingsStore, item: MediaItem, chatTitle: String): Boolean = false
+
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun mayStillPlay(settings: SettingsStore, press: HomePress): Boolean = false
+
+    /** No other app was tried, so there is never a word to say as the player opens. */
+    @Suppress("UNUSED_PARAMETER")
+    fun takeNote(chatId: Long, messageId: Long): String? = null
 
     fun onStopped() = Unit
 
