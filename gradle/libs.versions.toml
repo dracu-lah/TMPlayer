@@ -63,7 +63,7 @@ robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 # Android ships org.json in the platform; a plain JVM does not, so `:core`'s jvm target carries
 # this for update-response parsing (and its tests), and the Android build never bundles it.
-json = "20260814"
+json = "20261213"
 # java.time, java.nio.file and the java.util additions on Android 6 and 7 (API 23 to 25), where the
 # platform does not have them yet. The _nio flavour, because the shared core moves and opens files
 # through java.nio.file (File.toPath(), Files.move, FileChannel.open) and the plain one stops at
