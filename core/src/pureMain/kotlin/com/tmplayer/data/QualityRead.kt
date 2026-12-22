@@ -14,6 +14,10 @@ object QualityRead {
     fun of(item: MediaItem): String? =
         MediaFacts.resolutionOf(item.width, item.height) ?: named(item)
 
+    fun ofDecoded(width: Int, height: Int, pixelRatio: Float = 1f): String? = null
+
+    fun noteDecoded(id: String, label: String?) {}
+
     /** The name's own tag, whatever the size says. */
     fun named(item: MediaItem): String? =
         (if (item.fileName.isBlank()) MediaText.qualityTags(item.title) else item.qualityTags).firstOrNull()

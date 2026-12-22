@@ -109,6 +109,17 @@ object VideoCopies {
         else -> a.fileName.isNotBlank() && a.fileName == b.fileName && a.sizeBytes > 0 && a.sizeBytes == b.sizeBytes
     }
 
+    fun whole(item: MediaItem): MediaItem = item
+
+    /** The copies of [here] among a raw page of its chat's listing. */
+    fun versionsAmong(here: MediaItem, found: List<MediaItem>): List<MediaItem> {
+        val key = keyOf(here) ?: return emptyList()
+        return found.filter { keyOf(it) == key }
+    }
+
+    suspend fun searchVersions(here: MediaItem, fetch: suspend (MediaCursors) -> MediaPage?): List<MediaItem> =
+        versionsAmong(here, fetch(MediaCursors())?.items.orEmpty())
+
     /**
      * Which video a stored record names. A record that kept its file name ([ResumeRecord.fileName])
      * is read like the live video. One written before records kept it has only its title, so it

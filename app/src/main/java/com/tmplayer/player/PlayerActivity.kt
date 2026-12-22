@@ -4637,7 +4637,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             copyHandPicked = runCatching { settings.copyPickFor(here) == here.id }.getOrDefault(false)
             heavyAskSkips = runCatching { settings.heavyAskSkipsNow() }.getOrDefault(emptySet())
         }
-        if (VideoCopies.keyOf(here) == null) return
+        if (VideoCopies.keyOf(VideoCopies.whole(here)) == null) return
         itemScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 episodes.collect { steps ->
@@ -4651,10 +4651,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             afterOpening()
             val session = Td.awaitAuthorizedSession()
             val title = SeriesShelf.episodeOf(here).title.ifBlank { return@launch }
-            val found = runCatching { ChatRepository(session.client).mediaPage(chatId, query = title).items }.getOrNull().orEmpty()
-            val key = VideoCopies.keyOf(here)
-            setCopies(copies + found.filter { VideoCopies.keyOf(it) == key })
+            val repository = ChatRepository(session.client)
+            val found = VideoCopies.searchVersions(here) { cursors ->
+                runCatching { repository.mediaPage(chatId, cursors, query = title) }.getOrNull()
+            }
+            setCopies(copies + found)
         }
+    }
+
+    /** The picture really decoded names the upload's quality from here on; never a Telegram copy's. */
+    private fun notePicture(size: VideoSize) {
+        if (playingQuality != 0 || stereo != Stereo3d.OFF || !hasMessage() || castUp()) return
+        val label = com.tmplayer.data.QualityRead.ofDecoded(size.width, size.height, size.pixelWidthHeightRatio) ?: return
+        if (com.tmplayer.data.QualityRead.noteDecoded(currentItem().id, label)) setCopies(copies)
     }
 
     /** Takes [list] as the copies, and names the one playing on the copy button when there is a choice. */
@@ -4696,6 +4705,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 list, currentItem().id, ::copyChatTitle, ::switchCopy,
                 qualities = qualities, playingQuality = playingQuality, onQuality = ::switchQuality,
                 audio = audioPlaying, onAudio = { showTrackPicker(C.TRACK_TYPE_AUDIO) },
+                note = qualityPickedWhy?.takeIf { playingQuality != 0 }?.let { lighterWords(it, playingQuality) },
             )
         }
     }
@@ -4791,6 +4801,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The video's pictures are up or on their way, from the intent or the message read again. */
     private var artworkShown = false
 
+    /** Why Telegram's [height] copy plays in place of the upload, as a sentence. */
+    private fun lighterWords(why: com.tmplayer.data.TelegramQualities.Why, height: Int): String {
+        val label = com.tmplayer.data.TelegramQualities.label(height)
+        return when (why) {
+            com.tmplayer.data.TelegramQualities.Why.SaveData -> L.playerLighterPickedData(label)
+            com.tmplayer.data.TelegramQualities.Why.SlowLine -> L.playerLighterPickedSlow(label)
+            com.tmplayer.data.TelegramQualities.Why.Software -> L.playerLighterPickedSoftware(label)
+        }
+    }
+
     /**
      * Which copy to stream, decided before anything is asked about the file: the one chosen on the
      * detail page or the player's quality list ([QualityWish]), else a lighter copy of Telegram's
@@ -4855,12 +4875,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         playingQuality = chosen.height
         refreshCopyChip()
         qualityPickedWhy?.let { why ->
-            val label = com.tmplayer.data.TelegramQualities.label(chosen.height)
-            val text = when (why) {
-                com.tmplayer.data.TelegramQualities.Why.SaveData -> L.playerLighterPickedData(label)
-                com.tmplayer.data.TelegramQualities.Why.SlowLine -> L.playerLighterPickedSlow(label)
-                com.tmplayer.data.TelegramQualities.Why.Software -> L.playerLighterPickedSoftware(label)
-            }
+            val text = lighterWords(why, chosen.height)
             // Long enough to read the longer line about software decoding.
             val software = why == com.tmplayer.data.TelegramQualities.Why.Software
             lifecycleScope.launch { if (software) feedback?.message(text, holdMs = SOFTWARE_NOTE_MS) else showGestureFeedback(text) }
@@ -6793,6 +6808,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (videoHiddenUnseen && (size.width <= 0 || size.height <= 0)) return
             videoWidth = size.width
             videoHeight = size.height
+            notePicture(size)
             // The size libVLC reports is the one it has; ExoPlayer's input format said it already.
             if (sideEngine != null) crashNote.format("", size.width, size.height)
             // After PlayerView's own listener has set the frame to the video's aspect: a fixed

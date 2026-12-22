@@ -25,6 +25,8 @@ data class ArchiveFile(
      * be judged as one ([Archives.listed]): the last part of a split RAR is often a fraction of the others.
      */
     val candidate: Boolean = false,
+    /** A plain-named piece too small to be a video alone: a row only while its set is that one piece. */
+    val smallPiece: Boolean = false,
 ) {
     /** Why it is not played, in a sentence. */
     val reason: String get() = Archives.reason(this)

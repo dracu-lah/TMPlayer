@@ -181,6 +181,10 @@ internal data class PlayerCopies(
     /** Telegram's lighter copies of the upload playing (CP80), and the one playing (0 the upload). */
     val qualities: List<com.tmplayer.data.TelegramQuality> = emptyList(),
     val playingQuality: Int = 0,
+    /** Why a Telegram copy plays in place of the upload, or null. */
+    val note: String? = null,
+    /** The quality read off the decoded picture, so the labels are drawn again once it is known. */
+    val picture: String? = null,
 )
 
 internal val LocalPlayerCopies = androidx.compose.runtime.staticCompositionLocalOf { PlayerCopies() }
@@ -1425,6 +1429,7 @@ internal fun PlayerMenu(
             }
             MenuPage.Copies -> {
                 val spans = VideoCopies.spansChats(copies.copies)
+                copies.note?.let { note -> Entry(note, trailing = s.detailUploadQuality) { pick(MenuAction.SwitchQuality(0)) } }
                 copies.copies.forEach { copy ->
                     val chat = if (spans) CopyHandoff.chatTitleOf(copy) else null
                     val here = copy.id == copies.playing

@@ -452,6 +452,27 @@ class GarbageInputTest {
     }
 
     @Test
+    fun copyReadersNeverThrow() {
+        repeat(300) {
+            val name = randomText()
+            val caption = randomText()
+            val here = MediaItem(
+                chatId = 1, messageId = it.toLong() + 1, fileId = 1, title = name, sizeBytes = Long.MAX_VALUE / 2,
+                durationSec = 0, mimeType = "", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+                fileName = name, caption = caption, width = Int.MAX_VALUE, height = -1,
+            )
+            survive("versionsAmong", name) { VideoCopies.versionsAmong(here, listOf(here, here.copy(messageId = 0))) }
+            survive("archiveName", caption) {
+                MediaText.looksLikeVideoArchive(MediaText.archiveName("$name.zip", caption), Long.MAX_VALUE)
+            }
+            survive("qualityLabel", name) { VideoCopies.qualityLabel(here); QualityRead.of(here); MediaFacts.of(here) }
+            survive("ofDecoded", name) { QualityRead.ofDecoded(Int.MAX_VALUE, Int.MIN_VALUE, Float.NaN) }
+            survive("sizeKeep", name) { SizeFilter.keep(listOf(here, here), Long.MIN_VALUE, Long.MAX_VALUE) }
+        }
+        assertNoFailures()
+    }
+
+    @Test
     fun formatFactsNeverThrow() {
         for (text in texts + "a".repeat(2_048)) {
             survive("FormatFacts.tags", text) {

@@ -450,6 +450,10 @@ private class MessageUi {
     // The message as Telegram has it now (CP80): its lighter copies, start time and storyboard.
     // The grid's item already carries them; one rebuilt from a record is read again.
     var post by mutableStateOf<MediaItem?>(null)
+    // Telegram's copy was chosen by the player for a slow line, not by the viewer: the Copies menu says so.
+    var lighterForLine by mutableStateOf(false)
+    // The quality read off the decoded picture, so the labels are drawn again once it is known.
+    var decodedLabel by mutableStateOf<String?>(null)
     // The subtitle files posted in this video's chat (EG-F48), looked for once when the Subtitles menu
     // first opens: one search, kept for the video, and nothing when offline or the kids lock leaves
     // the chat out. The menu shows "In this chat" only when there are some.
@@ -921,6 +925,7 @@ private class PlayerSession(
         if (at > 0) BookmarkJump.request(here.chatId, here.messageId, at)
         // Chosen by the viewer: the player does not pick another by itself for this video.
         QualityWish.request(here.chatId, here.messageId, height)
+        message.lighterForLine = false
         showFlash(Flash.Kind.Text, s.playerQualitySwitched(if (height == 0) s.detailUploadQuality else s.detailTelegramQuality(TelegramQualities.label(height))))
         switchTo(next)
     }
@@ -2101,7 +2106,12 @@ private class PlayerSession(
         val liveStatus = liveStatus
         val castPresence = castPresence
         CompositionLocalProvider(
-            LocalPlayerCopies provides PlayerCopies(copies, current.item.id, qualities, current.item.playingQuality),
+            LocalPlayerCopies provides PlayerCopies(
+                copies, current.item.id, qualities, current.item.playingQuality,
+                note = current.item.playingQuality.takeIf { it != 0 && message.lighterForLine }
+                    ?.let { s.playerLighterPickedSlow(TelegramQualities.label(it)) },
+                picture = message.decodedLabel,
+            ),
             LocalChatSubtitles provides chatHits,
             LocalStoryboard provides storyboard,
             LocalFrameSource provides frameSource,
@@ -2537,11 +2547,38 @@ private fun PlayerSession.Gather() {
     }
     // Every copy of the video playing that the player knows of: what the opening page handed over
     // (CopyHandoff, possibly across chats) and, for an episode, its copies once the show is found.
-    copies = remember(current.item.id, episodes) {
+    var searched by remember(current.item.id) { mutableStateOf(emptyList<MediaItem>()) }
+    copies = remember(current.item.id, episodes, searched) {
         val here = current.item
         val episode = episodes.series?.episodes?.firstOrNull { ep -> ep.copies.any { it.id == here.id } }
         // The same file posted twice is one copy to switch to, not two.
-        com.tmplayer.data.VideoCopies.oneOfEachFile((CopyHandoff.copiesOf(here) + episode?.copies.orEmpty() + here).distinctBy { it.id }, here.id)
+        com.tmplayer.data.VideoCopies.oneOfEachFile((CopyHandoff.copiesOf(here) + episode?.copies.orEmpty() + here + searched).distinctBy { it.id }, here.id)
+    }
+    // A film's other copies in its chat, cut ones joined, looked for once its picture is up.
+    LaunchedEffect(current.item.id, phase == Phase.Playing) {
+        val here = current.item
+        if (phase != Phase.Playing || searched.isNotEmpty() || !hasMessage(here) || !current.fromTelegram) return@LaunchedEffect
+        val name = com.tmplayer.data.SeriesShelf.episodeOf(here)
+        if (name.episode != null || name.title.isBlank()) return@LaunchedEffect
+        if (com.tmplayer.data.VideoCopies.keyOf(com.tmplayer.data.VideoCopies.whole(here)) == null) return@LaunchedEffect
+        val repository = runCatching { com.tmplayer.data.ChatRepository(com.tmplayer.data.Td.awaitAuthorizedSession().client) }.getOrNull()
+            ?: return@LaunchedEffect
+        searched = com.tmplayer.data.VideoCopies.searchVersions(here) { cursors ->
+            runCatching { repository.mediaPage(here.chatId, cursors, query = name.title) }.getOrNull()
+        }
+    }
+    // The picture really decoded names the upload's quality from here on; never a Telegram copy's.
+    LaunchedEffect(current.item.id, current.item.playingQuality, phase == Phase.Playing) {
+        val here = current.item
+        if (phase != Phase.Playing || here.playingQuality != 0 || !hasMessage(here)) return@LaunchedEffect
+        engine.state
+            .map { if (it.opened && !it.stereo.on && engine.cast == null) com.tmplayer.data.QualityRead.ofDecoded(it.videoWidth, it.videoHeight) else null }
+            .distinctUntilChanged()
+            .collect { label ->
+                if (label == null) return@collect
+                com.tmplayer.data.QualityRead.noteDecoded(here.id, label)
+                message.decodedLabel = label
+            }
     }
     LaunchedEffect(current.item.id) {
         val here = current.item
@@ -2752,6 +2789,7 @@ private fun PlayerSession.Opening() {
                 if (choice != null && fresh != null) {
                     val (picked, automatic) = choice
                     val upload = item.copy(qualities = fresh.qualities, storyboard = fresh.storyboard, startSec = fresh.startSec)
+                    message.lighterForLine = automatic
                     if (automatic) showFlash(Flash.Kind.Text, s.playerLighterPickedSlow(TelegramQualities.label(picked.quality.height)))
                     neverOpened[0] = current
                     current = current.episode(TelegramQualities.withQuality(upload, picked.quality))

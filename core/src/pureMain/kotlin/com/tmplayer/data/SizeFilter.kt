@@ -55,6 +55,9 @@ object SizeFilter {
      * Files of unknown size always pass: Telegram sometimes reports zero for a document, and
      * hiding something because it could not be measured would silently lose real videos.
      */
+    fun keep(items: List<MediaItem>, minBytes: Long, maxBytes: Long): List<MediaItem> =
+        items.filter { matches(it.sizeBytes, minBytes, maxBytes) }
+
     fun matches(sizeBytes: Long, minBytes: Long, maxBytes: Long): Boolean {
         if (sizeBytes <= 0) return true
         if (sizeBytes < minBytes) return false
