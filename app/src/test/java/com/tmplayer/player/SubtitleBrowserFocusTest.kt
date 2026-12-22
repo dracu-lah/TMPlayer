@@ -526,10 +526,17 @@ class SubtitleBrowserFocusTest {
         for (node in rule.onAllNodesWithText("", substring = true).fetchSemanticsNodes()) {
             val layouts = mutableListOf<TextLayoutResult>()
             val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-            if (layouts.any { it.hasVisualOverflow }) cut += layouts.first().layoutInput.text.text.take(40)
+            if (layouts.any { it.isCut() }) cut += layouts.first().layoutInput.text.text.take(40)
         }
         assertTrue("$label: cut text $cut", cut.isEmpty())
     }
+
+    /**
+     * Really cut: too tall, past its lines, ellipsised, or a line wider than its box. Not `hasVisualOverflow`: centred
+     * words (the Close pill) are reported as laid out across the whole room they were offered, wider than their own box.
+     */
+    private fun TextLayoutResult.isCut(): Boolean = didOverflowHeight || multiParagraph.didExceedMaxLines ||
+        (0 until lineCount).any { isLineEllipsized(it) || getLineRight(it) - getLineLeft(it) > size.width + 1f }
 
     private fun namedSubtitleBrowser(name: String) = "⁨$name⁩"
 

@@ -157,12 +157,11 @@ class SizeLimitRowsSettingsTest {
         checkDrawn()
         moveSmallestTo(100 * SizeFilter.MB)
         waitFor("one step up from 50 MB is 100 MB") { smallest() == 100 * SizeFilter.MB }
-        rule.waitForIdle()
-        assertTrue("Reset is there off the defaults", rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isNotEmpty())
+        // The store has the value before the page does: the row arrives when the page has read it.
+        waitFor("Reset is there off the defaults") { rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodes(hasText(L.settingsSizeReset)).onFirst().performClick()
         waitFor("Reset puts 50 MB back") { smallest() == SizeFilter.CLIP_MIN && largest() == SizeFilter.CEILING }
-        rule.waitForIdle()
-        assertTrue("Reset goes when there is nothing to reset", rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isEmpty())
+        waitFor("Reset goes when there is nothing to reset") { rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

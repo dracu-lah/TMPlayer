@@ -39,6 +39,7 @@ import com.tmplayer.data.VersionLine
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.components.CLOSE_BUTTON_TAG
 import com.tmplayer.ui.components.VERSION_MARK_TAG
 import com.tmplayer.ui.settings.SignOutHost
 import com.tmplayer.ui.settings.rememberSignOutState
@@ -283,20 +284,28 @@ class VersionFooterTvMenuTest {
     private fun settingsRow() = rule.onNode(hasText(L.navSettings) and hasClickAction())
 
     @Test
-    fun `Down from the last row reaches the version, the last stop, and OK opens About without copying`() {
-        // The TV's account sheet (WP-02): its version is a row of its own, the last stop, and a press opens
+    fun `Down from the last row reaches the version, then Close, and OK on the version opens About without copying`() {
+        // The TV's account sheet (WP-02): its version shares the foot with Close, and a press opens
         // About; the line to copy for support lives on About. TvAccountMenuTest walks the whole column.
         open()
         val footer = rule.onNodeWithTag(VERSION_MARK_TAG, useUnmergedTree = true)
         footer.assertExists()
         // The sheet opens on its first row: Favourites, History, Watch later, Settings, the account row, then the version.
+        // Close is the last stop, after the version.
         for (id in listOf("favourites", "history", "watch-later", "settings", "switch")) {
             rule.onNodeWithTag("tv-account-row-$id").performKeyInput { pressKey(Key.DirectionDown) }
             rule.waitForIdle()
         }
         footer.assertIsFocused()
-        // Down at the last stop stays on it.
+        val close = rule.onNodeWithTag(CLOSE_BUTTON_TAG)
         footer.performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        close.assertIsFocused()
+        // Down at the last stop stays on it, and Left goes back to the version.
+        close.performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        close.assertIsFocused()
+        close.performKeyInput { pressKey(Key.DirectionLeft) }
         rule.waitForIdle()
         footer.assertIsFocused()
         assertEquals(0, about)
