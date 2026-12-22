@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Thumbnails
+import com.tmplayer.ui.theme.Frost
 import com.tmplayer.ui.theme.Motion
 
 /**
@@ -217,14 +218,21 @@ fun EdgeBackdropOf(
                             Brush.horizontalGradient(*(if (rtl) stops.reversedStops(startCap) else stops.inStops(startCap)))
                         } else null
                         val foot = Brush.verticalGradient(*fadeOut(footReach(size.height, frameH)).reversedStops())
-                        val reach = if (small) FOOT_FADE else (topFadeOf() / size.height).coerceIn(0f, 1f)
-                        val top = if (reach > 0f) Brush.verticalGradient(*fadeOut(reach).inStops(TOP_FADE_CAP)) else null
                         val dim = SolidColor(ground.copy(alpha = PICTURE_DIM))
+                        // Read in the draw block, not here: the top fade follows the scroll, and a
+                        // state read in this cache block rebuilt every gradient on each frame of it.
+                        var topReach = Float.NaN
+                        var top: Brush? = null
                         onDrawWithContent {
                             drawContent()
+                            val reach = if (small) FOOT_FADE else (topFadeOf() / size.height).coerceIn(0f, 1f)
+                            if (reach != topReach) {
+                                topReach = reach
+                                top = if (reach > 0f) Brush.verticalGradient(*fadeOut(reach).inStops(TOP_FADE_CAP)) else null
+                            }
                             if (across != null) drawRect(across, blendMode = BlendMode.DstIn)
                             drawRect(foot, blendMode = BlendMode.DstIn)
-                            if (top != null) drawRect(top, blendMode = BlendMode.DstIn)
+                            top?.let { drawRect(it, blendMode = BlendMode.DstIn) }
                             // Only over the picture's own pixels, as the television's overlay is.
                             drawRect(dim, blendMode = BlendMode.SrcAtop)
                         }
@@ -236,12 +244,13 @@ fun EdgeBackdropOf(
                     Box(place) {
                         // Not on a television: a blur that size is a full screen pass on a stick's GPU.
                         if (!Motion.television) {
+                            val soft = Frost.allowed
                             Image(
                                 painter = picturePainter!!,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 alpha = UPRIGHT_FIELD_ALPHA,
-                                modifier = Modifier.fillMaxSize().blur(UPRIGHT_FIELD_BLUR),
+                                modifier = if (soft) Modifier.fillMaxSize().blur(UPRIGHT_FIELD_BLUR) else Modifier.fillMaxSize(),
                             )
                         }
                         Image(
@@ -258,7 +267,7 @@ fun EdgeBackdropOf(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         alignment = CROP_ANCHOR,
-                        modifier = if (lowRes && !Motion.television) {
+                        modifier = if (lowRes && Frost.allowed) {
                             place.then(Modifier.blur(STAND_IN_BLUR))
                         } else {
                             place
