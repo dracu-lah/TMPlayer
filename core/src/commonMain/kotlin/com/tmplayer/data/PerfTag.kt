@@ -39,7 +39,10 @@ object PerfTag {
         readySink?.invoke(name)
     }
 
-    /** Something the profiler counts: `dropped` video frames, or `buffering` starting (1) and ending (0). */
+    /**
+     * Something the profiler counts in the player: `dropped` video frames, `buffering` starting (1) and
+     * ending (0), a `seek`, or a new `item` opening.
+     */
     fun count(key: String, value: Long) {
         countSink?.invoke(key, value)
     }

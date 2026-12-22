@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -33,6 +34,46 @@ class ScreenTallyTest {
         assertEquals(820L, e.motionMs)
         assertEquals(0.0, e.longestGapMs)
         assertEquals(1, e.frozen)
+    }
+
+    @Test fun eachFrameIsJudgedByItsOwnBudget() {
+        val t = ScreenTally()
+        t.frame(14.0, 0.0, 16.0)
+        t.frame(14.0, 16.0, 8.0)
+        assertEquals(1L, t.over)
+        assertEquals(1L, t.slow)
+        assertEquals(50.0, t.jankPct)
+        assertEquals(6.0 * 1000.0 / t.extras().motionMs, t.extras().hitchMsPerS)
+    }
+
+    @Test fun windowsDrawingTogetherShareAVsync() {
+        val one = ScreenTally()
+        val two = ScreenTally()
+        for (i in 0..9) {
+            one.frame(30.0, i * 30.0, b)
+            two.frame(30.0, i * 30.0, b)
+            two.frame(5.0, i * 30.0, b)
+        }
+        // A callback that arrives late, for a vsync already counted.
+        two.frame(30.0, 210.0, b)
+        assertEquals(one.extras(), two.extras())
+        assertEquals(300L, two.extras().motionMs)
+    }
+
+    @Test fun openingAndSeeksAreNotRebuffers() {
+        val p = PlayerWaits()
+        assertFalse(p.buffering(0))
+        p.picture()
+        assertTrue(p.buffering(100))
+        assertFalse(p.buffering(150))
+        assertEquals(300L, p.resumed(400))
+        p.seek()
+        assertFalse(p.buffering(500))
+        assertEquals(0L, p.resumed(600))
+        assertTrue(p.buffering(700))
+        assertEquals(0L, p.resumed(-5))
+        p.newItem()
+        assertFalse(p.buffering(800))
     }
 
     @Test fun slowStagesAverageAndNameTheLargest() {

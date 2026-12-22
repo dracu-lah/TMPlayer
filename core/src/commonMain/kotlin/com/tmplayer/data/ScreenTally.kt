@@ -60,7 +60,20 @@ class ScreenTally {
     private var longestGapMs = 0.0
     private var frozen = 0
     private var lastVsyncMs = Double.NaN
-    private var lastDurationMs = 0.0
+
+    /** Motion is counted up to here, so windows drawing together do not count a vsync twice. */
+    private var coveredMs = Double.NaN
+
+    /** The longest frame of each of the latest vsyncs, one per window drawing together. */
+    private val vsyncs = LinkedHashMap<Double, Double>()
+    private var frames = 0L
+
+    /** Frames over one budget, and over 1.5, each against the budget it was drawn under. */
+    var over = 0L
+        private set
+    var slow = 0L
+        private set
+    val jankPct: Double get() = if (frames == 0L) 0.0 else slow * 100.0 / frames
     private val stageMs = DoubleArray(FrameStage.entries.size)
     private val stageFrames = IntArray(FrameStage.entries.size)
     private var overrunMs = 0.0
@@ -71,22 +84,36 @@ class ScreenTally {
     /** A frame of [durationMs] whose vsync was at [vsyncMs], against [budgetMs]. */
     fun frame(durationMs: Double, vsyncMs: Double, budgetMs: Double) {
         if (!sane(durationMs) || !sane(budgetMs) || budgetMs == 0.0) return
-        if (durationMs > budgetMs) {
-            hitchMs += durationMs - budgetMs
-            missed += (kotlin.math.ceil(durationMs / budgetMs) - 1).toLong()
-        }
-        if (durationMs > FROZEN_MS) frozen++
-        val gap = vsyncMs - lastVsyncMs
-        // Still moving when little of the gap was idle: a late frame pushes the next one back.
-        if (sane(gap) && gap > 0.0 && gap - lastDurationMs <= IDLE_GAP_MS) {
-            motionMs += gap
-            longestGapMs = maxOf(longestGapMs, gap)
-        } else {
+        frames++
+        if (durationMs > budgetMs) over++
+        if (durationMs > budgetMs * 1.5) slow++
+        // Without a vsync time there is nothing to share it with.
+        val before = if (sane(vsyncMs)) vsyncs[vsyncMs] ?: 0.0 else 0.0
+        val worst = maxOf(before, durationMs)
+        hitchMs += maxOf(0.0, worst - budgetMs) - maxOf(0.0, before - budgetMs)
+        missed += lateVsyncs(worst, budgetMs) - lateVsyncs(before, budgetMs)
+        if (worst > FROZEN_MS && before <= FROZEN_MS) frozen++
+        if (!sane(vsyncMs)) {
             motionMs += maxOf(durationMs, budgetMs)
+            return
         }
-        lastVsyncMs = vsyncMs
-        lastDurationMs = durationMs
+        vsyncs[vsyncMs] = worst
+        while (vsyncs.size > VSYNCS) vsyncs.remove(vsyncs.keys.first())
+        val end = vsyncMs + maxOf(durationMs, budgetMs)
+        // Still moving when little of the gap was idle: a late frame pushes the next one back.
+        if (vsyncMs - coveredMs <= IDLE_GAP_MS) {
+            motionMs += maxOf(0.0, end - coveredMs)
+            val gap = vsyncMs - lastVsyncMs
+            if (gap > 0.0) longestGapMs = maxOf(longestGapMs, gap)
+        } else {
+            motionMs += end - vsyncMs
+        }
+        coveredMs = if (coveredMs.isNaN()) end else maxOf(coveredMs, end)
+        lastVsyncMs = if (lastVsyncMs.isNaN()) vsyncMs else maxOf(lastVsyncMs, vsyncMs)
     }
+
+    private fun lateVsyncs(durationMs: Double, budgetMs: Double): Long =
+        if (durationMs <= budgetMs) 0L else (kotlin.math.ceil(durationMs / budgetMs) - 1).toLong()
 
     /** A slow frame's [stage]. */
     fun stage(stage: FrameStage, ms: Double) {
@@ -104,6 +131,8 @@ class ScreenTally {
     /** The screen was left: the next frame starts a new stretch of motion. */
     fun left() {
         lastVsyncMs = Double.NaN
+        coveredMs = Double.NaN
+        vsyncs.clear()
     }
 
     fun opened(ms: Double) = sample(opens, ms)
@@ -134,5 +163,48 @@ class ScreenTally {
         const val FROZEN_MS = 700.0
         private const val IDLE_GAP_MS = 100.0
         private const val SAMPLES = 100
+        private const val VSYNCS = 8
+    }
+}
+
+/**
+ * Tells the player's rebuffers from its other waits: opening a video (until its first picture) and
+ * a seek are waits the viewer asked for.
+ */
+class PlayerWaits {
+    private var opening = true
+    private var seeking = false
+    private var since: Long? = null
+
+    /** A video is being opened, in a new player or the same one. */
+    fun newItem() {
+        opening = true
+        seeking = false
+        since = null
+    }
+
+    fun seek() {
+        seeking = true
+    }
+
+    /** A frame is on the screen: after opening, and after every seek. */
+    fun picture() {
+        opening = false
+        seeking = false
+    }
+
+    /** Buffering began; true when it counts as a rebuffer. */
+    fun buffering(nowMs: Long): Boolean {
+        if (opening || seeking || since != null) return false
+        since = nowMs
+        return true
+    }
+
+    /** Buffering ended, or the player was left: how long the rebuffer in hand took, 0 with none. */
+    fun resumed(nowMs: Long): Long {
+        val from = since
+        since = null
+        seeking = false
+        return if (from == null) 0L else (nowMs - from).coerceAtLeast(0L)
     }
 }
