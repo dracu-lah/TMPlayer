@@ -1,8 +1,7 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -17,8 +16,10 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -223,23 +225,82 @@ fun CarouselDots(
         return
     }
     val s = LocalStrings.current
+    val size = if (large) TV_DOT_SIZE else DOT_SIZE
+    val pill = if (large) TV_PILL_WIDTH else PILL_WIDTH
+    val still = rememberReducedMotion() || Motion.reduced
+    val moving = rememberMotionAllowed()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val track = Tone.text.copy(alpha = offAlpha)
+    // Animation states read only while drawing: a frame of a turn redraws the row and
+    // neither recomposes nor lays out anything.
+    val marks = List(count) { page -> rememberDotMark(on = page == current, still = still, offAlpha = offAlpha) }
     Row(
-        modifier.then(if (onPick == null) Modifier.clearAndSetSemantics { } else Modifier),
+        modifier
+            .then(if (onPick == null) Modifier.clearAndSetSemantics { } else Modifier)
+            .drawBehind {
+                val gap = (DOT_GAP / 2).roundToPx()
+                val dot = size.roundToPx()
+                val grow = pill.roundToPx() - dot
+                // Centred as the targets are: the caller may give the row more height than a mark needs.
+                val top = ((this.size.height.toInt() - dot) / 2).toFloat()
+                val corner = CornerRadius(dot / 2f)
+                var x = 0f
+                marks.forEachIndexed { page, mark ->
+                    val w = dot + grow * mark.share.value
+                    val left = if (rtl) this.size.width - x - gap - w else x + gap
+                    if (page == current && progress != null) {
+                        drawRoundRect(track, Offset(left, top), Size(w, dot.toFloat()), corner)
+                        val filled = w * dotFill(progress(), moving)
+                        if (filled > 0f) {
+                            drawRoundRect(mark.ink.value, Offset(if (rtl) left + w - filled else left, top), Size(filled, dot.toFloat()), corner)
+                        }
+                    } else {
+                        drawRoundRect(mark.ink.value, Offset(left, top), Size(w, dot.toFloat()), corner)
+                    }
+                    x += w + gap * 2
+                }
+            },
         horizontalArrangement = Arrangement.spacedBy(0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        for (page in 0 until count) {
+        marks.forEachIndexed { page, mark ->
+            val on = page == current
             Dot(
-                on = page == current,
+                on = on,
                 label = s.homeFeaturedPage(page + 1, count),
                 onClick = onPick?.let { pick -> { pick(page) } },
                 focusable = focusable,
-                large = large,
-                progress = progress.takeIf { page == current },
-                offAlpha = offAlpha,
+                interactions = mark.interactions,
+                width = if (on) pill else size,
+                height = size,
+                fill = progress?.takeIf { on }?.let { p -> { dotFill(p(), moving) } },
             )
         }
     }
+}
+
+/** What one mark is drawn from: how far it is a pill (0 a dot, 1 the pill) and its ink. */
+private class DotMark(val interactions: MutableInteractionSource, val share: State<Float>, val ink: State<Color>)
+
+@Composable
+private fun rememberDotMark(on: Boolean, still: Boolean, offAlpha: Float): DotMark {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val share = animateFloatAsState(
+        if (on) 1f else 0f,
+        Motion.standard(if (still) 0 else Motion.Slow),
+        label = "dotWidth",
+    )
+    val ink = animateColorAsState(
+        when {
+            on -> Tone.text
+            focused -> Tone.text.copy(alpha = 0.7f)
+            else -> Tone.text.copy(alpha = offAlpha)
+        },
+        Motion.standard(Motion.Fast),
+        label = "dotInk",
+    )
+    return DotMark(interactions, share, ink)
 }
 
 /** [CarouselDots] with a stretch position: one Canvas, laid out by [StretchDots], mirrored in RTL. */
@@ -310,27 +371,22 @@ internal object StretchDots {
     }
 }
 
+/**
+ * One mark's place in the row: its target for a tap, focus and a screen reader. It takes the width
+ * it will end at at once and draws nothing; the row draws every mark.
+ */
 @Composable
-private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: Boolean, large: Boolean, progress: (() -> Float)?, offAlpha: Float) {
-    val size = if (large) TV_DOT_SIZE else DOT_SIZE
-    val pill = if (large) TV_PILL_WIDTH else PILL_WIDTH
-    val still = rememberReducedMotion() || Motion.reduced
-    val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusedAsState()
-    val width by animateDpAsState(
-        if (on) pill else size,
-        Motion.standard(if (still) 0 else Motion.Slow),
-        label = "dotWidth",
-    )
-    val ink by animateColorAsState(
-        when {
-            on -> Tone.text
-            focused -> Tone.text.copy(alpha = 0.7f)
-            else -> Tone.text.copy(alpha = offAlpha)
-        },
-        Motion.standard(Motion.Fast),
-        label = "dotInk",
-    )
+private fun Dot(
+    on: Boolean,
+    label: String,
+    onClick: (() -> Unit)?,
+    focusable: Boolean,
+    interactions: MutableInteractionSource,
+    width: Dp,
+    height: Dp,
+    /** The share of this mark filled right now; only the page up's, while the dwell runs. */
+    fill: (() -> Float)?,
+) {
     Box(
         Modifier
             // The mark is small; the target round it is not.
@@ -352,40 +408,18 @@ private fun Dot(on: Boolean, label: String, onClick: (() -> Unit)?, focusable: B
             .padding(horizontal = DOT_GAP / 2, vertical = TARGET_PAD),
         contentAlignment = Alignment.Center,
     ) {
-        val moving = rememberMotionAllowed()
-        if (progress != null) {
-            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            val track = Tone.text.copy(alpha = offAlpha)
-            // One draw-only node: a tick invalidates this draw, never measure or layout.
-            Box(
-                Modifier
-                    .width(width)
-                    .height(size)
-                    .testTag(DOT_FILL_TAG)
-                    .semantics { this[DotFillFraction] = { dotFill(progress(), moving) } }
-                    .drawBehind {
-                        val r = CornerRadius(this.size.height / 2f)
-                        drawRoundRect(track, cornerRadius = r)
-                        val w = this.size.width * dotFill(progress(), moving)
-                        if (w > 0f) {
-                            drawRoundRect(
-                                ink,
-                                topLeft = Offset(if (rtl) this.size.width - w else 0f, 0f),
-                                size = Size(w, this.size.height),
-                                cornerRadius = r,
-                            )
-                        }
+        Spacer(
+            Modifier
+                .width(width)
+                .height(height)
+                .then(
+                    if (fill == null) {
+                        Modifier
+                    } else {
+                        Modifier.testTag(DOT_FILL_TAG).semantics { this[DotFillFraction] = fill }
                     },
-            )
-        } else {
-            Box(
-                Modifier
-                    .width(width)
-                    .height(size)
-                    .clip(CircleShape)
-                    .background(ink),
-            )
-        }
+                ),
+        )
     }
 }
 

@@ -66,6 +66,14 @@ class FrameStatsTest {
         assertTrue(kept.isEmpty())
     }
 
+    @Test fun aSillyDeadlineDoesNotMakeEveryFrameLate() {
+        assertEquals(30.0, FrameStats.allowedMs(30.0, 16.0))
+        assertEquals(16.0, FrameStats.allowedMs(2.0, 16.0))
+        assertEquals(32.0, FrameStats.allowedMs(0.0, 16.0))
+        assertEquals(32.0, FrameStats.allowedMs(-5.0, 16.0))
+        assertEquals(32.0, FrameStats.allowedMs(Double.NaN, 16.0))
+    }
+
     @Test fun cpuIgnoresSillyClocks() {
         assertEquals(50.0, FrameStats.cpuPct(500, 1000))
         assertEquals(0.0, FrameStats.cpuPct(500, 0))

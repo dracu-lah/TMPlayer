@@ -133,17 +133,94 @@ class FeaturedCarouselDotsTest {
             val before = width()
             assertTrue(before > 0f)
             rule.onNodeWithTag("carouselBox").performTouchInput { down(Offset(center.x, 40f)) }
-            rule.mainClock.advanceTimeByFrame()
+            // The stop is noted on the frame after the press.
+            rule.mainClock.advanceTimeBy(48)
             val held = width()
             rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
             // No jump to full on the press, and no drift while it is held.
-            assertEquals(before, held, 0.06f)
+            assertEquals(before, held, 0.08f)
             assertEquals(held, width(), 0.02f)
             rule.onNodeWithTag("carouselBox").performTouchInput { up() }
             rule.mainClock.advanceTimeByFrame()
             assertEquals(held, width(), 0.08f)
             rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs / 4L)
             assertTrue(width() > held + 0.04f)
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `five seconds inside one dwell redraw the dot ten times or so`() {
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    if (shown) {
+                        Box(Modifier.size(411.dp, 500.dp)) {
+                            FeaturedCarousel(
+                                picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+            rule.mainClock.advanceTimeByFrame()
+            // 48 ms is three whole frames of the test clock: just under five seconds in all.
+            val seen = (1..104).map {
+                rule.mainClock.advanceTimeBy(48)
+                rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
+            }.distinct()
+            assertTrue("$seen", seen.size in 8..11)
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `a hold between two ticks resumes exactly where it stopped, however often`() {
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    if (shown) {
+                        Box(Modifier.size(411.dp, 500.dp).testTag("carouselBox")) {
+                            FeaturedCarousel(
+                                picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+            fun fill() = rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
+            fun touch(ms: Long) {
+                rule.onNodeWithTag("carouselBox").performTouchInput { down(Offset(center.x, 40f)) }
+                rule.mainClock.advanceTimeBy(ms)
+                rule.onNodeWithTag("carouselBox").performTouchInput { up() }
+            }
+            // Ten runs of 400 ms, each shorter than a tick, with a hold after each.
+            repeat(10) {
+                rule.mainClock.advanceTimeBy(400)
+                touch(160)
+            }
+            assertEquals(4000f / Motion.HeroAdvanceMs, fill(), 0.06f)
+            rule.onNodeWithTag("carouselBox").performTouchInput { down(Offset(center.x, 40f)) }
+            rule.mainClock.advanceTimeBy(64)
+            val held = fill()
+            rule.mainClock.advanceTimeBy(2000)
+            assertEquals(held, fill(), 0f)
         } finally {
             shown = false
             rule.mainClock.advanceTimeByFrame()
