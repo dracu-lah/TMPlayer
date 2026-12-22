@@ -1,18 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  The main banner art with an amber band along the top, so the preview build's tile is told apart
-  from the real app's on a TV home screen.
--->
+<!-- The preview build's tile on a TV home screen: its yellow mark on its yellow ground. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/tv_banner_art" />
-
-    <!-- The preview build's mark. -->
+    <item android:drawable="@drawable/ic_launcher_background" />
     <item
-        android:width="320dp"
-        android:height="14dp"
-        android:gravity="top|fill_horizontal">
-        <shape android:shape="rectangle">
-            <solid android:color="#FFB300" />
-        </shape>
-    </item>
+        android:width="260dp"
+        android:height="260dp"
+        android:drawable="@drawable/ic_launcher_foreground"
+        android:gravity="center" />
 </layer-list>
