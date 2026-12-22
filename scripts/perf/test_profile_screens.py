@@ -18,6 +18,14 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(130.0, merge_rounds(rs)["home"]["pssMb"])
         self.assertEqual(0.0, merge_rounds(rs)["home"]["cpuPct"])
 
+    def test_new_fields_merge_and_strings_are_ignored(self):
+        rs = [{"about": {"build": "preview"}, "screens": {"home": {"hitchMsPerS": v, "openMs": o, "worstStage": "draw"}}}
+              for v, o in ((4, 0), (8, 90), (6, "x"))]
+        row = merge_rounds(rs)["home"]
+        self.assertEqual(6.0, row["hitchMsPerS"])
+        self.assertEqual(90.0, row["openMs"])
+        self.assertNotIn("worstStage", row)
+
     def test_garbage_is_skipped(self):
         rs = [None, {}, {"screens": []}, {"screens": {"a": {"p50": "x", "p90": float("nan"), "p99": True}}}, "junk"]
         self.assertEqual(0.0, merge_rounds(rs)["a"]["p50"])

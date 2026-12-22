@@ -19,6 +19,10 @@ object PerfTag {
      */
     var window: ((Any) -> () -> Unit)? = null
 
+    /** Set with [sink]; see [ready] and [count]. */
+    var readySink: ((String) -> Unit)? = null
+    var countSink: ((String, Long) -> Unit)? = null
+
     private var base = "launch"
     private val pages = ArrayList<Pair<Int, String>>()
     private var tokens = 0
@@ -28,6 +32,16 @@ object PerfTag {
         val to = sink ?: return
         base = name
         to(pages.lastOrNull()?.second ?: base)
+    }
+
+    /** The screen or page [name] has its content up: how long opening it took. */
+    fun ready(name: String) {
+        readySink?.invoke(name)
+    }
+
+    /** Something the profiler counts: `dropped` video frames, or `buffering` starting (1) and ending (0). */
+    fun count(key: String, value: Long) {
+        countSink?.invoke(key, value)
     }
 
     /** [name] is open over the screen; returns what [pop] takes, 0 when nothing is profiling. */

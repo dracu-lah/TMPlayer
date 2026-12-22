@@ -23,6 +23,7 @@ data class FrameSummary(
     val heapMb: Long = 0,
     val nativeMb: Long = 0,
     val pssMb: Long = 0,
+    val extras: ScreenExtras = ScreenExtras(),
 )
 
 /** The profiler's arithmetic, apart from Android so a test can hold it to garbage input. */
@@ -90,9 +91,17 @@ object FrameStats {
         }
     }
 
-    /** One JSON object: `{"device":..., "hz":..., "screens":{"home":{...}}}`. */
-    fun toJson(device: String, refreshHz: Float, screens: Map<String, FrameSummary>): String = buildString {
-        append("{\"device\":\"").append(esc(device)).append("\",\"hz\":").append(r(refreshHz.toDouble())).append(",\"screens\":{")
+    /** One JSON object: `{"device":..., "hz":..., "about":{...}, "screens":{"home":{...}}}`. */
+    fun toJson(
+        device: String,
+        refreshHz: Float,
+        screens: Map<String, FrameSummary>,
+        about: Map<String, String> = emptyMap(),
+    ): String = buildString {
+        append("{\"device\":\"").append(esc(device)).append("\",\"hz\":").append(r(refreshHz.toDouble()))
+        append(",\"about\":{")
+        append(about.entries.joinToString(",") { "\"${esc(it.key)}\":\"${esc(it.value)}\"" })
+        append("},\"screens\":{")
         var first = true
         for ((name, s) in screens) {
             if (!first) append(',')
@@ -113,8 +122,33 @@ object FrameStats {
             append(",\"heapMb\":").append(s.heapMb)
             append(",\"nativeMb\":").append(s.nativeMb)
             append(",\"pssMb\":").append(s.pssMb)
+            appendExtras(s.extras)
             append('}')
         }
         append("}}")
+    }
+
+    private fun StringBuilder.appendExtras(e: ScreenExtras) {
+        fun put(key: String, value: Any) = append(",\"").append(key).append("\":").append(value)
+        put("hitchMsPerS", r(e.hitchMsPerS))
+        put("motionMs", e.motionMs)
+        put("missed", e.missed)
+        put("longestGapMs", r(e.longestGapMs))
+        put("frozen", e.frozen)
+        for (stage in FrameStage.entries) put(stage.key + "Ms", r(e.slowStagesMs[stage] ?: 0.0))
+        put("worstStage", "\"" + (e.worstStage?.key ?: "") + "\"")
+        put("overrunMs", r(e.overrunMs))
+        put("visits", e.visits)
+        put("openMs", r(e.openMs))
+        put("readyMs", r(e.readyMs))
+        put("gcCount", e.gcCount)
+        put("gcMs", e.gcMs)
+        put("threads", e.threads)
+        put("thermal", e.thermal)
+        put("hz", r(e.hz))
+        put("batteryC", r(e.batteryC))
+        put("rebuffers", e.rebuffers)
+        put("rebufferMs", e.rebufferMs)
+        put("droppedFrames", e.droppedFrames)
     }
 }
