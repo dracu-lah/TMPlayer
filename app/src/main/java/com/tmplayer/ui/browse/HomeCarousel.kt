@@ -189,7 +189,8 @@ internal fun FeaturedCarousel(
                 val at = from + (withFrameMillis { it } - start).toFloat() / Motion.HeroAdvanceMs
                 if (at >= 1f) break
                 progress.floatValue = at
-                delay(DOT_STEP_MS)
+                // The last step is only what is left, so the page turns on time.
+                delay(minOf(DOT_STEP_MS, ((1f - at) * Motion.HeroAdvanceMs).toLong().coerceAtLeast(1L)))
             }
             progress.floatValue = 1f
             try {
@@ -306,8 +307,8 @@ internal fun FeaturedCarousel(
 
 private const val LOOP_CYCLES = 400
 
-/** How often the dwell clock moves the dot fill: about 4 a second, a pixel or two of a 24 dp pill. */
-private const val DOT_STEP_MS = 250L
+/** How often the dwell clock moves the dot fill: about 2 a second, under 2 dp of a 24 dp pill. */
+private const val DOT_STEP_MS = 500L
 
 internal fun loopPageCount(count: Int): Int = if (count > 1) count * LOOP_CYCLES else count.coerceAtLeast(1)
 

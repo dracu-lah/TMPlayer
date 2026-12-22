@@ -153,6 +153,39 @@ class FeaturedCarouselDotsTest {
     }
 
     @Test
+    fun `five seconds inside one dwell redraw the dot ten times or so`() {
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    if (shown) {
+                        Box(Modifier.size(411.dp, 500.dp)) {
+                            FeaturedCarousel(
+                                picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+            rule.mainClock.advanceTimeByFrame()
+            // 48 ms is three whole frames of the test clock: just under five seconds in all.
+            val seen = (1..104).map {
+                rule.mainClock.advanceTimeBy(48)
+                rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
+            }.distinct()
+            assertTrue("$seen", seen.size in 8..11)
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    @Test
     fun `in right to left the active dot fills from its right edge`() {
         var shown by mutableStateOf(true)
         rule.mainClock.autoAdvance = false
