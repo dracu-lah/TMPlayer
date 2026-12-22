@@ -1286,6 +1286,7 @@ internal fun BrowseScreen(
                     .underTvBar(pageFocus, barFocus, onUpToBar = { if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit) }),
             ) {
                 if (tvSearchOpen) {
+                    com.tmplayer.PerfPage("search")
                     TvSearchPage(
                         search = search,
                         state = searchState,

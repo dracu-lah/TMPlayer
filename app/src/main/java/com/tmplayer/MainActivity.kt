@@ -2629,7 +2629,16 @@ private fun Root() {
         // The debug frame profiler files frames under this name; release builds have no sink.
         androidx.compose.runtime.LaunchedEffect(screen) {
             // The browse screen names its own tab.
-            if (screen !is Screen.Chats) com.tmplayer.data.PerfTag.screen(screen::class.simpleName.orEmpty().lowercase())
+            // Spelled out: R8 renames the classes in the preview build.
+            val name = when (screen) {
+                is Screen.Media -> "media"
+                Screen.Settings -> "settings"
+                Screen.Downloads -> "downloads"
+                Screen.About -> "about"
+                Screen.AddChats -> "addchats"
+                Screen.Chats -> null
+            }
+            if (name != null) com.tmplayer.data.PerfTag.screen(name)
         }
         when (current) {
             is Screen.Chats -> {

@@ -621,6 +621,7 @@ private fun DetailScreen(
     ) {
         // Only the screenshot fixture sets this (ScreenshotBarsOverride); the app never does.
         if (ScreenshotBarsOverride.hidden) HideDialogBars()
+        com.tmplayer.PerfPage("detail")
         motion.Frame(onBack = stackedBack) {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         // Keyed by the video, so one opened from "More like this" starts at its top, and the one
