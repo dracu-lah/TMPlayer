@@ -186,14 +186,15 @@ object ScreenProfiler {
         val vsync = if (Build.VERSION.SDK_INT >= 26) m.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) else began - total
         val now = SystemClock.elapsedRealtimeNanos()
         synchronized(lock) {
-            // Before Android 12 a frame does not say its deadline: two budgets, for the frame drawn ahead.
-            val allowedMs = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.DEADLINE) / 1_000_000.0 else budgetMs * 2
+            // Before Android 12 a frame does not say its deadline.
+            val deadlineMs = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.DEADLINE) / 1_000_000.0 else 0.0
+            val allowedMs = FrameStats.allowedMs(deadlineMs, budgetMs)
             val b = bucket(current ?: return@synchronized)
             FrameStats.keep(b.ms, ms)
             b.drawn++
             b.hz = hz.toDouble()
             b.tally.frame(ms, vsync / 1_000_000.0, budgetMs, allowedMs)
-            if (ms > allowedMs) blame(b.tally, m)
+            if (ms > allowedMs) blame(b.tally, m, ms - allowedMs)
             val shown = vsync + total - openAt
             if (awaitFrame && shown >= 0) {
                 awaitFrame = false
@@ -213,7 +214,7 @@ object ScreenProfiler {
     }
 
     /** Where a slow frame's time went. */
-    private fun blame(tally: ScreenTally, m: FrameMetrics) {
+    private fun blame(tally: ScreenTally, m: FrameMetrics, overMs: Double) {
         if (Build.VERSION.SDK_INT < 24) return
         fun add(stage: FrameStage, metric: Int) = tally.stage(stage, m.getMetric(metric) / 1_000_000.0)
         add(FrameStage.Delay, FrameMetrics.UNKNOWN_DELAY_DURATION)
@@ -226,8 +227,7 @@ object ScreenProfiler {
         add(FrameStage.Swap, FrameMetrics.SWAP_BUFFERS_DURATION)
         if (Build.VERSION.SDK_INT >= 31) {
             add(FrameStage.Gpu, FrameMetrics.GPU_DURATION)
-            val over = m.getMetric(FrameMetrics.TOTAL_DURATION) - m.getMetric(FrameMetrics.DEADLINE)
-            if (over > 0) tally.overrun(over / 1_000_000.0)
+            tally.overrun(overMs)
         }
     }
 

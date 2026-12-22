@@ -42,6 +42,16 @@ class PageExitTest {
     @get:Rule
     val drain = DrainMainLooperRule()
 
+    /** Root() needs a signed in Telegram to run, so its use of the two is read from the source. */
+    @Test
+    fun `the phone's bar pages use the exit and go deaf`() {
+        val source = java.io.File("src/main/java/com/tmplayer/MainActivity.kt").readText()
+        val pages = source.substringBefore("label = \"phoneScreen\"").substringAfterLast("AnimatedContent(") +
+            source.substringAfter("label = \"phoneScreen\"").substringBefore("TelegramLinkHost(")
+        assertTrue("barPageExit()" in pages)
+        assertTrue(".deafWhile {" in pages)
+    }
+
     @Test
     fun `the old page is composed until the slide ends and takes no touch`() {
         var page by mutableIntStateOf(0)

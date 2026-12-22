@@ -241,7 +241,8 @@ fun CarouselDots(
                 val gap = (DOT_GAP / 2).roundToPx()
                 val dot = size.roundToPx()
                 val grow = pill.roundToPx() - dot
-                val top = TARGET_PAD.roundToPx().toFloat()
+                // Centred as the targets are: the caller may give the row more height than a mark needs.
+                val top = ((this.size.height.toInt() - dot) / 2).toFloat()
                 val corner = CornerRadius(dot / 2f)
                 var x = 0f
                 marks.forEachIndexed { page, mark ->

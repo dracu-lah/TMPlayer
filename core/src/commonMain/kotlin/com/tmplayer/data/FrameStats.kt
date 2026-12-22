@@ -46,6 +46,13 @@ object FrameStats {
     fun budgetMs(refreshHz: Float): Double =
         if (refreshHz.isNaN() || refreshHz < 24f || refreshHz > 500f) 1000.0 / 60.0 else 1000.0 / refreshHz
 
+    /**
+     * How long a frame may take: its own [deadlineMs], never under one vsync budget. A frame that
+     * names no deadline (0 or less) is allowed two budgets, for the frame drawn ahead.
+     */
+    fun allowedMs(deadlineMs: Double, budgetMs: Double): Double =
+        if (deadlineMs > 0.0) maxOf(deadlineMs, budgetMs) else budgetMs * 2
+
     /** Nearest-rank percentile of an ascending list; [p] is clamped to 0..100. 0.0 for an empty list. */
     fun percentile(sorted: List<Double>, p: Double): Double {
         if (sorted.isEmpty()) return 0.0

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
@@ -7,8 +8,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -17,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.theme.Motion
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -107,6 +112,18 @@ class CarouselDotsTest {
         assertEquals(composed, changes())
         assertEquals(laidOut, layouts)
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun inATallerRowTheMarksAreDrawnOnTheirTargets() {
+        compose.setContent { CarouselDots(count = 3, current = 0, modifier = Modifier.testTag("row").height(44.dp), progress = { 1f }) }
+        compose.waitForIdle()
+        val row = compose.onNodeWithTag("row", useUnmergedTree = true)
+        val box = row.fetchSemanticsNode().boundsInRoot
+        val mark = compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val pixels = row.captureToImage().toPixelMap()
+        val ground = pixels[0, 0]
+        assertNotEquals(ground, pixels[(mark.center.x - box.left).toInt(), (mark.center.y - box.top).toInt()])
     }
 
     @Test
