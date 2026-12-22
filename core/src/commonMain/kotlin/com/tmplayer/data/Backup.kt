@@ -312,7 +312,7 @@ object Backups {
         createdAt = createdAt,
         appVersion = appVersion,
         settings = settings.filter { (name, value) -> SETTINGS[name]?.let { fits(value, it) } == true },
-        metadata = mapOf("enabled" to metadata.enabled, "skip_times" to metadata.skipTimes, "trailers_in_app" to metadata.trailersInApp, "search_only_mine" to metadata.searchOnlyMine),
+        metadata = mapOf("enabled" to metadata.enabled, "skip_times" to metadata.skipTimes, "trailers_in_app" to metadata.trailersInApp, "search_only_mine" to metadata.searchOnlyMine, "search_only_mine_chosen" to true),
         favourites = favouritesOf(settings),
         recentSearches = RecentSearches.decode(settings[RECENT_SEARCHES] as? String),
         memory = settings.filter { (name, value) -> memoryKind(name)?.let { fits(value, it) } == true },
@@ -462,9 +462,11 @@ object Backups {
         val settings = valuesOf(root.optJSONObject("settings")) { name -> SETTINGS[name] }
         val metaJson = root.optJSONObject("metadata")
         val metadata = buildMap {
-            for (name in listOf("enabled", "skip_times", "trailers_in_app", "search_only_mine")) {
+            for (name in listOf("enabled", "skip_times", "trailers_in_app", "search_only_mine", "search_only_mine_chosen")) {
                 (metaJson?.opt(name) as? Boolean)?.let { put(name, it) }
             }
+            // An older backup wrote "false" for everybody, so without the mark it is no choice.
+            if (get("search_only_mine_chosen") != true && get("search_only_mine") == false) remove("search_only_mine")
         }
         return BackupRead.Ok(
             Backup(

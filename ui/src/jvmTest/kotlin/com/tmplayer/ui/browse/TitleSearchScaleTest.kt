@@ -88,6 +88,7 @@ class TitleSearchScaleTest {
             gate = MutableStateFlow(choice.value.ids), wholeGate = MutableStateFlow(null), choice = choice, cache = null,
             titleSource = titles,
         )
+        search.setOnlyMyChats(false)
         val started = testScheduler.currentTime
         show.indices.forEach { search.type(show.take(it + 1)) }
         while (search.state.value.shown.isEmpty()) {

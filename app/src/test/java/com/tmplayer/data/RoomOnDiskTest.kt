@@ -156,4 +156,28 @@ class RoomOnDiskTest {
         assertEquals(CacheShelf.Plan.Evict(listOf(11), 800L * 1024 * 1024), decision.plan)
         assertEquals(2, tdlibCalls)
     }
+
+    /** A stream to another app: the watched video is given up whatever Low storage mode says. */
+    @Test
+    fun aStreamForAnotherAppGivesUpTheWatchedVideoFirst() = runTest {
+        val gb = 1024L * 1024 * 1024
+        val store = PreferenceDataStoreFactory.createWithPath(
+            scope = backgroundScope,
+            produceFile = { temp.newFolder().resolve("s.preferences_pb").absolutePath.toPath() },
+        )
+        val settings = SettingsStore(store)
+        settings.rememberCachedVideo(sampleItem(sizeBytes = 3 * gb, fileId = 7).copy(messageId = 201L), "Chat")
+        val decision = RoomOnDisk.decide(
+            item = sampleItem(sizeBytes = 2 * gb),
+            alreadyCached = false,
+            partialBytes = 0L,
+            readFreeBytes = { gb + gb / 2 },
+            loadSettings = { settings },
+            resolveFileId = { it.fileId },
+            downloadedBytes = { 3 * gb },
+            measureKept = { 0L },
+            lowStorageAllowed = false,
+        )
+        assertTrue(decision.plan is CacheShelf.Plan.Evict)
+    }
 }

@@ -1315,6 +1315,19 @@ fun DownloadsScreen(
     val tvBody: LazyListScope.() -> Unit = body@{
         if (tab == ONGOING) {
             if (active.isNotEmpty()) {
+                // Above its rows, on their margins.
+                if (active.size > 1) {
+                    item(key = "queue-bulk") {
+                        TvQueueHeading(
+                            title = queueHeading(active),
+                            bulk = if (active.any { it.busy }) L.commonPauseAll else L.commonResumeAll,
+                            onBulk = {
+                                play(Haptic.Tap)
+                                if (active.any { it.busy }) OfflineDownloads.pauseAll(context) else OfflineDownloads.resumeAll(context)
+                            },
+                        )
+                    }
+                }
                 items(active, key = { "active_${it.fileId}" }) { progress ->
                     val key = "active_${progress.fileId}"
                     focusTarget(key) {
@@ -1336,19 +1349,6 @@ fun DownloadsScreen(
                                 onHold = { menuKey = key },
                             )
                         }
-                    }
-                }
-                // Under the rows, so it costs the first screen nothing.
-                if (active.size > 1) {
-                    item(key = "queue-bulk") {
-                        QueueHeading(
-                            title = queueHeading(active),
-                            bulk = if (active.any { it.busy }) L.commonPauseAll else L.commonResumeAll,
-                            onBulk = {
-                                play(Haptic.Tap)
-                                if (active.any { it.busy }) OfflineDownloads.pauseAll(context) else OfflineDownloads.resumeAll(context)
-                            },
-                        )
                     }
                 }
             } else {
@@ -1574,12 +1574,14 @@ fun DownloadsScreen(
             val running = active.firstOrNull { "active_${it.fileId}" == key }
             val item = remember(key) { row?.record?.toMediaItem() ?: running?.request?.item() } ?: return@let
             val f = LocalStrings.current.formatter
+            val name = com.tmplayer.ui.browse.rememberVideoName(item)
             com.tmplayer.ui.components.ChoiceSheet(
-                title = com.tmplayer.ui.browse.rememberVideoName(item),
+                title = name,
                 onDismiss = { detailsKey = null },
                 onClose = { detailsKey = null },
                 note = listOfNotNull(
-                    item.title,
+                    // Only where the file is named differently from the heading.
+                    item.title.takeIf { it != name },
                     // The card and the menu cut it to a line: here it is whole.
                     running?.takeIf { it.stage == OfflineDownloads.Stage.Failed }?.failure,
                     item.durationSec.takeIf { it > 0 }?.let { f.duration(it.toLong()) },
@@ -2450,36 +2452,42 @@ internal fun ActiveDownloadCard(
     // since that is space a viewer looking for room can get back (user, 2026-10-18).
     val held = stage != OfflineDownloads.Stage.Running && stage != OfflineDownloads.Stage.Moving &&
         progress.downloadedBytes > 0
-    val name = com.tmplayer.ui.browse.rememberVideoName(remember(progress.request) { progress.request.item() })
+    val item = remember(progress.request) { progress.request.item() }
+    val name = com.tmplayer.ui.browse.rememberVideoName(item)
     RowCard(accent = if (failed) MaterialTheme.colorScheme.error.copy(alpha = 0.5f) else null) {
-        Text(
-            name,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (held) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                s.downloadsUnfinishedOnDevice(size = s.formatter.bytes(progress.downloadedBytes)),
-                style = MaterialTheme.typography.bodySmall,
-                color = Tone.caution,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // The finished row's picture and words, so a video arriving is a row of the same list.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            VideoRowThumb(item = item, fraction = 0f, queueBadge = false)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (held) {
+                    Text(
+                        s.downloadsUnfinishedOnDevice(size = s.formatter.bytes(progress.downloadedBytes)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Tone.caution,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (failed) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            line,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (failed) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
         if (!failed) {
             Spacer(Modifier.height(10.dp))
             // A bar for every stage, so the cards are one shape and the list does not jump as
@@ -2934,6 +2942,16 @@ internal const val CANCEL_UNDO_MS = 5_000L
 
 /** How long a cancelled download is waited for to leave the queue before the remote moves on. */
 private const val ROW_GONE_WAIT_MS = 3_000L
+
+/** The queue's heading with the control that acts on all of it, over the running rows. */
+@Composable
+private fun TvQueueHeading(title: String, bulk: String, onBulk: () -> Unit) {
+    // On the rows' margins: the words where a group heading's are, the pill flush with the rows' end.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { TvGroupHeading(title) }
+        TvPill(bulk, null, onClick = onBulk)
+    }
+}
 
 /** "Downloaded" and "Auto-saved" over the television's two groups. */
 @Composable

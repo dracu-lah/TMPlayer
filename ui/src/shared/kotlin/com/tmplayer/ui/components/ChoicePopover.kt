@@ -46,6 +46,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -99,7 +100,7 @@ fun rememberPopoverAnchor(): PopoverAnchor = remember { PopoverAnchor() }
  * that opened it ([anchor]) the way the floating bar's profile popover grows out of the picture:
  * the floating surface, hairline and shadow, scaling in from the button's side. No radio buttons:
  * the chosen line is tinted in the accent with a tick at its end, and picking a line applies it
- * and closes the card. A tap outside, or Back, closes it too.
+ * and closes the card. A tap outside, or Back, closes it too; a television also has Close.
  *
  * Drawn where it is called, so call it last in a box that fills the screen.
  */
@@ -136,6 +137,9 @@ fun <T> ChoicePopover(
                 val _ = runCatching { focus.requestFocus() }
             }
         }
+        // A remote's picker ends in Close, as every other one does; a phone's or computer's card is
+        // a menu, closed by a tap outside.
+        if (!isTouch()) CloseButton(onDismiss, Modifier.align(Alignment.End).padding(4.dp))
     }
 }
 

@@ -6,7 +6,7 @@ import { cleanHomeChats, cleanResume, cleanSettings, parseJournal, parseLast, re
 const GARBAGE: unknown[] = [undefined, null, 0, -1, 1e999, NaN, '', 'x', 'x'.repeat(200_000), true, false, [], [1, 'a', null], {}, { a: 1 }, () => 1]
 
 test('good settings stand', () => {
-    const good = { theme: 'dark', sizeMin: 0, sizeMax: 1024, sizeChosen: true, sort: 'Name', posters: false, trailersInApp: true, searchOnlyMine: true, groupVersions: false, rewindMs: 5000, carousel: false, homeContinue: true, homeRecent: false, homeStarred: true, homeHideWatched: false, videoLayout: 'details', homeOrder: 'recent,continue', previewPictures: false }
+    const good = { theme: 'dark', sizeMin: 0, sizeMax: 1024, sizeChosen: true, sort: 'Name', posters: false, trailersInApp: true, searchOnlyMine: true, searchOnlyMineChosen: true, groupVersions: false, rewindMs: 5000, carousel: false, homeContinue: true, homeRecent: false, homeStarred: true, homeHideWatched: false, videoLayout: 'details', homeOrder: 'recent,continue', previewPictures: false }
     assert.deepEqual(cleanSettings(good), good)
     assert.deepEqual(cleanSettings({ rewindMs: null }), { rewindMs: null })
 })
@@ -32,6 +32,14 @@ test('garbage: a settings blob that is not an object is no settings', () => {
 test('an older build\'s keys and chosen chats are dropped', () => {
     const old = cleanSettings({ carousel: true, recentSource: 'chosen', recentChats: [-1001, 5], rows: 'big' })
     assert.deepEqual(old, { carousel: true })
+})
+
+test('search only my chats: an off stands only when it is marked as chosen', () => {
+    assert.equal(cleanSettings({ searchOnlyMine: false }).searchOnlyMine, undefined)
+    for (const mark of [false, 'true', 1, null, {}]) assert.equal(cleanSettings({ searchOnlyMine: false, searchOnlyMineChosen: mark }).searchOnlyMine, undefined)
+    assert.equal(cleanSettings({ searchOnlyMine: false, searchOnlyMineChosen: true }).searchOnlyMine, false)
+    assert.equal(cleanSettings({ searchOnlyMine: true }).searchOnlyMine, true)
+    assert.equal(cleanSettings({ searchOnlyMine: 'false', searchOnlyMineChosen: true }).searchOnlyMine, undefined)
 })
 
 test('the order of rows is text and nothing else', () => {

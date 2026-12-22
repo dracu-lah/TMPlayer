@@ -82,6 +82,7 @@ import com.tmplayer.ui.components.scrimDismiss
 import com.tmplayer.ui.components.swallowClicks
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.Role
+import com.tmplayer.ui.browse.nothingFoundTitle
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatAvatar
@@ -674,7 +675,7 @@ private fun buildRows(
             if (hidden.isEmpty()) {
                 // A pasted post link is answered by its own row; its words tidy away to nothing.
                 if (!com.tmplayer.data.GlobalSearch.isLinkOnly(query.text)) {
-                    add(PaletteRow.Note(s.searchNone(query.text)))
+                    add(PaletteRow.Note(ui.nothingFoundTitle(s, GlobalSearch.hasOtherKindResults(ui.groups, ui.filters, ui.query, matching.size))))
                     add(PaletteRow.Note(s.searchNoneDetail))
                 }
                 if (ui.noneAddedNote) add(PaletteRow.Note(s.searchNoneAdded))

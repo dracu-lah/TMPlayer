@@ -163,7 +163,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                     size = com.tmplayer.ui.components.ServiceBadgeSize.Line,
                 )
                 Text(if (msone) s.msoneTitle else if (submaker) s.submakerTitle else s.onlineResultsTitle, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 32)
+                com.tmplayer.ui.components.CloseButton(onClose)
             }
             Spacer(Modifier.height(8.dp))
             if (customSearch) {

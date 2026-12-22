@@ -31,8 +31,10 @@ const SETTINGS = {
     sort: z.enum(['Newest', 'Oldest', 'Name', 'Year', 'Size', 'Longest', 'LastPlayed', 'Unwatched']),
     posters: z.boolean(),
     trailersInApp: z.boolean(),
-    // The apps' search_only_mine: search reads the viewer's own chats alone (off by default).
+    // The apps' search_only_mine: search reads the viewer's own chats alone (on by default), and the
+    // mark that says the saved value is the viewer's own.
     searchOnlyMine: z.boolean(),
+    searchOnlyMineChosen: z.boolean(),
     // Milliseconds taken off a saved position when a video resumes; null is the app's default.
     rewindMs: z.nullable(z.number().check(z.gte(0), z.lte(600_000))),
     carousel: z.boolean(),
@@ -68,6 +70,8 @@ export function cleanSettings(saved: unknown): Partial<SettingsFields> {
         const ok = z.safeParse(schema, v)
         if (ok.success) out[key] = ok.data
     }
+    // Every save before wrote false, chosen or not: without the mark it is no choice.
+    if (out.searchOnlyMine === false && out.searchOnlyMineChosen !== true) delete out.searchOnlyMine
     return out as Partial<SettingsFields>
 }
 

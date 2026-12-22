@@ -1556,7 +1556,7 @@ internal fun PlayerMenu(
                 color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
-            OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 36)
+            com.tmplayer.ui.components.CloseButton(onClose)
         }
         HorizontalDivider()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) { body() }
@@ -2036,7 +2036,7 @@ internal fun BoxScope.EpisodesSheet(
                 modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
                 focusCurrent = true,
                 surface = FloatingTone.dialog,
-                trailing = { OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 36) },
+                trailing = { com.tmplayer.ui.components.CloseButton(onClose) },
             )
         }
     }
@@ -2062,7 +2062,7 @@ internal fun BoxScope.DetailsPanel(rows: () -> List<Pair<String, String>>, onClo
         Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.playerDetails, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                OverlayButton(TmIcons.Close, s.playerCloseDetailsHint, onClose, size = 32)
+                com.tmplayer.ui.components.CloseButton(onClose)
             }
             Spacer(Modifier.height(8.dp))
             lines.forEach { (label, value) ->
@@ -2228,7 +2228,7 @@ internal fun BoxScope.ShortcutSheet(onClose: () -> Unit, mac: Boolean = false, w
             Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(s.playerShortcuts, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 32)
+                    com.tmplayer.ui.components.CloseButton(onClose)
                 }
                 Spacer(Modifier.height(12.dp))
                 @Composable

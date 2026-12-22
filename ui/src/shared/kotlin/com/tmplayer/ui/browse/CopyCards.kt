@@ -1,5 +1,16 @@
 package com.tmplayer.ui.browse
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,12 +99,34 @@ object ChatBriefs {
         byId = HashMap<Long, ChatBrief>(chats.size * 2).also { map -> chats.forEach { map[it.id] = ChatBrief.of(it) } }
     }
 
+    /** Chats the list did not read (a pick reads only the picks), fetched as their cards open. */
+    private val fetched = mutableStateMapOf<Long, ChatBrief>()
+
+    suspend fun fetch(ids: List<Long>, read: suspend (Long) -> ChatSummary?) {
+        ids.distinct().filterNot { it in byId || it in fetched }.forEach { id ->
+            val chat = try {
+                read(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
+            if (chat != null) fetched[id] = ChatBrief.of(chat)
+        }
+    }
+
+    /** A sign out or an account switch. */
+    fun forget() {
+        byId = emptyMap()
+        fetched.clear()
+    }
+
     /**
      * The chat [id]: its known picture and name, else only [name] on a letter tile, else null (no
      * name is known, so the card shows no chat at all).
      */
     fun of(id: Long, name: String?): ChatBrief? =
-        byId[id] ?: name?.takeIf { it.isNotBlank() }?.let { ChatBrief(id, it, ChatKind.Group) }
+        byId[id] ?: fetched[id] ?: name?.takeIf { it.isNotBlank() }?.let { ChatBrief(id, it, ChatKind.Group) }
 }
 
 /** What a chip is about, so it takes its colour from one place ([copyChipTone]). */
@@ -513,34 +546,62 @@ const val COPY_MORE_TAG = "copy-more"
 /**
  * One version's details over the list: the file name and caption whole, then each fact on a line
  * of its own under its label. A bottom sheet on a phone or the desktop, a centred card on a
- * television; a swipe, Back, Esc or a tap outside closes it, and there is no close button.
+ * television; it ends in Close (a phone's sheet has it in the handle row), and a swipe, Back, Esc
+ * or a tap outside closes it too.
  */
 @Composable
 fun CopyDetailsSheet(details: CopyDetails, onClose: () -> Unit, tv: Boolean = !isTouch()) {
     val host = com.tmplayer.ui.components.LocalSheetHost.current?.takeIf { !tv }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val step = with(LocalDensity.current) { 120.dp.toPx() }
     val body: @Composable ColumnScope.() -> Unit = {
-        androidx.compose.foundation.layout.Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 560.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                details.fileName,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Tone.text,
-                modifier = Modifier.testTag(COPY_DETAILS_TAG).semantics { heading() },
-            )
-            details.caption?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
-            details.facts.forEach { (label, value) ->
-                Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.widthIn(min = 88.dp, max = 120.dp))
-                    Text(value, style = MaterialTheme.typography.bodyMedium, color = Tone.text, modifier = Modifier.weight(1f))
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
+            androidx.compose.foundation.layout.Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(scroll)
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(bottom = if (host == null) 0.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    details.fileName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Tone.text,
+                    modifier = Modifier.testTag(COPY_DETAILS_TAG).semantics { heading() },
+                )
+                details.caption?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
+                details.facts.forEach { (label, value) ->
+                    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.widthIn(min = 88.dp, max = 120.dp))
+                        Text(value, style = MaterialTheme.typography.bodyMedium, color = Tone.text, modifier = Modifier.weight(1f))
+                    }
                 }
+            }
+            // Under the words, not among them: the card opens at the name, and Close stays in view.
+            if (host == null) {
+                val close = remember { androidx.compose.ui.focus.FocusRequester() }
+                com.tmplayer.ui.components.CloseButton(
+                    onClose,
+                    Modifier
+                        .align(Alignment.End)
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .focusRequester(close)
+                        // Close is the card's one stop, so Up and Down move the words above it.
+                        .onPreviewKeyEvent { event ->
+                            val by = when (event.key) {
+                                Key.DirectionDown -> step
+                                Key.DirectionUp -> -step
+                                else -> return@onPreviewKeyEvent false
+                            }
+                            if (event.type == KeyEventType.KeyDown) scope.launch { scroll.animateScrollBy(by, Motion.standard()) }
+                            true
+                        },
+                )
+                if (tv) com.tmplayer.ui.components.FocusWhenUp(close, key = "copy-details")
             }
         }
     }

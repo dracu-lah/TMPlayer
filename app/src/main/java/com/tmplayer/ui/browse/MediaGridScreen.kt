@@ -3028,7 +3028,7 @@ internal fun VideoListRow(
  * nothing. No "Downloaded" or "Cached" corner: the page it sits on already says which the video is.
  */
 @Composable
-internal fun VideoRowThumb(item: MediaItem, fraction: Float, modifier: Modifier = Modifier) {
+internal fun VideoRowThumb(item: MediaItem, fraction: Float, modifier: Modifier = Modifier, queueBadge: Boolean = true) {
     val touch = isTouch()
     val s = LocalStrings.current
     val watched = if (fraction > 0f) WatchPoint(positionMs = (fraction * 10_000).toLong(), durationMs = 10_000) else null
@@ -3039,7 +3039,7 @@ internal fun VideoRowThumb(item: MediaItem, fraction: Float, modifier: Modifier 
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(Corner.Small)),
     ) {
-        MediaArt(item.copy(onDevice = false), watched, Modifier.fillMaxSize(), compact = true, poster = false, thumb = true)
+        MediaArt(item.copy(onDevice = false), watched, Modifier.fillMaxSize(), compact = true, poster = false, thumb = true, queueBadge = queueBadge)
         DurationBadge(length, Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = if (watched != null) 8.dp else 4.dp))
     }
 }
@@ -3174,6 +3174,8 @@ internal fun MediaArt(
      * fill most of a picture this size.
      */
     thumb: Boolean = false,
+    /** False where the row beside the picture already says what the queue is doing. */
+    queueBadge: Boolean = true,
 ) {
     val s = LocalStrings.current
     val named = rememberCover(item)
@@ -3228,7 +3230,7 @@ internal fun MediaArt(
         // where its copy is, then whether it has been watched. Two in one corner would overlap,
         // and a badge in every corner turns the picture into a form.
         val corner = Modifier.align(Alignment.TopStart).padding(inset)
-        val waiting = coming
+        val waiting = coming.takeIf { queueBadge }
         when {
             waiting != null -> TileBadge(
                 when (waiting.stage) {
