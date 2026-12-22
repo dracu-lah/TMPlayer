@@ -63,25 +63,29 @@ fun ExternalPlayHost(settings: SettingsStore, playHere: (MediaItem, String) -> U
         )
     }
 
+    val noRoom by ExternalPlayRouter.noRoom.collectAsStateWithLifecycle()
+    noRoom?.let { refusal ->
+        val s = LocalStrings.current
+        PlayHereSheet(s.externalNoRoomTitle, refusal.text, ExternalPlayRouter::playHereFromNoRoom, ExternalPlayRouter::dismissNoRoom)
+    }
+
     val closed by ExternalPlayRouter.closed.collectAsStateWithLifecycle()
     closed?.let { offer ->
         val s = LocalStrings.current
-        val first = remember { FocusRequester() }
-        ChoiceSheet(
-            title = s.externalClosedTitle(app = offer.appLabel),
-            note = s.externalClosedNote,
-            onDismiss = ExternalPlayRouter::dismissClosed,
-            onClose = ExternalPlayRouter::dismissClosed,
-        ) {
-            ChoiceList {
-                ChoiceLine(
-                    title = s.externalPlayInTmplayer,
-                    modifier = Modifier.focusRequester(first),
-                    onClick = ExternalPlayRouter::playHereFromClosed,
-                )
-                Spacer(Modifier.size(4.dp))
-            }
-            FocusOnOpen(first)
+        PlayHereSheet(s.externalClosedTitle(app = offer.appLabel), s.externalClosedNote, ExternalPlayRouter::playHereFromClosed, ExternalPlayRouter::dismissClosed)
+    }
+}
+
+/** A short why with "Play in TMPlayer" holding the remote's focus. */
+@Composable
+internal fun PlayHereSheet(title: String, note: String, onPlay: () -> Unit, onDismiss: () -> Unit) {
+    val s = LocalStrings.current
+    val first = remember { FocusRequester() }
+    ChoiceSheet(title = title, note = note, onDismiss = onDismiss, onClose = onDismiss) {
+        ChoiceList {
+            ChoiceLine(title = s.externalPlayInTmplayer, modifier = Modifier.focusRequester(first), onClick = onPlay)
+            Spacer(Modifier.size(4.dp))
         }
+        FocusOnOpen(first)
     }
 }
