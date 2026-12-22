@@ -285,7 +285,13 @@ private class OwnText(initial: String) {
             recent.clear()
             return
         }
-        if (recent.remove(text)) return
+        // A late echo: it also retires every older text the owner skipped over, so a later recent search
+        // or Clear that equals one of those is read as news, not as a stale echo.
+        val seen = recent.indexOf(text)
+        if (seen >= 0) {
+            repeat(seen + 1) { recent.removeFirst() }
+            return
+        }
         recent.clear()
         value = TextFieldValue(text, TextRange(text.length))
         externalCount++

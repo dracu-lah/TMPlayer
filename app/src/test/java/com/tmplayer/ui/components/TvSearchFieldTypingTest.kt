@@ -53,6 +53,9 @@ class TvSearchFieldTypingTest {
     /** What the owner holds: the typed text, answered [lagMs] late the way a view model flow does. */
     private var owner = ""
 
+    /** Sets the owner's text from outside the field (Clear, a recent search), as the screen does. */
+    private var setOwner: (String) -> Unit = {}
+
     private fun show(lagMs: Long) {
         FormFactor.override(true)
         owner = ""
@@ -61,6 +64,7 @@ class TvSearchFieldTypingTest {
                 Column(Modifier.fillMaxSize()) {
                     var shown by remember { mutableStateOf("") }
                     var pending by remember { mutableStateOf<String?>(null) }
+                    setOwner = { shown = it }
                     LaunchedEffect(pending) {
                         val p = pending ?: return@LaunchedEffect
                         delay(lagMs)
@@ -111,5 +115,25 @@ class TvSearchFieldTypingTest {
         show(lagMs = 0)
         typeCinma()
         rule.onNode(hasSetTextAction()).assertIsFocused()
+    }
+
+    @Test
+    fun `a recent search equal to a skipped prefix replaces the typed text`() {
+        show(lagMs = 100)
+        rule.onNode(hasClickAction()).performClick()
+        rule.waitForIdle()
+        for (c in "ab") {
+            rule.onNode(hasSetTextAction()).performTextInput(c.toString())
+            rule.mainClock.advanceTimeBy(20)
+            rule.waitForIdle()
+        }
+        // The owner only ever answers "ab": "a" was skipped and must not be remembered as a late echo.
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        rule.runOnIdle { setOwner("a") }
+        rule.mainClock.advanceTimeBy(100)
+        rule.waitForIdle()
+        rule.onNodeWithText("a").assertExists()
+        rule.onNodeWithText("ab").assertDoesNotExist()
     }
 }
