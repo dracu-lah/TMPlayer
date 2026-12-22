@@ -23,6 +23,9 @@ import kotlinx.coroutines.withContext
  *   goes out soon, still never more than twice a minute.
  * - On a low end device ([lowEnd]) nothing runs while the app is in the background ([foreground]
  *   false): the run waits, and [foregrounded] picks it up when the app is back.
+ * - Back in front ([foregrounded]) after [MIN_GAP_MS] without a run, one run is asked for. A change
+ *   heard from Telegram ([hear]) is read within seconds, at least [HEARD_GAP_MS] apart. Neither
+ *   runs in the background or during playback.
  * - A run that did not go through is tried again by itself ([Why.Retry]) once [holdUntil] says so
  *   (the back off with jitter, or a flood wait, [SyncRetry]); every other run nobody pressed for
  *   waits for it too, except a start (the app opened, Telegram connected), which waits only for a
@@ -45,6 +48,8 @@ class SyncScheduler(
      * 0 for no wait. A run the viewer asked for ([Why.Manual], [Why.TurnedOn]) never waits. Never throws.
      */
     private val holdUntil: suspend (Why) -> Long = { 0L },
+    /** True while a video is open in the player: no read asked for by [hear] or [foregrounded] runs then. */
+    private val playing: () -> Boolean = { false },
 ) {
     enum class Why(val settleMs: Long) {
         /** The app started, or Telegram connected. */
@@ -59,6 +64,12 @@ class SyncScheduler(
         /** The player is closing: the place is final. */
         LeftPlayer(LEAVE_SETTLE_MS),
 
+        /** The app is back in front with nothing held, and the last run is a while ago. */
+        Front(FRONT_SETTLE_MS),
+
+        /** Telegram said the sync file was written by someone else ([hear]). */
+        Heard(HEARD_SETTLE_MS),
+
         /** The viewer turned it on, or asked for Sync now. */
         TurnedOn(0L),
         Manual(0L),
@@ -67,6 +78,17 @@ class SyncScheduler(
     private var pending: Job? = null
     private var held: Why? = null
     private var generation = 0L
+
+    /** The read asked for by [hear], apart from [pending]; [hearing] while it still waits. */
+    private var heard: Job? = null
+    private var hearing = false
+    private var heardGeneration = 0L
+
+    /** Something was heard that could not be read then. */
+    private var missed = false
+
+    /** When the last run of any kind began. */
+    @Volatile private var lastStartAt = 0L
 
     /** How many runs [job] has been given: for tests and logs. */
     var runs: Int = 0
@@ -86,6 +108,8 @@ class SyncScheduler(
             delay(why.settleMs)
             // Time passed: the clock and the app's state may have changed, so look again.
             while (true) {
+                // Only for a viewer looking at the app: dropped, not held, once that is over.
+                if (why == Why.Front && (!foreground() || playing())) return@launch
                 if (lowEnd && !foreground() && !viewerAsked) {
                     synchronized(this@SyncScheduler) {
                         if (generation == token) held = why
@@ -102,6 +126,7 @@ class SyncScheduler(
             withContext(NonCancellable) {
                 if (synchronized(this@SyncScheduler) { generation != token }) return@withContext
                 runs++
+                lastStartAt = clock()
                 // A run that was cancelled (a switch) did not run: its pause does not start.
                 val ran = try {
                     job(why)
@@ -149,20 +174,89 @@ class SyncScheduler(
         ask(Why.Retry)
     }
 
-    /** The app came back to the front: a run held in the background goes on. */
+    /**
+     * The sync file changed on another device ([SyncEars]): read soon, apart from the schedule of
+     * writes, which it neither replaces nor pushes back. Never in the background or during
+     * playback: what was heard then is read on [foregrounded] or [playbackEnded].
+     */
+    fun hear() {
+        val token = synchronized(this) {
+            // One read already waits, and it will see this change too.
+            if (hearing) return
+            hearing = true
+            heardGeneration
+        }
+        val launched = scope.launch {
+            delay(Why.Heard.settleMs)
+            while (true) {
+                if (!foreground() || playing()) {
+                    synchronized(this@SyncScheduler) {
+                        if (heardGeneration == token) {
+                            missed = true
+                            hearing = false
+                        }
+                    }
+                    return@launch
+                }
+                val last = maxOf(lastStartAt, lastRunAt())
+                val gap = if (last in 1..clock()) HEARD_GAP_MS - (clock() - last) else 0L
+                val more = maxOf(gap, holdLeft(Why.Heard))
+                if (more <= 0L) break
+                delay(more)
+            }
+            withContext(NonCancellable) {
+                synchronized(this@SyncScheduler) {
+                    if (heardGeneration != token) return@withContext
+                    // A change from here on is after this read: it asks for its own.
+                    hearing = false
+                    lastStartAt = clock()
+                }
+                runs++
+                try {
+                    job(Why.Heard)
+                } catch (e: CancellationException) {
+                    // A switch: nothing to do.
+                } catch (e: Exception) {
+                    // The job files its own failure.
+                }
+            }
+        }
+        synchronized(this) { if (heardGeneration == token) heard = launched else launched.cancel() }
+    }
+
+    /** The player closed: what was heard meanwhile is read. */
+    fun playbackEnded() {
+        if (foreground() && synchronized(this) { missed.also { missed = false } }) hear()
+    }
+
+    /**
+     * The app came back to the front: a run held in the background goes on. With none held, what was
+     * heard meanwhile is read, or else the file is when the last run is [MIN_GAP_MS] old.
+     */
     fun foregrounded() {
-        val why = synchronized(this) { held.also { held = null } } ?: return
-        ask(why)
+        val why = synchronized(this) { held.also { held = null } }
+        if (why != null) ask(why)
+        if (playing()) return
+        if (synchronized(this) { missed.also { missed = false } }) return hear()
+        if (why != null || synchronized(this) { pending?.isActive == true }) return
+        // Never run yet: the start's own ask is the first one.
+        val last = lastRunAt()
+        if (last > 0L && clock() - last >= MIN_GAP_MS) ask(Why.Front)
     }
 
     /** Drops any waiting or held run, for a profile switch (HX88): what waited was the last profile's. */
     fun reset() {
-        val prev = synchronized(this) {
+        val (prev, listening) = synchronized(this) {
             generation++
+            heardGeneration++
             held = null
-            pending.also { pending = null }
+            hearing = false
+            missed = false
+            lastStartAt = 0L
+            pending.also { pending = null } to heard.also { heard = null }
         }
         prev?.cancel()
+        listening?.cancel()
     }
 
     /** How much of the pause after the last write a run for [why] still has to wait. */
@@ -176,6 +270,11 @@ class SyncScheduler(
     companion object {
         const val START_DELAY_MS = 8_000L
         const val PUSH_SETTLE_MS = 20_000L
+        const val FRONT_SETTLE_MS = 1_000L
+        const val HEARD_SETTLE_MS = 2_000L
+
+        /** Reads asked for by [hear] come at least this far apart. */
+        const val HEARD_GAP_MS = 30 * 1000L
         const val LEAVE_SETTLE_MS = 2_000L
 
         /** Writes come at least this far apart on their own: a few minutes. */

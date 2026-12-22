@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
@@ -41,10 +43,14 @@ class FavouritesBeyondPicksTest {
 
     private val dir: File = Files.createTempDirectory("fav-beyond").toFile()
 
+    private val models = mutableListOf<ChatListViewModel>()
+
     @After fun tearDown() {
         // Reset before Main: collectors left on Main by earlier classes must find a dispatcher (see HomeScaleTest).
         AddedChats.set(AddedChoice())
         ChatGate.set(null)
+        // Left collecting, a model is resumed while a later test sets the main dispatcher.
+        models.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
         dir.deleteRecursively()
     }
@@ -95,7 +101,7 @@ class FavouritesBeyondPicksTest {
         ChatGate.set(null)
         Dispatchers.setMain(UnconfinedTestDispatcher())
 
-        val model = ChatListViewModel(store)
+        val model = ChatListViewModel(store).also(models::add)
 
         runBlocking {
             withTimeout(10_000) {
