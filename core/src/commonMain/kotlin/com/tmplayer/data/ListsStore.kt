@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -33,9 +32,7 @@ class ListsStore internal constructor(private val store: DataStore<Preferences>)
         .flowOn(Dispatchers.Default)
 
     /** The lists as a screen shows them: in the order made, without the lines of a locked chat ([ChatGate]). */
-    val visible: Flow<List<VisibleList>> = all
-        .combine(ChatGate.allowed) { lists, allowed -> NamedListRules.visible(lists, allowed) }
-        .distinctUntilChanged()
+    val visible: Flow<List<VisibleList>> = ChatGate.gated(all) { lists, allowed -> NamedListRules.visible(lists, allowed) }
         .flowOn(Dispatchers.Default)
 
     suspend fun now(): NamedLists = all.first()

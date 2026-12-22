@@ -209,7 +209,8 @@ class BackgroundChecks : JobService() {
                 if (ProfileUnlock.hiddenNow() && Accounts.active.pin != null) return@withContext
                 // The kids lock and the chats the viewer added (HX27): no alert comes from a chat
                 // they never added.
-                val allowed = ChatGate.awaitBrowsing()
+                // Unread in time: no pass at all, or the alerts would forget what they had seen.
+                val allowed = (ChatGate.readBrowsing() ?: return@withContext).chats
                 if (newVideos) {
                     val alert = NewVideoAlerts.check(session.client, settings, allowed)
                     // With the app on screen the lists already show what came in.

@@ -2,6 +2,10 @@ package com.tmplayer.data
 
 import com.tmplayer.json.JSONArray
 import com.tmplayer.json.JSONObject
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.random.Random
 
 /**
@@ -64,6 +68,21 @@ data class AccountList(
  * keeps one profile's data is tagged with it and dropped once another profile is open.
  */
 data class AccountStamp(val generation: Long, val folder: String?)
+
+/** The open profile's stamp, for the code every platform shares. Only `Accounts` moves it. */
+internal object ProfileTurn {
+    @Volatile
+    var now = AccountStamp(0L, null)
+
+    private val stores = MutableStateFlow(now)
+
+    /** Follows [now] once the stores show that profile's keys: what is read after it is that profile's. */
+    val opened: StateFlow<AccountStamp> = stores.asStateFlow()
+
+    fun open(stamp: AccountStamp) {
+        stores.value = stamp
+    }
+}
 
 /** The rules of the profile list, apart from any disk. */
 object AccountRules {

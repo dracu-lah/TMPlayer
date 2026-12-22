@@ -1,0 +1,359 @@
+package com.tmplayer.data
+
+import com.tmplayer.platform.PlainLock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+
+/**
+ * The open profile's videos, as far as the app has listed them, kept on the device for browsing
+ * across chats by type, length, language, year, unwatched and genre.
+ *
+ * It is filled from the pages the app reads anyway ([com.tmplayer.online.KnownMedia.note]); nothing
+ * is ever fetched or scanned for it. The entries cannot be read but through [query] and [results],
+ * which apply the kids lock and the added chats as they are at that moment, and answer with nothing
+ * while either is still unread for the open profile. A screen that keeps a card up asks [shows] again as it draws.
+ *
+ * On the JVM `LibraryIndexDisk` keeps it between launches; the browser holds one session's.
+ */
+object LibraryIndex {
+    /** The most videos kept, the newest by upload. */
+    const val MAX = 20_000
+
+    /** The same on a television with little memory. */
+    const val MAX_WEAK_TV = 5_000
+
+    /** Listed videos waiting to be read into entries; past this [note] reads them itself. */
+    private const val PENDING_MAX = 2_000
+
+    private const val SHOW_KEY_MAX = 80
+
+    private val lock = PlainLock()
+    private val entries = HashMap<String, LibraryEntry>()
+    private val pending = ArrayList<MediaItem>()
+
+    /** Deleted before the kept file was read, so the read does not bring them back. */
+    private val gone = HashSet<String>()
+
+    /** The same for whole chats left before the kept file was read. */
+    private val goneChats = HashSet<Long>()
+
+    private var owner = AccountStamp(0L, null)
+    private var epoch = 0L
+    private var read = false
+    private var truncated = false
+
+    var limit: Int = MAX
+        set(value) {
+            field = value.coerceIn(1, MAX)
+        }
+
+    /** Reads the kept file in, once per profile; set by the platform's disk, null in the browser. */
+    internal var loader: (suspend () -> Unit)? = null
+
+    private val changes = MutableStateFlow(0)
+
+    /** Goes up whenever what [query] would answer may have changed, the gates aside. */
+    val version: StateFlow<Int> get() = changes
+
+    private val removed = MutableStateFlow(0)
+
+    /** Goes up when a video or a chat is taken out, which the file must hear of at once. */
+    val removals: StateFlow<Int> get() = removed
+
+    /**
+     * Videos a page listed. [stamp] is the profile the page was asked for: an answer arriving after
+     * a switch is dropped. Cheap: the names are read later, off the caller's thread.
+     */
+    fun note(list: Collection<MediaItem>, stamp: AccountStamp? = null) {
+        if (list.isEmpty()) return
+        val taken = lock.locked {
+            if (stamp != null && stamp != owner) return@locked false
+            pending.addAll(list)
+            if (pending.size > PENDING_MAX) drain()
+            true
+        }
+        if (taken) changed()
+    }
+
+    /** Messages Telegram says are deleted. */
+    fun remove(chatId: Long, messageIds: Collection<Long>) {
+        if (messageIds.isEmpty()) return
+        val dropped = lock.locked {
+            drain()
+            var any = !read
+            for (messageId in messageIds) {
+                val id = "$chatId:$messageId"
+                if (entries.remove(id) != null) any = true
+                if (!read) gone.add(id)
+            }
+            any
+        }
+        changed()
+        if (dropped) removed.update { it + 1 }
+    }
+
+    /** A chat the account left: nothing of it is kept. [stamp] is the profile that left it. */
+    fun removeChat(chatId: Long, stamp: AccountStamp? = null) {
+        var dropped = false
+        val taken = lock.locked {
+            if (stamp != null && stamp != owner) return@locked false
+            drain()
+            dropped = entries.values.removeAll { it.chatId == chatId } || !read
+            if (!read) goneChats.add(chatId)
+            true
+        }
+        if (taken) changed()
+        if (dropped) removed.update { it + 1 }
+    }
+
+    /** Genre bits by [LibraryEntry.id], learnt [at] epoch seconds. An id not held is skipped. */
+    fun setGenres(bits: Map<String, Long>, at: Int) {
+        lock.locked {
+            drain()
+            for ((id, genres) in bits) entries[id]?.let { entries[id] = it.copy(genres = genres, genresAt = at) }
+        }
+        changed()
+    }
+
+    /** Posters and details was turned off: the genres it brought go. */
+    suspend fun purgeGenres() {
+        loader?.invoke()
+        lock.locked {
+            drain()
+            for (entry in entries.entries) if (entry.value.genresAt != 0) entry.setValue(entry.value.copy(genres = 0, genresAt = 0))
+        }
+        changed()
+    }
+
+    /** Whether a card of [chatId] may still be drawn: ask as it is drawn, the lock can go on over it. */
+    fun shows(chatId: Long): Boolean = gatesRead(owner()) && KidsLock.allows(gate(), chatId)
+
+    /** The one way to read the index. Never call it before Home's first frame: it may read the file. */
+    suspend fun query(query: LibraryQuery): LibraryResult {
+        loader?.invoke()
+        ChatGate.awaitBrowsing()
+        return withContext(Dispatchers.Default) {
+            // A lock or a switch that lands while filtering makes the answer stale: filtered again.
+            repeat(3) {
+                val whose = owner()
+                if (!gatesRead(whose)) return@withContext LibraryResult.NONE
+                val allowed = gate()
+                var at = 0L
+                var cut = false
+                val held = lock.locked {
+                    drain()
+                    at = epoch
+                    cut = truncated
+                    entries.values.toList()
+                }
+                val result = LibraryFilter.run(held, query, allowed, cut)
+                if (gatesRead(whose) && allowed == gate() && at == epoch()) return@withContext result
+            }
+            LibraryResult.NONE
+        }
+    }
+
+    /** [query], answered again after every change of the index, the kids lock or the added chats. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun results(query: LibraryQuery): Flow<LibraryResult> =
+        combine<Any?, List<Any?>>(
+            changes,
+            ChatGate.allowed,
+            ChatGate.loaded,
+            ChatGate.readFor,
+            AddedChats.ids,
+            AddedChats.loaded,
+            AddedChats.readFor,
+        ) { it.toList() }.mapLatest { query(query) }.distinctUntilChanged()
+
+    /**
+     * Whether the entries of [whose] may be answered: its profile is still the open one, and both
+     * gates hold that profile's own values. The stamp moves before [switchTo] and before the
+     * stores are read again, so until then nothing is answered.
+     */
+    private fun gatesRead(whose: AccountStamp): Boolean =
+        whose == ProfileTurn.now && ChatGate.loaded.value && AddedChats.loaded.value &&
+            ChatGate.readFor.value == whose && AddedChats.readFor.value == whose
+
+    private fun gate(): Set<Long>? = AddedChats.gate(ChatGate.allowed.value, AddedChats.ids.value)
+
+    /** Another profile opened: nothing of the last one's stays in memory. */
+    internal fun switchTo(stamp: AccountStamp) {
+        val moved = lock.locked {
+            if (owner == stamp) return@locked false
+            owner = stamp
+            reset()
+            true
+        }
+        if (moved) changed()
+    }
+
+    /** Sign out. */
+    internal fun clear() {
+        lock.locked { reset() }
+        changed()
+    }
+
+    internal fun epoch(): Long = lock.locked { epoch }
+
+    /** The profile the entries are. */
+    internal fun owner(): AccountStamp = lock.locked { owner }
+
+    /** [owner] and [epoch], taken together. */
+    internal fun turn(): Pair<AccountStamp, Long> = lock.locked { owner to epoch }
+
+    internal fun isRead(): Boolean = lock.locked { read }
+
+    /** The kept file, read while the profile was at [at]; what was listed since wins over it. */
+    internal fun load(at: Long, kept: LibraryFile?) {
+        lock.locked {
+            if (at != epoch || read) return@locked
+            drain()
+            kept?.entries?.forEach { old ->
+                if (old.id in gone || old.chatId in goneChats) return@forEach
+                val now = entries[old.id]
+                if (now == null) entries[old.id] = old
+                else if (now.genresAt == 0) entries[old.id] = now.copy(genres = old.genres, genresAt = old.genresAt)
+            }
+            truncated = truncated || kept?.truncated == true
+            trim()
+            gone.clear()
+            goneChats.clear()
+            read = true
+        }
+    }
+
+    /** What to write, whose it is, and the [epoch] it belongs to. */
+    internal fun snapshot(): LibrarySnapshot = lock.locked {
+        drain()
+        LibrarySnapshot(owner, epoch, LibraryFile(entries.values.toList(), truncated))
+    }
+
+    private fun reset() {
+        entries.clear()
+        pending.clear()
+        gone.clear()
+        goneChats.clear()
+        read = false
+        truncated = false
+        epoch++
+    }
+
+    private fun changed() = changes.update { it + 1 }
+
+    private fun drain() {
+        if (pending.isEmpty()) return
+        for (item in pending) {
+            // A later piece of a video cut into byte pieces is not a video of its own.
+            if ((item.splitPiece?.number ?: 1) > 1 || item.messageId <= 0L) continue
+            val id = item.id
+            val old = entries[id]
+            entries[id] = entryOf(item).let { if (old == null) it else it.copy(genres = old.genres, genresAt = old.genresAt) }
+            gone.remove(id)
+        }
+        pending.clear()
+        trim()
+    }
+
+    private fun trim() {
+        if (entries.size <= limit) return
+        val newest = entries.values.sortedWith(compareByDescending<LibraryEntry> { it.date }.thenByDescending { it.messageId })
+        for (old in newest.drop(limit)) entries.remove(old.id)
+        truncated = true
+    }
+
+    private fun entryOf(item: MediaItem): LibraryEntry {
+        val name = item.parsedName
+        val episode = name.episode
+        val show = if (episode == null) "" else SeriesShelf.foldAccents(name.titleKey).take(SHOW_KEY_MAX)
+        return LibraryEntry(
+            chatId = item.chatId,
+            messageId = item.messageId,
+            showKey = show,
+            season = if (show.isEmpty()) 0 else name.season ?: 1,
+            episode = if (show.isEmpty()) 0 else episode ?: 0,
+            lengthSec = item.durationSec.coerceAtLeast(0),
+            date = item.date,
+            year = name.year ?: 0,
+            languages = item.traits.languages,
+            sensitive = item.sensitive,
+        )
+    }
+}
+
+internal data class LibrarySnapshot(val owner: AccountStamp, val epoch: Long, val file: LibraryFile)
+
+/** The index as it is kept. */
+internal data class LibraryFile(val entries: List<LibraryEntry>, val truncated: Boolean)
+
+/**
+ * The index as text: a header with the version and the count, one line per video, an end line.
+ * Anything that is not exactly that (cut, garbage, a newer version) reads as null, and the file
+ * is dropped and filled again as pages are read.
+ */
+internal object LibraryCodec {
+    private const val MAGIC = "TMLI"
+    private const val VERSION = 1
+    private const val END = "end"
+    private const val FIELDS = 12
+
+    fun encode(file: LibraryFile): String = buildString {
+        append(MAGIC).append('\t').append(VERSION).append('\t').append(file.entries.size).append('\t')
+        append(if (file.truncated) 1 else 0).append('\n')
+        for (e in file.entries) {
+            append(e.chatId).append('\t').append(e.messageId).append('\t').append(e.season).append('\t')
+            append(e.episode).append('\t').append(e.lengthSec).append('\t').append(e.date).append('\t')
+            append(e.year).append('\t').append(e.languages.joinToString(",")).append('\t')
+            append(if (e.sensitive) 1 else 0).append('\t').append(e.genres).append('\t').append(e.genresAt).append('\t')
+            for (c in e.showKey) append(if (c < ' ') ' ' else c)
+            append('\n')
+        }
+        append(END).append('\n')
+    }
+
+    fun decode(text: String): LibraryFile? {
+        val lines = text.splitToSequence('\n').iterator()
+        val head = lines.next().split('\t')
+        if (head.size != 4 || head[0] != MAGIC || head[1].toIntOrNull() != VERSION) return null
+        val count = head[2].toIntOrNull() ?: return null
+        if (count !in 0..LibraryIndex.MAX) return null
+        val entries = ArrayList<LibraryEntry>(count)
+        repeat(count) {
+            if (!lines.hasNext()) return null
+            entries.add(entry(lines.next()) ?: return null)
+        }
+        if (!lines.hasNext() || lines.next() != END) return null
+        return LibraryFile(entries, head[3] == "1")
+    }
+
+    private fun entry(line: String): LibraryEntry? {
+        val f = line.split('\t', limit = FIELDS)
+        if (f.size != FIELDS) return null
+        return LibraryEntry(
+            chatId = f[0].toLongOrNull() ?: return null,
+            messageId = f[1].toLongOrNull() ?: return null,
+            season = f[2].toIntOrNull() ?: return null,
+            episode = f[3].toIntOrNull() ?: return null,
+            lengthSec = f[4].toIntOrNull() ?: return null,
+            date = f[5].toIntOrNull() ?: return null,
+            year = f[6].toIntOrNull() ?: return null,
+            languages = if (f[7].isEmpty()) emptyList() else f[7].split(','),
+            sensitive = when (f[8]) {
+                "0" -> false
+                "1" -> true
+                else -> return null
+            },
+            genres = f[9].toLongOrNull() ?: return null,
+            genresAt = f[10].toIntOrNull() ?: return null,
+            showKey = f[11],
+        )
+    }
+}

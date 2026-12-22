@@ -666,6 +666,10 @@ class GarbageInputTest {
                 StorageNudge.sizeDue(5L, 1L, read, 1L)
             }
             survive("ChatGridDisk.decode", text) { ChatGridDisk.decode(text) }
+            survive("LibraryCodec.decode", text) {
+                LibraryCodec.decode(text)
+                LibraryCodec.decode("TMLI\t1\t1\t0\n" + text + "\nend\n")
+            }
             survive("ChatSnapshot.decode", text) { ChatSnapshot.decode(text) }
             // HX88: the profile list, whole, as one profile entry, and with a PIN line that is garbage.
             survive("AccountCodec.decode", text) {

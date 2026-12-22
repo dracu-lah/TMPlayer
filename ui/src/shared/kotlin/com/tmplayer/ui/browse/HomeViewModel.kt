@@ -744,12 +744,11 @@ class HomeViewModel(
             if (snapshot.rows.isNotEmpty()) {
                 // Built under the last run's kids lock and added chats: drawn only once both are read
                 // in this one and the rows are filtered by them, so a cold start fails closed.
-                if (com.tmplayer.data.ChatGate.loaded.value && com.tmplayer.data.AddedChats.loaded.value) {
+                if (com.tmplayer.data.ChatGate.readNow() && com.tmplayer.data.AddedChats.readNow()) {
                     seedCachedRows(snapshot.rows)
                 } else {
                     viewModelScope.launch {
-                        combine(com.tmplayer.data.ChatGate.loaded, com.tmplayer.data.AddedChats.loaded) { kids, added -> kids && added }
-                            .first { it }
+                        com.tmplayer.data.ChatGate.untilRead()
                         // Another profile opened meanwhile: these rows are not its own (HX88).
                         if (owner == com.tmplayer.data.Accounts.stamp && lastRows.isEmpty()) seedCachedRows(snapshot.rows)
                     }
