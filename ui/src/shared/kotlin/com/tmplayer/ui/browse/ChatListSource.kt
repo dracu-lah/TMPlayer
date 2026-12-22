@@ -1,0 +1,100 @@
+package com.tmplayer.ui.browse
+
+import com.tmplayer.data.Account
+import com.tmplayer.data.AuthState
+import com.tmplayer.data.ChatRepository
+import com.tmplayer.data.ChatSummary
+import com.tmplayer.data.ChatSync
+import com.tmplayer.data.FolderMembership
+import com.tmplayer.data.Td
+import com.tmplayer.data.TdSession
+import dev.g000sha256.tdl.dto.ChatListArchive
+import dev.g000sha256.tdl.dto.ChatListMain
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+
+/**
+ * Where [ChatListViewModel] reads the chat list from: TDLib ([TdChatListSource]) in the apps, a
+ * scripted account in the tests, so that loading, updates and an account switch can be driven.
+ */
+interface ChatListSource {
+    /** Waits for a signed in client. */
+    suspend fun authorized(): ChatListSession
+
+    /** The same with a connection, or null when none came in time. */
+    suspend fun connected(): ChatListSession?
+
+    /** Returns once the client is not signed in any more. */
+    suspend fun awaitSignedOut()
+
+    /** The ids of the account's folders. */
+    fun folderIds(): List<Int>
+}
+
+/** A chat's new place in the main list ([archived] false) or the archive; [order] 0 is out of it. */
+data class ChatPositionChange(val chatId: Long, val order: Long, val isPinned: Boolean, val archived: Boolean)
+
+/** One signed in client, as much of it as the chat list needs. */
+interface ChatListSession {
+    val generation: Long
+    fun isCurrent(): Boolean
+    suspend fun me(): Account?
+    suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int): ChatSync
+    suspend fun sync(limit: Int, known: List<ChatSummary>): ChatSync
+    suspend fun order(limit: Int): List<Long>
+    suspend fun membership(): FolderMembership
+    suspend fun summary(chatId: Long): ChatSummary?
+
+    val titles: Flow<Pair<Long, String>>
+
+    /** Chat id, mini thumbnail, photo file id. */
+    val photos: Flow<Triple<Long, ByteArray?, Int>>
+    val positions: Flow<ChatPositionChange>
+    val unreadCounts: Flow<Pair<Long, Int>>
+    val mutes: Flow<Pair<Long, Boolean>>
+}
+
+/** The live TDLib client. */
+object TdChatListSource : ChatListSource {
+    override suspend fun authorized(): ChatListSession = TdChatListSession(Td.awaitAuthorizedSession())
+
+    override suspend fun connected(): ChatListSession? = Td.awaitConnectedSessionOrNull()?.let(::TdChatListSession)
+
+    override suspend fun awaitSignedOut() {
+        Td.auth.first { it !is AuthState.Ready }
+    }
+
+    override fun folderIds(): List<Int> = Td.folders.value.map { it.id }
+}
+
+private class TdChatListSession(private val session: TdSession) : ChatListSession {
+    private val client = session.client
+    private val repository = ChatRepository(client)
+
+    override val generation get() = session.generation
+    override fun isCurrent() = session.isCurrent()
+    override suspend fun me() = Td.me(session)
+    override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int) =
+        repository.cachedChats(limit, known, archiveLimit)
+
+    override suspend fun sync(limit: Int, known: List<ChatSummary>) = repository.syncChats(limit, known)
+    override suspend fun order(limit: Int) = repository.chatOrder(limit)
+    override suspend fun membership() = repository.folderMembership()
+    override suspend fun summary(chatId: Long) = repository.summary(chatId)
+
+    override val titles get() = client.chatTitleUpdates.map { it.chatId to it.title }
+    override val photos get() = client.chatPhotoUpdates.map {
+        Triple(it.chatId, it.photo?.minithumbnail?.data, it.photo?.small?.id ?: 0)
+    }
+    override val positions get() = client.chatPositionUpdates.mapNotNull { update ->
+        val list = update.position.list
+        if (list !is ChatListMain && list !is ChatListArchive) return@mapNotNull null
+        ChatPositionChange(update.chatId, update.position.order, update.position.isPinned, list is ChatListArchive)
+    }
+    override val unreadCounts get() = client.chatReadInboxUpdates.map { it.chatId to it.unreadCount }
+    override val mutes get() = client.chatNotificationSettingsUpdates.map {
+        it.chatId to (!it.notificationSettings.useDefaultMuteFor && it.notificationSettings.muteFor > 0)
+    }
+}

@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Background
 import com.tmplayer.data.Account
-import com.tmplayer.data.AuthState
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.KidsLock
@@ -38,8 +37,6 @@ import com.tmplayer.data.WorkStatusWords
 import com.tmplayer.ui.components.StateAction
 import com.tmplayer.ui.components.UiState
 import com.tmplayer.ui.icons.TmIcons
-import dev.g000sha256.tdl.dto.ChatListArchive
-import dev.g000sha256.tdl.dto.ChatListMain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -101,6 +98,7 @@ class ChatListViewModel(
      * again draws it in its first frame. Null (the tests) keeps nothing between view models.
      */
     private val memory: com.tmplayer.data.QueryCache? = null,
+    private val source: ChatListSource = TdChatListSource,
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("ChatList")) {
 
     private val _state = MutableStateFlow<UiState<BrowseData>>(UiState.Loading(LOADING_CHATS))
@@ -212,23 +210,15 @@ class ChatListViewModel(
     private fun watchChatChanges() {
         viewModelScope.launch {
             while (true) {
-                val session = Td.awaitAuthorizedSession()
-                val client = session.client
+                val session = source.authorized()
                 try {
                     coroutineScope {
                         launch {
-                            client.chatTitleUpdates.collect { update ->
-                                edit(update.chatId) { it.copy(title = update.title) }
-                            }
+                            session.titles.collect { (chatId, title) -> edit(chatId) { it.copy(title = title) } }
                         }
                         launch {
-                            client.chatPhotoUpdates.collect { update ->
-                                edit(update.chatId) {
-                                    it.copy(
-                                        miniThumbnail = update.photo?.minithumbnail?.data,
-                                        photoFileId = update.photo?.small?.id ?: 0,
-                                    )
-                                }
+                            session.photos.collect { (chatId, thumbnail, fileId) ->
+                                edit(chatId) { it.copy(miniThumbnail = thumbnail, photoFileId = fileId) }
                             }
                         }
                         launch {
@@ -236,22 +226,14 @@ class ChatListViewModel(
                             // burst. Coalesced, so one read follows the burst rather than each
                             // update. The archive is watched too: moving a chat between the two
                             // lists is reported as a position in each, and there is a tab for it.
-                            client.chatPositionUpdates
-                                .filter {
-                                    it.position.list is ChatListMain ||
-                                        it.position.list is ChatListArchive
-                                }
+                            session.positions
                                 .onEach { update ->
                                     // The pin travels with the position, so it is read straight
                                     // off the update: re-reading the order alone would move a
                                     // freshly pinned chat while its row still said unpinned.
-                                    val archived = update.position.list is ChatListArchive
-                                    if (update.position.order != 0L) {
+                                    if (update.order != 0L) {
                                         val known = edit(update.chatId) {
-                                            it.copy(
-                                                isPinned = update.position.isPinned,
-                                                isArchived = archived,
-                                            )
+                                            it.copy(isPinned = update.isPinned, isArchived = update.archived)
                                         }
                                         // A chat this screen has never shown (HX44): queued for
                                         // fetchNewChats, bounded so a burst of them (a first sign
@@ -273,27 +255,17 @@ class ChatListViewModel(
                                 .conflate()
                                 .collect {
                                     delay(REORDER_SETTLE_MS)
-                                    val repository = ChatRepository(client)
-                                    fetchNewChats(repository)
-                                    reorder(repository)
+                                    fetchNewChats(session)
+                                    reorder(session)
                                 }
                         }
                         launch {
                             // Reading a chat somewhere else empties its badge here, which is what
                             // keeps the Unread tab a live list.
-                            client.chatReadInboxUpdates.collect { update ->
-                                edit(update.chatId) { it.copy(unreadCount = update.unreadCount) }
-                            }
+                            session.unreadCounts.collect { (chatId, unread) -> edit(chatId) { it.copy(unreadCount = unread) } }
                         }
                         launch {
-                            client.chatNotificationSettingsUpdates.collect { update ->
-                                edit(update.chatId) {
-                                    it.copy(
-                                        isMuted = !update.notificationSettings.useDefaultMuteFor &&
-                                            update.notificationSettings.muteFor > 0,
-                                    )
-                                }
-                            }
+                            session.mutes.collect { (chatId, muted) -> edit(chatId) { it.copy(isMuted = muted) } }
                         }
                     }
                 } catch (cancelled: CancellationException) {
@@ -302,7 +274,7 @@ class ChatListViewModel(
                     // The client went away with a sign-out. The loop waits for the next one.
                 }
                 // Nothing to collect from a dead client; wait for the session to be replaced.
-                Td.auth.first { it !is AuthState.Ready }
+                source.awaitSignedOut()
             }
         }
     }
@@ -315,9 +287,9 @@ class ChatListViewModel(
      * skipped rather than fetched again, so one settle window never doubles the round trips. Rows
      * TDLib no longer lists are dropped, which is what leaving a chat looks like from here.
      */
-    private suspend fun reorder(repository: ChatRepository) {
+    private suspend fun reorder(session: ChatListSession) {
         val current = chats ?: return
-        val order = runCatching { repository.chatOrder(limit) }.getOrNull() ?: return
+        val order = runCatching { session.order(limit) }.getOrNull() ?: return
         if (order.isEmpty()) return
         val byId = current.associateBy { it.id }
         // Arranged, not merely reordered. TDLib's order takes no view on pinning, so applying it
@@ -346,7 +318,7 @@ class ChatListViewModel(
      * that would be a `getChat` fan-out); it is safe now because the ids are bounded per settle
      * window by [NEW_CHAT_FETCH_CAP] rather than unbounded.
      */
-    private suspend fun fetchNewChats(repository: ChatRepository) {
+    private suspend fun fetchNewChats(session: ChatListSession) {
         if (pendingNewChats.isEmpty()) return
         val ids = pendingNewChats.toList()
         pendingNewChats.clear()
@@ -355,7 +327,7 @@ class ChatListViewModel(
         val fresh = ids.filterNot { it in known }
         if (fresh.isEmpty()) return
         val fetched = coroutineScope {
-            fresh.map { id -> async { runCatching { repository.summary(id) }.getOrNull() } }.awaitAll()
+            fresh.map { id -> async { runCatching { session.summary(id) }.getOrNull() } }.awaitAll()
         }.filterNotNull()
         if (fetched.isEmpty()) return
         // Read again rather than reused: the settle delay and the fetch itself both give a sign
@@ -441,6 +413,9 @@ class ChatListViewModel(
      */
     val everything: StateFlow<List<ChatSummary>> = _everything.asStateFlow()
 
+    /** The chat picker is open, or about to be: [everything] must hold every chat. */
+    fun wantEveryChat() {}
+
     /** When the list last finished syncing, for [refreshIfStale]. */
     private var syncedAt = 0L
 
@@ -480,13 +455,13 @@ class ChatListViewModel(
         _paging.value = now.copy(loading = true, failure = null)
         moreJob = viewModelScope.launch {
             try {
-                val session = Td.awaitConnectedSessionOrNull()
+                val session = source.connected()
                 if (session == null) {
                     _paging.value = _paging.value.copy(loading = false, failure = Failures.OFFLINE)
                     return@launch
                 }
                 val wanted = limit + ChatRepository.CHAT_LIMIT
-                val sync = ChatRepository(session.client).syncChats(limit = wanted, known = current)
+                val sync = session.sync(wanted, current)
                 if (!session.isCurrent()) return@launch
                 Td.noteFailure(sync.failure)
                 if (sync.chats.size >= current.size) {
@@ -571,7 +546,7 @@ class ChatListViewModel(
      * every chat of the account, so nothing reads them ahead of it, and a list read later keeps them
      * current only once they have been asked for.
      */
-    private fun folderIds(): List<Int> = Td.folders.value.map { it.id }
+    private fun folderIds(): List<Int> = source.folderIds()
 
     /**
      * The picker is open, or the Chats page shows a folder chip ([by]): reads the folders' members
@@ -595,13 +570,13 @@ class ChatListViewModel(
         foldersGaveUp = false
         publish()
         foldersJob = viewModelScope.launch {
-            val session = Td.awaitConnectedSessionOrNull()
+            val session = source.connected()
             if (session == null) {
                 foldersGaveUp = true
                 publish()
                 return@launch
             }
-            readFolders(ChatRepository(session.client), session)
+            readFolders(session)
         }
     }
 
@@ -610,15 +585,15 @@ class ChatListViewModel(
      * database TDLib has not filled yet that reads every chat of the account, and the list waited
      * for it before showing anything (HX8). The rows keep their folders meanwhile.
      */
-    private fun fillFolders(repository: ChatRepository, session: com.tmplayer.data.TdSession) {
-        if (foldersJob?.isActive == true || Td.folders.value.isEmpty()) return
-        foldersJob = viewModelScope.launch { readFolders(repository, session) }
+    private fun fillFolders(session: ChatListSession) {
+        if (foldersJob?.isActive == true || folderIds().isEmpty()) return
+        foldersJob = viewModelScope.launch { readFolders(session) }
     }
 
-    private suspend fun readFolders(repository: ChatRepository, session: com.tmplayer.data.TdSession) {
+    private suspend fun readFolders(session: ChatListSession) {
         val asked = folderIds()
         val found = try {
-            repository.folderMembership()
+            session.membership()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
@@ -641,7 +616,7 @@ class ChatListViewModel(
         }
         publish()
         // A folder appeared while this read ran: it is read too, as long as the picker is open.
-        if (folderReads.readOnWant(folderIds())) readFolders(repository, session)
+        if (folderReads.readOnWant(folderIds())) readFolders(session)
     }
 
     /**
@@ -694,8 +669,7 @@ class ChatListViewModel(
         asked = pressed
         syncingNow()
         val job = viewModelScope.launch {
-            val session = Td.awaitAuthorizedSession()
-            val repository = ChatRepository(session.client)
+            val session = source.authorized()
             try {
                 // Either local read may be briefly unavailable on the first Ready update after
                 // QR sign-in. Neither is treated as the final answer; the connected pass below
@@ -708,7 +682,7 @@ class ChatListViewModel(
                     // rows already in hand its ids are read to the ceiling, as cheap ids, and the
                     // list does not shrink to a page of the archive between two syncs (HX32).
                     val held = chats.orEmpty()
-                    repository.cachedChats(
+                    session.cached(
                         limit,
                         known = held.filter { it.isArchived },
                         archiveLimit = if (held.isEmpty()) ChatRepository.ARCHIVE_FIRST else ChatRepository.ARCHIVE_LIMIT,
@@ -719,7 +693,7 @@ class ChatListViewModel(
                     chats
                 }
                 account = try {
-                    Td.me(session) ?: account
+                    session.me() ?: account
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
@@ -735,7 +709,7 @@ class ChatListViewModel(
                 // socket is ready, without holding the saved library behind a connection wait.
                 // The wait is time-boxed, so a device that never gets a socket still gets its
                 // cached list rather than sitting on "Loading your chats…".
-                val connected = Td.awaitConnectedSessionOrNull()
+                val connected = source.connected()
                 if (connected == null) {
                     if (session.isCurrent() && chats == null) {
                         // Nothing cached and no line yet: the skeleton stays under a quiet "Connecting"
@@ -754,13 +728,13 @@ class ChatListViewModel(
                 // The connected pass always asks again: the answer before it may have been the
                 // cold-start snapshot, whose photo id is a placeholder. Written down afterwards
                 // for the next launch; content-equal writes are skipped in the store.
-                account = runCatching { Td.me(session) }.getOrNull() ?: account
+                account = runCatching { session.me() }.getOrNull() ?: account
                 val _ = account?.let { fresh ->
                     settings?.let { store -> runCatching { store.saveAccountSnapshot(fresh) } }
                 }
                 // Handed what the local read already produced, so the sync fetches only chats it
                 // has not seen rather than the whole list a second time.
-                val sync = repository.syncChats(limit = limit, known = chats.orEmpty())
+                val sync = session.sync(limit, chats.orEmpty())
                 // A failed sync is not an empty library. The pages that did arrive are still
                 // worth showing, and the flood wait inside the message is what stops Refresh
                 // from making the next attempt worse.
@@ -787,7 +761,7 @@ class ChatListViewModel(
                     failure = L.chatsSomeNotLoaded.takeIf { sync.partial },
                     partial = sync.partial,
                 )
-                if (session.isCurrent() && folderReads.readAfterLoad(folderIds())) fillFolders(repository, session)
+                if (session.isCurrent() && folderReads.readAfterLoad(folderIds())) fillFolders(session)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
@@ -877,7 +851,7 @@ class ChatListViewModel(
 
     /** The folders that could not be read: the failed ones of the last read, or all of them when it never happened. */
     private fun foldersFailed(): Set<Int> = membership?.failed
-        ?: if (foldersGaveUp) Td.folders.value.mapTo(HashSet()) { it.id } else emptySet()
+        ?: if (foldersGaveUp) folderIds().toHashSet() else emptySet()
 
     private fun publish() {
         _folderStatus.value = FolderStatus(foldersPending(), foldersFailed())
