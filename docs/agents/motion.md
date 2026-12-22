@@ -58,6 +58,21 @@ per form factor: `design/ux-system/index.html`.
 - **Television.** Minimal: focus scale and ring, page fades only when allowed, a flat colour pulse for
   placeholders (1.2 s, no gradient; `Motion.television`). Loaders use `IndeterminateSpinner`: on Android the
   platform ProgressBar, animated on the RenderThread, so it keeps turning when the main thread stalls. No hover or touch-only motion.
+- **Glide (television): jump first, glide after** (`ui/.../components/Glide.kt`). The row or page
+  takes its final place in one step; the layer holding it is put back by the distance moved and that
+  translation runs to 0 on `Motion.Standard`, read in `graphicsLayer` only: nothing is composed,
+  measured or laid out, and no frames at rest.
+  - `val glide = rememberGlide(gate)`, `Modifier.glide(glide, horizontal)`, and after the jump, in the
+    key's handler: `glide.step(distancePx, maxPx, Glide.RowMs or PageMs, ageMs, held)`. The distance is
+    positive towards the end in reading order; `glide` mirrors it for right to left.
+  - One glide per layer. A new press adds its distance, held to one card (`Glide.RowMax` 138 dp;
+    `Glide.PageMax` 48 dp down a page). A held key glides on every other step at most and rests within
+    160 ms of the release. A long frame goes on from the time left.
+  - `GlideGate`, one per screen visit: two frames over 50 ms end a glide, three such glides running
+    make every later step a cut.
+  - Reduce motion and the system's animations off make every step a cut. It is not a heavy effect:
+    `Motion.heavy` never decides it.
+  - Not wired into the rows yet.
 
 ## Press and entrance (`ui/.../components/Micro.kt`, `PressButtons.kt`)
 
