@@ -695,7 +695,9 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         }
         // The quick tour on its own (CP69): taken from the offer, or opened from Settings.
         val tour by state.settings.tourState.collectAsState(initial = com.tmplayer.data.SettingsStore.TourState.Done)
-        if (!setupPending && !gateUp && tour == com.tmplayer.data.SettingsStore.TourState.Pending) {
+        val tourUp = !setupPending && !gateUp && tour == com.tmplayer.data.SettingsStore.TourState.Pending
+        androidx.compose.runtime.SideEffect { state.shellPageUp = searchSeries != null || setupPending || gateUp || tourUp }
+        if (tourUp) {
             val tourScope = rememberCoroutineScope()
             CoverWindowControls()
             Surface(Modifier.fillMaxSize().windowDrag(), color = Tone.background) {

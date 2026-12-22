@@ -157,6 +157,8 @@ internal fun FeaturedCarousel(
     modifier: Modifier = Modifier,
     /** How far down the picture fades into the page; null is the desktop's, [TOP_FADE]. Deeper under the big-screen bar. */
     topFade: Dp? = null,
+    /** False while Home is covered or the window is away: the pages hold and nothing is drawn for them. */
+    active: Boolean = true,
 ) {
     Box(modifier.fillMaxWidth().height(height)) {
         if (picks == null) {
@@ -178,7 +180,7 @@ internal fun FeaturedCarousel(
         }
         // Every page's title logo looked up, fetched and decoded ahead, from the page up on, so a
         // turn shows the next page's logo at once.
-        com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, pager.currentPage)
+        if (active) com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, pager.currentPage)
 
         val still = rememberReducedMotion() || Motion.reduced
         val hover = remember { MutableInteractionSource() }
@@ -196,29 +198,35 @@ internal fun FeaturedCarousel(
             touchHeld = false
         }
         val auto = count > 1 && !still
-        val paused = hovered || focusedWithin || dragged || touchHeld
+        val paused = !active || hovered || focusedWithin || dragged || touchHeld
         // Ticks a pixel of the dot's fill at a time ([runHeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
         val settled = pager.settledPage
         val stepMs = rememberHeroDwellStepMs()
-        LaunchedEffect(settled, paused, auto, count, stepMs) {
+        val scope = rememberCoroutineScope()
+        // Counts the turns that were cut short, so the clock starts again on the page they stayed on.
+        var cutShort by remember { mutableIntStateOf(0) }
+        LaunchedEffect(settled, paused, auto, count, stepMs, cutShort) {
             if (progressPage != settled || progress.floatValue >= 1f) {
                 progress.floatValue = 0f
                 progressPage = settled
             }
             if (!auto || paused) return@LaunchedEffect
             runHeroDwell(progress, stepMs)
-            try {
-                pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
-            } catch (e: CancellationException) {
-                if (pager.settledPage == settled) {
-                    progress.floatValue = 0f
+            // Outside the effect, so a pause part way through the turn lets it land on a whole page.
+            scope.launch {
+                try {
+                    pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
+                } catch (e: CancellationException) {
+                    if (pager.settledPage == settled) {
+                        progress.floatValue = 0f
+                        cutShort++
+                    }
+                    throw e
                 }
-                throw e
             }
         }
-        val scope = rememberCoroutineScope()
         // Where the last turn is headed, so a second press before the first has landed goes one
         // further rather than to the same page again.
         var target by remember { mutableIntStateOf(pager.currentPage) }

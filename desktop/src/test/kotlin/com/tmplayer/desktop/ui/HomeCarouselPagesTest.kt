@@ -140,9 +140,9 @@ class HomeCarouselPagesTest {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 TmMaterialTheme(dark = true) {
                     if (shown) {
-                        Box(Modifier.size(1280.dp, 800.dp).drawWithContent { draws++; drawContent() }) {
+                        Box(Modifier.size(640.dp, 400.dp).drawWithContent { draws++; drawContent() }) {
                             FeaturedCarousel(
-                                picks = picks, height = featuredHeight(1280.dp, 800.dp), side = 24.dp, watch = SeriesWatch.None,
+                                picks = picks, height = 300.dp, side = 24.dp, watch = SeriesWatch.None,
                                 chatTitle = { "Film Club" }, onPlay = {}, onDetails = {},
                             )
                         }
@@ -170,7 +170,7 @@ class HomeCarouselPagesTest {
             last = now
         }
         assertTrue("$draws draws in 3 s", draws <= 3_000 / step + 1)
-        mainClock.advanceTimeBy(Motion.HeroAdvanceMs - 4_000L - 500L)
+        mainClock.advanceTimeBy(Motion.HeroAdvanceMs - 4_000L - 500L, ignoreFrameDuration = true)
         assertTrue(pageUp(1))
         draws = 0
         frames(1_000)

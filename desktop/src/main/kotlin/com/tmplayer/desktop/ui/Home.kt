@@ -407,6 +407,13 @@ internal fun HomeRowsView(
             carouselUnderBar && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)
         }.collect { tvBar.scrolled = it }
     }
+    // The hero holds while nothing of it can be seen: the window away, something over Home, or the rows scrolled past it.
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+    val heroActive by remember(state, list, window) {
+        androidx.compose.runtime.derivedStateOf {
+            window.isWindowFocused && !state.covered && list.firstVisibleItemIndex == 0
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (rows.isEmpty()) {
@@ -482,6 +489,7 @@ internal fun HomeRowsView(
                                     height = heroHeight,
                                     topFade = if (underBar > 0.dp) underBar * 1.2f else null,
                                     side = side,
+                                    active = heroActive,
                                     watch = watch,
                                     chatTitle = { titles[it].orEmpty() },
                                     onPlay = { state.openPlayer(it, startFromBeginning = false) },
