@@ -1,9 +1,5 @@
 package com.tmplayer.ui.online
 
-import com.tmplayer.ui.theme.Space
-import com.tmplayer.ui.browse.DetailRowFacts
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.Image
@@ -58,6 +54,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -84,12 +82,14 @@ import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.TrailerRoute
 import com.tmplayer.online.TrailerRules
 import com.tmplayer.ui.auth.QrCode
+import com.tmplayer.ui.browse.DetailRowFacts
 import com.tmplayer.ui.components.MediaArt
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Focus
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -203,14 +203,6 @@ fun MetaFactsLines(extras: MetaExtras?, modifier: Modifier = Modifier, maxLines:
     }
 }
 
-/**
- * Each site's score as plain text ("IMDb 7.8", "Rotten Tomatoes 91%", "Metacritic 74",
- * "AniList 82%"), with TMDB's own attributed mark when shown, wrapping to another line when narrow,
- * no more than [maxLines]. [limit] keeps only the first few (the Home carousel's one line),
- * [centered] centres them under centred text. An answer kept from before the scores were asked for
- * has only the provider's rating: it is shown as [provider]'s own score, like any other.
- */
-@OptIn(ExperimentalLayoutApi::class)
 /** The one rating of [extras] as [StarRating]; nothing, no gap, when there is none. */
 @Composable
 fun RatingLine(

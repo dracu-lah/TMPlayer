@@ -815,12 +815,13 @@ private fun EpisodeLine(
                 val stopped = point?.takeIf { it.positionMs > 0 && !finished }
                     ?.let { s.seriesStoppedAt(StreamStats.formatClock(it.positionMs)) }
                 val aired = remember(airDate, s) { airDate?.let { day(it, s) } }
+                // Where it was left comes first: a narrow row cuts the line's end, never that.
                 val meta = listOfNotNull(
+                    stopped ?: s.seriesWatchedLabel.takeIf { finished },
                     MediaMapper.formatDuration(item.durationSec).ifEmpty { null }
                         ?: runtimeMin?.takeIf { it in 1..MAX_RUNTIME_MIN }?.let { MediaMapper.formatDuration(it * 60) }?.ifEmpty { null },
                     aired.takeIf { tv || large },
                     item.takeIf { episode.copies.size > 1 && VideoCopies.heightOf(it) != null }?.copyQuality(),
-                    stopped ?: s.seriesWatchedLabel.takeIf { finished },
                     credit.takeIf { !compact },
                 ).joinToString("  ·  ")
                 val badge = when {
@@ -1482,9 +1483,11 @@ fun SeriesPanel(
                 }
             }
         }
+        // Without one, and none on its way, no slot is laid out: it would leave a double gap.
+        val hasOverview = !meta?.overview.isNullOrBlank() || (holdOverview && !unmatched)
         val overview: @Composable () -> Unit = {
             val text = meta?.overview?.takeIf { it.isNotBlank() }
-            if (text != null || (holdOverview && !unmatched)) {
+            if (hasOverview) {
                 Column(Modifier.then(if (large) Modifier.widthIn(max = LARGE_READING) else Modifier), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SynopsisSlot(
                         text,
@@ -1741,7 +1744,7 @@ fun SeriesPanel(
                             Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(12.dp)) { facts() }
                         }
                         actions()
-                        if (!wide) Box(Modifier.padding(pad)) { overview() }
+                        if (!wide && hasOverview) Box(Modifier.padding(pad)) { overview() }
                     }
                     Spacer(Modifier.height(4.dp))
                 }

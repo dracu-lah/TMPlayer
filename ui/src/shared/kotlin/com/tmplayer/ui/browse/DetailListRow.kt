@@ -1,6 +1,5 @@
 package com.tmplayer.ui.browse
 
-import com.tmplayer.ui.online.StarRating
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +44,7 @@ import com.tmplayer.ui.components.FormatBadge
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.online.StarRating
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers

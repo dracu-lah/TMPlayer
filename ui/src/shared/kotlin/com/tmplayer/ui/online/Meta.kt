@@ -1,6 +1,5 @@
 package com.tmplayer.ui.online
 
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -32,7 +31,6 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.draw.alpha
 import com.tmplayer.ui.components.BlurredPicture
@@ -57,10 +55,12 @@ import com.tmplayer.online.MetaWords
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.MetaProvider
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.layout.layout
 import com.tmplayer.ui.browse.neverShrink
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.pow
 
 /*
  * Posters and overviews in Compose, shared by the phone, the television and the desktop. Every
