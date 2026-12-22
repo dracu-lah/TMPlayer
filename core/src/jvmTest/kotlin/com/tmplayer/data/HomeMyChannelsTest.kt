@@ -95,6 +95,20 @@ class HomeMyChannelsTest {
         assertTrue(ChatSnapshot.decode(ChatSnapshot.encode(chats)).last().isSensitive)
     }
 
+    /** Hide watched hides videos, not channels: with every video watched the row stays, so Home is not empty. */
+    @Test
+    fun hideWatchedLeavesTheChannels() {
+        val seen = MediaItem(
+            chatId = 1, messageId = 1, fileId = 1, title = "clip.mp4", sizeBytes = 1, durationSec = 60,
+            mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 1, fileName = "clip.mp4",
+        )
+        val rows = HomeRows.build(
+            emptyList(), listOf(chat(1)), mapOf(1L to listOf(seen)), listOf(seen), recentMinStarred = 1,
+            layout = HomeLayout(hideWatched = true), hidden = HideWatched(keys = setOf(seen.progressKey)), channels = listOf(chat(1)),
+        )
+        assertEquals(listOf("MyChannels"), rows.map { it::class.simpleName })
+    }
+
     @Test
     fun laterNewsMovesNoChannel() {
         val chats = (1L..3L).map { ChatSummary(it, "C$it", null, 0, ChatKind.Channel) }
