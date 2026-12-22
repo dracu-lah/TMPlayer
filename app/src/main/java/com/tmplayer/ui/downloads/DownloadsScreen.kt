@@ -1315,6 +1315,19 @@ fun DownloadsScreen(
     val tvBody: LazyListScope.() -> Unit = body@{
         if (tab == ONGOING) {
             if (active.isNotEmpty()) {
+                // Above its rows, on their margins.
+                if (active.size > 1) {
+                    item(key = "queue-bulk") {
+                        TvQueueHeading(
+                            title = queueHeading(active),
+                            bulk = if (active.any { it.busy }) L.commonPauseAll else L.commonResumeAll,
+                            onBulk = {
+                                play(Haptic.Tap)
+                                if (active.any { it.busy }) OfflineDownloads.pauseAll(context) else OfflineDownloads.resumeAll(context)
+                            },
+                        )
+                    }
+                }
                 items(active, key = { "active_${it.fileId}" }) { progress ->
                     val key = "active_${progress.fileId}"
                     focusTarget(key) {
@@ -1336,19 +1349,6 @@ fun DownloadsScreen(
                                 onHold = { menuKey = key },
                             )
                         }
-                    }
-                }
-                // Under the rows, so it costs the first screen nothing.
-                if (active.size > 1) {
-                    item(key = "queue-bulk") {
-                        QueueHeading(
-                            title = queueHeading(active),
-                            bulk = if (active.any { it.busy }) L.commonPauseAll else L.commonResumeAll,
-                            onBulk = {
-                                play(Haptic.Tap)
-                                if (active.any { it.busy }) OfflineDownloads.pauseAll(context) else OfflineDownloads.resumeAll(context)
-                            },
-                        )
                     }
                 }
             } else {
@@ -1574,12 +1574,14 @@ fun DownloadsScreen(
             val running = active.firstOrNull { "active_${it.fileId}" == key }
             val item = remember(key) { row?.record?.toMediaItem() ?: running?.request?.item() } ?: return@let
             val f = LocalStrings.current.formatter
+            val name = com.tmplayer.ui.browse.rememberVideoName(item)
             com.tmplayer.ui.components.ChoiceSheet(
-                title = com.tmplayer.ui.browse.rememberVideoName(item),
+                title = name,
                 onDismiss = { detailsKey = null },
                 onClose = { detailsKey = null },
                 note = listOfNotNull(
-                    item.title,
+                    // Only where the file is named differently from the heading.
+                    item.title.takeIf { it != name },
                     // The card and the menu cut it to a line: here it is whole.
                     running?.takeIf { it.stage == OfflineDownloads.Stage.Failed }?.failure,
                     item.durationSec.takeIf { it > 0 }?.let { f.duration(it.toLong()) },
@@ -2934,6 +2936,16 @@ internal const val CANCEL_UNDO_MS = 5_000L
 
 /** How long a cancelled download is waited for to leave the queue before the remote moves on. */
 private const val ROW_GONE_WAIT_MS = 3_000L
+
+/** The queue's heading with the control that acts on all of it, over the running rows. */
+@Composable
+private fun TvQueueHeading(title: String, bulk: String, onBulk: () -> Unit) {
+    // On the rows' margins: the words where a group heading's are, the pill flush with the rows' end.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { TvGroupHeading(title) }
+        TvPill(bulk, null, onClick = onBulk)
+    }
+}
 
 /** "Downloaded" and "Auto-saved" over the television's two groups. */
 @Composable

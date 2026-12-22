@@ -3174,6 +3174,8 @@ internal fun MediaArt(
      * fill most of a picture this size.
      */
     thumb: Boolean = false,
+    /** False where the row beside the picture already says what the queue is doing. */
+    queueBadge: Boolean = true,
 ) {
     val s = LocalStrings.current
     val named = rememberCover(item)
@@ -3228,7 +3230,7 @@ internal fun MediaArt(
         // where its copy is, then whether it has been watched. Two in one corner would overlap,
         // and a badge in every corner turns the picture into a form.
         val corner = Modifier.align(Alignment.TopStart).padding(inset)
-        val waiting = coming
+        val waiting = coming.takeIf { queueBadge }
         when {
             waiting != null -> TileBadge(
                 when (waiting.stage) {

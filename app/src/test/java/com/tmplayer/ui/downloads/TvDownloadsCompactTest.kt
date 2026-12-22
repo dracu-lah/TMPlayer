@@ -28,6 +28,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.FormFactor
@@ -534,5 +536,28 @@ class TvDownloadsCompactTest {
     private fun keepCached(id: Long) = runBlocking {
         cache.held[id.toInt()] = 211L * 1024 * 1024
         settings.rememberCachedVideo(item(id, "Night market walk $id"), "Weekend series")
+    }
+
+    @Test
+    fun aRowWithNothingToSayGivesTheNameTheStateColumn() {
+        keep(1)
+        show()
+        val row = nodes(card(1)).single().boundsInRoot
+        val name = rule.onNodeWithText(names[1] + " 1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the name stops at ${name.width} of ${row.width}", name.width > row.width * 0.7f)
+    }
+
+    @Test
+    fun theQueueHeadingStandsAboveItsRowsOnTheirMargins() {
+        queue(50, OfflineDownloads.Stage.Running)
+        queue(51, OfflineDownloads.Stage.Paused)
+        val ux = show()
+        rule.onNodeWithText(L.commonPauseAll, useUnmergedTree = true).assertExists()
+        val rows = nodes(TV_CARD_TAG + "active_").map { it.boundsInRoot }
+        val pill = rule.onNode(hasText(L.commonPauseAll) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue("heading under the rows", pill.bottom <= rows.minOf { it.top })
+        assertEquals(rows.first().right, pill.right, 2f)
+        shot("queue-heading")
+        ux.settle(100)
     }
 }
