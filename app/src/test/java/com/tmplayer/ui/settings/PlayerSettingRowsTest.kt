@@ -108,7 +108,7 @@ class PlayerSettingRowsTest {
     fun `a television has no such row`() {
         show(SettingsPage.Playback, tv = true)
         assertTrue(drawn(L.settingsAutoplay))
-        assertTrue(!drawn(L.settingsVideosOpen))
+        assertTrue(rule.onAllNodes(hasText(L.settingsVideosOpen)).fetchSemanticsNodes().isEmpty())
     }
 
     private fun checkSoundRow(tv: Boolean, picture: String) {
@@ -129,6 +129,6 @@ class PlayerSettingRowsTest {
     fun `a phone shows the delay for every video and clears it`() = checkSoundRow(false, "sound-delay-phone")
 
     @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h1200dp-land-television-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w960dp-h4000dp-port-television-night-xhdpi")
     fun `a television does the same`() = checkSoundRow(true, "sound-delay-tv")
 }

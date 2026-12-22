@@ -11,6 +11,10 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
@@ -72,9 +76,17 @@ class SoundEverywhereFocusTest {
     }
 
     private class StandIn : SimpleBasePlayer(Looper.getMainLooper()) {
+        // One soundtrack: the timing lines are drawn only where there is sound to move.
+        private val sound = Tracks.Group(
+            TrackGroup("sound", Format.Builder().setId("a1").setSampleMimeType(MimeTypes.AUDIO_AAC).setLanguage("en").build()),
+            false,
+            intArrayOf(C.FORMAT_HANDLED),
+            booleanArrayOf(true),
+        )
+
         override fun getState(): State = State.Builder()
             .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
-            .setPlaylist(listOf(MediaItemData.Builder("v").setDurationUs(60_000_000L).build()))
+            .setPlaylist(listOf(MediaItemData.Builder("v").setDurationUs(60_000_000L).setTracks(Tracks(listOf(sound))).build()))
             .setPlaybackState(Player.STATE_READY)
             .build()
     }
