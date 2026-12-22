@@ -23,9 +23,9 @@ object Translator {
     @Volatile
     var pseudoEnabled: Boolean = false
 
-    private val englishPatterns: Map<String, Icu.Pattern> by lazy {
-        val source = resource(Languages.ENGLISH) ?: error("i18n/en.json is missing")
-        parse(source).mapValues { Icu.parse(it.value) }
+    private val englishPatterns: Map<String, LazyPattern> by lazy {
+        val texts = texts(Languages.ENGLISH) ?: error("i18n/en.json is missing")
+        texts.mapValues { LazyPattern(it.value) }
     }
 
     private val state: MutableStateFlow<Messages> by lazy { MutableStateFlow(english()) }
@@ -76,34 +76,45 @@ object Translator {
     fun load(tag: String): Messages = when (tag) {
         Languages.ENGLISH -> english()
         Languages.PSEUDO -> pseudo(englishPatterns)
-        else -> build(tag, resource(tag), englishPatterns)
+        else -> messagesOf(tag, texts(tag), englishPatterns)
     }
 
     /** The pseudo-locale over [english]: same keys and arguments, accented text. */
-    internal fun pseudo(english: Map<String, Icu.Pattern>): Messages =
+    internal fun pseudo(english: Map<String, LazyPattern>): Messages =
         Messages(Languages.PSEUDO, english.mapValues { it.value.mapText(Pseudo::accent) }, english, pseudo = true)
 
     /**
      * [tag]'s messages from its catalog JSON over [english]. A translation that does not parse, or
-     * that uses an argument the English does not pass, is dropped so that key reads in English.
+     * that uses an argument the English does not pass, reads in English when it is asked for.
      */
-    internal fun build(tag: String, json: String?, english: Map<String, Icu.Pattern>): Messages {
-        val own = HashMap<String, Icu.Pattern>()
-        if (json != null) {
-            val entries = runCatching { parse(json) }
-                .onFailure { Logger.w(TAG, "i18n/$tag.json does not parse", it) }
-                .getOrDefault(emptyMap())
-            for ((key, text) in entries) {
-                val reference = english[key] ?: continue
-                val pattern = runCatching { Icu.parse(text) }.getOrNull()
-                if (pattern == null || !reference.args.keys.containsAll(pattern.args.keys)) {
-                    Logger.w(TAG, "$tag: $key does not match the English, using English")
-                    continue
-                }
-                own[key] = pattern
-            }
-        }
+    internal fun build(tag: String, json: String?, english: Map<String, LazyPattern>): Messages =
+        messagesOf(tag, json?.let { fromJson(tag, it) }, english)
+
+    private fun messagesOf(tag: String, texts: Map<String, String>?, english: Map<String, LazyPattern>): Messages {
+        val own = HashMap<String, LazyPattern>((texts?.size ?: 0) * 2)
+        texts?.forEach { (key, text) -> if (key in english) own[key] = LazyPattern(text) }
         return Messages(tag, own, english)
+    }
+
+    private fun fromJson(tag: String, json: String): Map<String, String>? =
+        runCatching { parse(json) }.onFailure { Logger.w(TAG, "i18n/$tag.json does not parse", it) }.getOrNull()
+
+    /**
+     * [tag]'s keys and texts: the catalog handed to [provide], else the flat file the build wrote,
+     * else the JSON. Null when there is no readable catalog.
+     */
+    private fun texts(tag: String): Map<String, String>? =
+        provided[tag]?.let { fromJson(tag, it) }
+            ?: textsFrom(tag, bundledCatalog(tag, "flat"), null)
+            ?: resource(tag)?.let { fromJson(tag, it) }
+
+    /** [flat] when it is whole, else [json]: a damaged flat file never loses a language. */
+    internal fun textsFrom(tag: String, flat: String?, json: String?): Map<String, String>? {
+        if (flat != null) {
+            FlatCatalog.read(flat)?.let { return it }
+            Logger.w(TAG, "i18n/$tag.flat is damaged, reading the JSON")
+        }
+        return json?.let { fromJson(tag, it) }
     }
 
     /** A catalog's JSON as dotted keys to message text. */
@@ -130,11 +141,11 @@ object Translator {
      */
     fun hasCatalog(tag: String): Boolean =
         tag == Languages.ENGLISH || translated[tag] ?: run {
-            val has = resource(tag)?.let { json -> runCatching { parse(json).isNotEmpty() }.getOrDefault(false) } ?: false
+            val has = !texts(tag).isNullOrEmpty()
             translated = translated + (tag to has)
             has
         }
 
     /** `i18n/<tag>.json` from the classpath (or [provide]), or null when that language has no catalog yet. */
-    fun resource(tag: String): String? = provided[tag] ?: bundledCatalog(tag)
+    fun resource(tag: String): String? = provided[tag] ?: bundledCatalog(tag, "json")
 }
