@@ -54,7 +54,7 @@ import kotlin.time.TimeSource
 object TvReach {
     enum class Edge { Top, Bottom }
 
-    internal class Spot(val edge: Edge, val focus: FocusRequester)
+    internal class Spot(val edge: Edge, val priority: TvNoticeStack.Priority, val focus: FocusRequester)
 
     private val spots = mutableStateListOf<Spot>()
 
@@ -73,7 +73,8 @@ object TvReach {
     fun shown(edge: Edge): Boolean = spots.any { it.edge == edge }
 
     /**
-     * The remote goes into the newest card on [edge], to come back to [from] (else the last return
+     * The remote goes into the last card of [edge]'s stack (the lowest priority, the newest of
+     * those: the one furthest from the outward end), to come back to [from] (else the last return
      * point) when it leaves. True if there was one to go into.
      */
     fun enter(edge: Edge, from: FocusRequester? = null): Boolean {
@@ -86,8 +87,8 @@ object TvReach {
     }
 
     /**
-     * The card on [spot]'s edge next to it: the next older one ([older]) or the next newer one, as
-     * Up (outward) and Down (back) step through a stack of top cards. Null at the end of the stack.
+     * The card on [spot]'s edge next to it: the one before it in the stack ([older]) or after it,
+     * as Up (outward) and Down (back) step through a stack of top cards. Null at the end of the stack.
      */
     internal fun neighbour(spot: Spot, older: Boolean): FocusRequester? {
         val same = spots.filter { it.edge == spot.edge }
@@ -96,8 +97,10 @@ object TvReach {
         return same.getOrNull(if (older) at - 1 else at + 1)?.focus
     }
 
+    /** Kept in the order the notices stand ([TvNoticeStack.Priority]), not the order they came. */
     internal fun add(spot: Spot) {
-        spots.add(spot)
+        val at = spots.indexOfFirst { it.priority > spot.priority }
+        if (at < 0) spots.add(spot) else spots.add(at, spot)
     }
 
     /** A card gone: if it had the remote, the remote goes back where it came from. */
@@ -182,14 +185,19 @@ fun Modifier.tvReturnPoint(requester: FocusRequester): Modifier =
 /**
  * A banner or a line with buttons that does not take the remote but can be reached from [edge]
  * of the screen (see [TvReach]). [onHeld] says while the remote is in it, for one that would go
- * by itself to stay up. Nothing on a phone or a desktop.
+ * by itself to stay up. [priority] is where it stands among several ([TvNoticeStack]); a banner is
+ * the connection's. Nothing on a phone or a desktop.
  */
 @Composable
-fun Modifier.tvReachable(edge: TvReach.Edge, onHeld: (Boolean) -> Unit = {}): Modifier {
+fun Modifier.tvReachable(
+    edge: TvReach.Edge,
+    priority: TvNoticeStack.Priority = TvNoticeStack.Priority.Connection,
+    onHeld: (Boolean) -> Unit = {},
+): Modifier {
     if (isTouch()) return this
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
-    val spot = remember(edge) { TvReach.Spot(edge, focus) }
+    val spot = remember(edge, priority) { TvReach.Spot(edge, priority, focus) }
     var held by remember { mutableStateOf(false) }
     val gate = remember { Gate() }
     DisposableEffect(spot) {
@@ -290,7 +298,7 @@ private fun arrow(event: KeyEvent): FocusDirection? = when (event.key) {
 /**
  * The arrows inside a reachable card: they move between its buttons; at its edge, the outward
  * arrow (Up for a top card) stays, and any other leaves the way the remote came; with several
- * cards on the edge, Up goes to the next older one and Down back to the newer. Every arrow is
+ * cards on the edge, Up goes to the next one up the stack and Down back. Every arrow is
  * used here, so none reaches the screen behind.
  */
 private fun reachableKey(event: KeyEvent, edge: TvReach.Edge, spot: TvReach.Spot, manager: FocusManager, gate: Gate, leave: () -> Unit): Boolean {
@@ -299,8 +307,8 @@ private fun reachableKey(event: KeyEvent, edge: TvReach.Edge, spot: TvReach.Spot
     val outward = if (edge == TvReach.Edge.Top) FocusDirection.Up else FocusDirection.Down
     val inward = if (edge == TvReach.Edge.Top) FocusDirection.Down else FocusDirection.Up
     if (dir == outward || dir == inward) {
-        // With several cards stacked on the edge, the outward arrow steps to the next older one and
-        // the inward arrow back to the next newer one; the end of the stack keeps (outward) or
+        // With several cards stacked on the edge, the outward arrow steps to the next one outward
+        // and the inward arrow back; the end of the stack keeps (outward) or
         // leaves (inward).
         val next = TvReach.neighbour(spot, older = dir == outward)
         if (next != null && runCatching { next.requestFocus() }.getOrDefault(false)) return true

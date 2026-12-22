@@ -162,6 +162,7 @@ fun TvNoticePill(label: String, kind: ToastKind, onClick: () -> Unit, modifier: 
  * action, a Dismiss pill. It never takes the remote: Up from the header goes in ([tvReachable]),
  * Left and Right walk the pills, Back closes it. [onHeld] says while the remote is inside, so a
  * timer can wait. An action runs, then [onDismiss] closes the card. Place it with [tvNoticePlacement].
+ * A card with no [actions] has nothing to press, so the remote cannot go into it at all.
  */
 @Composable
 fun TvNoticeCard(
@@ -172,12 +173,17 @@ fun TvNoticeCard(
     modifier: Modifier = Modifier,
     animateIcon: Boolean = true,
     onHeld: (Boolean) -> Unit = {},
+    priority: TvNoticeStack.Priority = TvNoticeStack.Priority.Toast,
 ) {
     var held by remember { mutableStateOf(false) }
     val latestHeld = rememberUpdatedState(onHeld)
-    val reach = Modifier.tvReachable(TvReach.Edge.Top) {
-        held = it
-        latestHeld.value(it)
+    val reach = if (actions.isEmpty()) {
+        Modifier
+    } else {
+        Modifier.tvReachable(TvReach.Edge.Top, priority) {
+            held = it
+            latestHeld.value(it)
+        }
     }
     // After tvReachable's own Back, so this one wins: Back inside closes the notice, and the
     // card going away gives the remote back where it was.
