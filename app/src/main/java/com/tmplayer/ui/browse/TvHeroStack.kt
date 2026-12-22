@@ -285,7 +285,11 @@ private fun HeroStackContent(
     val topPx = with(density) { topLimit.toPx() }
     val stepPx = with(density) { HERO_STEP.toPx() }
     val sizePx = with(density) { 16.sp.toPx() }
-    val descLh = with(density) { descStyle.lineHeight.toPx() }
+    // Measured, not converted: at a large font a paragraph spaces its lines by the font size's
+    // growth, which is more than the line height's own sp grow by.
+    val descLh = remember(descStyle, density) {
+        measurer.measure("A\nA", descStyle).let { it.lastBaseline - it.firstBaseline }
+    }
 
     val descWanted = remember(description, descStyle, widthPx) {
         if (description.isBlank()) 0 else measurer.measure(description, descStyle, constraints = Constraints(maxWidth = widthPx), maxLines = 3).lineCount
