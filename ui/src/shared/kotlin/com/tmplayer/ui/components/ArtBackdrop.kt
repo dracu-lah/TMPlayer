@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.PerfLog
 import kotlinx.coroutines.launch
@@ -81,13 +80,7 @@ fun ArtBackdrop(
                 // A picture too small to fill the frame: shown at its own size, never upscaled,
                 // over a blurred copy of itself that fills the rest.
                 step.picture != null && step.field != null -> Box(Modifier.fillMaxSize()) {
-                    Image(
-                        bitmap = step.field,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        filterQuality = FilterQuality.Low,
-                        modifier = Modifier.fillMaxSize().then(if (!com.tmplayer.ui.theme.Motion.television) Modifier.blur(STAND_IN_BLUR) else Modifier),
-                    )
+                    StandInField(step.field)
                     Image(
                         painter = remember(step) { step.painter!! },
                         contentDescription = null,
@@ -99,13 +92,7 @@ fun ArtBackdrop(
                 // The field alone, full size: a low-res picture reads as a loading placeholder
                 // blurred whole, not as a small sharp inset over a blurred field (user, 2026-10-31:
                 // the inset read as its own, oddly small picture rather than part of the backdrop).
-                step.field != null -> Image(
-                    bitmap = step.field,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = FilterQuality.Low,
-                    modifier = Modifier.fillMaxSize().then(if (!com.tmplayer.ui.theme.Motion.television) Modifier.blur(STAND_IN_BLUR) else Modifier),
-                )
+                step.field != null -> StandInField(step.field)
                 // The colours alone: the cover's big number and chat initial sit in its top
                 // corners, where a page's Close or Back floats, and the page already says both.
                 else -> GeneratedCover(
@@ -118,6 +105,22 @@ fun ArtBackdrop(
         source.gated?.takeIf { SensitiveGate.hidden(it) }?.let {
             SensitiveBackdropChip(it, Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
+    }
+}
+
+/** The small stand-in across the whole frame, blurred, or stretched as it is on a television. */
+@Composable
+private fun StandInField(field: ImageBitmap) {
+    if (com.tmplayer.ui.theme.Motion.television) {
+        Image(
+            bitmap = field,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.Low,
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        BlurredPicture(field, STAND_IN_BLUR, Modifier.fillMaxSize())
     }
 }
 
@@ -300,7 +303,7 @@ class BackdropArt(
     val pictureHeight: Int get() = (picture?.height ?: 0) - cropTop - cropFoot
 }
 
-/** The blur on a small stand-in; Android draws it from API 31, and earlier the stretched copy is soft enough. */
+/** The blur on a small stand-in ([BlurredPicture]). */
 internal val STAND_IN_BLUR = 18.dp
 
 /** The width TMDB's small stand-in copies are decoded at: `w92` posters whole, `w300` backdrops halved. */

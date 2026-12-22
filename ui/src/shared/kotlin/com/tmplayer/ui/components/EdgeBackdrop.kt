@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
 import com.tmplayer.ui.theme.Tone
@@ -34,7 +33,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Thumbnails
-import com.tmplayer.ui.theme.Frost
 import com.tmplayer.ui.theme.Motion
 
 /**
@@ -244,13 +242,13 @@ fun EdgeBackdropOf(
                     Box(place) {
                         // Not on a television: a blur that size is a full screen pass on a stick's GPU.
                         if (!Motion.television) {
-                            val soft = Frost.allowed
-                            Image(
-                                painter = picturePainter!!,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                            BlurredPicture(
+                                picture,
+                                UPRIGHT_FIELD_BLUR,
+                                Modifier.fillMaxSize(),
                                 alpha = UPRIGHT_FIELD_ALPHA,
-                                modifier = if (soft) Modifier.fillMaxSize().blur(UPRIGHT_FIELD_BLUR) else Modifier.fillMaxSize(),
+                                cropTop = step.cropTop,
+                                cropFoot = step.cropFoot,
                             )
                         }
                         Image(
@@ -261,17 +259,22 @@ fun EdgeBackdropOf(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                } else if (picture != null && lowRes && !Motion.television) {
+                    BlurredPicture(
+                        picture,
+                        STAND_IN_BLUR,
+                        place,
+                        alignment = CROP_ANCHOR,
+                        cropTop = if (standIn) 0 else step.cropTop,
+                        cropFoot = if (standIn) 0 else step.cropFoot,
+                    )
                 } else if (picture != null) {
                     Image(
                         painter = picturePainter!!,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         alignment = CROP_ANCHOR,
-                        modifier = if (lowRes && Frost.allowed) {
-                            place.then(Modifier.blur(STAND_IN_BLUR))
-                        } else {
-                            place
-                        },
+                        modifier = place,
                     )
                 } else {
                     // The colours alone: the cover's number and initial would sit under the clock.

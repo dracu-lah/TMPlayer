@@ -30,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.platform.testTag
@@ -392,8 +391,8 @@ fun ResultPoster(item: MediaItem, modifier: Modifier = Modifier, fraction: Float
                 posterUrl = lockedUrl,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (pending && !Motion.television) Modifier.blur(6.dp) else Modifier)
                     .alpha(if (pending) 0.72f else 1f),
+                soften = if (pending && !Motion.television) 6.dp else 0.dp,
                 compactCover = true,
                 showCoverTitle = false,
             )

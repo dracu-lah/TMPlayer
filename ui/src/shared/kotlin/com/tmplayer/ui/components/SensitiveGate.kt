@@ -1,6 +1,5 @@
 package com.tmplayer.ui.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -135,7 +131,7 @@ fun SensitiveShield(item: MediaItem, modifier: Modifier = Modifier.fillMaxSize()
 
 /**
  * What an 18+ video's picture is until it is revealed: Telegram's own ~40 pixel minithumbnail
- * scaled up (already a blur, blurred further where the platform draws one), darkened, with the
+ * scaled up and blurred ([BlurredPicture]), darkened, with the
  * "18+" label and where there is room the hint. Never the full thumbnail. Without a minithumbnail
  * it is the plain surface, so a missing preview shows no picture at all.
  */
@@ -146,20 +142,12 @@ fun SensitiveCover(miniThumbnail: ByteArray?, modifier: Modifier = Modifier.fill
     LaunchedEffect(miniThumbnail) {
         mini = miniThumbnail?.takeIf { it.isNotEmpty() }?.let { withContext(Dispatchers.Default) { Thumbnails.mini(it) } }
     }
-    val real = remember { platformBlurDraws() }
     BoxWithConstraints(
         modifier.background(Tone.surface).clipToBounds().semantics { contentDescription = s.settingsSensitiveLabel },
         contentAlignment = Alignment.Center,
     ) {
-        mini?.let {
-            Image(
-                bitmap = it,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.Low,
-                modifier = Modifier.fillMaxSize().then(if (real) Modifier.blur(COVER_BLUR) else Modifier),
-            )
-        }
+        // Only ever the blurred copy: the flat surface stands while it is made, and if it cannot be.
+        mini?.let { BlurredPicture(it, COVER_BLUR, Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (mini == null) 0f else 0.35f)))
         val roomForHint = maxWidth >= HINT_MIN_WIDTH && maxHeight >= HINT_MIN_HEIGHT
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
