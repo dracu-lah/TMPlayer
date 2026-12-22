@@ -4341,6 +4341,7 @@
     "usage_device_share": "TMPlayer zajmuje {percent} pamięci tego urządzenia",
     "usage_device_share_tiny": "TMPlayer zajmuje mniej niż 0,1% pamięci tego urządzenia",
     "usage_empty": "Nic jeszcze nie zapisano. Filmy, które odtwarzasz lub pobierasz, pojawią się tutaj.",
+    "usage_line": "Zajęte {size}, {percent} pamięci",
     "usage_share_under_one": "<1%",
     "usage_title": "Użycie pamięci"
   },

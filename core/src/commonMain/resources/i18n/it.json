@@ -4341,6 +4341,7 @@
     "usage_device_share": "TMPlayer usa {percent} dell'archiviazione di questo dispositivo",
     "usage_device_share_tiny": "TMPlayer usa meno dello 0,1% dell'archiviazione di questo dispositivo",
     "usage_empty": "Ancora niente di salvato. I video che riproduci o scarichi compaiono qui.",
+    "usage_line": "{size} usati, {percent} della memoria",
     "usage_share_under_one": "<1%",
     "usage_title": "Uso dell'archiviazione"
   },

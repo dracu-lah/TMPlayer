@@ -4341,6 +4341,7 @@
     "usage_device_share": "TMPlayerはこの端末のストレージの{percent}を使っています",
     "usage_device_share_tiny": "TMPlayerはこの端末のストレージの0.1%未満を使っています",
     "usage_empty": "まだ何も保存されていません。再生またはダウンロードした動画がここに表示されます。",
+    "usage_line": "{size} 使用中、ストレージの {percent}",
     "usage_share_under_one": "<1%",
     "usage_title": "ストレージの使用状況"
   },

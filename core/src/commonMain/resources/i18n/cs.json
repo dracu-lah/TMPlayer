@@ -4341,6 +4341,7 @@
     "usage_device_share": "TMPlayer využívá {percent} úložiště tohoto zařízení",
     "usage_device_share_tiny": "TMPlayer využívá méně než 0,1 % úložiště tohoto zařízení",
     "usage_empty": "Zatím nic není uloženo. Videa, která přehrajete nebo stáhnete, se objeví tady.",
+    "usage_line": "Využito {size}, {percent} úložiště",
     "usage_share_under_one": "<1%",
     "usage_title": "Využití úložiště"
   },

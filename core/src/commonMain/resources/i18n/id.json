@@ -4341,6 +4341,7 @@
     "usage_device_share": "TMPlayer memakai {percent} penyimpanan perangkat ini",
     "usage_device_share_tiny": "TMPlayer memakai kurang dari 0,1% penyimpanan perangkat ini",
     "usage_empty": "Belum ada yang tersimpan. Video yang kamu putar atau unduh muncul di sini.",
+    "usage_line": "{size} terpakai, {percent} dari penyimpanan",
     "usage_share_under_one": "<1%",
     "usage_title": "Penggunaan penyimpanan"
   },

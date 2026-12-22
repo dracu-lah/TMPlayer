@@ -4341,6 +4341,7 @@
     "usage_device_share": "TMPlayer utilise {percent} du stockage de cet appareil",
     "usage_device_share_tiny": "TMPlayer utilise moins de 0,1 % du stockage de cet appareil",
     "usage_empty": "Rien n'est encore stocké. Les vidéos que vous lisez ou téléchargez apparaissent ici.",
+    "usage_line": "{size} utilisés, {percent} du stockage",
     "usage_share_under_one": "<1%",
     "usage_title": "Utilisation du stockage"
   },
