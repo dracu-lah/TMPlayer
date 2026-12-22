@@ -1652,12 +1652,10 @@ fun rememberHomeRows(
     // (1.28.0, Bell Streamer). The last rows stay on screen meanwhile.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val firstBuild = remember { FirstBuild() }
-    // Hide watched (users, 2026-12-17): the progress keys of what the viewer has watched, only while the switch is on.
+    // Hide watched (users, 2026-12-17): the Watched list is an input of the rows only while the switch is on.
     val hideWatched = layout?.hideWatched == true
-    val watchedKeys = remember(hideWatched, watched, continueWatching) {
-        if (!hideWatched) emptySet() else HomeRows.watchedKeys(watched, continueWatching)
-    }
-    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, watchedKeys) {
+    val marks = if (hideWatched) watched else emptyList()
+    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1719,7 +1717,7 @@ fun rememberHomeRows(
             // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
             val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
             val recentIn = if (stalled) recent ?: emptyList() else recent
-            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, watchedKeys)
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, marks)
             if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs) && !homeMemo.heroDeferred) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
             // Whether the rows come from last session's saved Home rather than this run's answers:
@@ -1727,14 +1725,17 @@ fun rememberHomeRows(
             val fromSaved = model.restored && !model.live.value
             val asked = System.nanoTime()
             var began = asked
+            // Read off the main thread: thousands of marks are thousands of names.
+            var hidden = com.tmplayer.data.HideWatched.NONE
             val built = withContext(buildOn) { atScreenPriority(first) {
+                if (hideWatched) hidden = com.tmplayer.data.HideWatched.of(marks, continueWatching)
                 began = System.nanoTime()
                 HomeBuildLog.started(first, fromSaved, loaded, recent)
                 fun buildWith(loaded: Map<Long, List<MediaItem>>, recent: List<MediaItem>?) = HomeRows.build(
                     continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
                     recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
-                    lists = lists, watchedKeys = watchedKeys, upNext = upNext,
+                    lists = lists, hidden = hidden, upNext = upNext,
                 )
                 HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
             } }
@@ -1773,6 +1774,7 @@ fun rememberHomeRows(
                 chatItemAllowed = ::chatItemAllowed,
                 holdHeroDwell = dwellLeft > 0L,
                 retainHeroPicks = layout.carousel && !manualRefresh && !correctionsChanged,
+                hidden = hidden,
             )
 
             homeMemo.built = inputs
@@ -1815,6 +1817,7 @@ fun rememberHomeRows(
                     chatItemAllowed = ::chatItemAllowed,
                     holdHeroDwell = false,
                     retainHeroPicks = layout.carousel,
+                    hidden = hidden,
                 )
                 homeMemo.heroDeferred = false
                 if (settledOutcome.rows !== value) {
@@ -2005,12 +2008,13 @@ internal object HomeLiveMerge {
         val heroDeferred: Boolean,
     )
 
-    /** [entries] with every file [itemAllowed] refuses taken out: the same list when none is. */
+    /** [entries] without the files [itemAllowed] refuses or the tiles [hidden] hides: the same list when none is. */
     private fun keptEntries(
         entries: List<com.tmplayer.data.ShelfEntry>,
         itemAllowed: (MediaItem) -> Boolean,
+        hidden: com.tmplayer.data.HideWatched,
     ): List<com.tmplayer.data.ShelfEntry> {
-        val kept = entries.mapNotNull { filterEntry(it, itemAllowed) }
+        val kept = entries.mapNotNull { filterEntry(it, itemAllowed) }.filterNot { hidden.hides(it) }
         return if (kept == entries) entries else kept
     }
 
@@ -2217,6 +2221,7 @@ internal object HomeLiveMerge {
         chatItemAllowed: (MediaItem) -> Boolean = { true },
         holdHeroDwell: Boolean = false,
         retainHeroPicks: Boolean = true,
+        hidden: com.tmplayer.data.HideWatched = com.tmplayer.data.HideWatched.NONE,
     ): MergeOutcome {
         if (previous.isEmpty()) return MergeOutcome(next, heroDeferred = false)
         val prevByKey = previous.associateBy { it.key }
@@ -2229,7 +2234,7 @@ internal object HomeLiveMerge {
                 is HomeRow.Chat -> {
                     if (prevRow is HomeRow.Chat) {
                         if (!nextRow.loaded && nextRow.entries.isEmpty() && prevRow.loaded) {
-                            val validEntries = keptEntries(prevRow.entries, chatItemAllowed)
+                            val validEntries = keptEntries(prevRow.entries, chatItemAllowed, hidden)
                             if (validEntries.isNotEmpty()) {
                                 val updated = if (validEntries === prevRow.entries && prevRow.title == nextRow.title) {
                                     prevRow
@@ -2253,7 +2258,7 @@ internal object HomeLiveMerge {
                 }
                 is HomeRow.Recent -> {
                     if (prevRow is HomeRow.Recent && prevRow.loaded && prevRow.entries.isNotEmpty() && !nextRow.noneChosen) {
-                        val validPrevEntries = keptEntries(prevRow.entries, recentItemAllowed)
+                        val validPrevEntries = keptEntries(prevRow.entries, recentItemAllowed, hidden)
                         if (!nextRow.loaded && nextRow.entries.isEmpty() && validPrevEntries.isNotEmpty()) {
                             if (validPrevEntries === prevRow.entries && prevRow.asRow == nextRow.asRow) {
                                 prevRow
@@ -2298,7 +2303,7 @@ internal object HomeLiveMerge {
         if (holdUnansweredChats) {
             for (prevRow in previous) {
                 if (prevRow is HomeRow.Chat && prevRow.key !in mergedByKey && prevRow.loaded && canKeepChatRow(prevRow.chatId)) {
-                    val validEntries = keptEntries(prevRow.entries, chatItemAllowed)
+                    val validEntries = keptEntries(prevRow.entries, chatItemAllowed, hidden)
                     if (validEntries.isNotEmpty()) {
                         mergedByKey[prevRow.key] = if (validEntries === prevRow.entries) {
                             prevRow

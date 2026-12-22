@@ -292,12 +292,12 @@ object HomeRows {
         recentFrom: List<Long>? = null,
         noneChosen: Boolean = false,
         lists: List<VisibleList> = emptyList(),
-        watchedKeys: Set<String> = emptySet(),
+        hidden: HideWatched = HideWatched.NONE,
         /** The next episode of each show whose last record went on finishing ([UpNext.cards]): cards of Continue watching at 0. */
         upNext: List<ResumeRecord> = emptyList(),
     ): List<HomeRow> = HomeOrder.sort(buildDefault(
         if (upNext.isEmpty()) continueWatching else continueWatching + upNext, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
-        starred, autoFill, chatsPending, layout, recentFrom, noneChosen, watchedKeys,
+        starred, autoFill, chatsPending, layout, recentFrom, noneChosen, hidden,
     ) + listRows(lists), layout.order)
 
     /**
@@ -369,9 +369,10 @@ object HomeRows {
         layout: HomeLayout,
         recentFrom: List<Long>?,
         noneChosen: Boolean,
-        watchedKeys: Set<String>,
+        hidden: HideWatched,
     ): List<HomeRow> = buildList<HomeRow> {
         val seen = HashSet<String>()
+        val watched = if (layout.hideWatched) hidden.learning(sequence { loaded.values.forEach { yieldAll(it) }; yieldAll(recent.orEmpty()) }) else HideWatched.NONE
         // Continue watching off: nothing is in progress as far as Home goes, so a film part way
         // through still shows in its chat's row rather than vanishing from Home altogether.
         val continueWatching = if (layout.continueWatching) continueWatching else emptyList()
@@ -422,10 +423,8 @@ object HomeRows {
                 // The search across chats reaches a starred chat further back than its own row's
                 // fetch, and a starred chat's fetch fills in whatever the search did not reach.
                 val whole = searched.filter { it.chatId in starredIds } + starredIds.flatMap { loaded[it].orEmpty() }
-                // Hide watched (users, 2026-12-17): watched videos leave Recently added and so the carousel.
-                val pool = if (layout.hideWatched && watchedKeys.isNotEmpty()) whole.filterNot { keyOf(it.chatId, it.messageId) in watchedKeys } else whole
                 // A copy, so the rows below still show these videos in their own chats.
-                val entries = row(pool, HashSet(inContinue), shownCopies, inContinue, perChat = RECENT_PER_CHAT)
+                val entries = row(whole, HashSet(inContinue), shownCopies, inContinue, perChat = RECENT_PER_CHAT, hidden = watched)
                 if (entries.isNotEmpty()) {
                     add(HomeRow.Recent(entries, loaded = true, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow))
                 } else if (recent == null || chatsPending || (if (recentFrom == null) starredIds.any { it !in loaded } else homeOrder.take(CHOSEN_WAIT).any { it !in loaded })) {
@@ -456,7 +455,7 @@ object HomeRows {
                 add(HomeRow.Chat(chat.id, chat.title, emptyList(), loaded = false))
                 return@forEach
             }
-            val entries = row(items, seen, shownCopies, inContinue)
+            val entries = row(items, seen, shownCopies, inContinue, hidden = watched)
             if (entries.isNotEmpty()) {
                 val all = items.distinctBy { it.id }
                 add(
@@ -519,8 +518,10 @@ object HomeRows {
         continuing: Set<String> = emptySet(),
         inProgress: Set<String> = emptySet(),
         perChat: Int = Int.MAX_VALUE,
+        hidden: HideWatched = HideWatched.NONE,
     ): List<ShelfEntry> {
-        val all = arranged(items, seen, continuing, inProgress)
+        // Asked of whole tiles, not of files: a show keeps its watched episodes while one is left.
+        val all = arranged(items, seen, continuing, inProgress).filterNot { hidden.hides(it) }
         val entries = if (perChat >= LIMIT) all.take(LIMIT) else spread(all, perChat)
         markSeen(entries, seen)
         return entries
@@ -764,23 +765,6 @@ object HomeRows {
 
     /** The same key [SettingsStore.progressKey] writes, so a resume record and a video match. */
     private fun keyOf(chatId: Long, messageId: Long) = ProgressKeys.of(chatId, messageId)
-
-    /**
-     * The progress keys of every video the viewer has watched: the Watched list, and a resume
-     * record whose position has reached [ResumeRules.watched] (not yet moved to the list).
-     * Hide watched leaves these out of Recently added and the carousel ([build]).
-     */
-    fun watchedKeys(watched: Collection<WatchedRecord>, resume: List<ResumeRecord>): Set<String> {
-        val keys = HashSet<String>()
-        watched.forEach { keys += keyOf(it.chatId, it.messageId) }
-        // A video finished once and picked up again is being watched now: it stays on Home (VK, 2026-12-18).
-        resume.forEach {
-            val key = keyOf(it.chatId, it.messageId)
-            if (ResumeRules.watched(it.positionMs, it.durationMs)) keys += key
-            else if (ResumeRules.canResume(it.positionMs, it.durationMs)) keys -= key
-        }
-        return keys
-    }
 
     /**
      * [row] with only the tiles that have a picture of their own ([HomeFeatured.hasArt]), as the

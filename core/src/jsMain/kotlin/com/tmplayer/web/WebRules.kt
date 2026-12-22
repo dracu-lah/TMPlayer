@@ -21,6 +21,7 @@ import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.HomeRow
+import com.tmplayer.data.HideWatched
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.LessonSteps
 import com.tmplayer.data.MediaFacts
@@ -468,7 +469,7 @@ fun home(
         layout = homeLayout(layout),
         recentFrom = recentFrom?.map { it.toLong() },
         noneChosen = noneChosen,
-        watchedKeys = webWatchedKeys(watched),
+        hidden = HideWatched.of(emptyList(), records, webWatchedKeys(watched)),
     )
     return rows.mapNotNull { row ->
         val base = arrayOf<Pair<String, Any?>>(
@@ -515,7 +516,7 @@ interface WebHomeLayout {
     val continueWatching: Boolean
     val recentlyAdded: Boolean
     val starredRows: Boolean
-    /** Hide watched: watched videos leave Recently added and the carousel. */
+    /** Hide watched: watched videos leave Recently added, the carousel and starred chats' rows. */
     val hideWatched: Boolean
     /** The order of the rows as stored (HomeOrder): row keys, comma separated; missing or garbage is Home's own. */
     val order: String?

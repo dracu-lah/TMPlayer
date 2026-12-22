@@ -25,9 +25,9 @@ data class HomeLayout(
     val recentlyAdded: Boolean = true,
     val starredRows: Boolean = true,
     /**
-     * Leave the videos the viewer has watched out of Recently added and the carousel (users,
-     * 2026-12-17). Off by default, which is Home as it was; a store written before this switch
-     * reads off. Continue watching and the starred chats' rows are not touched.
+     * Leave the videos the viewer has watched out of Recently added, the carousel and the starred
+     * chats' rows (users, 2026-12-17; [HideWatched]). Off by default, which is Home as it was; a
+     * store written before this switch reads off. Continue watching is not touched.
      */
     val hideWatched: Boolean = false,
     /**
