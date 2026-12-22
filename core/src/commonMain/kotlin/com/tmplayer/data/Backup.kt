@@ -207,6 +207,7 @@ object Backups {
         "quality_habit" to Kind.TEXT,
         "reduce_motion" to Kind.BOOL,
         "blur" to Kind.BOOL,
+        "heavy_effects" to Kind.BOOL,
         "show_sensitive" to Kind.BOOL,
         "remember_brightness" to Kind.BOOL,
         "remember_searches" to Kind.BOOL,

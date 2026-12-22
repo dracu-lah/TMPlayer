@@ -1,18 +1,29 @@
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { loadLogo, type Extras } from '../screens/posters'
-import { settings } from '../store'
 import { createLogoSlot, type LogoSlotView } from './titleLogoSlot'
 import { markable, markPlain, markStep, markText } from './titleMark'
 
-/** Above this mean luminance a logo is white or near it, and vanishes on a light page (BRIGHT_LOGO). */
-export const BRIGHT = 0.72
-/** Below this one it is black or near it (a dark red, a navy), and sinks into a dark page (DARK_LOGO). */
-export const DARK = 0.15
+/** The ink's contrast against the page a logo needs to keep its own colours (ui LogoScan.reads). */
+export const MIN_CONTRAST = 2.7
+export const LIGHT_PAGE = 0.9
+export const DARK_PAGE = 0.007
+/** The share of the ink that has to stand out. */
+const READING_SHARE = 0.4
+
+/** [light] is the luminance 40 % of the ink is above, [shade] the one 40 % is below. */
+export interface LogoTone {
+    light: number
+    shade: number
+}
+
+export function reads(tone: LogoTone, ground: number): boolean {
+    return (tone.light + 0.05) / (ground + 0.05) >= MIN_CONTRAST || (ground + 0.05) / (tone.shade + 0.05) >= MIN_CONTRAST
+}
+
 /** Alpha values at or below this threshold (out of 255) are transparent export margin dust (LOGO_TRIM_ALPHA). */
 export const TRIM_ALPHA = 8
 
-const DARK_LIFT = 'drop-shadow(0 0 1px rgba(255, 255, 255, .55)) drop-shadow(0 0 8px rgba(255, 255, 255, .3))'
 const SCAN_CACHE_MAX = 256
 
 export interface LogoCrop {
@@ -23,19 +34,20 @@ export interface LogoCrop {
 }
 
 export interface LogoPixelScan {
-    tone: number | null
+    tone: LogoTone | null
     crop: LogoCrop | null
 }
 
 /**
- * Single-pass alpha and luminance scan over RGBA pixels: measures alpha-weighted luminance of solid
- * pixels (`alpha > 127`) and finds the tight bounding box of non-transparent pixels (`alpha > TRIM_ALPHA`)
+ * Single-pass alpha and luminance scan over RGBA pixels: counts solid pixels (`alpha > 127`) by their
+ * relative luminance and finds the tight bounding box of non-transparent pixels (`alpha > TRIM_ALPHA`)
  * so padded PNG margins are trimmed without a second pass.
  */
 export function scanLogoPixels(px: ArrayLike<number>, width: number, height: number): LogoPixelScan {
     if (width <= 0 || height <= 0 || px.length < width * height * 4) return { tone: null, crop: null }
-    let sum = 0
-    let weight = 0
+    const linear = Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4))
+    const counts = new Array<number>(1024).fill(0)
+    let solid = 0
     let minX = width
     let minY = height
     let maxX = -1
@@ -50,15 +62,24 @@ export function scanLogoPixels(px: ArrayLike<number>, width: number, height: num
                 if (y < minY) minY = y
                 if (y > maxY) maxY = y
                 if (alpha > 127) {
-                    const a = alpha / 255
-                    sum += ((0.2126 * px[idx] + 0.7152 * px[idx + 1] + 0.0722 * px[idx + 2]) / 255) * a
-                    weight += a
+                    const luminance = 0.2126 * linear[px[idx]] + 0.7152 * linear[px[idx + 1]] + 0.0722 * linear[px[idx + 2]]
+                    counts[Math.min(1023, Math.floor(luminance * 1023))]++
+                    solid++
                 }
             }
             idx += 4
         }
     }
-    const tone = weight > 0 ? sum / weight : null
+    // The luminance with [share] of the solid ink below it.
+    const below = (share: number) => {
+        let seen = 0
+        for (let step = 0; step < counts.length; step++) {
+            seen += counts[step]
+            if (seen > solid * share) return step / 1023
+        }
+        return 1
+    }
+    const tone = solid > 0 ? { light: below(1 - READING_SHARE), shade: below(READING_SHARE) } : null
     const hasInk = maxX >= minX && maxY >= minY
     const w = hasInk ? maxX - minX + 1 : width
     const h = hasInk ? maxY - minY + 1 : height
@@ -67,7 +88,7 @@ export function scanLogoPixels(px: ArrayLike<number>, width: number, height: num
 }
 
 interface CachedScan {
-    tone: number | null
+    tone: LogoTone | null
     cropped: string | null
 }
 
@@ -80,12 +101,11 @@ const scanned = new Map<string, CachedScan>()
  * not load) or after CEILING_MS (keeping `.title-logo-slot` reserved while a late logo may still
  * arrive). With `pending` false and no logo known (lookups off, no match) the name is there at
  * once and no placeholder is ever drawn. Reused across slides, a new `name` starts its own wait.
- * A white logo is set in the page's ink on a light theme, as the apps do; a near black one is
- * lifted off a dark ground, and transparent PNG margins are trimmed on decode. The heading always
+ * A logo that would not read on the page is set in the page's ink, as the apps do, and transparent PNG margins are trimmed on decode. The heading always
  * reads out as the name.
  */
 export function TitleLogo(props: { name: string; pending: boolean; extras: Extras | null | undefined; class: string; level: 1 | 2 }) {
-    const [tone, setTone] = createSignal<number | null>(null)
+    const [tone, setTone] = createSignal<LogoTone | null>(null)
     const [cropped, setCropped] = createSignal<string | null>(null)
     const [state, setState] = createSignal<LogoSlotView>({ src: null, waiting: false, slot: false })
     const controller = createLogoSlot<Extras>(setState, loadLogo)
@@ -104,16 +124,9 @@ export function TitleLogo(props: { name: string; pending: boolean; extras: Extra
             },
         ),
     )
-    const darkGround = () => {
-        const theme = settings().theme
-        if (theme === 'light') return false
-        if (theme === 'dark' || theme === 'black') return true
-        if (typeof document !== 'undefined' && document.documentElement.dataset.form === 'tv') return true
-        return !globalThis.matchMedia?.('(prefers-color-scheme: light)').matches
-    }
-    const liftStyle = () => {
-        const isTv = typeof document !== 'undefined' && document.documentElement.dataset.form === 'tv'
-        return !isTv && darkGround() && (tone() ?? 1) < DARK ? { filter: DARK_LIFT } : undefined
+    const inked = (ground: number) => {
+        const found = tone()
+        return !!found && !reads(found, ground)
     }
     return (
         <Dynamic component={props.level === 1 ? 'h1' : 'h2'} class={props.class} classList={{ 'title-logo-slot': state().slot }} aria-label={props.name}>
@@ -127,8 +140,7 @@ export function TitleLogo(props: { name: string; pending: boolean; extras: Extra
             >
                 <img
                     class="title-logo"
-                    classList={{ bright: (tone() ?? 0) > BRIGHT, dark: (tone() ?? 1) < DARK }}
-                    style={liftStyle()}
+                    classList={{ bright: inked(LIGHT_PAGE), dark: inked(DARK_PAGE) }}
                     src={cropped() ?? state().src!}
                     alt=""
                     decoding="async"

@@ -62,7 +62,7 @@ import com.tmplayer.ui.online.rememberMeta
 import com.tmplayer.ui.online.TitleLogo
 import com.tmplayer.ui.online.TitleLogoImage
 import com.tmplayer.ui.online.rememberCachedTitleLogo
-import com.tmplayer.ui.online.MetaScoresRow
+import com.tmplayer.ui.online.RatingLine
 import com.tmplayer.online.MetaExtras
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -351,11 +351,9 @@ fun PlayerLoader(
             // Two lines where an upright phone is too narrow for year, genres and length in one.
             Line(words.line, lineSp, Modifier.padding(top = step), maxLines = if (portrait) 2 else 1)
             content.extras?.let { extras ->
-                MetaScoresRow(
+                RatingLine(
                     extras,
                     Modifier.padding(top = step),
-                    maxLines = 1,
-                    limit = SCORES_SHOWN,
                     provider = content.meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb,
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = labelSp.sp, lineHeight = (labelSp * 1.4f).sp),
                 )

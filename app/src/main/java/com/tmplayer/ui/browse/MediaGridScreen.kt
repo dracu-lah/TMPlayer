@@ -3278,8 +3278,6 @@ internal fun MediaArt(
                 meta.value,
                 Modifier.align(Alignment.BottomEnd).padding(end = inset, bottom = inset + if (fraction > 0f) 6.dp else 0.dp),
                 compact = compact,
-                // The television's Compact poster is too narrow for a site's mark beside the figure: "7." for 7.6 (Mi TV, 2026-12-06).
-                markless = tinyCovers(),
             )
         }
         if (selected != null) {

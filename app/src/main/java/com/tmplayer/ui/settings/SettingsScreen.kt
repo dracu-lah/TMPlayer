@@ -554,12 +554,10 @@ fun SettingsScreen(
     val blurChoice by settings.blur.collectAsStateWithLifecycle(initialValue = null)
     // What the device has a say in (SpeedRules): the row says so, and turning the effect on asks first.
     val lighterChoice by settings.lighterPicturesChoice.collectAsStateWithLifecycle(initialValue = null)
-    val motionChoice by settings.reduceMotionChoice.collectAsStateWithLifecycle(initialValue = null)
+    val heavyChoice by settings.heavyEffectsChoice.collectAsStateWithLifecycle(initialValue = null)
     val deviceLighter by settings.deviceLighter.collectAsStateWithLifecycle(initialValue = false)
-    val deviceLessMotion by settings.deviceLessMotion.collectAsStateWithLifecycle(initialValue = SettingsStore.slowDevice)
     val shortOfMemory = com.tmplayer.ui.onboarding.rememberDeviceFit().shortOfMemory
     val heldPictures = deviceLighter || shortOfMemory
-    val heldMotion = deviceLessMotion || shortOfMemory
     var speedAsk by remember { mutableStateOf<SpeedAsk?>(null) }
     val highContrastFocus by settings.highContrastFocus.collectAsStateWithLifecycle(initialValue = false)
     val crashReports by settings.crashReports.collectAsStateWithLifecycle(initialValue = false)
@@ -1381,7 +1379,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(top = if (touch) 8.dp else 0.dp, bottom = 16.dp),
                         guard = { choice, write ->
                             val full = choice == com.tmplayer.ui.onboarding.SetupChoice.FullQuality
-                            if (com.tmplayer.data.SpeedRules.asks((heldPictures && lighterPictures) || (heldMotion && reduceMotion), turningOn = full)) {
+                            if (com.tmplayer.data.SpeedRules.asks(heldPictures && lighterPictures, turningOn = full)) {
                                 speedAsk = SpeedAsk(s.settingsSpeedAskFull, write)
                             } else {
                                 write()
@@ -1618,23 +1616,45 @@ fun SettingsScreen(
                 switchItem(key = "reduce_motion") {
                     ToggleRow(
                         title = s.settingsReduceMotion,
-                        subtitle = when (com.tmplayer.data.SpeedRules.note(heldMotion, motionChoice, drawn = !reduceMotion)) {
-                            com.tmplayer.data.SpeedNote.DeviceHolds -> s.settingsSpeedHeld
-                            com.tmplayer.data.SpeedNote.ChoseAgainst -> s.settingsSpeedChosenOff
-                            com.tmplayer.data.SpeedNote.None -> if (reduceMotion) s.settingsReduceMotionOn else s.settingsReduceMotionOff
-                        },
+                        subtitle = if (reduceMotion) s.settingsReduceMotionOn else s.settingsReduceMotionOff,
                         icon = TmIcons.Frames,
                         checked = reduceMotion,
                         onToggle = {
                             val next = !reduceMotion
-                            val write: () -> Unit = { scope.launch { settings.setReduceMotion(next.takeUnless { it && deviceLessMotion }) } }
-                            if (com.tmplayer.data.SpeedRules.asks(heldMotion, turningOn = !next)) {
-                                speedAsk = SpeedAsk(s.settingsSpeedAskMotion, write)
-                            } else {
-                                write()
-                            }
+                            scope.launch { settings.setReduceMotion(next.takeUnless { it && deviceLighter }) }
                         },
                     )
+                }
+                val slow = com.tmplayer.ui.theme.Motion.lowEnd
+                if (slow || heavyChoice == false) {
+                    switchItem(key = "heavy_effects") {
+                        val on = com.tmplayer.ui.theme.Motion.heavyAllowed(heavyChoice, slow, reduceMotion)
+                        ToggleRow(
+                            title = s.settingsHeavyEffects,
+                            subtitle = if (reduceMotion) {
+                                s.settingsHeavyEffectsReduced
+                            } else {
+                                when (com.tmplayer.data.SpeedRules.note(slow, heavyChoice, drawn = on)) {
+                                    com.tmplayer.data.SpeedNote.DeviceHolds -> s.settingsBlurLowEnd
+                                    com.tmplayer.data.SpeedNote.ChoseAgainst -> s.settingsSpeedChosenOn
+                                    com.tmplayer.data.SpeedNote.None -> s.settingsHeavyEffectsDetail
+                                }
+                            },
+                            icon = TmIcons.Frames,
+                            checked = on,
+                            enabled = !reduceMotion,
+                            onToggle = {
+                                // Off again where the device is too slow for it is automatic again.
+                                val next = !on
+                                val write: () -> Unit = { scope.launch { settings.setHeavyEffects(next.takeUnless { !it && slow }) } }
+                                if (com.tmplayer.data.SpeedRules.asks(slow, turningOn = next)) {
+                                    speedAsk = SpeedAsk(s.settingsSpeedAskHeavy, write)
+                                } else {
+                                    write()
+                                }
+                            },
+                        )
+                    }
                 }
                 // The phone's floating bar, and a chat page's buttons, as glass. Greyed out, saying
                 // why, where no blur can be drawn: before Android 12 and under high contrast. Off
