@@ -1,0 +1,309 @@
+package com.tmplayer.data
+
+import com.tmplayer.online.KnownMedia
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class LibraryIndexTest {
+
+    private val dir: File = Files.createTempDirectory("library").toFile()
+    private val file = File(dir, "library-index.txt")
+    private val disk = LibraryIndexDisk(file)
+
+    @Before
+    fun fresh() {
+        ChatGate.set(null)
+        AddedChats.set(AddedChoice(AddedMode.All))
+        LibraryIndex.limit = LibraryIndex.MAX
+        LibraryIndex.switchTo(Accounts.stamp)
+        LibraryIndex.clear()
+        LibraryIndex.loader = null
+    }
+
+    @After
+    fun tidy() {
+        fresh()
+        dir.deleteRecursively()
+    }
+
+    private fun video(
+        id: Long,
+        name: String = "clip $id.mp4",
+        chat: Long = 1,
+        seconds: Int = 600,
+        sensitive: Boolean = false,
+    ) = MediaItem(
+        chatId = chat, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 1, durationSec = seconds,
+        mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = id.toInt(), fileName = name,
+        sensitive = sensitive,
+    )
+
+    private fun episode(id: Long, number: Int, chat: Long = 1) =
+        video(id, "Harbour.Notes.S01E${number.toString().padStart(2, '0')}.720p.mkv", chat)
+
+    private fun ask(query: LibraryQuery = LibraryQuery()): LibraryResult = runBlocking { LibraryIndex.query(query) }
+
+    private fun ids(result: LibraryResult) = result.hits.map { it.entry.messageId }
+
+    @Test
+    fun `a listed video is found, through KnownMedia`() {
+        KnownMedia.note(listOf(video(1), video(2)))
+        assertEquals(listOf(2L, 1L), ids(ask()))
+        KnownMedia.clear()
+    }
+
+    @Test
+    fun `the kids lock and the added chats hide videos and their counts`() {
+        LibraryIndex.note(listOf(video(1), video(2, "Film.2019.Hindi.mp4", chat = 2), video(3, chat = 3)))
+        ChatGate.set(setOf(1L, 3L))
+        AddedChats.set(AddedChoice(AddedMode.Picked, listOf(AddedChat(1, "a"), AddedChat(2, "b"))))
+        val seen = ask()
+        assertEquals(listOf(1L), ids(seen))
+        assertEquals(1, seen.known)
+        assertEquals(emptyList<String>(), seen.languages)
+        assertEquals(emptyList<Int>(), seen.years)
+        assertTrue(LibraryIndex.shows(1))
+        assertFalse(LibraryIndex.shows(3))
+    }
+
+    @Test
+    fun `the kids lock turned on during a read reaches the next answer at once`() = runBlocking {
+        LibraryIndex.note(listOf(video(1), video(2, chat = 2)))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val answers = java.util.concurrent.CopyOnWriteArrayList<List<Long>>()
+        scope.launch { LibraryIndex.results(LibraryQuery()).collect { answers.add(ids(it)) } }
+        withTimeout(5_000) { LibraryIndex.results(LibraryQuery()).first { it.cards == 2 } }
+        ChatGate.set(setOf(1L))
+        withTimeout(5_000) { while (answers.lastOrNull() != listOf(1L)) kotlinx.coroutines.delay(5) }
+        assertFalse(LibraryIndex.shows(2))
+        scope.cancel()
+    }
+
+    @Test
+    fun `nothing is answered before the lock has been read`() {
+        LibraryIndex.note(listOf(video(1)))
+        ChatGate.unreadForTest()
+        assertEquals(LibraryResult.NONE, ask())
+        assertFalse(LibraryIndex.shows(1))
+    }
+
+    @Test
+    fun `18 plus videos are left out unless asked for, and then marked`() {
+        LibraryIndex.note(listOf(video(1), video(2, sensitive = true)))
+        assertEquals(listOf(1L), ids(ask()))
+        val all = ask(LibraryQuery(includeSensitive = true))
+        assertEquals(listOf(true, false), all.hits.map { it.entry.sensitive })
+    }
+
+    @Test
+    fun `a show is counted once and stands at its first unwatched episode`() {
+        LibraryIndex.note(listOf(episode(1, 1), episode(2, 2), episode(3, 3), episode(4, 2, chat = 2), video(5)))
+        val all = ask()
+        assertEquals(2, all.cards)
+        assertEquals(5, all.videos)
+        assertEquals(3, all.hits.single { it.isShow }.episodes)
+        // Episode 2 was watched in the other chat's copy.
+        val unseen = ask(LibraryQuery(unwatched = true, seen = setOf(ProgressKeys.of(1, 1), ProgressKeys.of(2, 4), ProgressKeys.of(1, 5))))
+        assertEquals(listOf(3L), ids(unseen))
+        assertEquals(listOf(5L), ids(ask(LibraryQuery(kind = LibraryQuery.Kind.Singles))))
+        assertEquals(1, ask(LibraryQuery(kind = LibraryQuery.Kind.Shows)).cards)
+    }
+
+    @Test
+    fun `length, language, year and genre narrow, unknown length stays last`() {
+        LibraryIndex.note(
+            listOf(
+                video(1, "Harbour.2019.Hindi.mp4", seconds = 4_000),
+                video(2, seconds = 100),
+                video(3, seconds = 0),
+            ),
+        )
+        val long = ask(LibraryQuery(length = VideoFacets.Length.Long))
+        assertEquals(listOf(1L, 3L), ids(long))
+        assertEquals(1, long.unknownLength)
+        assertEquals(listOf(1L), ids(ask(LibraryQuery(language = "hi"))))
+        assertEquals(listOf(1L), ids(ask(LibraryQuery(year = 2019))))
+        LibraryIndex.setGenres(mapOf("1:2" to (1L shl 3)), at = 50)
+        val genre = ask(LibraryQuery(genre = 3))
+        assertEquals(listOf(2L), ids(genre))
+        assertEquals(mapOf(3 to 1), genre.genres)
+        assertEquals(1, genre.withGenre)
+        runBlocking { LibraryIndex.purgeGenres() }
+        assertEquals(0, ask().withGenre)
+    }
+
+    @Test
+    fun `a deleted message goes, also when it was deleted before the file was read`() = runBlocking {
+        LibraryIndex.note(listOf(video(1), video(2)))
+        disk.save()
+        LibraryIndex.clear()
+        LibraryIndex.remove(1, listOf(1L))
+        LibraryIndex.loader = disk::load
+        assertEquals(listOf(2L), ids(ask()))
+        LibraryIndex.remove(1, listOf(2L))
+        assertEquals(emptyList<Long>(), ids(ask()))
+    }
+
+    @Test
+    fun `listing the same page again changes nothing and keeps the genres`() = runBlocking {
+        val page = listOf(video(1), episode(2, 1))
+        LibraryIndex.note(page)
+        LibraryIndex.setGenres(mapOf("1:1" to 4L), at = 9)
+        disk.save()
+        val first = file.readText()
+        LibraryIndex.clear()
+        LibraryIndex.loader = disk::load
+        LibraryIndex.note(page)
+        LibraryIndex.note(page)
+        disk.save()
+        assertEquals(first.lines().sorted(), file.readText().lines().sorted())
+    }
+
+    @Test
+    fun `a garbage, cut or newer file is dropped and filled again`() = runBlocking {
+        LibraryIndex.note(listOf(video(1), video(2)))
+        disk.save()
+        val whole = file.readText()
+        val bad = listOf("", "nonsense", whole.dropLast(20), whole.replaceFirst("TMLI\t1", "TMLI\t2"), whole.replaceFirst("\t2\t0", "\t900000000\t0"))
+        for (text in bad) {
+            assertNull(LibraryCodec.decode(text))
+            LibraryIndex.clear()
+            file.writeText(text)
+            disk.load()
+            assertFalse(file.exists())
+            assertEquals(0, ask().cards)
+        }
+        LibraryIndex.note(listOf(video(3)))
+        disk.save()
+        assertEquals(1, LibraryCodec.decode(file.readText())!!.entries.size)
+    }
+
+    @Test
+    fun `two threads note, read and save at once`() = runBlocking {
+        LibraryIndex.loader = disk::load
+        withContext(Dispatchers.Default) {
+            (0 until 8).map { t ->
+                async {
+                    repeat(30) { i ->
+                        LibraryIndex.note(listOf(video(t * 100L + i + 1)))
+                        if (i % 7 == 0) disk.save()
+                        LibraryIndex.query(LibraryQuery())
+                    }
+                }
+            }.awaitAll()
+        }
+        disk.save()
+        assertEquals(240, ask().cards)
+        assertEquals(240, LibraryCodec.decode(file.readText())!!.entries.size)
+    }
+
+    @Test
+    fun `sign out during a write leaves no file`() = runBlocking {
+        LibraryIndex.loader = disk::load
+        repeat(40) { round ->
+            LibraryIndex.note((1L..200L).map { video(it + round * 1_000L) })
+            withContext(Dispatchers.Default) {
+                val save = async { disk.save() }
+                val out = async { disk.clear() }
+                listOf(save, out).awaitAll()
+            }
+            // The save may have started after the sign out, and then holds nothing.
+            val left = if (file.exists()) LibraryCodec.decode(file.readText())!!.entries else emptyList()
+            assertEquals(emptyList<LibraryEntry>(), left)
+        }
+    }
+
+    @Test
+    fun `a profile switch keeps each profile's videos apart`() = runBlocking {
+        Accounts.resetForTest()
+        val book = Accounts.open(dir)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            disk.install(scope = scope)
+            ChatGate.set(null)
+            val first = Accounts.stamp
+            LibraryIndex.note(listOf(video(1)), first)
+            disk.save()
+            book.update { it.copy(profiles = it.profiles + Profile("b", "bbbbbb"), activeId = "b") }
+            assertEquals(0, ask().cards)
+            // A page of the first profile answering late is dropped.
+            LibraryIndex.note(listOf(video(2)), first)
+            LibraryIndex.note(listOf(video(3)), Accounts.stamp)
+            disk.save()
+            assertEquals(listOf(3L), ids(ask()))
+            assertEquals(listOf(1L), LibraryCodec.decode(file.readText())!!.entries.map { it.messageId })
+            val second = File(dir, "library-index-bbbbbb.txt")
+            assertTrue(second.exists())
+            Accounts.purge("bbbbbb")
+            assertFalse(second.exists())
+            assertTrue(file.exists())
+        } finally {
+            scope.cancel()
+            Accounts.resetForTest()
+        }
+    }
+
+    @Test
+    fun `only the newest are kept`() {
+        LibraryIndex.limit = 3
+        LibraryIndex.note((1L..5L).map { video(it) })
+        val result = ask()
+        assertEquals(listOf(5L, 4L, 3L), ids(result))
+        assertTrue(result.truncated)
+    }
+
+    private fun many(count: Int) = (1L..count).map {
+        val name = if (it % 3 == 0L) "Harbour.Notes.${it / 60}.S01E${it % 20 + 1}.Hindi.1080p.mkv" else "Some.Longer.Video.Name.$it.2019.English.720p.mp4"
+        video(it, name, chat = -1001234567000L - it % 40, seconds = (it % 7_000).toInt()).copy(messageId = it shl 20, date = 1_700_000_000 + it.toInt())
+    }
+
+    @Test
+    fun `5000 videos fit the file and filter quickly`() = runBlocking {
+        LibraryIndex.note(many(5_000))
+        disk.save()
+        val query = LibraryQuery(length = VideoFacets.Length.Long, unwatched = true)
+        repeat(5) { LibraryIndex.query(query) }
+        val times = (1..15).map {
+            val start = System.nanoTime()
+            LibraryIndex.query(query)
+            (System.nanoTime() - start) / 1_000_000.0
+        }.sorted()
+        println("LIBRARY 5000: file ${file.length()} bytes, filter median ${times[7]} ms, worst ${times.last()} ms")
+        assertTrue(file.length() <= 1_500_000)
+        assertTrue(times[7] < 100)
+    }
+
+    @Test
+    fun `20000 videos are held and no more`() = runBlocking {
+        LibraryIndex.note(many(20_500))
+        val start = System.nanoTime()
+        val result = LibraryIndex.query(LibraryQuery())
+        val ms = (System.nanoTime() - start) / 1_000_000
+        disk.save()
+        println("LIBRARY 20000: file ${file.length()} bytes, first query $ms ms")
+        assertEquals(20_000, result.known)
+        assertTrue(result.truncated)
+        assertTrue(file.length() < 6_000_000)
+        LibraryIndex.clear()
+        disk.load()
+        assertEquals(20_000, LibraryIndex.query(LibraryQuery()).known)
+    }
+}
