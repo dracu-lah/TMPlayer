@@ -551,7 +551,13 @@ fun SettingsScreen(
     var sizeTrialStart by rememberSaveable { mutableStateOf(0L) }
     val lighterPictures by settings.lighterPictures.collectAsStateWithLifecycle(initialValue = false)
     val reduceMotion by settings.reduceMotion.collectAsStateWithLifecycle(initialValue = false)
-    val blur by settings.blur.collectAsStateWithLifecycle(initialValue = true)
+    val blurChoice by settings.blur.collectAsStateWithLifecycle(initialValue = null)
+    // What the device has a say in (SpeedRules): the row says so, and turning the effect on asks first.
+    val lighterChoice by settings.lighterPicturesChoice.collectAsStateWithLifecycle(initialValue = null)
+    val motionChoice by settings.reduceMotionChoice.collectAsStateWithLifecycle(initialValue = null)
+    val deviceLight by settings.deviceLight.collectAsStateWithLifecycle(initialValue = SettingsStore.slowDevice)
+    val heldLight = deviceLight || com.tmplayer.ui.onboarding.rememberDeviceFit().shortOfMemory
+    var speedAsk by remember { mutableStateOf<SpeedAsk?>(null) }
     val highContrastFocus by settings.highContrastFocus.collectAsStateWithLifecycle(initialValue = false)
     val crashReports by settings.crashReports.collectAsStateWithLifecycle(initialValue = false)
     // "Keep detailed logs" (L4): the viewer's own choice, else the build's (on in a beta, off in a stable).
@@ -1370,6 +1376,14 @@ fun SettingsScreen(
                         landing = landing,
                         focusStep = cameFromStep,
                         modifier = Modifier.padding(top = if (touch) 8.dp else 0.dp, bottom = 16.dp),
+                        guard = { choice, write ->
+                            val full = choice == com.tmplayer.ui.onboarding.SetupChoice.FullQuality
+                            if (com.tmplayer.data.SpeedRules.asks(heldLight, full && (lighterPictures || reduceMotion))) {
+                                speedAsk = SpeedAsk(s.settingsSpeedAskFull, write)
+                            } else {
+                                write()
+                            }
+                        },
                     )
                 }
             }
@@ -1579,41 +1593,80 @@ fun SettingsScreen(
                     ToggleRow(
                         title = s.settingsLighterPictures,
                         modifier = Modifier.jumpTarget(jumps.getValue(SetupStep.Performance)),
-                        subtitle = if (lighterPictures) s.settingsLighterPicturesOn else s.settingsLighterPicturesOff,
+                        subtitle = when (com.tmplayer.data.SpeedRules.note(heldLight, lighterChoice, drawn = !lighterPictures)) {
+                            com.tmplayer.data.SpeedNote.DeviceHolds -> s.settingsSpeedHeld
+                            com.tmplayer.data.SpeedNote.ChoseAgainst -> s.settingsSpeedChosenOff
+                            com.tmplayer.data.SpeedNote.None -> if (lighterPictures) s.settingsLighterPicturesOn else s.settingsLighterPicturesOff
+                        },
                         icon = TmIcons.Image,
                         checked = lighterPictures,
-                        onToggle = { scope.launch { settings.setLighterPictures(!lighterPictures) } },
+                        onToggle = {
+                            val next = !lighterPictures
+                            val write: () -> Unit = { scope.launch { settings.setLighterPictures(next) } }
+                            if (com.tmplayer.data.SpeedRules.asks(heldLight, turningOn = !next)) {
+                                speedAsk = SpeedAsk(s.settingsSpeedAskPictures, write)
+                            } else {
+                                write()
+                            }
+                        },
                     )
                 }
                 switchItem(key = "reduce_motion") {
                     ToggleRow(
                         title = s.settingsReduceMotion,
-                        subtitle = if (reduceMotion) s.settingsReduceMotionOn else s.settingsReduceMotionOff,
+                        subtitle = when (com.tmplayer.data.SpeedRules.note(heldLight, motionChoice, drawn = !reduceMotion)) {
+                            com.tmplayer.data.SpeedNote.DeviceHolds -> s.settingsSpeedHeld
+                            com.tmplayer.data.SpeedNote.ChoseAgainst -> s.settingsSpeedChosenOff
+                            com.tmplayer.data.SpeedNote.None -> if (reduceMotion) s.settingsReduceMotionOn else s.settingsReduceMotionOff
+                        },
                         icon = TmIcons.Frames,
                         checked = reduceMotion,
-                        onToggle = { scope.launch { settings.setReduceMotion(!reduceMotion) } },
+                        onToggle = {
+                            val next = !reduceMotion
+                            val write: () -> Unit = { scope.launch { settings.setReduceMotion(next) } }
+                            if (com.tmplayer.data.SpeedRules.asks(heldLight, turningOn = !next)) {
+                                speedAsk = SpeedAsk(s.settingsSpeedAskMotion, write)
+                            } else {
+                                write()
+                            }
+                        },
                     )
                 }
                 // The phone's floating bar, and a chat page's buttons, as glass. Greyed out, saying
-                // why, where no blur is drawn: before Android 12, on a low-end device, and under high
-                // contrast. Kept on a wide window too, where the bar is a rail: the chat page's
+                // why, where no blur can be drawn: before Android 12 and under high contrast. A
+                // device that has it off for speed says so and takes the viewer's press.
+                // Kept on a wide window too, where the bar is a rail: the chat page's
                 // buttons still float over its grid there. A television has no floating chrome.
                 if (touch) {
                     item(key = "blur") {
                         val off = when {
                             !com.tmplayer.ui.theme.Frost.supported -> s.settingsBlurUnavailable
-                            com.tmplayer.ui.theme.Motion.lowEnd -> s.settingsBlurLowEnd
                             com.tmplayer.ui.theme.Frost.highContrast -> s.settingsBlurContrast
                             else -> null
                         }
+                        val device = com.tmplayer.ui.theme.Frost.deviceDefault
+                        val on = blurChoice ?: device
                         ToggleRow(
                             title = s.settingsBlur,
-                            subtitle = off ?: s.settingsBlurDetail,
+                            subtitle = off ?: when (com.tmplayer.data.SpeedRules.note(!device, blurChoice, drawn = on)) {
+                                com.tmplayer.data.SpeedNote.DeviceHolds -> s.settingsBlurLowEnd
+                                com.tmplayer.data.SpeedNote.ChoseAgainst -> s.settingsSpeedChosenOn
+                                com.tmplayer.data.SpeedNote.None -> s.settingsBlurDetail
+                            },
                             // Layers: the bar over the page, not the eye High contrast wears.
                             icon = TmIcons.Layers,
-                            checked = blur && off == null,
+                            checked = on && off == null,
                             enabled = off == null,
-                            onToggle = { scope.launch { settings.setBlur(!blur) } },
+                            onToggle = {
+                                // The device's own answer is stored as no answer: back to automatic.
+                                val next = !on
+                                val write: () -> Unit = { scope.launch { settings.setBlur(next.takeIf { it != device }) } }
+                                if (com.tmplayer.data.SpeedRules.asks(!device, turningOn = next)) {
+                                    speedAsk = SpeedAsk(s.settingsSpeedAskBlur, write)
+                                } else {
+                                    write()
+                                }
+                            },
                         )
                     }
                 }
@@ -3653,6 +3706,7 @@ fun SettingsScreen(
     if (supporting) SupportDialog(onClose = { supporting = false; if (!touch) scope.launch { supportRow.settle() } })
     if (pickingLanguage) LanguageDialog(settings, onClose = { pickingLanguage = false; if (!touch) scope.launch { landing.settle() } })
     if (pickingLayout) LayoutSheet(onClose = { pickingLayout = false })
+    speedAsk?.let { SpeedAskDialog(it, onClose = { speedAsk = null }) }
     if (sizeTrialStart != 0L) {
         KeepChangePrompt(
             startedAt = sizeTrialStart,

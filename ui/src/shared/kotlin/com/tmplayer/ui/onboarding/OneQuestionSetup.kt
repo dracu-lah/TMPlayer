@@ -48,7 +48,7 @@ fun SetupFlowEffects(settings: SettingsStore, next: SetupFlow.Next, replay: Bool
     val recommend: suspend (LightSettings) -> Unit = { current ->
         applied = true
         val _ = runCatching {
-            settings.applyRecommendations(DeviceFitRules.recommendations(fit, current, seekThumbnails, pictures = hasPictureSettings))
+            settings.applyRecommendations(DeviceFitRules.recommendations(fit, current, seekThumbnails, pictures = hasPictureSettings), byDevice = true)
         }
     }
     // A replay's question is asked, not just opened: the stored answer is read and is still missing (or the wait for it).

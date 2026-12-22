@@ -82,6 +82,8 @@ fun SetupChoicesList(
     landing: FocusRequester? = null,
     focusStep: SetupStep? = null,
     fit: DeviceFit = rememberDeviceFit(),
+    /** Given an answer before it is written: the host may ask first, and call the write or not. */
+    guard: (SetupChoice, () -> Unit) -> Unit = { _, write -> write() },
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -111,7 +113,7 @@ fun SetupChoicesList(
         Setup.stepsFor(form, posters = online != null, recommendations = atOpen)
     }
 
-    fun pick(choice: SetupChoice) {
+    fun write(choice: SetupChoice) {
         scope.launch {
             val _ = runCatching {
                 choice.applyTo(
@@ -122,6 +124,8 @@ fun SetupChoicesList(
             }
         }
     }
+
+    fun pick(choice: SetupChoice) = guard(choice) { write(choice) }
 
     val starts = focusStep?.takeIf { it in steps } ?: steps.firstOrNull()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

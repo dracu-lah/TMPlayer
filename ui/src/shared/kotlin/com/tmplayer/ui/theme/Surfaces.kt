@@ -73,8 +73,11 @@ object Frost {
     /** How much of the surface's own fill lies over the blurred page. */
     const val FILL_ALPHA = 0.86f
 
-    /** The viewer's Blur switch (Settings, Appearance), set by the app from its settings. */
-    var wanted: Boolean by mutableStateOf(true)
+    /**
+     * The viewer's Frosted bar switch (Settings, Appearance), set by the app from its settings; null
+     * while never touched, which follows the device ([deviceDefault]).
+     */
+    var wanted: Boolean? by mutableStateOf(null)
 
     /**
      * High contrast is on, the app's own switch or the system's high contrast text, set by the app.
@@ -84,12 +87,18 @@ object Frost {
     var highContrast: Boolean by mutableStateOf(false)
 
     /**
-     * Whether a blur is drawn at all: the viewer wants it, the platform can draw one (Android 12 and
-     * later, the desktop), high contrast is off, and the device is neither low-end nor a television,
+     * Whether a blur is drawn at all: the viewer's choice, else the device's; the platform can draw
+     * one (Android 12 and later, the desktop), high contrast is off, and it is not a television,
      * where a blur over a moving page costs frames a stick does not have.
      */
     val allowed: Boolean
-        get() = wanted && supported && deviceCapable && !highContrast && !Motion.lowEnd && !Motion.television
+        get() = on && supported && !highContrast && !Motion.television
+
+    /** Where the Frosted bar switch stands: the viewer's choice, else [deviceDefault]. */
+    val on: Boolean get() = wanted ?: deviceDefault
+
+    /** What an untouched switch follows: off on a low-end device and where [deviceCapable] says no. */
+    val deviceDefault: Boolean get() = deviceCapable && !Motion.lowEnd
 
     /**
      * Whether this phone can re-blur the page behind the bar every frame, set by the app from
