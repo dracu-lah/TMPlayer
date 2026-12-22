@@ -417,7 +417,7 @@ Nothing below ships in a build: it is looked up while online metadata is on, cac
 and credited in About.
 
 - TMDB (<https://www.themoviedb.org>): posters, overviews, cast and the TMDB score. This product
-  uses the TMDB API but is not endorsed or certified by TMDB.
+  uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 - TVmaze (<https://www.tvmaze.com>): shows, episodes and the TVmaze score, CC BY-SA 4.0.
 - AniList (<https://anilist.co>): anime and the AniList score.
 - OMDb, the Open Movie Database (<https://www.omdbapi.com>): the IMDb, Rotten Tomatoes and
@@ -454,8 +454,8 @@ and credited in About.
   IN THE SOFTWARE. The phone's morphing play and pause glyph (`PlayPauseIcon.kt`) is drawn in code
   by TMPlayer.
 - The TMDB logo in About is TMDB's own (<https://www.themoviedb.org/about/logos-attribution>),
-  shown with the notice their terms ask for: this product uses the TMDB API but is not endorsed or
-  certified by TMDB.
+  shown with the notice their terms ask for: this product uses TMDB and the TMDB APIs but is not
+  endorsed, certified, or otherwise approved by TMDB.
 - The screenshot fixture's (promo build only, never released) Big Buck Bunny poster and landscape
   (`promo_bbb_*.webp`) are (c) Blender Foundation, peach.blender.org, CC BY 3.0
   (<https://creativecommons.org/licenses/by/3.0/>), via Wikimedia Commons, scaled down.

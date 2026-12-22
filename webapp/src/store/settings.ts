@@ -28,8 +28,10 @@ export interface Settings {
     posters: boolean
     /** A detail page's trailer in YouTube's embedded player on the page (the apps' MetadataStore `trailers_in_app`), on by default; off, it opens on YouTube. */
     trailersInApp: boolean
-    /** Search lists only the videos of the viewer's chats (the apps' MetaSettings `search_only_mine`), off by default. The page's search names no online titles yet, so today it only keeps the choice. */
+    /** Search lists only the videos of the viewer's chats (the apps' MetaSettings `search_only_mine`), on by default. The page's search names no online titles yet, so today it only keeps the choice. */
     searchOnlyMine: boolean
+    /** Saved with every write, so a later false is told from the false every write held before (stored.ts). */
+    searchOnlyMineChosen: boolean
     /** Taken off a saved position when a video resumes, in milliseconds; null for the app's default. */
     rewindMs: number | null
     /** The carousel at the top of Home (the apps' "Carousel on Home"), on by default. */
@@ -66,7 +68,8 @@ export const DEFAULTS: Settings = {
     sort: 'Newest',
     posters: true,
     trailersInApp: true,
-    searchOnlyMine: false,
+    searchOnlyMine: true,
+    searchOnlyMineChosen: true,
     rewindMs: null,
     carousel: true,
     homeContinue: true,

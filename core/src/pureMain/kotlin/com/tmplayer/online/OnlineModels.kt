@@ -61,10 +61,11 @@ data class MetaSettings(
     val trailersInApp: Boolean = true,
     /**
      * Search lists only the videos of the viewer's own chats: no online titles above the cards and
-     * no "Where to watch" (issue 44). Off by default, so nobody who has not chosen it sees a change.
-     * Any stored value that is not exactly "true" reads as off.
+     * no "Where to watch" (issue 44). On by default (DSC-0): titles the viewer does not have show
+     * only once they turn this off. A stored value reads as off only when it is exactly "false" and
+     * marked as chosen (MetadataStore).
      */
-    val searchOnlyMine: Boolean = false,
+    val searchOnlyMine: Boolean = true,
     /** What each kind of skip does when the playhead reaches it: Ask (the default), Skip by itself, or Off. Local, not in a backup. */
     val skipModes: SkipModes = SkipModes(),
     /**
