@@ -1,22 +1,52 @@
 package com.tmplayer.data
 
+import com.tmplayer.platform.concurrentMap
+
 /**
- * What picture a copy is, decided one way for every card, badge and order (HX38): the size
- * Telegram states when it states one, else the tag in the file's name, else nothing. A name that
- * says 720p over a file stated 1920 wide is a mislabelled 1080p, and the badge, the copies list
- * and the order all say so, with [mismatch] telling a caller that the name was wrong.
+ * What picture a copy is, decided one way for every card, badge and order (HX38): the picture the
+ * player decoded, else the size Telegram states, else the tag in the file's name, else nothing. A
+ * name that says 720p over a file stated 1920 wide is a mislabelled 1080p, and the badge, the copies
+ * list and the order all say so, with [mismatch] telling a caller that the name was wrong. Uploaders
+ * also state sizes too small: a name and a caption that both say a larger picture beat those.
  *
  * Pure and total: a blank, odd or huge name gives null, never an error.
  */
 object QualityRead {
 
     /** "4K", "1080p", "720p", "SD" or null when neither the stated size nor the name says. */
-    fun of(item: MediaItem): String? =
-        MediaFacts.resolutionOf(item.width, item.height) ?: named(item)
+    fun of(item: MediaItem): String? = pictureOf(item) ?: named(item)
 
-    fun ofDecoded(width: Int, height: Int, pixelRatio: Float = 1f): String? = null
+    /** [of] without the name alone: null when neither a decode, a size nor the agreed words say. */
+    fun pictureOf(item: MediaItem): String? {
+        decoded[item.id]?.let { return it }
+        val stated = MediaFacts.resolutionOf(item.width, item.height) ?: return null
+        if (item.caption.isBlank()) return stated
+        val name = named(item) ?: return stated
+        val said = MediaText.qualityTags(item.caption.take(MAX_NAME)).firstOrNull()
+        return if (said == name && rank(name) > rank(stated)) name else stated
+    }
 
-    fun noteDecoded(id: String, label: String?) {}
+    /** The label of a picture as decoded, its pixels' shape applied; null for no picture. */
+    fun ofDecoded(width: Int, height: Int, pixelRatio: Float = 1f): String? {
+        val ratio = pixelRatio.takeIf { it > 0.1f && it < 10f } ?: 1f
+        if (width <= 0) return null
+        return MediaFacts.resolutionOf((width * ratio.toDouble()).toInt(), height)
+    }
+
+    /**
+     * Keeps what the player decoded for [id] ([MediaItem.id]), so the lists agree from then on; in
+     * memory, for this run. True when that changed something. Null (no picture) keeps what was there.
+     */
+    fun noteDecoded(id: String, label: String?): Boolean {
+        if (label == null || decoded[id] == label) return false
+        if (decoded.size >= MAX_DECODED) decoded.clear()
+        decoded[id] = label
+        return true
+    }
+
+    private val decoded = concurrentMap<String, String>()
+
+    private const val MAX_DECODED = 2_000
 
     /** The name's own tag, whatever the size says. */
     fun named(item: MediaItem): String? =
@@ -24,7 +54,7 @@ object QualityRead {
 
     /** True when the name and the stated size name two different pictures: the size is right. */
     fun mismatch(item: MediaItem): Boolean {
-        val stated = MediaFacts.resolutionOf(item.width, item.height) ?: return false
+        val stated = pictureOf(item) ?: return false
         val name = named(item) ?: return false
         return stated != name
     }

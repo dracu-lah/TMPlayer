@@ -109,16 +109,47 @@ object VideoCopies {
         else -> a.fileName.isNotBlank() && a.fileName == b.fileName && a.sizeBytes > 0 && a.sizeBytes == b.sizeBytes
     }
 
-    fun whole(item: MediaItem): MediaItem = item
+    /**
+     * [item] read as the video it is a piece of, for keying: a player and a Continue watching record
+     * keep the name of a cut video's first piece, which on its own is a copy of nothing.
+     */
+    fun whole(item: MediaItem): MediaItem =
+        if (item.pieces.isEmpty() && item.splitPiece?.certain == true) SplitPieces.joined(listOf(item)) else item
 
-    /** The copies of [here] among a raw page of its chat's listing. */
+    /**
+     * The other copies of [here] among a raw page of its chat's listing: cut videos are joined
+     * first, as their pieces alone are copies of nothing. A set that could not start is left out.
+     */
     fun versionsAmong(here: MediaItem, found: List<MediaItem>): List<MediaItem> {
-        val key = keyOf(here) ?: return emptyList()
-        return found.filter { keyOf(it) == key }
+        val key = keyOf(whole(here)) ?: return emptyList()
+        val playing = here.splitPiece?.let { here.chatId to it.key }
+        return SplitPieces.join(found).filter { item ->
+            item.id != here.id && item.pieces.none { it.id == here.id } &&
+                (playing == null || item.splitPiece?.let { item.chatId to it.key } != playing) &&
+                (item.pieces.isEmpty() || SplitPieces.report(item.pieces).playable > 0) &&
+                keyOf(whole(item)) == key
+        }
     }
 
-    suspend fun searchVersions(here: MediaItem, fetch: suspend (MediaCursors) -> MediaPage?): List<MediaItem> =
-        versionsAmong(here, fetch(MediaCursors())?.items.orEmpty())
+    /**
+     * [versionsAmong] the pages [fetch] answers for a search of the chat: read on while a set of this
+     * video is still short of pieces, [SEARCH_PAGES] at most.
+     */
+    suspend fun searchVersions(here: MediaItem, fetch: suspend (MediaCursors) -> MediaPage?): List<MediaItem> {
+        val key = keyOf(whole(here)) ?: return emptyList()
+        val found = ArrayList<MediaItem>()
+        var cursors = MediaCursors()
+        for (read in 0 until SEARCH_PAGES) {
+            val page = fetch(cursors) ?: break
+            found += page.items
+            if (page.endReached || page.cursors.allDone || page.cursors == cursors) break
+            if (SplitPieces.openSets(found).none { keyOf(whole(it)) == key }) break
+            cursors = page.cursors
+        }
+        return versionsAmong(here, found)
+    }
+
+    private const val SEARCH_PAGES = 3
 
     /**
      * Which video a stored record names. A record that kept its file name ([ResumeRecord.fileName])
@@ -129,7 +160,7 @@ object VideoCopies {
     fun keyOf(record: ResumeRecord): String? = when {
         // "Not the same video" on it: a copy of nothing, however its title reads.
         VideoCorrections.current["${record.chatId}:${record.messageId}"]?.separate == true -> null
-        record.fileName != null -> keyOf(record.toMediaItem())
+        record.fileName != null -> keyOf(whole(record.toMediaItem()))
         else -> keyOfTitle(record.title)
     }
 
@@ -163,7 +194,7 @@ object VideoCopies {
         // A length on both sides must agree too: two phones' "video.mp4" can share a size.
         val sameLength = item.durationSec <= 0 || record.durationSec <= 0 || item.durationSec == record.durationSec
         if (!name.isNullOrBlank() && name == item.fileName && item.sizeBytes > 0 && record.sizeBytes == item.sizeBytes && sameLength) return true
-        val key = keyOf(item)
+        val key = keyOf(whole(item))
         if (key != null && key == keyOf(record)) return true
         // An old record against a live video: both read the cautious way.
         return record.fileName == null && keyOfTitle(item.title)?.let { it == keyOfTitle(record.title) } == true
@@ -250,14 +281,14 @@ object VideoCopies {
         // The size Telegram states decides the picture ([QualityRead], HX38): a name that says
         // 720p over a file 1920 wide is a 1080p. The name's own height stands where it agrees
         // with the size (1440 stays 1440), and the size's where it does not.
-        val stated = MediaFacts.resolutionOf(item.width, item.height)
+        val stated = QualityRead.pictureOf(item)
         if (stated != null) {
             if (marked != null && QualityRead.labelOfHeight(marked) == stated) return marked
             return when (stated) {
                 "4K" -> 2160
                 "1080p" -> 1080
                 "720p" -> 720
-                else -> snap(minOf(item.width, item.height)).coerceAtMost(SD_TOP)
+                else -> snap(minOf(item.width, item.height).takeIf { it > 0 } ?: SD_USUAL).coerceAtMost(SD_TOP)
             }
         }
         if (marked != null) return marked
@@ -365,6 +396,7 @@ object VideoCopies {
     private const val PHONE_CAP = 1080
 
     private const val SD_TOP = 576
+    private const val SD_USUAL = 480
 
     private fun bestOf(copies: List<MediaItem>, cap: Int): MediaItem? {
         val known = copies.mapNotNull { copy -> heightOf(copy)?.let { copy to it } }

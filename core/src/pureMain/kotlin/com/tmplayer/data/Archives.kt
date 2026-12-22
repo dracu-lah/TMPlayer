@@ -25,8 +25,8 @@ data class ArchiveFile(
      * be judged as one ([Archives.listed]): the last part of a split RAR is often a fraction of the others.
      */
     val candidate: Boolean = false,
-    /** A plain-named piece too small to be a video alone: a row only while its set is that one piece. */
-    val smallPiece: Boolean = false,
+    /** A plain-named piece listed as a video too ([MediaText.isUnnamedPiece]): a row only while its set is one small piece. */
+    val videoPiece: Boolean = false,
 ) {
     /** Why it is not played, in a sentence. */
     val reason: String get() = Archives.reason(this)
@@ -217,11 +217,18 @@ object Archives {
      * gigabyte) is never lost to the size a single part is held to. A candidate alone is not listed.
      */
     fun listed(all: List<ArchiveFile>): List<ArchiveFile> {
-        if (all.none { it.candidate }) return all
+        if (all.none { it.candidate || it.videoPiece }) return all
         val sets = all.groupBy { setKey(it.fileName) }
         return all.filter { file ->
-            if (!file.candidate) return@filter true
+            if (!file.candidate && !file.videoPiece) return@filter true
             val set = sets.getValue(setKey(file.fileName))
+            // Two such pieces, or one as large as a video, are a video in the list above.
+            if (file.videoPiece &&
+                (file.sizeBytes >= MediaText.UNNAMED_SET_PIECE_BYTES || set.count { it.videoPiece } > 1)
+            ) {
+                return@filter false
+            }
+            if (!file.candidate) return@filter true
             set.any { !it.candidate } || set.sumOf { it.sizeBytes.coerceAtLeast(0) } >= UNNAMED_VIDEO_BYTES
         }
     }

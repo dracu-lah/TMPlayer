@@ -136,7 +136,7 @@ class TrueCopiesTest {
     fun `a small piece stays an archive row only while it is alone`() {
         fun row(n: Int) = ArchiveFile(
             chatId = 1, messageId = n.toLong(), fileId = n, fileName = "Night Train.zip.00$n",
-            sizeBytes = 400 * mb, date = n, kind = ArchiveKind.Zip, volume = true, smallPiece = true,
+            sizeBytes = 400 * mb, date = n, kind = ArchiveKind.Zip, volume = true, videoPiece = true,
         )
         assertEquals(1, Archives.listed(listOf(row(1))).size)
         assertEquals(0, Archives.listed(listOf(row(1), row(2))).size)

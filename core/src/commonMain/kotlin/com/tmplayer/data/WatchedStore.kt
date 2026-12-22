@@ -176,7 +176,7 @@ class WatchedStore(private val store: DataStore<Preferences>) {
 
     /** The copies read as the same video as [record], with [record]'s own post among them: what [EpisodeVersions.markedAlong] needs. */
     private fun versionsOf(record: WatchedRecord, byKey: Map<String?, List<MediaItem>>): List<MediaItem> {
-        val key = VideoCopies.keyOf(record.toMediaItem()) ?: return emptyList()
+        val key = VideoCopies.keyOf(VideoCopies.whole(record.toMediaItem())) ?: return emptyList()
         val same = byKey[key] ?: return emptyList()
         return same + record.toMediaItem()
     }

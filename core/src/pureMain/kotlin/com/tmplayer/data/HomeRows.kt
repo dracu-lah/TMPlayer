@@ -736,7 +736,7 @@ object HomeRows {
     }
 
     private fun watchedKeyOf(record: WatchedRecord): String? =
-        if (record.fileName != null) VideoCopies.keyOf(record.toMediaItem()) else VideoCopies.keyOfTitle(record.title)
+        if (record.fileName != null) VideoCopies.keyOf(VideoCopies.whole(record.toMediaItem())) else VideoCopies.keyOfTitle(record.title)
 
     /**
      * [record] and every other copy of the same film or episode in [records]: what removing a
