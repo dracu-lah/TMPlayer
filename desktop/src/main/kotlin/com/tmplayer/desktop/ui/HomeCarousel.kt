@@ -97,7 +97,7 @@ import com.tmplayer.ui.browse.FeaturedInfo
 import com.tmplayer.ui.browse.HeroPill
 import com.tmplayer.ui.browse.SeriesWatch
 import com.tmplayer.ui.browse.rememberHeroDwellStepMs
-import com.tmplayer.ui.browse.runHeroDwell
+import com.tmplayer.ui.browse.HeroDwell
 import com.tmplayer.ui.browse.seriesPlayLabel
 import com.tmplayer.ui.components.EdgeBackdrop
 import com.tmplayer.ui.components.BackdropSource
@@ -200,9 +200,10 @@ internal fun FeaturedCarousel(
         // Drawn by the processor (RenderCheck), the pages turn only when asked.
         val auto = count > 1 && !still && !Motion.lowEnd
         val paused = !active || hovered || focusedWithin || dragged || touchHeld
-        // Ticks a pixel of the dot's fill at a time ([runHeroDwell]), so an idle Home draws nothing between.
+        // Ticks a pixel of the dot's fill at a time ([HeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
+        val dwell = remember { HeroDwell() }
         val settled = pager.settledPage
         val stepMs = rememberHeroDwellStepMs()
         val scope = rememberCoroutineScope()
@@ -212,9 +213,13 @@ internal fun FeaturedCarousel(
             if (progressPage != settled || progress.floatValue >= 1f) {
                 progress.floatValue = 0f
                 progressPage = settled
+                dwell.reset()
             }
-            if (!auto || paused) return@LaunchedEffect
-            runHeroDwell(progress, stepMs)
+            if (!auto || paused) {
+                dwell.hold(progress, stepMs)
+                return@LaunchedEffect
+            }
+            dwell.run(progress, stepMs)
             // Outside the effect, so a pause part way through the turn lets it land on a whole page.
             scope.launch {
                 try {
