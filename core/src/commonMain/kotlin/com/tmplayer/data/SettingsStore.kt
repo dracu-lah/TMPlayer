@@ -143,6 +143,10 @@ private val HOME_RECENT = booleanPreferencesKey("home_recent")
 private val HOME_STARRED_ROWS = booleanPreferencesKey("home_starred_rows")
 private val HOME_HIDE_WATCHED = booleanPreferencesKey("home_hide_watched")
 private val HOME_ORDER = stringPreferencesKey("home_order") // HomeOrder: row keys, comma separated
+private val HOME_OFF = stringPreferencesKey("home_off") // row keys switched off
+private val HOME_CHANNELS_ORDER = stringPreferencesKey("home_channels_order") // chat keys
+private val HOME_CHANNELS_OFF = stringPreferencesKey("home_channels_off") // chat keys
+private val HOME_CHANNELS_NAME = stringPreferencesKey("home_channels_name")
 private val CRASH_REPORTS = booleanPreferencesKey("crash_reports")
 private val DETAILED_LOGS = booleanPreferencesKey("detailed_logs")
 
@@ -2579,6 +2583,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             starredRows = it[HOME_STARRED_ROWS],
             order = it[HOME_ORDER],
             hideWatched = it[HOME_HIDE_WATCHED],
+            off = it[HOME_OFF],
+            channelOrder = it[HOME_CHANNELS_ORDER],
+            channelsOff = it[HOME_CHANNELS_OFF],
+            channelsName = it[HOME_CHANNELS_NAME],
         )
     }
 
@@ -2589,8 +2597,59 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun setHomeOrder(order: List<String>) {
         prefs.edit {
-            val text = HomeOrder.encode(order)
+            // Keys the new order does not name (a newer version's) are kept; an empty one gives it up.
+            val text = HomeOrder.encode(if (order.isEmpty()) order else HomeOrder.merge(HomeOrder.parse(it[HOME_ORDER]), order))
             if (text.isEmpty()) it.remove(HOME_ORDER) else it[HOME_ORDER] = text
+        }
+    }
+
+    /**
+     * Edit Home's switch for one row, the carousel or the hint cards, by its [HomeOrder] key.
+     * [chatRows] are the listed chat rows: one asked back while every starred row is off keeps the others off.
+     */
+    suspend fun setHomeRowOn(key: String, on: Boolean, chatRows: List<String> = emptyList()) {
+        prefs.edit {
+            when {
+                key == HomeOrder.CAROUSEL -> it[HOME_CAROUSEL] = on
+                key == HomeOrder.CONTINUE -> it[HOME_CONTINUE] = on
+                key == HomeOrder.RECENT -> it[HOME_RECENT] = on
+                else -> {
+                    val off = LinkedHashSet(HomeOrder.parse(it[HOME_OFF]))
+                    if (on) off.remove(key) else off.add(key)
+                    if (on && key.startsWith("chat-") && it[HOME_STARRED_ROWS] == false) {
+                        off.addAll(chatRows.filter { row -> row != key })
+                        it[HOME_STARRED_ROWS] = true
+                    }
+                    if (off.isEmpty()) it.remove(HOME_OFF) else it[HOME_OFF] = HomeOrder.encode(off.toList())
+                }
+            }
+        }
+    }
+
+    /** Which channels My channels shows and in what order, as [HomeOrder.chatKey]s. */
+    suspend fun setHomeChannels(order: List<String>, off: Set<String>) {
+        prefs.edit {
+            val kept = HomeOrder.encode(HomeOrder.merge(HomeOrder.parse(it[HOME_CHANNELS_ORDER]), order))
+            if (kept.isEmpty()) it.remove(HOME_CHANNELS_ORDER) else it[HOME_CHANNELS_ORDER] = kept
+            val left = HomeOrder.encode(off.toList())
+            if (left.isEmpty()) it.remove(HOME_CHANNELS_OFF) else it[HOME_CHANNELS_OFF] = left
+        }
+    }
+
+    /** The viewer's name for My channels; null or blank gives the app's back. */
+    suspend fun setHomeChannelsName(name: String?) {
+        prefs.edit {
+            val kept = HomeLayout.rowName(name)
+            if (kept == null) it.remove(HOME_CHANNELS_NAME) else it[HOME_CHANNELS_NAME] = kept
+        }
+    }
+
+    /** Edit Channels' "Default": every channel, in the app's order, under the app's name. */
+    suspend fun resetHomeChannels() {
+        prefs.edit {
+            it.remove(HOME_CHANNELS_ORDER)
+            it.remove(HOME_CHANNELS_OFF)
+            it.remove(HOME_CHANNELS_NAME)
         }
     }
 

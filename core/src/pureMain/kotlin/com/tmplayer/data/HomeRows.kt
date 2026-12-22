@@ -101,6 +101,16 @@ sealed interface HomeRow {
     }
 
     /**
+     * The viewer's own channels ([HomeRows.myChannels]) as tiles that open the chat.
+     *
+     * @param name the viewer's own name for the row, or null for the app's.
+     */
+    data class MyChannels(val channels: List<ChatSummary>, val name: String? = null) : HomeRow {
+        override val key: String get() = HomeOrder.MY_CHANNELS
+        override val total: Int get() = channels.size
+    }
+
+    /**
      * Home's chats' newest videos in one line, newest first, whichever chat they came from.
      *
      * @param starredOnly true when every chat it draws from is starred, which is what its heading
@@ -255,6 +265,45 @@ object HomeRows {
         return fixed + picked
     }
 
+    /** Channels My channels holds at most: a row nobody scrolls past, and an editor that stays light. */
+    const val CHANNELS_MAX = 100
+
+    /**
+     * The channels My channels can show: the channels among [chats] that were added ([added], null
+     * while every chat is), not archived and let through the kids lock ([allowed]). An 18+ channel is
+     * left out unless [showSensitive] and no kids lock is on. The ones this
+     * account created come first, then the one with the newest video known ([newest], by chat id) first, then the chat list's order. Read from what is
+     * loaded: nothing is asked of Telegram.
+     */
+    fun myChannels(
+        chats: List<ChatSummary>,
+        added: Set<Long>?,
+        allowed: Set<Long>?,
+        newest: Map<Long, Int> = emptyMap(),
+        showSensitive: Boolean = false,
+    ): List<ChatSummary> = chats.asSequence()
+        .filter { it.kind == ChatKind.Channel && !it.isArchived }
+        .filter { !it.isSensitive || (showSensitive && allowed == null) }
+        .filter { AddedChats.shows(added, it.id) && KidsLock.allows(allowed, it.id) }
+        .distinctBy { it.id }
+        .toList()
+        .sortedWith(compareByDescending<ChatSummary> { it.isOwned }.thenByDescending { newest[it.id] ?: 0 })
+        .take(CHANNELS_MAX)
+
+    /** [listed] in the order [first] drawn, a channel not in it at the end: news never moves a tile. */
+    fun steadyChannels(listed: List<ChatSummary>, first: List<Long>): List<ChatSummary> {
+        val place = first.withIndex().associate { it.value to it.index }
+        return listed.sortedBy { place[it.id] ?: place.size }
+    }
+
+    /** [channels] as [layout] wants them: in the viewer's order, without the ones left out. */
+    fun chosenChannels(channels: List<ChatSummary>, layout: HomeLayout): List<ChatSummary> {
+        val byKey = channels.associateBy { HomeOrder.chatKey(it.id) }
+        return HomeOrder.arrange(byKey.keys.toList(), layout.channelOrder)
+            .filterNot { it in layout.channelsOff }
+            .mapNotNull { byKey[it] }
+    }
+
     /**
      * @param favourites the starred chats, already in display order (see [favouriteChats]).
      * @param loaded each starred chat's newest videos, by chat id; a chat missing here is still loading.
@@ -295,10 +344,24 @@ object HomeRows {
         hidden: HideWatched = HideWatched.NONE,
         /** The next episode of each show whose last record went on finishing ([UpNext.cards]): cards of Continue watching at 0. */
         upNext: List<ResumeRecord> = emptyList(),
-    ): List<HomeRow> = HomeOrder.sort(buildDefault(
-        if (upNext.isEmpty()) continueWatching else continueWatching + upNext, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
-        starred, autoFill, chatsPending, layout, recentFrom, noneChosen, hidden,
-    ) + listRows(lists), layout.order)
+        /** [myChannels]' answer; empty is no row. */
+        channels: List<ChatSummary> = emptyList(),
+    ): List<HomeRow> {
+        val rows = buildDefault(
+            if (upNext.isEmpty()) continueWatching else continueWatching + upNext, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
+            starred, autoFill, chatsPending, layout, recentFrom, noneChosen, hidden,
+        ).toMutableList()
+        val mine = chosenChannels(channels, layout)
+        if (mine.isNotEmpty()) {
+            // After Recently added, or where it would be: under Continue watching, else first.
+            val after = maxOf(rows.indexOfFirst { it is HomeRow.Recent }, rows.indexOfFirst { it is HomeRow.Continue })
+            rows.add(after + 1, HomeRow.MyChannels(mine, layout.channelsName))
+        }
+        rows.addAll(listRows(lists))
+        // Carousel, Continue watching and Recently added have switches the build reads above.
+        val shown = rows.filter { it is HomeRow.Recent || it is HomeRow.Continue || it.key !in layout.off }
+        return HomeOrder.sort(shown, layout.order)
+    }
 
     /**
      * Whether an empty Home is the real answer ("nothing to show from your chosen chats") rather
@@ -791,6 +854,7 @@ object HomeRows {
             is HomeRow.WatchLater -> row.copy(records = row.records.filterNot { gone(it.chatId, it.messageId) })
             is HomeRow.Listed -> row.copy(records = row.records.filterNot { !it.isShow && gone(it.chatId, it.messageId) })
             is HomeRow.NewEpisodes -> row.copy(episodes = row.episodes.filter { HomeFeatured.hasArt(it.item) })
+            is HomeRow.MyChannels -> return row
             is HomeRow.Chat -> if (!row.loaded) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             // The line saying no chosen chat is there stands as it is.
             is HomeRow.Recent -> if (!row.loaded || row.noneChosen) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
@@ -802,6 +866,7 @@ object HomeRows {
             is HomeRow.NewEpisodes -> kept.episodes.isEmpty()
             is HomeRow.Chat -> kept.entries.isEmpty()
             is HomeRow.Recent -> kept.entries.isEmpty()
+            is HomeRow.MyChannels -> false
         }
         return if (empty) null else kept
     }

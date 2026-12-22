@@ -1,5 +1,10 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.secondaryPress
+import com.tmplayer.ui.components.holdable
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
 import com.tmplayer.ui.components.EdgeStep
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
@@ -242,6 +247,8 @@ internal fun HomePane(
      * before the bar. Null in the app, which draws nothing there.
      */
     topNotice: (@Composable () -> Unit)? = null,
+    /** Edit Home's choices: where the carousel and the hint cards stand, and whether they show. */
+    layout: com.tmplayer.data.HomeLayout = com.tmplayer.data.HomeLayout(),
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -267,7 +274,8 @@ internal fun HomePane(
             if (homeHasRows && rowsReady) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
         }
     }
-    val sponsorCard = sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
+    val hintsOn = layout.isOn(com.tmplayer.data.HomeOrder.HINTS)
+    val sponsorCard = hintsOn && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
     if (rows.isEmpty() && allOff) {
         LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
         val focus = remember { FocusRequester() }
@@ -346,7 +354,19 @@ internal fun HomePane(
         }
     }
     val featured = offlineHero ?: onlineFeatured
-    val carousel = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
+    val hero = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
+    // Recently added is a row of its own as well, under Continue watching (user, 2026-10-23),
+    // unless Settings turned the row off and kept the carousel it feeds. Its "no chosen chats"
+    // line shows either way, so the carousel's empty place is explained.
+    val listed = remember(rows) { rows.filter { it !is HomeRow.Recent || it.asRow || it.noneChosen } }
+    // Edit Home can move the carousel below some rows: at the top it is Home's opening picture, lower
+    // it is one item among the rows and Home opens as it does without one.
+    val heroSlot = remember(listed, layout.order) {
+        com.tmplayer.data.HomeOrder.slot(listed.map { it.key }, com.tmplayer.data.HomeOrder.CAROUSEL, layout.order)
+    }
+    val carousel = hero && heroSlot == 0
+    val movedHero = hero && heroSlot > 0
+    val edit = LocalHomeEdit.current
     // With no carousel the rows are the whole first screen; with one, its first picture tells
     // HomeFirstPaint (through the carousel), so the loader lifts over a finished Home.
     // Not at once: the starred chats' row can arrive a moment after the rest, bringing the carousel
@@ -356,14 +376,12 @@ internal fun HomePane(
         kotlinx.coroutines.delay(if (touch) NO_CAROUSEL_SETTLE_MS else NO_CAROUSEL_SETTLE_TV_MS)
         HomeFirstPaint.markReady()
     }
-    // Recently added is a row of its own as well, under Continue watching (user, 2026-10-23),
-    // unless Settings turned the row off and kept the carousel it feeds. Its "no chosen chats"
-    // line shows either way, so the carousel's empty place is explained.
-    val listed = remember(rows) { rows.filter { it !is HomeRow.Recent || it.asRow || it.noneChosen } }
     val first = remember { FocusRequester() }
     // The TV banner's Details button and which of its buttons the remote was last on, held here
     // so the place survives the banner scrolling out of the list and coming back.
     val bannerDetails = remember { FocusRequester() }
+    // Play of a carousel Edit Home moved below some rows.
+    val lowerPlay = remember { FocusRequester() }
     val bannerSpot = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Whether a key has been pressed on Home yet: until then the remote may still be put on the banner.
     val keyed = remember { booleanArrayOf(false) }
@@ -430,6 +448,19 @@ internal fun HomePane(
     val restored = remember { booleanArrayOf(false) }
     // Each row's tiles, by row key, for putting the remote back into the row it was in.
     val rowFocus = remember { HashMap<String, FocusRequester>() }
+    // A row taken off from a hold menu, or put back: the remote goes to the row now in its place.
+    if (!touch) {
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { HomeRowAsk.focused = null } }
+        val settled = HomeRowAsk.settled
+        val rowsNow by androidx.compose.runtime.rememberUpdatedState(listed)
+        val before = remember { settled }
+        LaunchedEffect(settled) {
+            if (settled == before) return@LaunchedEffect
+            repeat(3) { withFrameNanos { } }
+            val target = rowsNow.getOrNull(minOf(HomeRowAsk.focusedAt, rowsNow.lastIndex))
+            if (runCatching { rowFocus.getValue(target?.key.orEmpty()).requestFocus() }.isFailure) { val _ = runCatching { first.requestFocus() } }
+        }
+    }
     // The tile of Recently added or a chat's row the remote is on. Read as new rows arrive, before
     // the list lets the old tile go, so only a tile the remote is really on gets a stand-in.
     val tileSpot = remember { arrayOfNulls<TileSpot>(1) }
@@ -488,7 +519,7 @@ internal fun HomePane(
         if (carousel && !scrolled) listState.scrollToItem(0)
         // The carousel gone (no complete page once its fill decided) with the remote on its
         // stand-in: the remote moves to the first row, now at the top, rather than onto nothing.
-        if (!carousel && !touch && focusedSpot[0] == FEATURED_KEY) {
+        if (!carousel && !movedHero && !touch && focusedSpot[0] == FEATURED_KEY) {
             focusedSpot[0] = null
             withFrameNanos { }
             val _ = runCatching { first.requestFocus() }
@@ -560,7 +591,12 @@ internal fun HomePane(
         if (touch) StatusIconsOverArt(overArt && shown)
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-        val carouselOnScreen by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+        val heroLower by androidx.compose.runtime.rememberUpdatedState(movedHero)
+        val carouselOnScreen by remember {
+            derivedStateOf {
+                if (heroLower) listState.layoutInfo.visibleItemsInfo.any { it.key == FEATURED_KEY } else listState.firstVisibleItemIndex == 0
+            }
+        }
         // A sheet or a dialog takes the window's focus, which is what stops the pages moving under it.
         val active = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && windowFocused && carouselOnScreen && shown && opened.series == null
         // Tiles here may wear the show's or the film's picture (see LocalOnlineArt); a chat's grid keeps frames.
@@ -795,7 +831,8 @@ internal fun HomePane(
                         MigrationCard(Modifier.padding(start = start, end = rowEnd, bottom = 16.dp, top = 8.dp))
                     }
                 }
-                items(listed, key = { it.key }, contentType = { it::class }) { row ->
+                val rowsOf: androidx.compose.foundation.lazy.LazyListScope.(List<HomeRow>) -> Unit = { part ->
+                items(part, key = { it.key }, contentType = { it::class }) { row ->
                     val loaded = row.isLoaded
                     // Asked for whenever the row comes on screen: the model fetches it the first
                     // time, and again only when a refresh passed it by (HomeViewModel.request).
@@ -813,7 +850,7 @@ internal fun HomePane(
                         is HomeRow.Listed -> { { onSeeList(row.listId) } }
                         is HomeRow.Chat -> { { onOpenChat(row.chatId) } }
                         is HomeRow.Recent -> { { seeAllKey = row.key } }
-                        is HomeRow.NewEpisodes -> null
+                        is HomeRow.NewEpisodes, is HomeRow.MyChannels -> null
                     }?.takeIf { row.hasMore || row is HomeRow.Listed }
                     // On a television "See all" is the row's last tile, where Right past the last
                     // video lands, as a television's rows end (user, 2026-10-28); a phone keeps it
@@ -834,8 +871,11 @@ internal fun HomePane(
                             if (state.hasFocus) {
                                 focusedSpot[0] = row.key
                                 HomeFocusMemory.spot = row.key
+                                HomeRowAsk.focused = HomeRowTarget(row.key, title)
+                                HomeRowAsk.focusedAt = listed.indexOf(row)
                             } else if (focusedSpot[0] == row.key) {
                                 focusedSpot[0] = null
+                                HomeRowAsk.focused = null
                             }
                         }
                     }
@@ -860,6 +900,7 @@ internal fun HomePane(
                             start = start,
                             end = rowEnd,
                             seeAll = seeAll.takeIf { touch },
+                            onHold = edit?.let { { it.open(row.key, title) } }.takeIf { touch },
                         )
                         if (!loaded) {
                             PlaceholderRow(start, endClearance = rowEndClearance, poster = row is HomeRow.Recent || row is HomeRow.Chat)
@@ -930,6 +971,22 @@ internal fun HomePane(
                                 }
                             }
                             }
+                            // The tile's own inset is taken back, so the pictures line up with the heading.
+                            is HomeRow.MyChannels -> TileRow(start - CHANNEL_INSET, end, rowTiles, endClearance = rowEndClearance) {
+                                items(row.channels, key = { "c-${it.id}" }) { chat ->
+                                    val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                    val focused by interactions.collectIsFocusedAsState()
+                                    HomeChannelTile(
+                                        chat,
+                                        width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
+                                        modifier = Modifier
+                                            .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
+                                            .clip(RoundedCornerShape(Corner.Large))
+                                            .border(2.dp, if (focused && !touch) Tone.accent else Color.Transparent, RoundedCornerShape(Corner.Large))
+                                            .holdable(interactions, onClick = { onOpenChat(chat.id) }, onHold = { edit?.open(row.key, title) }),
+                                    )
+                                }
+                            }
                             is HomeRow.NewEpisodes -> TileRow(start, end, rowTiles, endClearance = rowEndClearance) {
                                 items(row.episodes, key = { "n-${it.item.id}" }) { episode ->
                                     val item = episode.item
@@ -986,6 +1043,36 @@ internal fun HomePane(
                         }
                     }
                 }
+                }
+                // The rows, with the carousel where Edit Home put it when that is not the top.
+                val cut = if (movedHero) heroSlot.coerceAtMost(listed.size) else listed.size
+                rowsOf(listed.subList(0, cut))
+                if (movedHero) item(key = FEATURED_KEY, contentType = FEATURED_KEY) {
+                    if (touch) {
+                        FeaturedCarousel(
+                            picks = featured, height = carouselHeight, under = 0.dp, start = start, end = end, watch = watch,
+                            chatTitle = chatTitle, active = active, onPlay = onPlayNow,
+                            onDetails = { pick -> onDetails(pick.item, chatTitle(pick.item.chatId)) },
+                            onHold = { pick -> onHoldMedia(pick.item, chatTitle(pick.item.chatId)) },
+                        )
+                    } else {
+                        TvFeaturedCarousel(
+                            picks = featured, height = carouselHeight, start = start, end = end, watch = watch,
+                            chatTitle = chatTitle, active = active, onPlay = onPlayNow,
+                            onDetails = { pick -> onDetails(pick.item, chatTitle(pick.item.chatId)) },
+                            header = null, playFocus = lowerPlay, detailsFocus = bannerDetails, spot = bannerSpot, idle = homeIdle,
+                            modifier = Modifier.onFocusChanged { state ->
+                                if (state.hasFocus) {
+                                    focusedSpot[0] = FEATURED_KEY
+                                    HomeFocusMemory.spot = FEATURED_KEY
+                                } else if (focusedSpot[0] == FEATURED_KEY) {
+                                    focusedSpot[0] = null
+                                }
+                            },
+                        )
+                    }
+                }
+                rowsOf(listed.subList(cut, listed.size))
                 // Rows that could not be read, or a Telegram slow enough that rows are still out,
                 // said under the last row with Try again (WP-93, LS-06): before this a failed row
                 // went empty and vanished, and a stall dropped the rows still out, both silently.
@@ -1027,7 +1114,7 @@ internal fun HomePane(
                 // Home of Continue watching alone gives no clue that it could hold more. Never
                 // focusable but for its Not now button, and the way to star a chat is in the chat
                 // list, which the hint names.
-                if (noFavourites) {
+                if (noFavourites && hintsOn) {
                     item(key = "favourites-hint", contentType = "favourites-hint") {
                         val context = androidx.compose.ui.platform.LocalContext.current
                         val settings = remember { SettingsStore(context.applicationContext) }
@@ -1055,10 +1142,15 @@ internal fun HomePane(
                 }
                 // Asked once, last: "Keep my place on all my devices?" (FQ12). Counted as shown when
                 // its item comes into the list, so it is one showing and never again.
-                if (keepPlace?.visible == true) {
+                if (hintsOn && keepPlace?.visible == true) {
                     item(key = "keep-place", contentType = "keep-place") {
                         LaunchedEffect(Unit) { keepPlace.shown() }
                         KeepPlaceCard(onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd, modifier = Modifier.padding(top = 16.dp))
+                    }
+                }
+                item(key = "edit-home", contentType = "edit-home") {
+                    Box(Modifier.fillMaxWidth().padding(start = start, end = rowEnd, top = 8.dp), contentAlignment = Alignment.Center) {
+                        EditHomeButton(onClick = onOpenHomeSettings)
                     }
                 }
             }
@@ -1145,6 +1237,13 @@ internal fun HomePane(
         restored[0] = true
         // The carousel's lazy index is 0; the rows follow it.
         suspend fun putBack(): Boolean {
+            if (spot == FEATURED_KEY && movedHero) {
+                if (listState.layoutInfo.visibleItemsInfo.none { it.key == FEATURED_KEY }) {
+                    listState.scrollToItem(heroSlot.coerceAtMost(listed.size))
+                    withFrameNanos { }
+                }
+                return runCatching { if (bannerSpot.intValue == 1) bannerDetails.requestFocus() else lowerPlay.requestFocus() }.isSuccess
+            }
             if (spot == FEATURED_KEY) {
                 val play = tvPlayFocus ?: return false
                 if (!carousel) return false
@@ -1156,7 +1255,7 @@ internal fun HomePane(
             }
             val at = listed.indexOfFirst { it.key == spot }
             if (at < 0) return false
-            val index = at + if (carousel) 1 else 0
+            val index = at + if (carousel || (movedHero && at >= heroSlot)) 1 else 0
             if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
                 listState.scrollToItem(index)
                 withFrameNanos { }
@@ -1546,12 +1645,26 @@ private fun RowHeading(
     end: Dp,
     /** A phone's See all; a television's is the row's last tile ([SeeAllTile]). */
     seeAll: (() -> Unit)?,
+    /** A held or right-clicked heading: the row's menu. */
+    onHold: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
+    val removeLabel = s.homeRemoveRow
+    val held by androidx.compose.runtime.rememberUpdatedState(onHold)
     Row(
         Modifier
             .fillMaxWidth()
+            .then(
+                if (onHold == null) {
+                    Modifier
+                } else {
+                    Modifier
+                        .semantics { onLongClick(removeLabel) { held?.invoke(); true } }
+                        .secondaryPress { held?.invoke() }
+                        .pointerInput(Unit) { detectTapGestures(onLongPress = { held?.invoke() }) }
+                },
+            )
             .padding(start = start, end = end, bottom = if (touch) HEADING_TO_ROW else 0.dp)
             // Every heading is as tall as its button, with or without one, so the gap between a
             // title and its tiles is the same on every row.
@@ -1793,6 +1906,11 @@ private val STRIP_GAP = 12.dp
 
 /** The lazy key of the phone's featured carousel at the top of Home. */
 private const val FEATURED_KEY = "featured"
+
+/** A My channels tile: the picture and two lines of name. */
+private val CHANNEL_TILE_TOUCH = 96.dp
+private val CHANNEL_TILE_TV = 128.dp
+private val CHANNEL_INSET = 8.dp
 
 /** The list key of Home's [HomePane] topNotice. */
 private const val NOTICE_KEY = "top-notice"

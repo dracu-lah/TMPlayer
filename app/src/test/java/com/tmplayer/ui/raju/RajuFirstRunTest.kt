@@ -135,10 +135,10 @@ class RajuFirstRunPhoneTest {
         var opened = 0
         page(1f) { HomeOffCard(onSettings = { opened++ }) }
         has(L.homeOffTitle)
-        has(L.homeOpenSettings)
+        has(L.homeEdit)
         RajuPass.shot(rule, "phone-home-off")
         thumbs()
-        rule.onNode(hasText(L.homeOpenSettings) and hasClickAction()).performClickAndIdle()
+        rule.onNode(hasText(L.homeEdit) and hasClickAction()).performClickAndIdle()
         assertEquals(1, opened)
     }
 

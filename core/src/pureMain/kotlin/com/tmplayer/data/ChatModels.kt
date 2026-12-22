@@ -59,6 +59,10 @@ data class ChatSummary(
      * folder in turn rather than reading it off the chat, for the reason [folderMembership] gives.
      */
     val folderIds: List<Int> = emptyList(),
+    /** A channel this account created, as Telegram says: My channels lists these first. */
+    val isOwned: Boolean = false,
+    /** A channel Telegram marks 18+: My channels leaves it out unless 18+ pictures are shown. */
+    val isSensitive: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -72,6 +76,8 @@ data class ChatSummary(
             unreadCount == other.unreadCount &&
             isMuted == other.isMuted &&
             folderIds == other.folderIds &&
+            isOwned == other.isOwned &&
+            isSensitive == other.isSensitive &&
             miniThumbnail.contentEquals(other.miniThumbnail)
     }
 
@@ -85,6 +91,8 @@ data class ChatSummary(
         result = 31 * result + unreadCount
         result = 31 * result + isMuted.hashCode()
         result = 31 * result + folderIds.hashCode()
+        result = 31 * result + isOwned.hashCode()
+        result = 31 * result + isSensitive.hashCode()
         result = 31 * result + (miniThumbnail?.contentHashCode() ?: 0)
         return result
     }

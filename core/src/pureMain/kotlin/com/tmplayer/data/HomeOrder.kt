@@ -23,6 +23,13 @@ object HomeOrder {
     const val NEW_EPISODES = "new-episodes"
     private const val CHAT_PREFIX = "chat-"
 
+    /** The viewer's own channels ([HomeRow.MyChannels]). */
+    const val MY_CHANNELS = "my-channels"
+
+    /** The big carousel and the hint cards: not rows of [HomeRows.build], placed by [slot]. */
+    const val CAROUSEL = "carousel"
+    const val HINTS = "hints"
+
     /** Keys kept from the stored text: an account with thousands of stars still fits the setting. */
     const val MAX_KEYS = 2_000
 
@@ -62,15 +69,21 @@ object HomeOrder {
      * it is placed).
      */
     fun arrange(defaults: List<String>, stored: List<String>): List<String> {
-        val every = defaults.distinct()
+        val every = defaults.distinct().let { keys -> if (HINTS in keys) keys - HINTS + HINTS else keys }
         if (stored.isEmpty() || every.size < 2) return every
-        val wanted = every.toHashSet()
+        // The hint cards stay at the foot, wherever a stored order names them: no screen draws them higher.
+        val wanted = every.toHashSet().apply { remove(HINTS) }
         val placed = LinkedHashSet<String>()
         stored.forEach { if (it in wanted) placed += it }
         if (placed.size == every.size) return placed.toList()
+        if (HINTS in every && placed.size == every.size - 1) return placed.toList() + HINTS
         val out = placed.toMutableList()
         every.forEachIndexed { at, key ->
             if (key in placed) return@forEachIndexed
+            if (key == HINTS) {
+                out.add(key)
+                return@forEachIndexed
+            }
             // Its default neighbour above, or the top when there is none.
             var spot = 0
             for (before in at - 1 downTo 0) {
@@ -83,6 +96,22 @@ object HomeOrder {
             out.add(spot, key)
         }
         return out
+    }
+
+    /**
+     * How many of the [rows] stand before [key] ([CAROUSEL], which the screen draws itself) in the
+     * order [stored] asks for. Its default place is the top.
+     */
+    fun slot(rows: List<String>, key: String, stored: List<String>): Int =
+        arrange(listOf(key) + rows, stored).indexOf(key).coerceAtLeast(0)
+
+    /**
+     * [next] with every key of [previous] it does not name kept after it, so a row only a newer
+     * version knows, or one not listed right now (a chat unstarred for a while), keeps its word.
+     */
+    fun merge(previous: List<String>, next: List<String>): List<String> {
+        val named = next.toHashSet()
+        return next + previous.filterNot { it in named }
     }
 
     /** [rows] in the order [stored] asks for; the rows keep their own order where it says nothing. */
@@ -108,18 +137,21 @@ object HomeOrder {
     }
 
     /**
-     * What Settings lists: the rows Home can draw, in the order Home draws them. Continue watching
-     * and Recently added, then a row for each starred chat in the chat list's order
+     * What Edit Home lists: all Home can draw, in the order Home draws it. The carousel, Continue
+     * watching, Recently added and My channels, then a row for each starred chat in the chat list's order
      * ([HomeRows.favouriteChats]); Watch later and New episodes are on the History page, not Home
      * (Home fills itself, [HomeRows]). Each [Entry]'s [Entry.chatTitle] is set for a chat's row only.
      */
     fun editorRows(starred: List<ChatSummary>, stored: List<String>, lists: List<ListInfo> = emptyList()): List<Entry> {
         val defaults = buildList {
+            add(Entry(CAROUSEL))
             add(Entry(CONTINUE))
             add(Entry(RECENT))
+            add(Entry(MY_CHANNELS))
             starred.distinctBy { it.id }.forEach { add(Entry(chatKey(it.id), it.title)) }
             // The named lists on Home (HX43), after the chats, as Home builds them.
             lists.distinctBy { it.id }.forEach { add(Entry(NamedListRules.homeKey(it.id), listName = it.name)) }
+            add(Entry(HINTS))
         }
         val byKey = defaults.associateBy { it.key }
         return arrange(defaults.map { it.key }, stored).mapNotNull { byKey[it] }

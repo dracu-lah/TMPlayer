@@ -201,7 +201,7 @@ object HomeCache {
                     } else {
                         row
                     }
-                    is HomeRow.Listed -> row
+                    is HomeRow.Listed, is HomeRow.MyChannels -> row
                     is HomeRow.NewEpisodes -> row
                     is HomeRow.Recent -> if (row.chatIds.size > MAX_LIST_ITEMS) {
                         row.copy(chatIds = row.chatIds.take(MAX_LIST_ITEMS))
@@ -253,6 +253,7 @@ object HomeCache {
     private const val ROW_LISTED = 4
     private const val ROW_NEW_EPISODES = 5
     private const val ROW_RECENT = 6
+    private const val ROW_MY_CHANNELS = 7
 
     private const val ENTRY_FILE = 1
     private const val ENTRY_SHOW = 2
@@ -308,7 +309,7 @@ object HomeCache {
                 }
                 is HomeRow.Recent -> row.entries.forEach(::internEntry)
                 is HomeRow.NewEpisodes -> row.episodes.forEach { val _ = intern(it.item) }
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels -> Unit
             }
         }
 
@@ -678,6 +679,18 @@ object HomeCache {
                     writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (r in row.more) writeWatchLaterRecord(r)
                 }
+                is HomeRow.MyChannels -> {
+                    writeByte(ROW_MY_CHANNELS)
+                    writeString(row.name.orEmpty())
+                    // An 18+ channel is never written: the next start may not be allowed to show it.
+                    val saved = row.channels.filterNot { it.isSensitive }
+                    writeCount(saved.size, MAX_LIST_ITEMS)
+                    for (chat in saved) {
+                        writeLong(chat.id)
+                        writeString(chat.title)
+                        writeBoolean(chat.isOwned)
+                    }
+                }
                 is HomeRow.Listed -> {
                     writeByte(ROW_LISTED)
                     writeString(row.listId)
@@ -1004,6 +1017,17 @@ object HomeCache {
                 repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
                 if ((!loaded || entries.isEmpty()) && !noneChosen) null
                 else HomeRow.Recent(entries, loaded, starredOnly, chatIds, asRow, noneChosen)
+            }
+            ROW_MY_CHANNELS -> {
+                val name = readString().ifEmpty { null }
+                val count = readCount(MAX_LIST_ITEMS)
+                // No picture ids, as for the chats above: the letter stands until the chat list is in.
+                val channels = List(count) {
+                    val id = readLong()
+                    val title = readString()
+                    ChatSummary(id, title, miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel, isOwned = readBoolean())
+                }
+                if (channels.isEmpty()) null else HomeRow.MyChannels(channels, name)
             }
             else -> throw CorruptBinaryCache
         }

@@ -25,12 +25,16 @@ object ChatSnapshot {
     private const val PINNED = 1
     private const val ARCHIVED = 2
     private const val MUTED = 4
+    private const val OWNED = 8
+    private const val SENSITIVE = 16
 
     fun encode(chats: List<ChatSummary>): String =
         chats.take(MAX_ENTRIES).joinToString("\n") { chat ->
             val flags = (if (chat.isPinned) PINNED else 0) or
                 (if (chat.isArchived) ARCHIVED else 0) or
-                (if (chat.isMuted) MUTED else 0)
+                (if (chat.isMuted) MUTED else 0) or
+                (if (chat.isOwned) OWNED else 0) or
+                (if (chat.isSensitive) SENSITIVE else 0)
             listOf(
                 chat.id.toString(),
                 chat.kind.name,
@@ -80,6 +84,8 @@ object ChatSnapshot {
                 unreadCount = unread,
                 isMuted = flags and MUTED != 0,
                 folderIds = folders,
+                isOwned = flags and OWNED != 0,
+                isSensitive = flags and SENSITIVE != 0,
             )
         }.toList()
     }

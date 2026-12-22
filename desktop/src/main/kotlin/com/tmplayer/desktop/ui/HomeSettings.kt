@@ -86,18 +86,21 @@ internal fun HomeLayoutRows(state: ShellState, chatList: List<com.tmplayer.data.
     )
 
     // The order Home draws its rows in: Move up and down, or drag a row by its handle (EG-F7, EG-F23).
-    Group(s.settingsHomeOrder)
+    Group(s.homeEdit)
     val favourites by settings.favorites.collectAsState(initial = emptySet())
     // The live chat list is what the kids lock already filters, so its stars are the ones Home shows.
     val starred = remember(chatList, favourites) { HomeRows.favouriteChats(chatList, favourites) }
     // The named lists with a row on Home (HX43) move like any row.
     val namedLists by remember { state.watched.lists.visible }.collectAsState(initial = emptyList())
+    val orderRows = rememberHomeOrderRows(layout, starred, remember(namedLists) { com.tmplayer.ui.settings.homeListInfos(namedLists) })
     HomeOrderSection(
-        rows = rememberHomeOrderRows(layout, starred, remember(namedLists) { com.tmplayer.ui.settings.homeListInfos(namedLists) }),
+        rows = orderRows,
         hasOrder = layout.order.isNotEmpty(),
         onOrder = { next -> scope.launch { settings.setHomeOrder(next) } },
         onReset = { scope.launch { settings.setHomeOrder(emptyList()) } },
         remote = false,
         modifier = Modifier.padding(horizontal = SETTING_INSET).seekable(s.settingsHomeOrder),
+        onToggle = { key, on -> scope.launch { settings.setHomeRowOn(key, on, orderRows.map { it.key }.filter { it.startsWith("chat-") }) } },
     )
+    com.tmplayer.ui.browse.HomeChannelsSetting(settings, chatList, layout, remote = false, modifier = Modifier.padding(horizontal = SETTING_INSET))
 }

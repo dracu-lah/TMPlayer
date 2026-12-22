@@ -1347,20 +1347,26 @@ fun SettingsScreen(
                 // The order Home draws its rows in (EG-F7, EG-F23): Move up and down and a drag
                 // handle on a phone, a move mode on a television (OK picks up, Up and Down move,
                 // OK drops, Back cancels). One list: starred chats come and go with their stars.
-                sectionTitle { s.settingsHomeOrder }
+                sectionTitle { s.homeEdit }
                 settingsNote(key = "home_order") {
                     val starredChats = remember(chats, favorites) { com.tmplayer.data.HomeRows.favouriteChats(chats, favorites) }
                     val orderContext = androidx.compose.ui.platform.LocalContext.current
                     val homeLists by remember(orderContext) { com.tmplayer.data.WatchedStore(orderContext).lists.visible }.collectAsStateWithLifecycle(initialValue = emptyList())
                     val orderRows = rememberHomeOrderRows(homeLayout, starredChats, remember(homeLists) { homeListInfos(homeLists) })
+                    Column {
                     HomeOrderSection(
                         rows = orderRows,
+                        onToggle = { key, on -> scope.launch { settings.setHomeRowOn(key, on, orderRows.map { it.key }.filter { it.startsWith("chat-") }) } },
                         hasOrder = homeLayout.order.isNotEmpty(),
                         onOrder = { next -> scope.launch { settings.setHomeOrder(next) } },
                         onReset = { scope.launch { settings.setHomeOrder(emptyList()) } },
                         remote = !isTouch(),
                         modifier = Modifier.padding(horizontal = 16.dp).seekable(s.settingsHomeOrder),
                     )
+                    com.tmplayer.ui.components.TvHomeNameField {
+                        com.tmplayer.ui.browse.HomeChannelsSetting(settings, chats, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                    }
                 }
         }
         settingsGroups(page?.let { SettingsHues.of(it.group) }) { when (page) {

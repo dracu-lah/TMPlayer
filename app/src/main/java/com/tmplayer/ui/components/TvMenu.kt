@@ -109,6 +109,19 @@ fun TvMenu(
 ) {
     val s = LocalStrings.current
     val first = remember { FocusRequester() }
+    // Held on a row of the television's Home: the row can be taken off from here as well.
+    val row = remember { com.tmplayer.ui.browse.HomeRowAsk.focused }
+    // Named by its row: on a video's menu a bare "Remove" would read as removing the video.
+    val removeRow = row?.let { "${s.homeRowHide}: ${it.title}" }.orEmpty()
+    @Suppress("NAME_SHADOWING")
+    val actions = if (row == null) {
+        actions
+    } else {
+        actions + MenuAction(removeRow, com.tmplayer.ui.icons.TmIcons.VisibilityOff) {
+            com.tmplayer.ui.browse.HomeRowAsk.remove = row
+            onDismiss()
+        }
+    }
     val touch = isTouch()
 
     if (touch) {

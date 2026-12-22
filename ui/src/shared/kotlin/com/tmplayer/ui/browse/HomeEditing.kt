@@ -1,0 +1,336 @@
+package com.tmplayer.ui.browse
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatBrief
+import com.tmplayer.data.ChatSummary
+import com.tmplayer.data.HomeLayout
+import com.tmplayer.data.HomeOrder
+import com.tmplayer.data.HomeRows
+import com.tmplayer.data.SettingsStore
+import com.tmplayer.ui.components.ActionToaster
+import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.settings.HomeOrderEditor
+import com.tmplayer.ui.settings.HomeOrderRow
+import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.launch
+
+/** What a held heading or channel tile opens: the row's menu, by its [HomeOrder] key. */
+data class HomeRowTarget(val key: String, val title: String)
+
+/**
+ * How a television's hold menus, which open outside Home, take off the row the remote is in: Home
+ * says which row that is, the menu asks for its removal, [HomeEditHost] does it with Undo.
+ */
+object HomeRowAsk {
+    /** The row the remote is in and its place among the rows; null off Home's rows. */
+    var focused: HomeRowTarget? = null
+    var focusedAt = 0
+
+    var remove by mutableStateOf<HomeRowTarget?>(null)
+
+    /** Counts up as a removal or its Undo is settled, for Home to put the remote back. */
+    var settled by mutableStateOf(0)
+}
+
+/** Home's own editing, from the rows themselves ([HomeEditHost]). */
+class HomeEdit {
+    /** The row whose menu is up. */
+    var menu by mutableStateOf<HomeRowTarget?>(null)
+
+    /** The row taken off Home while its Undo stands in the menu's place (a television). */
+    var removed by mutableStateOf<HomeRowTarget?>(null)
+
+    /** The channels editor is up. */
+    var channels by mutableStateOf(false)
+
+    fun open(key: String, title: String) {
+        removed = null
+        menu = HomeRowTarget(key, title)
+    }
+}
+
+/** The field My channels' name is typed into: (value, onValueChange, hint, onDone). A television's app gives its own. */
+val LocalHomeNameField = staticCompositionLocalOf<@Composable (String, (String) -> Unit, String, () -> Unit) -> Unit> {
+    { value, onValueChange, hint, _ ->
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = { Text(hint) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** Null where Home cannot be edited from its rows (a test of a pane alone). */
+val LocalHomeEdit = staticCompositionLocalOf<HomeEdit?> { null }
+
+/**
+ * Holds the row menu and the channels editor over Home, and gives [content] the [HomeEdit] that
+ * opens them. Removing a row says so with Undo: in the usual notice where a finger or a pointer
+ * can reach it ([undoToast]), and in the menu's own window on a television.
+ */
+@Composable
+fun HomeEditHost(
+    settings: SettingsStore,
+    channels: List<ChatSummary>,
+    layout: HomeLayout,
+    onEditHome: () -> Unit,
+    undoToast: ActionToaster?,
+    remote: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    val edit = remember { HomeEdit() }
+    CompositionLocalProvider(LocalHomeEdit provides edit) { content() }
+    fun remove(target: HomeRowTarget) {
+        scope.launch { settings.setHomeRowOn(target.key, false) }
+        edit.menu = null
+        if (undoToast != null) {
+            undoToast(s.homeRowRemoved(target.title), s.browseUndo, byPress = true) { scope.launch { settings.setHomeRowOn(target.key, true) } }
+        } else {
+            edit.removed = target
+        }
+    }
+    val asked = HomeRowAsk.remove
+    LaunchedEffect(asked) {
+        if (asked != null) {
+            HomeRowAsk.remove = null
+            remove(asked)
+        }
+    }
+    val menu = edit.menu
+    val removed = edit.removed
+    if (menu != null) {
+        val focus = remember { FocusRequester() }
+        AlertDialog(
+            onDismissRequest = { edit.menu = null },
+            title = { Text(menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @Composable
+                    fun line(label: String, focus: FocusRequester? = null, onClick: () -> Unit) {
+                        HeroPill(label, onClick, Modifier.fillMaxWidth(), stretch = true, focus = focus, icon = null, calm = true)
+                    }
+                    line(s.homeRemoveRow, focus) {
+                        remove(menu)
+                    }
+                    LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
+                    if (menu.key == HomeOrder.MY_CHANNELS) {
+                        line(s.homeChooseChannels) {
+                            edit.menu = null
+                            edit.channels = true
+                        }
+                        line(s.homeRenameRow) {
+                            edit.menu = null
+                            edit.channels = true
+                        }
+                    }
+                    line(s.homeEdit) {
+                        edit.menu = null
+                        onEditHome()
+                    }
+                }
+            },
+            confirmButton = { HeroPill(s.commonCancel, { edit.menu = null }, icon = null, calm = true) },
+        )
+    }
+    if (removed != null) {
+        val focus = remember { FocusRequester() }
+        AlertDialog(
+            onDismissRequest = {
+                edit.removed = null
+                HomeRowAsk.settled++
+            },
+            text = { Text(s.homeRowRemoved(removed.title)) },
+            confirmButton = {
+                HeroPill(
+                    s.commonDone,
+                    {
+                        edit.removed = null
+                        HomeRowAsk.settled++
+                    },
+                    focus = focus,
+                    icon = null,
+                    calm = true,
+                )
+                LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
+            },
+            dismissButton = {
+                HeroPill(
+                    s.browseUndo,
+                    {
+                        scope.launch { settings.setHomeRowOn(removed.key, true) }
+                        edit.removed = null
+                        HomeRowAsk.settled++
+                    },
+                    icon = null,
+                    calm = true,
+                )
+            },
+        )
+    }
+    if (edit.channels) HomeChannelsDialog(settings, channels, layout, remote) { edit.channels = false }
+}
+
+/**
+ * My channels, edited: the row's name, and which channels it shows in what order, with the same
+ * list Edit Home orders its rows with. "Default" gives all three up.
+ */
+@Composable
+fun HomeChannelsDialog(
+    settings: SettingsStore,
+    channels: List<ChatSummary>,
+    layout: HomeLayout,
+    remote: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    var name by remember(layout.channelsName) { mutableStateOf(layout.channelsName.orEmpty()) }
+    val byKey = remember(channels) { channels.associateBy { HomeOrder.chatKey(it.id) } }
+    val order = remember(byKey, layout.channelOrder) { HomeOrder.arrange(byKey.keys.toList(), layout.channelOrder) }
+    val off = s.commonOff
+    val rows = order.mapNotNull { key ->
+        val chat = byKey[key] ?: return@mapNotNull null
+        val on = key !in layout.channelsOff
+        HomeOrderRow(key, chat.title, off.takeIf { !on }, on = on)
+    }
+    fun done() {
+        scope.launch { settings.setHomeChannelsName(name) }
+        onDismiss()
+    }
+    // A dialog opens with nothing focused: a remote starts on Done, Up goes into the list.
+    val first = remember { FocusRequester() }
+    val nameField = LocalHomeNameField.current
+    AlertDialog(
+        onDismissRequest = ::done,
+        title = { Text(s.homeChooseChannels) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                nameField(name, { name = it.take(HomeLayout.NAME_MAX) }, s.homeRowMyChannels, ::done)
+                HomeOrderEditor(
+                    rows,
+                    onOrder = { next -> scope.launch { settings.setHomeChannels(next, layout.channelsOff) } },
+                    remote = remote,
+                    onToggle = { key, on ->
+                        scope.launch { settings.setHomeChannels(order, if (on) layout.channelsOff - key else layout.channelsOff + key) }
+                    },
+                )
+            }
+        },
+        confirmButton = {
+            HeroPill(s.commonDone, ::done, focus = first, icon = null, calm = true)
+            // Asked from inside the dialog's window, once the button is there to take it.
+            if (remote) LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
+        },
+        dismissButton = {
+            HeroPill(
+                s.homeRowDefault,
+                {
+                    name = ""
+                    scope.launch { settings.resetHomeChannels() }
+                },
+                icon = null,
+                calm = true,
+            )
+        },
+    )
+}
+
+/** Edit Home's "Choose channels" button in Settings; nothing with no channel to choose. */
+@Composable
+fun HomeChannelsSetting(
+    settings: SettingsStore,
+    chats: List<ChatSummary>,
+    layout: HomeLayout,
+    remote: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalStrings.current
+    val added by com.tmplayer.data.AddedChats.ids.collectAsState()
+    val allowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
+    val marked = com.tmplayer.ui.components.SensitiveGate.showsChats
+    val channels = remember(chats, added, allowed, marked) { HomeRows.myChannels(chats, added, allowed, showSensitive = marked) }
+    if (channels.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    if (remote) {
+        HeroPill(s.homeChooseChannels, { open = true }, modifier, icon = null, calm = true, compact = true)
+    } else {
+        TextButton(onClick = { open = true }, modifier = modifier) { Text(s.homeChooseChannels) }
+    }
+    if (open) HomeChannelsDialog(settings, channels, layout, remote) { open = false }
+}
+
+/** A channel in My channels: its picture over its name. The caller adds the press and the hold. */
+@Composable
+fun HomeChannelTile(chat: ChatSummary, width: Dp, modifier: Modifier = Modifier) {
+    Column(
+        modifier.width(width).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ChatAvatar(ChatBrief(chat.id, chat.title, chat.kind, chat.photoFileId, chat.miniThumbnail), width - 16.dp)
+        Text(
+            chat.title,
+            style = MaterialTheme.typography.labelLarge,
+            color = Tone.text,
+            textAlign = TextAlign.Center,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The foot of Home: the way to Edit Home. */
+@Composable
+fun EditHomeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    HeroPill(label = LocalStrings.current.homeEdit, onClick = onClick, icon = null, calm = true, modifier = modifier)
+}
+
+/** A right click on a row's heading or a channel tile, read before the click handling under it. */
+fun Modifier.homeSecondaryClick(onClick: () -> Unit): Modifier = pointerInput(onClick) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                event.changes.forEach { it.consume() }
+                onClick()
+            }
+        }
+    }
+}

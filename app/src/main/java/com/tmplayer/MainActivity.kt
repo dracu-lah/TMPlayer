@@ -2773,6 +2773,7 @@ private fun Root() {
                     homeFromSaved = homeViewModel.restored,
                     homeAllWatched = homeViewModel.allWatched,
                     homeLayout = homeLayout ?: com.tmplayer.data.HomeLayout(),
+                    homeChannels = homeViewModel.channels,
                     onOpenHomeSettings = {
                         openSettings()
                         settingsPage = SettingsPage.Library
@@ -2783,14 +2784,14 @@ private fun Root() {
                         when (row) {
                             is HomeRow.Chat -> homeViewModel.request(row.chatId)
                             is HomeRow.Recent -> homeViewModel.requestRecent()
-                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes -> Unit
+                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels -> Unit
                         }
                     },
                     onHomeRowSeen = { row ->
                         when (row) {
                             is HomeRow.Chat -> homeViewModel.rowShown(row.chatId)
                             is HomeRow.Recent -> homeViewModel.requestRecent()
-                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes -> Unit
+                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels -> Unit
                         }
                     },
                     onHomeRowLeft = { row -> if (row is HomeRow.Chat) homeViewModel.rowGone(row.chatId) },

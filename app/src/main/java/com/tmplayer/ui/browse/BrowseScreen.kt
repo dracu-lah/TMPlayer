@@ -312,6 +312,8 @@ internal fun BrowseScreen(
     homeFromSaved: Boolean = false,
     /** Which of Home's rows Settings has on: the carousel, and every row off for the all-off card. */
     homeLayout: com.tmplayer.data.HomeLayout = com.tmplayer.data.HomeLayout(),
+    /** What My channels' editor lists. */
+    homeChannels: List<ChatSummary> = emptyList(),
     /** Settings, on its Home page. */
     onOpenHomeSettings: () -> Unit = {},
     /** Continue watching videos as Telegram describes them, by progress key, for their pictures. */
@@ -754,8 +756,20 @@ internal fun BrowseScreen(
                         ) {
                         Box(Modifier.fillMaxSize()) {
                             // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
+                            val editContext = LocalContext.current
+                            val editSettings = remember(editContext) { SettingsStore(editContext.applicationContext) }
+                            com.tmplayer.ui.components.TvHomeNameField {
+                            HomeEditHost(
+                                settings = editSettings,
+                                channels = homeChannels,
+                                layout = homeLayout,
+                                onEditHome = onOpenHomeSettings,
+                                undoToast = com.tmplayer.ui.components.rememberActionToast().takeIf { touch },
+                                remote = !touch,
+                            ) {
                             OfflineHomeScope(homeRows) { shownRows ->
                             HomePane(
+                                layout = homeLayout,
                                 rows = shownRows,
                                 rowsReady = homeRowsReady,
                                 allWatched = homeAllWatched,
@@ -826,6 +840,8 @@ internal fun BrowseScreen(
                                 onRefresh = onRefreshHome,
                                 topNotice = homeNotice,
                             )
+                            }
+                            }
                             }
                         }
                         }
