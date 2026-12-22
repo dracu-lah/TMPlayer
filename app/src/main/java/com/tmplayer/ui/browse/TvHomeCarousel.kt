@@ -104,7 +104,7 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  *   to the rows and Up from them comes back to the button the remote was on.
  * - One thing says "the remote is here": the focused button's bright fill. Unfocused, Play is a
  *   calm tint ([HeroPill] `calm`), so it never reads as selected while the remote is in a row.
- *   Where the carousel is stands beside the buttons ([TvCarouselPager]): dots and "2 / 5".
+ *   Where the carousel is stands at the end of the buttons' line ([TvCarouselPager]).
  * - It moves on by itself every [Motion.HeroAdvanceMs] only while the remote is elsewhere on Home and
  *   nothing is over it ([active]), and never with motion off. After [IDLE_MS] with no key pressed
  *   on Home ([idle]) it stops on the page it is on, so a television left on Home is not decoding a
@@ -267,17 +267,24 @@ internal fun TvFeaturedCarousel(
                         }
                     },
             )
-            // Which page is up, beside the buttons where the eyes are: ten-foot dots and "2 / 5".
-            // Only a mark, not a stop: Left on Play and Right on Details already turn the pages.
-            TvCarouselPager(count = count, current = index, modifier = Modifier.padding(start = 12.dp))
         }
+        // Which page is up, at the end of the buttons' line, in from the side as far as they are.
+        // Only a mark, not a stop: Left on Play and Right on Details already turn the pages.
+        TvCarouselPager(
+            count = count,
+            current = index,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = end, bottom = PAGE_PAD)
+                .height(HERO_LARGE_HEIGHT),
+        )
     }
 }
 
 /**
- * Where the carousel is, drawn for a sofa: the page up a wide pill among ten-foot dots, and the
- * number of it and of all ("2 / 5") in type. Nothing here takes the remote; the page's own
- * description says "Page 2 of 5" for a screen reader. Nothing at all for a carousel of one page.
+ * Where the carousel is, drawn for a sofa: the page up a wide pill among ten-foot dots.
+ * Nothing here takes the remote; its description says "Page 2 of 5" for a screen reader. Nothing at
+ * all for a carousel of one page.
  */
 @Composable
 internal fun TvCarouselPager(count: Int, current: Int, modifier: Modifier = Modifier) {
@@ -285,16 +292,9 @@ internal fun TvCarouselPager(count: Int, current: Int, modifier: Modifier = Modi
     val s = LocalStrings.current
     Row(
         modifier.clearAndSetSemantics { contentDescription = s.homeFeaturedPage(current + 1, count) },
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CarouselDots(count = count, current = current, large = true)
-        Text(
-            "${current + 1} / $count",
-            style = MaterialTheme.typography.titleSmall,
-            color = Tone.text,
-            maxLines = 1,
-        )
     }
 }
 
