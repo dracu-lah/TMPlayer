@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Mặc định bật trên Linux, nơi trình điều khiển đi kèm hiếm khi khớp với hệ thống. Hãy tắt để thử card đồ họa",
     "sound": "Âm thanh",
     "sound_delay": "Độ trễ âm thanh",
-    "sound_delay_detail": "{delay}. Cho mọi video trên thiết bị này không có độ trễ riêng",
+    "sound_delay_detail": "{delay}. Cho mọi video trên thiết bị này không có độ trễ riêng. Không áp dụng khi truyền hoặc trong ứng dụng khác",
     "sound_untouched": "Không áp dụng cho âm thanh Dolby và DTS khi truyền thẳng âm thanh đang bật",
     "speed_ask_blur": "Bật thanh mờ?",
     "speed_ask_body": "Thiết bị này chạy chậm hơn khi bật: cuộn và chuyển thẻ có thể bị giật.",

@@ -2,7 +2,7 @@ package com.tmplayer.player
 
 /**
  * Right to left subtitle lines that would be laid out left to right, with the full stop and the
- * brackets on the wrong side. Only a cue whose letters are mostly right to left is touched, one
+ * brackets on the wrong side. Only a cue that reads right to left is touched ([readsRightToLeft]), one
  * pass over the text, and nothing is allocated for a cue with no right to left letter.
  *
  * Two answers, because the renderers differ:
@@ -28,7 +28,7 @@ object CueDirection {
      * WebVTT text, whose `<i>` and `<v Name>` tags are not words.
      */
     fun marks(cue: CharSequence, markup: Boolean = false): IntArray {
-        if (!mostlyRightToLeft(cue, markup)) return NONE
+        if (!readsRightToLeft(cue, markup)) return NONE
         val found = ArrayList<Int>()
         var start = 0
         while (start <= cue.length) {
@@ -59,7 +59,7 @@ object CueDirection {
      * isolates, and one the file marked left to right stay as they are.
      */
     fun embeddings(cue: CharSequence): IntArray {
-        if (!mostlyRightToLeft(cue, markup = false)) return NONE
+        if (!readsRightToLeft(cue, markup = false)) return NONE
         val found = ArrayList<Int>()
         var start = 0
         while (start <= cue.length) {
@@ -88,13 +88,29 @@ object CueDirection {
         return drawn && (right || !left)
     }
 
-    private fun mostlyRightToLeft(cue: CharSequence, markup: Boolean): Boolean {
+    /**
+     * Mostly right to left letters, or, for a short line like "Netflix قال.", a last letter that is
+     * right to left with no more Latin words than right to left ones.
+     */
+    private fun readsRightToLeft(cue: CharSequence, markup: Boolean): Boolean {
         var right = 0
         var left = 0
+        var rightWords = 0
+        var leftWords = 0
+        var lastIsRight = false
+        var inWord = false
         visible(cue, 0, cue.length, markup) { ch ->
-            if (ch.isLetter()) if (rightToLeft(ch)) right++ else left++
+            if (ch.isWhitespace()) {
+                inWord = false
+            } else if (ch.isLetter()) {
+                lastIsRight = rightToLeft(ch)
+                if (lastIsRight) right++ else left++
+                // A word is of its first letter's direction.
+                if (!inWord) if (lastIsRight) rightWords++ else leftWords++
+                inWord = true
+            }
         }
-        return right > left
+        return right > left || (lastIsRight && rightWords >= leftWords)
     }
 
     private fun line(cue: CharSequence, start: Int, end: Int, markup: Boolean, found: MutableList<Int>) {

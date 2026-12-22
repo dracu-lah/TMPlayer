@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Attivo di default su Linux, dove i driver inclusi raramente corrispondono a quelli del sistema. Disattiva per provare la scheda grafica",
     "sound": "Audio",
     "sound_delay": "Ritardo audio",
-    "sound_delay_detail": "{delay}. Per tutti i video su questo dispositivo senza un ritardo proprio",
+    "sound_delay_detail": "{delay}. Per tutti i video su questo dispositivo senza un ritardo proprio. Non si applica durante la trasmissione o in un'altra app",
     "sound_untouched": "Non applicato all'audio Dolby e DTS mentre il passthrough audio è attivo",
     "speed_ask_blur": "Attivare la barra smerigliata?",
     "speed_ask_body": "Con questa opzione il dispositivo è più lento: lo scorrimento e il cambio scheda possono andare a scatti.",

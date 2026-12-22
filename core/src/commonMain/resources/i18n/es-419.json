@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Activado por defecto en Linux, donde los controladores incluidos rara vez coinciden con los del sistema. Desactívalo para probar la tarjeta gráfica",
     "sound": "Sonido",
     "sound_delay": "Retraso del audio",
-    "sound_delay_detail": "{delay}. Para todos los videos de este dispositivo que no tengan un retraso propio",
+    "sound_delay_detail": "{delay}. Para todos los videos de este dispositivo que no tengan un retraso propio. No se aplica al transmitir ni en otra app",
     "sound_untouched": "No se aplica al sonido Dolby y DTS mientras el paso directo de audio está activado",
     "speed_ask_blur": "¿Activar la barra esmerilada?",
     "speed_ask_body": "Este dispositivo va más lento con esto: el desplazamiento y el cambio de pestañas pueden trabarse.",

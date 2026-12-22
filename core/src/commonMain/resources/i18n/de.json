@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Unter Linux standardmäßig an, wo mitgelieferte Treiber selten zum System passen. Schalte es aus, um die Grafikkarte auszuprobieren",
     "sound": "Ton",
     "sound_delay": "Tonverzögerung",
-    "sound_delay_detail": "{delay}. Für jedes Video auf diesem Gerät ohne eigene Verzögerung",
+    "sound_delay_detail": "{delay}. Für jedes Video auf diesem Gerät ohne eigene Verzögerung. Gilt nicht beim Streamen auf ein anderes Gerät oder in einer anderen App",
     "sound_untouched": "Wirkt nicht auf Dolby- und DTS-Ton, solange Audio-Passthrough an ist",
     "speed_ask_blur": "Milchglasleiste einschalten?",
     "speed_ask_body": "Dieses Gerät ist damit langsamer: Scrollen und Tabwechsel können ruckeln.",

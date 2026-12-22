@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Linux'ta varsayılan olarak açık, çünkü birlikte gelen sürücüler sistemin sürücüleriyle nadiren uyuşur. Ekran kartını denemek için kapat",
     "sound": "Ses",
     "sound_delay": "Ses gecikmesi",
-    "sound_delay_detail": "{delay}. Bu cihazda kendi gecikmesi olmayan tüm videolar için",
+    "sound_delay_detail": "{delay}. Bu cihazda kendi gecikmesi olmayan tüm videolar için. Yayınlarken veya başka bir uygulamada kullanılmaz",
     "sound_untouched": "Ses doğrudan geçişi açıkken Dolby ve DTS sesine uygulanmaz",
     "speed_ask_blur": "Buzlu çubuk açılsın mı?",
     "speed_ask_body": "Bu cihaz bununla daha yavaş çalışır: kaydırma ve sekme geçişleri takılabilir.",

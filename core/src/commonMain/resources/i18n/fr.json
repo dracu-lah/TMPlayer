@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Activé par défaut sur Linux, où les pilotes fournis correspondent rarement à ceux du système. Désactivez pour essayer la carte graphique",
     "sound": "Son",
     "sound_delay": "Décalage du son",
-    "sound_delay_detail": "{delay}. Pour toutes les vidéos de cet appareil sans décalage propre",
+    "sound_delay_detail": "{delay}. Pour toutes les vidéos de cet appareil sans décalage propre. Sans effet lors de la diffusion ou dans une autre application",
     "sound_untouched": "Non appliqué au son Dolby et DTS lorsque la transmission directe audio est activée",
     "speed_ask_blur": "Activer la barre dépolie ?",
     "speed_ask_body": "Cet appareil est plus lent avec : le défilement et le changement d'onglet risquent de saccader.",

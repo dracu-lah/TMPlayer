@@ -13,16 +13,30 @@ const SURROGATE = /[\uD800-\uDFFF]/
 /** What is drawn of WebVTT text: not the `<i>` and `<v Name>` tags. */
 const visible = (text: string) => text.replace(/<[^>]*(>|$)/g, '')
 
-function mostlyRightToLeft(cue: string): boolean {
+/** Mostly right to left letters, or a last letter that is, with no more Latin words than those. */
+function readsRightToLeft(cue: string): boolean {
     if (!RIGHT_TO_LEFT.test(cue)) return false
     let right = 0
     let left = 0
+    let rightWords = 0
+    let leftWords = 0
+    let lastIsRight = false
+    let inWord = false
     for (const ch of visible(cue).split('')) {
-        if (!LETTER.test(ch)) continue
-        if (RIGHT_TO_LEFT.test(ch)) right++
-        else left++
+        if (SPACE.test(ch)) inWord = false
+        else if (LETTER.test(ch)) {
+            lastIsRight = RIGHT_TO_LEFT.test(ch)
+            if (lastIsRight) right++
+            else left++
+            // A word is of its first letter's direction.
+            if (!inWord) {
+                if (lastIsRight) rightWords++
+                else leftWords++
+            }
+            inWord = true
+        }
     }
-    return right > left
+    return right > left || (lastIsRight && rightWords >= leftWords)
 }
 
 function markLine(line: string): string {
@@ -47,5 +61,5 @@ function markLine(line: string): string {
 
 /** `cue` (WebVTT text) with its marks put in; the same string when it needs none. */
 export function markCue(cue: string): string {
-    return mostlyRightToLeft(cue) ? cue.split('\n').map(markLine).join('\n') : cue
+    return readsRightToLeft(cue) ? cue.split('\n').map(markLine).join('\n') : cue
 }

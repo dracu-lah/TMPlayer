@@ -9,6 +9,7 @@ const lines = [
     'مرحبا بك.', '- مرحبا بك.', '(يضحك) لا أعرف.', '2023 كان عاما جيدا.', '- مرحبا يا صديقي.\n- Tom هنا.',
     'He said مرحبا to everyone.', 'Hello, world.', '2023.', '♪ ♪', '', '\n\n', '\u200ENetflix قال إنه سيعود.',
     '<i>مرحبا.</i>', '<v Narrator>مرحبا.', '<i>Tom قال لا أعرف</i>', '&rlm;Tom قال لا أعرف', '<<<< مرحبا', '\uD800 مرحبا \uDC00.',
+    'Netflix قال.', 'Netflix قال 2023!', '(Netflix) قال؟', 'He said مرحبا.', 'Netflix قال OK.',
 ]
 
 test('a right to left line opening with a Latin word is marked, once', () => {

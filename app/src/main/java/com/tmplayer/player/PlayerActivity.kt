@@ -3234,8 +3234,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             applySubtitleStyle()
             if (hasMessage()) {
                 syncDelays = runCatching { launch?.syncDelays(chatId, messageId) ?: settings.syncDelays(chatId, messageId) }.getOrDefault(SyncDelays())
-                deviceAudioMs = runCatching { launch?.deviceAudioDelayMs ?: settings.deviceAudioDelayNow() }.getOrDefault(0L)
             }
+            deviceAudioMs = runCatching { launch?.deviceAudioDelayMs ?: settings.deviceAudioDelayNow() }.getOrDefault(0L)
             applySubtitleDelay()
             // The saved position, given a moment more if it is still being read: set before
             // prepare(), the first request goes to where the video resumes, not to byte 0 and

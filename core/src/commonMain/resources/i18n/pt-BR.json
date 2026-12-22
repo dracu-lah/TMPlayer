@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Ativado por padrão no Linux, onde os drivers incluídos raramente combinam com os do sistema. Desative para testar a placa de vídeo",
     "sound": "Som",
     "sound_delay": "Atraso do som",
-    "sound_delay_detail": "{delay}. Para todos os vídeos deste aparelho sem um atraso próprio",
+    "sound_delay_detail": "{delay}. Para todos os vídeos deste aparelho sem um atraso próprio. Não vale ao transmitir nem em outro app",
     "sound_untouched": "Não se aplica ao som Dolby e DTS enquanto o passthrough de áudio está ativado",
     "speed_ask_blur": "Ativar a barra fosca?",
     "speed_ask_body": "Este aparelho fica mais lento com isso: a rolagem e a troca de abas podem engasgar.",

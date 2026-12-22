@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Aktif secara bawaan di Linux, karena driver bawaan jarang cocok dengan sistem. Matikan untuk mencoba kartu grafis",
     "sound": "Suara",
     "sound_delay": "Jeda suara",
-    "sound_delay_detail": "{delay}. Untuk semua video di perangkat ini yang tidak punya jeda sendiri",
+    "sound_delay_detail": "{delay}. Untuk semua video di perangkat ini yang tidak punya jeda sendiri. Tidak dipakai saat cast atau di aplikasi lain",
     "sound_untouched": "Tidak diterapkan pada suara Dolby dan DTS saat passthrough audio aktif",
     "speed_ask_blur": "Aktifkan bilah buram?",
     "speed_ask_body": "Perangkat ini lebih lambat dengan ini: gulir dan perpindahan tab bisa tersendat.",

@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "Linux에서는 기본으로 켜져 있어요. 포함된 드라이버가 시스템과 맞는 경우가 드물기 때문이에요. 그래픽 카드를 쓰려면 끄세요",
     "sound": "소리",
     "sound_delay": "소리 지연",
-    "sound_delay_detail": "{delay}。이 기기에서 자체 지연이 없는 모든 동영상에 적용",
+    "sound_delay_detail": "{delay}。이 기기에서 자체 지연이 없는 모든 동영상에 적용. 전송 중이거나 다른 앱에서는 적용되지 않음",
     "sound_untouched": "오디오 패스스루가 켜져 있으면 Dolby와 DTS 사운드에는 적용되지 않아요",
     "speed_ask_blur": "반투명 바를 켤까요?",
     "speed_ask_body": "켜면 이 기기가 느려져 스크롤과 탭 전환이 끊길 수 있습니다.",

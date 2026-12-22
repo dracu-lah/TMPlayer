@@ -69,6 +69,20 @@ class CueDirectionTest {
     }
 
     @Test
+    fun aShortLineEndingRightToLeftIsMarked() {
+        for (line in listOf("Netflix قال.", "Netflix قال 2023!", "2023: Netflix قال...", "(Netflix) قال؟")) {
+            // A line ending in a number keeps its closing mark too.
+            val end = if (line.endsWith("2023!")) r else ""
+            assertEquals("$r$line$end", CueDirection.mark(line), line)
+            assertContentEquals(intArrayOf(0, line.length), CueDirection.embeddings(line), line)
+        }
+        for (line in listOf("He said مرحبا.", "Netflix قال OK.", "2023.")) {
+            assertEquals(line, CueDirection.mark(line), line)
+            assertContentEquals(intArrayOf(), CueDirection.embeddings(line), line)
+        }
+    }
+
+    @Test
     fun webVttTagsAreNotWords() {
         assertEquals("<i>مرحبا.</i>", CueDirection.mark("<i>مرحبا.</i>", markup = true))
         assertEquals("<v Narrator>مرحبا.", CueDirection.mark("<v Narrator>مرحبا.", markup = true))

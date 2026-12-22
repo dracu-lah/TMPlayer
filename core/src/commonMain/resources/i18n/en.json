@@ -3917,7 +3917,7 @@
     "software_decoding_linux": "On by default on Linux, where bundled drivers rarely match the system's. Turn off to try the graphics card",
     "sound": "Sound",
     "sound_delay": "Sound delay",
-    "sound_delay_detail": "{delay}. For every video on this device that has no delay of its own",
+    "sound_delay_detail": "{delay}. For every video on this device that has no delay of its own. Not used when casting or in another app",
     "sound_untouched": "Not applied to Dolby and DTS sound while audio passthrough is on",
     "speed_ask_blur": "Turn on the frosted bar?",
     "speed_ask_body": "This device is slower with it: scrolling and tab switches may stutter.",
