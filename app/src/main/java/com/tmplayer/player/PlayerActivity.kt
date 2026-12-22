@@ -2949,6 +2949,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun openItem() {
         initialBufferWarm = false
         loadGate?.resetForNewItem()
+        com.tmplayer.data.PerfTag.count("item", 1L)
         if (fileId <= 0) {
             showError(L.playerNothingToPlay, retryable = false)
             return
@@ -6945,6 +6946,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // A paused playhead moved by a seek may have left the skip pill's stretch or the
             // next-up card's last half minute, or come into them.
             wakeEndWatch()
+            if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+                com.tmplayer.data.PerfTag.count("seek", 1L)
+            }
             if (reason != Player.DISCONTINUITY_REASON_SEEK) {
                 // A skip, a transition or an internal jump moved the position: not playback either.
                 watch.interrupted()

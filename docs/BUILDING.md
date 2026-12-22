@@ -287,7 +287,7 @@ the screen was moving. Do not rank by `jank%`, which an app that redraws nonstop
   content; for the player, `ready` is the first picture. Search, About, Add chats and Lists have no `ready`.
 - `cpu%` (100 is one core), memory in MB, GC count and time, threads, thermal status (0 none to 6),
   Hz, battery temperature. The last five and memory are sampled every 3 s, `-` if the visit was too short.
-- Player: rebuffers after the first picture (seeks included) and dropped video frames.
+- Player: rebuffers after each video's first picture (seeks not counted) and dropped video frames.
 
 The bottom lists the screens not visited yet. The last 20000 frames of a screen feed the percentiles
 (`+` or "capped"); the other sums cover every frame. The overlay draws frames of its own, so turn it off

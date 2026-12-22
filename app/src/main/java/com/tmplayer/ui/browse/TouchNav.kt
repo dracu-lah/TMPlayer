@@ -725,7 +725,11 @@ internal fun TouchBrowseShell(
             val entered = remember(transition) {
                 { transition.currentState == androidx.compose.animation.EnterExitState.Visible && !transition.isRunning }
             }
-            CompositionLocalProvider(LocalSearchEntered provides entered) { searchScreen(field) }
+            CompositionLocalProvider(LocalSearchEntered provides entered) {
+                com.tmplayer.PerfLeaving({ transition.targetState == androidx.compose.animation.EnterExitState.PostExit }) {
+                    searchScreen(field)
+                }
+            }
         }
     }
 }

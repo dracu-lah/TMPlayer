@@ -11,6 +11,8 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.os.Trace
 import android.graphics.Color
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.view.FrameMetrics
 import android.view.Gravity
 import android.view.View
@@ -25,6 +27,7 @@ import com.tmplayer.data.FrameStage
 import com.tmplayer.data.FrameStats
 import com.tmplayer.data.FrameSummary
 import com.tmplayer.data.PerfTag
+import com.tmplayer.data.PlayerWaits
 import com.tmplayer.data.ScreenTally
 import java.io.File
 
@@ -81,7 +84,7 @@ object ScreenProfiler {
     private var openAt = 0L
     private var awaitFrame = false
     private var awaitReady = false
-    private var bufferingSince = 0L
+    private val waits = PlayerWaits()
 
     /** What the profiler itself costs, for [about]. */
     private var listenerNs = 0L
@@ -128,12 +131,25 @@ object ScreenProfiler {
         PerfTag.readySink = ::ready
         PerfTag.countSink = ::count
         readCompiled()
+        // A 60/120 Hz switch or the player matching a video's rate changes the budget mid screen.
+        val displays = app.getSystemService(DisplayManager::class.java)
+        displays.registerDisplayListener(
+            object : DisplayManager.DisplayListener {
+                override fun onDisplayChanged(id: Int) {
+                    if (id != Display.DEFAULT_DISPLAY) return
+                    displays.getDisplay(id)?.let { synchronized(lock) { rate(it.refreshRate) } }
+                }
+
+                override fun onDisplayAdded(id: Int) = Unit
+                override fun onDisplayRemoved(id: Int) = Unit
+            },
+            handler,
+        )
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) {
                 if (a is MetricsActivity) return
                 val d = a.windowManager.defaultDisplay
-                hz = d.refreshRate
-                budgetMs = FrameStats.budgetMs(hz)
+                synchronized(lock) { rate(d.refreshRate) }
                 // The player has no Compose screen to tag it.
                 synchronized(lock) {
                     started++
@@ -173,6 +189,7 @@ object ScreenProfiler {
             val b = bucket(current ?: return@synchronized)
             FrameStats.keep(b.ms, ms)
             b.drawn++
+            b.hz = hz.toDouble()
             b.tally.frame(ms, vsync / 1_000_000.0, budgetMs)
             if (ms > budgetMs * 1.5) blame(b.tally, m)
             val shown = vsync + total - openAt
@@ -186,6 +203,11 @@ object ScreenProfiler {
             listenerNs += System.nanoTime() - began
             listened++
         }
+    }
+
+    private fun rate(refreshHz: Float) {
+        hz = refreshHz
+        budgetMs = FrameStats.budgetMs(refreshHz)
     }
 
     /** Where a slow frame's time went. */
@@ -209,30 +231,36 @@ object ScreenProfiler {
 
     private fun ready(name: String) = synchronized(lock) {
         val on = current
-        if (awaitReady && name == on) {
+        if (name != on) return@synchronized
+        if (name == "player") waits.picture()
+        if (awaitReady) {
             awaitReady = false
             val took = System.nanoTime() - openAt
             if (took < OPEN_LIMIT_NS) bucket(on).tally.ready(took / 1_000_000.0)
         }
     }
 
-    /** The player's counts. Buffering before the first picture is the opening, not a rebuffer. */
+    /** The player's counts, and the next video opening in the same player. */
     private fun count(key: String, value: Long) = synchronized(lock) {
-        val b = bucket(current ?: return@synchronized)
-        when {
-            current != "player" -> Unit
-            key == "dropped" -> b.dropped += value.coerceAtLeast(0L)
-            key == "buffering" && value > 0 -> if (!awaitReady && bufferingSince == 0L) {
-                bufferingSince = SystemClock.elapsedRealtime()
-                b.rebuffers++
+        if (current != "player") return@synchronized
+        val b = bucket("player")
+        val now = SystemClock.elapsedRealtime()
+        when (key) {
+            "dropped" -> b.dropped += value.coerceAtLeast(0L)
+            "seek" -> waits.seek()
+            "buffering" -> if (value > 0) {
+                if (waits.buffering(now)) b.rebuffers++
+            } else {
+                b.rebufferMs += waits.resumed(now)
             }
-            key == "buffering" -> endBuffering(b)
+            "item" -> {
+                b.rebufferMs += waits.resumed(now)
+                waits.newItem()
+                openAt = System.nanoTime()
+                awaitFrame = false
+                awaitReady = true
+            }
         }
-    }
-
-    private fun endBuffering(b: Bucket) {
-        if (bufferingSince != 0L) b.rebufferMs += SystemClock.elapsedRealtime() - bufferingSince
-        bufferingSince = 0L
     }
 
     /** A dialog is a window of its own, which the activity's listener does not hear. */
@@ -253,7 +281,7 @@ object ScreenProfiler {
         was?.let {
             val left = bucket(it)
             left.tally.left()
-            endBuffering(left)
+            left.rebufferMs += waits.resumed(SystemClock.elapsedRealtime())
         }
         current = next
         if (next == null) {
@@ -264,6 +292,7 @@ object ScreenProfiler {
         openAt = System.nanoTime()
         awaitFrame = true
         awaitReady = true
+        if (next == "player") waits.newItem()
         if (was == null) worker?.postDelayed(sample, 1_000L)
         // A marker in a Perfetto or systrace capture where the screen changed.
         Trace.beginSection("tm-screen:$next".take(127))
@@ -302,7 +331,6 @@ object ScreenProfiler {
                 val threads = java.io.File("/proc/self/task").list()?.size ?: Thread.activeCount()
                 val thermal = app?.let(::thermal) ?: -1
                 val battery = app?.let(::batteryC) ?: 0.0
-                val rate = app?.let(::refreshRate) ?: 0.0
                 synchronized(lock) {
                     current?.let {
                         val b = bucket(it)
@@ -312,7 +340,6 @@ object ScreenProfiler {
                         b.threads = maxOf(b.threads, threads)
                         b.thermal = maxOf(b.thermal, thermal)
                         b.batteryC = maxOf(b.batteryC, battery)
-                        if (rate > 0.0) b.hz = rate
                     }
                     sampleNs += System.nanoTime() - began
                     samples++
@@ -334,10 +361,6 @@ object ScreenProfiler {
         val status = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         return (status?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
     }
-
-    private fun refreshRate(context: Context): Double =
-        context.getSystemService(android.hardware.display.DisplayManager::class.java)
-            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate?.toDouble() ?: 0.0
 
     /** Whether ART has compiled the app, on a thread of its own: the answer can take seconds. */
     private fun readCompiled() = kotlin.concurrent.thread(name = "tm-profile-status") {
@@ -425,6 +448,9 @@ object ScreenProfiler {
         buckets.mapValues { (_, b) ->
             val active = b.activeNs / 1_000_000L
             FrameStats.summarize(b.ms, budgetMs, active, b.drawn).copy(
+                over = b.tally.over.toInt(),
+                slow = b.tally.slow.toInt(),
+                jankPct = b.tally.jankPct,
                 cpuPct = FrameStats.cpuPct(b.cpuMs, active),
                 heapMb = b.heapMb,
                 nativeMb = b.nativeMb,

@@ -3115,12 +3115,14 @@ private fun Root() {
                         label = "phoneScreen",
                     ) { shown ->
                         val key = TouchScreens.key(shown)
-                        holder.SaveableStateProvider(key) {
-                            CompositionLocalProvider(LocalTouchPageKey provides key) {
-                                com.tmplayer.ui.browse.ListPickerHost(watchedStore.lists, toast) {
-                                    androidx.compose.foundation.layout.Box(
-                                        Modifier.pageBackScale(pageBack.floatValue, com.tmplayer.ui.theme.rememberReducedMotion()),
-                                    ) { screens(shown) }
+                        com.tmplayer.PerfLeaving({ transition.targetState == androidx.compose.animation.EnterExitState.PostExit }) {
+                            holder.SaveableStateProvider(key) {
+                                CompositionLocalProvider(LocalTouchPageKey provides key) {
+                                    com.tmplayer.ui.browse.ListPickerHost(watchedStore.lists, toast) {
+                                        androidx.compose.foundation.layout.Box(
+                                            Modifier.pageBackScale(pageBack.floatValue, com.tmplayer.ui.theme.rememberReducedMotion()),
+                                        ) { screens(shown) }
+                                    }
                                 }
                             }
                         }
