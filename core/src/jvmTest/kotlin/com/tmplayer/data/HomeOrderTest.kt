@@ -47,7 +47,7 @@ class HomeOrderTest {
     fun `an unstarred chat drops out of the order Settings lists`() {
         val stored = listOf("chat-3", "chat-2", "continue", "recent", "chat-1")
         val listed = HomeOrder.editorRows(listOf(chat(1), chat(3)), stored).map { it.key }
-        assertEquals(listOf("chat-3", "continue", "recent", "chat-1"), listed)
+        assertEquals(listOf("carousel", "chat-3", "continue", "recent", "my-channels", "chat-1", "hints"), listed)
     }
 
     @Test
@@ -62,8 +62,8 @@ class HomeOrderTest {
     @Test
     fun `Settings lists the rows Home can draw with the chats' titles`() {
         val listed = HomeOrder.editorRows(listOf(chat(1), chat(2)), emptyList())
-        assertEquals(listOf("continue", "recent", "chat-1", "chat-2"), listed.map { it.key })
-        assertEquals(listOf(null, null, "Chat 1", "Chat 2"), listed.map { it.chatTitle })
+        assertEquals(listOf("carousel", "continue", "recent", "my-channels", "chat-1", "chat-2", "hints"), listed.map { it.key })
+        assertEquals(listOf("Chat 1", "Chat 2"), listed.mapNotNull { it.chatTitle })
     }
 
     @Test

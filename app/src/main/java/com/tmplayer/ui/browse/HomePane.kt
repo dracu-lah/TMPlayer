@@ -353,15 +353,6 @@ internal fun HomePane(
     }
     val featured = offlineHero ?: onlineFeatured
     val hero = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
-    // With no carousel the rows are the whole first screen; with one, its first picture tells
-    // HomeFirstPaint (through the carousel), so the loader lifts over a finished Home.
-    // Not at once: the starred chats' row can arrive a moment after the rest, bringing the carousel
-    // (and its picture) with it, and the loader lifting before that let Home jump down.
-    LaunchedEffect(carousel) {
-        if (carousel) return@LaunchedEffect
-        kotlinx.coroutines.delay(if (touch) NO_CAROUSEL_SETTLE_MS else NO_CAROUSEL_SETTLE_TV_MS)
-        HomeFirstPaint.markReady()
-    }
     // Recently added is a row of its own as well, under Continue watching (user, 2026-10-23),
     // unless Settings turned the row off and kept the carousel it feeds. Its "no chosen chats"
     // line shows either way, so the carousel's empty place is explained.
@@ -374,6 +365,15 @@ internal fun HomePane(
     val carousel = hero && heroSlot == 0
     val movedHero = hero && heroSlot > 0
     val edit = LocalHomeEdit.current
+    // With no carousel the rows are the whole first screen; with one, its first picture tells
+    // HomeFirstPaint (through the carousel), so the loader lifts over a finished Home.
+    // Not at once: the starred chats' row can arrive a moment after the rest, bringing the carousel
+    // (and its picture) with it, and the loader lifting before that let Home jump down.
+    LaunchedEffect(carousel) {
+        if (carousel) return@LaunchedEffect
+        kotlinx.coroutines.delay(if (touch) NO_CAROUSEL_SETTLE_MS else NO_CAROUSEL_SETTLE_TV_MS)
+        HomeFirstPaint.markReady()
+    }
     val first = remember { FocusRequester() }
     // The TV banner's Details button and which of its buttons the remote was last on, held here
     // so the place survives the banner scrolling out of the list and coming back.
