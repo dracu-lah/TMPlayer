@@ -1,8 +1,8 @@
 package com.tmplayer.ui.components
 
 import java.io.File
-import kotlin.test.Test
-import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.Assert.assertTrue
 
 /**
  * A file that opens a window or a sheet of its own must also draw a way out of it (CB-1): a button,
@@ -25,6 +25,6 @@ class WayOutSourceTest {
             .filter { it.name !in drawnElsewhere }
             .filter { file -> file.readText().let { opens.containsMatchIn(it) && !waysOut.containsMatchIn(it) } }
             .map { it.name }
-        assertTrue(missing.isEmpty(), "no way out on screen: $missing")
+        assertTrue("no way out on screen: $missing", missing.isEmpty())
     }
 }
