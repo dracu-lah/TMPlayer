@@ -32,7 +32,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
+import com.tmplayer.ui.components.BlurredPicture
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
@@ -434,13 +434,12 @@ fun MetaPicture(
     Box(modifier.onSizeChanged { drawn = it.width }) {
         val small = tiny
         if (small != null && !revealed) {
-            Image(
+            // Always cropped: no caller asks a picture of a provider to be drawn any other way.
+            BlurredPicture(
                 small,
-                contentDescription = null,
-                modifier = Modifier.matchParentSize().graphicsLayer { alpha = tinyIn.value }.blur(TINY_BLUR),
-                contentScale = contentScale,
-                alignment = alignment,
-                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                TINY_BLUR,
+                Modifier.matchParentSize().graphicsLayer { alpha = tinyIn.value },
+                alignment = alignment as? androidx.compose.ui.BiasAlignment ?: androidx.compose.ui.BiasAlignment(0f, 0f),
             )
         }
         if (shown != null) {

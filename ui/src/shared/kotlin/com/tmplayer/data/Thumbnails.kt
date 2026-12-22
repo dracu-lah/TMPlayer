@@ -102,6 +102,11 @@ object Thumbnails {
     // larger was a bigger upload to a TV stick's GPU as a row moved (measured on a Mi TV, 1 GB).
     fun lighter(maxWidth: Int): Int = if (light || com.tmplayer.ui.theme.Motion.television) (maxWidth * 3 / 5).coerceAtLeast(LIGHT_MIN_WIDTH).coerceAtMost(maxWidth) else maxWidth
 
+    /** A blurred copy kept under [key] ([com.tmplayer.ui.components.BlurredPicture]), in the same budget as the pictures. */
+    fun peekBlurred(key: String): ImageBitmap? = cache.get(key)
+
+    fun keepBlurred(key: String, picture: ImageBitmap) = cache.put(key, picture)
+
     /** Hands the pictures back: all of them, or half when the system is only asking politely. */
     fun trim(everything: Boolean) {
         if (everything) cache.evictAll() else cache.trimToSize(cache.size() / 2)

@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -396,16 +395,11 @@ private fun WideCardBitmapLayer(
 
     Box(modifier.background(flatTint)) {
         if (blurAllowed) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                filterQuality = Thumbnails.drawFilter,
+            BlurredPicture(
+                bitmap,
+                CONTAINED_BLUR,
+                Modifier.fillMaxSize().testTag(WIDE_CARD_CONTAINED_FILL_TAG),
                 alpha = 0.72f,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(CONTAINED_BLUR)
-                    .testTag(WIDE_CARD_CONTAINED_FILL_TAG),
             )
         } else {
             Box(Modifier.fillMaxSize().background(flatTint).testTag(WIDE_CARD_CONTAINED_FILL_TAG))

@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.Thumbnails
@@ -65,6 +66,8 @@ fun PosterArt(
     thumbnailKey: String = "",
     /** The title the sharp thumbnail is tallied under for the advert check, when [cover] is nameless. */
     sharpTitle: String = cover.title,
+    /** A blur on the picture, for a card still waiting for its art; none at zero. */
+    soften: Dp = 0.dp,
 ) {
     // A match with no picture of its own ("poster":"" from the provider) is no poster at all: the
     // thumbnail or the generated cover shows, and the television does not wait for one.
@@ -145,6 +148,10 @@ fun PosterArt(
         if (picture != null && !covered) FadeOver(picture, Modifier.fillMaxSize()) { shown ->
             when {
                 shown !is ImageBitmap -> GeneratedCover(cover, Modifier.fillMaxSize(), compact = compactCover, showTitle = showCoverTitle)
+                soften > 0.dp -> Box(Modifier.fillMaxSize()) {
+                    BlurredPicture(shown, soften, Modifier.fillMaxSize())
+                    if (shown.width > shown.height) Box(Modifier.fillMaxSize().tileFootScrim())
+                }
                 shown.height >= shown.width -> Image(
                     shown,
                     contentDescription = null,
