@@ -68,6 +68,7 @@ import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.online.LogoScan
 import com.tmplayer.ui.online.LogoTone
+import com.tmplayer.ui.online.logoSize
 import com.tmplayer.ui.online.scanLogo
 import com.tmplayer.ui.theme.CardSize
 import com.tmplayer.ui.theme.LocalDarkTheme
@@ -438,7 +439,6 @@ private fun WideCardLogo(
     val top = scan.top.coerceIn(0, (logo.height - 1).coerceAtLeast(0))
     val cropW = scan.width.coerceIn(1, (logo.width - left).coerceAtLeast(1))
     val cropH = scan.height.coerceIn(1, (logo.height - top).coerceAtLeast(1))
-    val ratio = cropW.toFloat() / cropH.coerceAtLeast(1)
     val filter = Thumbnails.drawFilter
     val painter = remember(logo, left, top, cropW, cropH, filter) {
         BitmapPainter(
@@ -448,8 +448,8 @@ private fun WideCardLogo(
             filterQuality = filter,
         )
     }
-    // Card foot scrim is always black, so near-black logos lift to white OnArt in both themes.
-    val tint = if (scan.dark) ColorFilter.tint(OnArt) else null
+    // Card foot scrim is always black, so a logo too dark to read on it is drawn white in both themes.
+    val tint = if (scan.reads(0f)) null else ColorFilter.tint(OnArt)
 
     Box(
         modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight),
@@ -461,7 +461,7 @@ private fun WideCardLogo(
             contentScale = ContentScale.Fit,
             alignment = Alignment.BottomStart,
             colorFilter = tint,
-            modifier = Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = maxWidth / maxHeight > ratio),
+            modifier = Modifier.logoSize(cropW, cropH, maxWidth, maxHeight),
         )
     }
 }
@@ -549,7 +549,7 @@ private fun rememberWideCardLogo(
     if (explicitBitmap != null) {
         val scan = remember(explicitBitmap) {
             runCatching { scanLogo(explicitBitmap) }
-                .getOrElse { LogoScan(false, false, 0, 0, explicitBitmap.width.coerceAtLeast(1), explicitBitmap.height.coerceAtLeast(1)) }
+                .getOrElse { LogoScan.of(false, false, explicitBitmap.width.coerceAtLeast(1), explicitBitmap.height.coerceAtLeast(1)) }
         }
         return explicitBitmap to scan
     }

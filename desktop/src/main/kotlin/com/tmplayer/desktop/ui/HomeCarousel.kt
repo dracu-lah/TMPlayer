@@ -198,7 +198,7 @@ internal fun FeaturedCarousel(
             touchHeld = false
         }
         // Drawn by the processor (RenderCheck), the pages turn only when asked.
-        val auto = count > 1 && !still && !Motion.lowEnd
+        val auto = count > 1 && !still && Motion.heavy
         val paused = !active || hovered || focusedWithin || dragged || touchHeld
         // Ticks a pixel of the dot's fill at a time ([HeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
@@ -347,7 +347,7 @@ internal fun FeaturedCarousel(
             val up = latest.getOrNull(pager.currentPage)
             androidx.compose.animation.Crossfade(
                 targetState = up,
-                animationSpec = Motion.standard(Motion.Slow),
+                animationSpec = if (Motion.heavy) Motion.standard(Motion.Slow) else androidx.compose.animation.core.snap(),
                 modifier = Modifier.fillMaxSize(),
                 label = "featuredBackdrop",
             ) { shown ->
@@ -553,7 +553,7 @@ private fun FeaturedPage(
                 name = title,
                 markBox = MarkBox.Hero,
             )
-            FeaturedInfo(pick, meta, Modifier.widthIn(max = INFO_WIDTH), overviewLines = 3, scoreLogoHeight = 22.dp, scoreLines = 2, leftSec = remember(pick, watch) { watch.leftSec(pick) })
+            FeaturedInfo(pick, meta, Modifier.widthIn(max = INFO_WIDTH), overviewLines = 3, leftSec = remember(pick, watch) { watch.leftSec(pick) })
             Spacer(Modifier.height(6.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

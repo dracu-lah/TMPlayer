@@ -44,6 +44,7 @@ import com.tmplayer.ui.components.FormatBadge
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.online.StarRating
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
@@ -168,17 +169,8 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
         if (facts.score != null || info.isNotEmpty()) {
             @Composable
             fun score() {
-                facts.score?.let { score ->
-                    Row(
-                        // The score is in the row's spoken label already.
-                        Modifier.clearAndSetSemantics { },
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(14.dp))
-                        Text(score, style = MaterialTheme.typography.labelLarge, color = Tone.text, maxLines = 1)
-                    }
-                }
+                // The score is in the row's spoken label already.
+                facts.score?.let { StarRating(it, Modifier.clearAndSetSemantics { }) }
             }
 
             @Composable

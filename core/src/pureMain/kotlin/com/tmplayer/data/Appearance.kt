@@ -196,4 +196,5 @@ data class AppearanceSnapshot(
     val typeface: String?,
     val highContrast: Boolean?,
     val blur: Boolean? = null,
+    val heavyEffects: Boolean? = null,
 )
