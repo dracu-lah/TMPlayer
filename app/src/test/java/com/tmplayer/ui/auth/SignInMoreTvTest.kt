@@ -29,10 +29,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
+import com.tmplayer.data.AppLocales
 import com.tmplayer.data.AuthState
 import com.tmplayer.data.CodeDelivery
 import com.tmplayer.data.FormFactor
 import com.tmplayer.i18n.L
+import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.connect.ProxyScreenState
 import com.tmplayer.ui.theme.TmMaterialTheme
@@ -76,11 +78,16 @@ class SignInMoreTvTest {
         ProxyScreenState.open = false
     }
 
-    private val more = L.commonMore
+    /** Read at each use: the language is set in [step], after this class is built. */
+    private val more get() = L.commonMore
 
     /** The login screen with the footer under it, as MainActivity lays them out, in a television's window. */
     private fun step(state: AuthState, fontScale: Float = 1f) {
         FormFactor.override(true)
+        // App picks the language on a background thread, so the one an earlier test left (Arabic)
+        // could still be up here and change under the assertions. Pick this test's own now; App's
+        // later call picks the same and changes nothing.
+        Translator.select("", AppLocales.system(rule.activity))
         rule.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
