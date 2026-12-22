@@ -51,7 +51,7 @@ class TdSessionPolicyTest {
         "core/src/commonMain/kotlin/com/tmplayer/data/ChatSubtitlesTd.kt" to (1 to "subtitles for the video on screen, a read; answers keyed by the switch counter"),
         "core/src/commonMain/kotlin/com/tmplayer/data/OfflineDownloads.kt" to (1 to "a download row's bytes read for the open profile's rows, which a switch forgets"),
         "core/src/commonMain/kotlin/com/tmplayer/data/PageQueries.kt" to (1 to "a chat grid's read; its cache is stamped and dropped on a switch"),
-        "core/src/commonMain/kotlin/com/tmplayer/data/ResumeSync.kt" to (2 to "this account's id, read on the owner's own session (sessionFor) inside the owned run"),
+        "core/src/commonMain/kotlin/com/tmplayer/data/ResumeSync.kt" to (3 to "this account's id, read on the owner's own session (sessionFor) inside the owned run; and the chat sync listens to when none is chosen, a read on the live session (SyncEars)"),
         "core/src/commonMain/kotlin/com/tmplayer/data/StorageLedger.kt" to (1 to "Free up space's clear of pictures, pressed on the screen of the open profile"),
         "core/src/commonMain/kotlin/com/tmplayer/data/SavedMessagesBackup.kt" to (1 to "this account's id, read on the owner's session (sessionFor)"),
         "core/src/commonMain/kotlin/com/tmplayer/data/Td.kt" to (6 to "the waits themselves, and sessionFor over them"),
