@@ -157,7 +157,7 @@ class FeaturedCarouselRenderTest {
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize().background(Tone.background)) {
                     val under = 24.dp
-                    val height = if (tv) TV_FEATURED_HEIGHT else featuredHeight(maxWidth, maxHeight - under) + under
+                    val height = if (tv) tvFeaturedHeight(540.dp) else featuredHeight(maxWidth, maxHeight - under) + under
                     Column(Modifier.fillMaxSize()) {
                       if (tv) {
                         // The television's carousel: no status bar, a fixed height.

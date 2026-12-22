@@ -119,7 +119,7 @@ class ResumeHeroNoArtTest {
                         },
                 ) {
                     TvFeaturedCarousel(
-                        picks = lead(), height = TV_FEATURED_HEIGHT, start = 48.dp, end = 48.dp, watch = watch,
+                        picks = lead(), height = tvFeaturedHeight(540.dp), start = 48.dp, end = 48.dp, watch = watch,
                         chatTitle = { "Weekend Films" }, active = false,
                         onPlay = { item, _ -> played = item }, onDetails = { opened++ },
                         playFocus = requester,

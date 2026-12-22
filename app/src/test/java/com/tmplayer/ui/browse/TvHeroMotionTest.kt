@@ -1,0 +1,159 @@
+package com.tmplayer.ui.browse
+
+import android.view.ViewTreeObserver
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import com.tmplayer.data.FeaturedPick
+import com.tmplayer.data.FormFactor
+import com.tmplayer.data.HomeFeatured
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.SeriesShelf
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.TMPlayerTheme
+import com.tmplayer.ui.theme.Tone
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The hero's motion (TH-1): a weak stick and reduced motion never turn by themselves, a remote
+ * hurried across the pages loads at most two pictures, and a hero at rest draws nothing.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+class TvHeroMotionTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    private val asked = mutableListOf<String>()
+
+    @After
+    fun tearDown() {
+        FormFactor.override(false)
+        Motion.reduced = false
+        Motion.lowEnd = false
+    }
+
+    private fun picks(): List<FeaturedPick> = HomeFeatured.pick(
+        SeriesShelf.arrange(
+            listOf("Night.Train", "Paper.Moons", "Low.Tide", "Mountains", "Quiet.Orchard").mapIndexed { i, name ->
+                val file = "$name.20${10 + i}.1080p.mkv"
+                MediaItem(
+                    chatId = 7, messageId = i + 1L, fileId = i + 1, title = file, sizeBytes = 900_000_000L + i, durationSec = 2_400,
+                    mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = 1000 - i, fileName = file,
+                )
+            },
+        ),
+    )
+
+    private fun open(active: Boolean) {
+        FormFactor.override(true)
+        val all = picks()
+        rule.setContent {
+            TMPlayerTheme {
+                Column(Modifier.fillMaxSize().background(Tone.background)) {
+                    TvFeaturedCarousel(
+                        picks = all,
+                        height = tvFeaturedHeight(540.dp),
+                        start = 48.dp,
+                        end = 48.dp,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        chatTitle = { "Weekend" },
+                        active = active,
+                        onPlay = { _, _ -> },
+                        onDetails = {},
+                        onPictureAsked = { asked += it },
+                    )
+                }
+            }
+        }
+        val viewRoot = rule.activity.window.decorView.parent
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "ensureTouchMode",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "windowFocusChanged",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+        )
+        rule.waitForIdle()
+    }
+
+    private fun staysOnPageOne() {
+        rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs * 3L)
+        rule.onNodeWithContentDescription("Page 1 of 5").assertExists()
+    }
+
+    @Test
+    fun `a weak stick never turns by itself`() {
+        Motion.lowEnd = true
+        open(active = true)
+        staysOnPageOne()
+    }
+
+    @Test
+    fun `reduced motion never turns by itself`() {
+        Motion.reduced = true
+        open(active = true)
+        staysOnPageOne()
+    }
+
+    @Test
+    fun `ten presses in a second load at most two pictures`() {
+        open(active = false)
+        rule.onNodeWithText("Details").requestFocus()
+        rule.waitForIdle()
+        asked.clear()
+        rule.mainClock.autoAdvance = false
+        repeat(10) {
+            rule.onNode(isRoot()).performKeyInput { pressKey(Key.DirectionRight) }
+            rule.mainClock.advanceTimeBy(100)
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Page 1 of 5").assertExists()
+        assertTrue("loaded ${asked.size}: $asked", asked.size <= 2)
+    }
+
+    @Test
+    fun `ten seconds at rest draw nothing`() {
+        open(active = true)
+        rule.onNodeWithText("Play").requestFocus()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        var draws = 0
+        val listener = ViewTreeObserver.OnDrawListener { draws++ }
+        rule.activity.window.decorView.viewTreeObserver.addOnDrawListener(listener)
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(10_000)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(0, draws)
+    }
+}
