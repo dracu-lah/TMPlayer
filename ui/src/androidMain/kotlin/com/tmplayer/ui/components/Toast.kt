@@ -141,9 +141,23 @@ fun BoxScope.TopMessageHost(
     var serial by remember { mutableIntStateOf(0) }
     var last by remember { mutableStateOf(TopMessage("")) }
     val touch = isTouch()
-    DisposableEffect(Unit) {
-        TopMessages.hosts++
-        onDispose { TopMessages.hosts-- }
+    // Counted only while its screen is at least STARTED: the shell stays composed behind the player,
+    // and a message sent to that hidden host would be lost; the system toast shows over any screen.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        var counted = false
+        fun sync() {
+            val visible = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+            if (visible && !counted) { counted = true; TopMessages.hosts++ }
+            if (!visible && counted) { counted = false; TopMessages.hosts-- }
+        }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ -> sync() }
+        owner.lifecycle.addObserver(observer)
+        sync()
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            if (counted) TopMessages.hosts--
+        }
     }
     val play = rememberHaptics()
     val suppressedNow by androidx.compose.runtime.rememberUpdatedState(suppressed)

@@ -1,0 +1,87 @@
+package com.tmplayer.ui.components
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.theme.TMPlayerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
+
+/**
+ * A host in a stopped activity (the shell behind the player) must not swallow a message: it goes to
+ * the system toast, which the viewer can see. A host that is started shows the card as before.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class ToastHostLifecycleTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    private class Owner(state: Lifecycle.State) : LifecycleOwner {
+        val registry = LifecycleRegistry.createUnsafe(this).also { it.currentState = state }
+        override val lifecycle: Lifecycle get() = registry
+    }
+
+    private fun host(owner: Owner) {
+        rule.setContent {
+            TMPlayerTheme {
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    Box(Modifier.fillMaxSize()) { TopMessageHost() }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `a stopped host leaves the message to the system toast`() {
+        ShadowToast.reset()
+        host(Owner(Lifecycle.State.CREATED))
+        showMessage(RuntimeEnvironment.getApplication(), "From the player")
+        rule.waitForIdle()
+        assertEquals("From the player", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `a host that goes to the background hands over to the system toast`() {
+        ShadowToast.reset()
+        val owner = Owner(Lifecycle.State.RESUMED)
+        host(owner)
+        owner.registry.currentState = Lifecycle.State.CREATED
+        rule.waitForIdle()
+        showMessage(RuntimeEnvironment.getApplication(), "After stop")
+        rule.waitForIdle()
+        assertEquals("After stop", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `a started host shows the card and no system toast`() {
+        ShadowToast.reset()
+        host(Owner(Lifecycle.State.RESUMED))
+        showMessage(RuntimeEnvironment.getApplication(), "In the card")
+        rule.waitForIdle()
+        rule.onNodeWithText("In the card").assertExists()
+        assertEquals(0, ShadowToast.shownToastCount())
+    }
+}
