@@ -373,7 +373,15 @@ class GarbageInputTest {
                 style.withSizePercent((n ?: 0L).toInt()).withPositionPercent((n ?: 0L).toInt()).boxArgb
                 style.fraction
                 style.mpvScale
-                com.tmplayer.player.SyncDelays.decode(text)
+                com.tmplayer.player.SyncDelays.decode(text).encode()
+                com.tmplayer.player.SyncDelays.audio(text.toLongOrNull())
+                com.tmplayer.player.VideosOpen.from(text)
+            }
+            // A subtitle file's line: right to left marks (EG-A).
+            survive("CueDirection.mark", text) {
+                com.tmplayer.player.CueDirection.mark(text)
+                com.tmplayer.player.CueDirection.mark(text, markup = true)
+                com.tmplayer.player.CueDirection.embeddings(text)
             }
             // One video's own look (WP-29 "This video only"): any text reads as a look or as nothing.
             survive("SubtitleStyle.decode", text) {
@@ -457,6 +465,27 @@ class GarbageInputTest {
                 check(HomeThumbs.find(text) == null)
                 HomeThumbs.forget(text)
             }
+        }
+        assertNoFailures()
+    }
+
+    @Test
+    fun copyReadersNeverThrow() {
+        repeat(300) {
+            val name = randomText()
+            val caption = randomText()
+            val here = MediaItem(
+                chatId = 1, messageId = it.toLong() + 1, fileId = 1, title = name, sizeBytes = Long.MAX_VALUE / 2,
+                durationSec = 0, mimeType = "", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+                fileName = name, caption = caption, width = Int.MAX_VALUE, height = -1,
+            )
+            survive("versionsAmong", name) { VideoCopies.versionsAmong(here, listOf(here, here.copy(messageId = 0))) }
+            survive("archiveName", caption) {
+                MediaText.looksLikeVideoArchive(MediaText.archiveName("$name.zip", caption), Long.MAX_VALUE)
+            }
+            survive("qualityLabel", name) { VideoCopies.qualityLabel(here); QualityRead.of(here); MediaFacts.of(here) }
+            survive("ofDecoded", name) { QualityRead.ofDecoded(Int.MAX_VALUE, Int.MIN_VALUE, Float.NaN) }
+            survive("sizeKeep", name) { SizeFilter.keep(listOf(here, here), Long.MIN_VALUE, Long.MAX_VALUE) }
         }
         assertNoFailures()
     }
@@ -645,6 +674,10 @@ class GarbageInputTest {
                 StorageNudge.sizeDue(5L, 1L, read, 1L)
             }
             survive("ChatGridDisk.decode", text) { ChatGridDisk.decode(text) }
+            survive("LibraryCodec.decode", text) {
+                LibraryCodec.decode(text)
+                LibraryCodec.decode("TMLI\t1\t1\t0\n" + text + "\nend\n")
+            }
             survive("ChatSnapshot.decode", text) { ChatSnapshot.decode(text) }
             // HX88: the profile list, whole, as one profile entry, and with a PIN line that is garbage.
             survive("AccountCodec.decode", text) {

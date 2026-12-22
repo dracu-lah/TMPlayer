@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -430,6 +431,27 @@ class ChatListBehaviourTest {
         val cold = model(FakeAccount().apply { signedOut = true }, store)
         assertEquals(listOf(3L), cold.await { true }.ids())
         assertEquals(60, cold.everything.value.size)
+    }
+
+    @Test
+    fun `a cold start with the lock unread publishes nothing, then only allowed chats`() {
+        val account = FakeAccount(20)
+        runBlocking { store.saveChatSnapshot(arrangeChats(account.main.map { account.rows.getValue(it) })) }
+        ChatGate.unreadForTest()
+        val model = model(FakeAccount().apply { signedOut = true }, store)
+        val seen = java.util.concurrent.CopyOnWriteArrayList<UiState<BrowseData>>()
+        // Unconfined on the model's thread: every state is recorded, not just the last.
+        val recording = model.viewModelScope.launch(Dispatchers.Unconfined) { model.state.collect { seen.add(it) } }
+        runBlocking { delay(500) }
+        onMain {}
+        assertEquals(emptyList<UiState<BrowseData>>(), seen.filter { it !is UiState.Loading })
+        ChatGate.set(setOf(3L))
+        model.await { true }
+        onMain {}
+        val contents = seen.filterIsInstance<UiState.Content<BrowseData>>()
+        assertTrue(contents.isNotEmpty())
+        assertTrue(contents.all { it.value.ids() == listOf(3L) })
+        recording.cancel()
     }
 
     private fun all() = AddedChats.set(AddedChoice(AddedMode.All))

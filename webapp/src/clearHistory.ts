@@ -3,6 +3,7 @@
 // the toast's Undo still puts it all back for 8 s.
 import { t } from './i18n'
 import { clearHistory, restoreHistory, resumes, watchedIds } from './store'
+import { syncedAt } from './sync'
 import { askConfirm } from './ui/Confirm'
 import { showToast } from './ui/Toast'
 
@@ -34,7 +35,7 @@ export async function clearHistoryWithUndo() {
         showToast({
             kind: 'success',
             text: t('browse.history_cleared'),
-            action: snap ? { label: t('browse.undo'), run: () => restoreHistory(snap) } : undefined,
+            action: snap ? { label: t('browse.undo'), run: () => void syncedAt().then((at) => restoreHistory(snap, at)) } : undefined,
         })
     } finally {
         busy = false

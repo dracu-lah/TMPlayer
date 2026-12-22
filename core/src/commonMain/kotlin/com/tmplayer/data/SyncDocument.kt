@@ -312,6 +312,19 @@ object SyncDocuments {
                 if (id in favouriteIds) continue
                 add(SyncRemoval(SyncList.Favourite, id.toString(), baseRemovalAt(noted(FAVOURITE_REMOVAL_PREFIX, id.toString()), base.at, now)))
             }
+            // A noted removal is said again whether or not the last sync held the entry: a place
+            // saved and removed between two syncs, or a file written over since, would otherwise
+            // bring it back.
+            for ((name, value) in settings) {
+                // One dated after now (a clock since set back) would be re-dated, and written, at every sync.
+                val at = (value as? Long)?.takeIf { it in 1..now } ?: continue
+                val place = name.removePrefixOrNull(RESUME_REMOVAL_PREFIX)
+                if (place != null && place !in resumeKeys && place !in base.resumeKeys && validKey(SyncList.Resume, place)) {
+                    add(SyncRemoval(SyncList.Resume, place, at))
+                }
+                val chat = name.removePrefixOrNull(FAVOURITE_REMOVAL_PREFIX)?.toLongOrNull() ?: continue
+                if (chat !in favouriteIds && chat !in base.favourites) add(SyncRemoval(SyncList.Favourite, chat.toString(), at))
+            }
             addAll(storedRemovals(watched))
             addAll(extraRemovals(settings, bookmarks))
         }
@@ -588,18 +601,6 @@ object SyncDocuments {
         val removalAt = merged.removed.associate { (it.list to it.key) to it.at }
         fun removedAt(list: SyncList, key: String) = removalAt[list to key]
 
-        val localResume = local.resume.associateBy { ProgressKeys.of(it.chatId, it.messageId) }
-        val mergedResume = merged.resume.associateBy { ProgressKeys.of(it.chatId, it.messageId) }
-        val resumeIn = merged.resume.filter { m ->
-            val mine = localResume[ProgressKeys.of(m.chatId, m.messageId)]
-            mine == null || mine.updatedAt < m.updatedAt
-        }
-        val resumeOut = localResume.mapNotNull { (key, mine) ->
-            if (key in mergedResume) return@mapNotNull null
-            val at = removedAt(SyncList.Resume, key) ?: return@mapNotNull null
-            if (at > mine.updatedAt) key to at else null
-        }.toMap()
-
         val localWatched = local.watched.associateBy { it.key }
         val mergedWatched = merged.watched.associateBy { it.key }
         val watchedIn = merged.watched.mapNotNull { m ->
@@ -622,6 +623,27 @@ object SyncDocuments {
             if (key in watchedOut) return null
             return listOfNotNull(localWatched[key]?.watchedAt, mergedWatched[key]?.watchedAt).maxOrNull()
         }
+        // A watched mark ends a place saved no later than it, here as on the device that marked it
+        // (the merge itself keeps to removals). A place saved after the mark is a rewatch, and stays.
+        // Accepted limit: marks never expire, so a device with a slow clock loses its rewatches.
+        val localResume = local.resume.associateBy { ProgressKeys.of(it.chatId, it.messageId) }
+        val mergedResume = merged.resume.associateBy { ProgressKeys.of(it.chatId, it.messageId) }
+        val resumeIn = merged.resume.filter { m ->
+            val key = ProgressKeys.of(m.chatId, m.messageId)
+            val mine = localResume[key]
+            (mine == null || mine.updatedAt < m.updatedAt) && m.updatedAt > (watchedAt(key) ?: Long.MIN_VALUE)
+        }
+        val resumeOut = localResume.mapNotNull { (key, mine) ->
+            val mark = watchedAt(key)
+            // A newer place from the file takes this one's spot by resumeIn instead.
+            if (mark != null && mine.updatedAt <= mark && (mergedResume[key]?.updatedAt ?: Long.MIN_VALUE) <= mark) {
+                return@mapNotNull key to mark + 1
+            }
+            if (key in mergedResume) return@mapNotNull null
+            val at = removedAt(SyncList.Resume, key) ?: return@mapNotNull null
+            if (at > mine.updatedAt) key to at else null
+        }.toMap()
+
         fun covered(line: WatchLaterRecord): Boolean = !line.isShow && (watchedAt(line.key) ?: Long.MIN_VALUE) >= line.addedAt
 
         val localLater = local.watchLater.associateBy { it.id }

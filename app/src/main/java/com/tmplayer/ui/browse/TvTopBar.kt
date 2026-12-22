@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -103,10 +104,10 @@ internal val TV_BAR_HEIGHT: Dp = Tv.SafeV + BAR_ROW + TV_BAR_GAP
 /**
  * The one start inset every page under the bar lines up with: the start edge of the bar's first
  * item (the account's picture), which is the TV safe area. The end of the bar's last item (the
- * app's mark and name) stands at [TV_BAR_END], where the rows' own end inset is.
+ * app's mark and name) stands at [TV_BAR_END], the TV safe area again, so both ends line up with the page.
  */
 internal val TV_START: Dp = Tv.SafeH
-internal val TV_BAR_END: Dp = Tv.SafeH + Tv.FocusClearance
+internal val TV_BAR_END: Dp = Tv.SafeH
 
 
 /** The phone's two tabs, which the television's bar carries in the same order. */
@@ -296,6 +297,8 @@ internal fun TvTopBar(
                 onClick = { profileOpen = true },
                 open = profileOpen,
                 modifier = Modifier
+                    // The picture stands a ring's width inside its 48 dp rect; its edge is what lines up with the page's start.
+                    .offset(x = -(PROFILE_RECT - CLUSTER_ITEM) / 2)
                     .focusRequester(profileRequester)
                     .tvReturnPoint(profileRequester)
                     .then(if (profileFocus != null) Modifier.focusRequester(profileFocus) else Modifier),

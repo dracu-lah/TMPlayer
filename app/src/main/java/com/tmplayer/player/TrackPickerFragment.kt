@@ -428,7 +428,7 @@ class TrackPickerFragment : Fragment() {
             host.stepDelay(trackType, direction)
             onInPlace()
         }
-        return listOf(
+        return listOfNotNull(
             Line("earlier", if (subtitles) L.tracksSubtitlesEarlier else L.tracksSoundEarlier, step, icon = TmIcons.ChevronLeft, group = Group.Timing) { nudge(-1) },
             Line("later", if (subtitles) L.tracksSubtitlesLater else L.tracksSoundLater, step, icon = TmIcons.ChevronRight, group = Group.Timing) { nudge(1) },
             // Greys itself out at zero, but keeps the remote: the row stays focusable.
@@ -440,6 +440,18 @@ class TrackPickerFragment : Fragment() {
                 enabled = ms != 0L,
                 group = Group.Timing,
             ) { nudge(0) },
+            host.soundEverywhere?.takeUnless { subtitles }?.let { on ->
+                Line(
+                    key = "everywhere",
+                    title = L.playerSoundDelayEveryVideo,
+                    detail = L.commonWithDetail(if (on) L.commonOn else L.commonOff, L.playerSoundDelayEveryVideoDetail),
+                    icon = TmIcons.Audio,
+                    group = Group.Timing,
+                ) {
+                    host.setSoundEverywhere(!on)
+                    onInPlace()
+                }
+            },
         )
     }
 
@@ -996,6 +1008,23 @@ class TrackPickerFragment : Fragment() {
                     FitText(L.tracksLater, M3Theme.typography.labelLarge)
                     Spacer(Modifier.width(4.dp))
                     M3Icon(TmIcons.ChevronRight, contentDescription = null)
+                }
+            }
+            host.soundEverywhere?.takeUnless { subtitles }?.let { on ->
+                val tick = com.tmplayer.ui.components.rememberToggleTick()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .toggleable(value = on, role = Role.Switch) { next -> tick(next); host.setSoundEverywhere(next); onInPlace() }
+                        .padding(horizontal = ADJUST_PAD),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        M3Text(L.playerSoundDelayEveryVideo, style = M3Theme.typography.bodyLarge, color = Tone.text)
+                        M3Text(L.playerSoundDelayEveryVideoDetail, style = M3Theme.typography.bodySmall, color = Tone.muted)
+                    }
+                    Switch(checked = on, onCheckedChange = null)
                 }
             }
         }

@@ -131,11 +131,17 @@ class TwoDeviceSyncSimulationTest {
                         }
                         5, 6 -> if (device.settings.resumeRecord(chat, m) != null) {
                             device.settings.clearResumePosition(chat, m)
+                            // Dated on the sim's clock, as the plays are.
+                            device.settings.noteResumeRemovals(listOf(key(m)), clock)
                             removed += key(m)
                         }
-                        7 -> device.watched.markWatched(
-                            WatchedRecord(chatId = chat, messageId = m, fileId = 3, title = "Video $m", chatTitle = "", sizeBytes = 1, durationSec = 1, watchedAt = clock, manual = true),
-                        )
+                        7 -> {
+                            device.watched.markWatched(
+                                WatchedRecord(chatId = chat, messageId = m, fileId = 3, title = "Video $m", chatTitle = "", sizeBytes = 1, durationSec = 1, watchedAt = clock, manual = true),
+                            )
+                            // A mark ends the places saved before it, so it counts as a removal here.
+                            removed += key(m)
+                        }
                         8 -> device.settings.toggleFavorite(m)
                         else -> Unit
                     }

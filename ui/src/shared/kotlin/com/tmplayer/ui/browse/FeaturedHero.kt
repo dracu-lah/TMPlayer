@@ -219,14 +219,16 @@ fun CarouselDots(
     val moving = rememberMotionAllowed()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val track = Tone.text.copy(alpha = offAlpha)
+    val edge = Tone.background.copy(alpha = DOT_EDGE_ALPHA)
+    val half = if (large) TV_DOT_GAP / 2 else DOT_GAP / 2
     // Animation states read only while drawing: a frame of a turn redraws the row and
     // neither recomposes nor lays out anything.
-    val marks = List(count) { page -> rememberDotMark(on = page == current, still = still, offAlpha = offAlpha) }
+    val marks = List(count) { page -> rememberDotMark(on = page == current, still = still, offAlpha = offAlpha, large = large) }
     Row(
         modifier
             .then(if (onPick == null) Modifier.clearAndSetSemantics { } else Modifier)
             .drawBehind {
-                val gap = (DOT_GAP / 2).roundToPx()
+                val gap = half.roundToPx()
                 val dot = size.roundToPx()
                 val grow = pill.roundToPx() - dot
                 // Centred as the targets are: the caller may give the row more height than a mark needs.
@@ -236,6 +238,10 @@ fun CarouselDots(
                 marks.forEachIndexed { page, mark ->
                     val w = dot + grow * mark.share.value
                     val left = if (rtl) this.size.width - x - gap - w else x + gap
+                    if (large) {
+                        val rim = TV_DOT_EDGE.toPx()
+                        drawRoundRect(edge, Offset(left - rim, top - rim), Size(w + rim * 2, dot + rim * 2), CornerRadius(dot / 2f + rim))
+                    }
                     if (page == current && progress != null) {
                         drawRoundRect(track, Offset(left, top), Size(w, dot.toFloat()), corner)
                         val filled = w * dotFill(progress(), moving)
@@ -262,6 +268,7 @@ fun CarouselDots(
                 width = if (on) pill else size,
                 height = size,
                 fill = progress?.takeIf { on }?.let { p -> { dotFill(p(), moving) } },
+                side = half,
             )
         }
     }
@@ -271,12 +278,12 @@ fun CarouselDots(
 private class DotMark(val interactions: MutableInteractionSource, val share: State<Float>, val ink: State<Color>)
 
 @Composable
-private fun rememberDotMark(on: Boolean, still: Boolean, offAlpha: Float): DotMark {
+private fun rememberDotMark(on: Boolean, still: Boolean, offAlpha: Float, large: Boolean): DotMark {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val share = animateFloatAsState(
         if (on) 1f else 0f,
-        Motion.standard(if (still) 0 else Motion.Slow),
+        Motion.standard(if (still) 0 else if (large) Motion.Normal else Motion.Slow),
         label = "dotWidth",
     )
     val ink = animateColorAsState(
@@ -374,6 +381,7 @@ private fun Dot(
     height: Dp,
     /** The share of this mark filled right now; only the page up's, while the dwell runs. */
     fill: (() -> Float)?,
+    side: Dp,
 ) {
     Box(
         Modifier
@@ -393,7 +401,7 @@ private fun Dot(
                         }
                 },
             )
-            .padding(horizontal = DOT_GAP / 2, vertical = TARGET_PAD),
+            .padding(horizontal = side, vertical = TARGET_PAD),
         contentAlignment = Alignment.Center,
     ) {
         Spacer(
@@ -432,10 +440,13 @@ private val PILL_WIDTH get() = HERO_DOT_PILL_WIDTH
 internal val HERO_DOT_PILL_WIDTH = 24.dp
 private val DOT_GAP = 6.dp
 
-/** The television's marks, seen from the sofa. */
-private val TV_DOT_SIZE = 10.dp
-private val TV_PILL_WIDTH = 36.dp
-private const val TV_OFF_ALPHA = 0.5f
+/** The television's marks, seen from the sofa: each on a faint edge of the page's ground, so it reads on a bright picture. */
+private val TV_DOT_SIZE = 8.dp
+private val TV_PILL_WIDTH = 28.dp
+private val TV_DOT_GAP = 8.dp
+private val TV_DOT_EDGE = 2.dp
+private const val DOT_EDGE_ALPHA = 0.35f
+private const val TV_OFF_ALPHA = 0.55f
 
 /** Above and below each mark, so a pointer or a finger has something to hit. */
 private val TARGET_PAD = 8.dp

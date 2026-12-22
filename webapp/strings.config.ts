@@ -373,6 +373,7 @@ export const PAGE_STRINGS = [
     'setup.which_body',
     'setup.which_title',
     'player.add_bookmark',
+    'player.archive_videos',
     'player.audio',
     'player.audio_hint',
     'player.autoplay_countdown',

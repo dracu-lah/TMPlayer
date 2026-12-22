@@ -649,6 +649,11 @@ export const api = {
         forgetChatSubtitles(chatId, messageId)
     },
 
+    async noteDecoded(_: Ctx, chatId: number, messageId: number, width: number, height: number): Promise<void> {
+        const r = await rules()
+        r.noteDecoded(String(chatId), String(messageId), width, height)
+    },
+
     async resumeStart(_: Ctx, savedMs: number, rewindMs: number | null): Promise<number> {
         const r = await rules()
         return r.resumeStart(savedMs, r.rewindSetting(rewindMs))

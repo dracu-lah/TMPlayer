@@ -21,7 +21,8 @@ internal fun archiveOf(message: Message): ArchiveFile? {
     // A small volume with a plain name is kept as a candidate: its set is judged together (Archives.listed),
     // so the last part of a split archive is not lost to the size one part is held to.
     val partOfVideoZip = (kind == ArchiveKind.Zip || kind == ArchiveKind.Rar) && MediaText.looksLikeVideoArchive(name, size)
-    if (!worthy && !(volume && !partOfVideoZip)) return null
+    val videoPiece = partOfVideoZip && MediaText.isUnnamedPiece(name, size)
+    if (!worthy && !videoPiece && !(volume && !partOfVideoZip)) return null
     return ArchiveFile(
         chatId = message.chatId,
         messageId = message.id,
@@ -32,6 +33,7 @@ internal fun archiveOf(message: Message): ArchiveFile? {
         kind = kind,
         volume = volume,
         locked = Archives.looksLocked(name, content.caption.text),
-        candidate = !worthy,
+        candidate = if (videoPiece) size < Archives.UNNAMED_VIDEO_BYTES else !worthy,
+        videoPiece = videoPiece,
     )
 }

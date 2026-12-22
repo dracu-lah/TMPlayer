@@ -2504,6 +2504,8 @@ private fun Root() {
         // each change to the chat list, recomposes that and the browser's Home, not the shell.
         val homeRows = remember { mutableStateOf(homeViewModel.lastRows, androidx.compose.runtime.referentialEqualityPolicy()) }
         val tvChannelsOn by settings.tvChannels.collectAsStateWithLifecycle(initialValue = null)
+        // Places a finish left behind before 1.29.13, dropped once per profile.
+        LaunchedEffect(settings, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(settings, watchedStore) } }
         val upNextDismissed by settings.upNextDismissed.collectAsStateWithLifecycle(initialValue = emptyMap())
         ShellHomeRows(
             model = homeViewModel,
@@ -2769,6 +2771,7 @@ private fun Root() {
                     homeRows = homeRows.value,
                     homeRowsReady = homeViewModel.loadState(homeRows.value).ready,
                     homeFromSaved = homeViewModel.restored,
+                    homeAllWatched = homeViewModel.allWatched,
                     homeLayout = homeLayout ?: com.tmplayer.data.HomeLayout(),
                     homeChannels = homeViewModel.channels,
                     onOpenHomeSettings = {
@@ -3175,13 +3178,8 @@ private fun Root() {
         )
 
         markWatchedAsk?.let { (item, _, mark) ->
-            // Mark as unwatched is one press away, but the place is forgotten, so it is asked, and
-            // focus starts on Cancel.
-            TvConfirm(
-                title = L.browseMarkWatchedTitle,
-                message = L.browseMarkWatchedMessage(com.tmplayer.ui.browse.continueCardTitle(item, L.messages).ifBlank { item.title }),
-                confirmLabel = L.gridMarkWatched,
-                destructive = false,
+            com.tmplayer.ui.browse.MarkWatchedConfirm(
+                item = item,
                 onConfirm = {
                     markWatchedAsk = null
                     mark()

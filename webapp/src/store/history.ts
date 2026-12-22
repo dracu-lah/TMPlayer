@@ -4,7 +4,8 @@ import { createSignal } from 'solid-js'
 import { cleanResume, parseLast } from '../ui/stored'
 import { names, writesOpen } from '../accounts'
 import { noteWatchFinished } from '../ui/sponsor'
-import { all, allEntries, id, read, remove, write } from './kv'
+import { undoTimes } from '../sync/undo'
+import { all, allEntries, id, read, remove, removedAt, write } from './kv'
 
 export interface Resume {
     chatId: number
@@ -183,9 +184,14 @@ export async function clearHistory(): Promise<HistorySnapshot | null> {
     return snap
 }
 
-export function restoreHistory(snap: HistorySnapshot) {
-    for (const [k, v] of snap.resumes) write(k, v)
-    for (const [k, v] of snap.watched) write(k, v)
+/** `syncedAt`: see `undoTimes`. The removal notes are read before the writes below drop them. */
+export async function restoreHistory(snap: HistorySnapshot, syncedAt = 0) {
+    const keys = [...snap.resumes, ...snap.watched].map(([k]) => k)
+    const removed = await Promise.all(keys.map(removedAt))
+    const old = [...snap.resumes.map(([, v]) => v.time), ...snap.watched.map(([, v]) => v)]
+    const times = undoTimes(old.map((time, i) => ({ time, removedAt: removed[i] })), syncedAt, Date.now())
+    snap.resumes.forEach(([k, v], i) => write(k, { ...v, time: times[i] }))
+    snap.watched.forEach(([k], i) => write(k, times[snap.resumes.length + i]))
     setWatchedTick(watchedTick() + 1)
 }
 

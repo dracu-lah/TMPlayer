@@ -118,6 +118,13 @@ export function onListsChanged(fn: () => void) {
 }
 const SYNCED = /^(resume|watched|later|star|fix|title):/
 
+/** When the viewer took `key` off, as noted for the sync; undefined when nothing was. */
+export async function removedAt(key: string): Promise<number | undefined> {
+    const tomb = tombOf(key)
+    const at = tomb ? await read<number>(tomb) : undefined
+    return typeof at === 'number' ? at : undefined
+}
+
 export function write(key: string, value: unknown) {
     if (!writesOpen()) return
     // A line put (back) is newer than any removal of it: an Undo must not be taken off again by a sync.

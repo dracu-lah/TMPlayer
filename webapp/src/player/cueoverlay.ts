@@ -29,6 +29,7 @@ export function cueOverlay(video: HTMLVideoElement, time: () => number): CueOver
             for (const c of active) {
                 const line = document.createElement('span')
                 line.className = 'movi-cue'
+                line.dir = 'auto'
                 if (c instanceof VTTCue) line.append(c.getCueAsHTML())
                 cues.append(line)
             }

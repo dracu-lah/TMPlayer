@@ -224,6 +224,8 @@ internal fun MediaDetailOpened(
             message = s.browseRemoveFromHistoryMessage(rememberVideoName(item)),
             detail = s.browseRemoveSelectedDetail,
             confirmLabel = s.commonRemove,
+// Undone by watching again, so a second OK does it rather than cancelling unseen.
+focusConfirm = true,
             onConfirm = {
                 confirmingHistory = false
                 removeFromHistory()
@@ -330,6 +332,7 @@ internal fun MediaDetailOpened(
             // television has no gallery anyone looks at.
             canExport = touch && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q,
             canRemoveFromHistory = true,
+            inContinue = (listOf(item) + item.versions).any { com.tmplayer.data.SettingsStore.progressKey(it.chatId, it.messageId) in com.tmplayer.data.UpNext.shown },
             externalDefault = defaultPlayer != com.tmplayer.player.PlayerChoice.TmPlayer,
             canStreamElsewhere = touch,
         ),

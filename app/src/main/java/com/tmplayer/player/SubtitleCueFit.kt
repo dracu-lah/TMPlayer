@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import android.text.SpannableStringBuilder
 import androidx.annotation.OptIn
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
@@ -14,6 +15,8 @@ import androidx.media3.common.util.UnstableApi
  * at its end, its own default. So a cue's own size is scaled by [SubtitleSize.cueScale], and a
  * bottom line at that default is handed back to the view's bottom padding, where a plain line
  * sits. Lines placed elsewhere (top, middle, `\pos`) and picture cues keep the file's place.
+ *
+ * Right to left lines are also set right here, for every text track: see [CueDirection].
  */
 @OptIn(UnstableApi::class)
 object SubtitleCueFit {
@@ -23,19 +26,43 @@ object SubtitleCueFit {
 
     /**
      * [cues] for [style], with their own sizes also scaled by [pictureScale] (the floor a small
-     * upright picture gets, see PlayerActivity.subtitleTextScale). The same list when nothing changes.
+     * upright picture gets, see PlayerActivity.subtitleTextScale), and right to left lines
+     * embedded ([CueDirection]). The same list when nothing changes.
      */
     fun fit(cues: List<Cue>, style: SubtitleStyle, pictureScale: Float): List<Cue> {
         val scale = pictureScale * style.cueScale
-        if (cues.none { needsFit(it, scale) }) return cues
-        return cues.map { cue ->
-            if (!needsFit(cue, scale)) return@map cue
+        var fitted: MutableList<Cue>? = null
+        for (index in cues.indices) {
+            val cue = cues[index]
+            val lines = rightToLeftLines(cue)
+            if (lines.isEmpty() && !needsFit(cue, scale)) continue
             val built = cue.buildUpon()
             if (hasOwnSize(cue)) built.setTextSize(cue.textSize * scale, cue.textSizeType)
             if (atSsaBottom(cue)) built.setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
-            built.build()
+            val text = cue.text
+            if (lines.isNotEmpty() && text != null) built.setText(embedded(text, lines))
+            val out = fitted ?: cues.toMutableList().also { fitted = it }
+            out[index] = built.build()
         }
+        return fitted ?: cues
     }
+
+    private fun rightToLeftLines(cue: Cue): IntArray {
+        val text = cue.text
+        // Picture cues have no text; a vertical cue has its own way of running.
+        return if (text == null || cue.verticalType != Cue.TYPE_UNSET) NO_LINES else CueDirection.embeddings(text)
+    }
+
+    /** [text] with each of [lines] (start and end pairs) embedded, its bold, italic and colour still on the same letters. */
+    private fun embedded(text: CharSequence, lines: IntArray): CharSequence {
+        val built = SpannableStringBuilder(text)
+        for (index in lines.indices.reversed()) {
+            built.insert(lines[index], (if (index % 2 == 0) CueDirection.EMBED else CueDirection.POP).toString())
+        }
+        return built
+    }
+
+    private val NO_LINES = IntArray(0)
 
     private fun needsFit(cue: Cue, scale: Float): Boolean =
         cue.bitmap == null && ((hasOwnSize(cue) && scale != 1f) || atSsaBottom(cue))

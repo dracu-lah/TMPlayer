@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.Micro
@@ -84,6 +85,8 @@ fun HeroPill(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     /** A pill at the end of a one line card on a television: only as wide as its word, [Tv.CompactPill] tall. */
     small: Boolean = false,
+    /** The television Home hero's pill: 52 dp high, 148 to 300 wide, a see-through fill at rest. */
+    hero: Boolean = false,
 ) {
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
@@ -93,6 +96,7 @@ fun HeroPill(
     val fill by animateColorAsState(
         when {
             focused -> Tone.focusFill
+            hero -> Tone.text.copy(alpha = HERO_PLAY_ALPHA)
             calm -> Tone.primaryAction.copy(alpha = CALM_TINT).compositeOver(Tone.surfaceHigh)
             hovered && !tv -> Tone.primaryAction.copy(alpha = 0.88f)
             else -> Tone.primaryAction
@@ -103,6 +107,7 @@ fun HeroPill(
     val ink by animateColorAsState(
         when {
             focused -> Tone.onFocusFill
+            hero -> Tone.text
             calm -> Tone.text
             else -> Tone.onPrimaryAction
         },
@@ -113,6 +118,7 @@ fun HeroPill(
     val tvLarge = tv && !compact
     val widthModifier = when {
         small -> Modifier
+        hero -> Modifier.widthIn(min = HERO_HOME_MIN_WIDTH, max = HERO_HOME_MAX_WIDTH)
         stretch -> Modifier.widthIn(max = HERO_PILL_MAX).fillMaxWidth()
         compact -> Modifier.widthIn(min = HERO_COMPACT_MIN, max = HERO_COMPACT_MAX)
         tvLarge -> Modifier.widthIn(min = HERO_TV_MIN_WIDTH, max = HERO_PILL_MAX)
@@ -121,12 +127,14 @@ fun HeroPill(
     }
     val minHeight = when {
         small -> Tv.CompactPill
+        hero -> HERO_PILL_HEIGHT
         compact -> HERO_COMPACT_HEIGHT
         tv || large -> HERO_LARGE_HEIGHT
         else -> HERO_PILL_HEIGHT
     }
     val horizontalPad = when {
         small -> 16.dp
+        hero -> HERO_HOME_SIDE_PAD
         compact -> HERO_COMPACT_SIDE_PAD
         tvLarge -> HERO_TV_SIDE_PAD
         large -> 26.dp
@@ -152,12 +160,14 @@ fun HeroPill(
     }
     val iconSize = when {
         compact -> COMPACT_ICON
+        hero -> 22.dp
         tvLarge -> HERO_TV_ICON
         large -> 24.dp
         else -> 22.dp
     }
     val textStyle = when {
         small -> MaterialTheme.typography.labelLarge
+        hero -> MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold)
         compact -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
         tvLarge -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
         large -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
@@ -244,6 +254,13 @@ val HERO_LARGE_HEIGHT = 56.dp
 val HERO_TV_MIN_WIDTH = 180.dp
 val HERO_TV_SIDE_PAD = 28.dp
 val HERO_TV_ICON = 26.dp
+
+/** The television Home hero's pills (Play, Details): widths, side padding and their fills at rest. */
+val HERO_HOME_MIN_WIDTH = 148.dp
+val HERO_HOME_MAX_WIDTH = 300.dp
+val HERO_HOME_SIDE_PAD = 24.dp
+const val HERO_PLAY_ALPHA = 0.30f
+const val HERO_DETAILS_ALPHA = 0.15f
 
 /** Compact phone hero width bounds: 160 to 200 dp wide, 24 dp total side room (12 dp each side). */
 internal val HERO_COMPACT_MIN = 160.dp

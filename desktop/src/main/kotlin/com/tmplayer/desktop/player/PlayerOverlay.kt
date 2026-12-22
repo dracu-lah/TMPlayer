@@ -181,6 +181,10 @@ internal data class PlayerCopies(
     /** Telegram's lighter copies of the upload playing (CP80), and the one playing (0 the upload). */
     val qualities: List<com.tmplayer.data.TelegramQuality> = emptyList(),
     val playingQuality: Int = 0,
+    /** Why a Telegram copy plays in place of the upload, or null. */
+    val note: String? = null,
+    /** The quality read off the decoded picture, so the labels are drawn again once it is known. */
+    val picture: String? = null,
 )
 
 internal val LocalPlayerCopies = androidx.compose.runtime.staticCompositionLocalOf { PlayerCopies() }
@@ -236,6 +240,7 @@ internal sealed interface MenuAction {
 
     /** "This video only" (WP-29): the look in force becomes this video's own, or this video follows every video again. */
     data class SubtitleThisVideo(val on: Boolean) : MenuAction
+    data class SoundEverywhere(val on: Boolean) : MenuAction
     data object StartOver : MenuAction
 
     /** Locks the player against the mouse, the touchpad, the touch screen and the keyboard. */
@@ -494,6 +499,8 @@ internal fun BoxScope.PlayerOverlay(
     addToList: Boolean = false,
     /** "This video only" for the subtitle look (WP-29): null where the video has nowhere to keep one, else whether it is on. */
     subtitleThisVideo: Boolean? = null,
+    /** Whether this video's sound delay is the one every video uses. */
+    soundEverywhere: Boolean = false,
     /** A running sleep timer as the menu reads it ("25 minutes left"), or null for none. */
     sleepTimer: String? = null,
     /** The A-B repeat as marked so far, drawn on the timebar and named above it; null for none. */
@@ -641,14 +648,14 @@ internal fun BoxScope.PlayerOverlay(
                             Box {
                                 OverlayButton(TmIcons.Subtitles, s.playerSubtitlesHint, onClick = { onOpenMenu(MenuAt(MenuPage.Subtitles, MenuAt.Anchor.Subtitles)) })
                                 if (menu?.anchor == MenuAt.Anchor.Subtitles) {
-                                    PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo)
+                                    PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo, soundEverywhere = soundEverywhere)
                                 }
                             }
                         }
                         Box {
                             OverlayButton(TmIcons.Audio, s.playerAudioHint, onClick = { onOpenMenu(MenuAt(MenuPage.Audio, MenuAt.Anchor.Audio)) })
                             if (menu?.anchor == MenuAt.Anchor.Audio) {
-                                PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo)
+                                PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo, soundEverywhere = soundEverywhere)
                             }
                         }
                         Box {
@@ -667,7 +674,7 @@ internal fun BoxScope.PlayerOverlay(
                                 ) { Text(speedLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                             }
                             if (menu?.anchor == MenuAt.Anchor.Speed) {
-                                PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo)
+                                PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo, soundEverywhere = soundEverywhere)
                             }
                         }
                         // A click steps the shape through all eight, as W does; the panel has its page of them.
@@ -697,7 +704,7 @@ internal fun BoxScope.PlayerOverlay(
         PlayerMenu(
             open, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable,
             watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction,
-            panel = true, subtitles = subtitlesButton, firstFocus = firstFocus, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo,
+            panel = true, subtitles = subtitlesButton, firstFocus = firstFocus, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo, soundEverywhere = soundEverywhere,
         )
     }
 }
@@ -1188,6 +1195,8 @@ internal fun PlayerMenu(
     addToList: Boolean = false,
     /** "This video only" for the subtitle look (WP-29): null where the video has nowhere to keep one, else whether it is on. */
     subtitleThisVideo: Boolean? = null,
+    /** Whether this video's sound delay is the one every video uses. */
+    soundEverywhere: Boolean = false,
 ) {
     val s = LocalStrings.current
     val copies = LocalPlayerCopies.current
@@ -1355,6 +1364,10 @@ internal fun PlayerMenu(
                 Nudge(s.playerDelay, SyncDelays.label(status.audioDelayMs), s.playerEarlier, s.playerLater,
                     { onAction(MenuAction.AudioDelay(-1)) }, { onAction(MenuAction.AudioDelay(1)) })
                 if (status.audioDelayMs != 0L) Entry(s.playerResetDelay) { onAction(MenuAction.AudioDelay(0)) }
+                // A cast's sound is the television's: it takes no delay.
+                if (status.audioDelayMs != 0L && status.decodedHere) {
+                    Entry(s.playerSoundDelayEveryVideo, detail = s.playerSoundDelayEveryVideoDetail, checked = soundEverywhere) { onAction(MenuAction.SoundEverywhere(!soundEverywhere)) }
+                }
             }
             MenuPage.Subtitles -> {
                 val list = tracks.filter { it.type == TrackType.Subtitle }
@@ -1425,6 +1438,7 @@ internal fun PlayerMenu(
             }
             MenuPage.Copies -> {
                 val spans = VideoCopies.spansChats(copies.copies)
+                copies.note?.let { note -> Entry(note, trailing = s.detailUploadQuality) { pick(MenuAction.SwitchQuality(0)) } }
                 copies.copies.forEach { copy ->
                     val chat = if (spans) CopyHandoff.chatTitleOf(copy) else null
                     val here = copy.id == copies.playing

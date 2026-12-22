@@ -69,6 +69,9 @@ import kotlin.random.Random
 object ResumeSync {
 
     private val lock = Mutex()
+
+    /** Runs [block] while no sync does, so what it reads of the last one is settled ([HistoryEdits.undo]). */
+    internal suspend fun <T> betweenRuns(block: suspend () -> T): T = lock.withLock { block() }
     /** When each profile's sync last ran in this process (HX88): one profile's run never makes another wait. */
     private val lastAutoAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -702,6 +705,8 @@ object ResumeSync {
                 }
             }
             val (localSide, remoteSide) = SyncConflicts.resolve(answer ?: SyncChoice.Merge, local, remote, now)
+            // Taking the file's lists takes its places too, the ones removed here included.
+            if (answer == SyncChoice.TakeThere) settings.forgetResumeRemovals(remote.resume.map { ProgressKeys.of(it.chatId, it.messageId) })
             val (merged, cappedOut) = SyncDocuments.mergeCounting(remoteSide, localSide, now)
             val apply = SyncDocuments.apply(local, merged)
             val imported = takeIn(merged, apply, withLists = true)

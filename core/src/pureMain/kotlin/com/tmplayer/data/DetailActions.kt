@@ -129,6 +129,8 @@ data class DetailContext(
     val canExport: Boolean = false,
     /** The panel can take the video out of History ([DetailAction.RemoveFromHistory]). */
     val canRemoveFromHistory: Boolean = false,
+    /** It stands in Continue watching with no place of its own, as an up next card does. */
+    val inContinue: Boolean = false,
     /** The Default player setting names another app or asks (PR4), so TMPlayer's own player is one line away. */
     val externalDefault: Boolean = false,
     /** Another app can be fed a video that is not all here, as a stream (the phone), so Open in another app need not wait for the whole file. */
@@ -191,7 +193,7 @@ object DetailActions {
         if (context.outsideChat) add(DetailAction.OpenChat)
         // Only for a video part way through: a finished one leaves History by Mark as unwatched,
         // and two buttons doing the same would only ask which to press.
-        if (context.canRemoveFromHistory && resuming) add(DetailAction.RemoveFromHistory)
+        if (context.canRemoveFromHistory && (resuming || context.inContinue)) add(DetailAction.RemoveFromHistory)
         // Last, being repairs rather than things to do with the video. Each one has its undo.
         if (context.canCorrect) {
             when {

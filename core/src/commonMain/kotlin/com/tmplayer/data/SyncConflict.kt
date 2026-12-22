@@ -216,7 +216,11 @@ object SyncConflicts {
     fun resolve(choice: SyncChoice, local: SyncDocument, remote: SyncDocument, now: Long): Pair<SyncDocument, SyncDocument> = when (choice) {
         SyncChoice.Merge -> local to remote
         SyncChoice.KeepHere -> local to remote.copy(removed = remote.removed + removalsFor(remote, keys(local), now))
-        SyncChoice.TakeThere -> local.copy(removed = local.removed + removalsFor(local, keys(remote), now)) to remote
+        SyncChoice.TakeThere -> {
+            // What the file holds is what was chosen: this device's own noted removals of it give way.
+            val there = keys(remote)
+            local.copy(removed = local.removed.filter { (it.list to it.key) !in there } + removalsFor(local, there, now)) to remote
+        }
     }
 
     /** A removal for every main entry of [doc] whose key is not in [keep]. */

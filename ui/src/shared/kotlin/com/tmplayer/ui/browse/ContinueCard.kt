@@ -63,13 +63,17 @@ fun ContinueCardArt(record: ResumeRecord, item: MediaItem, modifier: Modifier = 
         // Offline: the cards that play without a line say so (PL-13). The ones that cannot are
         // dimmed by the tile's own frame, which also sends their press to the page (R4).
         if (downloaded) TileBadge(s.gridBadgeDownloaded, Modifier.align(Alignment.TopStart).padding(TileBadgeInset))
-        if (record.remainingMs > 0) {
+        // At the start: the episode after the finished one, said so, with no time left and no bar.
+        val upNext = record.positionMs == 0L
+        if (upNext) {
+            TileBadge(s.seriesUpNextBadge, Modifier.align(Alignment.TopEnd).padding(TileBadgeInset))
+        } else if (record.remainingMs > 0) {
             TileBadge(
                 s.browseTimeLeft(s.formatter.duration(record.remainingMs / 1000)),
                 Modifier.align(Alignment.TopEnd).padding(TileBadgeInset),
             )
         }
-        PillProgress(
+        if (!upNext) PillProgress(
             record.fraction,
             Modifier
                 .align(Alignment.BottomStart)

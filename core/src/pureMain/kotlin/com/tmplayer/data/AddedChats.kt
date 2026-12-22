@@ -1,11 +1,15 @@
 package com.tmplayer.data
 
 import com.tmplayer.platform.Background
+import com.tmplayer.platform.PlainLock
 import kotlin.concurrent.Volatile
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,9 +85,18 @@ object AddedChats {
     private val state = MutableStateFlow(AddedChoice())
     private val idState = MutableStateFlow<Set<Long>?>(null)
     private val ready = MutableStateFlow(false)
+    private val turn = MutableStateFlow(ProfileTurn.now)
+
+    /** The profile [choice] was last read for: after a switch it lags until the new one's is read. */
+    internal val readFor: StateFlow<AccountStamp> = turn.asStateFlow()
 
     @Volatile
     private var following = false
+
+    private var job: Job? = null
+
+    /** [take] and [close] one at a time, as [ChatGate] does. */
+    private val lock = PlainLock()
 
     @Volatile
     private var source: AddedChatsSource? = null
@@ -109,8 +122,8 @@ object AddedChats {
         if (following) return
         following = true
         source = store
-        Background.scope.launch {
-            store.addedChats.collect(::set)
+        job = Background.scope.launch {
+            ProfileTurn.opened.collectLatest { stamp -> store.addedChats.collect { take(it, stamp) } }
         }
     }
 
@@ -131,16 +144,52 @@ object AddedChats {
     }
 
     /** Sets the answer directly. For tests, and for a process with no store to follow. */
-    fun set(answer: AddedChoice) {
+    fun set(answer: AddedChoice) = take(answer, ProfileTurn.now)
+
+    private fun take(answer: AddedChoice, stamp: AccountStamp) = lock.locked {
+        // A late answer of the last profile's subscription.
+        if (stamp != ProfileTurn.now) return@locked
         state.value = answer
         idState.value = answer.ids
+        turn.value = stamp
         ready.value = true
     }
 
-    /** Waits, briefly, for the stored answer to be read, then gives its ids. Mirrors [ChatGate.awaitReady]. */
+    /** Whether [choice] is the open profile's stored answer. Always true where no store is followed. */
+    fun readNow(): Boolean = !following || (ready.value && turn.value == ProfileTurn.now)
+
+    /**
+     * The open profile's added ids, after waiting briefly for them to be read. Not read in time,
+     * it fails closed: no chats. Mirrors [ChatGate.awaitReady].
+     */
     suspend fun awaitReady(): Set<Long>? {
-        if (following && !ready.value) withTimeoutOrNull(READY_WAIT_MS) { ready.first { it } }
-        return state.value.ids
+        if (!readNow()) {
+            withTimeoutOrNull(READY_WAIT_MS) { combine(ready, turn, ProfileTurn.opened) { _, _, _ -> }.first { readNow() } }
+        }
+        return if (readNow()) state.value.ids else emptySet()
+    }
+
+    /**
+     * Another profile is opening: a pick of the last one's lets nothing through until the new
+     * one's answer is read ([ChatGate.close]).
+     */
+    internal fun close() = lock.locked {
+        if (idState.value != null) idState.value = emptySet()
+    }
+
+    /** Back to "not read yet", as at a cold start before the store answers. For tests. */
+    internal fun unreadForTest() {
+        state.value = AddedChoice()
+        idState.value = null
+        ready.value = false
+    }
+
+    /** Stops following the store, for a test that followed a fake one. */
+    internal fun unfollowForTest() {
+        job?.cancel()
+        job = null
+        following = false
+        source = null
     }
 
     /**

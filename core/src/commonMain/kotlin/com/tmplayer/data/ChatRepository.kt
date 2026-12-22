@@ -190,6 +190,8 @@ class ChatRepository(private val td: TdlClient) {
         // inside a loop that may do it eight times: nearly two thousand syscalls, none of which
         // belong on the thread drawing the grid.
         withContext(Dispatchers.IO) {
+        // A page that answers after a profile switch is not the new profile's ([LibraryIndex]).
+        val stamp = Accounts.stamp
         coroutineScope {
             // TDLib answers getChat from memory for any chat it has listed, so this is no round trip.
             val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
@@ -261,7 +263,7 @@ class ChatRepository(private val td: TdlClient) {
             )
             val hidden = results.withIndex().sumOf { (i, result) -> if (result == null || settled.again[i]) 0 else result.selfDestructing }
             // "More like this" offers only titles the viewer has; this is how it knows them.
-            com.tmplayer.online.KnownMedia.note(items)
+            com.tmplayer.online.KnownMedia.note(items, stamp)
             MediaPage(items, next, next.allDone, hidden, documentResult?.archives.orEmpty())
         }
         }
@@ -540,6 +542,7 @@ class ChatRepository(private val td: TdlClient) {
      * either search found, which is all it needs to see which chats are busy.
      */
     suspend fun recentMedia(limit: Int = RECENT_LIMIT, settled: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
+        val stamp = Accounts.stamp
         coroutineScope {
             val filters = listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument())
             val answers = filters.map { filter ->
@@ -560,13 +563,15 @@ class ChatRepository(private val td: TdlClient) {
             // getChat. Beware that this is a post-filter over ONE global search: a viewer with few
             // added chats can get nothing back, which is why Home reads its Recently added row
             // per added chat ([HomeLayout.chosenChats]) once a choice has been made, not from here.
-            val allowed = ChatGate.awaitBrowsing()
+            // Never a timed out gate here: Home would keep the empty row it made. Its own time limit
+            // fails the row instead, which is then asked again.
+            val allowed = ChatGate.browsingWhenRead()
             found.filter { KidsLock.allows(allowed, it.chatId) }.groupBy { it.chatId }.flatMap { (chatId, messages) ->
                 val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
                 MediaMapper.screen(messages, chatProtected, ChatSensitivity.of(td, chatId)).items
             }.distinctBy { it.id }
                 .sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId })
-                .also { com.tmplayer.online.KnownMedia.note(it) }
+                .also { com.tmplayer.online.KnownMedia.note(it, stamp) }
         }
     }
 
@@ -678,7 +683,7 @@ class ChatRepository(private val td: TdlClient) {
         limit: Int = AllChatsSearch.PAGE_SIZE,
         filters: SearchFilters = SearchFilters(),
     ): AllChatsPage = withContext(Dispatchers.IO) {
-        val kids = ChatGate.allowed.value
+        val kids = ChatGate.awaitReady()
         val order = added.filter { KidsLock.allows(kids, it) }
         val window = order.drop(cursor.chatsSearched).take(AllChatsSearch.CHATS_PER_PAGE)
         val reached = (cursor.chatsSearched + window.size).coerceAtMost(order.size)
@@ -715,7 +720,7 @@ class ChatRepository(private val td: TdlClient) {
         filters: SearchFilters = SearchFilters(),
         waitFloods: Boolean = false,
     ): AllChatsPage? = withContext(Dispatchers.IO) {
-        if (!KidsLock.allows(ChatGate.allowed.value, chatId)) return@withContext null
+        if (!KidsLock.allows(ChatGate.awaitReady(), chatId)) return@withContext null
         val chat = td.getChat(chatId).valueOrNull ?: return@withContext null
         val summary = summarise(chat, Td.myId())
         if (!filters.includeArchived && summary.isArchived) return@withContext null

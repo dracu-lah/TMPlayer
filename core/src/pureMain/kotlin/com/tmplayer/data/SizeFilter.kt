@@ -50,6 +50,22 @@ object SizeFilter {
     const val DEFAULT_MAX = CEILING
 
     /**
+     * [items] within the limits, a piece of a cut video judged by the set it belongs to: asked
+     * before [SplitPieces.join], a small last piece would else be lost and the video left short.
+     */
+    fun keep(items: List<MediaItem>, minBytes: Long, maxBytes: Long): List<MediaItem> {
+        val sets = HashMap<Pair<Long, String>, Long>()
+        for (item in items) {
+            val piece = item.splitPiece?.takeIf { it.certain && item.pieces.isEmpty() } ?: continue
+            sets[item.chatId to piece.key] = (sets[item.chatId to piece.key] ?: 0L) + item.sizeBytes.coerceAtLeast(0)
+        }
+        return items.filter { item ->
+            matches(item.sizeBytes, minBytes, maxBytes) ||
+                item.sizeBytes < minBytes && item.splitPiece?.let { sets[item.chatId to it.key] }.let { it != null && it >= minBytes }
+        }
+    }
+
+    /**
      * A file passes when it sits inside the bounds.
      *
      * Files of unknown size always pass: Telegram sometimes reports zero for a document, and

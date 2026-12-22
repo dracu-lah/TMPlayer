@@ -176,6 +176,11 @@ object SplitPieces {
             val ordered = ordered(pieces)
             val certain = pieces.all { it.splitPiece?.certain != false }
             if (!certain && (ordered.size < 2 || !cutAlike(ordered))) continue
+            // One small piece with a plain name is a photo pack or a backup more often than a video.
+            if (ordered.size == 1 && MediaText.isSmallUnnamedPiece(ordered[0].fileName, ordered[0].sizeBytes)) {
+                pieces.forEach { replaced[it.id] = null }
+                continue
+            }
             val joined = joined(ordered)
             // The newest piece's place in the listing takes the joined video, the others go.
             val at = pieces.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId })

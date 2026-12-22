@@ -13,28 +13,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tmplayer.R
 import com.tmplayer.data.ChatGate
-import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.LowEndProbe
 import com.tmplayer.data.PlayerEngine
+import com.tmplayer.data.SettingsStore
 import com.tmplayer.player.EngineAdvice
 import com.tmplayer.player.EngineAdvisor
 import com.tmplayer.player.EngineAvailability
+import com.tmplayer.player.EngineChoice
 import com.tmplayer.player.EngineCrashWatch
 import com.tmplayer.player.EngineDevice
 import com.tmplayer.player.EngineHistory
 import com.tmplayer.player.EngineInput
-import com.tmplayer.player.EngineChoice
 import com.tmplayer.player.EngineOptions
 import com.tmplayer.player.ExternalPlay
 import com.tmplayer.player.InstalledPlayers
 import com.tmplayer.player.PlayerChoice
 import com.tmplayer.player.RangeChoice
+import com.tmplayer.player.ScreenOrientation
 import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.player.TunneledMode
+import com.tmplayer.player.VideosOpen
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
@@ -412,4 +418,55 @@ private fun com.tmplayer.i18n.Strings.engineDetail(engine: EngineChoice): String
     EngineChoice.Automatic -> settingsEngineAutomaticDetail
     EngineChoice.ExoPlayer -> settingsEngineExoplayerDetail
     EngineChoice.Vlc -> settingsEngineVlcDetail
+}
+
+/** Whether "Videos open" does anything here: not on a television, a shared window or a large screen from Android 16. */
+@Composable
+internal fun videosOpenOffered(touch: Boolean): Boolean {
+    val activity = LocalContext.current as? android.app.Activity
+    return ScreenOrientation.honoured(
+        tv = !touch,
+        smallestWidthDp = LocalConfiguration.current.smallestScreenWidthDp,
+        multiWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.isInMultiWindowMode == true,
+        sdk = Build.VERSION.SDK_INT,
+    )
+}
+
+private fun com.tmplayer.i18n.Messages.videosOpenLabel(value: VideosOpen): String = when (value) {
+    VideosOpen.Sideways -> settingsVideosOpenSideways
+    VideosOpen.Follow -> settingsVideosOpenFollow
+    VideosOpen.Upright -> settingsVideosOpenUpright
+}
+
+@Composable
+internal fun VideosOpenRow(current: VideosOpen, onClick: () -> Unit) {
+    val s = LocalStrings.current
+    ActionRow(
+        title = s.settingsVideosOpen,
+        subtitle = s.videosOpenLabel(current),
+        icon = ImageVector.vectorResource(R.drawable.ic_rotate_auto),
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun VideosOpenSheet(current: VideosOpen, onPick: (VideosOpen) -> Unit, onClose: () -> Unit) {
+    val s = LocalStrings.current
+    val focus = remember { FocusRequester() }
+    ChoiceSheet(title = s.settingsVideosOpen, note = s.settingsVideosOpenDetail, onDismiss = onClose, onClose = onClose) {
+        ChoiceList {
+            VideosOpen.entries.forEach { value ->
+                val selected = value == current
+                ChoiceLine(
+                    title = s.videosOpenLabel(value),
+                    selected = selected,
+                    modifier = if (selected) Modifier.focusRequester(focus) else Modifier,
+                ) {
+                    onPick(value)
+                    onClose()
+                }
+            }
+        }
+        FocusOnOpen(focus)
+    }
 }

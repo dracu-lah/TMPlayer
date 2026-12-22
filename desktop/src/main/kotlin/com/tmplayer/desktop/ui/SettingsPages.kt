@@ -46,6 +46,7 @@ import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.desktop.player.DesktopEngine
 import com.tmplayer.desktop.player.DesktopEngineChoice
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.player.SyncDelays
 import com.tmplayer.player.EngineAdvisor
 import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.SubtitleStyle
@@ -466,6 +467,13 @@ internal fun SubtitlesRows(state: ShellState) {
     val evenVolume by settings.evenVolume.collectAsState(initial = true)
     Toggle(s.playerEvenVolume, if (evenVolume) s.settingsEvenVolumeOn else s.settingsEvenVolumeOff, evenVolume, icon = TmIcons.VolumeUp) { on ->
         scope.launch { settings.setEvenVolume(on) }
+    }
+    // Set from the player's sound menu; here to be seen and taken away.
+    val deviceAudioDelay by settings.deviceAudioDelay.collectAsState(initial = 0L)
+    if (deviceAudioDelay != 0L) {
+        Action(s.settingsSoundDelay, s.settingsSoundDelayDetail(SyncDelays.label(deviceAudioDelay)), TmIcons.VolumeUp, value = s.commonClear, end = RowEnd.None) {
+            scope.launch { settings.setDeviceAudioDelay(0) }
+        }
     }
     val volumeWarning by settings.volumeWarning.collectAsState(initial = true)
     Toggle(s.settingsVolumeWarning, if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff, volumeWarning, icon = TmIcons.VolumeUp) { on ->

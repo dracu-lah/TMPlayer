@@ -312,6 +312,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * into Continue watching a moment after they took it out.
      */
     private var markedWatchedHere = false
+    private val finishedHere = com.tmplayer.data.FinishedHere()
+
+    private fun isNextEpisode(item: MediaItem): Boolean =
+        _episodes.value.next?.let { it.id == item.id || (com.tmplayer.data.VideoCopies.keyOf(it) != null && com.tmplayer.data.VideoCopies.keyOf(it) == com.tmplayer.data.VideoCopies.keyOf(item)) } == true
 
     /**
      * Set once leaving past 90 % has put this video on the Watched list, so going to the
@@ -542,6 +546,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private var syncDelays = SyncDelays()
 
+    /** The sound delay every video without one of its own plays with on this device, 0 for none. */
+    private var deviceAudioMs = 0L
+
+    /** The sound delay in force: this file's own, else the device's. */
+    private val heardAudioMs: Long get() = syncDelays.heardAudioMs(deviceAudioMs)
+
     /** [syncDelays]' subtitle half in microseconds, for [DelayedTextRenderer] on the playback thread. */
     @Volatile
     private var subtitleDelayUs = 0L
@@ -659,7 +669,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * Which way up the picture is held: sideways for a video the viewer opened, and what the rotate
      * button said in the last episode for one reached from it ([CarriedOrientation]).
      */
-    private var orientation = CarriedOrientation.take()
+    private var orientation = ScreenOrientation.DEFAULT
 
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
@@ -2403,7 +2413,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         com.tmplayer.ui.profiles.SecureWindow.follow(this)
         // Before the first layout pass, on purpose: a window that turns after it has drawn is a
         // lurch the viewer sees. Almost every video is landscape, so landscape is what the loader
-        // opens in, and a portrait clip turns once, later.
+        // opens in unless Settings says otherwise, and a portrait clip turns once, later.
+        settings = SettingsStore(this)
+        openOrientation()
         applyOrientation()
         BrightnessCarry.restore(window, savedInstanceState)
         openOnTheTap()
@@ -2422,7 +2434,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         turnSeamlessly()
         setSystemBarsHidden(true)
 
-        settings = SettingsStore(this)
         watchedStore = WatchedStore(this)
         bookmarkStore = BookmarkStore(this)
         itemJob = Job(lifecycleScope.coroutineContext[Job])
@@ -3228,6 +3239,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (hasMessage()) {
                 syncDelays = runCatching { launch?.syncDelays(chatId, messageId) ?: settings.syncDelays(chatId, messageId) }.getOrDefault(SyncDelays())
             }
+            deviceAudioMs = runCatching { launch?.deviceAudioDelayMs ?: settings.deviceAudioDelayNow() }.getOrDefault(0L)
             applySubtitleDelay()
             // The saved position, given a moment more if it is still being read: set before
             // prepare(), the first request goes to where the video resumes, not to byte 0 and
@@ -3485,7 +3497,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             for (file in subtitleFiles.files) vlc.addSubtitleFile(file.uri.toString())
             vlc.speed = carry?.speed ?: playbackSpeed
             vlc.volume = if (keyMuted) 0f else carry?.volume ?: PlayerVolume.gain(playerVolumePercent)
-            vlc.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
+            vlc.setDelays(heardAudioMs, syncDelays.subtitleMs)
             crashNote.began(if (kind == com.tmplayer.data.PlayerEngine.Vlc) "libvlc" else kind.key)
             startStats()
             // The tracks are not listed yet: the engine puts them back as they are ([BackendEngine.restore]).
@@ -4642,7 +4654,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             copyHandPicked = runCatching { settings.copyPickFor(here) == here.id }.getOrDefault(false)
             heavyAskSkips = runCatching { settings.heavyAskSkipsNow() }.getOrDefault(emptySet())
         }
-        if (VideoCopies.keyOf(here) == null) return
+        if (VideoCopies.keyOf(VideoCopies.whole(here)) == null) return
         itemScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 episodes.collect { steps ->
@@ -4656,10 +4668,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             afterOpening()
             val session = Td.awaitAuthorizedSession()
             val title = SeriesShelf.episodeOf(here).title.ifBlank { return@launch }
-            val found = runCatching { ChatRepository(session.client).mediaPage(chatId, query = title).items }.getOrNull().orEmpty()
-            val key = VideoCopies.keyOf(here)
-            setCopies(copies + found.filter { VideoCopies.keyOf(it) == key })
+            val repository = ChatRepository(session.client)
+            val found = VideoCopies.searchVersions(here) { cursors ->
+                runCatching { repository.mediaPage(chatId, cursors, query = title) }.getOrNull()
+            }
+            setCopies(copies + found)
         }
+    }
+
+    /** The picture really decoded names the upload's quality from here on; never a Telegram copy's. */
+    private fun notePicture(size: VideoSize) {
+        if (playingQuality != 0 || stereo != Stereo3d.OFF || !hasMessage() || castUp()) return
+        val label = com.tmplayer.data.QualityRead.ofDecoded(size.width, size.height, size.pixelWidthHeightRatio) ?: return
+        if (com.tmplayer.data.QualityRead.noteDecoded(currentItem().id, label)) setCopies(copies)
     }
 
     /** Takes [list] as the copies, and names the one playing on the copy button when there is a choice. */
@@ -4701,6 +4722,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 list, currentItem().id, ::copyChatTitle, ::switchCopy,
                 qualities = qualities, playingQuality = playingQuality, onQuality = ::switchQuality,
                 audio = audioPlaying, onAudio = { showTrackPicker(C.TRACK_TYPE_AUDIO) },
+                note = qualityPickedWhy?.takeIf { playingQuality != 0 }?.let { lighterWords(it, playingQuality) },
             )
         }
     }
@@ -4796,6 +4818,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The video's pictures are up or on their way, from the intent or the message read again. */
     private var artworkShown = false
 
+    /** Why Telegram's [height] copy plays in place of the upload, as a sentence. */
+    private fun lighterWords(why: com.tmplayer.data.TelegramQualities.Why, height: Int): String {
+        val label = com.tmplayer.data.TelegramQualities.label(height)
+        return when (why) {
+            com.tmplayer.data.TelegramQualities.Why.SaveData -> L.playerLighterPickedData(label)
+            com.tmplayer.data.TelegramQualities.Why.SlowLine -> L.playerLighterPickedSlow(label)
+            com.tmplayer.data.TelegramQualities.Why.Software -> L.playerLighterPickedSoftware(label)
+        }
+    }
+
     /**
      * Which copy to stream, decided before anything is asked about the file: the one chosen on the
      * detail page or the player's quality list ([QualityWish]), else a lighter copy of Telegram's
@@ -4860,12 +4892,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         playingQuality = chosen.height
         refreshCopyChip()
         qualityPickedWhy?.let { why ->
-            val label = com.tmplayer.data.TelegramQualities.label(chosen.height)
-            val text = when (why) {
-                com.tmplayer.data.TelegramQualities.Why.SaveData -> L.playerLighterPickedData(label)
-                com.tmplayer.data.TelegramQualities.Why.SlowLine -> L.playerLighterPickedSlow(label)
-                com.tmplayer.data.TelegramQualities.Why.Software -> L.playerLighterPickedSoftware(label)
-            }
+            val text = lighterWords(why, chosen.height)
             // Long enough to read the longer line about software decoding.
             val software = why == com.tmplayer.data.TelegramQualities.Why.Software
             lifecycleScope.launch { if (software) feedback?.message(text, holdMs = SOFTWARE_NOTE_MS) else showGestureFeedback(text) }
@@ -5143,6 +5170,25 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = playing ?: return
         exo.setPlaybackSpeed(speed)
         feedback?.holdSpeed(speed)
+    }
+
+    /**
+     * The way up to open in: what the rotate button said in the episode before, else Settings'
+     * "Videos open", from the launch settings already warm. A cold process reads them a moment
+     * later and turns then.
+     */
+    private fun openOrientation() {
+        val handed = CarriedOrientation.takeHanded()
+        val warm = settings.launchPrefs
+        orientation = handed ?: ScreenOrientation.opening(warm?.videosOpen ?: VideosOpen.Sideways)
+        if (handed != null || warm != null) return
+        lifecycleScope.launch {
+            val open = runCatching { settings.playerLaunchPrefs().videosOpen }.getOrNull() ?: return@launch
+            if (orientation != ScreenOrientation.DEFAULT) return@launch
+            orientation = ScreenOrientation.opening(open)
+            if (!locked) applyOrientation()
+            renderOrientationButton()
+        }
     }
 
     /**
@@ -5900,7 +5946,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             localOrWarmed = initialBufferWarm,
         )
         loadGate = entry.loadGate.also { it.resetForNewItem(initialPlaybackMs * 1000L) }
-        audioOffset = entry.binding.audioOffset?.also { it.offsetUs = syncDelays.audioMs * 1000 }
+        audioOffset = entry.binding.audioOffset?.also { it.offsetUs = heardAudioMs * 1000 }
         volumeBoost = entry.binding.volumeBoost?.also {
             it.amount = VolumeBoostProcessor.amountOf(boostPercent)
             it.enabled = volumeBoostOn
@@ -6595,7 +6641,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun continueUnseen(next: MediaItem) {
         if (handingOver) return
         // The one ending: its place, the Watched list and the home screen row, as on the way out.
-        saveResumePosition(leaving = true)
+        saveResumePosition(leaving = true, movingOn = isNextEpisode(next))
         // The service keeps the foreground while the new player opens.
         PlaybackService.setPlayWhenReady(true)
         holdFile(0)
@@ -6670,6 +6716,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         undoChip?.hide()
         markedWatchedHere = false
         watchedHere = false
+        finishedHere.clear()
         onWatchedList = false
         videoWidth = 0
         videoHeight = 0
@@ -6798,6 +6845,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (videoHiddenUnseen && (size.width <= 0 || size.height <= 0)) return
             videoWidth = size.width
             videoHeight = size.height
+            notePicture(size)
             // The size libVLC reports is the one it has; ExoPlayer's input format said it already.
             if (sideEngine != null) crashNote.format("", size.width, size.height)
             // After PlayerView's own listener has set the frame to the video's aspect: a fixed
@@ -8317,7 +8365,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // player to WarmPlayerPool (or releasing immediately on <= 1 GB devices) before the next
         // activity creates its player hands over the warm instance and frees active decoders now.
         if (player != null) {
-            saveResumePosition(leaving = true)
+            saveResumePosition(leaving = true, movingOn = isNextEpisode(item))
             // A stopped player has no tracks to report, so the later saves on the way out would
             // write the place without them: this one is the last.
             savedForHandOver = true
@@ -8425,7 +8473,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         recordFinished()
         lifecycleScope.launch {
-            settings.clearResumePosition(chatId, messageId, currentItem())
+            settings.clearResumePosition(chatId, messageId, currentItem(), owner = accountOwner, copies = copies)
             val next = _episodes.value.next
             // Play all and Shuffle play on whatever the Autoplay next setting says (PB2-07).
             val autoplay = com.tmplayer.data.PlayAll.playsOn(playAllMode, runCatching { settings.autoplayNextNow() }.getOrDefault(true))
@@ -8627,7 +8675,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The offsets now in force, for the track picker's timing lines. */
     override fun syncDelaysNow(): SyncDelays =
         // What is in force: a track inside the file no earlier than its buffer reaches (PB2-11). VLC keeps its own.
-        if (sideEngine != null) syncDelays else syncDelays.copy(subtitleMs = SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded))
+        syncDelays.copy(
+            audioMs = heardAudioMs,
+            subtitleMs = if (sideEngine != null) syncDelays.subtitleMs else SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded),
+        )
 
     /**
      * Moves subtitles ([C.TRACK_TYPE_TEXT]) or sound one step later ([direction] 1) or earlier
@@ -8646,16 +8697,41 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }.let { if (sideEngine != null) it else SyncDelays.subtitleApplied(it, textSideLoaded) },
             )
         } else {
-            syncDelays.copy(audioMs = if (way == 0) 0 else SyncDelays.stepAudio(syncDelays.audioMs, way, long))
+            syncDelays.withAudio(if (way == 0) 0 else SyncDelays.stepAudio(heardAudioMs, way, long))
         }
+        applyDelays()
+        saveFileDelays()
+    }
+
+    private fun applyDelays() {
         applySubtitleDelay()
-        audioOffset?.offsetUs = syncDelays.audioMs * 1000
+        audioOffset?.offsetUs = heardAudioMs * 1000
         // VLC keeps its own offsets (a Bluetooth delay, subtitles late or early).
-        sideEngine?.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
-        if (hasMessage()) {
-            val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
-            lifecycleScope.launch { val _ = runCatching { settings.setSyncDelays(chat, message, delays) } }
+        sideEngine?.setDelays(heardAudioMs, syncDelays.subtitleMs)
+    }
+
+    private fun saveFileDelays() {
+        if (!hasMessage()) return
+        val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
+        lifecycleScope.launch { val _ = runCatching { settings.setSyncDelays(chat, message, delays) } }
+    }
+
+    /** Not offered with no delay to share, nor while casting, where the television plays the sound. */
+    override val soundEverywhere: Boolean?
+        get() = if (heardAudioMs == 0L || castUp()) null else syncDelays.usedEverywhere(deviceAudioMs)
+
+    override fun setSoundEverywhere(on: Boolean) {
+        if (on) {
+            deviceAudioMs = heardAudioMs
+        } else {
+            // The sound of the video playing does not move as the switch goes off.
+            syncDelays = syncDelays.keepingAudio(deviceAudioMs)
+            deviceAudioMs = 0
+            saveFileDelays()
         }
+        val delay = deviceAudioMs
+        lifecycleScope.launch { val _ = runCatching { settings.setDeviceAudioDelay(delay) } }
+        applyDelays()
     }
 
     override fun subtitleStyleNow(): SubtitleStyle = subtitleStyle
@@ -13452,16 +13528,22 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun neutralArtwork(): ByteArray? = neutralIcon
 
     /** Writes the place; returns the write, for a caller that must wait for it ([saveBeforeInstall]). */
-    private fun saveResumePosition(leaving: Boolean = false, heartbeat: Boolean = false): Job? {
+    private fun saveResumePosition(leaving: Boolean = false, heartbeat: Boolean = false, movingOn: Boolean = false): Job? {
         if (savedForHandOver) return null
         val exo = playing ?: return null
         // While the video is on a TV, the TV's place is the one to keep.
         val castAt = cast?.positionMs
         val position = castAt ?: exo.currentPosition
-        val duration = if (castAt != null) cast?.durationMs ?: exo.duration else exo.duration
+        val duration = if (castAt != null) cast?.durationMs?.takeIf { it > 0 } ?: exo.duration else exo.duration
         // Watched from 90 %, and the position then forgotten; see [ResumeRules]. Never for a video
         // whose pieces stop at a gap: the end of what is here is not the end of the video.
         val watched = ResumeRules.watched(position, duration) && !piecesIncomplete
+        // On the way out the credits, the next episode and the message's own length count too.
+        val done = leaving && !piecesIncomplete && run {
+            val length = duration.takeIf { it > 0 } ?: (durationSec * 1_000L)
+            val credits = SkipSegments.creditsStart(skipCtl.segments(length), length)
+            ResumeRules.finished(position, length, credits, castAt == null && exo.playbackState == Player.STATE_ENDED, movingOn)
+        }
         val store = settings
         val chat = chatId
         val message = messageId
@@ -13482,11 +13564,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             fileName = mediaFileName,
             caption = mediaCaption,
         )
-        if (watched && leaving && !watchedHere) {
+        if (done && !watchedHere) {
             watchedHere = true
             recordFinished()
         }
-        val forget = watched || markedWatchedHere
+        if (done) finishedHere.note(position)
+        val forget = finishedHere.holds(position) || watched || markedWatchedHere
         // Taken here, in the order the saves were asked for: a tick still on its way when the
         // player closes is older than the close's save and is dropped ([SettingsStore.heartbeatResumePosition]).
         val at = System.currentTimeMillis()
@@ -13544,7 +13627,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             ?: playing?.duration?.takeIf { it > 0 }?.let { (it / 1_000).toInt() }
             ?: 0
         return WatchedRecord.of(
-            item = mediaItemForCache().copy(durationSec = known),
+            item = currentItem().copy(durationSec = known),
             chatTitle = chatTitle,
             watchedAt = System.currentTimeMillis(),
             manual = manual,
@@ -13557,6 +13640,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * Back straight away.
      */
     private fun recordFinished() {
+        finishedHere.note(cast?.positionMs ?: playing?.currentPosition ?: 0L)
         if (!hasMessage()) return
         onWatchedList = true
         val record = watchedRecord(manual = false)
@@ -13585,6 +13669,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (onWatchedList) {
             onWatchedList = false
             markedWatchedHere = false
+            finishedHere.clear()
             val versions = copies
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } })
             showGestureFeedback(L.playerMarkedUnwatched)

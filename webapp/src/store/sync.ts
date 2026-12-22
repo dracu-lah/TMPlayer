@@ -4,6 +4,7 @@ import type { VideoItem } from '../tg/types'
 import { encodePick, NO_MATCH, type Pick } from '../pick'
 import { admit, cleanTitle } from '../rename'
 import { cleanResume } from '../ui/stored'
+import { tdlibMessageId } from '../sync/format'
 import { all, allEntries, id, read, remove, removeRaw, VIDEO_KEY, write } from './kv'
 import { setWatchedTick, watchedTick, type Resume } from './history'
 import { laterIds, setLaterIds, type Later } from './later'
@@ -97,8 +98,12 @@ export function syncWrote() {
 }
 
 /** A place that came in from the file, with the time the file gave it. */
-export function syncPutResume(r: Resume) {
+export async function syncPutResume(r: Resume): Promise<boolean> {
+    // Removed here after the other device saved it, perhaps while this sync ran: it stays removed.
+    const removed = await read<number>(`xr:${r.chatId}_${tdlibMessageId(r.messageId)}`)
+    if (typeof removed === 'number' && removed > r.time) return false
     write(`resume:${id(r.chatId, r.messageId)}`, r)
+    return true
 }
 
 export function syncDropResume(chatId: number, messageId: number) {

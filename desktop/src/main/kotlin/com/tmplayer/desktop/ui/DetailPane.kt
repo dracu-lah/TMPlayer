@@ -325,6 +325,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             // A copy of the finished download in a folder the viewer picks (CP82).
             canExport = true,
             canRemoveFromHistory = true,
+            inContinue = (listOf(item) + item.versions).any { com.tmplayer.data.SettingsStore.progressKey(it.chatId, it.messageId) in com.tmplayer.data.UpNext.shown },
         ),
     ).filterNot { it == DetailAction.Share }
 

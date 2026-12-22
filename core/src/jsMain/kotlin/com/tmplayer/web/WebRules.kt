@@ -21,6 +21,7 @@ import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.HomeRow
+import com.tmplayer.data.HideWatched
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.LessonSteps
 import com.tmplayer.data.MediaFacts
@@ -468,7 +469,8 @@ fun home(
         layout = homeLayout(layout),
         recentFrom = recentFrom?.map { it.toLong() },
         noneChosen = noneChosen,
-        watchedKeys = webWatchedKeys(watched),
+        hidden = HideWatched.of(emptyList(), records, webWatchedKeys(watched))
+            .learning((loaded.asSequence().flatMap { it.videos.asSequence() } + recent.orEmpty().asSequence()).map(::toItem)),
     )
     return rows.mapNotNull { row ->
         val base = arrayOf<Pair<String, Any?>>(
@@ -515,7 +517,7 @@ interface WebHomeLayout {
     val continueWatching: Boolean
     val recentlyAdded: Boolean
     val starredRows: Boolean
-    /** Hide watched: watched videos leave Recently added and the carousel. */
+    /** Hide watched: watched videos leave Recently added, the carousel and starred chats' rows. */
     val hideWatched: Boolean
     /** The order of the rows as stored (HomeOrder): row keys, comma separated; missing or garbage is Home's own. */
     val order: String?
@@ -845,6 +847,10 @@ fun chatSubtitles(
 }
 
 // ---- one quality read, recommended copy first, versions (HX38) ----------------------------------
+
+/** The picture the browser really decoded for an upload (never a Telegram copy): it names its quality from here on. */
+fun noteDecoded(chatId: String, messageId: String, width: Int, height: Int): Boolean =
+    QualityRead.noteDecoded("$chatId:$messageId", QualityRead.ofDecoded(width, height))
 
 /** What picture a copy is, read one way for the badge, the list and the order ([QualityRead]). */
 interface WebQuality {
@@ -1424,3 +1430,6 @@ private fun <T> plain(vararg fields: Pair<String, Any?>): T {
     for ((name, value) in fields) o[name] = value
     return o.unsafeCast<T>()
 }
+
+/** A WebVTT line with its right to left marks: the page's cueDirection.ts is held to this by its test. */
+fun cueMarked(text: String): String = com.tmplayer.player.CueDirection.mark(text, markup = true)

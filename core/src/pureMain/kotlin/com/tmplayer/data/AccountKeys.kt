@@ -19,7 +19,7 @@ object AccountKeys {
         "resume_sync_at", "resume_sync_account", "resume_sync_sent_at", "resume_sync_status",
         "sync_channel", "sync_channel_title", "sync_channel_account", "sync_channel_block",
         "sync_file_chat", "sync_sent_chat", "sync_old_copy", "resume_sync_conflict", "sync_conflict_answer",
-        "keep_place_card_seen", "keep_place_wrote_at", "up_next_dismissed",
+        "keep_place_card_seen", "keep_place_wrote_at", "up_next_dismissed", "finished_places_tidied",
         "last_chat", "kids_chats", "chat_snapshot", "account_snapshot", "recent_searches", "keep_next_shows",
         "new_video_seen", "new_video_offered", "episode_alert_seen", "episode_alert_told", "piece_gaps",
         "cached_video_ids", "cached_video", "download_queue", "download_queue_db", "downloads_migrated", "signed_in", "show_sensitive",
@@ -70,7 +70,7 @@ object AccountKeys {
         "subtitle_position_percent", "subtitle_colour_rgb", "subtitle_edge", "subtitle_box_percent", "subtitle_edge_percent",
         "subtitle_face", "subtitle_bold", "video_decoder", "default_player", "external_hint_seen", "player_engine",
         "engine_switch_on_error", "suggest_vlc", "engine_history", "remedy_memory", "engine_picks", "engine_device_pick", "lag_quiet", "frame_rate_matching",
-        "tunneled_playback", "picture_tone_mapping", "picture_range", "audio_passthrough", "playback_stats", "play_chat_order", "play_all_skip_watched", "keep_repeat",
+        "tunneled_playback", "picture_tone_mapping", "picture_range", "audio_passthrough", "playback_stats", "videos_open", "device_audio_delay_ms", "play_chat_order", "play_all_skip_watched", "keep_repeat",
         "preferred_audio_language", "preferred_subtitle_language", "subtitle_mode", "developer_options",
         "audio_", "text_", "subs_", "series_name_",
         // One video's own subtitle look (WP-29, "This video only"): per video, this device.

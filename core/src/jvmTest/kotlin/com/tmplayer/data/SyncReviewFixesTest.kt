@@ -178,7 +178,7 @@ class SyncReviewFixesTest {
         val raw = settings.rawEntries()
         assertNotNull(raw[SyncDocuments.RESUME_REMOVAL_PREFIX + ProgressKeys.of(chat, 1)])
         // Back from another device: the removal no longer stands.
-        settings.importSyncedResume(place(1, t0 + 5), 7, "Video 1", "")
+        settings.importSyncedResume(place(1, System.currentTimeMillis() + 1_000), 7, "Video 1", "")
         assertNull(settings.rawEntries()[SyncDocuments.RESUME_REMOVAL_PREFIX + ProgressKeys.of(chat, 1)])
         // Unstarred, then starred again.
         settings.toggleFavorite(9L)

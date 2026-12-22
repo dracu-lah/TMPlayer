@@ -175,6 +175,8 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // the carousel on this row. Only while the row or the carousel is on.
     val named by remember { state.watched.lists.visible }.collectAsState(initial = emptyList())
     val upNextDismissed by state.settings.upNextDismissed.collectAsState(initial = emptyMap())
+    // Places a finish left behind before 1.29.13, dropped once per profile.
+    LaunchedEffect(state, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(state.settings, state.watched) } }
     val rows = rememberHomeRows(model, list, favourites, history, later, watched.values, upNextDismissed, recentMinStarred = 1, layout = layout, lists = named)
     // With nothing of its own to show yet, Home waits on the chat list, or says why it failed,
     // rather than greet somebody with starred chats as a first run. With starred chats it waits a
@@ -221,6 +223,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalKeepThumbnails provides true) {
     HomeRowsView(
         rowsReady = model.loadState(rows).ready,
+        allWatched = model.allWatched,
         layout = layout ?: HomeLayout(),
         onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
         state = state,
@@ -293,6 +296,8 @@ internal fun HomeRowsView(
     seeAll: (HomeRow) -> com.tmplayer.ui.browse.RowFeed? = { null },
     /** False while the rows have not been built from an answer yet ([HomeViewModel.rowsSettled]). */
     rowsReady: Boolean = true,
+    /** Hide watched left nothing on Home ([HomeViewModel.allWatched]). */
+    allWatched: Boolean = false,
     /** Telegram has been slow for a few seconds ([HomeViewModel.stalled]): a line says so, with Refresh. */
     stalled: Boolean = false,
     /** Which rows Settings has on ([HomeLayout]): the carousel, and every row off for the all-off card. */
@@ -466,7 +471,11 @@ internal fun HomeRowsView(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    com.tmplayer.ui.browse.HomeEmptyCard(onOpenSaved = { state.showChats(BrowseSection.of(BrowseTab.Saved)) })
+                    com.tmplayer.ui.browse.HomeEmptyCard(
+                        onOpenSaved = { state.showChats(BrowseSection.of(BrowseTab.Saved)) },
+                        allWatched = allWatched,
+                        onSettings = onOpenHomeSettings,
+                    )
                 }
                 return@Column
             }

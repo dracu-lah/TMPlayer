@@ -376,6 +376,8 @@ private class PlayerUi(
     // Videos already put on the Watched list for being left past 90 %, so leaving the same one
     // twice (switching away, then closing) marks it once.
     val watchedHere = mutableSetOf<String>()
+    val finishedHere = HashMap<String, com.tmplayer.data.FinishedHere>()
+    var movingTo: MediaItem? = null
     // Chapters, the online lists and the viewer's marks merged, with the per kind choice and the
     // countdown: what the controller says goes over the picture.
     val skipSay = arrayOf<(String) -> Unit>({})
@@ -450,6 +452,10 @@ private class MessageUi {
     // The message as Telegram has it now (CP80): its lighter copies, start time and storyboard.
     // The grid's item already carries them; one rebuilt from a record is read again.
     var post by mutableStateOf<MediaItem?>(null)
+    // Telegram's copy was chosen by the player for a slow line, not by the viewer: the Copies menu says so.
+    var lighterForLine by mutableStateOf(false)
+    // The quality read off the decoded picture, so the labels are drawn again once it is known.
+    var decodedLabel by mutableStateOf<String?>(null)
     // The subtitle files posted in this video's chat (EG-F48), looked for once when the Subtitles menu
     // first opens: one search, kept for the video, and nothing when offline or the kids lock leaves
     // the chat out. The menu shows "In this chat" only when there are some.
@@ -457,6 +463,10 @@ private class MessageUi {
     var chatAsked by mutableStateOf(false)
     // "This video only" for the subtitle look (WP-29): this video keeps a look of its own.
     var styleThisVideo by mutableStateOf(false)
+    // The offsets as stored for this video, apart from what the engine plays: an inherited sound delay
+    // (the device's) must never be written down as the video's own.
+    var fileDelays by mutableStateOf(SyncDelays())
+    var deviceAudioMs by mutableStateOf(0L)
 }
 
 /**
@@ -577,6 +587,8 @@ private class PlayerSession(
     var seekRun by ui::seekRun
     val markedHere = ui.markedHere
     val watchedHere = ui.watchedHere
+    val finishedHere = ui.finishedHere
+    var movingTo by ui::movingTo
     val skipSay = ui.skipSay
     var keepRepeat by ui::keepRepeat
     var autoplayedInARow by ui::autoplayedInARow
@@ -614,6 +626,8 @@ private class PlayerSession(
     var chatHits by message::chatHits
     var chatAsked by message::chatAsked
     var styleThisVideo by message::styleThisVideo
+    var fileDelays by message::fileDelays
+    var deviceAudioMs by message::deviceAudioMs
 
     // ---- read once per composition, as the body's own vals were ---------------------------------
     val item = current.item
@@ -650,6 +664,9 @@ private class PlayerSession(
     var handOffAllowed by androidx.compose.runtime.mutableStateOf(false)
     val castState get() = castStateState.value
     lateinit var copies: List<MediaItem>
+
+    /** [copies], or none before they are read. */
+    fun copiesNow(): List<MediaItem> = if (::copies.isInitialized) copies else emptyList()
     lateinit var qualities: List<com.tmplayer.data.TelegramQuality>
     var storyboard: DesktopStoryboard? = null
     var frameSource: FrameSource? = null
@@ -821,6 +838,7 @@ private class PlayerSession(
         if (!hasMessage(it)) return
         // The end of what is here is not the end of a video missing a piece.
         if (!manual && m.incomplete) return
+        if (!manual) finishedHere.getOrPut(SettingsStore.progressKey(it.chatId, it.messageId)) { com.tmplayer.data.FinishedHere() }.note(engine.state.value.positionMs)
         val known = it.durationSec.takeIf { d -> d > 0 } ?: (durationMs / 1000).toInt().coerceAtLeast(0)
         val record = WatchedRecord.of(it.copy(durationSec = known), m.chatTitle, System.currentTimeMillis(), manual)
         val versions = if (::copies.isInitialized) copies else emptyList()
@@ -846,8 +864,17 @@ private class PlayerSession(
         val duration = s.durationMs
         val watched = ResumeRules.watched(position, duration) && !m.incomplete
         val key = SettingsStore.progressKey(it.chatId, it.messageId)
-        if (watched && leaving && watchedHere.add(key)) recordWatched(m, duration, manual = false)
-        val forget = watched || key in markedHere
+        // On the way out the credits, the next episode and the message's own length count too.
+        val done = leaving && !m.incomplete && run {
+            val length = duration.takeIf { d -> d > 0 } ?: (it.durationSec * 1_000L)
+            val credits = SkipSegments.creditsStart(skipCtl.segments(length), length)
+            val movingOn = movingTo != null && movingTo?.id == next?.id
+            ResumeRules.finished(position, length, credits, s.ended, movingOn)
+        }
+        if (done && watchedHere.add(key)) recordWatched(m, duration, manual = false)
+        val here = finishedHere.getOrPut(key) { com.tmplayer.data.FinishedHere() }
+        if (done) here.note(position)
+        val forget = here.holds(position) || watched || key in markedHere
         // The upload's file and size, whichever of Telegram's copies plays (CP80).
         val upload = TelegramQualities.upload(it)
         val description = ResumeRecord.encode(
@@ -868,7 +895,7 @@ private class PlayerSession(
             val flushed = runCatching {
                 when {
                     forget -> {
-                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList())
+                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = copiesNow())
                         true
                     }
                     heartbeat && !leaving ->
@@ -887,7 +914,11 @@ private class PlayerSession(
     }
 
     fun switchTo(next: MediaItem) {
+        movingTo = next
         saveResume(current, engine.state.value, leaving = true)
+        movingTo = null
+        // A new viewing: finished before or not, its place is kept again.
+        if (next.id != current.item.id) finishedHere.remove(SettingsStore.progressKey(next.chatId, next.messageId))
         current = current.episode(next)
     }
 
@@ -921,6 +952,7 @@ private class PlayerSession(
         if (at > 0) BookmarkJump.request(here.chatId, here.messageId, at)
         // Chosen by the viewer: the player does not pick another by itself for this video.
         QualityWish.request(here.chatId, here.messageId, height)
+        message.lighterForLine = false
         showFlash(Flash.Kind.Text, s.playerQualitySwitched(if (height == 0) s.detailUploadQuality else s.detailTelegramQuality(TelegramQualities.label(height))))
         switchTo(next)
     }
@@ -1180,7 +1212,7 @@ private class PlayerSession(
         if (!hasMessage(item)) return
         val chat = item.chatId
         val message = item.messageId
-        val delays = engine.state.value.delays
+        val delays = fileDelays
         playerScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val _ = runCatching { settings.setSyncDelays(chat, message, delays) }
         }
@@ -1234,6 +1266,7 @@ private class PlayerSession(
     fun stepSubtitleDelay(direction: Int) {
         val ms = if (direction == 0) 0L else SyncDelays.step(engine.state.value.subtitleDelayMs, direction)
         engine.setSubtitleDelay(ms)
+        fileDelays = fileDelays.copy(subtitleMs = ms)
         showFlash(Flash.Kind.Text, L.playerSubtitleDelay(SyncDelays.label(ms)))
         saveDelays()
     }
@@ -1241,8 +1274,22 @@ private class PlayerSession(
     fun stepAudioDelay(direction: Int) {
         val ms = if (direction == 0) 0L else SyncDelays.step(engine.state.value.audioDelayMs, direction)
         engine.setAudioDelay(ms)
+        fileDelays = fileDelays.withAudio(ms)
         showFlash(Flash.Kind.Text, L.playerAudioDelay(SyncDelays.label(ms)))
         saveDelays()
+    }
+
+    /** "Use for every video on this device" under the sound delay. The sound playing does not move. */
+    fun setSoundEverywhere(on: Boolean) {
+        if (on) {
+            deviceAudioMs = engine.state.value.audioDelayMs
+        } else {
+            fileDelays = fileDelays.keepingAudio(deviceAudioMs)
+            deviceAudioMs = 0
+            saveDelays()
+        }
+        val delay = deviceAudioMs
+        playerScope.launch { val _ = runCatching { settings.setDeviceAudioDelay(delay) } }
     }
 
     fun seekFlash(delta: Long) {
@@ -1268,6 +1315,7 @@ private class PlayerSession(
         val key = SettingsStore.progressKey(item.chatId, item.messageId)
         if (key in watchedKeys) {
             markedHere.remove(key)
+            finishedHere.remove(key)
             val chat = item.chatId
             val message = item.messageId
             val versions = if (::copies.isInitialized) copies else emptyList()
@@ -1277,7 +1325,7 @@ private class PlayerSession(
             markedHere.add(key)
             val chat = item.chatId
             val message = item.messageId
-            recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList()) }
+            recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message, owner = accountOwner, copies = copiesNow()) }
             showFlash(Flash.Kind.Text, L.playerMarkedWatched)
         }
     }
@@ -1763,6 +1811,7 @@ private class PlayerSession(
             is MenuAction.AudioDelay -> stepAudioDelay(action.direction)
             is MenuAction.SubtitleLook -> setSubtitleStyle(action.style)
             is MenuAction.SubtitleThisVideo -> setSubtitleThisVideo(action.on)
+            is MenuAction.SoundEverywhere -> setSoundEverywhere(action.on)
             MenuAction.StartOver -> startOver()
             MenuAction.LockScreen -> lockScreen()
             MenuAction.ToggleIgnoreClicks -> {
@@ -2101,7 +2150,12 @@ private class PlayerSession(
         val liveStatus = liveStatus
         val castPresence = castPresence
         CompositionLocalProvider(
-            LocalPlayerCopies provides PlayerCopies(copies, current.item.id, qualities, current.item.playingQuality),
+            LocalPlayerCopies provides PlayerCopies(
+                copies, current.item.id, qualities, current.item.playingQuality,
+                note = current.item.playingQuality.takeIf { it != 0 && message.lighterForLine }
+                    ?.let { s.playerLighterPickedSlow(TelegramQualities.label(it)) },
+                picture = message.decodedLabel,
+            ),
             LocalChatSubtitles provides chatHits,
             LocalStoryboard provides storyboard,
             LocalFrameSource provides frameSource,
@@ -2126,6 +2180,7 @@ private class PlayerSession(
             savable = savable,
             addToList = watched != null && current.fromTelegram && hasMessage(item),
             subtitleThisVideo = if (hasMessage(item)) styleThisVideo else null,
+            soundEverywhere = fileDelays.usedEverywhere(deviceAudioMs),
             watchedLabel = if (watched != null && current.fromTelegram && hasMessage(item)) {
                 WatchedWords.markLabel(SettingsStore.progressKey(item.chatId, item.messageId) in watchedKeys)
             } else {
@@ -2537,11 +2592,38 @@ private fun PlayerSession.Gather() {
     }
     // Every copy of the video playing that the player knows of: what the opening page handed over
     // (CopyHandoff, possibly across chats) and, for an episode, its copies once the show is found.
-    copies = remember(current.item.id, episodes) {
+    var searched by remember(current.item.id) { mutableStateOf(emptyList<MediaItem>()) }
+    copies = remember(current.item.id, episodes, searched) {
         val here = current.item
         val episode = episodes.series?.episodes?.firstOrNull { ep -> ep.copies.any { it.id == here.id } }
         // The same file posted twice is one copy to switch to, not two.
-        com.tmplayer.data.VideoCopies.oneOfEachFile((CopyHandoff.copiesOf(here) + episode?.copies.orEmpty() + here).distinctBy { it.id }, here.id)
+        com.tmplayer.data.VideoCopies.oneOfEachFile((CopyHandoff.copiesOf(here) + episode?.copies.orEmpty() + here + searched).distinctBy { it.id }, here.id)
+    }
+    // A film's other copies in its chat, cut ones joined, looked for once its picture is up.
+    LaunchedEffect(current.item.id, phase == Phase.Playing) {
+        val here = current.item
+        if (phase != Phase.Playing || searched.isNotEmpty() || !hasMessage(here) || !current.fromTelegram) return@LaunchedEffect
+        val name = com.tmplayer.data.SeriesShelf.episodeOf(here)
+        if (name.episode != null || name.title.isBlank()) return@LaunchedEffect
+        if (com.tmplayer.data.VideoCopies.keyOf(com.tmplayer.data.VideoCopies.whole(here)) == null) return@LaunchedEffect
+        val session = runCatching { com.tmplayer.data.Td.sessionFor(accountOwner) }.getOrNull() ?: return@LaunchedEffect
+        val repository = com.tmplayer.data.ChatRepository(session.client)
+        searched = com.tmplayer.data.VideoCopies.searchVersions(here) { cursors ->
+            runCatching { repository.mediaPage(here.chatId, cursors, query = name.title) }.getOrNull()
+        }
+    }
+    // The picture really decoded names the upload's quality from here on; never a Telegram copy's.
+    LaunchedEffect(current.item.id, current.item.playingQuality, phase == Phase.Playing) {
+        val here = current.item
+        if (phase != Phase.Playing || here.playingQuality != 0 || !hasMessage(here)) return@LaunchedEffect
+        engine.state
+            .map { if (it.opened && !it.stereo.on && engine.cast == null) com.tmplayer.data.QualityRead.ofDecoded(it.videoWidth, it.videoHeight) else null }
+            .distinctUntilChanged()
+            .collect { label ->
+                if (label == null) return@collect
+                com.tmplayer.data.QualityRead.noteDecoded(here.id, label)
+                message.decodedLabel = label
+            }
     }
     LaunchedEffect(current.item.id) {
         val here = current.item
@@ -2752,6 +2834,7 @@ private fun PlayerSession.Opening() {
                 if (choice != null && fresh != null) {
                     val (picked, automatic) = choice
                     val upload = item.copy(qualities = fresh.qualities, storyboard = fresh.storyboard, startSec = fresh.startSec)
+                    message.lighterForLine = automatic
                     if (automatic) showFlash(Flash.Kind.Text, s.playerLighterPickedSlow(TelegramQualities.label(picked.quality.height)))
                     neverOpened[0] = current
                     current = current.episode(TelegramQualities.withQuality(upload, picked.quality))
@@ -2831,6 +2914,8 @@ private fun PlayerSession.Opening() {
         } else {
             SyncDelays()
         }
+        fileDelays = delays
+        deviceAudioMs = runCatching { settings.deviceAudioDelayNow() }.getOrDefault(0L)
         // The file's saved tracks, then the series, then Settings, then the file's own defaults.
         val trackPlan = TrackRules.plan(
             resumed,
@@ -2864,7 +2949,7 @@ private fun PlayerSession.Opening() {
                 ),
             ),
             subtitleStyle = ownLook ?: runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()),
-            delays = delays,
+            delays = delays.copy(audioMs = delays.heardAudioMs(deviceAudioMs)),
             resume = resumed,
             toneMapping = runCatching { settings.pictureToneMappingNow() }.getOrDefault(com.tmplayer.player.ToneMapChoice.Auto),
             videoRange = runCatching { settings.pictureRangeNow() }.getOrDefault(com.tmplayer.player.RangeChoice.Auto),
@@ -3049,7 +3134,7 @@ private fun PlayerSession.Ending() {
             return@LaunchedEffect
         }
         recordWatched(current, status.durationMs, manual = false)
-        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, owner = accountOwner) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = copiesNow()) }
         val next = episodes.next
         val autoplays = next != null && autoplayNext && !nextUpDismissed
         if (sleepAtTheEnd) {
@@ -3135,7 +3220,7 @@ private fun PlayerSession.Ending() {
     LaunchedEffect(earlyCredits && nextUpVisible && nextUpSeconds <= 0) {
         if (!(earlyCredits && nextUpVisible && nextUpSeconds <= 0) || next == null) return@LaunchedEffect
         recordWatched(current, status.durationMs, manual = false)
-        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, owner = accountOwner) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = copiesNow()) }
         if (StillWatching.askBeforeAutoplay(autoplayedInARow)) {
             askStillWatching(s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT), next, ended = true)
         } else {

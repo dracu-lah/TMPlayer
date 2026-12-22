@@ -341,6 +341,10 @@ class App : Application() {
         // And the chats opened most recently, so a cold start opens one of them at once (PageQueries).
         com.tmplayer.data.PageQueries.store = com.tmplayer.data.ChatGridDisk(java.io.File(filesDir, "home/chat-grids.json"))
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.PageQueries.preload() } }
+        // The index of listed videos, for browsing across chats: nothing is read here.
+        com.tmplayer.data.LibraryIndexDisk(java.io.File(filesDir, "home/library-index.txt")).install(
+            if (com.tmplayer.ui.theme.Motion.lowEnd && com.tmplayer.data.FormFactor.isTv(this)) com.tmplayer.data.LibraryIndex.MAX_WEAK_TV else com.tmplayer.data.LibraryIndex.MAX,
+        )
         // Every store that keeps a profile's data is open now (HX88, review LOW 1): the first sweep
         // of a removed profile's folders may clear its keys and cache files from all of them.
         SettingsStore(this)

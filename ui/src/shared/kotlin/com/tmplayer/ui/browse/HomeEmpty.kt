@@ -109,10 +109,23 @@ fun FirstVideoCard(
  * ([AddedMode.Picked]), "Nothing to show from your chosen chats yet" with the way to
  * [AddChatsRequest] (ON-15): the forwarding advice would contradict the choice just made. The
  * phone, the television and the desktop all draw this one.
+ *
+ * With [allWatched] (Hide watched left nothing to show) it says so instead, with the way to Home's
+ * settings ([onSettings]): an account full of watched videos is no first run.
  */
 @Composable
-fun HomeEmptyCard(onOpenSaved: () -> Unit, modifier: Modifier = Modifier, focus: FocusRequester? = null) {
+fun HomeEmptyCard(
+    onOpenSaved: () -> Unit,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
+    allWatched: Boolean = false,
+    onSettings: () -> Unit = {},
+) {
     val s = com.tmplayer.ui.i18n.LocalStrings.current
+    if (allWatched) {
+        HomeNoticeCard(s.seriesAllWatched, s.settingsHomeHideWatchedOn, onSettings, modifier, focus)
+        return
+    }
     val picked = com.tmplayer.data.AddedChats.choice.collectAsState().value.mode == com.tmplayer.data.AddedMode.Picked
     if (picked) {
         FirstVideoCard(
@@ -238,6 +251,13 @@ fun FavouritesHintCard(
 @Composable
 fun HomeOffCard(onSettings: () -> Unit, modifier: Modifier = Modifier, focus: FocusRequester? = null) {
     val s = com.tmplayer.ui.i18n.LocalStrings.current
+    HomeNoticeCard(s.homeOffTitle, s.homeOffBody, onSettings, modifier, focus)
+}
+
+/** Why Home is empty, and the way to Home's settings. */
+@Composable
+private fun HomeNoticeCard(title: String, body: String, onSettings: () -> Unit, modifier: Modifier, focus: FocusRequester?) {
+    val s = com.tmplayer.ui.i18n.LocalStrings.current
     val touch = isTouch()
     Column(
         modifier
@@ -251,14 +271,14 @@ fun HomeOffCard(onSettings: () -> Unit, modifier: Modifier = Modifier, focus: Fo
     ) {
         EmptyArt(TmIcons.Home, size = if (touch) 72.dp else 88.dp)
         Text(
-            s.homeOffTitle,
+            title,
             style = (if (touch) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium)
                 .copy(fontWeight = FontWeight.Bold),
             color = Tone.text,
             textAlign = TextAlign.Center,
         )
         Text(
-            s.homeOffBody,
+            body,
             style = if (touch) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
             color = Tone.muted,
             textAlign = TextAlign.Center,
