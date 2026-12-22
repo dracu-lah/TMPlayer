@@ -74,7 +74,7 @@ class ChatTotalsTest {
         Translator.use("de")
         val items = (1..1204).map { video(60) }
         val label = totals(items, loading = true).label()!!
-        assertTrue(label, label.startsWith("1.204+"))
+        assertTrue(label, label.startsWith("bisher 1.204+ Videos, "))
     }
 
     @Test
