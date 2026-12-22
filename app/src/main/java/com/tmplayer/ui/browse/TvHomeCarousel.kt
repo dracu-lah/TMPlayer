@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -394,10 +395,16 @@ internal class HeroTurn(key: String) {
 }
 
 @Composable
-private fun rememberHeroTurn(key: String, cut: Boolean): HeroTurn {
+internal fun rememberHeroTurn(key: String, cut: Boolean): HeroTurn {
     val turn = remember { HeroTurn(key) }
     LaunchedEffect(key, cut) {
-        if (key == turn.shownKey) return@LaunchedEffect
+        // Also a turn taken back before the veil was up: nothing is left veiled or waiting.
+        if (key == turn.shownKey) {
+            turn.veil.snapTo(0f)
+            turn.loadKey = key
+            turn.hurrying = false
+            return@LaunchedEffect
+        }
         val now = withFrameMillis { it }
         val hurried = now - turn.lastAt < HERO_HURRY_MS
         turn.lastAt = now
@@ -450,7 +457,8 @@ private fun TvHeroPage(
     val chat = chatTitle(item.chatId)
     val series = pick.series
     // A show's backdrop rather than one episode's still: the page stands for the whole show.
-    val metaState = rememberFeaturedMetaState(pick)
+    // Keyed: kept across pages, the answer of the page before stood for one frame, and its logo stayed.
+    val metaState = key(pick.key) { rememberFeaturedMetaState(pick) }
     val load = !turn.hurrying && turn.loadKey == turn.shownKey
     val meta = metaState.value
     val cover = rememberCover(item, chat)
@@ -484,22 +492,24 @@ private fun TvHeroPage(
             }
             point?.fraction
         }
-        TvHeroWords(
-            pick, meta.takeIf { load }, title, leftSec, progress, start,
-            topLimit = if (barred) TV_BAR_HEIGHT + LOGO_BAR_GAP else NOTICE_TOP,
-            visit = turn.visit,
-            first = turn.visit == 0,
-            settled = metaState.settled && load,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val veil = turn.veil.value
-                    alpha = 1f - veil
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                    // In from the side turned to; going out it only fades.
-                    translationX = if (turn.shownKey == pick.key) turn.way * (if (rtl) -1f else 1f) * WORDS_SHIFT.toPx() * veil else 0f
-                },
-        )
+        key(pick.key) {
+            TvHeroWords(
+                pick, meta.takeIf { load }, title, leftSec, progress, start,
+                topLimit = if (barred) TV_BAR_HEIGHT + LOGO_BAR_GAP else NOTICE_TOP,
+                visit = turn.visit,
+                first = turn.visit == 0,
+                settled = metaState.settled && load,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val veil = turn.veil.value
+                        alpha = 1f - veil
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        // In from the side turned to; going out it only fades.
+                        translationX = if (turn.shownKey == pick.key) turn.way * (if (rtl) -1f else 1f) * WORDS_SHIFT.toPx() * veil else 0f
+                    },
+            )
+        }
     }
 }
 
@@ -531,6 +541,8 @@ internal fun TvHeroWords(
     val overview = meta?.overview?.trim().orEmpty()
     // Fixed at the visit's first frame.
     val unknown = remember(visit) { !settled }
+    // Fixed too: a description arriving in the interface's marked script would otherwise move the words over it.
+    val marked = remember(visit) { heroMarked(s.detailOpenDetails + title + overview) }
     val logo = com.tmplayer.ui.online.rememberHeroLogo(
         meta,
         settled,
@@ -545,6 +557,7 @@ internal fun TvHeroWords(
             description = overview,
             reservedLines = if (unknown) 2 else 0,
             reserveFacts = unknown,
+            marked = marked,
             bottom = maxHeight - BUTTONS_FOOT - HERO_PILL_HEIGHT - HERO_STEP,
             topLimit = topLimit,
             modifier = Modifier.align(Alignment.TopStart).padding(start = start).fillMaxHeight().width(HERO_FACTS_WIDTH),

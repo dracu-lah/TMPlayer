@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -123,6 +125,40 @@ class TvHeroMotionTest {
         Motion.reduced = true
         open(active = true)
         staysOnPageOne()
+    }
+
+    @Test
+    fun `heavy effects off never turns by itself`() {
+        Motion.heavyChoice = false
+        open(active = true)
+        staysOnPageOne()
+    }
+
+    @Test
+    fun `a turn taken back under the rising veil leaves nothing veiled`() {
+        var key by androidx.compose.runtime.mutableStateOf("a")
+        lateinit var turn: HeroTurn
+        rule.setContent { turn = rememberHeroTurn(key, cut = false) }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            key = "b"
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        var frames = 0
+        while (turn.veil.value == 0f && frames++ < 20) {
+            rule.mainClock.advanceTimeByFrame()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        assertTrue("veil ${turn.veil.value}", turn.veil.value > 0f && turn.shownKey == "a")
+        rule.runOnUiThread {
+            key = "a"
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(0f, turn.veil.value, 0f)
+        assertEquals("a" to "a", turn.shownKey to turn.loadKey)
+        assertTrue(!turn.hurrying)
     }
 
     @Test

@@ -220,11 +220,13 @@ internal fun HeroStack(
     modifier: Modifier = Modifier,
     /** Keep the facts line's place while the answer is on its way. */
     reserveFacts: Boolean = false,
+    /** A script whose marks need taller lines. */
+    marked: Boolean = heroMarked(title + description),
 ) {
     val density = LocalDensity.current
     val scale = density.fontScale.coerceAtMost(HERO_WORDS_MAX_SCALE)
     CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
-        HeroStackContent(title, logo, facts, description, reservedLines, bottom, topLimit, modifier, scale, reserveFacts)
+        HeroStackContent(title, logo, facts, description, reservedLines, bottom, topLimit, modifier, scale, reserveFacts, marked)
     }
 }
 
@@ -240,18 +242,18 @@ private fun HeroStackContent(
     modifier: Modifier,
     fontScale: Float,
     reserveFacts: Boolean,
+    marked: Boolean,
 ) {
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val measurer = rememberTextMeasurer()
-    val marked = remember(title, description) { heroMarked(title + description) }
     val extra = if (marked) MARKED_EXTRA else 0f
     // Lines hug the start edge of the page, whatever the direction of their own words.
     val align = if (rtl) TextAlign.Right else TextAlign.Left
 
     val descStyle = MaterialTheme.typography.bodyLarge.copy(
         fontSize = 16.sp,
-        lineHeight = if (heroMarked(description)) 26.sp else 24.sp,
+        lineHeight = if (marked) 26.sp else 24.sp,
         fontWeight = FontWeight.Medium,
         color = Tone.soft,
         textAlign = align,

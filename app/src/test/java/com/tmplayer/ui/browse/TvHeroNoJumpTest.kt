@@ -52,6 +52,7 @@ class TvHeroNoJumpTest {
     fun tearDown() {
         FormFactor.override(false)
         Motion.reduced = false
+        com.tmplayer.i18n.Translator.use(com.tmplayer.i18n.Languages.ENGLISH)
     }
 
     private fun pick(): FeaturedPick = HomeFeatured.pick(
@@ -108,6 +109,29 @@ class TvHeroNoJumpTest {
         more = extras
         rule.waitForIdle()
         check(matched, tops(*names))
+    }
+
+    @Test
+    fun `a Hindi overview arriving moves no text`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        com.tmplayer.i18n.Translator.use("hi")
+        var meta by mutableStateOf<MetaInfo?>(null)
+        var settled by mutableStateOf(false)
+        val one = pick()
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxWidth().height(TV_BAR_HEIGHT + tvFeaturedHeight(540.dp))) {
+                    TvHeroWords(one, meta, "Quiet North", null, null, 48.dp, TV_BAR_HEIGHT + 3.dp, visit = 0, first = true, settled = settled)
+                }
+            }
+        }
+        rule.waitForIdle()
+        val first = tops("Quiet North")
+        meta = info.copy(overview = "बंदरगाह के दफ़्तर के दो रात के क्लर्क देखते हैं कि वही नाव ग्यारह साल से हर शाम दर्ज होती आई है, पर किसी ने उसे जाते नहीं देखा।")
+        settled = true
+        rule.waitForIdle()
+        check(first, tops("Quiet North"))
     }
 
     @Test
