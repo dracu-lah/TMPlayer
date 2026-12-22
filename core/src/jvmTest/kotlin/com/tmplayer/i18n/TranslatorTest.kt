@@ -20,7 +20,7 @@ class TranslatorTest {
         "a.quote" to "Can't stop, it''s '{literal}', '{#}' and #",
         "a.offset" to "{count, plural, offset:1 =0 {Nobody} =1 {{name}} one {{name} and # other} other {{name} and # others}}",
         "a.nested" to "{count, plural, one {{kind, select, audio {# audio track} other {# track}}} other {{kind, select, audio {# audio tracks} other {# tracks}}}}",
-    ).mapValues { Icu.parse(it.value) }
+    ).mapValues { LazyPattern(it.value) }
 
     private fun translate(tag: String, vararg entries: Pair<String, String>): Messages {
         val json = org.json.JSONObject().apply {
