@@ -1,0 +1,8 @@
+# Methods still over check-method-size.py's 8,000 code units. This list may only shrink (M4 of the
+# TV motion plan splits them; add nothing).
+com.tmplayer.MainActivityKt.Root
+com.tmplayer.data.ResumeSync.run
+com.tmplayer.player.StreamWarmup.run
+com.tmplayer.ui.browse.BrowseScreenKt.BrowseScreen
+com.tmplayer.ui.downloads.DownloadsScreenKt.DownloadsScreen
+com.tmplayer.ui.settings.SettingsScreenKt.SettingsScreen

@@ -540,7 +540,7 @@ export function ContinueCard(props: { item: VideoItem; left?: Left }) {
     const facts = () => [words().line, props.item.chat, size(props.item.size)].filter(Boolean).join(dot)
     return (
         <A class="card continue-card" {...cardLink(props.item, true, false, form() !== 'tv', undefined, props.item.name.includes(dot) ? null : props.item.name)}>
-            <div class="continue-art" ref={(art) => ((el = art), trackCardParallax(art))} style={skipThumb() ? { background: coverBackground(props.item.title) } : undefined}>
+            <div class="continue-art" classList={{ blurred: blurredNow(props.item) }} ref={(art) => ((el = art), trackCardParallax(art))} style={skipThumb() ? { background: coverBackground(props.item.title) } : undefined}>
                 <Show when={src() && !skipThumb()}>
                     <img class="continue-img" classList={{ cached: thumbCached() }} src={src()!} alt="" decoding="async" />
                 </Show>
@@ -556,6 +556,7 @@ export function ContinueCard(props: { item: VideoItem; left?: Left }) {
                         <div style={{ width: `${Math.max(props.left!.fraction * 100, 3)}%` }} />
                     </div>
                 </Show>
+                <SensitiveVeil item={props.item} />
             </div>
             <div class="continue-name">{words().title}</div>
             <div class="card-facts">{facts()}</div>
