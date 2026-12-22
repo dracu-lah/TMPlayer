@@ -265,6 +265,26 @@ Cheap, low-spec Android TV is the target: a Mi TV Stick with 1 GB RAM, 8 GB stor
 If it is smooth there, it is smooth everywhere. An Android TV emulator (API 28 or newer, x86_64,
 1 GB RAM profile) is the reference environment.
 
+### Compiled code on a test device
+
+`adb install -r` on Android 9 compiles with an empty profile and `dumpsys package` still says
+`status=speed-profile`, so never read "compiled" from the status. Install a build you will measure
+with `scripts/perf/tv-install.sh SERIAL APK`: it installs with the APK's own dex metadata and fails
+unless the odex is larger than after a compile with no profile. Every bench script calls it.
+
+Two checks read the minified APK and R8's `mapping.txt` (`app/build/outputs/mapping/<variant>/`):
+
+```sh
+scripts/perf/check-profile.py APK MAPPING app/src/main/baseline-prof.txt  # share per package
+scripts/perf/check-method-size.py APK MAPPING                             # methods too large to compile
+```
+
+The baseline rules are written by hand, and `baselineProfiles/startup-prof.txt` takes exact class
+names only. There is no generator module: a Macrobenchmark `:baselineprofile` module needs an
+x86_64 or arm emulator that runs TDLib. Its journeys would be: cold start, Right ten times in a row,
+open a detail page and walk it, the tabs, Down ten times in Chats, one search, ten seconds of
+playback.
+
 ### TMPlayer metrics (debug and preview builds)
 
 Frame, memory and CPU numbers screen by screen, with only the phone or TV. A debug or preview build

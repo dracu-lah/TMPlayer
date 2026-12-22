@@ -2,7 +2,6 @@ package com.tmplayer.data
 
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,43 +15,48 @@ import java.nio.file.Files
  */
 class DeviceChoiceTest {
 
-    @After
-    fun tearDown() {
-        SettingsStore.slowDevice = false
-    }
-
     private fun store() = SettingsStore(
         SettingsStore.openDataStore(Files.createTempDirectory("tm-choice").toFile().resolve(SettingsStore.FILE_NAME)),
     )
 
     @Test
-    fun `untouched, a low-end device moves less and keeps its picture size`() = runBlocking {
+    fun `untouched, nothing is reduced and nothing is chosen`() = runBlocking {
         val settings = store()
         assertFalse(settings.lighterPictures.first())
         assertFalse(settings.reduceMotion.first())
-        SettingsStore.slowDevice = true
-        val slow = store()
-        assertFalse(slow.lighterPictures.first())
-        assertTrue(slow.reduceMotion.first())
-        assertNull(slow.reduceMotionChoice.first())
-        slow.setLighterPictures(true)
-        assertTrue("Lighter can be turned on by hand", slow.lighterPictures.first())
+        assertFalse(settings.lightSettings.first().reduceMotion)
+        assertNull(settings.reduceMotionChoice.first())
+        assertNull(settings.heavyEffectsChoice.first())
     }
 
     @Test
-    fun `a choice is kept even where it matches the device, and automatic removes it`() = runBlocking {
-        SettingsStore.slowDevice = true
+    fun `a motion or effects choice is kept, and automatic removes it`() = runBlocking {
         val settings = store()
-        settings.setReduceMotion(false)
-        assertFalse(settings.reduceMotion.first())
-        assertFalse(settings.lightSettings.first().reduceMotion)
         settings.setReduceMotion(true)
+        assertTrue(settings.reduceMotion.first())
         assertEquals(true, settings.reduceMotionChoice.first())
-        SettingsStore.slowDevice = false
-        assertTrue("carried to another device", settings.reduceMotion.first())
+        settings.setReduceMotion(false)
+        assertEquals("off is a choice too", false, settings.reduceMotionChoice.first())
         settings.setReduceMotion(null)
         assertNull(settings.reduceMotionChoice.first())
-        assertFalse(settings.reduceMotion.first())
+        settings.setHeavyEffects(true)
+        assertEquals(true, settings.heavyEffectsChoice.first())
+        settings.setHeavyEffects(false)
+        assertEquals(false, settings.heavyEffectsChoice.first())
+        settings.setHeavyEffects(null)
+        assertNull(settings.heavyEffectsChoice.first())
+    }
+
+    @Test
+    fun `the effects choice survives a sign out and Back to the defaults can be undone`() = runBlocking {
+        val settings = store()
+        settings.setHeavyEffects(true)
+        settings.clearEverything()
+        assertEquals(true, settings.heavyEffectsChoice.first())
+        val before = settings.resetAppearance()
+        assertNull(settings.heavyEffectsChoice.first())
+        settings.restoreAppearance(before)
+        assertEquals(true, settings.heavyEffectsChoice.first())
     }
 
     @Test

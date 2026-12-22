@@ -99,4 +99,4 @@ internal actual object PlatformText {
 }
 
 /** The browser has no classpath: the page fetches catalogs and hands them to Translator.provide. */
-internal actual fun bundledCatalog(tag: String): String? = null
+internal actual fun bundledCatalog(tag: String, type: String): String? = null

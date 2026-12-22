@@ -19,6 +19,7 @@ import com.tmplayer.data.FormFactor
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -39,8 +40,8 @@ import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
 /**
- * Reduce motion on a television that has motion off for speed: turning it on asks, Keep off has the
- * remote first, Back keeps it off and the remote returns to the row. Elsewhere the row just flips.
+ * Heavy effects on a low-end television: turning them on asks, Keep off has the remote first, Back
+ * keeps them off and the remote returns to the row. Reduce motion never asks.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -60,14 +61,17 @@ class SpeedAskTest {
     fun setUp() {
         DeviceFitOverride.forced = DeviceFit(shortOfMemory = false, shortOfStorage = false)
         FormFactor.override(true)
-        SettingsStore.slowDevice = false
-        runBlocking { settings.setReduceMotion(null) }
+        Motion.lowEnd = false
+        runBlocking {
+            settings.setReduceMotion(null)
+            settings.setHeavyEffects(null)
+        }
     }
 
     @After
     fun tearDown() {
         DeviceFitOverride.forced = null
-        SettingsStore.slowDevice = false
+        Motion.lowEnd = false
         FormFactor.override(false)
     }
 
@@ -85,7 +89,7 @@ class SpeedAskTest {
         ReflectionHelpers.callInstanceMethod<Any>(root, "windowFocusChanged", ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
     }
 
-    private val row get() = hasText(L.settingsReduceMotion) and isFocusable()
+    private val row get() = hasText(L.settingsHeavyEffects) and isFocusable()
 
     private fun showOnRow() {
         rule.setContent {
@@ -97,13 +101,14 @@ class SpeedAskTest {
         leaveTouchMode(rule.activity.window.decorView.parent)
         idle()
         for (step in 0 until 80) {
-            if (rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty()) break
+            val wanted = if (Motion.lowEnd) row else hasText(L.settingsReduceMotion) and isFocusable()
+            if (rule.onAllNodes(wanted).fetchSemanticsNodes().isNotEmpty()) break
             val focused = rule.onAllNodes(isFocused())
             if (focused.fetchSemanticsNodes().isEmpty()) break
             focused.onFirst().performKeyInput { pressKey(Key.DirectionDown) }
             idle()
         }
-        rule.onNode(row).requestFocus()
+        if (rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty()) rule.onNode(row).requestFocus()
         idle()
     }
 
@@ -115,8 +120,8 @@ class SpeedAskTest {
     private fun asking() = rule.onAllNodes(hasText(L.settingsSpeedAskKeep)).fetchSemanticsNodes().isNotEmpty()
 
     @Test
-    fun `where the device has motion off, Keep off is first, Back keeps it off and the remote returns to the row`() {
-        SettingsStore.slowDevice = true
+    fun `on a low-end device Keep off is first, Back keeps it off and the remote returns to the row`() {
+        Motion.lowEnd = true
         showOnRow()
         pressOk()
         val dialog = ShadowDialog.getLatestDialog()
@@ -127,20 +132,21 @@ class SpeedAskTest {
         rule.runOnUiThread { dialog.onBackPressed() }
         idle()
         assertEquals(false, asking())
-        assertNull(runBlocking { settings.reduceMotionChoice.first() })
+        assertNull(runBlocking { settings.heavyEffectsChoice.first() })
         rule.onNode(row).assertIsFocused()
     }
 
     @Test
-    fun `where the device never had motion off, the row flips without asking`() {
+    fun `Reduce motion flips without asking, and a normal device has no effects row`() {
         showOnRow()
-        pressOk()
-        assertEquals(false, asking())
-        rule.waitUntil(5_000) { runBlocking { settings.reduceMotion.first() } == true }
+        assertEquals(0, rule.onAllNodes(row).fetchSemanticsNodes().size)
+        val motion = hasText(L.settingsReduceMotion) and isFocusable()
+        rule.onNode(motion).requestFocus()
         idle()
-        pressOk()
+        rule.onNode(motion).performKeyInput { pressKey(Key.Enter) }
+        idle()
         assertEquals(false, asking())
-        rule.waitUntil(5_000) { runBlocking { settings.reduceMotion.first() } == false }
+        rule.waitUntil(5_000) { runBlocking { settings.reduceMotion.first() } }
         idle()
     }
 }

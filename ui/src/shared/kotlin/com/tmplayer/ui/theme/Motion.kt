@@ -125,9 +125,23 @@ object Motion {
      * Set by the Android app from LowEndProbe (Android's low RAM flag, or under 2 GiB on a phone
      * and 1.5 GiB on a television): the weak-GPU budget. Heavy effects (blur, large zooms, second
      * downloads) stay off there. It does not stop motion: that is only [reduced] or the system's
-     * animations off (see [allowed]). The desktop and the web never set it.
+     * animations off (see [allowed]). The desktop sets it where the processor draws the window.
      */
     var lowEnd: Boolean by mutableStateOf(false)
+
+    /** What the viewer set "Heavy effects" to; null while it follows the device. */
+    var heavyChoice: Boolean? by mutableStateOf(null)
+
+    /**
+     * The one answer for the four costly effects: the hero turning by itself, the slide between
+     * tabs, the picture fade-in and the moving shimmer. A [lowEnd] device starts without them.
+     * The system's animations off are asked where each one is drawn ([rememberMotionAllowed]).
+     */
+    val heavy: Boolean get() = heavyAllowed(heavyChoice, lowEnd, reduced)
+
+    /** [heavy], pure, so a test holds every combination. */
+    fun heavyAllowed(choice: Boolean?, lowEnd: Boolean, reduced: Boolean): Boolean =
+        !reduced && (choice ?: !lowEnd)
 
     /**
      * The one answer to "may this move?": on unless the viewer's Reduce motion or the system's

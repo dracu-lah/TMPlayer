@@ -38,7 +38,7 @@ fun <T : Any> FadeOver(
         Box(modifier, propagateMinConstraints = true) { key(target) { content(target) } }
         return
     }
-    val still = !rememberMotionAllowed() || LocalFocusStyle.current.tv || !isTouch()
+    val still = !rememberMotionAllowed() || !Motion.heavy || LocalFocusStyle.current.tv || !isTouch()
     var top by remember { mutableStateOf(target) }
     var under by remember { mutableStateOf<T?>(null) }
     val alpha = remember { Animatable(1f) }
