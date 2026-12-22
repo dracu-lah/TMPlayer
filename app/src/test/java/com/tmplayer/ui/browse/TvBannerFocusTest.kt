@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -177,6 +178,18 @@ class TvBannerFocusTest {
         rule.onNodeWithText("Play").assertIsFocused()
         onlyFocused("Play")
         rule.onNodeWithContentDescription("Page 1 of 5").assertExists()
+    }
+
+    @Test
+    fun `Play and Details are the large television pill and the same height focused or not`() {
+        open()
+        fun h(label: String) = rule.onNodeWithText(label).getBoundsInRoot().let { it.bottom - it.top }
+        val play = h("Play")
+        val details = h("Details")
+        assertEquals("Play at least 56 dp", true, play.value >= 56f)
+        assertEquals("Details lines up with Play", play.value.toDouble(), details.value.toDouble(), 0.5)
+        rule.onNodeWithText("Play").requestFocus()
+        assertEquals("focus keeps the size", play.value.toDouble(), h("Play").value.toDouble(), 0.01)
     }
 
     @Test
