@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import com.tmplayer.ui.components.IndeterminateSpinner
+import com.tmplayer.ui.components.tvHeaderEdge
 import com.tmplayer.ui.theme.focusScale
 import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.components.COMPACT_THUMB_LARGE
@@ -2050,7 +2051,7 @@ internal fun Header(
         onSubmit()
     }
 
-    Column(modifier.padding(start = edge, end = edge, top = Tv.SafeV, bottom = 12.dp)) {
+    Column(modifier.padding(start = edge, end = edge, top = Tv.SafeV, bottom = 12.dp).tvHeaderEdge()) {
         // The same picture the chat was picked by, so it is obvious which one this listing is.
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The way out, drawn. The remote's Back key works, but Back is the key stick owners
