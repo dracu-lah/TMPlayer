@@ -19,6 +19,32 @@ import org.junit.Test
 /** The motion rules of docs/agents/motion.md, held by [Motion] (UX1, 2026-12-06). */
 class MotionRulesTest {
 
+    @Test
+    fun `heavy effects follow the device until the viewer chooses, and stop under reduced motion`() {
+        for (choice in listOf(null, true, false)) {
+            for (lowEnd in listOf(false, true)) {
+                for (reduced in listOf(false, true)) {
+                    val expected = !reduced && (choice ?: !lowEnd)
+                    assertEquals("$choice $lowEnd $reduced", expected, Motion.heavyAllowed(choice, lowEnd, reduced))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an untouched low-end device keeps motion and drops only the heavy effects`() {
+        val before = Motion.lowEnd
+        try {
+            Motion.lowEnd = true
+            assertEquals(false, Motion.reduced)
+            assertEquals(false, Motion.heavy)
+            assertEquals(Motion.Fast, Motion.duration(Motion.Fast))
+            assertTrue(Motion.allowed(appReduced = Motion.reduced, systemReduced = false))
+        } finally {
+            Motion.lowEnd = before
+        }
+    }
+
     @get:Rule
     val compose = createComposeRule()
 
@@ -169,8 +195,8 @@ class MotionRulesTest {
         compose.waitForIdle()
         assertTrue(moving.first())
         assertFalse(moving[1])
-        // A weak GPU and a television still move: the sweep, and the television's flat pulse.
-        assertTrue(moving[2])
+        // A weak device stands still (a heavy effect); a television that is not one pulses.
+        assertFalse(moving[2])
         assertTrue(moving.last())
         assertEquals(1_600, SHIMMER_SWEEP_MS)
         assertEquals(1_200, SHIMMER_PULSE_MS)

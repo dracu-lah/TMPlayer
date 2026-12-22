@@ -40,7 +40,7 @@ class TdSessionPolicyTest {
         "app/src/main/java/com/tmplayer/player/ExternalStreams.kt" to (1 to "the stream's read; it stops on a switch"),
         "app/src/main/java/com/tmplayer/player/PlayerActivity.kt" to (28 to "the player's reads and its own downloads' cancels; it closes before a switch (BeforeSwitch) and its writes carry its owner"),
         "app/src/main/java/com/tmplayer/ui/browse/QueueDownloads.kt" to (5 to "a press on the screen of the open profile"),
-        "app/src/main/java/com/tmplayer/ui/downloads/DownloadsScreen.kt" to (10 to "presses on the Downloads screen of the open profile"),
+        "app/src/main/java/com/tmplayer/ui/downloads/DownloadsScreen.kt" to (8 to "presses on the Downloads screen of the open profile"),
         // The sign out moved from SettingsScreen to the shell host (WP-02); its one Td.logOut is the same
         // branch as before: no accounts file opened, so there is no other profile to mix up. With profiles
         // it goes through ProfileFlow.signOutOpen (AccountSwitcher.signOutProfile).

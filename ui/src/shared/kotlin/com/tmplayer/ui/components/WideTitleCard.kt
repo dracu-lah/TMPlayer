@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.isSpecified
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.HomeThumbs
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Td
 import com.tmplayer.data.Thumbnails
 import com.tmplayer.online.LogoAnswer
@@ -67,6 +68,7 @@ import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.online.LogoScan
 import com.tmplayer.ui.online.LogoTone
+import com.tmplayer.ui.online.logoSize
 import com.tmplayer.ui.online.scanLogo
 import com.tmplayer.ui.theme.CardSize
 import com.tmplayer.ui.theme.LocalDarkTheme
@@ -128,6 +130,10 @@ fun pickWideCardArtStep(hasBackdrop: Boolean, hasFrame: Boolean): WideCardArtSte
  *   when `> 1`), and [progress] bar.
  * - Platform states: TV [LocalFocusStyle] scale and [focusEdge]; desktop 1.03 inner art hover scale
  *   plus [Tone.hoverOverlay]; touch [pressScale].
+ *
+ * The video's own frame comes only from [video], never from raw bytes or a file id, so no caller
+ * can draw it past [SensitiveGate] (LG7): while an 18+ video is hidden the art is [SensitiveCover],
+ * no picture of it is fetched, and the first press reveals it instead of calling [onClick].
  */
 @Composable
 fun WideTitleCard(
@@ -140,9 +146,7 @@ fun WideTitleCard(
     cover: Cover = remember(title) { CoverArt.of(0L, title) },
     backdropUrl: String? = null,
     backdropBitmap: ImageBitmap? = null,
-    miniThumbnail: ByteArray? = null,
-    thumbnailFileId: Int = 0,
-    thumbnailKey: String = "",
+    video: MediaItem? = null,
     frameBitmap: ImageBitmap? = null,
     meta: MetaInfo? = null,
     logoUrl: String? = null,
@@ -173,8 +177,14 @@ fun WideTitleCard(
         label = "wideCardArtHover",
     )
 
-    val resolvedBackdrop = rememberWideCardBackdrop(backdropUrl, backdropBitmap)
-    val resolvedFrame = rememberWideCardFrame(miniThumbnail, thumbnailFileId, thumbnailKey, frameBitmap, skip = tv && resolvedBackdrop != null)
+    val hidden = video != null && SensitiveGate.hidden(video)
+    val press: () -> Unit = { if (video != null) SensitiveGate.openOrReveal(video, onClick) else onClick() }
+    val resolvedBackdrop = if (hidden) null else rememberWideCardBackdrop(backdropUrl, backdropBitmap)
+    val resolvedFrame = if (hidden) {
+        null
+    } else {
+        rememberWideCardFrame(video?.miniThumbnail, video?.thumbnailFileId ?: 0, video?.id.orEmpty(), frameBitmap, skip = tv && resolvedBackdrop != null)
+    }
     val resolvedLogo = rememberWideCardLogo(meta, logoUrl, logoBitmap)
 
     val activeArt = resolvedBackdrop ?: resolvedFrame
@@ -189,7 +199,7 @@ fun WideTitleCard(
             interactionSource = interactions,
             indication = indication,
             role = Role.Button,
-            onClick = { playHaptic(Haptic.Tap); onClick() },
+            onClick = { playHaptic(Haptic.Tap); press() },
             onLongClickLabel = onLongClickLabel,
             onLongClick = { playHaptic(Haptic.LongPress); onLongClick() },
         )
@@ -198,7 +208,7 @@ fun WideTitleCard(
             interactionSource = interactions,
             indication = indication,
             role = Role.Button,
-            onClick = { playHaptic(Haptic.Tap); onClick() },
+            onClick = { playHaptic(Haptic.Tap); press() },
         )
     }
 
@@ -228,7 +238,9 @@ fun WideTitleCard(
             scaleY = artHoverScale
         }
 
-        if (activeArt != null) {
+        if (hidden) {
+            SensitiveCover(video?.miniThumbnail, artLayerMod)
+        } else if (activeArt != null) {
             WideCardBitmapLayer(
                 bitmap = activeArt,
                 cover = cover,
@@ -427,7 +439,6 @@ private fun WideCardLogo(
     val top = scan.top.coerceIn(0, (logo.height - 1).coerceAtLeast(0))
     val cropW = scan.width.coerceIn(1, (logo.width - left).coerceAtLeast(1))
     val cropH = scan.height.coerceIn(1, (logo.height - top).coerceAtLeast(1))
-    val ratio = cropW.toFloat() / cropH.coerceAtLeast(1)
     val filter = Thumbnails.drawFilter
     val painter = remember(logo, left, top, cropW, cropH, filter) {
         BitmapPainter(
@@ -437,8 +448,8 @@ private fun WideCardLogo(
             filterQuality = filter,
         )
     }
-    // Card foot scrim is always black, so near-black logos lift to white OnArt in both themes.
-    val tint = if (scan.dark) ColorFilter.tint(OnArt) else null
+    // Card foot scrim is always black, so a logo too dark to read on it is drawn white in both themes.
+    val tint = if (scan.reads(0f)) null else ColorFilter.tint(OnArt)
 
     Box(
         modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight),
@@ -450,7 +461,7 @@ private fun WideCardLogo(
             contentScale = ContentScale.Fit,
             alignment = Alignment.BottomStart,
             colorFilter = tint,
-            modifier = Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = maxWidth / maxHeight > ratio),
+            modifier = Modifier.logoSize(cropW, cropH, maxWidth, maxHeight),
         )
     }
 }
@@ -538,7 +549,7 @@ private fun rememberWideCardLogo(
     if (explicitBitmap != null) {
         val scan = remember(explicitBitmap) {
             runCatching { scanLogo(explicitBitmap) }
-                .getOrElse { LogoScan(false, false, 0, 0, explicitBitmap.width.coerceAtLeast(1), explicitBitmap.height.coerceAtLeast(1)) }
+                .getOrElse { LogoScan.of(false, false, explicitBitmap.width.coerceAtLeast(1), explicitBitmap.height.coerceAtLeast(1)) }
         }
         return explicitBitmap to scan
     }

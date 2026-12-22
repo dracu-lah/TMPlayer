@@ -95,8 +95,15 @@ targets:
             fi
           fi
           export JAVA_HOME
-          ./gradlew :ios:kit:embedAndSignAppleFrameworkForXcode
+          ./gradlew :ios:kit:embedAndSignAppleFrameworkForXcode :core:generateFlatCatalogs
     postBuildScripts:
+      # The catalogs again as i18n/<tag>.flat, which :core reads in one pass (the script above made
+      # them); without them it reads the JSON.
+      - name: The flat catalogs
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          cp "$SRCROOT/../core/build/generated/i18n-flat/i18n/"*.flat "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/i18n/"
       # A promo build only (ORG_GRADLE_PROJECT_tmPromo=true, the README's screenshots): upstream's
       # promo fixture's Unsplash pictures beside :app's in drawable-nodpi/ (PromoPictures). Only the
       # promo_ ones, whose photos are credited (THIRD_PARTY_NOTICES.md), and not Big Buck Bunny's,
