@@ -31,9 +31,6 @@ import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
 import com.tmplayer.platform.JobFailures
 import com.tmplayer.ui.components.showMessage
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +38,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Where a press on a video can go to another app instead of TMPlayer's player (PR4): the one

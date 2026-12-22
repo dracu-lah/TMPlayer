@@ -76,6 +76,20 @@ class InstalledPlayersTest {
     }
 
     @Test
+    fun `an app with two activities gets the one for its address`() = runBlocking {
+        val files = info("is.xyz.mpv", "is.xyz.mpv.Files", "mpv")
+        val streams = info("is.xyz.mpv", "is.xyz.mpv.Streams", "mpv")
+        install(InstalledPlayers.FILE_ADDRESS, files)
+        install(InstalledPlayers.STREAM_ADDRESS, streams)
+        val app = InstalledPlayers.find(context).single().app
+        val file = ExternalPlayer.viewIntent(context, app, android.net.Uri.parse("content://a/b"), "video/mp4", "t", 0)
+        val stream = ExternalPlayer.viewIntent(context, app, android.net.Uri.parse("http://127.0.0.1/v"), "application/octet-stream", "t", 0)
+        assertEquals("is.xyz.mpv.Files", file.component?.className)
+        assertEquals("is.xyz.mpv.Streams", stream.component?.className)
+        assertEquals("video/*", stream.type)
+    }
+
+    @Test
     fun `no player installed is an empty list, not an error`() = runBlocking {
         assertTrue(InstalledPlayers.find(context).isEmpty())
     }
