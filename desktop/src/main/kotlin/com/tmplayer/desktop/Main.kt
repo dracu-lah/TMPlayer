@@ -254,6 +254,8 @@ fun main(args: Array<String>) {
         Background.scope.launch {
             com.tmplayer.desktop.ui.SystemDefaults.reduceMotion(settings, DesktopServices.prefs).collect { com.tmplayer.ui.theme.Motion.reduced = it }
         }
+        // Settings, Appearance: Frosted glass and Heavy effects, applied as they are pressed.
+        com.tmplayer.desktop.ui.SystemDefaults.followEffects(Background.scope, settings)
         // `-Dtmplayer.lowend=true`: the low-end verdict, short of storage, for checking the card and the step.
         if (System.getProperty("tmplayer.lowend") == "true") {
             com.tmplayer.data.DeviceFitOverride.forced = com.tmplayer.data.DeviceFit(shortOfMemory = false, shortOfStorage = true)

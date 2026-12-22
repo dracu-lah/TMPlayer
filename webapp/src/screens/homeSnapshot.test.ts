@@ -54,6 +54,13 @@ const row = (chatId: number, count: number, kind: HomeRow['kind'] = 'chat'): Hom
 
 const page = (rows: HomeRow[]): HomePage => ({ rows, gone: [{ chatId: 1, messageId: 2 }], selfId: 7, settled: true, failed: 2 })
 
+test('an 18+ card comes back still marked, so it is drawn blurred (LG8)', () => {
+    const marked = row(1, 2)
+    marked.tiles[0]!.item.sensitive = true
+    const back = pageOf(snapshotOf(page([marked]), NOW)!, ALL)!
+    assert.deepEqual(back.rows[0]!.tiles.map((t) => t.item.sensitive === true), [true, false])
+})
+
 test('one card and a row of them come back as the page drew them, not settled and with nothing to forget', () => {
     const text = snapshotOf(page([row(1, 1)]), NOW)!
     const back = pageOf(text, ALL)!
@@ -117,7 +124,7 @@ test('100 KB of noise, text that is not JSON and the wrong thing entirely are no
 test('a wrong version is no snapshot', () => {
     const text = snapshotOf(page([row(1, 2)]), NOW)!
     assert.ok(pageOf(text, ALL))
-    assert.equal(pageOf(text.replace(`"v":${SNAPSHOT_VERSION}`, '"v":2'), ALL), null)
+    assert.equal(pageOf(text.replace(`"v":${SNAPSHOT_VERSION}`, `"v":${SNAPSHOT_VERSION + 1}`), ALL), null)
     assert.equal(pageOf(text.replace(`"v":${SNAPSHOT_VERSION}`, '"v":0'), ALL), null)
 })
 
