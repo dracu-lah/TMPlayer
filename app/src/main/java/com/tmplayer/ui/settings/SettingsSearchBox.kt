@@ -69,6 +69,7 @@ internal class SettingsNeeds(
     private val logInbox: Boolean,
     private val playNext: Boolean,
     private val channels: Boolean,
+    private val rotation: Boolean,
 ) {
     fun met(row: SettingsRow): Boolean {
         // No Notifications page on a build that posts no notices (iOS, WP-38): its rows are not searched for either.
@@ -78,6 +79,7 @@ internal class SettingsNeeds(
 
     private fun needMet(row: SettingsRow): Boolean = when (row.need) {
         null, SettingsNeed.Advanced -> true
+        SettingsNeed.Rotation -> rotation
         SettingsNeed.Vlc -> vlc
         SettingsNeed.Android12 -> android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         SettingsNeed.PictureInPicture -> pictureInPicture

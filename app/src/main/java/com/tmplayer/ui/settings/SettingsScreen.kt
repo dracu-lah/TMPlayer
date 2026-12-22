@@ -1,5 +1,9 @@
 package com.tmplayer.ui.settings
 
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import com.tmplayer.player.SyncDelays
+import com.tmplayer.player.VideosOpen
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.SettingsGroup
@@ -469,6 +473,9 @@ fun SettingsScreen(
     val lowStorage by settings.lowStorageMode.collectAsStateWithLifecycle(initialValue = false)
     val removeAfterWatching by settings.removeAfterWatching.collectAsStateWithLifecycle(initialValue = false)
     val autoplayNext by settings.autoplayNext.collectAsStateWithLifecycle(initialValue = true)
+    val videosOpen by settings.videosOpen.collectAsStateWithLifecycle(initialValue = VideosOpen.Sideways)
+    var pickingVideosOpen by remember { mutableStateOf(false) }
+    val deviceAudioDelay by settings.deviceAudioDelay.collectAsStateWithLifecycle(initialValue = 0L)
     val playChatOrder by settings.playChatOrder.collectAsStateWithLifecycle(initialValue = false)
     val playAllSkipWatched by settings.playAllSkipWatched.collectAsStateWithLifecycle(initialValue = false)
     val keepRepeat by settings.keepRepeat.collectAsStateWithLifecycle(initialValue = false)
@@ -919,15 +926,17 @@ fun SettingsScreen(
         val row = rowMemory.get(target).takeUnless { target == SettingsPage.Storage && storageClearOn(splitRead, storageSections, storagePicks) }
         row != null && seek.titles.isEmpty() && jumpTo == null && breadcrumb.jumpTo(row)
     }
+    val rotationHonoured = videosOpenOffered(touch)
     val needs = SettingsNeeds(
         vlc = vlcShown,
         pictureInPicture = pipAvailable,
         logInbox = sendToDeveloper != null,
         playNext = watchNextSupported,
         channels = tvChannelsSupported,
+        rotation = rotationHonoured,
     )
     val form = if (touch) DeviceForm.Phone else DeviceForm.Tv
-    val searchRows = remember(touch, vlcShown, pipAvailable, demo) {
+    val searchRows = remember(touch, vlcShown, pipAvailable, rotationHonoured, demo) {
         needs.rows(form).filterNot { demo != null && (it.group == com.tmplayer.data.SettingsGroup.Accounts || it.id in DemoSettings.HIDDEN || it.need == com.tmplayer.data.SettingsNeed.OnlineSubtitles) }
     }
     val searchOffered = SettingsSearch.offered(form, searchRows.size)
@@ -1761,6 +1770,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setAutoplayNext(!autoplayNext) } },
                     )
                 }
+                if (rotationHonoured) item { VideosOpenRow(videosOpen) { pickingVideosOpen = true } }
                 // After a video that is not an episode, and whether Repeat this video outlasts it
                 // (EG-F30, EG-F52): two rows under the autoplay switch they belong to.
                 switchItem {
@@ -2089,6 +2099,24 @@ fun SettingsScreen(
                         checked = evenVolume,
                         onToggle = { scope.launch { settings.setEvenVolume(!evenVolume) } },
                     )
+                }
+
+                // Set from the player's sound panel; here to be seen and taken away.
+                if (deviceAudioDelay != 0L) {
+                    item(key = "sound_delay") {
+                        val focus = LocalFocusManager.current
+                        ActionRow(
+                            title = s.settingsSoundDelay,
+                            subtitle = s.settingsSoundDelayDetail(SyncDelays.label(deviceAudioDelay)),
+                            icon = ImageVector.vectorResource(R.drawable.ic_volume),
+                            action = s.commonClear,
+                            onClick = {
+                                // The row goes with the delay: the remote moves to the one above first.
+                                if (!touch) focus.moveFocus(FocusDirection.Up)
+                                scope.launch { settings.setDeviceAudioDelay(0) }
+                            },
+                        )
+                    }
                 }
 
                 // ---- online subtitles ------------------------------------------------------------------
@@ -3779,6 +3807,13 @@ fun SettingsScreen(
             onClose = { stylingSubtitles = false },
         )
     }
+    if (pickingVideosOpen) {
+        VideosOpenSheet(
+            current = videosOpen,
+            onPick = { next -> scope.launch { settings.setVideosOpen(next) } },
+            onClose = { pickingVideosOpen = false },
+        )
+    }
     if (pickingDecoder) {
         DecoderSheet(
             current = videoDecoder,
@@ -4479,6 +4514,8 @@ internal fun ActionRow(
      * looks dimmed; the caller makes a press do nothing.
      */
     busy: String? = null,
+    /** What a press does, in a word at the row's end ("Clear"), for a row that neither opens nor switches. */
+    action: String? = null,
     /** False where the subtitle must show once: the television's strip would repeat it (the demo's Sign in row). */
     stripEcho: Boolean = true,
     /** Line cap for the supporting subtitle (1 on root category rows). */
@@ -4501,6 +4538,8 @@ internal fun ActionRow(
         onClick = onClick,
         trailing = if (busy != null) {
             ({ Spinner(size = 18.dp, strokeWidth = 2.dp) })
+        } else if (action != null) {
+            ({ M3Text(action, style = M3Theme.typography.labelLarge, color = Tone.accent) })
         } else if (chevron) {
             ({ RowChevron() })
         } else {
@@ -4537,6 +4576,9 @@ internal fun ActionRow(
         if (busy != null) {
             Spacer(Modifier.size(12.dp))
             Spinner(size = 18.dp, strokeWidth = 2.dp)
+        } else if (action != null) {
+            Spacer(Modifier.size(12.dp))
+            Text(action, style = MaterialTheme.typography.labelLarge, color = if (focused) Tone.onFocusFill else Tone.accent)
         } else if (chevron) {
             Spacer(Modifier.size(12.dp))
             RowChevron(color = if (focused) Tone.onFocusFill else Tone.muted)

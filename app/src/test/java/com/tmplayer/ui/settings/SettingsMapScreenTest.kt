@@ -76,7 +76,7 @@ class SettingsMapScreenTest {
                 }
             }
         }
-        val needs = SettingsNeeds(vlc = false, pictureInPicture = false, logInbox = false, playNext = false, channels = false)
+        val needs = SettingsNeeds(vlc = false, pictureInPicture = false, logInbox = false, playNext = false, channels = false, rotation = form != DeviceForm.Tv)
         val problems = mutableListOf<String>()
         // The pages this form has: a television lists no Notifications.
         for (shown in SettingsPage.entries.filter { SettingsMap.on(form, it.group).isNotEmpty() }) {

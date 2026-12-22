@@ -471,13 +471,37 @@ data class SubtitleStyle(
  *
  * Positive is later: subtitles that show up before the line is spoken, or sound that runs ahead of
  * the lips, are fixed with a positive figure. Per file rather than per series, because a bad offset
- * belongs to one release, and the next episode is as likely to be fine.
+ * belongs to one release, and the next episode is as likely to be fine. The sound can also have one
+ * delay for every video on this device (a sound bar is late for all of them), which a file's own
+ * sound delay wins over; [audioOwn] says a file's zero was chosen by hand and is such a delay too.
  */
-data class SyncDelays(val subtitleMs: Long = 0, val audioMs: Long = 0) {
+data class SyncDelays(val subtitleMs: Long = 0, val audioMs: Long = 0, val audioOwn: Boolean = false) {
     val isZero: Boolean get() = subtitleMs == 0L && audioMs == 0L
 
-    /** "120,-300": milliseconds, subtitles first. Null for no offset, so nothing is stored. */
-    fun encode(): String? = if (isZero) null else "$subtitleMs,$audioMs"
+    /** Whether this file says what its sound delay is, so the device's does not apply to it. */
+    val hasOwnAudio: Boolean get() = audioOwn || audioMs != 0L
+
+    /** The sound delay this file plays with, [deviceMs] being the device's (0 for none). */
+    fun heardAudioMs(deviceMs: Long): Long = if (hasOwnAudio) audioMs else deviceMs
+
+    /** This file with [ms] as its own sound delay, zero included. */
+    fun withAudio(ms: Long): SyncDelays = copy(audioMs = ms, audioOwn = ms == 0L)
+
+    /** Whether "Use for every video on this device" is on: the device's delay is the one playing here. */
+    fun usedEverywhere(deviceMs: Long): Boolean = deviceMs != 0L && heardAudioMs(deviceMs) == deviceMs
+
+    /** This file keeping the sound it has now once the device's delay is taken away. */
+    fun keepingAudio(deviceMs: Long): SyncDelays = if (hasOwnAudio) this else withAudio(deviceMs)
+
+    /**
+     * "120,-300": milliseconds, subtitles first, and "120,0,own" for a sound delay set back to zero by
+     * hand. Null for no offset, so nothing is stored.
+     */
+    fun encode(): String? = when {
+        audioOwn && audioMs == 0L -> "$subtitleMs,0,own"
+        isZero -> null
+        else -> "$subtitleMs,$audioMs"
+    }
 
     companion object {
         /** One press of Earlier or Later. */
@@ -508,12 +532,19 @@ data class SyncDelays(val subtitleMs: Long = 0, val audioMs: Long = 0) {
 
         fun decode(encoded: String?): SyncDelays {
             val parts = encoded?.split(',') ?: return SyncDelays()
-            if (parts.size != 2) return SyncDelays()
+            val own = parts.size == 3 && parts[1] == "0" && parts[2] == OWN
+            if (parts.size != 2 && !own) return SyncDelays()
             return SyncDelays(
                 subtitleMs = clamp(parts[0].toLongOrNull() ?: 0L),
-                audioMs = clamp(parts[1].toLongOrNull() ?: 0L).coerceIn(-AUDIO_MAX_MS, AUDIO_MAX_MS),
+                audioMs = audio(parts[1].toLongOrNull()),
+                audioOwn = own,
             )
         }
+
+        private const val OWN = "own"
+
+        /** A stored sound delay, held to the sound's limits; nothing stored is none. */
+        fun audio(ms: Long?): Long = clamp(ms ?: 0L).coerceIn(-AUDIO_MAX_MS, AUDIO_MAX_MS)
 
         /** [current] moved one step later ([direction] 1) or earlier (-1), within [MAX_MS]. */
         fun step(current: Long, direction: Int): Long = clamp(current + direction * STEP_MS)
