@@ -10,7 +10,7 @@ import { coverBackground } from './cover'
 import { isPromoCover, useObservedCovers } from './promo'
 import { askOf, keptDetails, keptRating, loadBackdrop, loadPoster, peekBackdrop, peekPoster, posterKey, posterSizeFor, type KeptDetails } from './posters'
 import { peekThumb } from './thumbs'
-import { TmdbMark } from '../ui/TmdbMark'
+import { Rating } from '../ui/Rating'
 import { warmDataCentres, warmFile } from '../stream/reader'
 import { formatNumber, t } from '../i18n'
 import { form } from '../form'
@@ -208,10 +208,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
                 <span class="card-part">{props.badge}</span>
             </Show>
             <Show when={score() && !props.bare}>
-                <span class="card-score" classList={{ lifted: !!props.progress }} role="img" aria-label={t('metadata.score_out_of_ten', { site: 'TMDB', score: score()! })}>
-                    <TmdbMark height={9} />
-                    {score()!.toFixed(1)}
-                </span>
+                <Rating class={props.progress ? 'card-score lifted' : 'card-score'} value={score()!} site="TMDB" size={11} />
             </Show>
             <Show when={props.progress}>
                 <div class="card-progress">
