@@ -41,8 +41,9 @@ interface ChatListSession {
     val generation: Long
     fun isCurrent(): Boolean
     suspend fun me(): Account?
-    suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int): ChatSync
-    suspend fun sync(limit: Int, known: List<ChatSummary>): ChatSync
+    /** [only] null reads every chat listed (see [com.tmplayer.data.ChatListLoad.cached]). */
+    suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int, only: Set<Long>?): ChatSync
+    suspend fun sync(limit: Int, known: List<ChatSummary>, only: Set<Long>?): ChatSync
     suspend fun order(limit: Int): List<Long>
     suspend fun membership(): FolderMembership
     suspend fun summary(chatId: Long): ChatSummary?
@@ -76,10 +77,11 @@ private class TdChatListSession(private val session: TdSession) : ChatListSessio
     override val generation get() = session.generation
     override fun isCurrent() = session.isCurrent()
     override suspend fun me() = Td.me(session)
-    override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int) =
-        repository.cachedChats(limit, known, archiveLimit)
+    override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int, only: Set<Long>?) =
+        repository.cachedChats(limit, known, archiveLimit, only)
 
-    override suspend fun sync(limit: Int, known: List<ChatSummary>) = repository.syncChats(limit, known)
+    override suspend fun sync(limit: Int, known: List<ChatSummary>, only: Set<Long>?) =
+        repository.syncChats(limit, known, only)
     override suspend fun order(limit: Int) = repository.chatOrder(limit)
     override suspend fun membership() = repository.folderMembership()
     override suspend fun summary(chatId: Long) = repository.summary(chatId)

@@ -132,7 +132,10 @@ class ChatListViewModel(
         // The kids lock and the added chats, met in the middle: a chat added or removed in the
         // picker leaves or rejoins the list at once, with no re-sync (HX27).
         viewModelScope.launch {
-            ChatGate.browsing.collect { publish() }
+            ChatGate.browsing.collect {
+                publish()
+                readMissing()
+            }
         }
         // The stars, because a starred chat the viewer did not add still belongs on Favourites
         // (HX86): a star added or taken off changes who is in [BrowseData.withStarred].
@@ -143,6 +146,7 @@ class ChatListViewModel(
                     if (stars == starred) return@collect
                     starred = stars
                     publish()
+                    readMissing()
                 }
             }
         }
@@ -241,7 +245,8 @@ class ChatListViewModel(
                                         // NEW_CHAT_FETCH_CAP round trips rather than a fan-out.
                                         // Anything this settle window could not take is caught by
                                         // the next one, or by the next full sync.
-                                        if (!known && chats != null) {
+                                        // Under a pick an unpicked chat stays unread (W2).
+                                        if (!known && chats != null && wanted()?.contains(update.chatId) != false) {
                                             if (pendingNewChats.size < NEW_CHAT_FETCH_CAP) pendingNewChats += update.chatId
                                         } else {
                                             pendingNewChats -= update.chatId
@@ -291,6 +296,7 @@ class ChatListViewModel(
         val current = chats ?: return
         val order = runCatching { session.order(limit) }.getOrNull() ?: return
         if (order.isEmpty()) return
+        listed = order
         val byId = current.associateBy { it.id }
         // Arranged, not merely reordered. TDLib's order takes no view on pinning, so applying it
         // raw would undo the pinned-first arrangement on any incoming message.
@@ -400,21 +406,78 @@ class ChatListViewModel(
      * the picker lists (HX27). It is the one screen that must see a chat the viewer has not added,
      * since otherwise there would be no way to add it; every other screen reads [state].
      *
-     * TODO(HX44 step 3): this is why [load] still pages the main list and the 4000-deep archive
-     * every sync even under [com.tmplayer.data.AddedMode.Picked], instead of asking TDLib for only
-     * the added ids: the picker ([AddChatsViewModel]) reads this flow rather than doing its own
-     * full-account fetch, so narrowing [load] to the added chats would starve it of everything it
-     * has not already been shown. Giving the picker its own [ChatRepository]-backed sync (its own
-     * loading state, used only while it is open) would let [load] sync just [AddedChats.ids] under
-     * Picked, and leave the deep archive walk to the picker alone, which is the one screen that
-     * needs it. Left as a TODO rather than built now: it is a bigger change than this task's
-     * (HX44's) one-sync-call swap, and getting the picker's own fetch wrong risks regressing the
-     * already-shipped, scale-tested HX27/HX30 picker.
+     * Under a pick (W2) this holds only what [load] read: the picks, the stars and the head of the
+     * list, until [wantEveryChat] has had the rest read.
      */
     val everything: StateFlow<List<ChatSummary>> = _everything.asStateFlow()
 
+    /** Set by [wantEveryChat], and kept until [reset]: every chat is read and kept live from then on. */
+    private var everyChat = false
+
+    private val _narrowed = MutableStateFlow(false)
+
+    /** True while the chats held are only those a pick needs, so [everything] is not the whole list. */
+    val narrowed: StateFlow<Boolean> = _narrowed.asStateFlow()
+
+    /** Every chat id the last read listed, main then archive, read or not. */
+    private var listed: List<Long> = emptyList()
+
+    /** How long the main list was on the last read, for [mayHoldMore]. */
+    private var mainListed = 0
+
+    private var missingJob: Job? = null
+
+    /**
+     * The ids worth reading: the picks and the stars, or null for every chat (no pick, or the
+     * picker asked). Rows already held are kept whatever this says.
+     */
+    private fun wanted(): Set<Long>? {
+        val picks = com.tmplayer.data.AddedChats.choice.value.ids ?: return null
+        return if (everyChat) null else picks + starred
+    }
+
     /** The chat picker is open, or about to be: [everything] must hold every chat. */
-    fun wantEveryChat() {}
+    fun wantEveryChat() {
+        if (everyChat) return
+        everyChat = true
+        if (com.tmplayer.data.AddedChats.choice.value.ids == null) return
+        moreJob?.cancel()
+        load()
+    }
+
+    /**
+     * A pick or a star that arrived from elsewhere (a restore, a sync, a menu) is read on its own;
+     * a pick given up for every chat reads the whole list.
+     */
+    private fun readMissing(afterLoad: Boolean = false) {
+        if (!_narrowed.value) return
+        val wanted = wanted()
+        if (wanted == null) {
+            if (!everyChat && (afterLoad || loadJob?.isActive != true)) load()
+            return
+        }
+        val held = chats ?: return
+        val have = held.mapTo(HashSet()) { it.id }
+        val missing = listed.filter { it in wanted && it !in have }
+        if (missing.isEmpty()) return
+        missingJob?.cancel()
+        missingJob = viewModelScope.launch {
+            val session = source.authorized()
+            val read = missing.chunked(com.tmplayer.data.ChatListLoad.CHUNK).flatMap { chunk ->
+                coroutineScope {
+                    chunk.map { id -> async { runCatching { session.summary(id) }.getOrNull() } }.awaitAll()
+                }.filterNotNull()
+            }
+            if (!session.isCurrent()) return@launch
+            val now = chats ?: return@launch
+            val known = now.mapTo(HashSet()) { it.id }
+            val added = read.filterNot { it.id in known }
+            if (added.isEmpty()) return@launch
+            val order = listed.withIndex().associate { (at, id) -> id to at }
+            chats = foldered(arrangeChats((now + added).sortedBy { order[it.id] ?: Int.MAX_VALUE }))
+            publish()
+        }
+    }
 
     /** When the list last finished syncing, for [refreshIfStale]. */
     private var syncedAt = 0L
@@ -434,7 +497,7 @@ class ChatListViewModel(
     private var moreJob: Job? = null
 
     /** Whether Telegram may hold more of the main list than [limit] let in: the list came back full. */
-    private fun mayHoldMore(list: List<ChatSummary>): Boolean = list.count { !it.isArchived } >= limit
+    private fun mayHoldMore(): Boolean = mainListed >= limit
 
     /**
      * Reads the next [ChatRepository.CHAT_LIMIT] chats of the main list, when the list came back
@@ -461,21 +524,24 @@ class ChatListViewModel(
                     return@launch
                 }
                 val wanted = limit + ChatRepository.CHAT_LIMIT
-                val sync = session.sync(wanted, current)
+                val only = wanted()
+                val sync = session.sync(wanted, current, only)
                 if (!session.isCurrent()) return@launch
                 Td.noteFailure(sync.failure)
                 if (sync.chats.size >= current.size) {
                     limit = wanted
                     chats = foldered(sync.chats)
+                    noteRead(sync, only)
                     publish()
                     if (sync.complete) rememberSnapshot(sync.chats)
                 }
                 val partial = sync.failure == null && sync.partial
                 _paging.value = ChatPaging(
-                    more = mayHoldMore(chats.orEmpty()),
+                    more = mayHoldMore(),
                     failure = sync.failure?.let { Failures.humanise(it) } ?: L.chatsSomeNotLoaded.takeIf { partial },
                     partial = partial,
                 )
+                readMissing(afterLoad = true)
             } catch (cancelled: CancellationException) {
                 _paging.value = _paging.value.copy(loading = false)
                 throw cancelled
@@ -664,6 +730,7 @@ class ChatListViewModel(
     /** Reads the list again; [pressed] when the viewer asked for it, so its end says "Up to date". */
     fun load(pressed: Boolean = false) {
         loadJob?.cancel()
+        missingJob?.cancel()
         if (chats == null) _state.value = loading()
         _refreshing.value = true
         asked = pressed
@@ -681,12 +748,23 @@ class ChatListViewModel(
                     // The archive's first page only when nothing is held yet: with the archived
                     // rows already in hand its ids are read to the ceiling, as cheap ids, and the
                     // list does not shrink to a page of the archive between two syncs (HX32).
+                    // The pick and the stars are read first: they say which chats to read (W2).
+                    val _ = com.tmplayer.data.AddedChats.awaitReady()
+                    settings?.let { store -> runCatching { store.favorites.first() }.getOrNull()?.let { starred = it } }
                     val held = chats.orEmpty()
-                    session.cached(
+                    val only = wanted()
+                    val read = session.cached(
                         limit,
                         known = held.filter { it.isArchived },
                         archiveLimit = if (held.isEmpty()) ChatRepository.ARCHIVE_FIRST else ChatRepository.ARCHIVE_LIMIT,
-                    ).chats.takeIf { it.isNotEmpty() }?.let(::foldered) ?: chats
+                        only = only,
+                    )
+                    if (session.isCurrent() && read.chats.isNotEmpty()) {
+                        noteRead(read, only)
+                        foldered(read.chats)
+                    } else {
+                        chats
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
@@ -734,12 +812,17 @@ class ChatListViewModel(
                 }
                 // Handed what the local read already produced, so the sync fetches only chats it
                 // has not seen rather than the whole list a second time.
-                val sync = session.sync(limit, chats.orEmpty())
+                val only = wanted()
+                val sync = session.sync(limit, chats.orEmpty(), only)
+                if (!session.isCurrent()) return@launch
                 // A failed sync is not an empty library. The pages that did arrive are still
                 // worth showing, and the flood wait inside the message is what stops Refresh
                 // from making the next attempt worse.
                 Td.noteFailure(sync.failure)
-                if (sync.complete || sync.chats.isNotEmpty()) chats = foldered(sync.chats)
+                if (sync.complete || sync.chats.isNotEmpty()) {
+                    chats = foldered(sync.chats)
+                    noteRead(sync, only)
+                }
                 if (sync.complete) syncedAt = System.currentTimeMillis()
                 if (session.isCurrent()) publish()
                 // Never silent while chats are on screen (LS-01): a failure says what is kept.
@@ -749,7 +832,7 @@ class ChatListViewModel(
                 // The retired hidden chats are folded into the added chats (AddedChats.foldHiddenChats).
                 // Under "every chat" the fold keeps every chat but the hidden ones, so it is handed
                 // the list only once it is whole; a pick folds without it.
-                val whole = sync.complete && !sync.partial && sync.failure == null && !mayHoldMore(sync.chats)
+                val whole = only == null && sync.complete && !sync.partial && sync.failure == null && !mayHoldMore()
                 com.tmplayer.data.AddedChats.foldHiddenChats(sync.chats.map { com.tmplayer.data.AddedChat(it.id, it.title) }, whole)
                 // A first launch keeps what it got even when the sync fell short (a flood wait on
                 // a large account): without it every start waited on TDLib again (HX8).
@@ -757,11 +840,13 @@ class ChatListViewModel(
                 // A list short of the account says so, with Try again (HX32): the main list or the
                 // archive failing, or chats TDLib would not describe, are not left unsaid.
                 _paging.value = ChatPaging(
-                    more = if (sync.failure == null) mayHoldMore(sync.chats) else _paging.value.more,
+                    more = if (sync.failure == null) mayHoldMore() else _paging.value.more,
                     failure = L.chatsSomeNotLoaded.takeIf { sync.partial },
                     partial = sync.partial,
                 )
                 if (session.isCurrent() && folderReads.readAfterLoad(folderIds())) fillFolders(session)
+                // A pick made while this read ran.
+                readMissing(afterLoad = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
@@ -789,6 +874,13 @@ class ChatListViewModel(
         job.invokeOnCompletion { if (loadJob === job) _refreshing.value = false }
     }
 
+    /** What a read listed, and whether it left chats unread. */
+    private fun noteRead(read: com.tmplayer.data.ChatSync, only: Set<Long>?) {
+        listed = read.listed
+        mainListed = read.mainListed
+        _narrowed.value = only != null && read.chats.size < read.listed.size
+    }
+
     /** A load that ended before the folders were read: their pages say so instead of waiting for ever. */
     private fun giveUpOnFolders() {
         if (membership != null || foldersJob?.isActive == true) return
@@ -801,6 +893,11 @@ class ChatListViewModel(
         loadJob?.cancel()
         moreJob?.cancel()
         foldersJob?.cancel()
+        missingJob?.cancel()
+        everyChat = false
+        _narrowed.value = false
+        listed = emptyList()
+        mainListed = 0
         membership = null
         foldersGaveUp = false
         folderReads.reset()

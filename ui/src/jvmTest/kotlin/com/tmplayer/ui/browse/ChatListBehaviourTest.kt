@@ -136,12 +136,12 @@ class ChatListBehaviourTest {
         override val generation = 1L
         override fun isCurrent() = !signedOut
         override suspend fun me() = Account(name = "Ada", username = "ada", miniThumbnail = null, photoFileId = 0)
-        override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int): ChatSync =
-            ChatListLoad.cached(calls, limit, known, archiveLimit)
+        override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int, only: Set<Long>?): ChatSync =
+            ChatListLoad.cached(calls, limit, known, archiveLimit, only = only)
 
-        override suspend fun sync(limit: Int, known: List<ChatSummary>): ChatSync {
+        override suspend fun sync(limit: Int, known: List<ChatSummary>, only: Set<Long>?): ChatSync {
             syncGate?.await()
-            return ChatListLoad.sync(calls, limit, known, ChatRepository.ARCHIVE_LIMIT)
+            return ChatListLoad.sync(calls, limit, known, ChatRepository.ARCHIVE_LIMIT, only)
         }
 
         override suspend fun order(limit: Int): List<Long> = main.take(limit) + archive

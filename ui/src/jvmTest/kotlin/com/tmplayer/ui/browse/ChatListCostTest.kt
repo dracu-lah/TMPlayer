@@ -61,11 +61,11 @@ class ChatListCostTest {
         override suspend fun connected(): ChatListSession = this
         override suspend fun awaitSignedOut() = awaitCancellation()
         override fun folderIds(): List<Int> = emptyList()
-        override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int): ChatSync =
-            withContext(io) { ChatListLoad.cached(account.listCalls, limit, known, archiveLimit) }
+        override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int, only: Set<Long>?): ChatSync =
+            withContext(io) { ChatListLoad.cached(account.listCalls, limit, known, archiveLimit, only = only) }
 
-        override suspend fun sync(limit: Int, known: List<ChatSummary>): ChatSync =
-            withContext(io) { ChatListLoad.sync(account.listCalls, limit, known, ChatRepository.ARCHIVE_LIMIT) }
+        override suspend fun sync(limit: Int, known: List<ChatSummary>, only: Set<Long>?): ChatSync =
+            withContext(io) { ChatListLoad.sync(account.listCalls, limit, known, ChatRepository.ARCHIVE_LIMIT, only) }
 
         override suspend fun order(limit: Int): List<Long> =
             withContext(io) { account.listCalls.chatIds(com.tmplayer.data.ChatListRef.Main, limit) }
