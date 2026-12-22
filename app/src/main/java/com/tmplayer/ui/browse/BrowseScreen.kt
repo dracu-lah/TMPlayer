@@ -737,9 +737,7 @@ internal fun BrowseScreen(
             // "No chats added" offers Choose chats: the picker, not a reload that finds the same empty list.
             onAction = { action -> action.runOnChatsList(onRetry) },
         ) { data ->
-            val visible = remember(data, tab, favorites, query, chatFilter, chatSort, chatFolder) {
-                filterChats(data.chatsFor(tab), tab, favorites, query, chatFilter, chatSort, chatFolder)
-            }
+            val visible = rememberFilteredChats(data.chatsFor(tab), tab, favorites, query, chatFilter, chatSort, chatFolder)
 
             // The signed in account, for the picture in the heading's top right corner.
             val headerAccount = data.account ?: account
