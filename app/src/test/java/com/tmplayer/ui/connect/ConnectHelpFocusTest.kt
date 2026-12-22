@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
@@ -25,6 +26,8 @@ import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TvNoticeAction
 import com.tmplayer.ui.components.TvNoticeCard
 import com.tmplayer.ui.components.TvNoticeStack
+import com.tmplayer.ui.components.tvReachRoot
+import com.tmplayer.ui.onboarding.QuietButton
 import com.tmplayer.ui.components.tvNoticePlacement
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
@@ -230,5 +233,79 @@ class ConnectHelpFocusTest {
         assertTrue("toast under the banner: $banner / $toast", toast.top >= banner.bottom)
         rule.onNodeWithText(L.commonTryAgain).assertIsDisplayed()
         rule.onNodeWithText("Undo").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `tv, Up from the page goes into a notice (the toast, the newest)`() {
+        FormFactor.override(true)
+        leaveTouchMode()
+        Motion.reduced = true
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().tvReachRoot()) {
+                    ConnectBannerView(
+                        text = L.connectHintBlockedPlain,
+                        onRetry = { retried++ },
+                        onOpenProxies = { proxies++ },
+                        modifier = Modifier.tvNoticePlacement(TvNoticeStack.Priority.Connection),
+                    )
+                    TvNoticeCard(
+                        kind = ToastKind.Success,
+                        message = "Removed from your list.",
+                        actions = listOf(TvNoticeAction("Undo") {}),
+                        onDismiss = {},
+                        animateIcon = false,
+                        modifier = Modifier.tvNoticePlacement(TvNoticeStack.Priority.Toast),
+                    )
+                    QuietButton("Page", onClick = {}, modifier = Modifier.align(Alignment.BottomCenter))
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Page").requestFocus()
+        rule.onNodeWithText("Page").assertIsFocused()
+        rule.onNodeWithText("Page").performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        val first = listOf(L.commonTryAgain, "Undo").filter { runCatching { rule.onNodeWithText(it).assertIsFocused() }.isSuccess }
+        assertEquals("Up from the page goes into one notice: $first", 1, first.size)
+        // Known gap (N4 review): TvReach.enter takes the newest Top spot, so with a toast up Up lands
+        // on the toast and a second Up stays there: the banner is not reachable. Needs a TvReach change.
+        assertEquals("the newest notice (the toast) takes the first Up", listOf("Undo"), first)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `tv, the language card stands under the banner in the slot`() {
+        FormFactor.override(true)
+        leaveTouchMode()
+        Motion.reduced = true
+        var banner = Rect.Zero
+        var card = Rect.Zero
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize()) {
+                    ConnectBannerView(
+                        text = L.connectHintBlockedPlain,
+                        onRetry = {},
+                        onOpenProxies = {},
+                        modifier = Modifier.tvNoticePlacement(TvNoticeStack.Priority.Connection)
+                            .onGloballyPositioned { banner = it.boundsInWindow() },
+                    )
+                    com.tmplayer.ui.settings.LanguageNoticeCard(
+                        language = "es",
+                        onKeep = {},
+                        onChange = {},
+                        modifier = Modifier.tvNoticePlacement(TvNoticeStack.Priority.Question)
+                            .onGloballyPositioned { card = it.boundsInWindow() },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.waitForIdle()
+        assertTrue("both placed: $banner / $card", banner.height > 0f && card.height > 0f)
+        assertTrue("card under the banner: $banner / $card", card.top >= banner.bottom)
+        assertTrue("card at the end side: $card", card.center.x > 480f)
     }
 }
