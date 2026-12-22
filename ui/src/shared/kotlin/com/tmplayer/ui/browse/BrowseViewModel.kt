@@ -132,7 +132,7 @@ class ChatListViewModel(
         // The kids lock and the added chats, met in the middle: a chat added or removed in the
         // picker leaves or rejoins the list at once, with no re-sync (HX27).
         viewModelScope.launch {
-            ChatGate.browsing.collect {
+            ChatGate.readings.collect {
                 publish()
                 readMissing()
             }
@@ -1038,7 +1038,10 @@ class ChatListViewModel(
         memory?.put(QueryKey.ChatList(), everything)
         _everything.value = everything
         ChatBriefs.remember(everything)
-        val allowed = ChatGate.browsing.value
+        // Nothing is listed until this profile's lock and added chats are read: the skeleton
+        // stays, and [followKidsLock] publishes as they land.
+        if (!ChatGate.readNow() || !com.tmplayer.data.AddedChats.readNow()) return
+        val allowed = ChatGate.browsingNow()
         val loaded = KidsLock.chats(everything, allowed)
         val withStarred = mergeStarred(everything, loaded, starred, ChatGate.allowed.value)
         _state.value = when {

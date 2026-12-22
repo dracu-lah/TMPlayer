@@ -63,6 +63,11 @@ object LibraryIndex {
     /** Goes up whenever what [query] would answer may have changed, the gates aside. */
     val version: StateFlow<Int> get() = changes
 
+    private val removed = MutableStateFlow(0)
+
+    /** Goes up when a video or a chat is taken out, which the file must hear of at once. */
+    val removals: StateFlow<Int> get() = removed
+
     /**
      * Videos a page listed. [stamp] is the profile the page was asked for: an answer arriving after
      * a switch is dropped. Cheap: the names are read later, off the caller's thread.
@@ -81,27 +86,32 @@ object LibraryIndex {
     /** Messages Telegram says are deleted. */
     fun remove(chatId: Long, messageIds: Collection<Long>) {
         if (messageIds.isEmpty()) return
-        lock.locked {
+        val dropped = lock.locked {
             drain()
+            var any = !read
             for (messageId in messageIds) {
                 val id = "$chatId:$messageId"
-                entries.remove(id)
+                if (entries.remove(id) != null) any = true
                 if (!read) gone.add(id)
             }
+            any
         }
         changed()
+        if (dropped) removed.update { it + 1 }
     }
 
     /** A chat the account left: nothing of it is kept. [stamp] is the profile that left it. */
     fun removeChat(chatId: Long, stamp: AccountStamp? = null) {
+        var dropped = false
         val taken = lock.locked {
             if (stamp != null && stamp != owner) return@locked false
             drain()
-            entries.values.removeAll { it.chatId == chatId }
+            dropped = entries.values.removeAll { it.chatId == chatId } || !read
             if (!read) goneChats.add(chatId)
             true
         }
         if (taken) changed()
+        if (dropped) removed.update { it + 1 }
     }
 
     /** Genre bits by [LibraryEntry.id], learnt [at] epoch seconds. An id not held is skipped. */

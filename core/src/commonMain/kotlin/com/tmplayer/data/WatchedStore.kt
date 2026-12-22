@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import okio.Path.Companion.toPath
 import java.io.File
@@ -53,9 +52,11 @@ class WatchedStore(private val store: DataStore<Preferences>) {
      * out ([ChatGate]). The ticks in [watched] are not screened: a grid only ever shows a chat the
      * lock already let through.
      */
-    val history: Flow<List<WatchedRecord>> = read { prefs ->
-        decodeAll(prefs).sortedByDescending { it.watchedAt }
-    }.combine(ChatGate.allowed) { records, allowed -> KidsLock.filter(records, allowed) { it.chatId } }
+    val history: Flow<List<WatchedRecord>> = ChatGate.gated(
+        read { prefs ->
+            decodeAll(prefs).sortedByDescending { it.watchedAt }
+        },
+    ) { records, allowed -> KidsLock.filter(records, allowed) { it.chatId } }
 
     suspend fun isWatched(chatId: Long, messageId: Long): Boolean =
         store.data.first()[keyOf(chatId, messageId)] != null

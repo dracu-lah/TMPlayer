@@ -48,6 +48,13 @@ class LibraryIndexDisk(private val base: File) {
                 runCatching { save() }.onFailure { Logger.w(TAG, "the video index was not saved", it) }
             }
         }
+        // A removal does not wait out the settle: a switch within it would leave the file as it was.
+        val seen = LibraryIndex.removals.value
+        scope.launch {
+            LibraryIndex.removals.collect {
+                if (it != seen) runCatching { save() }.onFailure { e -> Logger.w(TAG, "the video index was not saved", e) }
+            }
+        }
         scope.launch {
             Td.videoChanges.collect { if (it is VideoChange.Removed) LibraryIndex.remove(it.chatId, it.messageIds) }
         }
@@ -97,11 +104,12 @@ class LibraryIndexDisk(private val base: File) {
     suspend fun save() {
         load()
         withContext(Dispatchers.IO) {
-            // The entries' own profile, not the open one: a switch moves the stamp before the index.
-            val (owner, at, snapshot) = LibraryIndex.snapshot()
-            val text = LibraryCodec.encode(snapshot)
-            val file = Accounts.scopedFile(base, owner)
+            // The snapshot is taken inside the lock: of two saves the later one is the newer.
             synchronized(lock) {
+                // The entries' own profile, not the open one: a switch moves the stamp before the index.
+                val (owner, at, snapshot) = LibraryIndex.snapshot()
+                val text = LibraryCodec.encode(snapshot)
+                val file = Accounts.scopedFile(base, owner)
                 // Signed out or switched since the snapshot: it is nobody's to write.
                 if (at != LibraryIndex.epoch() || !owner.isCurrent || written == (file to text)) return@synchronized
                 file.parentFile?.mkdirs()

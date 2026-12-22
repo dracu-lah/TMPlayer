@@ -376,6 +376,9 @@ object Accounts {
             was
         }
 
+        // Before the stores show the new profile's keys: its records never meet the last one's lists.
+        ChatGate.close()
+        AddedChats.close()
         folder.value = next
         ProfileTurn.open(current)
         before.cancel()

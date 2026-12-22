@@ -640,7 +640,7 @@ class ChatRepository(private val td: TdlClient) {
         limit: Int = AllChatsSearch.PAGE_SIZE,
         filters: SearchFilters = SearchFilters(),
     ): AllChatsPage = withContext(Dispatchers.IO) {
-        val kids = ChatGate.allowed.value
+        val kids = ChatGate.awaitReady()
         val order = added.filter { KidsLock.allows(kids, it) }
         val window = order.drop(cursor.chatsSearched).take(AllChatsSearch.CHATS_PER_PAGE)
         val reached = (cursor.chatsSearched + window.size).coerceAtMost(order.size)
@@ -677,7 +677,7 @@ class ChatRepository(private val td: TdlClient) {
         filters: SearchFilters = SearchFilters(),
         waitFloods: Boolean = false,
     ): AllChatsPage? = withContext(Dispatchers.IO) {
-        if (!KidsLock.allows(ChatGate.allowed.value, chatId)) return@withContext null
+        if (!KidsLock.allows(ChatGate.awaitReady(), chatId)) return@withContext null
         val chat = td.getChat(chatId).valueOrNull ?: return@withContext null
         val summary = summarise(chat, Td.myId())
         if (!filters.includeArchived && summary.isArchived) return@withContext null

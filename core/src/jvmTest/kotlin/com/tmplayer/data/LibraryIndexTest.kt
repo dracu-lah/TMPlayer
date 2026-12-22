@@ -7,6 +7,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -357,6 +362,58 @@ class LibraryIndexTest {
         val result = ask()
         assertEquals(listOf(5L, 4L, 3L), ids(result))
         assertTrue(result.truncated)
+    }
+
+    private class FakeGates : AllowedChatsSource, AddedChatsSource {
+        val kids = mapOf<String?, MutableStateFlow<Set<Long>?>>(null to MutableStateFlow(setOf(1L)), "bbbbbb" to MutableStateFlow(null))
+        override val kidsAllowedChats = Accounts.activeFolder.flatMapLatest { kids.getValue(it).filterNotNull() }
+        override val addedChats = Accounts.activeFolder.map { AddedChoice(AddedMode.All) }
+    }
+
+    @Test
+    fun `followed gates answer only for the profile open after a real switch`() = runBlocking {
+        Accounts.resetForTest()
+        val book = Accounts.open(dir)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val source = FakeGates()
+        try {
+            disk.install(scope = scope)
+            ChatGate.follow(source)
+            AddedChats.follow(source)
+            LibraryIndex.note(listOf(video(1), video(2, chat = 2)), Accounts.stamp)
+            withTimeout(5_000) { LibraryIndex.results(LibraryQuery()).first { it.cards == 1 } }
+            book.update { it.copy(profiles = it.profiles + Profile("b", "bbbbbb"), activeId = "b") }
+            LibraryIndex.note(listOf(video(3, chat = 3), video(4, chat = 1)), Accounts.stamp)
+            // The new profile's lock is not read: nothing is answered.
+            assertFalse(LibraryIndex.shows(3))
+            assertFalse(LibraryIndex.shows(1))
+            source.kids.getValue("bbbbbb").value = setOf(3L)
+            withTimeout(5_000) { LibraryIndex.results(LibraryQuery()).first { ids(it) == listOf(3L) } }
+            assertFalse(LibraryIndex.shows(1))
+        } finally {
+            scope.cancel()
+            ChatGate.unfollowForTest()
+            AddedChats.unfollowForTest()
+            Accounts.resetForTest()
+        }
+    }
+
+    @Test
+    fun `a removal is written at once, without waiting for the save to settle`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            disk.install(scope = scope)
+            LibraryIndex.note(listOf(video(1), video(2, chat = 2), video(3, chat = 3)))
+            disk.save()
+            fun kept() = LibraryCodec.decode(file.readText())!!.entries.map { it.messageId }.sorted()
+            LibraryIndex.remove(1, listOf(1))
+            // Well inside the five seconds the other changes wait.
+            withTimeout(2_000) { while (kept() != listOf(2L, 3L)) delay(5) }
+            LibraryIndex.removeChat(3)
+            withTimeout(2_000) { while (kept() != listOf(2L)) delay(5) }
+        } finally {
+            scope.cancel()
+        }
     }
 
     private fun many(count: Int) = (1L..count).map {

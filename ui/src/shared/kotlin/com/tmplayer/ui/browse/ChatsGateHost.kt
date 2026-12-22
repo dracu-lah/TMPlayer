@@ -85,7 +85,9 @@ fun rememberChatsGate(chatsViewModel: ChatListViewModel, setupPending: Boolean, 
     val waitedOut by remember {
         waitedOutFlow(snapshotFlow { armed }, Setup.WAIT_FOR_CHATS_MS)
     }.collectAsState(initial = false)
-    if (!loaded || !signedIn) return ChatsGate.Move.None
+    val kidsRead by ChatGate.loaded.collectAsState()
+    // Closed until read is not "a child's profile".
+    if (!loaded || !signedIn || (!kidsRead && ChatGate.following)) return ChatsGate.Move.None
     val total = remember(everything, kids) { KidsLock.chats(everything, kids).size }
     return ChatsGate.decide(
         mode = choice.mode,
@@ -163,6 +165,7 @@ fun rememberSetupFlow(
     val choice by AddedChats.choice.collectAsState()
     val loaded by AddedChats.loaded.collectAsState()
     val kids by ChatGate.allowed.collectAsState()
+    val kidsRead by ChatGate.loaded.collectAsState()
     val state by chatsViewModel.state.collectAsState()
     val everything by chatsViewModel.everything.collectAsState()
     val connected by Td.connected.collectAsState()
@@ -175,7 +178,8 @@ fun rememberSetupFlow(
     return SetupFlow.next(
         SetupFlow.Inputs(
             pending = signedIn && setupPending,
-            answerLoaded = loaded,
+            // Closed until read is not "a child's profile", which would end the setup.
+            answerLoaded = loaded && (kidsRead || !ChatGate.following),
             mode = choice.mode,
             replay = replay,
             kidsLocked = kids != null,

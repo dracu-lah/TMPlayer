@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -7,7 +8,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -60,9 +64,9 @@ object KidsLock {
  * store to hand: the repository's search and recent videos, and the shared chat list.
  *
  * Filled from the store by [follow], once per process (the Android `App`, the desktop `main`).
- * Until the first value arrives [awaitReady] holds a caller for a moment, so a cold start does
- * not flash every chat before the lock is read; in a process that never follows a store (the
- * tests, the promo fixture) it does not wait at all.
+ * Until the open profile's value arrives, at a cold start or after a switch, [allowed] is closed
+ * while the lock is or may be on and [awaitReady] holds a caller for a moment; in a process that
+ * never follows a store (the tests, the promo fixture) nothing waits.
  */
 object ChatGate {
     private val state = MutableStateFlow<Set<Long>?>(null)
@@ -73,7 +77,14 @@ object ChatGate {
     internal val readFor: StateFlow<AccountStamp> = turn.asStateFlow()
 
     @Volatile
-    private var following = false
+    var following = false
+        private set
+
+    private var job: Job? = null
+
+    /** A test's "not read yet" in a process that follows no store ([unreadForTest]). */
+    @Volatile
+    private var held = false
 
     /**
      * The chats the kids lock allows, or null while it is off. This is the lock ALONE: a list that
@@ -94,6 +105,38 @@ object ChatGate {
             .stateIn(Background.scope, SharingStarted.Eagerly, AddedChats.gate(state.value, AddedChats.ids.value))
     }
 
+    /**
+     * [browsing] worked out now, from what [allowed] and the added chats hold this instant:
+     * [browsing] itself is a dispatch behind them.
+     */
+    fun browsingNow(): Set<Long>? = AddedChats.gate(state.value, AddedChats.ids.value)
+
+    /** Emits whenever either gate is read or changes, an equal value read for a new profile included. */
+    val readings: Flow<Unit>
+        get() = combine(state, turn, ready, AddedChats.ids, AddedChats.readFor, AddedChats.loaded) { }
+
+    /**
+     * Whether [allowed] is the open profile's stored lock. Always true in a process that follows no
+     * store (the tests, the promo fixture).
+     */
+    fun readNow(): Boolean = if (!following && !held) true else ready.value && turn.value == ProfileTurn.now
+
+    /** Waits, however long it takes, until both gates hold the open profile's values. */
+    suspend fun untilRead() {
+        val _ = combine(readings, ProfileTurn.opened) { _, _ -> }.first { readNow() && AddedChats.readNow() }
+    }
+
+    /**
+     * [source] as the kids lock lets it through, for a viewer's own records. Nothing is passed on
+     * until the open profile's lock is read, so a new profile's records never meet the last one's
+     * list, nor the "off" that stands before the first read.
+     */
+    fun <T, R> gated(source: Flow<T>, screen: (T, Set<Long>?) -> R): Flow<R> =
+        combine(source, readings) { value, _ -> value }
+            .filter { readNow() }
+            .map { screen(it, state.value) }
+            .distinctUntilChanged()
+
     /** [browsing], after waiting briefly for both the lock and the choice to be read. */
     suspend fun awaitBrowsing(): Set<Long>? = AddedChats.gate(awaitReady(), AddedChats.awaitReady())
 
@@ -101,7 +144,9 @@ object ChatGate {
     fun follow(store: AllowedChatsSource) {
         if (following) return
         following = true
-        Background.scope.launch {
+        // Closed until read: the lock may be on, and a lock that fails open is not a lock.
+        if (!ready.value) state.value = emptySet()
+        job = Background.scope.launch {
             // Subscribed anew for each profile: nothing of the last one's can arrive afterwards.
             ProfileTurn.opened.collectLatest { stamp ->
                 store.kidsAllowedChats.collect { chats -> take(chats, stamp) }
@@ -110,8 +155,8 @@ object ChatGate {
     }
 
     /**
-     * True once the stored lock has been read (or set): until then [allowed] is null, which reads as
-     * "off", so nothing may be drawn from a cache before it ([EarlyHome]).
+     * True once the stored lock has been read (or set) in this process, so nothing is drawn from a
+     * cache before it ([EarlyHome]). A switch does not clear it: see [readNow].
      */
     val loaded: StateFlow<Boolean> = ready.asStateFlow()
 
@@ -119,6 +164,9 @@ object ChatGate {
     fun set(chats: Set<Long>?) = take(chats, ProfileTurn.now)
 
     private fun take(chats: Set<Long>?, stamp: AccountStamp) {
+        // A late answer of the last profile's subscription.
+        if (stamp != ProfileTurn.now) return
+        held = false
         state.value = chats
         turn.value = stamp
         ready.value = true
@@ -126,14 +174,37 @@ object ChatGate {
 
     /** Back to "not read yet", as at a cold start before the store answers. For tests. */
     fun unreadForTest() {
+        held = true
         state.value = null
         ready.value = false
     }
 
-    /** Waits, briefly, for the stored lock to be read, then answers with it. */
+    /**
+     * Another profile is opening (`Accounts`, before the stores show its keys): while the lock is
+     * on nothing is let through until the new profile's list is read. The lock is the device's, so
+     * one that is off stays off.
+     */
+    internal fun close() {
+        if (state.value != null) state.value = emptySet()
+    }
+
+    /** Stops following the store, for a test that followed a fake one. */
+    internal fun unfollowForTest() {
+        job?.cancel()
+        job = null
+        following = false
+    }
+
+    /**
+     * The open profile's list, after waiting briefly for it to be read. Not read in time, it fails
+     * closed: no chats while the lock is, or may be, on.
+     */
     suspend fun awaitReady(): Set<Long>? {
-        if (following && !ready.value) withTimeoutOrNull(READY_WAIT_MS) { ready.first { it } }
-        return state.value
+        if (!readNow()) {
+            withTimeoutOrNull(READY_WAIT_MS) { combine(ready, turn, ProfileTurn.opened) { _, _, _ -> }.first { readNow() } }
+        }
+        val chats = state.value
+        return if (readNow() || chats == null) chats else emptySet()
     }
 
     private const val READY_WAIT_MS = 2_000L
