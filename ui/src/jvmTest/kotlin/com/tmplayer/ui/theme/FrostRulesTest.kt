@@ -20,11 +20,42 @@ class FrostRulesTest {
     fun tearDown() = reset()
 
     private fun reset() {
-        Frost.wanted = true
+        Frost.wanted = null
         Frost.highContrast = false
         Motion.lowEnd = false
         Motion.television = false
         Frost.deviceCapable = true
+        Frost.startsOn = true
+    }
+
+    @Test
+    fun `untouched follows the device, a choice wins over it`() {
+        Frost.deviceCapable = false
+        assertFalse("automatic on a slow phone", Frost.allowed)
+        Frost.wanted = true
+        assertTrue("turned on by hand", Frost.allowed)
+        Frost.highContrast = true
+        assertFalse("high contrast still wins", Frost.allowed)
+        reset()
+        Motion.lowEnd = true
+        assertFalse("automatic on a low-end device", Frost.allowed)
+        Frost.wanted = true
+        assertTrue(Frost.allowed)
+        Frost.wanted = null
+        Motion.lowEnd = false
+        assertTrue("back to automatic", Frost.allowed)
+    }
+
+    @Test
+    fun `where it starts off, a capable phone draws none until pressed, and nothing calls it slow`() {
+        Frost.startsOn = false
+        assertFalse(Frost.allowed)
+        assertTrue("turning it on needs no warning", Frost.canCope)
+        Frost.wanted = true
+        assertTrue(Frost.allowed)
+        Frost.deviceCapable = false
+        assertFalse(Frost.canCope)
+        assertTrue("the choice wins", Frost.allowed)
     }
 
     @Test

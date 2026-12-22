@@ -108,6 +108,35 @@ object DeviceFitRules {
     }
 }
 
+/** What a settings row says about a heavy effect the device has a say in. */
+enum class SpeedNote {
+    /** The row's ordinary words. */
+    None,
+
+    /** The device has the effect off for speed, and the viewer has not turned it on. */
+    DeviceHolds,
+
+    /** The viewer turned it on where the device had it off for speed. */
+    ChoseAgainst,
+}
+
+/**
+ * The rule every such switch follows. A heavy effect is the frosted bar, motion or full size
+ * pictures; [held] says this device has it off for speed, [choice] is what the viewer stored (null
+ * while never touched) and [drawn] is whether the effect is on now. Only turning it on where it is
+ * held asks first.
+ */
+object SpeedRules {
+    fun note(held: Boolean, choice: Boolean?, drawn: Boolean): SpeedNote = when {
+        !held -> SpeedNote.None
+        !drawn -> SpeedNote.DeviceHolds
+        choice != null -> SpeedNote.ChoseAgainst
+        else -> SpeedNote.None
+    }
+
+    fun asks(held: Boolean, turningOn: Boolean): Boolean = held && turningOn
+}
+
 /**
  * The verdict the screenshot fixture and a debug build can force (`--ez lowend true`), so the
  * setup step, the Settings card and the hint can be seen on a device that is not low-end. Nothing
