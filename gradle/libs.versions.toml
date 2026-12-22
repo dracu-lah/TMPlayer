@@ -12,7 +12,7 @@ agp = "9.5.3"
 # :desktop apply the multiplatform and jvm plugins at this version. 2.5.0 (2026-12-05) lists Gradle
 # up to 9.8.1 and AGP up to 9.4.1 as fully supported.
 kotlin = "2.5.0"
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 # The launch splash (minSdk 21): the branded icon on the window colour, Android 6 to 17 alike.
 coreSplashscreen = "1.2.0"
 # Compiles the baseline profile on sideloaded APKs and Android 7 to 11 TVs. Pure AndroidX.
@@ -43,7 +43,7 @@ nextlib = "1.11.1-0.16.0"
 # (2026-11-23) carries libVLC 3.0.25 like 3.7.7, same files, minSdk 17; 4.0.0-eap is not stable.
 libvlc = "3.7.8"
 leanback = "1.2.0"
-fragment = "1.9.1"
+fragment = "1.9.2"
 # The fingerprint or face on the app lock (WP-41): 1.1.0 is the stable line that supports API 23 and Android 6.
 # Held (2026-12-05): 1.4.0, the next stable, declares minSdk 24.
 biometric = "1.1.0"
@@ -51,10 +51,10 @@ biometric = "1.1.0"
 datastore = "1.2.1"
 # Crash reporting, and only when the viewer switches it on. Core alone: the "sentry-android"
 # umbrella pulls in NDK, fragment, Compose and Room integrations, none of which this needs.
-sentry = "8.67.0"
+sentry = "8.69.0"
 # Only for the R8 mapping: a UUID in the APK and the mapping uploaded under it, so a report's
 # stack trace reads as the source does. Every other feature of the plugin is off (app/build.gradle.kts).
-sentryGradle = "6.28.0"
+sentryGradle = "6.29.0"
 junit = "4.13.2"
 # Draws the TV player's Compose overlays on the JVM, so a screen that cannot compose fails CI.
 # 4.18 sets up SDK 36 on JDK 21 (4.17 could not: every test without @Config(sdk) failed once
@@ -85,7 +85,7 @@ mediamp = "0.5.2"
 appdirs = "1.5.0"
 # Material3 for Compose Multiplatform 1.12 (maps to Jetpack Material3 1.5 alphas); icons stay on
 # the last published core set, the same handful :app uses.
-cmpMaterial3 = "1.12.0-alpha03"
+cmpMaterial3 = "1.13.0-rc01"
 # Desktop OS services (com.tmplayer.desktop.os). dbus-java carries MPRIS and the Linux sleep
 # inhibit; its native unix socket transport needs nothing beyond JDK 16+. JNA is pinned to what
 # Compose, mediamp and FileKit already resolve to, so the classpath carries one copy.
@@ -165,8 +165,8 @@ nextlib-media3ext = { group = "io.github.anilbeesetti", name = "nextlib-media3ex
 libvlc-all = { group = "org.videolan.android", name = "libvlc-all", version.ref = "libvlc" }
 # What nextlib-media3ext's POM depends on, for the AAR scripts/build-media3ext.sh builds from source.
 # Held with nextlib (2026-12-05): 0.19.0's POM wants annotation 1.11.0 and errorprone 2.51.0.
-androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.10.0" }
-errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_annotations", version = "2.50.0" }
+androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.11.0" }
+errorprone-annotations = { group = "com.google.errorprone", name = "error_prone_annotations", version = "2.54.0" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 # The multiplatform half of DataStore, which is all `:core` needs: no Context, just a path.
 androidx-datastore-preferences-core = { group = "androidx.datastore", name = "datastore-preferences-core", version.ref = "datastore" }
