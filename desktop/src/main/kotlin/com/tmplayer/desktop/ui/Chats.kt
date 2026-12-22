@@ -88,7 +88,6 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
-import com.tmplayer.ui.browse.filterChats
 import com.tmplayer.ui.browse.isSelected
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.pressScale
@@ -209,9 +208,7 @@ fun ChatsPage(
             LaunchedEffect(data.chats) { state.noteChatTitles(data.chats) }
             val filter = state.chatFilter
             val sort = state.chatSort
-            val visible = remember(data, section, favourites, query, filter, sort, chatFolder) {
-                filterChats(data.chatsFor(section), section, favourites, query, filter, sort, chatFolder)
-            }
+            val visible = com.tmplayer.ui.browse.rememberFilteredChats(data.chatsFor(section), section, favourites, query, filter, sort, chatFolder)
             if (visible.isEmpty()) {
                 val folderRead = chatFolder?.let { folderStatus.read(it) }
                 val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead)
@@ -270,7 +267,7 @@ fun ChatsPage(
                     actions = ChatRowActions(
                         allChatsOn = !com.tmplayer.data.AddedChats.removable(addedChoice),
                         onTurnOffAll = {
-                            val whole = !model.paging.value.more && !model.paging.value.partial
+                            val whole = model.wholeList()
                             scope.launch {
                                 runCatching { state.settings.turnOffAllChats(model.everything.value, whole) }
                                     .onFailure { System.err.println("Chats: turning off All chats failed: $it") }
