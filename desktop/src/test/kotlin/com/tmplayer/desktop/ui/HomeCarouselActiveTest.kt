@@ -122,6 +122,23 @@ class HomeCarouselActiveTest {
     }
 
     @Test
+    fun `on a software renderer the page does not turn by itself and the dot does not fill`() = moving {
+        val lowEnd = Motion.lowEnd
+        Motion.lowEnd = true
+        try {
+            show()
+            val at = position()
+            wait(Motion.HeroAdvanceMs * 2)
+            mainClock.advanceTimeByFrame()
+            assertEquals(at, position(), 0f)
+            onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertDoesNotExist()
+            end()
+        } finally {
+            Motion.lowEnd = lowEnd
+        }
+    }
+
+    @Test
     fun `covered part way through a turn, it lands on a whole page and stays`() = moving {
         show()
         val at = position()

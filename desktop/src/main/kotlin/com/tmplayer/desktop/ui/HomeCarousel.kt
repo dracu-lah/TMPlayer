@@ -197,7 +197,8 @@ internal fun FeaturedCarousel(
             delay(TOUCH_HOLD_MS)
             touchHeld = false
         }
-        val auto = count > 1 && !still
+        // Drawn by the processor (RenderCheck), the pages turn only when asked.
+        val auto = count > 1 && !still && !Motion.lowEnd
         val paused = !active || hovered || focusedWithin || dragged || touchHeld
         // Ticks a pixel of the dot's fill at a time ([runHeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
