@@ -238,7 +238,7 @@ fun rememberTitleLogoReady(meta: MetaInfo?, metaSettled: Boolean): Boolean {
 private fun logoInMemory(online: OnlineMetadata, meta: MetaInfo): Boolean {
     val answer = online.peekLogo(meta) ?: return false
     val url = answer.url ?: return true
-    return Thumbnails.peekOnline(url, LOGO_PIXELS) != null && LogoTone.known(url) != null
+    return Thumbnails.peekOnline(url, LOGO_PIXELS)?.let { LogoTone.known(url, it) } != null
 }
 
 /**
@@ -681,7 +681,7 @@ fun TitleArt(
     // some TMDB uploads are black ink on a clear ground: a white logo on a light page or a near-black
     // one (< 0.15 luminance) on a dark page is set in the page's ink, its shape kept, and transparent
     // PNG margins are trimmed in the same pixel scan. Kept per logo for frame-1 reuse.
-    var scan by remember(url, shown) { mutableStateOf(url?.let { LogoTone.known(it) }) }
+    var scan by remember(url, shown) { mutableStateOf(if (url != null && shown != null) LogoTone.known(url, shown) else null) }
     LaunchedEffect(url, shown) {
         if (url == null || shown == null || scan != null) return@LaunchedEffect
         scan = withContext(Dispatchers.Default) { LogoTone.of(url, shown) }
@@ -833,7 +833,7 @@ fun rememberCachedTitleLogo(meta: MetaInfo?): TitleLogo? {
     return remember(meta, enabled) {
         val url = if (meta != null && enabled) online.peekLogo(meta)?.url else null
         val picture = url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS) }
-        val scan = url?.let { LogoTone.known(it) }
+        val scan = if (url != null && picture != null) LogoTone.known(url, picture) else null
         if (picture != null && scan != null) TitleLogo(picture, scan) else null
     }
 }
@@ -1066,7 +1066,7 @@ suspend fun prefetchTitleLogo(info: MetaInfo) {
     val picture = Thumbnails.peekOnline(url, LOGO_PIXELS)
         ?: Thumbnails.online(url, LOGO_PIXELS, alpha = true) { online.image(url) }
         ?: return
-    if (LogoTone.known(url) == null) withContext(Dispatchers.Default) { LogoTone.of(url, picture) }
+    if (LogoTone.known(url, picture) == null) withContext(Dispatchers.Default) { LogoTone.of(url, picture) }
 }
 
 /** One pass over a decoded title logo: its bright/dark ink verdict and its trimmed opaque bounds. */
@@ -1080,16 +1080,21 @@ internal data class LogoScan(
     val height: Int,
 )
 
-/** Each title logo's [LogoScan] seen this run, by its address. */
+/**
+ * Each title logo's [LogoScan] seen this run, by its address and the size of the picture read: the
+ * box is in that picture's pixels, and one address is decoded at more than one size.
+ */
 internal object LogoTone {
     private val verdicts = com.tmplayer.data.SizedLru<String, LogoScan>(LOGO_TONES) { 1 }
 
-    fun known(url: String): LogoScan? = verdicts.get(url)
+    fun known(url: String, picture: ImageBitmap): LogoScan? = verdicts.get(key(url, picture))
 
     fun of(url: String, picture: ImageBitmap): LogoScan =
-        verdicts.get(url) ?: runCatching { scanLogo(picture) }
+        known(url, picture) ?: runCatching { scanLogo(picture) }
             .getOrElse { LogoScan(bright = false, dark = false, left = 0, top = 0, width = picture.width.coerceAtLeast(1), height = picture.height.coerceAtLeast(1)) }
-            .also { verdicts.put(url, it) }
+            .also { verdicts.put(key(url, picture), it) }
+
+    private fun key(url: String, picture: ImageBitmap) = "$url ${picture.width}x${picture.height}"
 }
 
 /** Logos whose scan [LogoTone] keeps: a few ints each, many carousels' worth. */

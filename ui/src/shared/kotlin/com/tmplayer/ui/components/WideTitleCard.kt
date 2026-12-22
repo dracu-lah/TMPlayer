@@ -564,7 +564,7 @@ private fun rememberWideCardLogo(
         bitmap = Thumbnails.online(url, WIDE_CARD_LOGO_PIXELS, alpha = true) { online.image(url) }
     }
     val shown = bitmap ?: return null
-    var scan by remember(url, shown) { mutableStateOf(url?.let { LogoTone.known(it) }) }
+    var scan by remember(url, shown) { mutableStateOf(url?.let { LogoTone.known(it, shown) }) }
     LaunchedEffect(url, shown) {
         if (scan != null) return@LaunchedEffect
         scan = withContext(Dispatchers.Default) {
