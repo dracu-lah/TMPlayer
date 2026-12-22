@@ -101,7 +101,8 @@ object Translator {
 
     /**
      * [tag]'s keys and texts: the catalog handed to [provide], else the flat file the build wrote,
-     * else the JSON. Null when there is no readable catalog.
+     * else the JSON, which the Android package carries for English alone. Null when there is no
+     * readable catalog, and that language then reads in English.
      */
     private fun texts(tag: String): Map<String, String>? =
         provided[tag]?.let { fromJson(tag, it) }
@@ -112,7 +113,7 @@ object Translator {
     internal fun textsFrom(tag: String, flat: String?, json: String?): Map<String, String>? {
         if (flat != null) {
             FlatCatalog.read(flat)?.let { return it }
-            Logger.w(TAG, "i18n/$tag.flat is damaged, reading the JSON")
+            Logger.w(TAG, "i18n/$tag.flat is damaged")
         }
         return json?.let { fromJson(tag, it) }
     }

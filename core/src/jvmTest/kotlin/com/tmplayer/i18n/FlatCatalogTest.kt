@@ -3,9 +3,11 @@ package com.tmplayer.i18n
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 
 /**
@@ -89,6 +91,36 @@ class FlatCatalogTest {
         assertEquals(mapOf("a.b" to "Flat"), Translator.textsFrom("fr", "tmflat1\t1\na.b\tFlat\n", json))
         assertNull(Translator.textsFrom("fr", null, null))
         assertNull(Translator.textsFrom("fr", "garbage", "not json"))
+    }
+
+    @Test
+    fun `a damaged flat file with no json beside it reads in english`() {
+        // What the Android package holds for every language but English. `xx-broken.flat` is a
+        // test resource cut off in its second line.
+        val messages = Translator.load("xx-broken")
+        assertEquals("xx-broken", messages.tag)
+        assertEquals(Translator.english().commonRetry, messages.commonRetry)
+        assertEquals(false, Translator.hasCatalog("xx-broken"))
+    }
+
+    /** Run with TM_APK set to a built APK: what is really in the package, read by the app's reader. */
+    @Test
+    fun `every language loads from the packaged apk`() {
+        val path = System.getenv("TM_APK")
+        assumeTrue("TM_APK is not set", !path.isNullOrEmpty())
+        ZipFile(path).use { apk ->
+            fun text(name: String) = apk.getEntry(name)?.let { apk.getInputStream(it).readBytes().decodeToString() }
+            val english = Translator.textsFrom("en", text("i18n/en.flat"), null)!!.mapValues { LazyPattern(it.value) }
+            assertEquals(Translator.parse(File(dir, "en.json").readText()), Translator.parse(text("i18n/en.json")!!))
+            for (file in catalogs) {
+                val tag = file.nameWithoutExtension
+                val read = FlatCatalog.read(text("i18n/$tag.flat") ?: throw AssertionError("no flat $tag"))
+                assertEquals(tag, Translator.parse(file.readText()), read)
+                Translator.build(tag, file.readText(), english).commonRetry
+            }
+            val json = apk.entries().asSequence().map { it.name }.filter { it.startsWith("i18n/") && it.endsWith(".json") }
+            assertEquals(listOf("i18n/en.json"), json.toList())
+        }
     }
 
     @Test
