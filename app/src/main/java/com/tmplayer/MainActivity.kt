@@ -587,12 +587,9 @@ class MainActivity : FragmentActivity() {
                     return@launch
                 }
             }
-            val choice = runCatching { SettingsStore(this@MainActivity).defaultPlayerNow() }.getOrDefault(com.tmplayer.player.PlayerChoice.TmPlayer)
-            if (choice == com.tmplayer.player.PlayerChoice.TmPlayer) {
+            // Another player, or a question, waits for the shell, which plays it as any other press does.
+            if (!com.tmplayer.player.ExternalPlayRouter.homeTap(SettingsStore(this@MainActivity), video.toMediaItem(), video.chatTitle)) {
                 startActivity(PlayerActivity.intent(this@MainActivity, video.toMediaItem(), video.chatTitle))
-            } else {
-                // Another player, or a question: the shell plays it as any other press does.
-                com.tmplayer.player.ExternalPlayRouter.asked.value = com.tmplayer.player.ExternalPlayRouter.HomePress(video.toMediaItem(), video.chatTitle)
             }
         }
     }
@@ -1988,9 +1985,9 @@ private fun Root() {
     val homeAsk by com.tmplayer.player.ExternalPlayRouter.asked.collectAsStateWithLifecycle()
     LaunchedEffect(homeAsk) {
         val press = homeAsk ?: return@LaunchedEffect
-        com.tmplayer.player.ExternalPlayRouter.asked.value = null
-        // Another profile was picked meanwhile: the press was not its own.
-        if (press.owner == com.tmplayer.data.Accounts.stamp) openStored(press.item, press.chatTitle)
+        val allowed = com.tmplayer.player.ExternalPlayRouter.mayStillPlay(settings, press)
+        // Cleared after the check: clearing restarts this effect.
+        if (com.tmplayer.player.ExternalPlayRouter.asked.compareAndSet(press, null) && allowed) openStored(press.item, press.chatTitle)
     }
 
     /**

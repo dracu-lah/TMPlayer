@@ -12,8 +12,10 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import com.tmplayer.data.AccountStamp
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.FormFactor
+import com.tmplayer.data.GoneReason
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.PlayAll
@@ -260,13 +262,13 @@ class ExternalPlayRouterTest {
     }
 
     @Test
-    fun `the kids lock keeps every choice here and says so once`() {
+    fun `the kids lock keeps every choice here and says so on every press`() {
         ChatGate.set(setOf(1L))
         try {
             assertFalse(press())
             assertEquals(L.externalKidsLock, note())
             assertFalse(press())
-            assertNull(note())
+            assertEquals(L.externalKidsLock, note())
             assertTrue(launched.isEmpty())
         } finally {
             ChatGate.set(null)
@@ -312,6 +314,51 @@ class ExternalPlayRouterTest {
         ExternalPlayRouter.launcher = { throw android.content.ActivityNotFoundException() }
         assertTrue(press())
         answer(vlc) { played == 2 }
+    }
+
+    @Test
+    fun `a video deleted from its chat plays here with no word about Telegram`() {
+        ExternalPlayRouter.lookup = { _, _ -> MessageLookup.Gone(GoneReason.Deleted) }
+        assertFalse(press())
+        assertNull(note())
+        assertTrue(launched.isEmpty())
+    }
+
+    @Test
+    fun `a Play next tap is played at once, or waits for the shell and then asks`() {
+        use(PlayerChoice.TmPlayer)
+        assertFalse(runBlocking { ExternalPlayRouter.homeTap(settings, item(), "Chat") })
+        assertNull(ExternalPlayRouter.asked.value)
+        use(PlayerChoice.Ask)
+        assertTrue(runBlocking { ExternalPlayRouter.homeTap(settings, item(), "Chat") })
+        val waiting = requireNotNull(ExternalPlayRouter.asked.value)
+        assertTrue(runBlocking { ExternalPlayRouter.mayStillPlay(settings, waiting) })
+        assertTrue(press(waiting.item))
+        assertNotNull(ExternalPlayRouter.chooser.value)
+    }
+
+    @Test
+    fun `a home press that is old, another profile's or locked out is not played`() {
+        fun may(press: ExternalPlayRouter.HomePress) = runBlocking { ExternalPlayRouter.mayStillPlay(settings, press) }
+        val fresh = ExternalPlayRouter.HomePress(item(), "Chat")
+        assertTrue(may(fresh))
+        assertFalse(may(fresh.copy(at = fresh.at - 60_000)))
+        assertFalse(may(fresh.copy(owner = AccountStamp(-1, "other"))))
+        ChatGate.set(setOf(99L))
+        try {
+            assertFalse(may(fresh))
+        } finally {
+            ChatGate.set(null)
+        }
+    }
+
+    @Test
+    fun `a cast says why the other player is not used, without the player becoming ready`() {
+        val here = java.io.File("src/main/java/com/tmplayer/player/PlayerActivity.kt")
+        val source = (if (here.exists()) here else java.io.File("app/${here.path}")).readText()
+        val unprepared = source.substringAfter("if (cast?.connected != true && cast?.casting != true) {\n                built.prepare()")
+            .substringBefore("player = exo")
+        assertTrue("} else {" in unprepared && "ExternalPlayRouter.takeNote(chatId, messageId)" in unprepared)
     }
 
     private fun windowHoldsFocus(tv: Boolean) {

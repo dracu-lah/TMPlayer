@@ -22,6 +22,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -4134,6 +4135,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 built.prepare()
                 built.playWhenReady = startPlayWhenReady
                 markStart("prepare asked", STAGE_PREPARED)
+            } else {
+                // This player is never ready here, so why the chosen external player was not used is
+                // said now; a system toast, as the cast screen covers the player's own lines.
+                ExternalPlayRouter.takeNote(chatId, messageId)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
             }
         }
         player = exo

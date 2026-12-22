@@ -10,9 +10,12 @@ import com.tmplayer.cast.CastSessionState
 import com.tmplayer.data.AccountOwner
 import com.tmplayer.data.AccountStamp
 import com.tmplayer.data.Accounts
+import com.tmplayer.data.AppLockSession
 import com.tmplayer.data.Archives
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.DiskSpace
+import com.tmplayer.data.GoneVideos
+import com.tmplayer.data.KidsLock
 import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.LocalVideo
@@ -37,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -94,10 +98,40 @@ object ExternalPlayRouter {
     val noRoom: StateFlow<NoRoom?> = _noRoom
 
     /** A video pressed on the home screen, with the profile that pressed it. */
-    data class HomePress(val item: MediaItem, val chatTitle: String, val owner: AccountStamp = Accounts.stamp)
+    data class HomePress(
+        val item: MediaItem,
+        val chatTitle: String,
+        val owner: AccountStamp = Accounts.stamp,
+        val at: Long = SystemClock.elapsedRealtime(),
+    )
+
+    /** A home screen press older than this is not played: the viewer has long moved on. */
+    private const val HOME_PRESS_STALE_MS = 60_000L
 
     /** A video pressed on the home screen (Play next, the widget, a channel card), waiting for the shell to play it. */
     val asked = MutableStateFlow<HomePress?>(null)
+
+    /**
+     * A tap on the home screen: true when the shell has to play it (another player, or a question),
+     * false when TMPlayer's player can open at once.
+     */
+    suspend fun homeTap(settings: SettingsStore, item: MediaItem, chatTitle: String): Boolean {
+        val choice = runCatching { settings.defaultPlayerNow() }.getOrDefault(PlayerChoice.TmPlayer)
+        if (choice == PlayerChoice.TmPlayer) return false
+        asked.value = HomePress(item, chatTitle)
+        return true
+    }
+
+    /**
+     * Whether a waiting [press] may still play: recent, the same profile's, and past that profile's
+     * app lock and kids lock as they are now (a picker or a pad may have stood between).
+     */
+    suspend fun mayStillPlay(settings: SettingsStore, press: HomePress): Boolean {
+        if (press.owner != Accounts.stamp || SystemClock.elapsedRealtime() - press.at >= HOME_PRESS_STALE_MS) return false
+        val lock = runCatching { settings.appLock.first() }.getOrNull()
+        if (lock?.onOpen == true && !AppLockSession.unlocked.value) return false
+        return KidsLock.allows(ChatGate.awaitReady(), press.item.chatId)
+    }
 
     private val _chooser = MutableStateFlow<Chooser?>(null)
     val chooser: StateFlow<Chooser?> = _chooser
@@ -122,11 +156,8 @@ object ExternalPlayRouter {
     private var note: Note? = null
     private const val NOTE_STALE_MS = 60_000L
 
-    /** Chats already told that they do not let videos out, and whether the kids lock line was said: once a run. */
+    /** Chats already told that they do not let videos out: once a run. */
     private val toldProtected = ConcurrentHashMap.newKeySet<Long>()
-
-    @Volatile
-    private var toldKidsLock = false
 
     // What a test stands in for: Telegram, the disk, and the stream that needs a session.
     internal var lookup: suspend (Long, Long) -> MessageLookup = { chat, message -> Td.lookupMedia(chat, message) }
@@ -155,7 +186,6 @@ object ExternalPlayRouter {
     internal fun reset() {
         bypass.clear()
         toldProtected.clear()
-        toldKidsLock = false
         note = null
         sent = null
         _chooser.value = null
@@ -218,7 +248,8 @@ object ExternalPlayRouter {
         }
 
         // Fails closed: a video Telegram does not mark as savable, or has not answered for, stays here.
-        val savable = savable(item)
+        val answer = answerFor(item)
+        val savable = (answer as? MessageLookup.Found)?.item?.canBeSaved
         val readiness = readiness(settings, item)
         val installed = InstalledPlayers.find(context)
         val plan = ExternalPlay.plan(
@@ -242,7 +273,13 @@ object ExternalPlayRouter {
         return when (plan) {
             is ExternalPlay.Plan.BuiltIn -> {
                 // A press on Play plays here and says why there; the menu's "Open in another app" says it where it is.
-                if (forceAsk) tell(context, plan.why) else explain(item, plan.why)
+                val gone = (answer as? MessageLookup.Gone)?.takeIf { plan.why == ExternalPlay.BuiltInWhy.NotChecked }
+                // Deleted from its chat (a download still plays): no line on Play, and the menu says it is gone.
+                if (gone == null) {
+                    if (forceAsk) tell(context, plan.why) else explain(item, plan.why)
+                } else if (forceAsk) {
+                    showMessage(context, GoneVideos.openMessage(gone.reason))
+                }
                 forceAsk
             }
             is ExternalPlay.Plan.Launch -> {
@@ -263,15 +300,11 @@ object ExternalPlayRouter {
         is PlayerChoice.App -> choice.packageName
     }
 
-    /** Whether Telegram lets the video out: null when it did not answer, after one more try. */
-    private suspend fun savable(item: MediaItem): Boolean? {
-        if (item.chatId == 0L || item.messageId == 0L) return true
-        var answer = lookup(item.chatId, item.messageId)
-        if (answer == MessageLookup.Unreachable) answer = lookup(item.chatId, item.messageId)
-        return when (answer) {
-            is MessageLookup.Found -> answer.item.canBeSaved
-            else -> null
-        }
+    /** What Telegram says of the video now, asked once more when it did not answer. */
+    private suspend fun answerFor(item: MediaItem): MessageLookup {
+        if (item.chatId == 0L || item.messageId == 0L) return MessageLookup.Found(item.copy(canBeSaved = true))
+        val answer = lookup(item.chatId, item.messageId)
+        return if (answer == MessageLookup.Unreachable) lookup(item.chatId, item.messageId) else answer
     }
 
     private fun line(why: ExternalPlay.BuiltInWhy): String? = when (why) {
@@ -293,10 +326,6 @@ object ExternalPlayRouter {
     /** The line for a press that plays here. A series from one chat is not told the same thing on every episode. */
     private fun explain(item: MediaItem, why: ExternalPlay.BuiltInWhy) {
         if (why == ExternalPlay.BuiltInWhy.Protected && !toldProtected.add(item.chatId)) return
-        if (why == ExternalPlay.BuiltInWhy.KidsLock) {
-            if (toldKidsLock) return
-            toldKidsLock = true
-        }
         leave(item, line(why) ?: return)
     }
 
