@@ -403,6 +403,9 @@ class ChatListBehaviourTest {
         account.saved = 180
         account.change(180) { it.copy(kind = ChatKind.Saved) }
         account.change(150) { it.copy(isPinned = true) }
+        // Telegram lists pinned chats first.
+        account.main.remove(150L)
+        account.main.add(0, 150L)
         account.add(900, archived = true, pinned = true)
         picked(3, 120)
         val model = model(account, store)
