@@ -860,7 +860,11 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
         ++nextEpoch
     }
 
-    fun onDirectEdited(stamp: AccountStamp, epoch: Long, updated: Preferences) {
+    /**
+     * Publishes a direct edit. [before] is what the edit started from: the collector may not have
+     * handed it over yet (a cold start), and arriving late it must not undo the edit.
+     */
+    fun onDirectEdited(stamp: AccountStamp, epoch: Long, before: Preferences?, updated: Preferences) {
         val built = PlayerLaunchPrefs.from(updated, overlayLookup)
         synchronized(lock) {
             val now = Accounts.stamp
@@ -869,6 +873,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
                 rememberSuperseded(updated)
                 return
             }
+            before?.takeIf { it !== updated }?.let(::rememberSuperseded)
             entry?.raw?.takeIf { it !== updated }?.let(::rememberSuperseded)
             appliedEpoch = epoch
             entry = Entry(stamp, updated, built)
@@ -1030,10 +1035,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         val owner = ctx[AccountOwner]?.stamp
         val direct = ctx[AccountAddress] == null && (owner == null || owner == Accounts.stamp)
         var editedStamp: AccountStamp? = null
+        var before: Preferences? = null
         var epoch = 0L
         if (direct) warmLaunch.beginDirectEdit()
         return try {
             val updated = this.updateData { current ->
+                before = current
                 val wasEmpty = current.asMap().isEmpty()
                 val neededImplicitSystem = !wasEmpty && current[THEME_CHOICE] == null
                 val next = current.toMutablePreferences().apply {
@@ -1055,7 +1062,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
             val s = editedStamp
             if (s != null && (owner == null || owner == Accounts.stamp)) {
-                warmLaunch.onDirectEdited(s, epoch, updated)
+                warmLaunch.onDirectEdited(s, epoch, before, updated)
             }
             updated
         } finally {
