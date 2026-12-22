@@ -34,7 +34,7 @@ import com.tmplayer.online.MetaExtras
 import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.ui.online.MetaScoresRow
+import com.tmplayer.ui.online.NamedScores
 import com.tmplayer.ui.online.MetaState
 import com.tmplayer.ui.online.metaFactsLine
 import com.tmplayer.ui.online.metaPeopleLine
@@ -234,9 +234,8 @@ internal fun DetailMetaLines(
                                 )
                             }
                             MetaLine.Scores -> value?.let {
-                                MetaScoresRow(
+                                NamedScores(
                                     it,
-                                    maxLines = 1,
                                     modifier = Modifier.wrapContentHeight(unbounded = true),
                                 )
                             }

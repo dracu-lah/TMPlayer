@@ -2318,9 +2318,6 @@ private fun SeriesPortraitFacts(
     waiting: Boolean,
 ) {
     val s = LocalStrings.current
-    val score = remember(extras, meta?.provider) {
-        primaryScoreOf(extras, meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb)
-    }
     val summary = seriesSummary(series, guide)
     val progressText = seriesProgressLine(progress)
     val facts = remember(meta?.year, extras, summary, progressText, chatTitle, unmatched, s) {
@@ -2353,7 +2350,8 @@ private fun SeriesPortraitFacts(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         HeroBadgeRow(
-            score = if (unmatched) null else score,
+            extras = if (unmatched) null else extras,
+            provider = meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb,
             quality = quality,
             hold = holdMetaLines && !unmatched,
             waiting = waiting,

@@ -66,10 +66,10 @@ object TitleMarkRules {
 
     /**
      * The line's height in font sizes: scripts with marks over and under their letters, joined ones
-     * and CJK are taller than Latin, and at 1.15 their tops and feet met the line above or the edge.
+     * and CJK are taller than Latin, and a tight line cuts their tops and feet, and a Latin descender.
      */
     fun lineHeight(text: String): Float =
-        if (joinsLetters(text) || text.any { wide(it) || marked(it) }) 1.4f else 1.15f
+        if (joinsLetters(text) || text.any { wide(it) || marked(it) }) 1.4f else 1.3f
 
     /** The mark's own 1 % tight tracking, but none where it would break joined or marked letters, or a right-to-left page. */
     fun tracking(text: String, rtl: Boolean): TextUnit =

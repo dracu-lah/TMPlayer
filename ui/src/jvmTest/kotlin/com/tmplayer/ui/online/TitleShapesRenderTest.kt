@@ -1,5 +1,8 @@
 package com.tmplayer.ui.online
 
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,7 +21,6 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -37,7 +38,6 @@ import com.tmplayer.ui.components.TitleMark
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import org.jetbrains.skia.EncodedImageFormat
-import org.jetbrains.skia.Image
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -131,43 +131,51 @@ class TitleShapesRenderTest {
         assertTrue(scanLogo(both).reads(dark))
     }
 
+    /** [content] drawn off screen at its real size, past the test window's. */
+    private fun draw(name: String, width: Int, height: Int, scale: Float = 1f, content: @Composable () -> Unit) {
+        val scene = ImageComposeScene(width, height, Density(1f, scale)) {
+            TmMaterialTheme(dark = !name.endsWith("light")) {
+                Box(Modifier.fillMaxSize().background(Tone.background)) { content() }
+            }
+        }
+        try {
+            val png = scene.render().encodeToData(EncodedImageFormat.PNG) ?: return
+            val file = File("../build/device-test/review/$name.png").absoluteFile
+            file.parentFile?.mkdirs()
+            file.writeBytes(png.bytes)
+        } finally {
+            scene.close()
+        }
+    }
+
     @OptIn(ExperimentalLayoutApi::class)
-    private fun sheet(name: String, widthDp: Int, heightDp: Int, dark: Boolean) {
+    private fun sheet(name: String, widthDp: Int, heightDp: Int) {
         val pictures = shapes.map { it to picture(it) }
         val scans = pictures.associate { (shape, bitmap) -> shape to scanLogo(bitmap) }
-        var ground = 0f
-        compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
-                TmMaterialTheme(dark = dark) {
-                    ground = Tone.background.luminance()
-                    FlowRow(
-                        Modifier.requiredSize(widthDp.dp, heightDp.dp).background(Tone.background).testTag(SHEET).padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        for (place in places) for ((shape, bitmap) in pictures) {
-                            Box(Modifier.size(place.width.coerceAtMost((widthDp - 8).dp), place.height).border(1.dp, Color.Gray)) {
-                                TitleLogoImage(TitleLogo(bitmap, scans.getValue(shape)), place.width, place.height)
-                            }
-                        }
+        draw("titles-logos-$name", widthDp, heightDp) {
+            FlowRow(
+                Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (place in places) for ((shape, bitmap) in pictures) {
+                    Box(Modifier.size(place.width.coerceAtMost((widthDp - 8).dp), place.height).border(1.dp, Color.Gray)) {
+                        TitleLogoImage(TitleLogo(bitmap, scans.getValue(shape)), place.width, place.height)
                     }
                 }
             }
         }
-        compose.waitForIdle()
-        save("titles-logos-$name", compose.onNodeWithTag(SHEET).captureToImage())
-        assertTrue(ground >= 0f)
     }
 
-    @Test fun phoneSheet() = sheet("phone-360x640", 360, 3000, dark = true)
+    @Test fun phoneSheet() = sheet("phone-360x640", 360, 3000)
 
-    @Test fun phoneLightSheet() = sheet("phone-393x851-light", 393, 3000, dark = false)
+    @Test fun phoneLightSheet() = sheet("phone-393x851-light", 393, 3000)
 
-    @Test fun tvSheet() = sheet("tv-960x540", 960, 1500, dark = true)
+    @Test fun tvSheet() = sheet("tv-960x540", 960, 900)
 
-    @Test fun tabletSheet() = sheet("tablet-800x1280", 800, 1800, dark = true)
+    @Test fun tabletSheet() = sheet("tablet-800x1280", 800, 1280)
 
-    @Test fun desktopSheet() = sheet("desktop-1280x800", 1280, 1200, dark = true)
+    @Test fun desktopSheet() = sheet("desktop-1280x800", 1280, 900)
 
     /** An inked logo really is drawn in the page's ink, and ink on all four edges is on screen. */
     @Test
@@ -200,19 +208,21 @@ class TitleShapesRenderTest {
         "Harbour Lights [Director's Cut] (Extended Edition) (2021)",
     )
 
+    @Composable
+    private fun NameColumn(modifier: Modifier = Modifier) {
+        Column(modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            names.forEachIndexed { i, name ->
+                for ((width, box) in listOf(328 to MarkBox.Hero, 340 to MarkBox.Detail, 110 to MarkBox.Card)) {
+                    TitleMark(name, box, Modifier.width(width.dp).border(1.dp, Color.Gray).testTag("name$i-$width"))
+                }
+            }
+        }
+    }
+
     private fun names(scale: Float) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
-                TmMaterialTheme(dark = true) {
-                    Column(Modifier.requiredSize(1280.dp, 2400.dp).background(Tone.background).testTag(SHEET), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        names.forEachIndexed { i, name ->
-                            Text(listOf("phone 328", "tv 340", "card 110").joinToString(), color = Tone.muted)
-                            for ((width, box) in listOf(328 to MarkBox.Hero, 340 to MarkBox.Detail, 110 to MarkBox.Card)) {
-                                TitleMark(name, box, Modifier.width(width.dp).border(1.dp, Color.Gray).testTag("name$i-$width"))
-                            }
-                        }
-                    }
-                }
+                TmMaterialTheme(dark = true) { NameColumn(Modifier.requiredSize(400.dp, 2400.dp)) }
             }
         }
         compose.waitForIdle()
@@ -226,10 +236,10 @@ class TitleShapesRenderTest {
             assertTrue("$what: ${layout.lineCount} lines", layout.lineCount in 1..2)
             if (layout.lineCount == 2) assertTrue("$what: ellipsis in the middle", !layout.isLineEllipsized(0))
             assertTrue("$what: cut at the foot", text.size.height >= layout.size.height && layout.getLineBottom(layout.lineCount - 1) <= text.size.height + 0.5f)
-            assertTrue("$what: cut at the top ${layout.getLineTop(0)} ${layout.size.height} ${text.size.height} ${layout.getLineBottom(layout.lineCount - 1)}", layout.getLineTop(0) >= -0.5f)
+            assertTrue("$what: cut at the top", layout.getLineTop(0) >= -1f) // a pixel of rounding
             assertTrue("$what: wider than its place", text.size.width <= width)
         }
-        save("titles-names-font-$scale", compose.onNodeWithTag(SHEET).captureToImage())
+        draw("titles-names-font-$scale", 400, 1900, scale) { NameColumn() }
     }
 
     @Test fun namesAtFontOne() = names(1f)
@@ -237,13 +247,6 @@ class TitleShapesRenderTest {
     @Test fun namesAtFontOnePointThree() = names(1.3f)
 
     @Test fun namesAtFontTwo() = names(2f)
-
-    private fun save(name: String, picture: ImageBitmap) {
-        val file = File("../build/device-test/review/$name.png").absoluteFile
-        file.parentFile?.mkdirs()
-        val png = Image.makeFromBitmap(picture.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG) ?: return
-        file.writeBytes(png.bytes)
-    }
 }
 
 private const val SHEET = "titleSheet"
