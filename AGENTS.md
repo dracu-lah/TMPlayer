@@ -16,6 +16,16 @@ Before a feature or a fix, read [docs/agents/engineering-rules.md](docs/agents/e
 look first, shared parts first, TV is a platform, plan every platform and edge case, handle every
 input from outside as untrusted, every async job has a handler, every parser has a garbage test.
 
+## Release notes are mandatory
+
+No `v*` tag, test versions included, without release notes: an annotated tag made with
+`git tag -a vX.Y.Z -F notes.txt`, whose message is `release: X.Y.Z`, a blank line, then one `- ` line
+per change people will notice, in plain English. The GitHub release, the Telegram announcement, the
+site's changelog and the update popup all print that list and have no other source. A stable release
+also needs `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`. Run
+`scripts/check-release-notes.py --file notes.txt` first, and once published check that the GitHub
+page and the Telegram post show the list. Format: [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Where the code lives
 
 Each folder with its own rules has an `AGENTS.md`: [core](core/AGENTS.md), [ui](ui/AGENTS.md),
