@@ -27,6 +27,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import com.tmplayer.data.AuthState
@@ -110,6 +111,10 @@ class SignInMoreTvTest {
             Thread.sleep(10) // a slow CI runner gets real time too, not only test-clock frames
         }
         rule.waitForIdle()
+        if (state is AuthState.Phone && count(more) == 0) {
+            val tree = rule.onAllNodes(isRoot(), useUnmergedTree = true).printToString(maxDepth = 100)
+            throw AssertionError("DIAG frames=$frames roots=${windowRoots().size} lang=${L.commonMore} clock=${rule.mainClock.currentTime}\n$tree")
+        }
     }
 
     private fun remoteWindow(viewRoot: Any) {
