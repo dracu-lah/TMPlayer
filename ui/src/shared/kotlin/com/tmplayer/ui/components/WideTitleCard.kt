@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.isSpecified
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.HomeThumbs
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Td
 import com.tmplayer.data.Thumbnails
 import com.tmplayer.online.LogoAnswer
@@ -128,6 +129,10 @@ fun pickWideCardArtStep(hasBackdrop: Boolean, hasFrame: Boolean): WideCardArtSte
  *   when `> 1`), and [progress] bar.
  * - Platform states: TV [LocalFocusStyle] scale and [focusEdge]; desktop 1.03 inner art hover scale
  *   plus [Tone.hoverOverlay]; touch [pressScale].
+ *
+ * The video's own frame comes only from [video], never from raw bytes or a file id, so no caller
+ * can draw it past [SensitiveGate] (LG7): while an 18+ video is hidden the art is [SensitiveCover],
+ * no picture of it is fetched, and the first press reveals it instead of calling [onClick].
  */
 @Composable
 fun WideTitleCard(
@@ -140,9 +145,7 @@ fun WideTitleCard(
     cover: Cover = remember(title) { CoverArt.of(0L, title) },
     backdropUrl: String? = null,
     backdropBitmap: ImageBitmap? = null,
-    miniThumbnail: ByteArray? = null,
-    thumbnailFileId: Int = 0,
-    thumbnailKey: String = "",
+    video: MediaItem? = null,
     frameBitmap: ImageBitmap? = null,
     meta: MetaInfo? = null,
     logoUrl: String? = null,
@@ -173,8 +176,14 @@ fun WideTitleCard(
         label = "wideCardArtHover",
     )
 
-    val resolvedBackdrop = rememberWideCardBackdrop(backdropUrl, backdropBitmap)
-    val resolvedFrame = rememberWideCardFrame(miniThumbnail, thumbnailFileId, thumbnailKey, frameBitmap, skip = tv && resolvedBackdrop != null)
+    val hidden = video != null && SensitiveGate.hidden(video)
+    val press: () -> Unit = { if (video != null) SensitiveGate.openOrReveal(video, onClick) else onClick() }
+    val resolvedBackdrop = if (hidden) null else rememberWideCardBackdrop(backdropUrl, backdropBitmap)
+    val resolvedFrame = if (hidden) {
+        null
+    } else {
+        rememberWideCardFrame(video?.miniThumbnail, video?.thumbnailFileId ?: 0, video?.id.orEmpty(), frameBitmap, skip = tv && resolvedBackdrop != null)
+    }
     val resolvedLogo = rememberWideCardLogo(meta, logoUrl, logoBitmap)
 
     val activeArt = resolvedBackdrop ?: resolvedFrame
@@ -189,7 +198,7 @@ fun WideTitleCard(
             interactionSource = interactions,
             indication = indication,
             role = Role.Button,
-            onClick = { playHaptic(Haptic.Tap); onClick() },
+            onClick = { playHaptic(Haptic.Tap); press() },
             onLongClickLabel = onLongClickLabel,
             onLongClick = { playHaptic(Haptic.LongPress); onLongClick() },
         )
@@ -198,7 +207,7 @@ fun WideTitleCard(
             interactionSource = interactions,
             indication = indication,
             role = Role.Button,
-            onClick = { playHaptic(Haptic.Tap); onClick() },
+            onClick = { playHaptic(Haptic.Tap); press() },
         )
     }
 
@@ -228,7 +237,9 @@ fun WideTitleCard(
             scaleY = artHoverScale
         }
 
-        if (activeArt != null) {
+        if (hidden) {
+            SensitiveCover(video?.miniThumbnail, artLayerMod)
+        } else if (activeArt != null) {
             WideCardBitmapLayer(
                 bitmap = activeArt,
                 cover = cover,
