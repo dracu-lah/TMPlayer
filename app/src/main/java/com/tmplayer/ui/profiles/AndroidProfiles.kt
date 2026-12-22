@@ -1,7 +1,9 @@
 package com.tmplayer.ui.profiles
 
 import android.content.Context
-import com.tmplayer.ui.components.showMessage
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import com.tmplayer.App
 import com.tmplayer.data.AccountSwitcher
 import com.tmplayer.data.BeforeSwitch
@@ -112,8 +114,9 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
      */
     override fun appLockNow(): com.tmplayer.data.AppLockSettings? = null
 
+    /** The system's toast, not the card: a sign out says this as the picker opens, which hides the card. */
     override fun say(text: String) {
-        showMessage(app, text)
+        Handler(Looper.getMainLooper()).post { val _ = runCatching { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() } }
     }
 
     private companion object {
