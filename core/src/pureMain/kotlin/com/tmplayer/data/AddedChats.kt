@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,6 +82,10 @@ object AddedChats {
     private val state = MutableStateFlow(AddedChoice())
     private val idState = MutableStateFlow<Set<Long>?>(null)
     private val ready = MutableStateFlow(false)
+    private val turn = MutableStateFlow(ProfileTurn.now)
+
+    /** The profile [choice] was last read for: after a switch it lags until the new one's is read. */
+    internal val readFor: StateFlow<AccountStamp> = turn.asStateFlow()
 
     @Volatile
     private var following = false
@@ -110,7 +115,7 @@ object AddedChats {
         following = true
         source = store
         Background.scope.launch {
-            store.addedChats.collect(::set)
+            ProfileTurn.opened.collectLatest { stamp -> store.addedChats.collect { take(it, stamp) } }
         }
     }
 
@@ -131,9 +136,12 @@ object AddedChats {
     }
 
     /** Sets the answer directly. For tests, and for a process with no store to follow. */
-    fun set(answer: AddedChoice) {
+    fun set(answer: AddedChoice) = take(answer, ProfileTurn.now)
+
+    private fun take(answer: AddedChoice, stamp: AccountStamp) {
         state.value = answer
         idState.value = answer.ids
+        turn.value = stamp
         ready.value = true
     }
 

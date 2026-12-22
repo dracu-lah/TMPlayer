@@ -271,8 +271,11 @@ object Accounts {
     /** The open profile's [Profile.folder], null for the platform's own folders. The stores' views follow it. */
     val activeFolder: StateFlow<String?> = folder.asStateFlow()
 
-    @Volatile
-    private var current = AccountStamp(0L, null)
+    private var current: AccountStamp
+        get() = ProfileTurn.now
+        set(value) {
+            ProfileTurn.now = value
+        }
 
     /**
      * The open profile and how many switches came before it. Whatever keeps one profile's data (a
@@ -374,6 +377,7 @@ object Accounts {
         }
 
         folder.value = next
+        ProfileTurn.open(current)
         before.cancel()
         val each = synchronized(listeners) { listeners.toList() }
         for (listener in each) { val _ = runCatching(listener) }

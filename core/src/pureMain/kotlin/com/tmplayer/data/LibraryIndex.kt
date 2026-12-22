@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
  * It is filled from the pages the app reads anyway ([com.tmplayer.online.KnownMedia.note]); nothing
  * is ever fetched or scanned for it. The entries cannot be read but through [query] and [results],
  * which apply the kids lock and the added chats as they are at that moment, and answer with nothing
- * while either is still unread. A screen that keeps a card up asks [shows] again as it draws.
+ * while either is still unread for the open profile. A screen that keeps a card up asks [shows] again as it draws.
  *
  * On the JVM `LibraryIndexDisk` keeps it between launches; the browser holds one session's.
  */
@@ -41,6 +41,9 @@ object LibraryIndex {
 
     /** Deleted before the kept file was read, so the read does not bring them back. */
     private val gone = HashSet<String>()
+
+    /** The same for whole chats left before the kept file was read. */
+    private val goneChats = HashSet<Long>()
 
     private var owner = AccountStamp(0L, null)
     private var epoch = 0L
@@ -89,6 +92,18 @@ object LibraryIndex {
         changed()
     }
 
+    /** A chat the account left: nothing of it is kept. [stamp] is the profile that left it. */
+    fun removeChat(chatId: Long, stamp: AccountStamp? = null) {
+        val taken = lock.locked {
+            if (stamp != null && stamp != owner) return@locked false
+            drain()
+            entries.values.removeAll { it.chatId == chatId }
+            if (!read) goneChats.add(chatId)
+            true
+        }
+        if (taken) changed()
+    }
+
     /** Genre bits by [LibraryEntry.id], learnt [at] epoch seconds. An id not held is skipped. */
     fun setGenres(bits: Map<String, Long>, at: Int) {
         lock.locked {
@@ -109,7 +124,7 @@ object LibraryIndex {
     }
 
     /** Whether a card of [chatId] may still be drawn: ask as it is drawn, the lock can go on over it. */
-    fun shows(chatId: Long): Boolean = gatesRead() && KidsLock.allows(gate(), chatId)
+    fun shows(chatId: Long): Boolean = gatesRead(owner()) && KidsLock.allows(gate(), chatId)
 
     /** The one way to read the index. Never call it before Home's first frame: it may read the file. */
     suspend fun query(query: LibraryQuery): LibraryResult {
@@ -118,7 +133,8 @@ object LibraryIndex {
         return withContext(Dispatchers.Default) {
             // A lock or a switch that lands while filtering makes the answer stale: filtered again.
             repeat(3) {
-                if (!gatesRead()) return@withContext LibraryResult.NONE
+                val whose = owner()
+                if (!gatesRead(whose)) return@withContext LibraryResult.NONE
                 val allowed = gate()
                 var at = 0L
                 var cut = false
@@ -129,7 +145,7 @@ object LibraryIndex {
                     entries.values.toList()
                 }
                 val result = LibraryFilter.run(held, query, allowed, cut)
-                if (allowed == gate() && at == epoch()) return@withContext result
+                if (gatesRead(whose) && allowed == gate() && at == epoch()) return@withContext result
             }
             LibraryResult.NONE
         }
@@ -138,11 +154,24 @@ object LibraryIndex {
     /** [query], answered again after every change of the index, the kids lock or the added chats. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun results(query: LibraryQuery): Flow<LibraryResult> =
-        combine(changes, ChatGate.allowed, AddedChats.ids, ChatGate.loaded, AddedChats.loaded) { version, kids, added, _, _ ->
-            Triple(version, kids, added)
-        }.mapLatest { query(query) }.distinctUntilChanged()
+        combine<Any?, List<Any?>>(
+            changes,
+            ChatGate.allowed,
+            ChatGate.loaded,
+            ChatGate.readFor,
+            AddedChats.ids,
+            AddedChats.loaded,
+            AddedChats.readFor,
+        ) { it.toList() }.mapLatest { query(query) }.distinctUntilChanged()
 
-    private fun gatesRead(): Boolean = ChatGate.loaded.value && AddedChats.loaded.value
+    /**
+     * Whether the entries of [whose] may be answered: its profile is still the open one, and both
+     * gates hold that profile's own values. The stamp moves before [switchTo] and before the
+     * stores are read again, so until then nothing is answered.
+     */
+    private fun gatesRead(whose: AccountStamp): Boolean =
+        whose == ProfileTurn.now && ChatGate.loaded.value && AddedChats.loaded.value &&
+            ChatGate.readFor.value == whose && AddedChats.readFor.value == whose
 
     private fun gate(): Set<Long>? = AddedChats.gate(ChatGate.allowed.value, AddedChats.ids.value)
 
@@ -165,6 +194,12 @@ object LibraryIndex {
 
     internal fun epoch(): Long = lock.locked { epoch }
 
+    /** The profile the entries are. */
+    internal fun owner(): AccountStamp = lock.locked { owner }
+
+    /** [owner] and [epoch], taken together. */
+    internal fun turn(): Pair<AccountStamp, Long> = lock.locked { owner to epoch }
+
     internal fun isRead(): Boolean = lock.locked { read }
 
     /** The kept file, read while the profile was at [at]; what was listed since wins over it. */
@@ -173,7 +208,7 @@ object LibraryIndex {
             if (at != epoch || read) return@locked
             drain()
             kept?.entries?.forEach { old ->
-                if (old.id in gone) return@forEach
+                if (old.id in gone || old.chatId in goneChats) return@forEach
                 val now = entries[old.id]
                 if (now == null) entries[old.id] = old
                 else if (now.genresAt == 0) entries[old.id] = now.copy(genres = old.genres, genresAt = old.genresAt)
@@ -181,20 +216,22 @@ object LibraryIndex {
             truncated = truncated || kept?.truncated == true
             trim()
             gone.clear()
+            goneChats.clear()
             read = true
         }
     }
 
-    /** What to write, and the [epoch] it belongs to. */
-    internal fun snapshot(): Pair<Long, LibraryFile> = lock.locked {
+    /** What to write, whose it is, and the [epoch] it belongs to. */
+    internal fun snapshot(): LibrarySnapshot = lock.locked {
         drain()
-        epoch to LibraryFile(entries.values.toList(), truncated)
+        LibrarySnapshot(owner, epoch, LibraryFile(entries.values.toList(), truncated))
     }
 
     private fun reset() {
         entries.clear()
         pending.clear()
         gone.clear()
+        goneChats.clear()
         read = false
         truncated = false
         epoch++
@@ -241,6 +278,8 @@ object LibraryIndex {
         )
     }
 }
+
+internal data class LibrarySnapshot(val owner: AccountStamp, val epoch: Long, val file: LibraryFile)
 
 /** The index as it is kept. */
 internal data class LibraryFile(val entries: List<LibraryEntry>, val truncated: Boolean)

@@ -498,11 +498,17 @@ object KnownMedia {
      */
     val version: kotlinx.coroutines.flow.StateFlow<Int> get() = changes
 
+    /** [stamp] is the profile the page was asked for: a page answering after a switch is dropped. */
     fun note(list: Collection<MediaItem>, stamp: com.tmplayer.data.AccountStamp? = null) {
         if (list.isEmpty()) return
         com.tmplayer.data.LibraryIndex.note(list, stamp)
-        items.locked { list.forEach { this[it.id] = it } }
-        changes.value = changes.value + 1
+        // Asked under the lock [clear] takes, and the stamp moves before the clear of a switch.
+        val taken = items.locked {
+            if (stamp != null && stamp != com.tmplayer.data.ProfileTurn.now) return@locked false
+            list.forEach { this[it.id] = it }
+            true
+        }
+        if (taken) changes.value = changes.value + 1
     }
 
     /** Most recently listed last. */

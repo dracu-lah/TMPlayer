@@ -244,6 +244,9 @@ class LibraryIndexTest {
             disk.save()
             book.update { it.copy(profiles = it.profiles + Profile("b", "bbbbbb"), activeId = "b") }
             assertEquals(0, ask().cards)
+            // The new profile's lock and chats are read again, as the followed stores do.
+            ChatGate.set(null)
+            AddedChats.set(AddedChoice(AddedMode.All))
             // A page of the first profile answering late is dropped.
             LibraryIndex.note(listOf(video(2)), first)
             LibraryIndex.note(listOf(video(3)), Accounts.stamp)
@@ -259,6 +262,92 @@ class LibraryIndexTest {
             scope.cancel()
             Accounts.resetForTest()
         }
+    }
+
+    /** The stamp as a switch moves it first, before the index, the stores and the gates hear of it. */
+    private fun switched(block: (before: AccountStamp, next: AccountStamp) -> Unit) {
+        val before = ProfileTurn.now
+        val next = AccountStamp(before.generation + 1, "cccccc")
+        ProfileTurn.now = next
+        try {
+            block(before, next)
+        } finally {
+            ProfileTurn.now = before
+        }
+    }
+
+    @Test
+    fun `nothing is answered while either gate lags the switch`() {
+        LibraryIndex.note(listOf(video(1)))
+        switched { _, next ->
+            assertEquals(LibraryResult.NONE, ask())
+            assertFalse(LibraryIndex.shows(1))
+            LibraryIndex.switchTo(next)
+            LibraryIndex.note(listOf(video(2, chat = 2), video(3, chat = 3)), next)
+            // Both gates still hold the last profile's "everything".
+            assertEquals(LibraryResult.NONE, ask())
+            assertFalse(LibraryIndex.shows(3))
+            ChatGate.set(setOf(2L))
+            assertEquals(LibraryResult.NONE, ask())
+            assertFalse(LibraryIndex.shows(2))
+            AddedChats.set(AddedChoice(AddedMode.All))
+            assertEquals(listOf(2L), ids(ask()))
+            assertTrue(LibraryIndex.shows(2))
+            assertFalse(LibraryIndex.shows(3))
+        }
+    }
+
+    @Test
+    fun `a switch in the middle of a save writes nothing of the last profile's`() = runBlocking {
+        val other = File(dir, "library-index-cccccc.txt")
+        LibraryIndex.note(listOf(video(1)))
+        switched { _, _ ->
+            runBlocking { disk.save() }
+            assertFalse(other.exists())
+            assertFalse(file.exists())
+        }
+    }
+
+    @Test
+    fun `a late page of the last profile reaches neither KnownMedia nor the index`() {
+        KnownMedia.clear()
+        switched { before, next ->
+            KnownMedia.note(listOf(video(1)), before)
+            LibraryIndex.switchTo(next)
+            KnownMedia.clear()
+            KnownMedia.note(listOf(video(2)), before)
+            assertEquals(emptyList<MediaItem>(), KnownMedia.all())
+            ChatGate.set(null)
+            AddedChats.set(AddedChoice(AddedMode.All))
+            assertEquals(0, ask().cards)
+            KnownMedia.note(listOf(video(3)), next)
+            assertEquals(listOf(3L), KnownMedia.all().map { it.messageId })
+            KnownMedia.clear()
+        }
+    }
+
+    @Test
+    fun `a left chat goes, also when it was left before the file was read`() = runBlocking {
+        LibraryIndex.note(listOf(video(1), video(2, chat = 2), video(3, chat = 3)))
+        disk.save()
+        LibraryIndex.removeChat(3)
+        assertEquals(listOf(2L, 1L), ids(ask()))
+        LibraryIndex.clear()
+        LibraryIndex.removeChat(2)
+        LibraryIndex.loader = disk::load
+        assertEquals(listOf(3L, 1L), ids(ask()))
+    }
+
+    @Test
+    fun `only a chat in neither list counts as left`() = runBlocking {
+        val left = mutableListOf<Long>()
+        LibraryIndexDisk.followLeftChats(
+            dropped = kotlinx.coroutines.flow.flowOf(1L, 2L, 3L),
+            stillListed = { if (it == 3L) null else it == 2L },
+            left = { left.add(it) },
+            settleMs = 0,
+        )
+        assertEquals(listOf(1L), left)
     }
 
     @Test

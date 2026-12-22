@@ -3,11 +3,19 @@ package com.tmplayer.data
 import com.tmplayer.online.KnownMedia
 import com.tmplayer.platform.Background
 import com.tmplayer.platform.Logger
+import dev.g000sha256.tdl.dto.ChatList
+import dev.g000sha256.tdl.dto.ChatListArchive
+import dev.g000sha256.tdl.dto.ChatListMain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,6 +52,20 @@ class LibraryIndexDisk(private val base: File) {
             Td.videoChanges.collect { if (it is VideoChange.Removed) LibraryIndex.remove(it.chatId, it.messageIds) }
         }
         scope.launch {
+            Td.sessions.collectLatest { session ->
+                if (session == null) return@collectLatest
+                followLeftChats(
+                    dropped = session.client.chatPositionUpdates.mapNotNull { update ->
+                        update.chatId.takeIf { isChatList(update.position.list) && update.position.order == 0L }
+                    },
+                    stillListed = { chatId ->
+                        session.client.getChat(chatId).valueOrNull?.positions?.any { isChatList(it.list) && it.order != 0L }
+                    },
+                    left = { LibraryIndex.removeChat(it, session.owner) },
+                )
+            }
+        }
+        scope.launch {
             Td.auth.collect { state ->
                 when (state) {
                     AuthState.Ready, AuthState.Connecting, is AuthState.Failed -> Unit
@@ -57,8 +79,8 @@ class LibraryIndexDisk(private val base: File) {
     suspend fun load() {
         if (LibraryIndex.isRead()) return
         withContext(Dispatchers.IO) {
-            val at = LibraryIndex.epoch()
-            val file = Accounts.scopedFile(base)
+            val (owner, at) = LibraryIndex.turn()
+            val file = Accounts.scopedFile(base, owner)
             val kept = runCatching {
                 if (!file.isFile) return@runCatching null
                 val decoded = if (file.length() > MAX_BYTES) null else LibraryCodec.decode(file.readText())
@@ -75,13 +97,13 @@ class LibraryIndexDisk(private val base: File) {
     suspend fun save() {
         load()
         withContext(Dispatchers.IO) {
-            val stamp = Accounts.stamp
-            val (at, snapshot) = LibraryIndex.snapshot()
+            // The entries' own profile, not the open one: a switch moves the stamp before the index.
+            val (owner, at, snapshot) = LibraryIndex.snapshot()
             val text = LibraryCodec.encode(snapshot)
-            val file = Accounts.scopedFile(base, stamp)
+            val file = Accounts.scopedFile(base, owner)
             synchronized(lock) {
                 // Signed out or switched since the snapshot: it is nobody's to write.
-                if (at != LibraryIndex.epoch() || !stamp.isCurrent || written == (file to text)) return@synchronized
+                if (at != LibraryIndex.epoch() || !owner.isCurrent || written == (file to text)) return@synchronized
                 file.parentFile?.mkdirs()
                 val temp = File(file.path + ".tmp")
                 temp.writeText(text)
@@ -110,10 +132,33 @@ class LibraryIndexDisk(private val base: File) {
         }
     }
 
-    private companion object {
-        const val SAVE_SETTLE_MS = 5_000L
+    private fun isChatList(list: ChatList): Boolean = list is ChatListMain || list is ChatListArchive
+
+    internal companion object {
+        private const val SAVE_SETTLE_MS = 5_000L
 
         /** 20,000 videos take about a fifth of this; anything bigger is not ours. */
-        const val MAX_BYTES = 8L * 1024 * 1024
+        private const val MAX_BYTES = 8L * 1024 * 1024
+
+        /** Long enough for a chat moved between the main list and the archive to be in the other. */
+        private const val LEFT_SETTLE_MS = 2_000L
+
+        /**
+         * Calls [left] for each chat [dropped] from a list that, once settled, is in neither
+         * ([stillListed] null: Telegram could not say, so the chat stays).
+         */
+        suspend fun followLeftChats(
+            dropped: Flow<Long>,
+            stillListed: suspend (Long) -> Boolean?,
+            left: (Long) -> Unit,
+            settleMs: Long = LEFT_SETTLE_MS,
+        ): Unit = coroutineScope {
+            dropped.collect { chatId ->
+                launch {
+                    delay(settleMs)
+                    if (stillListed(chatId) == false) left(chatId)
+                }
+            }
+        }
     }
 }

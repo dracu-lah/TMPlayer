@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -66,6 +67,11 @@ object KidsLock {
 object ChatGate {
     private val state = MutableStateFlow<Set<Long>?>(null)
     private val ready = MutableStateFlow(false)
+    private val turn = MutableStateFlow(ProfileTurn.now)
+
+    /** The profile [allowed] was last read for: after a switch it lags until the new one's lock is read. */
+    internal val readFor: StateFlow<AccountStamp> = turn.asStateFlow()
+
     @Volatile
     private var following = false
 
@@ -96,9 +102,9 @@ object ChatGate {
         if (following) return
         following = true
         Background.scope.launch {
-            store.kidsAllowedChats.collect { chats ->
-                state.value = chats
-                ready.value = true
+            // Subscribed anew for each profile: nothing of the last one's can arrive afterwards.
+            ProfileTurn.opened.collectLatest { stamp ->
+                store.kidsAllowedChats.collect { chats -> take(chats, stamp) }
             }
         }
     }
@@ -110,8 +116,11 @@ object ChatGate {
     val loaded: StateFlow<Boolean> = ready.asStateFlow()
 
     /** Sets the gate directly. For tests, and for a process with no store to follow. */
-    fun set(chats: Set<Long>?) {
+    fun set(chats: Set<Long>?) = take(chats, ProfileTurn.now)
+
+    private fun take(chats: Set<Long>?, stamp: AccountStamp) {
         state.value = chats
+        turn.value = stamp
         ready.value = true
     }
 
