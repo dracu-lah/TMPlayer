@@ -60,6 +60,40 @@ internal object LetterboxTrim {
     /** The bars [bars] has found in [picture] if it has been asked, else none; reads no pixels. */
     fun known(picture: ImageBitmap): Pair<Int, Int> = done[picture] ?: (0 to 0)
 
+    private val means = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ImageBitmap, Int>())
+
+    /** The mean colour of a [picture] [bars] has read, weighted by saturation; null before that. */
+    fun mean(picture: ImageBitmap): Int? = means[picture]
+
+    /**
+     * [pixels] (ARGB, [width] by [height]) as a 16 by 9 copy's mean colour, each cell weighted by its
+     * saturation, so a grey sky does not wash out the one strong colour. 0 for no pixels.
+     */
+    fun weightedMean(pixels: IntArray, width: Int, height: Int): Int {
+        if (width <= 0 || height <= 0 || pixels.size < width * height) return 0
+        var r = 0.0
+        var g = 0.0
+        var b = 0.0
+        var weight = 0.0
+        for (cellY in 0 until 9) {
+            val y = ((cellY + 0.5f) * height / 9).toInt().coerceIn(0, height - 1)
+            for (cellX in 0 until 16) {
+                val x = ((cellX + 0.5f) * width / 16).toInt().coerceIn(0, width - 1)
+                val p = pixels[y * width + x]
+                val pr = (p shr 16) and 0xFF
+                val pg = (p shr 8) and 0xFF
+                val pb = p and 0xFF
+                val high = maxOf(pr, pg, pb)
+                val w = 0.05 + if (high == 0) 0.0 else (high - minOf(pr, pg, pb)) / high.toDouble()
+                r += pr * w
+                g += pg * w
+                b += pb * w
+                weight += w
+            }
+        }
+        return (0xFF shl 24) or ((r / weight).toInt() shl 16) or ((g / weight).toInt() shl 8) or (b / weight).toInt()
+    }
+
     /**
      * The rows of black bar at the top and at the foot of [picture], 0 to 0 when it has none, is
      * large, or cannot be read. The picture is read once, so call it off the main thread; the
@@ -82,6 +116,7 @@ internal object LetterboxTrim {
             // full bitmap off the GPU, so a row at a time cost hundreds of copies per picture.
             val pixels = IntArray(w * h)
             picture.readPixels(pixels, 0, 0, w, h)
+            means[picture] = weightedMean(pixels, w, h)
             val reach = (h * MAX_SHARE).toInt() + 1
             val dark = BooleanArray(h)
             for (y in 0 until h) {
@@ -91,4 +126,10 @@ internal object LetterboxTrim {
             bands(dark)
         }.getOrDefault(0 to 0)
     }
+}
+
+/** [picture]'s own colour for the page behind it, read once; call it off the main thread. Null when it cannot be read. */
+fun pictureColour(picture: ImageBitmap): androidx.compose.ui.graphics.Color? {
+    LetterboxTrim.bars(picture)
+    return LetterboxTrim.mean(picture)?.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) }
 }

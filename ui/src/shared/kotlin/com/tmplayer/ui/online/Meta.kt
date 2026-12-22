@@ -802,7 +802,7 @@ private fun LogoImage(
 
 /** The page's ink for a logo that would not read on the page, null for one that keeps its colours. */
 @Composable
-private fun logoTint(scan: LogoScan?): androidx.compose.ui.graphics.ColorFilter? {
+internal fun logoTint(scan: LogoScan?): androidx.compose.ui.graphics.ColorFilter? {
     val ground = Tone.background.luminance()
     val ink = Tone.text
     return if (scan != null && !scan.reads(ground)) androidx.compose.ui.graphics.ColorFilter.tint(ink) else null
@@ -814,10 +814,16 @@ private fun logoTint(scan: LogoScan?): androidx.compose.ui.graphics.ColorFilter?
  * tall as the box and a long one is wide and low, and none is drawn over [LOGO_UPSCALE] times its own
  * pixels.
  */
-internal fun logoDrawn(pictureW: Int, pictureH: Int, maxW: Int, maxH: Int): androidx.compose.ui.unit.IntSize {
+internal fun logoDrawn(
+    pictureW: Int,
+    pictureH: Int,
+    maxW: Int,
+    maxH: Int,
+    area: Float = LOGO_AREA * maxW * maxH,
+): androidx.compose.ui.unit.IntSize {
     if (pictureW <= 0 || pictureH <= 0 || maxW <= 0 || maxH <= 0) return androidx.compose.ui.unit.IntSize.Zero
     val ratio = pictureW.toFloat() / pictureH
-    var height = minOf(maxH.toFloat(), kotlin.math.sqrt(LOGO_AREA * maxW * maxH / ratio))
+    var height = minOf(maxH.toFloat(), kotlin.math.sqrt(area / ratio))
     height = minOf(height, maxW / ratio, pictureW * LOGO_UPSCALE / ratio)
     return androidx.compose.ui.unit.IntSize(
         (height * ratio).roundToInt().coerceIn(1, maxW),

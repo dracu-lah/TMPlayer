@@ -136,7 +136,7 @@ class TvBannerFromBarTest {
                     )
                     TvFeaturedCarousel(
                         picks = all,
-                        height = TV_FEATURED_HEIGHT,
+                        height = tvFeaturedHeight(540.dp),
                         start = 48.dp,
                         end = 48.dp,
                         watch = SeriesWatch(point = { null }, finished = { false }),

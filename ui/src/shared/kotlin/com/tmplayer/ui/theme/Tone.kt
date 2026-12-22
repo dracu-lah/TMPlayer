@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme as M3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 
 /**
@@ -16,6 +17,8 @@ import androidx.compose.ui.graphics.luminance
  *
  * Read at the point of use. These are cheap: one composition-local lookup and a branch.
  */
+private const val SOFT_TEXT_ALPHA = 0.86f
+
 /** How strong a border at rest is on a television, against the phone's full outline. */
 internal const val TV_REST_OUTLINE_ALPHA = 0.5f
 
@@ -45,6 +48,11 @@ object Tone {
     val muted: Color
         @Composable @ReadOnlyComposable get() =
             M3.colorScheme.onSurfaceVariant
+
+    /** A hero's description: [text] at 86 per cent over the ground, between [text] and [muted]. */
+    val soft: Color
+        @Composable @ReadOnlyComposable get() =
+            M3.colorScheme.onSurface.copy(alpha = SOFT_TEXT_ALPHA).compositeOver(M3.colorScheme.background)
 
     /** The app's own colour, or the wallpaper's, wherever something is selected or live. */
     val accent: Color
