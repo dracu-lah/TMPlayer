@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -129,7 +130,8 @@ private object TopMessages {
  * notice slot under the screen header, at the end, inside the 5 per cent margin; Back closes it
  * and the remote walking its pills holds the timer. How long it stays is [ToastTiming] (4 s, 8 s
  * with an action, 10 s at most, longer on a television), a newer message replacing the one
- * showing. Put once over the whole app.
+ * showing, except while the remote is in it: then the new one waits its turn. Put once over the
+ * whole app.
  */
 @Composable
 fun BoxScope.TopMessageHost(
@@ -137,7 +139,14 @@ fun BoxScope.TopMessageHost(
     suppressed: Boolean = false,
 ) {
     var shown by remember { mutableStateOf<TopMessage?>(null) }
-    LaunchedEffect(suppressed) { if (suppressed) shown = null }
+    // Messages that arrived while the remote was in the card: replacing it would lose its action.
+    val waiting = remember { mutableStateListOf<TopMessage>() }
+    LaunchedEffect(suppressed) {
+        if (suppressed) {
+            shown = null
+            waiting.clear()
+        }
+    }
     var serial by remember { mutableIntStateOf(0) }
     var last by remember { mutableStateOf(TopMessage("")) }
     val touch = isTouch()
@@ -161,20 +170,23 @@ fun BoxScope.TopMessageHost(
     }
     val play = rememberHaptics()
     val suppressedNow by androidx.compose.runtime.rememberUpdatedState(suppressed)
+    // The remote walking the card's pills holds the timer; leaving starts the full length again.
+    var held by remember { mutableStateOf(false) }
+    val show: (TopMessage) -> Unit = { message ->
+        shown = message
+        last = message
+        serial++
+        // The hand feels what the press led to, as the card shows it; not under a PIN or the picker.
+        if (message.byPress && !suppressedNow) play(message.kind.pressHaptic())
+    }
     LaunchedEffect(Unit) {
         TopMessages.flow.collect { message ->
-            shown = message
-            last = message
-            serial++
-            // The hand feels what the press led to, as the card shows it; not under a PIN or the picker.
-            if (message.byPress && !suppressedNow) play(message.kind.pressHaptic())
+            if (held || waiting.isNotEmpty()) waiting.add(message) else show(message)
         }
     }
     LaunchedEffect(Unit) {
         TopMessages.buzz.collect { haptic -> if (!suppressedNow) play(haptic) }
     }
-    // The remote walking the card's pills holds the timer; leaving starts the full length again.
-    var held by remember { mutableStateOf(false) }
     LaunchedEffect(shown == null) { if (shown == null) held = false }
     LaunchedEffect(serial, held) {
         val message = shown ?: return@LaunchedEffect
@@ -187,6 +199,12 @@ fun BoxScope.TopMessageHost(
     // registered once at start-up it would sit under every handler a screen adds later.
     if (!touch && shown != null && !suppressed) com.tmplayer.ui.nav.BackHandler(enabled = true) { shown = null }
     val still = rememberLessMotion()
+    // The next waiting message comes once the card before it has left the screen, so the remote
+    // is already back where it was.
+    var cardUp by remember { mutableStateOf(false) }
+    LaunchedEffect(shown == null, cardUp, waiting.size) {
+        if (shown == null && !cardUp && waiting.isNotEmpty()) show(waiting.removeAt(0))
+    }
     if (!touch) {
         // A television: the notice slot under the header, end aligned, inside the safe area.
         AnimatedVisibility(
@@ -195,6 +213,10 @@ fun BoxScope.TopMessageHost(
             enter = ToastMotion.enterFromTop(still),
             exit = ToastMotion.exit(),
         ) {
+            DisposableEffect(Unit) {
+                cardUp = true
+                onDispose { cardUp = false }
+            }
             val message = last
             val action = message.action
             val onAction = message.onAction
