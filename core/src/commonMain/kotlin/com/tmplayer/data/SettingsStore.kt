@@ -5270,7 +5270,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * the order included. A video played again since keeps its newer place: an older one written
      * over it would move the viewer back. The history cap applies after, as after any place.
      */
-    suspend fun putBackResume(taken: Map<String, Any>) {
+    suspend fun putBackResume(taken: Map<String, Any>, stamps: Map<String, Long> = emptyMap()) {
         if (taken.isEmpty()) return
         liveResume.awaitFolded()
         prefs.edit { prefs ->
@@ -5281,8 +5281,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 val now = prefs[stringPreferencesKey("meta_$ids")]?.let(ResumeRecord::updatedAtOf)
                 if (prefs[longPreferencesKey("resume_$ids")] != null && now != null && now > then) continue
                 for ((name, value) in lines) prefs.putRaw(name, value)
-                // With sync on the file may hold the removal already: dated now, or it goes again.
-                if (prefs[RESUME_SYNC] == true) prefs.redate("meta_$ids", ids, System.currentTimeMillis())
+                stamps["meta_$ids"]?.let { prefs.redate("meta_$ids", ids, it) }
                 // Back: its removal no longer stands (HX96 review).
                 prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
             }

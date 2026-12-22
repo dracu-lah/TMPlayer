@@ -215,15 +215,48 @@ object HistoryEdits {
         return removeLater(watched, all.map { it.id }, all.size)
     }
 
-    /** Puts back what [undo] took. Safe to call twice: what is there already stays. */
+    /**
+     * Puts back what [undo] took. Safe to call twice: what is there already stays.
+     *
+     * An entry whose removal a sync has already written is dated now, or the file's removal takes it
+     * again; the dates keep the old order. One whose removal has not gone out keeps its date and the
+     * removal is withdrawn, so it never beats another device's newer one.
+     */
     suspend fun undo(settings: SettingsStore, watched: WatchedStore, undo: HistoryUndo) {
-        // A tick Mark as watched made goes first, so the tick it replaced (if any) goes back after.
-        watched.markUnwatchedMany(undo.marked)
-        settings.forgetResumeRemovals(undo.noted)
-        settings.putBackResume(undo.resume)
-        watched.putBackMarks(undo.marks)
-        watched.watchLater.putBack(undo.later)
-        settings.restoreUpNextDismissals(undo.dismissed)
+        ResumeSync.betweenRuns {
+            val syncOn = settings.resumeSyncNow()
+            val syncedAt = if (syncOn) settings.resumeSyncBaseNow().at else 0L
+            val notes = settings.rawEntries()
+            val marks = watched.rawEntries()
+            fun pushed(entries: Map<String, Any>, name: String) = (entries[name] as? Long)?.let { it <= syncedAt } == true
+            // Every entry to date again, by its stored name, with the date it had.
+            val old = buildMap<String, Long> {
+                for ((name, value) in undo.resume) {
+                    val id = if (name.startsWith("meta_")) name.removePrefix("meta_") else continue
+                    if (!pushed(notes, SyncDocuments.RESUME_REMOVAL_PREFIX + id)) continue
+                    put(name, ResumeRecord.updatedAtOf(value as? String) ?: continue)
+                }
+                for (m in undo.marks) if (pushed(marks, SyncDocuments.WATCHED_REMOVAL_PREFIX + m.key)) put("w" + m.key, m.watchedAt)
+                for (l in undo.later) if (pushed(marks, SyncDocuments.LATER_REMOVAL_PREFIX + l.id)) put("l" + l.id, l.addedAt)
+            }
+            val from = maxOf(System.currentTimeMillis() - old.size, syncedAt) + 1
+            val stamps = old.entries.sortedBy { it.value }.withIndex().associate { (i, e) -> e.key to from + i }
+            // A tick Mark as watched made goes first, so the tick it replaced (if any) goes back after.
+            // One no sync has written takes its removal note with it: there is nothing to take back.
+            val unsent = if (syncOn) {
+                val made = undo.marked.mapTo(HashSet()) { ProgressKeys.of(it.first, it.second) }
+                watched.history.first().filter { it.key in made && it.watchedAt > syncedAt }.map { it.key }
+            } else {
+                emptyList()
+            }
+            watched.markUnwatchedMany(undo.marked)
+            watched.forgetWatchedRemovals(unsent)
+            settings.forgetResumeRemovals(undo.noted)
+            settings.putBackResume(undo.resume, stamps)
+            watched.putBackMarks(undo.marks.map { m -> stamps["w" + m.key]?.let { m.copy(watchedAt = it) } ?: m })
+            watched.watchLater.putBack(undo.later.map { l -> stamps["l" + l.id]?.let { l.copy(addedAt = it) } ?: l })
+            settings.restoreUpNextDismissals(undo.dismissed)
+        }
         pushLater(settings, !undo.isEmpty)
     }
 

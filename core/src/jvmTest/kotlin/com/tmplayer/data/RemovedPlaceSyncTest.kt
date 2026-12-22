@@ -164,21 +164,79 @@ class RemovedPlaceSyncTest {
         assertEquals(listOf(2_295_000L), settings.continueWatching.first().map { it.positionMs })
     }
 
+    private fun now() = System.currentTimeMillis()
+
+    private fun video(message: Long, at: Long, position: Long = 600_000L) = place(at).copy(messageId = message, positionMs = position)
+
+    private suspend fun save(record: ResumeRecord) = settings.importSyncedResume(record, 1, record.title, "Show")
+
+    /** A sync over [file] that wrote what this device had: the merged file, and the base as of now. */
+    private suspend fun push(file: SyncDocument): SyncDocument {
+        val local = syncFile(settings.resumeSyncBaseNow())
+        val at = now()
+        val merged = SyncDocuments.merge(file, local, at)
+        settings.setResumeSyncBase(SyncBase(resumeKeys = local.resume.mapTo(HashSet()) { ProgressKeys.of(it.chatId, it.messageId) }, at = at))
+        return merged
+    }
+
+    /** After an Undo: nothing of this device's goes again at the next sync. */
+    private suspend fun assertStays(file: SyncDocument): SyncDocument {
+        val local = syncFile(settings.resumeSyncBaseNow())
+        val merged = SyncDocuments.merge(file, local, now())
+        val apply = SyncDocuments.apply(local, merged)
+        assertEquals(emptySet<String>(), apply.resumeOut.keys)
+        assertEquals(emptySet<String>(), apply.watchedOut.keys)
+        assertEquals(emptySet<String>(), apply.laterOut.keys)
+        return merged
+    }
+
     @Test
-    fun `undo after a sync keeps the place`() = kotlinx.coroutines.runBlocking {
+    fun `undo after a sync keeps every place, in the old order`() = kotlinx.coroutines.runBlocking {
         settings.setResumeSync(true)
-        val saved = place(System.currentTimeMillis() - day)
-        settings.importSyncedResume(saved, 1, saved.title, "Show")
-        val undo = HistoryEdits.removeVideo(settings, watched, saved.toMediaItem())
-        val pushed = SyncDocuments.merge(
-            SyncDocument(account = 1, resume = listOf(saved)),
-            syncFile(SyncBase(resumeKeys = setOf("-100_5"), at = System.currentTimeMillis() - 1_000)),
-            System.currentTimeMillis(),
-        )
+        val then = now() - day
+        val saved = listOf(3L, 1L, 4L, 2L).mapIndexed { i, id -> video(id, then + i * 1_000) }
+        saved.forEach { save(it) }
+        val before = settings.continueWatching.first().map { it.messageId }
+        var file = push(SyncDocument(account = 1))
+        val undo = HistoryEdits.clear(settings, watched)
+        file = push(file)
+        assertEquals(emptyList<ResumeRecord>(), file.resume)
         HistoryEdits.undo(settings, watched, undo)
-        val local = syncFile()
-        val merged = SyncDocuments.merge(pushed, local, System.currentTimeMillis())
-        assertEquals(1, merged.resume.size)
-        assertEquals(emptySet<String>(), SyncDocuments.apply(local, merged).resumeOut.keys)
+        assertEquals(before, settings.continueWatching.first().map { it.messageId })
+        assertEquals(4, assertStays(file).resume.size)
+    }
+
+    @Test
+    fun `undo of a mark and of a watch later entry holds after a synced removal`() = kotlinx.coroutines.runBlocking {
+        settings.setResumeSync(true)
+        val item = place(now - day).toMediaItem()
+        watched.markWatched(mark(now() - day))
+        watched.watchLater.add(WatchLaterRecord.of(video(9L, now - day).toMediaItem(), "Show", addedAt = now() - day))
+        var file = push(SyncDocument(account = 1))
+        val removed = HistoryEdits.removeVideo(settings, watched, item)
+        val later = HistoryEdits.clearLater(watched)
+        file = push(file)
+        assertEquals(emptyList<WatchedRecord>(), file.watched)
+        assertEquals(emptyList<WatchLaterRecord>(), file.watchLater)
+        HistoryEdits.undo(settings, watched, removed)
+        HistoryEdits.undo(settings, watched, later)
+        val merged = assertStays(file)
+        assertEquals(1, merged.watched.size)
+        assertEquals(1, merged.watchLater.size)
+    }
+
+    @Test
+    fun `remove and undo before a sync leaves another device's newer rewatch to win`() = kotlinx.coroutines.runBlocking {
+        settings.setResumeSync(true)
+        val mine = video(5L, now() - day, position = 270_000L)
+        save(mine)
+        push(SyncDocument(account = 1))
+        val theirs = SyncDocument(account = 1, resume = listOf(video(5L, now() - 60_000, position = 1_620_000L)))
+        val undo = HistoryEdits.removeVideo(settings, watched, mine.toMediaItem())
+        HistoryEdits.undo(settings, watched, undo)
+        assertEquals(listOf(mine.updatedAt), settings.continueWatching.first().map { it.updatedAt })
+        val local = syncFile(settings.resumeSyncBaseNow())
+        val merged = SyncDocuments.merge(theirs, local, now())
+        assertEquals(listOf(1_620_000L), SyncDocuments.apply(local, merged).resumeIn.map { it.positionMs })
     }
 }

@@ -329,6 +329,12 @@ const runs = oneAtATime<SyncOptions, Outcome>(
     (o) => !!(o.choice || o.restore || o.replace || o.manual),
 )
 
+/** For an Undo (`undoTimes`): waits out a run under way, then when the last one that wrote began; 0 with sync off. */
+export async function syncedAt(): Promise<number> {
+    await runs.busy()?.catch(() => null)
+    return syncOn() ? currentState().base.at : 0
+}
+
 // ---- the schedule (SyncScheduler) ---------------------------------------------------------------
 
 type Why = 'turnedOn' | 'start' | 'settled' | 'left' | 'retry'
