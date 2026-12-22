@@ -319,13 +319,10 @@ internal fun SheetPanel(
                         SheetRow("update", TmIcons.Refresh, s.navUpdate, updateVersion, onUpdate, ink = Tone.caution)
                     }
                     Divider()
-                    // The version: the app's tile and "v1.28.7"; OK opens About. The last stop, which Down stops at.
+                    // The version: the app's tile and "v1.28.7"; OK opens About.
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) true else false
-                            }
                             .testTag(TV_ACCOUNT_VERSION_TAG),
                     ) {
                         com.tmplayer.ui.components.VersionMark(
@@ -340,6 +337,14 @@ internal fun SheetPanel(
                 if (scroll.canScrollBackward) Fade(Modifier.align(Alignment.TopCenter), fill, down = true)
                 if (scroll.canScrollForward) Fade(Modifier.align(Alignment.BottomCenter), fill, down = false)
             }
+            // The way out and the last stop, which Down stops at. Back and Menu close too.
+            com.tmplayer.ui.components.CloseButton(
+                onClose,
+                Modifier
+                    .align(Alignment.End)
+                    .padding(top = 8.dp)
+                    .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown },
+            )
         }
     }
 }

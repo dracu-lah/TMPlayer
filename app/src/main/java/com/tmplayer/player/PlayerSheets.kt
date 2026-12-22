@@ -1041,7 +1041,6 @@ internal fun CopiesSheet(
         onClose = onClose,
         ignoreRelease = !touch,
         fullScreen = true,
-        closeButton = false,
         panelMax = 920.dp,
     ) {
         com.tmplayer.ui.browse.CopyCardList(

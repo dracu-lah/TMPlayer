@@ -513,7 +513,8 @@ const val COPY_MORE_TAG = "copy-more"
 /**
  * One version's details over the list: the file name and caption whole, then each fact on a line
  * of its own under its label. A bottom sheet on a phone or the desktop, a centred card on a
- * television; a swipe, Back, Esc or a tap outside closes it, and there is no close button.
+ * television; it ends in Close (a phone's sheet has it in the handle row), and a swipe, Back, Esc
+ * or a tap outside closes it too.
  */
 @Composable
 fun CopyDetailsSheet(details: CopyDetails, onClose: () -> Unit, tv: Boolean = !isTouch()) {
@@ -541,6 +542,11 @@ fun CopyDetailsSheet(details: CopyDetails, onClose: () -> Unit, tv: Boolean = !i
                     Text(label, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.widthIn(min = 88.dp, max = 120.dp))
                     Text(value, style = MaterialTheme.typography.bodyMedium, color = Tone.text, modifier = Modifier.weight(1f))
                 }
+            }
+            if (host == null) {
+                val close = remember { androidx.compose.ui.focus.FocusRequester() }
+                com.tmplayer.ui.components.CloseButton(onClose, Modifier.align(Alignment.End).focusRequester(close))
+                if (tv) com.tmplayer.ui.components.FocusWhenUp(close, key = "copy-details")
             }
         }
     }

@@ -417,7 +417,7 @@ private fun CopiesOverlay(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // The video's name is on the page behind and the same on every card: the heading is
-                // only the count and the chat. No close button: swipe, Back, Esc or a tap outside.
+                // only the count and the chat. A sheet has Close in its handle row; the card has it here.
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.titleMedium,
@@ -427,6 +427,7 @@ private fun CopiesOverlay(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
+                if (sheet == null) com.tmplayer.ui.components.CloseButton(onClose)
             }
             Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 list(false, null)
@@ -503,8 +504,8 @@ fun VersionsPicker(
 
 /**
  * A television's copies list: a page of its own over the details, the phone sheet's picture and
- * title at its top, the copies under it, the remote landing on the one that plays. Back closes it,
- * as it does everywhere; there is no Close button to reach for with the remote.
+ * title at its top, the copies under it, the remote landing on the one that plays. Close stands
+ * under the list and Back closes it too.
  */
 @Composable
 private fun TvCopiesPage(
@@ -528,10 +529,15 @@ private fun TvCopiesPage(
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(horizontal = com.tmplayer.ui.theme.Tv.SafeH)
-                    .padding(bottom = com.tmplayer.ui.theme.Tv.SafeV),
+                    .padding(bottom = 8.dp),
             ) {
                 Box(Modifier.fillMaxWidth().widthIn(max = 1280.dp)) { list(chosen) }
             }
+            // Last in the remote's walk, under the copies; Back closes too.
+            com.tmplayer.ui.components.CloseButton(
+                onClose,
+                Modifier.align(Alignment.End).padding(end = com.tmplayer.ui.theme.Tv.SafeH, bottom = com.tmplayer.ui.theme.Tv.SafeV),
+            )
         }
     }
     val pause = com.tmplayer.ui.components.LocalFocusPause.current
@@ -544,7 +550,7 @@ private fun TvCopiesPage(
 
 /**
  * The top of the television copies page: the video's picture fading into the sheet, the title and
- * the count on its foot. No Close disc: Back closes a television page.
+ * the count on its foot.
  */
 @Composable
 private fun CopiesHeader(
