@@ -28,10 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,7 +79,6 @@ import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -171,42 +168,27 @@ internal fun FeaturedCarousel(
         val moving = rememberMotionAllowed()
         // A turn slides on the hero's spring; with motion off it lands at once.
         val turn: FiniteAnimationSpec<Float> = if (moving) Motion.HeroTurn else snap()
-        // The dwell's clock ticks in coarse steps (DOT_STEP_MS), not per frame: between two ticks nothing
-        // changes, so Home draws no frame at all (a per-frame animation kept the GPU at full load).
+        // The dwell's clock ticks a pixel of the dot's fill at a time ([HeroDwell]), not per frame:
+        // between two ticks nothing changes, so Home draws no frame at all (a per-frame animation kept
+        // the GPU at full load).
         val progress = remember { mutableFloatStateOf(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
-        // The frame time the running dwell would have started from empty; NO_DWELL while stopped.
-        var since by remember { mutableLongStateOf(NO_DWELL) }
+        val dwell = remember { HeroDwell() }
         val settled = pager.settledPage
-        LaunchedEffect(settled, paused, auto, count) {
+        val stepMs = rememberHeroDwellStepMs()
+        LaunchedEffect(settled, paused, auto, count, stepMs) {
             // A new page starts its time from empty, as does a turn interrupted after the dwell finished;
             // a pause during the dwell keeps it where it stopped.
             if (progressPage != settled || progress.floatValue >= 1f) {
                 progress.floatValue = 0f
                 progressPage = settled
-                since = NO_DWELL
+                dwell.reset()
             }
             if (!auto || paused) {
-                // Stopped between two ticks: the fill takes the time passed since the last one.
-                if (since != NO_DWELL) {
-                    val passed = (withFrameMillis { it } - since).toFloat() / Motion.HeroAdvanceMs
-                    progress.floatValue = passed.coerceIn(progress.floatValue, ALMOST_FULL)
-                    since = NO_DWELL
-                }
+                dwell.hold(progress, stepMs)
                 return@LaunchedEffect
             }
-            // A hold too short for the stop to be noted leaves the dwell running through it.
-            val now = withFrameMillis { it }
-            if (since == NO_DWELL) since = now - (progress.floatValue.coerceIn(0f, 1f) * Motion.HeroAdvanceMs).toLong()
-            while (true) {
-                val at = (withFrameMillis { it } - since).toFloat() / Motion.HeroAdvanceMs
-                if (at >= 1f) break
-                progress.floatValue = at
-                // The last step is only what is left, so the page turns on time.
-                delay(minOf(DOT_STEP_MS, ((1f - at) * Motion.HeroAdvanceMs).toLong().coerceAtLeast(1L)))
-            }
-            progress.floatValue = 1f
-            since = NO_DWELL
+            dwell.run(progress, stepMs)
             try {
                 val next = if (settled + 1 < pager.pageCount) settled + 1 else loopStartPage(count, actualSlideIndex(settled + 1, count))
                 pager.animateScrollToPage(next, animationSpec = turn)
@@ -320,14 +302,6 @@ internal fun FeaturedCarousel(
 }
 
 private const val LOOP_CYCLES = 400
-
-private const val NO_DWELL = Long.MIN_VALUE
-
-/** The most a stopped dwell holds: a full one would start over instead of turning. */
-private const val ALMOST_FULL = 0.999f
-
-/** How often the dwell clock moves the dot fill: about 2 a second, under 2 dp of a 24 dp pill. */
-private const val DOT_STEP_MS = 500L
 
 internal fun loopPageCount(count: Int): Int = if (count > 1) count * LOOP_CYCLES else count.coerceAtLeast(1)
 

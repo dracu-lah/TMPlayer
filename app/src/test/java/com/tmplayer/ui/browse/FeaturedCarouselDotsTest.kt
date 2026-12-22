@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -154,11 +155,13 @@ class FeaturedCarouselDotsTest {
     }
 
     @Test
-    fun `five seconds inside one dwell redraw the dot ten times or so`() {
+    fun `the fill moves a pixel at a time, once a step`() {
         var shown by mutableStateOf(true)
+        var pill = 0
         rule.mainClock.autoAdvance = false
         try {
             rule.setContent {
+                pill = with(LocalDensity.current) { 24.dp.roundToPx() }
                 TMPlayerTheme {
                     if (shown) {
                         Box(Modifier.size(411.dp, 500.dp)) {
@@ -172,12 +175,14 @@ class FeaturedCarouselDotsTest {
                 }
             }
             rule.mainClock.advanceTimeByFrame()
-            // 48 ms is three whole frames of the test clock: just under five seconds in all.
-            val seen = (1..104).map {
-                rule.mainClock.advanceTimeBy(48)
+            // Read every frame of just under five seconds.
+            val seen = (1..300).map {
+                rule.mainClock.advanceTimeByFrame()
                 rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
             }.distinct()
-            assertTrue("$seen", seen.size in 8..11)
+            val step = heroDwellStepMs(pill)
+            assertTrue("${seen.size} values at a step of $step ms", seen.size in (4_700 / step).toInt()..(4_900 / step + 2).toInt())
+            seen.zipWithNext { a, b -> assertTrue("jumped ${(b - a) * pill} px", (b - a) * pill <= 1.001f) }
         } finally {
             shown = false
             rule.mainClock.advanceTimeByFrame()
