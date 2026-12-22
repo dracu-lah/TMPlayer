@@ -410,6 +410,12 @@ private val PICTURE_RANGE = stringPreferencesKey("picture_range")
 private val AUDIO_PASSTHROUGH = booleanPreferencesKey("audio_passthrough")
 private val PLAYBACK_STATS = booleanPreferencesKey("playback_stats")
 
+// Settings, Playback: which way up a player starts ([VideosOpen]).
+private val VIDEOS_OPEN = stringPreferencesKey("videos_open")
+
+// The one sound delay for every video on this device (a sound bar): never synced, never in a backup.
+private val DEVICE_AUDIO_DELAY = longPreferencesKey("device_audio_delay_ms")
+
 // Play the chat in order, and Repeat this video (EG-F30, EG-F52): see [ChatOrder] and [RepeatVideo].
 private val PLAY_CHAT_ORDER = booleanPreferencesKey("play_chat_order")
 private val PLAY_ALL_SKIP_WATCHED = booleanPreferencesKey("play_all_skip_watched")
@@ -672,6 +678,8 @@ class PlayerLaunchPrefs internal constructor(
     val pictureRange: com.tmplayer.player.RangeChoice,
     val audioPassthrough: Boolean,
     val playbackStats: Boolean,
+    val videosOpen: com.tmplayer.player.VideosOpen,
+    val deviceAudioDelayMs: Long,
     val subtitleStyle: SubtitleStyle,
     val touchPrefs: TouchPrefs,
     val switchEngineOnError: Boolean,
@@ -798,6 +806,8 @@ class PlayerLaunchPrefs internal constructor(
                 pictureRange = com.tmplayer.player.RangeChoice.from(prefs[PICTURE_RANGE]),
                 audioPassthrough = prefs[AUDIO_PASSTHROUGH] ?: true,
                 playbackStats = prefs[PLAYBACK_STATS] ?: false,
+                videosOpen = com.tmplayer.player.VideosOpen.from(prefs[VIDEOS_OPEN]),
+                deviceAudioDelayMs = SyncDelays.audio(prefs[DEVICE_AUDIO_DELAY]),
                 subtitleStyle = subtitleStyleOf(prefs),
                 touchPrefs = touchPrefsOf(prefs),
                 switchEngineOnError = prefs[ENGINE_SWITCH_ON_ERROR] ?: true,
@@ -3383,6 +3393,25 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             delays.encode()?.let { prefs[delayKey(chatId, messageId)] = it }
                 ?: prefs.remove(delayKey(chatId, messageId))
         }
+    }
+
+    /** The sound delay every video without one of its own plays with, on this device; 0 for none. */
+    val deviceAudioDelay: Flow<Long> = read { SyncDelays.audio(it[DEVICE_AUDIO_DELAY]) }
+
+    suspend fun deviceAudioDelayNow(): Long = playerLaunchPrefs().deviceAudioDelayMs
+
+    suspend fun setDeviceAudioDelay(ms: Long) {
+        prefs.edit { prefs ->
+            val held = SyncDelays.audio(ms)
+            if (held == 0L) prefs.remove(DEVICE_AUDIO_DELAY) else prefs[DEVICE_AUDIO_DELAY] = held
+        }
+    }
+
+    /** Which way up a player starts on a phone. */
+    val videosOpen: Flow<com.tmplayer.player.VideosOpen> = read { com.tmplayer.player.VideosOpen.from(it[VIDEOS_OPEN]) }
+
+    suspend fun setVideosOpen(value: com.tmplayer.player.VideosOpen) {
+        prefs.edit { it[VIDEOS_OPEN] = value.name }
     }
 
     /**

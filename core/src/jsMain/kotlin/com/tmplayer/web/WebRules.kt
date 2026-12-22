@@ -1428,3 +1428,6 @@ private fun <T> plain(vararg fields: Pair<String, Any?>): T {
     for ((name, value) in fields) o[name] = value
     return o.unsafeCast<T>()
 }
+
+/** A WebVTT line with its right to left marks: the page's cueDirection.ts is held to this by its test. */
+fun cueMarked(text: String): String = com.tmplayer.player.CueDirection.mark(text, markup = true)

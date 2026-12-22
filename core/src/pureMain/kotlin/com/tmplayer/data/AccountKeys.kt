@@ -69,7 +69,7 @@ object AccountKeys {
         "subtitle_position_percent", "subtitle_colour_rgb", "subtitle_edge", "subtitle_box_percent", "subtitle_edge_percent",
         "subtitle_face", "subtitle_bold", "video_decoder", "default_player", "external_hint_seen", "player_engine",
         "engine_switch_on_error", "suggest_vlc", "engine_history", "remedy_memory", "engine_picks", "engine_device_pick", "lag_quiet", "frame_rate_matching",
-        "tunneled_playback", "picture_tone_mapping", "picture_range", "audio_passthrough", "playback_stats", "play_chat_order", "play_all_skip_watched", "keep_repeat",
+        "tunneled_playback", "picture_tone_mapping", "picture_range", "audio_passthrough", "playback_stats", "videos_open", "device_audio_delay_ms", "play_chat_order", "play_all_skip_watched", "keep_repeat",
         "preferred_audio_language", "preferred_subtitle_language", "subtitle_mode", "developer_options",
         "audio_", "text_", "subs_", "series_name_",
         // One video's own subtitle look (WP-29, "This video only"): per video, this device.

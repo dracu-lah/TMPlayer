@@ -140,6 +140,7 @@ object Backups {
         "accent_custom" to Kind.LONG,
         "app_typeface" to Kind.TEXT,
         "autoplay_next" to Kind.BOOL,
+        "videos_open" to Kind.TEXT,
         "play_chat_order" to Kind.BOOL,
         "play_all_skip_watched" to Kind.BOOL,
         "keep_next_shows" to Kind.TEXT,

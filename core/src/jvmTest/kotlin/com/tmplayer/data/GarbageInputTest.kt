@@ -373,7 +373,15 @@ class GarbageInputTest {
                 style.withSizePercent((n ?: 0L).toInt()).withPositionPercent((n ?: 0L).toInt()).boxArgb
                 style.fraction
                 style.mpvScale
-                com.tmplayer.player.SyncDelays.decode(text)
+                com.tmplayer.player.SyncDelays.decode(text).encode()
+                com.tmplayer.player.SyncDelays.audio(text.toLongOrNull())
+                com.tmplayer.player.VideosOpen.from(text)
+            }
+            // A subtitle file's line: right to left marks (EG-A).
+            survive("CueDirection.mark", text) {
+                com.tmplayer.player.CueDirection.mark(text)
+                com.tmplayer.player.CueDirection.mark(text, markup = true)
+                com.tmplayer.player.CueDirection.embeddings(text)
             }
             // One video's own look (WP-29 "This video only"): any text reads as a look or as nothing.
             survive("SubtitleStyle.decode", text) {

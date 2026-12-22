@@ -20,4 +20,14 @@ class CarriedOrientationTest {
         assertEquals(ScreenOrientation.Follow, CarriedOrientation.take())
         assertEquals(ScreenOrientation.Landscape, CarriedOrientation.take())
     }
+
+    @Test
+    fun `Settings says which way a video opens, and the episode before wins over it`() {
+        assertEquals(ScreenOrientation.Landscape, ScreenOrientation.opening(VideosOpen.Sideways))
+        assertEquals(ScreenOrientation.Follow, ScreenOrientation.opening(VideosOpen.Follow))
+        assertEquals(ScreenOrientation.Portrait, ScreenOrientation.opening(VideosOpen.Upright))
+        CarriedOrientation.hand(ScreenOrientation.Portrait)
+        assertEquals(ScreenOrientation.Portrait, CarriedOrientation.take(ScreenOrientation.Follow))
+        assertEquals(ScreenOrientation.Follow, CarriedOrientation.take(ScreenOrientation.Follow))
+    }
 }

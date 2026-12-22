@@ -80,6 +80,9 @@ enum class SettingsNeed {
     /** Android 12 or later (wallpaper colours, frame-rate matching). */
     Android12,
 
+    /** A screen that turns when the app asks: a phone, and a tablet before Android 16, in a full window. */
+    Rotation,
+
     /** Android's picture in picture. */
     PictureInPicture,
 
@@ -194,6 +197,7 @@ object SettingsMap {
         row("play_chat_order", g, "settings.play_chat_order", PTD, onOff("settings.play_chat_order"))
         row("play_all_skip_watched", g, "settings.play_all_skip_watched", PTD, onOff("settings.play_all_skip_watched"))
         row("keep_repeat", g, "settings.keep_repeat", PTD, onOff("settings.keep_repeat"))
+        row("videos_open", g, "settings.videos_open", P, listOf("settings.videos_open_sideways", "settings.videos_open_follow", "settings.videos_open_upright"), SettingsNeed.Rotation)
         row("default_player", g, "settings.default_player", PT, listOf("settings.default_player_ask"))
         row("player_engine", g, "settings.engine", PT, listOf("settings.engine_automatic_detail", "settings.engine_vlc_detail"), SettingsNeed.Vlc)
         row("engine_switch", g, "settings.engine_switch", PT, onOff("settings.engine_switch"), SettingsNeed.Vlc)
@@ -268,6 +272,8 @@ object SettingsMap {
         // The warning line and the phone's tick when the volume first goes above 100 per cent; the yellow stays when it is off.
         row("volume_warning", sub, "settings.volume_warning", PTD, onOff("settings.volume_warning"))
         row("night_mode", sub, "settings.night_mode", PT, onOff("settings.night_mode") + "settings.sound_untouched")
+        // Drawn only once a delay was set for every video, from the player's sound panel.
+        row("sound_delay", sub, "settings.sound_delay", PTD, listOf("settings.sound_delay_detail"), SettingsNeed.State)
         row("online_account", sub, "online.sign_in", PTD, need = SettingsNeed.OnlineSubtitles, drawnAs = listOf("online.sign_out", "online.title"))
         row("find_subtitles", sub, "online.suggest_toggle", PT, onOff("online.suggest"), SettingsNeed.OnlineSubtitles)
         row("machine_subtitles", sub, "online.machine_toggle", PTD, onOff("online.machine"), SettingsNeed.OnlineSubtitles)

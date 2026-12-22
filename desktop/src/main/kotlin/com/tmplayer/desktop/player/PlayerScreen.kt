@@ -461,6 +461,10 @@ private class MessageUi {
     var chatAsked by mutableStateOf(false)
     // "This video only" for the subtitle look (WP-29): this video keeps a look of its own.
     var styleThisVideo by mutableStateOf(false)
+    // The offsets as stored for this video, apart from what the engine plays: an inherited sound delay
+    // (the device's) must never be written down as the video's own.
+    var fileDelays by mutableStateOf(SyncDelays())
+    var deviceAudioMs by mutableStateOf(0L)
 }
 
 /**
@@ -618,6 +622,8 @@ private class PlayerSession(
     var chatHits by message::chatHits
     var chatAsked by message::chatAsked
     var styleThisVideo by message::styleThisVideo
+    var fileDelays by message::fileDelays
+    var deviceAudioMs by message::deviceAudioMs
 
     // ---- read once per composition, as the body's own vals were ---------------------------------
     val item = current.item
@@ -1185,7 +1191,7 @@ private class PlayerSession(
         if (!hasMessage(item)) return
         val chat = item.chatId
         val message = item.messageId
-        val delays = engine.state.value.delays
+        val delays = fileDelays
         playerScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val _ = runCatching { settings.setSyncDelays(chat, message, delays) }
         }
@@ -1239,6 +1245,7 @@ private class PlayerSession(
     fun stepSubtitleDelay(direction: Int) {
         val ms = if (direction == 0) 0L else SyncDelays.step(engine.state.value.subtitleDelayMs, direction)
         engine.setSubtitleDelay(ms)
+        fileDelays = fileDelays.copy(subtitleMs = ms)
         showFlash(Flash.Kind.Text, L.playerSubtitleDelay(SyncDelays.label(ms)))
         saveDelays()
     }
@@ -1246,8 +1253,22 @@ private class PlayerSession(
     fun stepAudioDelay(direction: Int) {
         val ms = if (direction == 0) 0L else SyncDelays.step(engine.state.value.audioDelayMs, direction)
         engine.setAudioDelay(ms)
+        fileDelays = fileDelays.withAudio(ms)
         showFlash(Flash.Kind.Text, L.playerAudioDelay(SyncDelays.label(ms)))
         saveDelays()
+    }
+
+    /** "Use for every video on this device" under the sound delay. The sound playing does not move. */
+    fun setSoundEverywhere(on: Boolean) {
+        if (on) {
+            deviceAudioMs = engine.state.value.audioDelayMs
+        } else {
+            fileDelays = fileDelays.keepingAudio(deviceAudioMs)
+            deviceAudioMs = 0
+            saveDelays()
+        }
+        val delay = deviceAudioMs
+        playerScope.launch { val _ = runCatching { settings.setDeviceAudioDelay(delay) } }
     }
 
     fun seekFlash(delta: Long) {
@@ -1768,6 +1789,7 @@ private class PlayerSession(
             is MenuAction.AudioDelay -> stepAudioDelay(action.direction)
             is MenuAction.SubtitleLook -> setSubtitleStyle(action.style)
             is MenuAction.SubtitleThisVideo -> setSubtitleThisVideo(action.on)
+            is MenuAction.SoundEverywhere -> setSoundEverywhere(action.on)
             MenuAction.StartOver -> startOver()
             MenuAction.LockScreen -> lockScreen()
             MenuAction.ToggleIgnoreClicks -> {
@@ -2136,6 +2158,7 @@ private class PlayerSession(
             savable = savable,
             addToList = watched != null && current.fromTelegram && hasMessage(item),
             subtitleThisVideo = if (hasMessage(item)) styleThisVideo else null,
+            soundEverywhere = fileDelays.usedEverywhere(deviceAudioMs),
             watchedLabel = if (watched != null && current.fromTelegram && hasMessage(item)) {
                 WatchedWords.markLabel(SettingsStore.progressKey(item.chatId, item.messageId) in watchedKeys)
             } else {
@@ -2869,6 +2892,8 @@ private fun PlayerSession.Opening() {
         } else {
             SyncDelays()
         }
+        fileDelays = delays
+        deviceAudioMs = runCatching { settings.deviceAudioDelayNow() }.getOrDefault(0L)
         // The file's saved tracks, then the series, then Settings, then the file's own defaults.
         val trackPlan = TrackRules.plan(
             resumed,
@@ -2902,7 +2927,7 @@ private fun PlayerSession.Opening() {
                 ),
             ),
             subtitleStyle = ownLook ?: runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle()),
-            delays = delays,
+            delays = delays.copy(audioMs = delays.heardAudioMs(deviceAudioMs)),
             resume = resumed,
             toneMapping = runCatching { settings.pictureToneMappingNow() }.getOrDefault(com.tmplayer.player.ToneMapChoice.Auto),
             videoRange = runCatching { settings.pictureRangeNow() }.getOrDefault(com.tmplayer.player.RangeChoice.Auto),

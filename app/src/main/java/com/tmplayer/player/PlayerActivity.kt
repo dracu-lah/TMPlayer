@@ -542,6 +542,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private var syncDelays = SyncDelays()
 
+    /** The sound delay every video without one of its own plays with on this device, 0 for none. */
+    private var deviceAudioMs = 0L
+
+    /** The sound delay in force: this file's own, else the device's. */
+    private val heardAudioMs: Long get() = syncDelays.heardAudioMs(deviceAudioMs)
+
     /** [syncDelays]' subtitle half in microseconds, for [DelayedTextRenderer] on the playback thread. */
     @Volatile
     private var subtitleDelayUs = 0L
@@ -659,7 +665,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * Which way up the picture is held: sideways for a video the viewer opened, and what the rotate
      * button said in the last episode for one reached from it ([CarriedOrientation]).
      */
-    private var orientation = CarriedOrientation.take()
+    private var orientation = ScreenOrientation.DEFAULT
 
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
@@ -2403,7 +2409,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         com.tmplayer.ui.profiles.SecureWindow.follow(this)
         // Before the first layout pass, on purpose: a window that turns after it has drawn is a
         // lurch the viewer sees. Almost every video is landscape, so landscape is what the loader
-        // opens in, and a portrait clip turns once, later.
+        // opens in unless Settings says otherwise, and a portrait clip turns once, later.
+        settings = SettingsStore(this)
+        openOrientation()
         applyOrientation()
         BrightnessCarry.restore(window, savedInstanceState)
         openOnTheTap()
@@ -2422,7 +2430,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         turnSeamlessly()
         setSystemBarsHidden(true)
 
-        settings = SettingsStore(this)
         watchedStore = WatchedStore(this)
         bookmarkStore = BookmarkStore(this)
         itemJob = Job(lifecycleScope.coroutineContext[Job])
@@ -3228,6 +3235,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (hasMessage()) {
                 syncDelays = runCatching { launch?.syncDelays(chatId, messageId) ?: settings.syncDelays(chatId, messageId) }.getOrDefault(SyncDelays())
             }
+            deviceAudioMs = runCatching { launch?.deviceAudioDelayMs ?: settings.deviceAudioDelayNow() }.getOrDefault(0L)
             applySubtitleDelay()
             // The saved position, given a moment more if it is still being read: set before
             // prepare(), the first request goes to where the video resumes, not to byte 0 and
@@ -3485,7 +3493,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             for (file in subtitleFiles.files) vlc.addSubtitleFile(file.uri.toString())
             vlc.speed = carry?.speed ?: playbackSpeed
             vlc.volume = if (keyMuted) 0f else carry?.volume ?: PlayerVolume.gain(playerVolumePercent)
-            vlc.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
+            vlc.setDelays(heardAudioMs, syncDelays.subtitleMs)
             crashNote.began(if (kind == com.tmplayer.data.PlayerEngine.Vlc) "libvlc" else kind.key)
             startStats()
             // The tracks are not listed yet: the engine puts them back as they are ([BackendEngine.restore]).
@@ -5161,6 +5169,25 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
+     * The way up to open in: what the rotate button said in the episode before, else Settings'
+     * "Videos open", from the launch settings already warm. A cold process reads them a moment
+     * later and turns then.
+     */
+    private fun openOrientation() {
+        val handed = CarriedOrientation.takeHanded()
+        val warm = settings.launchPrefs
+        orientation = handed ?: ScreenOrientation.opening(warm?.videosOpen ?: VideosOpen.Sideways)
+        if (handed != null || warm != null) return
+        lifecycleScope.launch {
+            val open = runCatching { settings.playerLaunchPrefs().videosOpen }.getOrNull() ?: return@launch
+            if (orientation != ScreenOrientation.DEFAULT) return@launch
+            orientation = ScreenOrientation.opening(open)
+            if (!locked) applyOrientation()
+            renderOrientationButton()
+        }
+    }
+
+    /**
      * Asks the system for the orientation this player is set to, and remembers it for the session.
      *
      * Called before the content view on the way in, so the window opens the right way up rather
@@ -5915,7 +5942,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             localOrWarmed = initialBufferWarm,
         )
         loadGate = entry.loadGate.also { it.resetForNewItem(initialPlaybackMs * 1000L) }
-        audioOffset = entry.binding.audioOffset?.also { it.offsetUs = syncDelays.audioMs * 1000 }
+        audioOffset = entry.binding.audioOffset?.also { it.offsetUs = heardAudioMs * 1000 }
         volumeBoost = entry.binding.volumeBoost?.also {
             it.amount = VolumeBoostProcessor.amountOf(boostPercent)
             it.enabled = volumeBoostOn
@@ -8643,7 +8670,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The offsets now in force, for the track picker's timing lines. */
     override fun syncDelaysNow(): SyncDelays =
         // What is in force: a track inside the file no earlier than its buffer reaches (PB2-11). VLC keeps its own.
-        if (sideEngine != null) syncDelays else syncDelays.copy(subtitleMs = SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded))
+        syncDelays.copy(
+            audioMs = heardAudioMs,
+            subtitleMs = if (sideEngine != null) syncDelays.subtitleMs else SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded),
+        )
 
     /**
      * Moves subtitles ([C.TRACK_TYPE_TEXT]) or sound one step later ([direction] 1) or earlier
@@ -8662,16 +8692,41 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }.let { if (sideEngine != null) it else SyncDelays.subtitleApplied(it, textSideLoaded) },
             )
         } else {
-            syncDelays.copy(audioMs = if (way == 0) 0 else SyncDelays.stepAudio(syncDelays.audioMs, way, long))
+            syncDelays.withAudio(if (way == 0) 0 else SyncDelays.stepAudio(heardAudioMs, way, long))
         }
+        applyDelays()
+        saveFileDelays()
+    }
+
+    private fun applyDelays() {
         applySubtitleDelay()
-        audioOffset?.offsetUs = syncDelays.audioMs * 1000
+        audioOffset?.offsetUs = heardAudioMs * 1000
         // VLC keeps its own offsets (a Bluetooth delay, subtitles late or early).
-        sideEngine?.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
-        if (hasMessage()) {
-            val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
-            lifecycleScope.launch { val _ = runCatching { settings.setSyncDelays(chat, message, delays) } }
+        sideEngine?.setDelays(heardAudioMs, syncDelays.subtitleMs)
+    }
+
+    private fun saveFileDelays() {
+        if (!hasMessage()) return
+        val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
+        lifecycleScope.launch { val _ = runCatching { settings.setSyncDelays(chat, message, delays) } }
+    }
+
+    /** Not offered with no delay to share, nor while casting, where the television plays the sound. */
+    override val soundEverywhere: Boolean?
+        get() = if (heardAudioMs == 0L || castUp()) null else syncDelays.usedEverywhere(deviceAudioMs)
+
+    override fun setSoundEverywhere(on: Boolean) {
+        if (on) {
+            deviceAudioMs = heardAudioMs
+        } else {
+            // The sound of the video playing does not move as the switch goes off.
+            syncDelays = syncDelays.keepingAudio(deviceAudioMs)
+            deviceAudioMs = 0
+            saveFileDelays()
         }
+        val delay = deviceAudioMs
+        lifecycleScope.launch { val _ = runCatching { settings.setDeviceAudioDelay(delay) } }
+        applyDelays()
     }
 
     override fun subtitleStyleNow(): SubtitleStyle = subtitleStyle

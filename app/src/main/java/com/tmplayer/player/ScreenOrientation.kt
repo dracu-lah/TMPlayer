@@ -48,8 +48,18 @@ enum class ScreenOrientation(val requested: Int) {
          * The button's choice is never saved (user, 2026-12-13): a press of it once left every
          * later video following the phone. It lasts for the video and the episodes reached from
          * it ([CarriedOrientation]).
+         *
+         * Settings, "Videos open", can say otherwise for a phone ([opening]); this is what it says
+         * when nobody has touched it.
          */
         val DEFAULT = Landscape
+
+        /** What a player opens in under Settings' "Videos open". */
+        fun opening(setting: VideosOpen): ScreenOrientation = when (setting) {
+            VideosOpen.Sideways -> Landscape
+            VideosOpen.Follow -> Follow
+            VideosOpen.Upright -> Portrait
+        }
 
         /**
          * Whether Android does what an app asks for here (WP-37). Not on a television; not in a
@@ -109,5 +119,8 @@ object CarriedOrientation {
         carried = orientation
     }
 
-    fun take(): ScreenOrientation = (carried ?: ScreenOrientation.DEFAULT).also { carried = null }
+    /** The choice handed over, or null for a video opened any other way. */
+    fun takeHanded(): ScreenOrientation? = carried.also { carried = null }
+
+    fun take(fallback: ScreenOrientation = ScreenOrientation.DEFAULT): ScreenOrientation = takeHanded() ?: fallback
 }

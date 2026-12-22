@@ -19,6 +19,9 @@ class Cue private constructor(
     val windowColor: Int,
     val windowColorSet: Boolean,
 ) {
+    /** The engine hands over no vertical cues. */
+    val verticalType: Int get() = TYPE_UNSET
+
     fun buildUpon(): Builder = Builder().setText(text).setTextAlignment(textAlignment).setBitmap(bitmap).setLine(line, lineType)
         .setLineAnchor(lineAnchor).setPosition(position).setPositionAnchor(positionAnchor).setSize(size)
         .setTextSize(textSize, textSizeType).also { if (windowColorSet) it.setWindowColor(windowColor) }

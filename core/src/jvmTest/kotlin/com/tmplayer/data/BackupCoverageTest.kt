@@ -48,6 +48,8 @@ class BackupCoverageTest {
         "update_auto_install", "update_auto_tried", "update_silent_refused", "update_installing",
         // Scan then jump (WP-79): a choice about this device's TV stick, made on the one that needs it.
         "scan_then_jump",
+        // The one sound delay for every video: this device's speakers or sound bar, never carried.
+        "device_audio_delay_ms",
         // An interface size being tried (WP-10): the size before it, until Keep. A change in progress on this device.
         "ui_scale_tentative",
         // The search page's filter chips (SRCH): how this screen is used on this device, never carried.
