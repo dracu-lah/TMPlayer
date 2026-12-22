@@ -66,7 +66,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * in Saved Messages' own empty state, where nobody new would look.
  */
 @Composable
-internal fun FirstVideoEmpty(onOpen: (BrowseSection) -> Unit) {
+internal fun FirstVideoEmpty(onOpen: (BrowseSection) -> Unit, allWatched: Boolean = false, onHomeSettings: () -> Unit = {}) {
     val s = LocalStrings.current
     val touch = isTouch()
     val focus = remember { FocusRequester() }
@@ -81,7 +81,12 @@ internal fun FirstVideoEmpty(onOpen: (BrowseSection) -> Unit) {
             .padding(start = side, end = side, top = 24.dp, bottom = 24.dp + LocalBottomChrome.current),
         contentAlignment = Alignment.Center,
     ) {
-        com.tmplayer.ui.browse.HomeEmptyCard(onOpenSaved = { onOpen(BrowseSection.of(BrowseTab.Saved)) }, focus = focus)
+        com.tmplayer.ui.browse.HomeEmptyCard(
+            onOpenSaved = { onOpen(BrowseSection.of(BrowseTab.Saved)) },
+            focus = focus,
+            allWatched = allWatched,
+            onSettings = onHomeSettings,
+        )
     }
     if (!touch) LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
 }

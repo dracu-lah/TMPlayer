@@ -469,7 +469,8 @@ fun home(
         layout = homeLayout(layout),
         recentFrom = recentFrom?.map { it.toLong() },
         noneChosen = noneChosen,
-        hidden = HideWatched.of(emptyList(), records, webWatchedKeys(watched)),
+        hidden = HideWatched.of(emptyList(), records, webWatchedKeys(watched))
+            .learning((loaded.asSequence().flatMap { it.videos.asSequence() } + recent.orEmpty().asSequence()).map(::toItem)),
     )
     return rows.mapNotNull { row ->
         val base = arrayOf<Pair<String, Any?>>(

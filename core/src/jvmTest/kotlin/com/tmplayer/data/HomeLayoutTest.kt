@@ -190,7 +190,7 @@ class HomeLayoutTest {
             // An old mark with no file name, and one with a bare id (the web).
             HideWatched.of(listOf(mark(best, fileName = null, title = "Quiet Coast 2021")), emptyList()),
             HideWatched.of(emptyList(), emptyList(), setOf(ProgressKeys.of(best.chatId, best.messageId))),
-        )) assertEquals(setOf(kept.id), shownIds(rowsWith(videos, hidden)))
+        )) assertEquals(setOf(kept.id), shownIds(rowsWith(videos, hidden.learning(videos.values.asSequence().flatten()))))
     }
 
     @Test
@@ -200,7 +200,15 @@ class HomeLayoutTest {
         val again = resume(small).copy(fileName = small.fileName)
         val hidden = HideWatched.of(listOf(mark(best)), listOf(again))
         assertFalse(hidden.hides(small))
-        assertTrue(hidden.hides(best))
+        // The folded tile (and so the watched copy too) stays with Continue watching off.
+        assertFalse(hidden.hides(best))
+        assertFalse(hidden.hides(best.copy(versions = listOf(best, small))))
+        val rows = HomeRows.build(
+            continueWatching = listOf(again), favourites = chats.take(2), loaded = mapOf(1L to listOf(best), 2L to listOf(small)),
+            recent = listOf(best, small), recentMinStarred = 1, starred = setOf(1, 2), autoFill = true,
+            layout = HomeLayout(hideWatched = true, continueWatching = false), hidden = hidden,
+        )
+        assertTrue(rows.any { it.hasContent() })
     }
 
     @Test

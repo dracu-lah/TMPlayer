@@ -180,6 +180,8 @@ internal fun HomePane(
     allOff: Boolean = false,
     /** Settings, on its Home page: from the all-off card and from Recently added's "no chosen chats" line. */
     onOpenHomeSettings: () -> Unit = {},
+    /** Hide watched left nothing on Home ([HomeViewModel.allWatched]): the empty page says so, not the first run's card. */
+    allWatched: Boolean = false,
     /** False while the rows have not been built from an answer yet ([HomeViewModel.rowsSettled]). */
     rowsReady: Boolean = true,
     /**
@@ -323,7 +325,7 @@ internal fun HomePane(
         Column(Modifier.fillMaxSize().padding(top = under)) {
             tvHeader?.invoke(false)
             if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-            Box(Modifier.fillMaxSize()) { FirstVideoEmpty(onOpenSection) }
+            Box(Modifier.fillMaxSize()) { FirstVideoEmpty(onOpenSection, allWatched, onOpenHomeSettings) }
         }
         return
     }
@@ -428,6 +430,17 @@ internal fun HomePane(
     val restored = remember { booleanArrayOf(false) }
     // Each row's tiles, by row key, for putting the remote back into the row it was in.
     val rowFocus = remember { HashMap<String, FocusRequester>() }
+    // The tile of Recently added or a chat's row the remote is on. Read as new rows arrive, before
+    // the list lets the old tile go, so only a tile the remote is really on gets a stand-in.
+    val tileSpot = remember { arrayOfNulls<TileSpot>(1) }
+    val tileStandIn = remember { FocusRequester() }
+    val lostTile = remember(listed) { if (touch) null else tileSpot[0]?.let { standInFor(listed, it) } }
+    LaunchedEffect(lostTile) {
+        val to = lostTile ?: return@LaunchedEffect
+        withFrameNanos { }
+        val target = if (to.key != null) tileStandIn else rowFocus[to.row] ?: first
+        val _ = runCatching { target.requestFocus() }
+    }
     // Whether the foot's status line was up last time (WP-93): kept through the retry it offered.
     val footHeld = remember { booleanArrayOf(false) }
     if (!touch) {
@@ -827,6 +840,20 @@ internal fun HomePane(
                         }
                     }
                     val rowTiles = Modifier.focusRequester(tilesFocus)
+                    val rowIndex = listed.indexOf(row)
+                    fun tileFocus(entry: ShelfEntry, index: Int): Modifier = if (touch) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .onFocusChanged { state ->
+                                if (state.hasFocus) {
+                                    tileSpot[0] = TileSpot(row.key, rowIndex, entry.key, index)
+                                } else if (tileSpot[0]?.let { it.row == row.key && it.key == entry.key } == true) {
+                                    tileSpot[0] = null
+                                }
+                            }
+                            .then(if (lostTile?.row == row.key && lostTile.key == entry.key) Modifier.focusRequester(tileStandIn) else Modifier)
+                    }
                     Column(rowSpot) {
                         RowHeading(
                             title,
@@ -925,7 +952,7 @@ internal fun HomePane(
                                     )
                                 }
                             }
-                            is HomeRow.Chat -> ShelfRows(row.entries, watch, touch, isFirst, first, { row.title }, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance) { opened.open(it) }
+                            is HomeRow.Chat -> ShelfRows(row.entries, watch, touch, isFirst, first, { row.title }, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                             is HomeRow.Recent -> if (row.noneChosen) {
                                 com.tmplayer.ui.browse.HomeNoneChosenCard(
                                     start = start,
@@ -944,7 +971,7 @@ internal fun HomePane(
                                     val _ = runCatching { tilesFocus.requestFocus() }
                                     returnTo = null
                                 }
-                                ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance) { opened.open(it) }
+                                ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                             }
                         }
                         // Under Continue watching, or under the first row when there is none.
@@ -1205,11 +1232,12 @@ private fun ShelfRows(
     /** A television's See all tile at the row's end; null on a phone and for a row that holds everything. */
     seeAll: SeeAllEnd? = null,
     endClearance: Dp = 0.dp,
+    tileFocus: (ShelfEntry, Int) -> Modifier = { _, _ -> Modifier },
     onOpenSeries: (Series) -> Unit,
 ) {
     val poster = remember(entries) { SeriesShelf.posterKeys(entries).isNotEmpty() }
     TileRow(start, end, modifier, endClearance = endClearance, seeAll = seeAll?.copy(width = if (poster) posterWidth(touch) else wideWidth(touch), poster = poster)) {
-        entries(entries, poster, watch, touch, if (isFirstRow) entries.firstOrNull() else null, first, chatTitle, onPlay, onHold, onOpenSeries)
+        entries(entries, poster, watch, touch, if (isFirstRow) entries.firstOrNull() else null, first, chatTitle, onPlay, onHold, onOpenSeries, tileFocus)
     }
 }
 
@@ -1224,11 +1252,12 @@ private fun LazyListScope.entries(
     onPlay: (MediaItem, String) -> Unit,
     onHold: (MediaItem, String) -> Unit,
     onOpenSeries: (Series) -> Unit,
+    tileFocus: (ShelfEntry, Int) -> Modifier = { _, _ -> Modifier },
 ) {
     items(entries, key = { it.key }, contentType = { if (poster) "poster-${it::class.simpleName}" else it::class }) { entry ->
         val focus = if (entry === lead) Modifier.focusRequester(first) else Modifier
         val width = if (poster) posterWidth(touch) else wideWidth(touch)
-        ShelfTile(entry, poster, watch, touch, chatTitle, onPlay, onHold, onOpenSeries, Modifier.width(width).then(focus))
+        ShelfTile(entry, poster, watch, touch, chatTitle, onPlay, onHold, onOpenSeries, Modifier.width(width).then(focus).then(tileFocus(entry, entries.indexOf(entry))))
     }
 }
 

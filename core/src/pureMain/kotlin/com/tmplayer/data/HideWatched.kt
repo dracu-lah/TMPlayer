@@ -16,6 +16,8 @@ data class HideWatched(
 ) {
     fun hides(item: MediaItem): Boolean {
         if (keys.isEmpty() && videos.isEmpty()) return false
+        // Begun again in any copy: the tile that folds the watched one with it stays.
+        if (begun.isNotEmpty() && keysOf(item).any { it in begun }) return false
         if (item.progressKey in keys || item.versions.any { it.progressKey in keys }) return true
         return videos.isNotEmpty() && keysOf(item).any { it in videos }
     }

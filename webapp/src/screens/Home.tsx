@@ -104,6 +104,7 @@ export function Home() {
         setBusy(true)
         try {
             const [left, seen] = await Promise.all([resumes(), progress()])
+            setAnyWatched(seen.watched.length > 0)
             const view = { minBytes: settings().sizeMin, maxBytes: settings().sizeMax, ...seen, resumes: left, starred: [...starredIds()], added: addedView(), layout: homeLayout() }
             apply(await call('home', [view], { signal: mine.signal, onEvent: (p) => void apply(p as HomePage) }))
         } catch (e) {
@@ -149,6 +150,9 @@ export function Home() {
         const l = homeLayout()
         return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows
     }
+    // Hide watched left nothing: an account full of watched videos is no first run.
+    const [anyWatched, setAnyWatched] = createSignal(false)
+    const allWatched = () => settings().homeHideWatched && anyWatched()
     const [listRows, listsLoading] = useListRows()
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.
     const rows = createMemo(() => {
@@ -201,7 +205,14 @@ export function Home() {
                 <Placeholder />
                 <Placeholder />
             </Show>
-            <Show when={firstRun()}>
+            <Show when={firstRun() && allWatched()}>
+                <div class="first-run">
+                    <h2>{t('series.all_watched')}</h2>
+                    <p>{t('settings.home_hide_watched_on')}</p>
+                    <A class="primary-link" href="/settings/home">{t('home.open_settings')}</A>
+                </div>
+            </Show>
+            <Show when={firstRun() && !allWatched()}>
                 <div class="first-run">
                     <h2>{t('home.first_title')}</h2>
                     <p>{t('home.first_body')}</p>

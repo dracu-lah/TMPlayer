@@ -306,6 +306,8 @@ internal fun BrowseScreen(
     /** Home's rows, built by [com.tmplayer.data.HomeRows] from what has loaded so far. */
     homeRows: List<HomeRow> = emptyList(),
     homeRowsReady: Boolean = true,
+    /** Hide watched left nothing on Home ([HomeViewModel.allWatched]). */
+    homeAllWatched: Boolean = false,
     /** Home was drawn from last session's saved copy ([HomeViewModel.restored]): see [HomePane]'s fromSaved. */
     homeFromSaved: Boolean = false,
     /** Which of Home's rows Settings has on: the carousel, and every row off for the all-off card. */
@@ -756,6 +758,7 @@ internal fun BrowseScreen(
                             HomePane(
                                 rows = shownRows,
                                 rowsReady = homeRowsReady,
+                                allWatched = homeAllWatched,
                                 fromSaved = homeFromSaved,
                                 carouselOn = homeLayout.carousel,
                                 allOff = homeLayout.allOff,

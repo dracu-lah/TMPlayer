@@ -372,7 +372,7 @@ object HomeRows {
         hidden: HideWatched,
     ): List<HomeRow> = buildList<HomeRow> {
         val seen = HashSet<String>()
-        val watched = if (layout.hideWatched) hidden.learning(sequence { loaded.values.forEach { yieldAll(it) }; yieldAll(recent.orEmpty()) }) else HideWatched.NONE
+        val watched = if (layout.hideWatched) hidden else HideWatched.NONE
         // Continue watching off: nothing is in progress as far as Home goes, so a film part way
         // through still shows in its chat's row rather than vanishing from Home altogether.
         val continueWatching = if (layout.continueWatching) continueWatching else emptyList()

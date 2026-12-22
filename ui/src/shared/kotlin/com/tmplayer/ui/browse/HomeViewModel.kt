@@ -440,6 +440,10 @@ class HomeViewModel(
     var rowsSettled: Boolean by androidx.compose.runtime.mutableStateOf(false)
         internal set
 
+    /** The last build was empty because Hide watched left everything out: the empty page says so. */
+    var allWatched: Boolean by androidx.compose.runtime.mutableStateOf(false)
+        internal set
+
     /**
      * What Home may draw for [shown], the rows the page has in hand (HX113). [rowsSettled] flips
      * in the frame the rows are built, but the shell hands them on a frame later
@@ -1727,8 +1731,11 @@ fun rememberHomeRows(
             var began = asked
             // Read off the main thread: thousands of marks are thousands of names.
             var hidden = com.tmplayer.data.HideWatched.NONE
+            var emptied = false
             val built = withContext(buildOn) { atScreenPriority(first) {
-                if (hideWatched) hidden = com.tmplayer.data.HideWatched.of(marks, continueWatching)
+                // One set for the build and the merge, with what the videos read here add to it.
+                fun read() = sequence { loaded.values.forEach { yieldAll(it) }; yieldAll(recent.orEmpty()) }
+                if (hideWatched) hidden = com.tmplayer.data.HideWatched.of(marks, continueWatching).learning(read())
                 began = System.nanoTime()
                 HomeBuildLog.started(first, fromSaved, loaded, recent)
                 fun buildWith(loaded: Map<Long, List<MediaItem>>, recent: List<MediaItem>?) = HomeRows.build(
@@ -1737,8 +1744,11 @@ fun rememberHomeRows(
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
                     lists = lists, hidden = hidden, upNext = upNext,
                 )
-                HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
+                val rows = HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
+                emptied = rows.isEmpty() && read().any { hidden.hides(it) }
+                rows
             } }
+            model.allWatched = emptied
             HomeBuildLog.ended(first, fromSaved, built, asked, began)
             val preserveOrder = homeMemo.lastLayoutOrder == null || homeMemo.lastLayoutOrder == layout.order
             val correctionsChanged = homeMemo.lastCorrections != null && homeMemo.lastCorrections != corrections

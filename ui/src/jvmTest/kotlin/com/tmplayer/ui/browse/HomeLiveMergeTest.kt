@@ -17,6 +17,18 @@ class HomeLiveMergeTest {
     )
 
     @Test
+    fun `a held hero does not revive a copy of a watched film known only by its caption`() {
+        // The year stands in the caption alone, and the mark is a bare id: only the videos read say which film it is.
+        val watched = film(1, "Night Ferry").copy(fileName = "Night Ferry.mkv", caption = "Night Ferry (2024)")
+        val copy = film(2, "Night Ferry").copy(fileName = "Night Ferry.mp4", caption = "Night Ferry (2024)", sizeBytes = 5)
+        val kept = ShelfEntry.File(film(3, "Quiet Coast"))
+        val hidden = HideWatched.of(emptyList(), emptyList(), setOf(ProgressKeys.of(1, 1))).learning(sequenceOf(watched))
+        fun recent(vararg entries: ShelfEntry) = HomeRow.Recent(entries.toList(), loaded = true, starredOnly = true, chatIds = listOf(1L))
+        val merged = HomeLiveMerge.merge(previous = listOf(recent(ShelfEntry.File(copy), kept)), next = listOf(recent(kept)), hidden = hidden)
+        assertEquals(listOf(kept), (merged.rows.single() as HomeRow.Recent).entries)
+    }
+
+    @Test
     fun `a video watched between two builds is gone after the merge, dwell held or not`() {
         val seen = ShelfEntry.File(film(1, "Night Ferry"))
         val kept = ShelfEntry.File(film(2, "Quiet Coast"))
