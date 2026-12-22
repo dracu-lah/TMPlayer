@@ -182,7 +182,8 @@ object HomeCache {
     private fun capBuiltRows(snapshot: Snapshot): Snapshot {
         if (snapshot.rows.isEmpty()) return snapshot
         val kept = snapshot.rows
-            .filter { it.hasContent() }
+            // My channels is built from the chat list itself, so it is never kept.
+            .filter { it.hasContent() && it !is HomeRow.MyChannels }
             .take(MAX_BUILT_ROWS)
             .map { row ->
                 when (row) {
@@ -201,7 +202,7 @@ object HomeCache {
                     } else {
                         row
                     }
-                    is HomeRow.Listed -> row
+                    is HomeRow.Listed, is HomeRow.MyChannels -> row
                     is HomeRow.NewEpisodes -> row
                     is HomeRow.Recent -> if (row.chatIds.size > MAX_LIST_ITEMS) {
                         row.copy(chatIds = row.chatIds.take(MAX_LIST_ITEMS))
@@ -308,7 +309,7 @@ object HomeCache {
                 }
                 is HomeRow.Recent -> row.entries.forEach(::internEntry)
                 is HomeRow.NewEpisodes -> row.episodes.forEach { val _ = intern(it.item) }
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels -> Unit
             }
         }
 
@@ -678,6 +679,7 @@ object HomeCache {
                     writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (r in row.more) writeWatchLaterRecord(r)
                 }
+                is HomeRow.MyChannels -> Unit
                 is HomeRow.Listed -> {
                     writeByte(ROW_LISTED)
                     writeString(row.listId)

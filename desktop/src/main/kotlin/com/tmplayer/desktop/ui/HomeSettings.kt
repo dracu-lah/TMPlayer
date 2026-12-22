@@ -86,7 +86,7 @@ internal fun HomeLayoutRows(state: ShellState, chatList: List<com.tmplayer.data.
     )
 
     // The order Home draws its rows in: Move up and down, or drag a row by its handle (EG-F7, EG-F23).
-    Group(s.settingsHomeOrder)
+    Group(s.homeEdit)
     val favourites by settings.favorites.collectAsState(initial = emptySet())
     // The live chat list is what the kids lock already filters, so its stars are the ones Home shows.
     val starred = remember(chatList, favourites) { HomeRows.favouriteChats(chatList, favourites) }
@@ -99,5 +99,7 @@ internal fun HomeLayoutRows(state: ShellState, chatList: List<com.tmplayer.data.
         onReset = { scope.launch { settings.setHomeOrder(emptyList()) } },
         remote = false,
         modifier = Modifier.padding(horizontal = SETTING_INSET).seekable(s.settingsHomeOrder),
+        onToggle = { key, on -> scope.launch { settings.setHomeRowOn(key, on) } },
     )
+    com.tmplayer.ui.browse.HomeChannelsSetting(settings, chatList, layout, remote = false, modifier = Modifier.padding(horizontal = SETTING_INSET))
 }

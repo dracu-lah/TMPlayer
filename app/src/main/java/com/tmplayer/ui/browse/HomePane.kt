@@ -1,5 +1,10 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.secondaryPress
+import com.tmplayer.ui.components.holdable
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
 import com.tmplayer.ui.components.EdgeStep
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
@@ -240,6 +245,8 @@ internal fun HomePane(
      * before the bar. Null in the app, which draws nothing there.
      */
     topNotice: (@Composable () -> Unit)? = null,
+    /** Edit Home's choices: where the carousel and the hint cards stand, and whether they show. */
+    layout: com.tmplayer.data.HomeLayout = com.tmplayer.data.HomeLayout(),
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -265,7 +272,8 @@ internal fun HomePane(
             if (homeHasRows && rowsReady) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
         }
     }
-    val sponsorCard = sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
+    val hintsOn = layout.isOn(com.tmplayer.data.HomeOrder.HINTS)
+    val sponsorCard = hintsOn && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
     if (rows.isEmpty() && allOff) {
         LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
         val focus = remember { FocusRequester() }
@@ -344,7 +352,7 @@ internal fun HomePane(
         }
     }
     val featured = offlineHero ?: onlineFeatured
-    val carousel = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
+    val hero = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
     // With no carousel the rows are the whole first screen; with one, its first picture tells
     // HomeFirstPaint (through the carousel), so the loader lifts over a finished Home.
     // Not at once: the starred chats' row can arrive a moment after the rest, bringing the carousel
@@ -358,6 +366,14 @@ internal fun HomePane(
     // unless Settings turned the row off and kept the carousel it feeds. Its "no chosen chats"
     // line shows either way, so the carousel's empty place is explained.
     val listed = remember(rows) { rows.filter { it !is HomeRow.Recent || it.asRow || it.noneChosen } }
+    // Edit Home can move the carousel below some rows: at the top it is Home's opening picture, lower
+    // it is one item among the rows and Home opens as it does without one.
+    val heroSlot = remember(listed, layout.order) {
+        com.tmplayer.data.HomeOrder.slot(listed.map { it.key }, com.tmplayer.data.HomeOrder.CAROUSEL, layout.order)
+    }
+    val carousel = hero && heroSlot == 0
+    val movedHero = hero && heroSlot > 0
+    val edit = LocalHomeEdit.current
     val first = remember { FocusRequester() }
     // The TV banner's Details button and which of its buttons the remote was last on, held here
     // so the place survives the banner scrolling out of the list and coming back.
@@ -782,7 +798,8 @@ internal fun HomePane(
                         MigrationCard(Modifier.padding(start = start, end = rowEnd, bottom = 16.dp, top = 8.dp))
                     }
                 }
-                items(listed, key = { it.key }, contentType = { it::class }) { row ->
+                val rowsOf: androidx.compose.foundation.lazy.LazyListScope.(List<HomeRow>) -> Unit = { part ->
+                items(part, key = { it.key }, contentType = { it::class }) { row ->
                     val loaded = row.isLoaded
                     // Asked for whenever the row comes on screen: the model fetches it the first
                     // time, and again only when a refresh passed it by (HomeViewModel.request).
@@ -800,7 +817,7 @@ internal fun HomePane(
                         is HomeRow.Listed -> { { onSeeList(row.listId) } }
                         is HomeRow.Chat -> { { onOpenChat(row.chatId) } }
                         is HomeRow.Recent -> { { seeAllKey = row.key } }
-                        is HomeRow.NewEpisodes -> null
+                        is HomeRow.NewEpisodes, is HomeRow.MyChannels -> null
                     }?.takeIf { row.hasMore || row is HomeRow.Listed }
                     // On a television "See all" is the row's last tile, where Right past the last
                     // video lands, as a television's rows end (user, 2026-10-28); a phone keeps it
@@ -833,6 +850,7 @@ internal fun HomePane(
                             start = start,
                             end = rowEnd,
                             seeAll = seeAll.takeIf { touch },
+                            onHold = edit?.let { { it.open(row.key, title) } }.takeIf { touch },
                         )
                         if (!loaded) {
                             PlaceholderRow(start, endClearance = rowEndClearance, poster = row is HomeRow.Recent || row is HomeRow.Chat)
@@ -903,6 +921,21 @@ internal fun HomePane(
                                 }
                             }
                             }
+                            is HomeRow.MyChannels -> TileRow(start, end, rowTiles, endClearance = rowEndClearance) {
+                                items(row.channels, key = { "c-${it.id}" }) { chat ->
+                                    val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                    val focused by interactions.collectIsFocusedAsState()
+                                    HomeChannelTile(
+                                        chat,
+                                        width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
+                                        modifier = Modifier
+                                            .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
+                                            .clip(RoundedCornerShape(Corner.Large))
+                                            .border(2.dp, if (focused && !touch) Tone.accent else Color.Transparent, RoundedCornerShape(Corner.Large))
+                                            .holdable(interactions, onClick = { onOpenChat(chat.id) }, onHold = { edit?.open(row.key, title) }),
+                                    )
+                                }
+                            }
                             is HomeRow.NewEpisodes -> TileRow(start, end, rowTiles, endClearance = rowEndClearance) {
                                 items(row.episodes, key = { "n-${it.item.id}" }) { episode ->
                                     val item = episode.item
@@ -959,6 +992,28 @@ internal fun HomePane(
                         }
                     }
                 }
+                }
+                // The rows, with the carousel where Edit Home put it when that is not the top.
+                val cut = if (movedHero) heroSlot.coerceAtMost(listed.size) else listed.size
+                rowsOf(listed.subList(0, cut))
+                if (movedHero) item(key = FEATURED_KEY, contentType = FEATURED_KEY) {
+                    if (touch) {
+                        FeaturedCarousel(
+                            picks = featured, height = carouselHeight, under = 0.dp, start = start, end = end, watch = watch,
+                            chatTitle = chatTitle, active = active, onPlay = onPlayNow,
+                            onDetails = { pick -> onDetails(pick.item, chatTitle(pick.item.chatId)) },
+                            onHold = { pick -> onHoldMedia(pick.item, chatTitle(pick.item.chatId)) },
+                        )
+                    } else {
+                        TvFeaturedCarousel(
+                            picks = featured, height = carouselHeight, start = start, end = end, watch = watch,
+                            chatTitle = chatTitle, active = active, onPlay = onPlayNow,
+                            onDetails = { pick -> onDetails(pick.item, chatTitle(pick.item.chatId)) },
+                            header = null, playFocus = null, detailsFocus = bannerDetails, spot = bannerSpot, idle = homeIdle,
+                        )
+                    }
+                }
+                rowsOf(listed.subList(cut, listed.size))
                 // Rows that could not be read, or a Telegram slow enough that rows are still out,
                 // said under the last row with Try again (WP-93, LS-06): before this a failed row
                 // went empty and vanished, and a stall dropped the rows still out, both silently.
@@ -1000,7 +1055,7 @@ internal fun HomePane(
                 // Home of Continue watching alone gives no clue that it could hold more. Never
                 // focusable but for its Not now button, and the way to star a chat is in the chat
                 // list, which the hint names.
-                if (noFavourites) {
+                if (noFavourites && hintsOn) {
                     item(key = "favourites-hint", contentType = "favourites-hint") {
                         val context = androidx.compose.ui.platform.LocalContext.current
                         val settings = remember { SettingsStore(context.applicationContext) }
@@ -1028,10 +1083,15 @@ internal fun HomePane(
                 }
                 // Asked once, last: "Keep my place on all my devices?" (FQ12). Counted as shown when
                 // its item comes into the list, so it is one showing and never again.
-                if (keepPlace?.visible == true) {
+                if (hintsOn && keepPlace?.visible == true) {
                     item(key = "keep-place", contentType = "keep-place") {
                         LaunchedEffect(Unit) { keepPlace.shown() }
                         KeepPlaceCard(onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd, modifier = Modifier.padding(top = 16.dp))
+                    }
+                }
+                item(key = "edit-home", contentType = "edit-home") {
+                    Box(Modifier.fillMaxWidth().padding(start = start, end = rowEnd, top = 8.dp), contentAlignment = Alignment.Center) {
+                        EditHomeButton(onClick = onOpenHomeSettings)
                     }
                 }
             }
@@ -1129,7 +1189,7 @@ internal fun HomePane(
             }
             val at = listed.indexOfFirst { it.key == spot }
             if (at < 0) return false
-            val index = at + if (carousel) 1 else 0
+            val index = at + if (carousel || (movedHero && at >= heroSlot)) 1 else 0
             if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
                 listState.scrollToItem(index)
                 withFrameNanos { }
@@ -1517,12 +1577,26 @@ private fun RowHeading(
     end: Dp,
     /** A phone's See all; a television's is the row's last tile ([SeeAllTile]). */
     seeAll: (() -> Unit)?,
+    /** A held or right-clicked heading: the row's menu. */
+    onHold: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
+    val removeLabel = s.homeRemoveRow
+    val held by androidx.compose.runtime.rememberUpdatedState(onHold)
     Row(
         Modifier
             .fillMaxWidth()
+            .then(
+                if (onHold == null) {
+                    Modifier
+                } else {
+                    Modifier
+                        .semantics { onLongClick(removeLabel) { held?.invoke(); true } }
+                        .secondaryPress { held?.invoke() }
+                        .pointerInput(Unit) { detectTapGestures(onLongPress = { held?.invoke() }) }
+                },
+            )
             .padding(start = start, end = end, bottom = if (touch) HEADING_TO_ROW else 0.dp)
             // Every heading is as tall as its button, with or without one, so the gap between a
             // title and its tiles is the same on every row.
@@ -1764,6 +1838,10 @@ private val STRIP_GAP = 12.dp
 
 /** The lazy key of the phone's featured carousel at the top of Home. */
 private const val FEATURED_KEY = "featured"
+
+/** A My channels tile: the picture and two lines of name. */
+private val CHANNEL_TILE_TOUCH = 96.dp
+private val CHANNEL_TILE_TV = 128.dp
 
 /** The list key of Home's [HomePane] topNotice. */
 private const val NOTICE_KEY = "top-notice"

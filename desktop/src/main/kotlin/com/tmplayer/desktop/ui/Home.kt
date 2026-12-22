@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.browse.homeSecondaryClick
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -207,6 +208,14 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     }
     Box(Modifier.fillMaxSize()) {
     // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
+    com.tmplayer.ui.browse.HomeEditHost(
+        settings = state.settings,
+        channels = model.channels,
+        layout = layout ?: HomeLayout(),
+        onEditHome = { state.openSettings(SettingsCategory.Library) },
+        undoToast = com.tmplayer.ui.components.rememberActionToast(),
+        remote = false,
+    ) {
     com.tmplayer.ui.browse.OfflineHomeScope(rows) { offlineRows ->
     // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalKeepThumbnails provides true) {
@@ -223,14 +232,14 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
             when (row) {
                 is HomeRow.Chat -> model.request(row.chatId)
                 is HomeRow.Recent -> model.requestRecent()
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels -> Unit
             }
         },
         onRowSeen = { row ->
             when (row) {
                 is HomeRow.Chat -> model.rowShown(row.chatId)
                 is HomeRow.Recent -> model.requestRecent()
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels -> Unit
             }
         },
         onRowLeft = { row -> if (row is HomeRow.Chat) model.rowGone(row.chatId) },
@@ -239,6 +248,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
         onRefresh = refreshHome,
         seeAll = model::seeAll,
     )
+    }
     }
     }
     com.tmplayer.ui.components.AskedRefreshLine(
@@ -295,6 +305,7 @@ internal fun HomeRowsView(
     onRowLeft: (HomeRow) -> Unit = {},
 ) {
     val s = LocalStrings.current
+    val edit = com.tmplayer.ui.browse.LocalHomeEdit.current
     var openSeries by remember { mutableStateOf<Series?>(null) }
     var openRow by remember { mutableStateOf<String?>(null) }
     val titles = remember(chats) { chats.associate { it.id to it.title } }
@@ -507,7 +518,8 @@ internal fun HomeRowsView(
                         }
                     }
                     if (stalled) item(key = "stalled", contentType = "stalled") { HomeStalledLine(side, onRefresh) }
-                    items(shownRows, key = { it.key }, contentType = { it::class }) { row ->
+                    val rowsOf: androidx.compose.foundation.lazy.LazyListScope.(List<HomeRow>) -> Unit = { part ->
+                    items(part, key = { it.key }, contentType = { it::class }) { row ->
                         val loaded = row.isLoaded()
                         // Every time it comes on screen: a row a refresh passed by is asked again then.
                         androidx.compose.runtime.DisposableEffect(row.key) {
@@ -519,9 +531,11 @@ internal fun HomeRowsView(
                                 title = row.title(s, titles),
                                 count = row.countLabel(s),
                                 side = side,
+                                onHold = edit?.let { e -> { e.open(row.key, row.title(s, titles)) } },
                                 // Every loaded row opens as a page of its own.
                                 onSeeAll = when {
                                     row is HomeRow.Listed -> ({ state.openList = row.listId })
+                                    row is HomeRow.MyChannels -> null
                                     loaded && !(row is HomeRow.Recent && row.noneChosen) -> ({ openRow = row.key })
                                     else -> null
                                 },
@@ -540,6 +554,20 @@ internal fun HomeRowsView(
                                 is HomeRow.WatchLater -> Strip(side) {
                                     items(row.records, key = { "l-${it.id}" }) { record ->
                                         Box(Modifier.width(sizes.card)) { LaterCell(state, record, art, onLaterArtWanted, onOpenShow = { series -> openSeries = series }) }
+                                    }
+                                }
+                                is HomeRow.MyChannels -> Strip(side) {
+                                    items(row.channels, key = { "c-${it.id}" }) { chat ->
+                                        val interactions = remember { MutableInteractionSource() }
+                                        com.tmplayer.ui.browse.HomeChannelTile(
+                                            chat,
+                                            width = 128.dp,
+                                            modifier = Modifier
+                                                .clip(MaterialTheme.shapes.large)
+                                                .keyboardRing(interactions, MaterialTheme.shapes.large)
+                                                .homeSecondaryClick { edit?.open(row.key, row.title(s, titles)) }
+                                                .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current) { state.openChat(chat) },
+                                        )
                                     }
                                 }
                                 is HomeRow.Listed -> Strip(side) {
@@ -570,12 +598,20 @@ internal fun HomeRowsView(
                             }
                         }
                     }
+                    }
+                    // The rows, the hint cards among them where Edit Home put them.
+                    rowsOf(shownRows)
                     // Asked once, last: "Keep my place on all my devices?" (FQ12). Counted as shown when
                     // its item comes into the list, so it is one showing and never again.
-                    if (keepPlace.visible) {
+                    if (layout.isOn(com.tmplayer.data.HomeOrder.HINTS) && keepPlace.visible) {
                         item(key = "keep-place", contentType = "keep-place") {
                             LaunchedEffect(Unit) { keepPlace.shown() }
                             com.tmplayer.ui.browse.KeepPlaceCard(onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = side, end = side)
+                        }
+                    }
+                    item(key = "edit-home", contentType = "edit-home") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            com.tmplayer.ui.browse.EditHomeButton(onClick = onOpenHomeSettings)
                         }
                     }
                 }
@@ -740,10 +776,10 @@ private fun shelfSections(
 
 /** A row's heading: its name, and "See all" with how many videos it holds. */
 @Composable
-private fun RowHeading(title: String, count: String?, side: Dp, onSeeAll: (() -> Unit)?) {
+private fun RowHeading(title: String, count: String?, side: Dp, onSeeAll: (() -> Unit)?, onHold: (() -> Unit)? = null) {
     val s = LocalStrings.current
     Row(
-        Modifier.fillMaxWidth().padding(start = side, end = side).heightIn(min = 40.dp),
+        Modifier.fillMaxWidth().homeSecondaryClick { onHold?.invoke() }.padding(start = side, end = side).heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -942,7 +978,7 @@ private fun HomeRow.title(s: com.tmplayer.i18n.Messages, titles: Map<Long, Strin
 /** How many videos a row holds, as its "See all" says it; null when it cannot tell. */
 private fun HomeRow.countLabel(s: com.tmplayer.i18n.Messages): String? {
     val count = when (this) {
-        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat -> total
+        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.MyChannels -> total
         is HomeRow.NewEpisodes -> episodes.size
         is HomeRow.Recent -> entries.size
     }

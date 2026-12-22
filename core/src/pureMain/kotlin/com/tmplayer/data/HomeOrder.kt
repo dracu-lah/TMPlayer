@@ -23,6 +23,13 @@ object HomeOrder {
     const val NEW_EPISODES = "new-episodes"
     private const val CHAT_PREFIX = "chat-"
 
+    /** The viewer's own channels ([HomeRow.MyChannels]). */
+    const val MY_CHANNELS = "my-channels"
+
+    /** The big carousel and the hint cards: not rows of [HomeRows.build], placed by [slot]. */
+    const val CAROUSEL = "carousel"
+    const val HINTS = "hints"
+
     /** Keys kept from the stored text: an account with thousands of stars still fits the setting. */
     const val MAX_KEYS = 2_000
 
@@ -85,6 +92,25 @@ object HomeOrder {
         return out
     }
 
+    /**
+     * How many of the [rows] stand before [key] ([CAROUSEL] or [HINTS], which the screen draws
+     * itself) in the order [stored] asks for. [atEnd] is its default place: the foot rather than
+     * the top.
+     */
+    fun slot(rows: List<String>, key: String, stored: List<String>, atEnd: Boolean = false): Int {
+        val defaults = if (atEnd) rows + key else listOf(key) + rows
+        return arrange(defaults, stored).indexOf(key).coerceAtLeast(0)
+    }
+
+    /**
+     * [next] with every key of [previous] it does not name kept after it, so a row only a newer
+     * version knows, or one not listed right now (a chat unstarred for a while), keeps its word.
+     */
+    fun merge(previous: List<String>, next: List<String>): List<String> {
+        val named = next.toHashSet()
+        return next + previous.filterNot { it in named }
+    }
+
     /** [rows] in the order [stored] asks for; the rows keep their own order where it says nothing. */
     fun sort(rows: List<HomeRow>, stored: List<String>): List<HomeRow> {
         if (stored.isEmpty() || rows.size < 2) return rows
@@ -108,18 +134,21 @@ object HomeOrder {
     }
 
     /**
-     * What Settings lists: the rows Home can draw, in the order Home draws them. Continue watching
-     * and Recently added, then a row for each starred chat in the chat list's order
+     * What Edit Home lists: all Home can draw, in the order Home draws it. The carousel, Continue
+     * watching, Recently added and My channels, then a row for each starred chat in the chat list's order
      * ([HomeRows.favouriteChats]); Watch later and New episodes are on the History page, not Home
      * (Home fills itself, [HomeRows]). Each [Entry]'s [Entry.chatTitle] is set for a chat's row only.
      */
     fun editorRows(starred: List<ChatSummary>, stored: List<String>, lists: List<ListInfo> = emptyList()): List<Entry> {
         val defaults = buildList {
+            add(Entry(CAROUSEL))
             add(Entry(CONTINUE))
             add(Entry(RECENT))
+            add(Entry(MY_CHANNELS))
             starred.distinctBy { it.id }.forEach { add(Entry(chatKey(it.id), it.title)) }
             // The named lists on Home (HX43), after the chats, as Home builds them.
             lists.distinctBy { it.id }.forEach { add(Entry(NamedListRules.homeKey(it.id), listName = it.name)) }
+            add(Entry(HINTS))
         }
         val byKey = defaults.associateBy { it.key }
         return arrange(defaults.map { it.key }, stored).mapNotNull { byKey[it] }

@@ -263,7 +263,7 @@ fun HomeOffCard(onSettings: () -> Unit, modifier: Modifier = Modifier, focus: Fo
             color = Tone.muted,
             textAlign = TextAlign.Center,
         )
-        HeroPill(label = s.homeOpenSettings, onClick = onSettings, focus = focus, icon = TmIcons.Settings, modifier = Modifier.padding(top = 4.dp))
+        HeroPill(label = s.homeEdit, onClick = onSettings, focus = focus, icon = TmIcons.Settings, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

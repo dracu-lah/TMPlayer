@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -315,6 +316,9 @@ class HomeViewModel(
      */
     signedIn: () -> Boolean = { true },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("Home")) {
+    /** The channels My channels can show, as the rows were last built from them: what its editor lists. */
+    var channels by androidx.compose.runtime.mutableStateOf(emptyList<ChatSummary>())
+
 
     /**
      * Every TDLib fetch Home makes, run to a budget ([HomeFetches]). Declared ahead of `init`,
@@ -1657,7 +1661,15 @@ fun rememberHomeRows(
     val watchedKeys = remember(hideWatched, watched, continueWatching) {
         if (!hideWatched) emptySet() else HomeRows.watchedKeys(watched, continueWatching)
     }
-    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, watchedKeys) {
+    // My channels, from the chats already listed: no request of its own, newest video known first.
+    val channels = remember(chats, added, kidsAllowed, recent, loaded) {
+        val newest = HashMap<Long, Int>()
+        recent?.forEach { if (it.date > (newest[it.chatId] ?: 0)) newest[it.chatId] = it.date }
+        loaded.forEach { (id, items) -> items.firstOrNull()?.let { if (it.date > (newest[id] ?: 0)) newest[id] = it.date } }
+        HomeRows.myChannels(chats, added, kidsAllowed, newest)
+    }
+    SideEffect { model.channels = channels }
+    val rows by produceState(model.lastRows, channels, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, watchedKeys) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1719,7 +1731,7 @@ fun rememberHomeRows(
             // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
             val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
             val recentIn = if (stalled) recent ?: emptyList() else recent
-            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, watchedKeys)
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, watchedKeys, channels)
             if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs) && !homeMemo.heroDeferred) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
             // Whether the rows come from last session's saved Home rather than this run's answers:
@@ -1734,7 +1746,7 @@ fun rememberHomeRows(
                     continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
                     recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
-                    lists = lists, watchedKeys = watchedKeys, upNext = upNext,
+                    lists = lists, watchedKeys = watchedKeys, upNext = upNext, channels = channels,
                 )
                 HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
             } }
@@ -2155,6 +2167,16 @@ internal object HomeLiveMerge {
                         else -> {
                             anyChanged = true
                             row.copy(records = recs)
+                        }
+                    }
+                }
+                is HomeRow.MyChannels -> {
+                    val kept = row.channels.filter { kidsOk(it.id) && com.tmplayer.data.AddedChats.shows(addedChats, it.id) }
+                    when {
+                        kept.size == row.channels.size -> row
+                        else -> {
+                            anyChanged = true
+                            if (kept.isEmpty()) null else row.copy(channels = kept)
                         }
                     }
                 }

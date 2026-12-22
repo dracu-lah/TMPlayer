@@ -35,7 +35,27 @@ data class HomeLayout(
      * Not a switch: it changes where a row stands, never whether it is built or read.
      */
     val order: List<String> = emptyList(),
+    /**
+     * The rows switched off by key ([HomeOrder]), for those without a switch of their own: a
+     * chat's row, a named list's, My channels, the hint cards. A key from a newer version stays.
+     */
+    val off: Set<String> = emptySet(),
+    /** My channels in the viewer's order, as [HomeOrder.chatKey]s; empty is the default order. */
+    val channelOrder: List<String> = emptyList(),
+    /** The channels left out of My channels, as [HomeOrder.chatKey]s. A new channel shows. */
+    val channelsOff: Set<String> = emptySet(),
+    /** The viewer's own name for My channels, or null for the app's. */
+    val channelsName: String? = null,
 ) {
+    /** Whether the row, carousel or cards named [key] are switched on. */
+    fun isOn(key: String): Boolean = when {
+        key == HomeOrder.CAROUSEL -> carousel
+        key == HomeOrder.CONTINUE -> continueWatching
+        key == HomeOrder.RECENT -> recentlyAdded
+        key.startsWith(CHAT_KEY) -> starredRows && key !in off
+        else -> key !in off
+    }
+
     /** Whether Recently added's videos are wanted at all: for its row or for the carousel. */
     val needsRecent: Boolean get() = carousel || recentlyAdded
 
@@ -43,6 +63,15 @@ data class HomeLayout(
     val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows
 
     companion object {
+        private val CHAT_KEY = HomeOrder.chatKey(0).dropLast(1)
+
+        /** The longest name a row takes. */
+        const val NAME_MAX = 40
+
+        /** A typed or stored row name, trimmed to one short line; null when nothing is left. */
+        fun rowName(typed: String?): String? =
+            typed?.take(NAME_MAX * 4)?.filterNot { it.isISOControl() }?.trim()?.take(NAME_MAX)?.trim()?.ifEmpty { null }
+
         /**
          * Added chats Home reads for Recently added, the first in the chat list's order (its
          * recency). An account that added 3,000 chats would otherwise put 3,000 chats into every
@@ -59,6 +88,10 @@ data class HomeLayout(
             starredRows: Boolean?,
             order: String? = null,
             hideWatched: Boolean? = null,
+            off: String? = null,
+            channelOrder: String? = null,
+            channelsOff: String? = null,
+            channelsName: String? = null,
         ): HomeLayout = HomeLayout(
             carousel = carousel ?: true,
             continueWatching = continueWatching ?: true,
@@ -66,6 +99,10 @@ data class HomeLayout(
             starredRows = starredRows ?: true,
             hideWatched = hideWatched ?: false,
             order = HomeOrder.parse(order),
+            off = HomeOrder.parse(off).toSet(),
+            channelOrder = HomeOrder.parse(channelOrder),
+            channelsOff = HomeOrder.parse(channelsOff).toSet(),
+            channelsName = rowName(channelsName),
         )
 
         /**
