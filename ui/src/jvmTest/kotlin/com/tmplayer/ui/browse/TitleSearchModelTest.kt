@@ -77,6 +77,7 @@ class TitleSearchModelTest {
 
     private fun model(titles: TitleSource?, settle: Long = 100) =
         GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = settle, cache = null, titleSource = titles)
+            .also { it.setOnlyMyChats(false) }
 
     @Test
     fun `the copies the viewer has are listed under the title, the typing asking TMDB once`() = runTest(dispatcher) {
@@ -207,6 +208,7 @@ class TitleSearchModelTest {
             gate = kotlinx.coroutines.flow.MutableStateFlow(setOf(1L)), wholeGate = kotlinx.coroutines.flow.MutableStateFlow(null), choice = added,
             titleSource = FakeTitles(PosterChoices.Found(listOf(harbour))),
         )
+        search.setOnlyMyChats(false)
         search.type("harbour lights")
         advanceUntilIdle()
         assertTrue(search.state.value.notInChats)

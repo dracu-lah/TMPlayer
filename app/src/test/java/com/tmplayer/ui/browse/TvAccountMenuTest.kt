@@ -269,13 +269,20 @@ class TvAccountMenuTest {
             rule.waitForIdle()
             row(b).assertIsFocused()
         }
-        // One more Down: the version, the last stop; and one more again: nowhere, it does not wrap.
+        // Down: the version, then Close beside it, the last stop; and once more: nowhere, it does not wrap.
         row(ids.last()).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         version.assertIsFocused()
         version.performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
+        val close = rule.onNodeWithTag(com.tmplayer.ui.components.CLOSE_BUTTON_TAG)
+        close.assertIsFocused()
+        close.performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
         assertTrue("still in the sheet", menuOpen())
+        close.assertIsFocused()
+        close.performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.waitForIdle()
         version.assertIsFocused()
         // Back up the whole column.
         version.performKeyInput { pressKey(Key.DirectionUp) }

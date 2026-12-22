@@ -95,6 +95,7 @@ import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.LocalChoicePageHost
 import com.tmplayer.ui.components.PageKeys
+import com.tmplayer.ui.components.CloseButton
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.TvChoiceRow
 import com.tmplayer.ui.components.isTouch
@@ -437,7 +438,7 @@ class PlayerMorePanel(
                 finish()
             }
         }
-        PhoneSheet(onDismissRequest = { if (isOpen) close() else finish() }, sheetState = sheetState) {
+        PhoneSheet(onDismissRequest = { if (isOpen) close() else finish() }, sheetState = sheetState, closeButton = false) {
             // The sheet is a window of its own, so its Back reaches here rather than the panel's.
             BackHandler(enabled = current !is Page.Main) { pageBack?.invoke() ?: back() }
             Column(Modifier.fillMaxWidth().keepScrollInSheet().imePadding()) { Pages(current) }
@@ -545,6 +546,10 @@ class PlayerMorePanel(
                     }
                 }
             }
+        }
+        // A television's way out, last in the remote's walk; a phone and a tablet have it in the header.
+        if (!touch) {
+            com.tmplayer.ui.components.CloseButton(::close, Modifier.align(Alignment.End).padding(horizontal = PAD, vertical = 8.dp))
         }
         val target = openedFrom?.let { requesters[it] } ?: lines.firstOrNull()?.let { requesters[it.kind] }
         if (target != null) FocusOnOpen(target, key = openedFrom)
@@ -842,7 +847,7 @@ class PlayerMorePanel(
         }
     }
 
-    /** The panel's heading: what it is, the video under it, and on a touch screen an X. */
+    /** The panel's heading: what it is, the video under it, and on a touch screen Close. */
     @Composable
     private fun Header(title: String, subtitle: String?) {
         val s = LocalStrings.current
@@ -857,14 +862,7 @@ class PlayerMorePanel(
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (touch) CloseButton(s.commonClose)
-        }
-    }
-
-    @Composable
-    private fun CloseButton(label: String) {
-        com.tmplayer.ui.components.IconTip(label, side = com.tmplayer.ui.components.TipSide.Below) {
-            PressIconButton(onClick = ::close) { M3Icon(TmIcons.Close, contentDescription = label, tint = Tone.text) }
+            if (touch) CloseButton(::close)
         }
     }
 
@@ -907,7 +905,7 @@ class PlayerMorePanel(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(start = 4.dp),
                     )
-                    CloseButton(s.commonClose)
+                    CloseButton(::close)
                 }
             } else {
                 Column(Modifier.padding(start = PAD, end = PAD, top = 16.dp)) {

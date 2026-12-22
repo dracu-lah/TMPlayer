@@ -68,7 +68,7 @@ const SCENES: Scene[] = [
             await page.goto('/search')
             await typeInto(page, '.search-field input', WORDS)
         },
-        title: /^Nothing found for “zzzz nothing”$/,
+        title: /^No video in the chats you added matches “zzzz nothing”$/,
     },
     {
         name: 'chats',

@@ -79,7 +79,15 @@ data class ExternalApp(
     val label: String,
     val acceptsFile: Boolean = true,
     val acceptsStream: Boolean = true,
+    /** The activity that takes a finished file, when it is not [className] (one app, two activities). */
+    val fileClass: String = "",
+    /** The activity that takes a stream, when it is not [className]. */
+    val streamClass: String = "",
 ) {
+    /** The activity to aim an address of [scheme] at: Android refuses an intent its filter does not match. */
+    fun classFor(scheme: String?): String =
+        (if (scheme.equals("content", ignoreCase = true)) fileClass else streamClass).ifBlank { className }
+
     val choice: PlayerChoice.App get() = PlayerChoice.App(packageName, className)
 }
 
@@ -125,6 +133,8 @@ object ExternalPlay {
             merged[app.packageName] = if (have == null) app else have.copy(
                 acceptsFile = have.acceptsFile || app.acceptsFile,
                 acceptsStream = have.acceptsStream || app.acceptsStream,
+                fileClass = have.fileClass.ifBlank { if (!have.acceptsFile && app.acceptsFile) app.className else "" },
+                streamClass = have.streamClass.ifBlank { if (!have.acceptsStream && app.acceptsStream) app.className else "" },
             )
         }
         return merged.values
@@ -164,6 +174,15 @@ object ExternalPlay {
 
         /** Telegram does not let this video leave TMPlayer (its chat restricts saving), or has not said yet. */
         Protected,
+
+        /** Telegram did not say in time whether the video may leave TMPlayer: it stays. */
+        NotChecked,
+
+        /** A video inside a zip, a rar or another archive: another app would be handed the archive. */
+        Archive,
+
+        /** The video is not all here and the picked player, or every one installed, takes a finished file only. */
+        NeedsWhole,
     }
 
     sealed interface Plan {
@@ -193,14 +212,24 @@ object ExternalPlay {
         needsStream: Boolean = false,
         cannotHand: Boolean = false,
         protectedVideo: Boolean = false,
+        unchecked: Boolean = false,
+        archive: Boolean = false,
     ): Plan {
         if (protectedVideo) return Plan.BuiltIn(BuiltInWhy.Protected)
+        if (unchecked) return Plan.BuiltIn(BuiltInWhy.NotChecked)
         if (kidsLocked) return Plan.BuiltIn(BuiltInWhy.KidsLock)
         if (casting) return Plan.BuiltIn(BuiltInWhy.Casting)
         if (choice == PlayerChoice.TmPlayer && !forceAsk) return Plan.BuiltIn(BuiltInWhy.Chosen)
+        if (archive) return Plan.BuiltIn(BuiltInWhy.Archive)
         if (cannotHand) return Plan.BuiltIn(BuiltInWhy.CannotHand)
         val usable = if (needsStream) installed.filter { it.acceptsStream } else installed
-        if (usable.isEmpty()) return Plan.BuiltIn(BuiltInWhy.NoApps)
+        if (usable.isEmpty()) return Plan.BuiltIn(if (installed.isEmpty()) BuiltInWhy.NoApps else BuiltInWhy.NeedsWhole)
+        // The picked player is installed but cannot take this one: never "not installed any more".
+        if (choice is PlayerChoice.App && !forceAsk && usable.none { it.packageName == choice.packageName } &&
+            installed.any { it.packageName == choice.packageName }
+        ) {
+            return Plan.BuiltIn(BuiltInWhy.NeedsWhole)
+        }
         if (choice is PlayerChoice.App && !forceAsk) {
             val app = usable.firstOrNull { it.packageName == choice.packageName && it.className == choice.className }
                 // The same app after an update that renamed its activity: still the viewer's choice.
@@ -225,17 +254,45 @@ object ExternalPlay {
     fun streamShouldClose(returned: Boolean, running: Boolean, holdsWindow: Boolean): Boolean =
         running && returned && !holdsWindow
 
-    /**
-     * A position an app reported on return, from whichever extras it has: the first that is a
-     * whole, non negative number of milliseconds inside the video (or inside two days when the
-     * length is not known). Everything else is null, because the extras are another app's.
-     */
-    fun positionFrom(candidates: List<Long?>, durationMs: Long): Long? {
-        val limit = if (durationMs > 0) durationMs else MAX_UNKNOWN_MS
-        return candidates.firstOrNull { it != null && it in 1..limit }
+    private const val MAX_UNKNOWN_MS = 2L * 24 * 60 * 60 * 1000
+
+    /** The type an intent carries: the video's own only when it names a video, or a player's filter would not match. */
+    fun sendType(mimeType: String): String = mimeType.trim().takeIf { it.startsWith("video/", ignoreCase = true) } ?: "video/*"
+
+    /** How another app's playing ended, as far as its answer says. */
+    sealed interface Outcome {
+        /** Watched to the end; [durationMs] is 0 when nobody knows the length. */
+        data class Finished(val durationMs: Long) : Outcome
+
+        data class Place(val positionMs: Long, val durationMs: Long) : Outcome
+
+        /** No answer, or one that makes no sense: nothing is changed. */
+        data object Nothing : Outcome
     }
 
-    private const val MAX_UNKNOWN_MS = 2L * 24 * 60 * 60 * 1000
+    /**
+     * VLC's `extra_position` and `extra_duration`, MX Player's `position`, `duration` and `end_by`.
+     * The values are another app's: anything that is not a plain number inside the video is dropped.
+     */
+    fun outcome(extras: Map<String, Any?>, durationMs: Long): Outcome {
+        fun number(key: String): Long? = when (val value = extras[key]) {
+            is Int -> value.toLong()
+            is Long -> value
+            else -> null
+        }
+        val length = durationMs.takeIf { it > 0 }
+            ?: listOf("extra_duration", "duration").firstNotNullOfOrNull { number(it)?.takeIf { d -> d in 1..MAX_UNKNOWN_MS } }
+            ?: 0L
+        if (extras["end_by"] == "playback_completion") return Outcome.Finished(length)
+        val limit = if (length > 0) length + END_SLACK_MS else MAX_UNKNOWN_MS
+        val position = listOfNotNull(number("extra_position"), number("position")).firstOrNull { it in 1..limit }
+            ?: return Outcome.Nothing
+        if (length > 0 && position >= length / 10 * 9) return Outcome.Finished(length)
+        return Outcome.Place(position, length)
+    }
+
+    /** A player may report a place a little past the length the message states. */
+    private const val END_SLACK_MS = 5_000L
 
     /** A stream to another app keeps what it reads on the disk, so room is asked for up to this much of the video. */
     const val STREAM_ROOM_CAP = 2L * 1024 * 1024 * 1024
