@@ -25,6 +25,7 @@ class FrostRulesTest {
         Motion.lowEnd = false
         Motion.television = false
         Frost.deviceCapable = true
+        Frost.startsOn = true
     }
 
     @Test
@@ -43,6 +44,18 @@ class FrostRulesTest {
         Frost.wanted = null
         Motion.lowEnd = false
         assertTrue("back to automatic", Frost.allowed)
+    }
+
+    @Test
+    fun `where it starts off, a capable phone draws none until pressed, and nothing calls it slow`() {
+        Frost.startsOn = false
+        assertFalse(Frost.allowed)
+        assertTrue("turning it on needs no warning", Frost.canCope)
+        Frost.wanted = true
+        assertTrue(Frost.allowed)
+        Frost.deviceCapable = false
+        assertFalse(Frost.canCope)
+        assertTrue("the choice wins", Frost.allowed)
     }
 
     @Test

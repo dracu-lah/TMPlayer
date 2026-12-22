@@ -75,7 +75,7 @@ object Frost {
 
     /**
      * The viewer's Frosted bar switch (Settings, Appearance), set by the app from its settings; null
-     * while never touched, which follows the device ([deviceDefault]).
+     * while never touched, which is [deviceDefault].
      */
     var wanted: Boolean? by mutableStateOf(null)
 
@@ -97,8 +97,19 @@ object Frost {
     /** Where the Frosted bar switch stands: the viewer's choice, else [deviceDefault]. */
     val on: Boolean get() = wanted ?: deviceDefault
 
-    /** What an untouched switch follows: off on a low-end device and where [deviceCapable] says no. */
-    val deviceDefault: Boolean get() = deviceCapable && !Motion.lowEnd
+    /**
+     * Whether an untouched switch may be on. The Android app turns this off: phones and tablets
+     * start without the blur, since the fast displays among them are not measured yet (user,
+     * 2026-12-22). The desktop keeps it.
+     */
+    @Volatile
+    var startsOn: Boolean = true
+
+    /** Whether this device draws the live blur smoothly; where not, turning it on asks first. */
+    val canCope: Boolean get() = deviceCapable && !Motion.lowEnd
+
+    /** What an untouched switch stands at. */
+    val deviceDefault: Boolean get() = startsOn && canCope
 
     /**
      * Whether this phone can re-blur the page behind the bar every frame, set by the app from

@@ -3404,6 +3404,7 @@
     "blur_contrast": "Tắt khi đang bật độ tương phản cao",
     "blur_detail": "Trang hiện mờ qua thanh và nút nổi khi cuộn dưới chúng",
     "blur_low_end": "Tắt trên thiết bị này để cuộn mượt",
+    "blur_starts_off": "Tắt cho đến khi bạn bật",
     "blur_unavailable": "Cần Android 12 trở lên",
     "brightness_gesture": "Vuốt bên trái để chỉnh độ sáng",
     "brightness_gesture_detail": "Lên và xuống ở bên trái của hình",

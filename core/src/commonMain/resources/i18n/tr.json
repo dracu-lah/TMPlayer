@@ -3404,6 +3404,7 @@
     "blur_contrast": "Yüksek kontrast açıkken kapalı",
     "blur_detail": "Sayfa, altından kayarken yüzen çubuğun ve düğmelerin arkasından yumuşakça görünür",
     "blur_low_end": "Kaydırma akıcı kalsın diye bu cihazda kapalı",
+    "blur_starts_off": "Siz açana kadar kapalı",
     "blur_unavailable": "Android 12 veya üstü gerekir",
     "brightness_gesture": "Parlaklık için solda kaydır",
     "brightness_gesture_detail": "Görüntünün sol tarafında yukarı ve aşağı",

@@ -3404,6 +3404,7 @@
     "blur_contrast": "고대비가 켜져 있는 동안 꺼져요",
     "blur_detail": "스크롤할 때 떠 있는 바와 버튼 아래로 페이지가 부드럽게 비쳐 보여요",
     "blur_low_end": "스크롤을 부드럽게 유지하려고 이 기기에서는 꺼져요",
+    "blur_starts_off": "직접 켜기 전에는 꺼져 있습니다",
     "blur_unavailable": "Android 12 이상이 필요해요",
     "brightness_gesture": "왼쪽을 쓸어서 밝기 조절",
     "brightness_gesture_detail": "화면 왼쪽에서 위아래로 쓸어요",

@@ -3404,6 +3404,7 @@
     "blur_contrast": "Off while high contrast is on",
     "blur_detail": "The page shows softly through the floating bar and buttons as it scrolls under them",
     "blur_low_end": "Off on this device, to keep scrolling smooth",
+    "blur_starts_off": "Off unless you turn it on",
     "blur_unavailable": "Needs Android 12 or later",
     "brightness_gesture": "Swipe on the left for brightness",
     "brightness_gesture_detail": "Up and down on the left side of the picture",

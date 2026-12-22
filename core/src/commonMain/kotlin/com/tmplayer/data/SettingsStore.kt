@@ -1701,40 +1701,43 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /**
      * "Lighter pictures": the picture memory takes half its usual share of the heap, posters,
      * stills and thumbnails are decoded smaller, and art is not blurred behind itself. Untouched, it
-     * follows the device ([deviceLight]).
+     * is off unless the setup chose it ([deviceLighter]): a low-end device alone never lowers the
+     * picture size.
      */
-    val lighterPictures: Flow<Boolean> = read { it[LIGHTER_PICTURES] ?: deviceLight(it) }
+    val lighterPictures: Flow<Boolean> = read { it[LIGHTER_PICTURES] ?: deviceLighter(it) }
 
     /** What the viewer set [lighterPictures] to; null while it follows the device. */
     val lighterPicturesChoice: Flow<Boolean?> = read { it[LIGHTER_PICTURES] }
 
-    /** Back to the device's own answer when [value] is that answer, else the viewer's choice. */
-    suspend fun setLighterPictures(value: Boolean) {
-        prefs.edit { if (value == deviceLight(it)) it.remove(LIGHTER_PICTURES) else it[LIGHTER_PICTURES] = value }
+    /** The viewer's choice, kept even where it matches the device's; null goes back to automatic. */
+    suspend fun setLighterPictures(value: Boolean?) {
+        prefs.edit { if (value == null) it.remove(LIGHTER_PICTURES) else it[LIGHTER_PICTURES] = value }
     }
 
-    /**
-     * Whether this device takes lighter pictures and less motion until the viewer says otherwise:
-     * a low-end one ([slowDevice]), or one the setup chose them for.
-     */
-    val deviceLight: Flow<Boolean> = read { deviceLight(it) }
+    /** Whether the setup chose lighter pictures for this device: what an untouched switch follows. */
+    val deviceLighter: Flow<Boolean> = read { deviceLighter(it) }
 
-    private fun deviceLight(prefs: Preferences): Boolean = slowDevice || prefs[DEVICE_LIGHT] == true
+    /** Whether an untouched Reduce motion is on: a low-end device ([slowDevice]), or the setup chose it. */
+    val deviceLessMotion: Flow<Boolean> = read { deviceLessMotion(it) }
+
+    private fun deviceLighter(prefs: Preferences): Boolean = prefs[DEVICE_LIGHT] == true
+
+    private fun deviceLessMotion(prefs: Preferences): Boolean = slowDevice || deviceLighter(prefs)
 
     /** "Reduce motion": pictures and panels appear at once and the loading shimmer stands still. */
-    val reduceMotion: Flow<Boolean> = read { it[REDUCE_MOTION] ?: deviceLight(it) }
+    val reduceMotion: Flow<Boolean> = read { it[REDUCE_MOTION] ?: deviceLessMotion(it) }
 
     /** What the viewer set [reduceMotion] to; null while it follows the device. */
     val reduceMotionChoice: Flow<Boolean?> = read { it[REDUCE_MOTION] }
 
     /** As [setLighterPictures]. */
-    suspend fun setReduceMotion(value: Boolean) {
-        prefs.edit { if (value == deviceLight(it)) it.remove(REDUCE_MOTION) else it[REDUCE_MOTION] = value }
+    suspend fun setReduceMotion(value: Boolean?) {
+        prefs.edit { if (value == null) it.remove(REDUCE_MOTION) else it[REDUCE_MOTION] = value }
     }
 
     /**
      * "Frosted bar": the page shows blurred through the phone's floating bar. Null while never
-     * touched, which follows the device ([com.tmplayer.ui.theme.Frost]); a stored value, from any
+     * touched, which is the app's own default ([com.tmplayer.ui.theme.Frost]); a stored value, from any
      * version, was the viewer's own press (nothing else ever wrote one).
      */
     val blur: Flow<Boolean?> = read { it[BLUR] }
@@ -1769,8 +1772,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         LightSettings(
             lowStorageMode = it[LOW_STORAGE_MODE] ?: false,
             seekThumbnails = it[TRICKPLAY] ?: true,
-            lighterPictures = it[LIGHTER_PICTURES] ?: deviceLight(it),
-            reduceMotion = it[REDUCE_MOTION] ?: deviceLight(it),
+            lighterPictures = it[LIGHTER_PICTURES] ?: deviceLighter(it),
+            reduceMotion = it[REDUCE_MOTION] ?: deviceLessMotion(it),
         )
     }
 
@@ -5230,8 +5233,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     companion object {
         /**
-         * A low-end device (LowEndProbe), set by the app before any setting is read: lighter
-         * pictures and less motion until the viewer says otherwise.
+         * A low-end device (LowEndProbe), set by the app before any setting is read: less motion
+         * until the viewer says otherwise.
          */
         @Volatile
         var slowDevice: Boolean = false

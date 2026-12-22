@@ -3404,6 +3404,7 @@
     "blur_contrast": "ハイコントラストがオンの間はオフ",
     "blur_detail": "スクロールしたとき、浮かぶバーとボタンの下からページがやわらかく透けて見えます",
     "blur_low_end": "スクロールをなめらかに保つため、この端末ではオフ",
+    "blur_starts_off": "オンにするまではオフです",
     "blur_unavailable": "Android 12以降が必要です",
     "brightness_gesture": "左側のスワイプで明るさ調整",
     "brightness_gesture_detail": "画面の左側を上下にスワイプします",

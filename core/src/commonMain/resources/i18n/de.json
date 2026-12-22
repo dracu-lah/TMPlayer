@@ -3404,6 +3404,7 @@
     "blur_contrast": "Aus, solange hoher Kontrast an ist",
     "blur_detail": "Die Seite scheint beim Scrollen weich durch die schwebende Leiste und die Schaltflächen",
     "blur_low_end": "Auf diesem Gerät aus, damit das Scrollen flüssig bleibt",
+    "blur_starts_off": "Aus, bis du es einschaltest",
     "blur_unavailable": "Erfordert Android 12 oder neuer",
     "brightness_gesture": "Links wischen für Helligkeit",
     "brightness_gesture_detail": "Hoch und runter auf der linken Seite des Bildes",

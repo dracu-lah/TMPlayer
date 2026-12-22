@@ -26,36 +26,43 @@ class DeviceChoiceTest {
     )
 
     @Test
-    fun `untouched follows the device`() = runBlocking {
+    fun `untouched, a low-end device moves less and keeps its picture size`() = runBlocking {
         val settings = store()
         assertFalse(settings.lighterPictures.first())
         assertFalse(settings.reduceMotion.first())
         SettingsStore.slowDevice = true
         val slow = store()
-        assertTrue(slow.lighterPictures.first())
+        assertFalse(slow.lighterPictures.first())
         assertTrue(slow.reduceMotion.first())
         assertNull(slow.reduceMotionChoice.first())
+        slow.setLighterPictures(true)
+        assertTrue("Lighter can be turned on by hand", slow.lighterPictures.first())
     }
 
     @Test
-    fun `chosen on a slow device it stays, and the device's answer is automatic again`() = runBlocking {
+    fun `a choice is kept even where it matches the device, and automatic removes it`() = runBlocking {
         SettingsStore.slowDevice = true
         val settings = store()
         settings.setReduceMotion(false)
         assertFalse(settings.reduceMotion.first())
-        assertEquals(false, settings.reduceMotionChoice.first())
         assertFalse(settings.lightSettings.first().reduceMotion)
         settings.setReduceMotion(true)
-        assertTrue(settings.reduceMotion.first())
+        assertEquals(true, settings.reduceMotionChoice.first())
+        SettingsStore.slowDevice = false
+        assertTrue("carried to another device", settings.reduceMotion.first())
+        settings.setReduceMotion(null)
         assertNull(settings.reduceMotionChoice.first())
+        assertFalse(settings.reduceMotion.first())
     }
 
     @Test
-    fun `an old stored value still wins`() = runBlocking {
+    fun `the frosted bar stores only what the viewer pressed`() = runBlocking {
         val settings = store()
-        settings.setLighterPictures(true)
-        SettingsStore.slowDevice = true
-        assertEquals(true, settings.lighterPicturesChoice.first())
+        assertNull(settings.blur.first())
+        settings.setBlur(false)
+        assertEquals("off is a choice too, carried to a device that starts on", false, settings.blur.first())
+        settings.setBlur(null)
+        assertNull(settings.blur.first())
     }
 
     @Test
@@ -64,17 +71,17 @@ class DeviceChoiceTest {
         val setup = store()
         setup.applyRecommendations(light, byDevice = true)
         assertTrue(setup.lighterPictures.first())
-        assertTrue(setup.deviceLight.first())
+        assertTrue(setup.deviceLighter.first())
         assertNull(setup.lighterPicturesChoice.first())
         setup.setLighterPictures(false)
         assertEquals(false, setup.lighterPicturesChoice.first())
         setup.clearEverything()
-        assertTrue("the device's answer survives a sign out", setup.deviceLight.first())
+        assertTrue("the device's answer survives a sign out", setup.deviceLighter.first())
 
         val card = store()
         card.applyRecommendations(light)
         assertEquals(true, card.reduceMotionChoice.first())
-        assertFalse(card.deviceLight.first())
+        assertFalse(card.deviceLighter.first())
     }
 
     @Test

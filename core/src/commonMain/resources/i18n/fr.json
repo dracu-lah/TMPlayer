@@ -3404,6 +3404,7 @@
     "blur_contrast": "Désactivée tant que le contraste élevé est activé",
     "blur_detail": "La page transparaît doucement à travers la barre et les boutons flottants quand elle défile dessous",
     "blur_low_end": "Désactivée sur cet appareil, pour garder un défilement fluide",
+    "blur_starts_off": "Désactivé tant que vous ne l'activez pas",
     "blur_unavailable": "Nécessite Android 12 ou plus récent",
     "brightness_gesture": "Balayer à gauche pour la luminosité",
     "brightness_gesture_detail": "Vers le haut et le bas sur le côté gauche de l'image",

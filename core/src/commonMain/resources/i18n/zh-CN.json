@@ -3404,6 +3404,7 @@
     "blur_contrast": "开启高对比度时关闭",
     "blur_detail": "页面滚动到悬浮栏和按钮下方时会柔和地透出来",
     "blur_low_end": "为保持滚动流畅，此设备上已关闭",
+    "blur_starts_off": "默认关闭，需要时可开启",
     "blur_unavailable": "需要 Android 12 或更高版本",
     "brightness_gesture": "在左侧滑动调节亮度",
     "brightness_gesture_detail": "在画面左侧上下滑动",

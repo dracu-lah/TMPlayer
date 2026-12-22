@@ -54,8 +54,10 @@ class App : Application() {
         com.tmplayer.ui.theme.Motion.television = com.tmplayer.data.FormFactor.isTv(this)
         // A low-end device moves nothing the polish modifiers would move (docs/agents/motion.md).
         com.tmplayer.ui.theme.Motion.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
-        // And lighter pictures and less motion until the viewer says otherwise.
+        // And less motion until the viewer says otherwise, from the first frame: the stored answer follows.
         SettingsStore.slowDevice = com.tmplayer.ui.theme.Motion.lowEnd
+        com.tmplayer.ui.theme.Motion.reduced = com.tmplayer.ui.theme.Motion.lowEnd
+        com.tmplayer.ui.theme.Frost.startsOn = false
         com.tmplayer.ui.theme.Frost.deviceCapable = runCatching {
             val peak = (getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
                 .getDisplay(android.view.Display.DEFAULT_DISPLAY).supportedModes.maxOf { it.refreshRate }

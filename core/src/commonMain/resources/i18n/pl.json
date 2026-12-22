@@ -3404,6 +3404,7 @@
     "blur_contrast": "Wyłączone, gdy włączony jest wysoki kontrast",
     "blur_detail": "Strona delikatnie prześwituje przez pływający pasek i przyciski podczas przewijania pod nimi",
     "blur_low_end": "Wyłączone na tym urządzeniu, aby przewijanie było płynne",
+    "blur_starts_off": "Wyłączone, dopóki tego nie włączysz",
     "blur_unavailable": "Wymaga Androida 12 lub nowszego",
     "brightness_gesture": "Przesuń po lewej dla jasności",
     "brightness_gesture_detail": "W górę i w dół po lewej stronie obrazu",
