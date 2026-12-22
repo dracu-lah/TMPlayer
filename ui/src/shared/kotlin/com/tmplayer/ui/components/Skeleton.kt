@@ -164,7 +164,7 @@ fun rememberShimmer(raised: Boolean = false): Shimmer {
     // placeholders stand still, drawn once. On a television they pulse in one flat colour: a
     // sweep repainted a gradient per placeholder per frame on a TV stick, the time it has least
     // to spare, and a still block read as a frozen screen.
-    if (!com.tmplayer.ui.theme.rememberMotionAllowed()) {
+    if (!com.tmplayer.ui.theme.rememberMotionAllowed() || !com.tmplayer.ui.theme.Motion.heavy) {
         return remember(base) { Shimmer(null, listOf(base, base, base)) }
     }
     val pulse = com.tmplayer.ui.theme.Motion.television

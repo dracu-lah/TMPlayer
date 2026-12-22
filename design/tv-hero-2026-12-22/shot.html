@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>One hero</title><link rel="stylesheet" href="hero.css"><script src="logos/logos.js"></script><script src="hero.js"></script>
+<style>html,body{margin:0;background:#0c0e10;overflow:hidden}.g{display:grid;grid-template-columns:repeat(var(--n),960px);gap:12px}</style><body><script>
+(async()=>{await Promise.all(['700 20px Mark','600 20px Mark','400 16px Body','500 16px Body'].map(f=>document.fonts.load(f)));await document.fonts.load('16px Mal','ക');
+const q=new URLSearchParams(location.search);const g=document.createElement('div');g.className='g';g.style.setProperty('--n',q.get('n')||1);
+for(const s of (q.get('list')||'ambient.tide').split(',')){const [h,p,o='']=s.split('.');g.append(hero({...(STANCES[h]||FINAL)},p,{guides:o.includes('g'),font:o.includes('F')?1.3:o.includes('f')?1.15:1,one:o.includes('1'),focus:o.includes('m')?'more':o.includes('n')?'none':'',held:o.includes('h'),bare:o.includes('x')}))}
+document.body.append(g)})()</script>
