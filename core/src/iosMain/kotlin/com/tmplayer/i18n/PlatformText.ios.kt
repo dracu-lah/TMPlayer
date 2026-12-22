@@ -219,13 +219,13 @@ fun LocaleFormatter.dateTime(epochMillis: Long, zone: java.time.ZoneId): String 
 private val catalogTag = Regex("[A-Za-z0-9-]{1,16}")
 
 /**
- * `i18n/<tag>.json` from the app bundle, where the Xcode project copies the catalogs, or from the
+ * `i18n/<tag>.<type>` from the app bundle, where the Xcode project copies the catalogs, or from the
  * folder a test binary runs in (core's build copies them there).
  */
-internal actual fun bundledCatalog(tag: String): String? {
+internal actual fun bundledCatalog(tag: String, type: String): String? {
     if (!catalogTag.matches(tag)) return null
     val folder = NSBundle.mainBundle.resourcePath ?: return null
-    return NSString.stringWithContentsOfFile("$folder/i18n/$tag.json", NSUTF8StringEncoding, null)
+    return NSString.stringWithContentsOfFile("$folder/i18n/$tag.$type", NSUTF8StringEncoding, null)
 }
 
 internal actual fun parseCatalog(json: String): Map<String, String> = catalogFromJson(json)

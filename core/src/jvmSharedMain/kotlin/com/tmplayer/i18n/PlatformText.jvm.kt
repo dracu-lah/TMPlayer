@@ -103,7 +103,7 @@ fun LocaleFormatter.date(epochMillis: Long, zone: ZoneId): String = PlatformText
 /** A date and a time in the language's medium form, in [zone] rather than the device's. */
 fun LocaleFormatter.dateTime(epochMillis: Long, zone: ZoneId): String = PlatformText.dateTime(locale, epochMillis, zone)
 
-internal actual fun bundledCatalog(tag: String): String? =
-    Translator::class.java.getResourceAsStream("/i18n/$tag.json")?.use { it.readBytes().decodeToString() }
+internal actual fun bundledCatalog(tag: String, type: String): String? =
+    Translator::class.java.getResourceAsStream("/i18n/$tag.$type")?.use { it.readBytes().decodeToString() }
 
 internal actual fun parseCatalog(json: String): Map<String, String> = catalogFromJson(json)

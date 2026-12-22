@@ -59,8 +59,8 @@ internal expect object PlatformText {
     fun capitalize(text: String, locale: TmLocale): String
 }
 
-/** `i18n/<tag>.json` as the platform ships it (the classpath on the JVM), or null. */
-internal expect fun bundledCatalog(tag: String): String?
+/** `i18n/<tag>.<type>` (json or flat) as the platform ships it (the classpath on the JVM), or null. */
+internal expect fun bundledCatalog(tag: String, type: String): String?
 
 /**
  * A catalog's JSON as dotted keys to message text: [catalogFromJson] everywhere but the web

@@ -229,6 +229,16 @@ class GarbageInputTest {
 
     /** The sign in failure's sentence reads TDLib's and the native loader's error text (StartFailures). */
     @Test
+    fun flatCatalogsNeverThrow() {
+        for (text in texts) {
+            survive("FlatCatalog", text) {
+                com.tmplayer.i18n.FlatCatalog.read(text)
+                com.tmplayer.i18n.FlatCatalog.read("tmflat1\t1\n$text\n")
+            }
+        }
+    }
+
+    @Test
     fun startFailuresNeverThrow() {
         for (text in texts) {
             survive("StartFailures", text) {
