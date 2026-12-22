@@ -656,6 +656,15 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             )
         }
         LaunchedEffect(telegramConnected) { if (telegramConnected) com.tmplayer.data.ResumeSync.syncSoon(state.settings) }
+        // Back to this window: the other devices' places are read. Nothing is while a video is up.
+        val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(windowFocused) { if (windowFocused) com.tmplayer.data.ResumeSync.setForeground(true) }
+        if (state.playerUp) {
+            DisposableEffect(Unit) {
+                com.tmplayer.data.ResumeSync.playerOpened()
+                onDispose { com.tmplayer.data.ResumeSync.playerClosed() }
+            }
+        }
         var searchSeries by remember { mutableStateOf<com.tmplayer.data.Series?>(null) }
         searchSeries?.let { shown ->
             Box(Modifier.fillMaxSize().underPlayer(state).background(Tone.background)) {
