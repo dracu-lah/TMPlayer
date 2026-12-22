@@ -29,6 +29,11 @@ per form factor: `design/ux-system/index.html`.
   off: it only drops heavy effects (blur, large zooms, second downloads). When false:
   no shimmer sweep, no scale, no slide, fades land at once. A garbage animator scale (negative, NaN,
   infinite) reads as off (`Motion.scaleAllowsMotion`).
+- **Heavy effects.** `Motion.heavy` is the one answer for the four costly ones: the hero turning by
+  itself, the slide between tabs, the picture fade-in and the moving shimmer. A `Motion.lowEnd` device
+  starts without them until the viewer turns "Heavy effects" on (with the speed warning); Reduce
+  motion stops them everywhere. The desktop counts a software renderer as low-end (`RenderCheck`) and
+  has the same switch beside "Frosted glass". Focus, scrolling, page and menu motion never read it.
 - **Input first.** Motion starts on the input frame: open first, fill later.
 - **Pages and the hero** (springs hold no overshoot, every one snaps where motion is not allowed):
 
@@ -53,6 +58,21 @@ per form factor: `design/ux-system/index.html`.
 - **Television.** Minimal: focus scale and ring, page fades only when allowed, a flat colour pulse for
   placeholders (1.2 s, no gradient; `Motion.television`). Loaders use `IndeterminateSpinner`: on Android the
   platform ProgressBar, animated on the RenderThread, so it keeps turning when the main thread stalls. No hover or touch-only motion.
+- **Glide (television): jump first, glide after** (`ui/.../components/Glide.kt`). The row or page
+  takes its final place in one step; the layer holding it is put back by the distance moved and that
+  translation runs to 0 on `Motion.Standard`, read in `graphicsLayer` only: nothing is composed,
+  measured or laid out, and no frames at rest.
+  - `val glide = rememberGlide(gate)`, `Modifier.glide(glide, horizontal)`, and after the jump, in the
+    key's handler: `glide.step(distancePx, maxPx, Glide.RowMs or PageMs, ageMs, held)`. The distance is
+    positive towards the end in reading order; `glide` mirrors it for right to left.
+  - One glide per layer. A new press adds its distance, held to one card (`Glide.RowMax` 138 dp;
+    `Glide.PageMax` 48 dp down a page). A held key glides on every other step at most and rests within
+    160 ms of the release. A long frame goes on from the time left.
+  - `GlideGate`, one per screen visit: two frames over 50 ms end a glide, three such glides running
+    make every later step a cut.
+  - Reduce motion and the system's animations off make every step a cut. It is not a heavy effect:
+    `Motion.heavy` never decides it.
+  - Not wired into the rows yet.
 
 ## Press and entrance (`ui/.../components/Micro.kt`, `PressButtons.kt`)
 

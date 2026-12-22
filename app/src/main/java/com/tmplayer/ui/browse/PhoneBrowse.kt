@@ -363,7 +363,7 @@ internal fun PhoneBrowse(
             transitionSpec = {
                 val from = order.indexOf(initialState.navSection)
                 val to = order.indexOf(targetState.navSection)
-                val enter = if (reduced) {
+                val enter = if (reduced || !Motion.heavy) {
                     fadeIn(Motion.standard(Motion.Fast))
                 } else {
                     fadeIn(Motion.standard(Motion.Normal)) +
@@ -506,7 +506,7 @@ private fun HomeChatsPager(
         // On the bar's own curve and time rather than the pager's default spring, which is soft
         // enough at the start that a press seemed to wait before the page moved, and took about
         // twice as long to settle.
-        if (reduced) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.standard(Motion.Normal))
+        if (reduced || !Motion.heavy) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.standard(Motion.Normal))
     }
     // The page beside the one on screen is composed a frame later, not in the same frame: coming
     // back from Settings or a chat, the browser is built again, and building Home and Chats at

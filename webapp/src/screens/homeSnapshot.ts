@@ -14,7 +14,7 @@ import type { HomePage, HomeRow, Tile, VideoItem } from '../tg/types'
 /** The key it is kept under. */
 export const SNAPSHOT_KEY = 'home-snapshot'
 /** Bumped when the shape changes: an older or newer file is no snapshot. */
-export const SNAPSHOT_VERSION = 1
+export const SNAPSHOT_VERSION = 2
 /** Cards kept in all, counted down the rows in order. */
 export const MAX_CARDS = 200
 /** The written file's size, as text. */
@@ -38,6 +38,7 @@ const ITEM = z.object({
     thumb: z.nullable(text(300)),
     cover: z.optional(z.nullable(text(100))),
     tile: z.optional(text(20)),
+    sensitive: z.optional(z.boolean()),
 })
 
 const TILE = z.object({
@@ -93,6 +94,8 @@ function thin(tile: Tile): StoredTile {
             thumb: v.thumb === null ? null : cut(v.thumb, 300),
             cover: v.cover == null ? null : cut(v.cover, 100),
             ...(v.tile ? { tile: cut(v.tile, 20) } : {}),
+            // Kept, or an 18+ card would come back sharp until the live page arrives (LG8).
+            ...(v.sensitive ? { sensitive: true } : {}),
         },
         seasons: tile.seasons,
         episodes: tile.episodes,
@@ -232,6 +235,7 @@ function fat(tile: StoredTile): Tile {
         canBeSaved: true,
         poster: null,
         ...(i.tile ? { tile: i.tile } : {}),
+        ...(i.sensitive ? { sensitive: true } : {}),
     }
     return {
         key: tile.key,

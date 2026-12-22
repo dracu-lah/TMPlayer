@@ -52,11 +52,8 @@ class App : Application() {
         CrashReports.watch(this)
         // Before anything reads them: a television trades looks for speed (see [Motion.television]).
         com.tmplayer.ui.theme.Motion.television = com.tmplayer.data.FormFactor.isTv(this)
-        // A low-end device moves nothing the polish modifiers would move (docs/agents/motion.md).
+        // A low-end device starts without the heavy effects ([Motion.heavy]); the rest moves.
         com.tmplayer.ui.theme.Motion.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
-        // And less motion until the viewer says otherwise, from the first frame: the stored answer follows.
-        SettingsStore.slowDevice = com.tmplayer.ui.theme.Motion.lowEnd
-        com.tmplayer.ui.theme.Motion.reduced = com.tmplayer.ui.theme.Motion.lowEnd
         com.tmplayer.ui.theme.Frost.startsOn = false
         com.tmplayer.ui.theme.Frost.deviceCapable = runCatching {
             val peak = (getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
@@ -229,6 +226,7 @@ class App : Application() {
             // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
             launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
             launch { store.reduceMotion.collect { com.tmplayer.ui.theme.Motion.reduced = it } }
+            launch { store.heavyEffectsChoice.collect { com.tmplayer.ui.theme.Motion.heavyChoice = it } }
             launch { store.blur.collect { com.tmplayer.ui.theme.Frost.wanted = it } }
             // No glass under high contrast, the app's switch or the system's.
             launch {
