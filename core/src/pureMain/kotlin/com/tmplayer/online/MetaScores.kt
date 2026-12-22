@@ -15,6 +15,10 @@ data class MetaScore(val source: ScoreSource, val value: Double) {
     val outOfHundred: Boolean
         get() = source == ScoreSource.RottenTomatoes || source == ScoreSource.Metacritic || source == ScoreSource.AniList
 
+    /** The score turned to out of ten, or null for a value no site would give. */
+    val outOfTen: Double?
+        get() = (if (outOfHundred) value / 10 else value).takeIf { it > 0.0 && it <= 10.0 }
+
     /** Rotten Tomatoes' own line: fresh at 60 per cent and over, rotten under it. */
     val fresh: Boolean get() = value >= FRESH
 
@@ -29,6 +33,18 @@ data class MetaScore(val source: ScoreSource, val value: Double) {
             scores.firstOrNull { it.source == ScoreSource.Imdb }
                 ?: scores.firstOrNull { it.source == ScoreSource.Tmdb }
                 ?: scores.firstOrNull { it.source == ScoreSource.AniList || it.source == ScoreSource.TvMaze }
+
+        /**
+         * What a title's page names, at most two: IMDb's and Rotten Tomatoes', with TMDB's (or the
+         * provider's own) standing in only where IMDb has none.
+         */
+        fun detailPick(scores: List<MetaScore>): List<MetaScore> {
+            val sound = scores.filter { it.outOfTen != null }
+            return listOfNotNull(cardPick(sound), sound.firstOrNull { it.source == ScoreSource.RottenTomatoes })
+        }
+
+        /** The one rating a card, row, hero or loader shows, out of ten: [cardPick]'s, or null for none. */
+        fun rating(scores: List<MetaScore>): MetaScore? = cardPick(scores.filter { it.outOfTen != null })
 
         /** [first] and [then] as one list, one score per source ([first]'s where both have one), in [ScoreSource] order. */
         fun merge(first: List<MetaScore>, then: List<MetaScore>): List<MetaScore> =

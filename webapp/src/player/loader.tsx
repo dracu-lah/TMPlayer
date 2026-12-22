@@ -1,7 +1,7 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { ArrowLeft02Icon } from '@hugeicons/core-free-icons'
 import { answer, askOf, keptExtras, keptLogo, loadBackdropLightFirst, loadPoster, type Extras } from '../screens/posters'
-import { TmdbMark } from '../ui/TmdbMark'
+import { Rating } from '../ui/Rating'
 import { loadThumb } from '../screens/thumbs'
 import { shortLength } from '../screens/VideoList'
 import { clock } from './chrome/parts'
@@ -112,10 +112,7 @@ export function OpeningLoader(props: { item: VideoItem; info: WatchInfo | null; 
                             <p class="pc-loader-line">{line()}</p>
                         </Show>
                         <Show when={extras()?.rating}>
-                            <p class="pc-loader-scores" role="img" aria-label={t('metadata.score_out_of_ten', { site: 'TMDB', score: extras()!.rating! })}>
-                                <TmdbMark height={11} />
-                                <span>{extras()!.rating!.toFixed(1)}</span>
-                            </p>
+                            <p class="pc-loader-scores"><Rating class="" value={extras()!.rating!} site="TMDB" /></p>
                         </Show>
                         <Show when={overview()}>
                             <p class="pc-loader-overview">{overview()}</p>
