@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.browse.AddChatsState
 import com.tmplayer.ui.browse.HistoryTab
 import com.tmplayer.ui.browse.ChatSort
 import com.tmplayer.ui.browse.ChatFilter
@@ -140,6 +141,13 @@ class ShellState(
 
     /** The page that fills the window: [destination], or the one under the panel while one is open. */
     val pageDestination: Destination get() = if (modalOpen) underlay else destination
+
+    /** Set by the shell while a page it holds itself (a show from the search, the setup, the tour) is over Home. */
+    var shellPageUp by mutableStateOf(false)
+
+    /** Whether anything is over Home: a panel, a sheet, the search, a full page or the player. */
+    val covered: Boolean
+        get() = modalOpen || detail != null || paletteOpen || playerUp || shellPageUp || AddChatsState.open
 
     /** Closes the panel, back to the page it was opened over. */
     fun closeModal() {

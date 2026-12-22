@@ -1,5 +1,22 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.MediaItem
@@ -17,6 +34,7 @@ import java.nio.file.Files
  * the phone does (T12). There is no bar that keeps a video playing over a page; Ctrl+P, the small
  * always on top window, is the player's own and not Back.
  */
+@OptIn(ExperimentalTestApi::class)
 class ShellBackFromPlayerTest {
 
     private val shell = ShellState(
@@ -68,6 +86,41 @@ class ShellBackFromPlayerTest {
         shell.openPlayer(video(2), startFromBeginning = false)
         assertEquals(2L, shell.nowPlaying?.item?.messageId)
         assertTrue(shell.playerUp)
+    }
+
+    @Test
+    fun `the page under the player is not drawn, and is back where it was at once`() = runComposeUiTest {
+        var draws = 0
+        var frame by mutableStateOf(0)
+        lateinit var list: LazyListState
+        setContent {
+            list = rememberLazyListState()
+            Box(Modifier.size(200.dp)) {
+                Box(Modifier.fillMaxSize().underPlayer(shell)) {
+                    LazyColumn(Modifier.fillMaxSize().drawBehind { draws++ }, state = list) {
+                        items(40) { Box(Modifier.size(200.dp, 40.dp)) }
+                    }
+                }
+                // The player's picture, a new one every frame.
+                if (shell.playerUp) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF000000 + frame)) })
+            }
+        }
+        runOnIdle { list.requestScrollToItem(12) }
+        onRoot().captureToImage()
+        shell.openPlayer(video(1), startFromBeginning = false)
+        waitForIdle()
+        onRoot().captureToImage()
+        draws = 0
+        repeat(3) {
+            frame++
+            onRoot().captureToImage()
+        }
+        assertEquals(0, draws)
+        shell.closePlayer()
+        waitForIdle()
+        onRoot().captureToImage()
+        assertTrue("the page was not drawn again", draws > 0)
+        assertEquals(12, list.firstVisibleItemIndex)
     }
 
     @Test

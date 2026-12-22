@@ -302,6 +302,26 @@ class HomeCarouselRenderTest {
     }
 
     @Test
+    fun `a sheet, the search, the player and a panel cover Home, and closing them uncovers it`() {
+        val cases = listOf<Pair<() -> Unit, () -> Unit>>(
+            { shell.paletteOpen = true } to { shell.paletteOpen = false },
+            { shell.openPlayer(bunny, startFromBeginning = false) } to { shell.closePlayer() },
+            { shell.openDetail(DetailRequest(bunny, "Film Club", outsideChat = true)) } to { shell.closeDetail() },
+            { shell.go(Destination.Downloads) } to { shell.go(Destination.Home) },
+            { shell.go(Destination.Settings) } to { shell.go(Destination.Home) },
+            { shell.shellPageUp = true } to { shell.shellPageUp = false },
+        )
+        shell.go(Destination.Home)
+        for ((open, close) in cases) {
+            assertTrue(!shell.covered)
+            open()
+            assertTrue(shell.covered)
+            close()
+        }
+        assertTrue(!shell.covered)
+    }
+
+    @Test
     fun `the layout read last is the first frame's, not nothing`() {
         val owner = Any()
         assertTrue(HomeLayoutMemory.of(owner) == null)

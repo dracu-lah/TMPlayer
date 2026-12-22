@@ -323,7 +323,7 @@ internal fun ChoiceChips(choices: List<Choice>, inset: androidx.compose.ui.unit.
     val row = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyRow(
         // The chips that do not fit fade out over the margin, so a cut chip reads as "more this way".
-        Modifier.fillMaxWidth().padding(bottom = 4.dp).edgeFade(row, inset, inset),
+        Modifier.fillMaxWidth().padding(bottom = 4.dp).edgeFade(row, inset, inset, ground = Tone.background),
         state = row,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = inset),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

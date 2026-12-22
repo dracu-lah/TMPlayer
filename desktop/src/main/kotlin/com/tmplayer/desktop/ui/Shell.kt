@@ -106,12 +106,12 @@ import com.tmplayer.ui.components.BrandLoaderHandOff
 typealias PlayerContent = @Composable (request: PlayRequest, onClose: () -> Unit) -> Unit
 
 /**
- * True where the player's picture is drawn under the window's content rather than in it: the
- * old browser build, whose video element sat under the page's canvas. Nothing sets it any more.
- * While a video plays, the shell then paints nothing of its own over it but the player's
- * controls. The desktop draws mpv's picture into the window, so it stays false there.
+ * Leaves what is under the player undrawn: the player's box covers the window, and Skia keeps no
+ * layers between frames, so every video frame drew the whole page for nothing. It stays composed
+ * and laid out, so scroll, search and focus are as they were when the player closes, and it is
+ * drawn again in the first frame without it. Read while drawing, so nothing recomposes.
  */
-val LocalVideoBehindPage = androidx.compose.runtime.staticCompositionLocalOf { false }
+internal fun Modifier.underPlayer(state: ShellState): Modifier = drawWithContent { if (!state.playerUp) drawContent() }
 
 /**
  * The desktop window's content (B2.1): sign in until Telegram says Ready, then the page with the
@@ -161,7 +161,7 @@ fun DesktopShell(
                 .onPointerEvent(PointerEventType.Press) { event ->
                     if (event.button == PointerButton.Back) state.backStack.handleBack()
                 },
-            color = if (LocalVideoBehindPage.current && state.playerUp) androidx.compose.ui.graphics.Color.Transparent else Tone.background,
+            color = Tone.background,
         ) {
             val auth by Td.auth.collectAsState()
             // The profiles (HX88): Who's watching? at launch with two or more, the open profile's
@@ -585,9 +585,6 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             }
         }
     }
-    // With the picture under the window (LocalVideoBehindPage), the page is kept but not drawn
-    // while a video plays, so the picture shows through around the player's controls.
-    val seeThrough = LocalVideoBehindPage.current && state.playerUp
     // Whether Compose's focus is in this page or the player over it, rather than in a dialog or a
     // popup over the window: a text field here is behind the player, so its keys are the player's.
     var pageFocused by remember { mutableStateOf(false) }
@@ -596,7 +593,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         onDispose { com.tmplayer.desktop.player.PlayerKeyRoute.pageHasFocus = { false } }
     }
     Box(Modifier.fillMaxSize().onFocusChanged { pageFocused = it.hasFocus }) {
-        Box(Modifier.fillMaxSize().then(if (seeThrough) Modifier.drawWithContent { } else Modifier)) {
+        Box(Modifier.fillMaxSize().underPlayer(state)) {
             // The detail sheet floats over the page (DetailPaneHost), so the page keeps its size
             // and its place under it. A chat brings its own bar, which takes the floating one's place.
             NavFrame(state, update, account, Modifier.fillMaxSize(), barShown = state.openChat == null) {
@@ -611,7 +608,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             }
         }
         // Settings and Downloads: a panel over the page above, not a page stretched across the window.
-        Box(Modifier.fillMaxSize().then(if (seeThrough) Modifier.drawWithContent { } else Modifier)) {
+        Box(Modifier.fillMaxSize().underPlayer(state)) {
             // The panel's page, remembered: on the frame it closes, destination is already the page
             // underneath, and composing that here too used the page's saved-state key twice.
             var panelPage by remember { mutableStateOf(state.destination) }
@@ -661,7 +658,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         LaunchedEffect(telegramConnected) { if (telegramConnected) com.tmplayer.data.ResumeSync.syncSoon(state.settings) }
         var searchSeries by remember { mutableStateOf<com.tmplayer.data.Series?>(null) }
         searchSeries?.let { shown ->
-            Box(Modifier.fillMaxSize().background(Tone.background)) {
+            Box(Modifier.fillMaxSize().underPlayer(state).background(Tone.background)) {
                 SeriesPage(state, shown, rememberSeriesWatch(state), onClose = { searchSeries = null })
             }
         }
@@ -695,7 +692,9 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         }
         // The quick tour on its own (CP69): taken from the offer, or opened from Settings.
         val tour by state.settings.tourState.collectAsState(initial = com.tmplayer.data.SettingsStore.TourState.Done)
-        if (!setupPending && !gateUp && tour == com.tmplayer.data.SettingsStore.TourState.Pending) {
+        val tourUp = !setupPending && !gateUp && tour == com.tmplayer.data.SettingsStore.TourState.Pending
+        androidx.compose.runtime.SideEffect { state.shellPageUp = searchSeries != null || setupPending || gateUp || tourUp }
+        if (tourUp) {
             val tourScope = rememberCoroutineScope()
             CoverWindowControls()
             Surface(Modifier.fillMaxSize().windowDrag(), color = Tone.background) {
@@ -783,7 +782,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         // search, and closing the player is simply taking this away.
         val playing = state.nowPlaying
         if (playing != null) {
-            Box(Modifier.fillMaxSize().then(if (seeThrough) Modifier else Modifier.background(Tone.background))) {
+            Box(Modifier.fillMaxSize().background(Tone.background)) {
                 BackHandler { state.closePlayer() }
                 player(playing) { state.closePlayer() }
             }
