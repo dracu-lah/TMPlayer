@@ -93,8 +93,11 @@ object ExternalPlayRouter {
     private val _noRoom = MutableStateFlow<NoRoom?>(null)
     val noRoom: StateFlow<NoRoom?> = _noRoom
 
+    /** A video pressed on the home screen, with the profile that pressed it. */
+    data class HomePress(val item: MediaItem, val chatTitle: String, val owner: AccountStamp = Accounts.stamp)
+
     /** A video pressed on the home screen (Play next, the widget, a channel card), waiting for the shell to play it. */
-    val asked = MutableStateFlow<Pair<MediaItem, String>?>(null)
+    val asked = MutableStateFlow<HomePress?>(null)
 
     private val _chooser = MutableStateFlow<Chooser?>(null)
     val chooser: StateFlow<Chooser?> = _chooser

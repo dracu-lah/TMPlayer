@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import com.tmplayer.data.ChatGate
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
@@ -214,6 +215,103 @@ class ExternalPlayRouterTest {
         assertEquals(L.externalPlayAll, note())
         assertNotNull(PlayAll.take(1L, 2L))
         assertTrue(launched.isEmpty())
+    }
+
+    private fun install(app: PlayerChoice.App, label: String) {
+        val info = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = app.packageName
+                name = app.className
+                exported = true
+                applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = app.packageName }
+            }
+            nonLocalizedLabel = label
+        }
+        val pm = shadowOf(context.packageManager)
+        pm.addResolveInfoForIntent(InstalledPlayers.probe(InstalledPlayers.FILE_ADDRESS), info)
+        pm.addResolveInfoForIntent(InstalledPlayers.probe(InstalledPlayers.STREAM_ADDRESS), info)
+    }
+
+    @Test
+    fun `Nova chosen as the default opens Nova, and ask lists it`() {
+        val nova = PlayerChoice.App("org.courville.nova", "com.archos.mediacenter.video.player.PlayerActivity")
+        install(nova, "Video")
+        use(nova)
+        assertTrue(press())
+        assertEquals(nova.className, launched.single().component?.className)
+        use(PlayerChoice.Ask)
+        assertTrue(press())
+        assertTrue(ExternalPlayRouter.chooser.value!!.apps.any { it.app.packageName == nova.packageName })
+    }
+
+    @Test
+    fun `no player installed plays here and says so, whatever was chosen`() {
+        val pm = shadowOf(context.packageManager)
+        for (address in listOf(InstalledPlayers.FILE_ADDRESS, InstalledPlayers.STREAM_ADDRESS)) {
+            pm.setResolveInfosForIntent(InstalledPlayers.probe(address), emptyList())
+        }
+        for (choice in listOf(vlc, PlayerChoice.Ask)) {
+            use(choice)
+            assertFalse(press())
+            assertEquals(L.externalNoApps, note())
+        }
+        assertNull(ExternalPlayRouter.chooser.value)
+        assertTrue(launched.isEmpty())
+    }
+
+    @Test
+    fun `the kids lock keeps every choice here and says so once`() {
+        ChatGate.set(setOf(1L))
+        try {
+            assertFalse(press())
+            assertEquals(L.externalKidsLock, note())
+            assertFalse(press())
+            assertNull(note())
+            assertTrue(launched.isEmpty())
+        } finally {
+            ChatGate.set(null)
+        }
+    }
+
+    @Test
+    fun `the menu's open in another app asks and never starts TMPlayer's player`() {
+        fun menu() = runBlocking { ExternalPlayRouter.take(context, settings, item(), "Chat", forceAsk = true) }
+        use(PlayerChoice.TmPlayer)
+        assertTrue(menu())
+        assertNotNull(ExternalPlayRouter.chooser.value)
+        ExternalPlayRouter.reset()
+        ExternalPlayRouter.lookup = { chat, message -> MessageLookup.Found(item(message, chat).copy(canBeSaved = false)) }
+        assertTrue(menu())
+        assertNull(ExternalPlayRouter.chooser.value)
+        assertNull(note())
+    }
+
+    /** [ExternalPlayRouter.chosen] works off the test's thread. */
+    private fun answer(choice: PlayerChoice, done: () -> Boolean) {
+        ExternalPlayRouter.chosen(context, settings, requireNotNull(ExternalPlayRouter.chooser.value), choice, always = false)
+        rule.waitUntil(5_000) { done() }
+    }
+
+    @Test
+    fun `ask every time opens the picked player once and asks again`() {
+        use(PlayerChoice.Ask)
+        assertTrue(press())
+        answer(vlc) { launched.size == 1 }
+        assertEquals(PlayerChoice.Ask, runBlocking { settings.defaultPlayerNow() })
+        assertTrue(press())
+        assertNotNull(ExternalPlayRouter.chooser.value)
+    }
+
+    @Test
+    fun `picking TMPlayer in the chooser, or a player that will not open, plays here`() {
+        use(PlayerChoice.Ask)
+        var played = 0
+        ExternalPlayRouter.playBuiltIn = { item, _ -> played++; assertFalse(press(item)) }
+        press()
+        answer(PlayerChoice.TmPlayer) { played == 1 }
+        ExternalPlayRouter.launcher = { throw android.content.ActivityNotFoundException() }
+        assertTrue(press())
+        answer(vlc) { played == 2 }
     }
 
     private fun windowHoldsFocus(tv: Boolean) {

@@ -592,7 +592,7 @@ class MainActivity : FragmentActivity() {
                 startActivity(PlayerActivity.intent(this@MainActivity, video.toMediaItem(), video.chatTitle))
             } else {
                 // Another player, or a question: the shell plays it as any other press does.
-                com.tmplayer.player.ExternalPlayRouter.asked.value = video.toMediaItem() to video.chatTitle
+                com.tmplayer.player.ExternalPlayRouter.asked.value = com.tmplayer.player.ExternalPlayRouter.HomePress(video.toMediaItem(), video.chatTitle)
             }
         }
     }
@@ -1987,9 +1987,10 @@ private fun Root() {
     // A home screen press with another player chosen: looked up afresh and played like a stored row.
     val homeAsk by com.tmplayer.player.ExternalPlayRouter.asked.collectAsStateWithLifecycle()
     LaunchedEffect(homeAsk) {
-        val (item, chatTitle) = homeAsk ?: return@LaunchedEffect
+        val press = homeAsk ?: return@LaunchedEffect
         com.tmplayer.player.ExternalPlayRouter.asked.value = null
-        openStored(item, chatTitle)
+        // Another profile was picked meanwhile: the press was not its own.
+        if (press.owner == com.tmplayer.data.Accounts.stamp) openStored(press.item, press.chatTitle)
     }
 
     /**

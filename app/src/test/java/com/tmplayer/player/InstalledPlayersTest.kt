@@ -2,6 +2,8 @@ package com.tmplayer.player
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
 import androidx.test.core.app.ApplicationProvider
@@ -87,6 +89,38 @@ class InstalledPlayersTest {
         assertEquals("is.xyz.mpv.Files", file.component?.className)
         assertEquals("is.xyz.mpv.Streams", stream.component?.className)
         assertEquals("video/*", stream.type)
+    }
+
+    /**
+     * The filters as Nova Video Player declares them (org.courville.nova), resolved by their filters
+     * rather than planted as answers: it is found, and each intent lands on a filter that takes it,
+     * which Android 13 requires of an explicit one. A television player with no phone launcher is found too.
+     */
+    @Test
+    fun `Nova and a television only player are found by their real filters`() = runBlocking {
+        val pm = shadowOf(context.packageManager)
+        fun filter(vararg schemes: String) = IntentFilter(Intent.ACTION_VIEW).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+            schemes.forEach { addDataScheme(it) }
+            addDataType("video/*")
+        }
+        val nova = ComponentName("org.courville.nova", "com.archos.mediacenter.video.player.PlayerActivity")
+        val tv = ComponentName("org.example.tvplayer", "org.example.tvplayer.Play")
+        for (component in listOf(nova, tv)) pm.addActivityIfNotPresent(component).exported = true
+        pm.addIntentFilterForActivity(nova, filter())
+        pm.addIntentFilterForActivity(nova, filter("file", "http", "smb"))
+        pm.addIntentFilterForActivity(tv, filter("content", "http"))
+
+        val found = InstalledPlayers.find(context).map { it.app }.associateBy { it.packageName }
+        assertEquals(setOf(nova.packageName, tv.packageName), found.keys)
+        for (app in found.values) {
+            assertTrue(app.acceptsFile && app.acceptsStream)
+            for (address in listOf("content://org.tmplayer.files/a.mkv", "http://127.0.0.1:41000/a.mkv")) {
+                val intent = ExternalPlayer.viewIntent(context, app, android.net.Uri.parse(address), "video/x-matroska", "t", 0)
+                val takers = context.packageManager.queryIntentActivities(Intent(intent).setComponent(null), 0)
+                assertTrue("${app.packageName} $address", takers.any { it.activityInfo.name == intent.component?.className })
+            }
+        }
     }
 
     @Test
