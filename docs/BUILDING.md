@@ -276,10 +276,10 @@ has a second launcher icon, "TMPlayer metrics" (`app/src/dev`); a release has no
 4. Share sends the numbers as plain text: screen names and numbers only, no chats or titles.
 
 Read the first line: a debug build, or one ART has not compiled yet (a fresh install), is much slower
-than what users get. Screens are ranked by `hitch/s`: milliseconds over the frame budget for every second
+than what users get. Screens are ranked by `hitch/s`: milliseconds past the frames' deadlines for every second
 the screen was moving. Do not rank by `jank%`, which an app that redraws nonstop dilutes. The other columns:
 
-- `frames`, `p50` to `worst` (ms), `jank%` (over 1.5 vsync), `idle/5s` (frames per 5 s on the screen).
+- `frames`, `p50` to `worst` (ms), `jank%` (past the deadline; before Android 12, over two budgets), `idle/5s` (frames per 5 s on the screen).
 - `missed` vsyncs, `gap` (longest ms between frames while moving), `frozen` (frames over 700 ms).
 - `slow frames in`: the largest stage of the slow frames and its ms (`delay` is a busy main thread,
   `anim` holds Compose recomposition); `overrun` is ms past the deadline (Android 12).

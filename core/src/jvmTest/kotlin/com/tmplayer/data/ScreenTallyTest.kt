@@ -24,6 +24,22 @@ class ScreenTallyTest {
         assertEquals(0, e.frozen)
     }
 
+    @Test fun aFrameDrawnAheadIsLateOnlyPastItsDeadline() {
+        val t = ScreenTally()
+        for (i in 0..99) t.frame(28.0, i * 16.7, 16.7, 33.4)
+        assertEquals(0.0, t.extras().hitchMsPerS)
+        assertEquals(0L, t.extras().missed)
+        assertEquals(0.0, t.jankPct)
+        t.frame(53.4, 1670.0, 16.7, 33.4)
+        assertEquals(1L, t.over)
+        assertEquals(2L, t.extras().missed)
+        // A deadline that makes no sense falls back to the budget.
+        val odd = ScreenTally()
+        odd.frame(20.0, 0.0, b, Double.NaN)
+        odd.frame(20.0, 10.0, b, -5.0)
+        assertEquals(2L, odd.over)
+    }
+
     @Test fun anIdleGapOrALeftScreenIsNotMotion() {
         val t = ScreenTally()
         t.frame(10.0, 0.0, b)

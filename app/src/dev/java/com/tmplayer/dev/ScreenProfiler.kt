@@ -106,7 +106,7 @@ object ScreenProfiler {
     private var worker: Handler? = null
     private var app: Application? = null
 
-    /** The last 2 seconds of frames, as (end time ns, ms), for the HUD. Guarded by [lock]. */
+    /** The last 2 seconds of frames, as (end time ns, ms past the deadline), for the HUD. Guarded by [lock]. */
     private val recent = ArrayDeque<Pair<Long, Double>>()
     private var lastMs = 0.0
 
@@ -186,18 +186,20 @@ object ScreenProfiler {
         val vsync = if (Build.VERSION.SDK_INT >= 26) m.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) else began - total
         val now = SystemClock.elapsedRealtimeNanos()
         synchronized(lock) {
+            // Before Android 12 a frame does not say its deadline: two budgets, for the frame drawn ahead.
+            val allowedMs = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.DEADLINE) / 1_000_000.0 else budgetMs * 2
             val b = bucket(current ?: return@synchronized)
             FrameStats.keep(b.ms, ms)
             b.drawn++
             b.hz = hz.toDouble()
-            b.tally.frame(ms, vsync / 1_000_000.0, budgetMs)
-            if (ms > budgetMs * 1.5) blame(b.tally, m)
+            b.tally.frame(ms, vsync / 1_000_000.0, budgetMs, allowedMs)
+            if (ms > allowedMs) blame(b.tally, m)
             val shown = vsync + total - openAt
             if (awaitFrame && shown >= 0) {
                 awaitFrame = false
                 if (shown < OPEN_LIMIT_NS) b.tally.opened(shown / 1_000_000.0)
             }
-            recent.addLast(now to ms)
+            recent.addLast(now to ms - allowedMs)
             lastMs = ms
             while (recent.isNotEmpty() && now - recent.first().first > 2_000_000_000L) recent.removeFirst()
             listenerNs += System.nanoTime() - began
@@ -426,7 +428,7 @@ object ScreenProfiler {
                 if (hudView !== t) return
                 val (fps, jank, last, screen) = synchronized(lock) {
                     val n = recent.size
-                    val slow = recent.count { it.second > budgetMs * 1.5 }
+                    val slow = recent.count { it.second > 0.0 }
                     Quad(n / 2.0, if (n == 0) 0.0 else slow * 100.0 / n, lastMs, current ?: "-")
                 }
                 val rt = Runtime.getRuntime()
