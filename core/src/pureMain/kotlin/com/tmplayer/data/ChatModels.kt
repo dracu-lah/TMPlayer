@@ -131,6 +131,10 @@ data class ChatSync(
     val failure: String? = null,
     val archiveFailure: String? = null,
     val dropped: Int = 0,
+    /** Every chat id listed, main then archive, whether or not it was read (W2). */
+    val listed: List<Long> = emptyList(),
+    /** How many of [listed] came from the main list, for paging it. */
+    val mainListed: Int = 0,
 ) {
     val complete: Boolean get() = failure == null && archiveFailure == null
 

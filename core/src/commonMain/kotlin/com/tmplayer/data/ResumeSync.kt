@@ -12,6 +12,7 @@ import dev.g000sha256.tdl.dto.InputMessageDocument
 import dev.g000sha256.tdl.dto.InputMessageText
 import dev.g000sha256.tdl.dto.LinkPreviewOptions
 import dev.g000sha256.tdl.dto.Message
+import dev.g000sha256.tdl.dto.MessageContent
 import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageSendOptions
 import dev.g000sha256.tdl.dto.MessageText
@@ -19,8 +20,12 @@ import dev.g000sha256.tdl.dto.SearchMessagesFilterDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,7 +53,8 @@ import kotlin.random.Random
  *
  * It runs at start ([syncSoon]), when a video opens ([pullFor], briefly, never holding playback)
  * and a little after the player saves a place ([pushSoon]), at most once in [MIN_INTERVAL_MS] on
- * its own, and with Save mobile data on not over a metered line unless the viewer asks ("Sync
+ * its own, also when the app is back in front or Telegram says another device wrote the file
+ * ([SyncEars]), and with Save mobile data on not over a metered line unless the viewer asks ("Sync
  * now"). Every call that meets a FLOOD_WAIT waits it out itself, up to [MAX_FLOOD_WAIT_S], a few
  * times, then gives up for this run. A run that did not go through is tried again by itself
  * ([SyncRetry], T11): after a growing wait with jitter, never before a flood wait ends, and at once
@@ -183,6 +189,59 @@ object ResumeSync {
         if (visible) scheduler?.foregrounded()
     }
 
+    /** A player opened: nothing heard or asked on return is read while one is up. */
+    fun playerOpened() {
+        players.incrementAndGet()
+    }
+
+    /** A player closed. */
+    fun playerClosed() {
+        if (players.updateAndGet { (it - 1).coerceAtLeast(0) } == 0) scheduler?.playbackEnded()
+    }
+
+    private val players = java.util.concurrent.atomic.AtomicInteger()
+
+    @Volatile private var ears: SyncEars? = null
+
+    /**
+     * While sync is on, the open session's edits and new posts go to [SyncEars], which picks out the
+     * sync chat's. Nothing is read or asked of Telegram here; updates arrive by themselves.
+     */
+    private fun listen(settings: SettingsStore, scheduler: SyncScheduler) {
+        val heard = SyncEars(
+            clock = System::currentTimeMillis,
+            syncChat = { settings.syncFileChatNow().takeIf { it != 0L } ?: Td.myId() },
+            fileMessage = { settings.resumeSyncFileNow() },
+            afterRun = { lock.withLock { } },
+            ask = scheduler::hear,
+        )
+        ears = heard
+        Background.scope.launch {
+            combine(Td.sessions, settings.resumeSync) { session, on -> session.takeIf { on } }
+                .distinctUntilChanged()
+                .collectLatest { session ->
+                    val td = session?.client ?: return@collectLatest
+                    // A scope of its own, so both collectors end with the session or the switch.
+                    coroutineScope {
+                        // Each on its own: one waiting for a run under way holds no other update up.
+                        fun note(chatId: Long, messageId: Long, content: MessageContent) {
+                            launch { val _ = runCatching { heard.heard(chatId, messageId, content) } }
+                        }
+                        launch { td.messageContentUpdates.collect { note(it.chatId, it.messageId, it.newContent) } }
+                        launch {
+                            td.newMessageUpdates.collect {
+                                val message = it.message
+                                // This device's own send is still pending; a forwarded copy is not the file.
+                                if (message.sendingState == null && message.forwardInfo == null && SyncEars.isSyncFile(message.content)) {
+                                    note(message.chatId, message.id, message.content)
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
     /** How long a sync waits for Telegram's line before it says "waiting for a connection"; a test shortens it. */
     @Volatile var connectWaitMs: Long = 30_000L
 
@@ -199,13 +258,18 @@ object ResumeSync {
             lastRunAt = { lastAutoAtNow() },
             // After a failure (T11): the back off, and a flood wait Telegram asked for, before any run nobody pressed for.
             holdUntil = { why -> SyncRetry.holdUntil(storedStatus(settings), forStart = why == SyncScheduler.Why.Start) },
+            playing = { players.get() > 0 },
             // As the profile open when the run starts (HX88): when it ran is that profile's, kept
             // here and in its store, or nowhere once another profile is open.
             job = { why ->
                 val owner = Accounts.stamp
                 withContext(AccountOwner(owner)) {
-                    val ran = sync(settings, manual = why == SyncScheduler.Why.Manual) != Outcome.Off
-                    if (ran) {
+                    val echo = why == SyncScheduler.Why.Heard
+                    val outcome = sync(settings, push = !echo || ears?.mayWrite() != false, manual = why == SyncScheduler.Why.Manual)
+                    if (echo && (outcome as? Outcome.Done)?.wrote == true) ears?.echoWrote()
+                    val ran = outcome != Outcome.Off
+                    // A heard read leaves the write schedule where it was (EG2-1).
+                    if (ran && !echo) {
                         val now = System.currentTimeMillis()
                         lastAutoAt[owner.folder.orEmpty()] = now
                         val _ = runCatching { settings.setResumeSyncWroteAt(now) }
@@ -229,6 +293,7 @@ object ResumeSync {
             }
             load()
             Accounts.onSwitch { load() }
+            listen(settings, it)
         }
     }
 
@@ -354,6 +419,7 @@ object ResumeSync {
         lastSendAt = 0L
         lastSendChat = 0L
         healTried.clear()
+        ears?.reset()
         scheduler?.reset()
     }
 
@@ -763,11 +829,7 @@ object ResumeSync {
         return found.values.sortedWith(compareByDescending<Message> { it.date }.thenByDescending { it.id })
     }
 
-    private fun isFile(message: Message): Boolean {
-        val content = message.content as? MessageDocument ?: return false
-        return content.caption?.text?.trimStart()?.startsWith(FILE_TAG) == true &&
-            content.document?.fileName.orEmpty().startsWith(FILE_STEM)
-    }
+    private fun isFile(message: Message): Boolean = SyncEars.isSyncFile(message.content)
 
     private sealed interface Download {
         class Bytes(val bytes: ByteArray) : Download
@@ -844,6 +906,7 @@ object ResumeSync {
         if (target != null) {
             val edited = waited { td.editMessageMedia(chatId, target.id, null, content) }
             if (edited is TdlResult.Success) {
+                ears?.wrote(SyncEars.stampOf(edited.result.content))
                 settings.setResumeSyncFile(edited.result.id)
                 settings.setSyncFileChat(chatId)
                 return WriteResult.Written
@@ -900,6 +963,7 @@ object ResumeSync {
                 m != null && isFile(m) && m.sendingState == null && m.date * 1000L >= now - 120_000L
             }
             if (confirmed != null) {
+                ears?.wrote(SyncEars.stampOf(confirmed.content))
                 settings.setResumeSyncFile(confirmed.id)
                 // A pin in a channel adds a line to it; the file is found by its caption there.
                 if (pin) {
@@ -1040,7 +1104,7 @@ object ResumeSync {
 
     /** The caption the file is found by; a hashtag, so Telegram's search finds it at once. */
     const val FILE_TAG = "#TMPlayerSyncFile"
-    private const val FILE_STEM = "tmplayer-sync"
+    internal const val FILE_STEM = "tmplayer-sync"
     private const val TAG = "ResumeSync"
     private const val START_DELAY_MS = SyncScheduler.START_DELAY_MS
     private const val PULL_TIMEOUT_MS = 2_500L

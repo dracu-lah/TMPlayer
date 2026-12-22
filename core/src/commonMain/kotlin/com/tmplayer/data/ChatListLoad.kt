@@ -66,6 +66,9 @@ object ChatListLoad {
     /** How many chats are read from TDLib at once (see [cached]). */
     const val CHUNK = 32
 
+    /** Archived chats read whatever was asked for: pins sit at the top, and Telegram allows 100. */
+    private const val ARCHIVE_PINS = 100
+
     /**
      * The longest wait for a retry in [cached], which sits on the first frame's path: a flood wait
      * longer than this is reported, not waited out.
@@ -92,6 +95,7 @@ object ChatListLoad {
         limit: Int,
         known: List<ChatSummary>,
         archiveLimit: Int,
+        only: Set<Long>? = null,
     ): ChatSync {
         var loaded = 0
         var failure: String? = null
@@ -112,8 +116,8 @@ object ChatListLoad {
         // and the archive, so loading one reads both to their end, every chat of the account, page
         // by page and through Telegram's flood waits. The folders' members come from [membership],
         // apart, once the list is on screen.
-        val read = cached(calls, limit, known, archiveLimit, SYNC_WAIT_CAP_MS)
-        return ChatSync(read.chats, failure, archiveFailure ?: read.archiveFailure, read.dropped)
+        val read = cached(calls, limit, known, archiveLimit, SYNC_WAIT_CAP_MS, only)
+        return read.copy(failure = failure, archiveFailure = archiveFailure ?: read.archiveFailure)
     }
 
     /**
@@ -176,6 +180,10 @@ object ChatListLoad {
      * is retried once, after the flood wait it names if that is within [waitCapMs], and then
      * returned in [ChatSync.archiveFailure], with the archived rows of [known] kept. Chats TDLib
      * listed but would not describe are counted in [ChatSync.dropped] and logged.
+     *
+     * [only] narrows which chats are read (W2): those ids, Saved Messages, the first
+     * [ChatSnapshot.MAX_ENTRIES] of the list (what the cold-start snapshot keeps) and the archive's
+     * pins. Null reads every chat listed. [ChatSync.listed] names them all either way.
      */
     suspend fun cached(
         calls: ChatListCalls,
@@ -183,6 +191,7 @@ object ChatListLoad {
         known: List<ChatSummary>,
         archiveLimit: Int,
         waitCapMs: Long = FIRST_WAIT_CAP_MS,
+        only: Set<Long>? = null,
     ): ChatSync {
         val main = calls.chatIds(ChatListRef.Main, limit)
         var archiveFailure: String? = null
@@ -205,7 +214,8 @@ object ChatListLoad {
         var dropped = 0
         val summaries = coroutineScope {
             val byId = known.associateBy { it.id }
-            val fresh = ids.filterNot { it in byId }
+            val head = only?.let { (ids.take(ChatSnapshot.MAX_ENTRIES) + archived.orEmpty().take(ARCHIVE_PINS)).toHashSet() }
+            val fresh = ids.filter { it !in byId && (only == null || it in only || it == myId || it in head!!) }
             val fetched = fresh.chunked(CHUNK).flatMap { chunk ->
                 val got = chunk.map { id -> async { tryRead { calls.summary(id, myId) }.getOrNull() } }.awaitAll()
                 dropped += got.count { it == null }
@@ -218,7 +228,7 @@ object ChatListLoad {
             all.sortedBy { order[it.id] ?: Int.MAX_VALUE }
         }
         if (dropped > 0) Logger.w(TAG, "$dropped chats could not be read from TDLib and are left out of the list")
-        return ChatSync(arrangeChats(summaries), null, archiveFailure, dropped)
+        return ChatSync(arrangeChats(summaries), null, archiveFailure, dropped, ids, main.size)
     }
 
     /**

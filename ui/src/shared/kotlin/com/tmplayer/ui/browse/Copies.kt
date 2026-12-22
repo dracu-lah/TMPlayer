@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.Td
+import com.tmplayer.data.ChatRepository
+import androidx.compose.runtime.LaunchedEffect
 import com.tmplayer.data.PlayPolicy
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import kotlinx.coroutines.launch
@@ -696,6 +699,13 @@ fun CopyCardList(
     val s = LocalStrings.current
     val touch = !tv
     val groups = remember(rows, s) { groupCopyRows(rows, s) }
+    // The pictures of the chats the list did not read, fetched as the cards open.
+    val cardChats = remember(rows, models) { rows.filter { models[it.lead.id]?.chat != null }.map { it.lead.chatId } }
+    LaunchedEffect(cardChats) {
+        ChatBriefs.fetch(cardChats) { id ->
+            ChatRepository(Td.awaitAuthorizedSession().client).summary(id)
+        }
+    }
     var detailsOf by remember(playingId) { mutableStateOf<CopyDetails?>(null) }
     detailsOf?.let { details -> CopyDetailsSheet(details, onClose = { detailsOf = null }, tv = tv) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
