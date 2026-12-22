@@ -13,15 +13,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DetailAction
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.i18n.Messages
 import com.tmplayer.ui.icons.TmIcons
 
 /**
- * What the detail page keeps below Play on every layout (phone portrait, a phone on its side, a
- * tablet, the desktop's large detail and the television): the round Download beside Play, and a
- * bar of at most [MAX_PRIORITY_ACTIONS] actions, Watch later, Watched, Trailer or Share, and More.
+ * What the detail page keeps beside and below Play. A phone or tablet held upright draws one row,
+ * [PortraitActionRow]; every other layout (a phone on its side, a wide window, the desktop's large
+ * detail and the television) has the round Download beside Play and a bar below it of at most [MAX_PRIORITY_ACTIONS] actions, Watch later, Watched, Trailer or Share, and More.
  * Everything else (Add to list, Open in chat, Fix match, Only mine, Keep next, Download season,
  * File info, Episodes where it is not the primary) is a line of the More sheet, so each action
  * stays one step away on a touch screen, a keyboard and a remote.
@@ -163,6 +168,88 @@ internal fun DetailActionBar(
         DetailMoreSheet(title = title, rows = model.more, onDismiss = { open = false }, fileDetails = fileDetails)
     }
 }
+
+/**
+ * The upright page's one row: Play takes what is left, then equal round buttons, Download, Watch
+ * later, Watched and More, all as tall as Play and one [PORTRAIT_GAP] apart. Where Play's words
+ * would be cut (a narrow phone, a long translation, a large system font), Watched and then Watch
+ * later leave the row; [onDropped] is told which, for the More sheet, and More stands whenever
+ * that or [moreAlways] gives it a line.
+ */
+@Composable
+internal fun PortraitActionRow(
+    playLabel: String,
+    download: DetailRow?,
+    watchLater: DetailRow?,
+    watched: DetailRow?,
+    moreAlways: Boolean,
+    moreFocus: FocusRequester,
+    onDropped: (List<DetailRow>) -> Unit,
+    onMore: () -> Unit,
+    play: @Composable (Modifier) -> Unit,
+) {
+    val s = LocalStrings.current
+    val playNeeds = compactHeroPillWidth(playLabel)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        var later = watchLater
+        var seen = watched
+        fun dropped() = listOfNotNull(watchLater.takeIf { later == null }, watched.takeIf { seen == null })
+        fun fits(): Boolean {
+            val more = moreAlways || dropped().isNotEmpty()
+            val rounds = listOfNotNull(download, later, seen).size + if (more) 1 else 0
+            return playNeeds + (HERO_COMPACT_HEIGHT + PORTRAIT_GAP) * rounds <= maxWidth
+        }
+        if (!fits()) seen = null
+        if (!fits()) later = null
+        val gone = dropped()
+        SideEffect { onDropped(gone) }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(PORTRAIT_GAP),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            play(Modifier.weight(1f))
+            listOfNotNull(download, later, seen).forEach { row ->
+                val save = row.action == DetailAction.AddWatchLater || row.action == DetailAction.RemoveWatchLater
+                androidx.compose.runtime.key(slotOf(row)) {
+                    SecondaryRoundIconButton(
+                        label = row.label,
+                        icon = if (save && !row.on) TmIcons.Bookmark else row.roundIcon,
+                        onClick = row.onSelect,
+                        modifier = Modifier.testTag(PRIORITY_ACTION_TAG_PREFIX + slotOf(row)),
+                        detail = row.detail,
+                        progress = row.progress,
+                        enabled = row.enabled,
+                        on = row.on,
+                        toggles = togglesOn(row.action),
+                    )
+                }
+            }
+            if (moreAlways || gone.isNotEmpty()) {
+                SecondaryRoundIconButton(
+                    label = s.commonMore,
+                    icon = TmIcons.MoreVert,
+                    onClick = onMore,
+                    modifier = Modifier.focusRequester(moreFocus).testTag(PRIORITY_ACTION_TAG_PREFIX + "more-overflow"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Whether an upright page draws [PortraitActionRow]: a phone or a tablet, and not the desktop,
+ * whose tall window keeps the bar under Play. [LocalUprightRowOverride] lets a desktop test see
+ * the phone's page.
+ */
+@Composable
+internal fun uprightRowHere(): Boolean =
+    LocalUprightRowOverride.current ?: (com.tmplayer.ui.components.deviceForm() != com.tmplayer.data.DeviceForm.Desktop)
+
+internal val LocalUprightRowOverride = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
+
+/** Between Play and each round button of the upright row. */
+internal val PORTRAIT_GAP = 8.dp
 
 /** Hands focus back to [target] one frame after the sheet that [open] stands for has closed. */
 @Composable

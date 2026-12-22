@@ -558,6 +558,8 @@ internal fun HomePane(
         // (the carousel's Play, the first row): the television's default moved every focused item
         // to a fixed height, which scrolled Home down and back each time Play took the remote.
         val barPx = with(density) { TV_BAR_HEIGHT.toPx() }
+        // A window less the bar and less the shortest row, which the room below the last one never needs to exceed.
+        val endRoom = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - TV_BAR_HEIGHT - TV_SHORTEST_ROW
         // A row the remote moves into stands just under the bar, its heading in sight, wherever it
         // was reached from, as the web app's and Google TV's rows do. Brought to three tenths of the
         // way down instead, a row reached by Up sat with its heading under the bar and one reached
@@ -568,7 +570,7 @@ internal fun HomePane(
         // Without the carousel the bar stands above the list rather than over it.
         val rowLine by androidx.compose.runtime.rememberUpdatedState(if (headerOnArt) barPx else 0f)
         val calm = remember(barPx, listState) {
-            calmVertical(barPx) { offset, size, _ ->
+            calmVertical(barPx) { offset, size, container ->
                 val info = listState.layoutInfo
                 for (row in info.visibleItemsInfo) {
                     // The item's offset counts from inside the list's top padding; the request's from the list's top.
@@ -579,6 +581,8 @@ internal fun HomePane(
                     // rule took the whole page up by about a third of the screen every time the
                     // remote reached Play, banner half gone.
                     if (row.key == FEATURED_KEY) return@calmVertical minOf(top, 0f)
+                    // The hint under the rows is already in sight: the row above it stays put.
+                    if (row.key == "favourites-hint" && offset + size <= container) return@calmVertical 0f
                     if (row.key !in rowKeys) return@calmVertical null
                     return@calmVertical top - rowLine
                 }
@@ -678,7 +682,9 @@ internal fun HomePane(
                 ),
                 contentPadding = PaddingValues(
                     top = if (headerOnArt) 0.dp else if (!touch) Tv.FocusClearance else if (carousel) 0.dp else under + 4.dp,
-                    bottom = bottom,
+                    // Under the banner the last row must still come up under the bar, however little
+                    // stands below it: the hint is one line, so the list keeps that room itself.
+                    bottom = if (headerOnArt) maxOf(bottom, endRoom) else bottom,
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (touch) ROW_GAP_TOUCH else ROW_GAP_TV),
             ) {
@@ -1679,6 +1685,9 @@ private const val PLACEHOLDER_TILES = 5
 
 /** The TV button's own height, which every TV row heading takes so the rows space evenly. */
 private val TV_SEE_ALL_HEIGHT = Tv.CompactPill
+
+/** A heading and a row of landscape tiles: the least a television's Home row takes. */
+private val TV_SHORTEST_ROW = 160.dp
 
 /**
  * A television's See all at a row's end: what it opens, and its tile's size. [label] is the row's

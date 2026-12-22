@@ -44,13 +44,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.tmplayer.ui.browse.BarOverflow
@@ -280,6 +273,8 @@ fun DownloadsScreen(
     onDownloadSeason: (() -> Unit)? = null,
     /** The television's storage line: the full storage page (Settings). Null opens Free up space here. */
     onOpenStorage: (() -> Unit)? = null,
+    /** Where an auto-saved video's bytes are asked; a test answers it without Telegram. */
+    tdFiles: com.tmplayer.data.TdFiles = com.tmplayer.data.TdFiles.Live,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -406,6 +401,13 @@ fun DownloadsScreen(
             rowFocusAsked++
         }
     }
+    // The television's storage line says what Free up space did, for a notice's time.
+    LaunchedEffect(freeUpResult) {
+        val line = freeUpResult ?: return@LaunchedEffect
+        if (!remote) return@LaunchedEffect
+        kotlinx.coroutines.delay(com.tmplayer.ui.components.ToastTiming.durationMs(line, hasAction = false, remote = true))
+        freeUpResult = null
+    }
     LaunchedEffect(rowFocusAsked) {
         if (rowFocusAsked == 0 || rowFocusKey == null) return@LaunchedEffect
         // The row is composed a frame or two after the list changes; a request before then is lost.
@@ -430,8 +432,6 @@ fun DownloadsScreen(
         active.filter { it.downloadedBytes > 0 }
     }
     val listState = rememberLazyListState()
-    // The television's grid of cards (TvDownloads); the list state above is the phone's and the tablet's.
-    val gridState = rememberLazyGridState()
     // The list's own height, which an empty section's message takes a share of as its least.
     val viewportPx by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
     val viewport = with(androidx.compose.ui.platform.LocalDensity.current) { viewportPx.toDp() }
@@ -566,9 +566,9 @@ fun DownloadsScreen(
      */
     suspend fun measureCached(record: ResumeRecord, downloaded: Set<Pair<Long, Long>>): DownloadRow? {
         if ((record.chatId to record.messageId) in downloaded) return null
-        val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
+        val fileId = runCatching { tdFiles.currentFileId(record.chatId, record.messageId, record.fileId) }
             .getOrDefault(record.fileId)
-        val bytes = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+        val bytes = runCatching { tdFiles.localDownloadedBytes(fileId) }.getOrDefault(0L)
         if (bytes <= 0) return null
         val availability = runCatching { Td.localFileAvailability(fileId) }
             .getOrDefault(LocalFileAvailability.Missing)
@@ -915,8 +915,9 @@ fun DownloadsScreen(
         val owner = com.tmplayer.data.Accounts.stamp
         scope.launch {
             withContext(Dispatchers.IO) { settings.forgetDownload(row.record.chatId, row.record.messageId, owner = owner) }
-            // The row leaving is the answer.
-            refresh(history)
+            // The row leaving is the answer. Without it in `history`, as delete() measures, or it
+            // stays a moment longer and takes the remote with it when it goes.
+            refresh(history.filterNot { it.chatId == row.record.chatId && it.messageId == row.record.messageId })
             done()
         }
     }
@@ -1112,7 +1113,7 @@ fun DownloadsScreen(
             },
             onKeep = if (row.cached) ({ saveToDownloads(row) }) else null,
             onShare = { share(listOf(row)) },
-            // Phones and tablets only: a television draws TvDownloadCard.
+            // Phones and tablets only: a television draws TvDownloadRow.
             onSaveToFolder = if (canSaveToFolder) ({ saveToFolder(listOf(row)) }) else null,
             onSaveToGallery = if (canSaveToGallery) ({ saveToGallery(listOf(row)) }) else null,
             onDownloadAgain = { downloadAgain(row) },
@@ -1239,17 +1240,57 @@ fun DownloadsScreen(
             item(key = "sponsor-quiet") { com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 16.dp)) }
         }
     }
-    // The television's three columns of small cards. The storage line, the tabs and the sort pill
+    // The television's list, one video per row. The storage line, the tabs and the sort pill
     // stand above the grid (see TvDownloads), so the first nine videos are on screen on opening.
     var menuKey by remember { mutableStateOf<String?>(null) }
     var detailsKey by remember { mutableStateOf<String?>(null) }
     val watchNow by settings.watchProgress.collectAsStateWithLifecycle(initialValue = emptyMap())
     val firstFocus = remember { FocusRequester() }
-    val firstKey = if (tab == ONGOING) activeOrder.firstOrNull() else keptOrder.firstOrNull().takeIf { counted }
-    val tvCard: @Composable (DownloadRow) -> Unit = { row ->
+    // The television's two groups, each in the page's order with a show's episodes together.
+    val tvArranged = remember(shelf) {
+        shelf.flatMap { entry ->
+            when (entry) {
+                is com.tmplayer.data.DownloadShelf.Entry.Single -> listOf(entry.row)
+                is com.tmplayer.data.DownloadShelf.Entry.Show -> entry.episodes
+            }
+        }
+    }
+    val tvKept = remember(tvArranged) { tvArranged.filter { !it.cached } }
+    val tvAuto = remember(tvArranged) { tvArranged.filter { it.cached } }
+    val tvKeys = remember(tvArranged) { (tvKept + tvAuto).map { it.key } }
+    val firstKey = if (tab == ONGOING) activeOrder.firstOrNull() else tvKeys.firstOrNull().takeIf { counted }
+    // A card can leave under the remote by itself (a running download finishes): the remote then
+    // goes to the card beside it, or the tab. Read while composing, before the grid drops the card.
+    val onCard = remember { arrayOfNulls<String>(1) }
+    val tvOrder = if (tab == ONGOING) activeOrder else tvKeys
+    val orderBefore = remember { arrayOf(emptyList<String>()) }
+    val vanished = remember(tvOrder) {
+        val before = orderBefore[0]
+        orderBefore[0] = tvOrder
+        onCard[0]?.takeIf { it in before && it !in tvOrder }?.let { before to it }
+    }
+    LaunchedEffect(vanished) {
+        val (before, gone) = vanished ?: return@LaunchedEffect
+        onCard[0] = null
+        landAfterRemoving(before, gone, tvOrder.toSet())
+    }
+    // A row holds the remote's Left and Right; only Up and Down walk the list.
+    fun held(key: String): Modifier = Modifier
+        .focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel }
+        .onFocusChanged { if (it.hasFocus) onCard[0] = key else if (onCard[0] == key) onCard[0] = null }
+        .then(if (key == firstKey) Modifier.focusRequester(firstFocus) else Modifier)
+    fun goTo(key: String?) {
+        if (key == null) {
+            deleted++
+        } else {
+            rowFocusKey = key
+            rowFocusAsked++
+        }
+    }
+    val tvRow: @Composable (DownloadRow) -> Unit = { row ->
         focusTarget(row.key) {
-            Box(if (row.key == firstKey) Modifier.focusRequester(firstFocus) else Modifier) {
-                TvDownloadCard(
+            Box(held(row.key)) {
+                TvDownloadRow(
                     row = row,
                     watched = watchNow[SettingsStore.progressKey(row.record.chatId, row.record.messageId)],
                     picking = picking,
@@ -1271,38 +1312,47 @@ fun DownloadsScreen(
             }
         }
     }
-    val tvGridBody: LazyGridScope.() -> Unit = body@{
-        val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    val tvBody: LazyListScope.() -> Unit = body@{
         if (tab == ONGOING) {
             if (active.isNotEmpty()) {
-                item(span = full) {
-                    QueueHeading(
-                        title = queueHeading(active),
-                        bulk = if (active.size > 1) {
-                            if (active.any { it.busy }) L.commonPauseAll else L.commonResumeAll
-                        } else {
-                            null
-                        },
-                        onBulk = {
-                            play(Haptic.Tap)
-                            if (active.any { it.busy }) OfflineDownloads.pauseAll(context) else OfflineDownloads.resumeAll(context)
-                        },
-                    )
-                }
                 items(active, key = { "active_${it.fileId}" }) { progress ->
                     val key = "active_${progress.fileId}"
                     focusTarget(key) {
-                        Box(if (key == firstKey) Modifier.focusRequester(firstFocus) else Modifier) {
-                            TvActiveCard(
+                        Box(held(key)) {
+                            TvActiveRow(
                                 progress = progress,
                                 place = queuePlaces[progress.fileId] ?: -1,
-                                onClick = { menuKey = key },
+                                // OK tries a failed one again; anything else opens what can be done.
+                                onClick = {
+                                    if (progress.stage == OfflineDownloads.Stage.Failed &&
+                                        progress.failure != ContentProtection.NOT_SAVABLE &&
+                                        !com.tmplayer.data.isNoSpaceFailure(progress.failure)
+                                    ) {
+                                        OfflineDownloads.resume(context, progress.fileId)
+                                    } else {
+                                        menuKey = key
+                                    }
+                                },
+                                onHold = { menuKey = key },
                             )
                         }
                     }
                 }
+                // Under the rows, so it costs the first screen nothing.
+                if (active.size > 1) {
+                    item(key = "queue-bulk") {
+                        QueueHeading(
+                            title = queueHeading(active),
+                            bulk = if (active.any { it.busy }) L.commonPauseAll else L.commonResumeAll,
+                            onBulk = {
+                                play(Haptic.Tap)
+                                if (active.any { it.busy }) OfflineDownloads.pauseAll(context) else OfflineDownloads.resumeAll(context)
+                            },
+                        )
+                    }
+                }
             } else {
-                item(span = full) {
+                item {
                     EmptyState(0.7f, viewport) {
                         BigEmpty(
                             L.downloadsEmptyDownloading,
@@ -1320,32 +1370,29 @@ fun DownloadsScreen(
             }
             return@body
         }
-        shelf.forEach { entry ->
-            when (entry) {
-                is com.tmplayer.data.DownloadShelf.Entry.Single -> item(key = entry.key) { tvCard(entry.row) }
-                is com.tmplayer.data.DownloadShelf.Entry.Show -> {
-                    item(key = entry.key, span = full) {
-                        TvText(
-                            listOf(
-                                entry.title,
-                                if (entry.pieces) L.gridPartsCount(entry.episodes.size) else L.seriesEpisodesCount(count = entry.episodes.size),
-                                Translator.messages.formatter.bytes(entry.episodes.sumOf { it.bytes }),
-                            ).joinToString(DOT),
-                            style = TvTheme.typography.titleSmall,
-                            color = Tone.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                        )
-                    }
-                    items(entry.episodes, key = { it.key }) { tvCard(it) }
-                }
+        // Headings only where both kinds are there.
+        val both = tvKept.isNotEmpty() && tvAuto.isNotEmpty()
+        if (both) item(key = "h-kept") { TvGroupHeading(L.downloadsDownloaded) }
+        items(tvKept, key = { it.key }) { tvRow(it) }
+        if (both) item(key = "h-auto") { TvGroupHeading(L.downloadsAutoSaved) }
+        items(tvAuto, key = { it.key }) { tvRow(it) }
+        // What "Auto-saved" means, one short row; dismissed, the remote goes to the row above it.
+        if (cachedRows.isNotEmpty() && autoSavedState.shown) {
+            item(key = "auto-note") {
+                com.tmplayer.ui.browse.TvHintRow(
+                    text = L.downloadsAutoSavedNote,
+                    button = L.commonDismiss,
+                    icon = TmIcons.Info,
+                    modifier = Modifier.focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },
+                    onClick = {
+                        goTo(tvKeys.lastOrNull())
+                        autoSavedState.dismiss()
+                    },
+                )
             }
         }
-        // What "Auto-saved" means: under the cards, so it costs the first screen nothing.
-        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note", span = full) { autoSavedNote() }
         if (counted && shown.isEmpty()) {
-            item(span = full) {
+            item {
                 EmptyState(0.6f, viewport) {
                     BigEmpty(
                         L.downloadsEmptyDownloaded(folder = LegacyDownloads.FOLDER),
@@ -1404,28 +1451,38 @@ fun DownloadsScreen(
             chosenCount = chosen.size,
             canSelect = everything.isNotEmpty() && tab == COMPLETED,
             allChosen = chosen.size >= shown.size,
-            onSelect = { picking = true },
-            onLeavePicking = { leavePicking() },
+            onSelect = {
+                picking = true
+                goTo(tvKeys.firstOrNull())
+            },
+            // The pills go with the selection: the remote goes back to the list.
+            onLeavePicking = {
+                val back = picked.firstOrNull() ?: tvKeys.firstOrNull()
+                leavePicking()
+                goTo(back)
+            },
             onSelectAll = { picked = shown.map { it.key }.toSet() },
             onShareChosen = { share(chosen) },
             onSaveChosen = { saveToFolder(chosen) },
             chosenSize = chosenSize,
             chosenWarning = chosenWarning,
             onDeleteChosen = { confirmingDeleteMany = true },
-            gridState = gridState,
+            listState = listState,
             pageTiles = pageTiles,
             refocus = deleted,
             settings = settings,
             figures = split.chart(disk),
             measured = counted && disk.totalBytes > 0,
-            onOpenStorage = onOpenStorage ?: { freeingUp = true },
+            onOpenStorage = onOpenStorage ?: { if (!freeUpBusy) freeingUp = true },
+            freeUpBusy = freeUpBusy,
+            freeUpResult = freeUpResult,
             firstKey = firstKey,
             firstFocus = firstFocus,
             sort = downloadsSort,
             onSort = if (tab == COMPLETED && everything.size > 1) ({ picked -> scope.launch { settings.setDownloadsSort(picked) } }) else null,
             onPlayRandom = if (tab == COMPLETED) playRandom else null,
             onDownloadSeason = if (tab == COMPLETED && everything.isNotEmpty()) onDownloadSeason else null,
-            body = tvGridBody,
+            body = tvBody,
         )
 
         // Holding OK on a card (OK on a running one): what can be done to it, the app's menu.
@@ -1455,6 +1512,14 @@ fun DownloadsScreen(
                         add(MenuAction(strings.downloadsDownloadAgain, TmIcons.Download) { menuKey = null; downloadAgain(row) })
                     }
                     add(MenuAction(strings.detailHeading, TmIcons.Info) { menuKey = null; detailsKey = row.key })
+                    add(
+                        MenuAction(strings.downloadsSelect, TmIcons.Checklist) {
+                            menuKey = null
+                            picking = true
+                            picked = setOf(row.key)
+                            goTo(row.key)
+                        },
+                    )
                     if (!row.missing) {
                         if (row.cached) add(MenuAction(strings.downloadsKeep, TmIcons.Download) { menuKey = null; saveToDownloads(row) })
                         add(MenuAction(strings.commonShare, TmIcons.Share) { menuKey = null; share(listOf(row)) })
@@ -1515,6 +1580,8 @@ fun DownloadsScreen(
                 onClose = { detailsKey = null },
                 note = listOfNotNull(
                     item.title,
+                    // The card and the menu cut it to a line: here it is whole.
+                    running?.takeIf { it.stage == OfflineDownloads.Stage.Failed }?.failure,
                     item.durationSec.takeIf { it > 0 }?.let { f.duration(it.toLong()) },
                     (row?.bytes ?: running?.totalBytes ?: 0L).takeIf { it > 0 }?.let { f.bytes(it) },
                     (row?.chatTitle ?: running?.request?.chatTitle).orEmpty().ifBlank { null },
@@ -2660,7 +2727,7 @@ private fun TvDownloads(
     chosenSize: String?,
     chosenWarning: String?,
     onDeleteChosen: () -> Unit,
-    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    listState: androidx.compose.foundation.lazy.LazyListState,
     pageTiles: PageTiles,
     /**
      * Bumped when a delete left no row to go on to (or took several at once): focus goes back to
@@ -2671,6 +2738,8 @@ private fun TvDownloads(
     figures: StorageChart.Figures,
     measured: Boolean,
     onOpenStorage: () -> Unit,
+    freeUpBusy: Boolean,
+    freeUpResult: String?,
     /** The first card of the open tab, where the remote starts; null when there is none yet. */
     firstKey: String?,
     firstFocus: FocusRequester,
@@ -2679,7 +2748,7 @@ private fun TvDownloads(
     onSort: ((com.tmplayer.data.DownloadShelf.Sort) -> Unit)?,
     onPlayRandom: (() -> Unit)?,
     onDownloadSeason: (() -> Unit)?,
-    body: LazyGridScope.() -> Unit,
+    body: LazyListScope.() -> Unit,
 ) {
     val s = LocalStrings.current
     val tabFocus = remember { List(2) { FocusRequester() } }
@@ -2687,8 +2756,8 @@ private fun TvDownloads(
     // storage card and the first row stand whole under the tabs (it stayed cut after Up, Mi TV, 2026-11-25).
     val topScope = androidx.compose.runtime.rememberCoroutineScope()
     val listToTop: (androidx.compose.ui.focus.FocusState) -> Unit = { state ->
-        if (state.hasFocus && (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0)) {
-            topScope.launch { gridState.scrollToItem(0) }
+        if (state.hasFocus && (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)) {
+            topScope.launch { listState.scrollToItem(0) }
         }
     }
     LaunchedEffect(refocus) {
@@ -2717,12 +2786,6 @@ private fun TvDownloads(
                 return@LaunchedEffect
             }
         }
-    }
-    // Entering a selection takes the Select pill away: the remote goes to the first card to tick.
-    LaunchedEffect(picking) {
-        if (!picking) return@LaunchedEffect
-        withFrameNanos { }
-        val _ = runCatching { firstFocus.requestFocus() }
     }
     var sorting by remember { mutableStateOf(false) }
     // The line above the grid: Up from the first row lands on it, not on whichever tab is nearest.
@@ -2801,13 +2864,15 @@ private fun TvDownloads(
                 figures = figures,
                 measured = measured,
                 onOpen = onOpenStorage,
+                busy = freeUpBusy,
+                result = freeUpResult,
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .onFocusChanged(listToTop)
                     .focusRequester(lineFocus)
                     .focusProperties {
                         up = tabFocus[tab]
-                        if (firstKey != null && gridState.firstVisibleItemIndex == 0) down = firstFocus
+                        if (firstKey != null && listState.firstVisibleItemIndex == 0) down = firstFocus
                     },
                 hint = {
                     OneTimeHint(settings, HintIds.DOWNLOADS_HOLD, s.browseHoldHint, visible = firstKey != null) { label ->
@@ -2818,26 +2883,25 @@ private fun TvDownloads(
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxSize()) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                state = gridState,
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     // The first and last 24 dp melt into the page where there is more that way: no half cut line.
-                    .softVerticalEdges(Tone.background, atTop = { gridState.canScrollBackward }, atBottom = { gridState.canScrollForward })
-                    .keepTopInSight(gridState).dropStaleArrowRepeats().pageKeys(gridState, pageTiles)
+                    .softVerticalEdges(Tone.background, atTop = { listState.canScrollBackward }, atBottom = { listState.canScrollForward })
+                    .keepTopInSight(listState).dropStaleArrowRepeats().pageKeys(listState, pageTiles)
                     .focusProperties {
                         onExit = {
                             if (requestedFocusDirection == FocusDirection.Up && !picking && runCatching { lineFocus.requestFocus() }.getOrDefault(false)) cancelFocusChange()
                         }
                     }
                     .focusGroup(),
+                // The same edges as the storage line.
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = Tv.SafeV),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 content = body,
             )
-            ScrollToTop(gridState)
+            ScrollToTop(listState)
         }
     }
     if (sorting) {
@@ -2870,6 +2934,12 @@ internal const val CANCEL_UNDO_MS = 5_000L
 
 /** How long a cancelled download is waited for to leave the queue before the remote moves on. */
 private const val ROW_GONE_WAIT_MS = 3_000L
+
+/** "Downloaded" and "Auto-saved" over the television's two groups. */
+@Composable
+private fun TvGroupHeading(title: String) {
+    TvText(title, style = TvTheme.typography.titleSmall, color = Tone.muted, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+}
 
 /**
  * A pill on the television's Downloads page: a tab, an action on a card or in the heading.
@@ -2957,6 +3027,12 @@ internal fun TvPill(
 
 /** The storage card's test tag. */
 internal const val STORAGE_CARD_TAG = "downloads-storage"
+
+/**
+ * Whether the television's storage line may open Settings' Storage: only where Settings would ask
+ * for no PIN. Otherwise (and while the lock is not read yet) it opens Free up space on the page.
+ */
+internal fun storageLineOpensSettings(pinSet: Boolean?, unlocked: Boolean): Boolean = pinSet == false || (pinSet == true && unlocked)
 
 /** The two tabs, as indices: what is coming down, and what is on this device (downloaded and auto-saved together). */
 private const val ONGOING = 0
