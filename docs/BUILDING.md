@@ -275,11 +275,24 @@ has a second launcher icon, "TMPlayer metrics" (`app/src/dev`); a release has no
 3. Open it again (its icon, or tap the overlay; a TV remote uses the icon). The worst screen is first.
 4. Share sends the numbers as plain text: screen names and numbers only, no chats or titles.
 
-`jank%` is frames over 1.5 vsync, `idle/5s` is frames drawn per 5 s on the screen, `cpu%` is the
-process (100 is one core), memory is the highest sample in MB (one every 3 s, `-` if the visit was too
-short). The last 20000 frames of a screen are kept (`+` or "capped" says older ones were let go). The
-overlay draws frames of its own, so turn it off before reading idle numbers. The numbers live in the
-app's process: a restart or a swipe away from Recents starts over. The overlay switch is remembered.
+Read the first line: a debug build, or one ART has not compiled yet (a fresh install), is much slower
+than what users get. Screens are ranked by `hitch/s`: milliseconds over the frame budget for every second
+the screen was moving. Do not rank by `jank%`, which an app that redraws nonstop dilutes. The other columns:
+
+- `frames`, `p50` to `worst` (ms), `jank%` (over 1.5 vsync), `idle/5s` (frames per 5 s on the screen).
+- `missed` vsyncs, `gap` (longest ms between frames while moving), `frozen` (frames over 700 ms).
+- `slow frames in`: the largest stage of the slow frames and its ms (`delay` is a busy main thread,
+  `anim` holds Compose recomposition); `overrun` is ms past the deadline (Android 12).
+- `open` and `ready`: ms from the screen naming itself (not from your tap) to its first frame and to its
+  content; for the player, `ready` is the first picture. Search, About, Add chats and Lists have no `ready`.
+- `cpu%` (100 is one core), memory in MB, GC count and time, threads, thermal status (0 none to 6),
+  Hz, battery temperature. The last five and memory are sampled every 3 s, `-` if the visit was too short.
+- Player: rebuffers after the first picture (seeks included) and dropped video frames.
+
+The bottom lists the screens not visited yet. The last 20000 frames of a screen feed the percentiles
+(`+` or "capped"); the other sums cover every frame. The overlay draws frames of its own, so turn it off
+before reading idle numbers. The numbers live in the app's process: a restart or a swipe away from
+Recents starts over. The overlay switch is remembered.
 
 ### Names dump (debug and preview builds)
 

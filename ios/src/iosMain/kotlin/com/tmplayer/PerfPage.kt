@@ -6,3 +6,7 @@ import androidx.compose.runtime.Composable
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun PerfPage(name: String) = Unit
+
+@Composable
+@Suppress("UNUSED_PARAMETER")
+internal fun PerfReady(name: String, loaded: Boolean = true) = Unit

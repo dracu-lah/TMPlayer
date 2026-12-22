@@ -73,12 +73,17 @@ class MetricsActivity : Activity() {
         table.text = if (Build.VERSION.SDK_INT < 24) {
             "Frame metrics need Android 7 or newer."
         } else {
-            MetricsText.table(ScreenProfiler.summaries())
+            val screens = ScreenProfiler.summaries()
+            listOf(
+                MetricsText.header(ScreenProfiler.about()),
+                MetricsText.table(screens),
+                MetricsText.coverage(screens.keys),
+            ).joinToString("\n\n")
         }
     }
 
     private fun share() {
-        val text = MetricsText.share(ScreenProfiler.device(), ScreenProfiler.refreshHz(), ScreenProfiler.hudOn, ScreenProfiler.summaries())
+        val text = MetricsText.share(ScreenProfiler.device(), ScreenProfiler.refreshHz(), ScreenProfiler.hudOn, ScreenProfiler.summaries(), ScreenProfiler.about())
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         runCatching { startActivity(Intent.createChooser(send, "Share metrics")) }
     }

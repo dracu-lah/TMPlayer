@@ -386,6 +386,7 @@ fun MediaGridScreen(
         .collectAsStateWithLifecycle(initialValue = 0)
     LaunchedEffect(queueSize) { viewModel.refreshLocalAvailability() }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    com.tmplayer.PerfReady("media", state is com.tmplayer.ui.components.UiState.Content)
     // What the listing does behind the grid on screen (WP-94): Updating while a kept grid is
     // read again, and the failure, with the time it was fresh, when that did not work. Read here,
     // above the listing, because the header's Refresh pill and the pill over the grid both show it.

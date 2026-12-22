@@ -2,6 +2,7 @@ package com.tmplayer
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalView
 import com.tmplayer.data.PerfTag
 
@@ -22,4 +23,11 @@ internal fun PerfPage(name: String) {
             PerfTag.pop(token)
         }
     }
+}
+
+/** Tells the profiler the page [name] has its content up, once [loaded]. */
+@Composable
+internal fun PerfReady(name: String, loaded: Boolean = true) {
+    if (!loaded || PerfTag.sink == null) return
+    LaunchedEffect(name) { PerfTag.ready(name) }
 }

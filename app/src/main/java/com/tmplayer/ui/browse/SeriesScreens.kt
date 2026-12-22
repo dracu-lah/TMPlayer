@@ -284,6 +284,7 @@ private fun SeriesPage(
     ) {
         if (ScreenshotBarsOverride.hidden) HideDialogBars()
         com.tmplayer.PerfPage("series")
+        com.tmplayer.PerfReady("series", complete)
         motion.Frame {
         Box(Modifier.fillMaxSize().background(Tone.background)) {
             SeriesPanel(

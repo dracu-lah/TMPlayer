@@ -5837,6 +5837,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             elapsedMs: Long,
         ) {
             watchDropped += droppedFrames
+            com.tmplayer.data.PerfTag.count("dropped", droppedFrames.toLong())
             if (droppedFrames >= STUTTER_FRAMES) com.tmplayer.data.DeviceFitHint.raise()
         }
     }
@@ -6772,6 +6773,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onRenderedFirstFrame() {
+            com.tmplayer.data.PerfTag.ready("player")
             loadGate?.onFirstFrameRendered()
             pictureShown = true
             dropOpeningBackdrop()
@@ -6852,6 +6854,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onPlaybackStateChanged(state: Int) {
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
+            com.tmplayer.data.PerfTag.count("buffering", if (state == Player.STATE_BUFFERING) 1L else 0L)
             when (state) {
                 // Only the very first wait earns the full screen; later stalls get the chip.
                 Player.STATE_BUFFERING -> {

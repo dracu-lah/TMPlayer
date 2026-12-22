@@ -19,9 +19,13 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.ui.window.DialogWindowProvider
 import android.view.Window
+import androidx.profileinstaller.ProfileVerifier
+import com.tmplayer.BuildConfig
+import com.tmplayer.data.FrameStage
 import com.tmplayer.data.FrameStats
 import com.tmplayer.data.FrameSummary
 import com.tmplayer.data.PerfTag
+import com.tmplayer.data.ScreenTally
 import java.io.File
 
 /**
@@ -45,11 +49,23 @@ object ScreenProfiler {
         var heapMb = 0L
         var nativeMb = 0L
         var pssMb = 0L
+        val tally = ScreenTally()
+        var visits = 0
+        var gcCount = 0L
+        var gcMs = 0L
+        var threads = 0
+        var thermal = -1
+        var hz = 0.0
+        var batteryC = 0.0
+        var rebuffers = 0
+        var rebufferMs = 0L
+        var dropped = 0L
     }
 
     private const val PREFS = "tm_dev_metrics"
     private const val KEY_HUD = "hud"
     private const val SAMPLE_MS = 3_000L
+    private const val OPEN_LIMIT_NS = 30_000_000_000L
 
     private val lock = Any()
     private val buckets = LinkedHashMap<String, Bucket>()
@@ -58,6 +74,23 @@ object ScreenProfiler {
     private var current: String? = null
     private var since = 0L
     private var cpuSince = 0L
+    private var gcCountSince = 0L
+    private var gcMsSince = 0L
+
+    /** When the screen on show was named (`System.nanoTime`), and what of its opening is still awaited. */
+    private var openAt = 0L
+    private var awaitFrame = false
+    private var awaitReady = false
+    private var bufferingSince = 0L
+
+    /** What the profiler itself costs, for [about]. */
+    private var listenerNs = 0L
+    private var listened = 0L
+    private var sampleNs = 0L
+    private var samples = 0
+
+    @Volatile
+    private var compiled = "unknown"
 
     /** What the shell last said is on show, and what an activity of its own (the player) overrides it with. */
     private var shellTag = "launch"
@@ -92,6 +125,9 @@ object ScreenProfiler {
         hudOn = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HUD, false)
         PerfTag.sink = { name -> synchronized(lock) { shellTag = name; retag() } }
         PerfTag.window = { view -> watch(view as View) }
+        PerfTag.readySink = ::ready
+        PerfTag.countSink = ::count
+        readCompiled()
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) {
                 if (a is MetricsActivity) return
@@ -128,16 +164,75 @@ object ScreenProfiler {
     }
 
     private val listener = Window.OnFrameMetricsAvailableListener { _, m, _ ->
-        val ms = m.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000.0
+        val began = System.nanoTime()
+        val total = m.getMetric(FrameMetrics.TOTAL_DURATION)
+        val ms = total / 1_000_000.0
+        val vsync = if (Build.VERSION.SDK_INT >= 26) m.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) else began - total
         val now = SystemClock.elapsedRealtimeNanos()
         synchronized(lock) {
             val b = bucket(current ?: return@synchronized)
             FrameStats.keep(b.ms, ms)
             b.drawn++
+            b.tally.frame(ms, vsync / 1_000_000.0, budgetMs)
+            if (ms > budgetMs * 1.5) blame(b.tally, m)
+            val shown = vsync + total - openAt
+            if (awaitFrame && shown >= 0) {
+                awaitFrame = false
+                if (shown < OPEN_LIMIT_NS) b.tally.opened(shown / 1_000_000.0)
+            }
             recent.addLast(now to ms)
             lastMs = ms
             while (recent.isNotEmpty() && now - recent.first().first > 2_000_000_000L) recent.removeFirst()
+            listenerNs += System.nanoTime() - began
+            listened++
         }
+    }
+
+    /** Where a slow frame's time went. */
+    private fun blame(tally: ScreenTally, m: FrameMetrics) {
+        if (Build.VERSION.SDK_INT < 24) return
+        fun add(stage: FrameStage, metric: Int) = tally.stage(stage, m.getMetric(metric) / 1_000_000.0)
+        add(FrameStage.Delay, FrameMetrics.UNKNOWN_DELAY_DURATION)
+        add(FrameStage.Input, FrameMetrics.INPUT_HANDLING_DURATION)
+        add(FrameStage.Animation, FrameMetrics.ANIMATION_DURATION)
+        add(FrameStage.Layout, FrameMetrics.LAYOUT_MEASURE_DURATION)
+        add(FrameStage.Draw, FrameMetrics.DRAW_DURATION)
+        add(FrameStage.Sync, FrameMetrics.SYNC_DURATION)
+        add(FrameStage.Command, FrameMetrics.COMMAND_ISSUE_DURATION)
+        add(FrameStage.Swap, FrameMetrics.SWAP_BUFFERS_DURATION)
+        if (Build.VERSION.SDK_INT >= 31) {
+            add(FrameStage.Gpu, FrameMetrics.GPU_DURATION)
+            val over = m.getMetric(FrameMetrics.TOTAL_DURATION) - m.getMetric(FrameMetrics.DEADLINE)
+            if (over > 0) tally.overrun(over / 1_000_000.0)
+        }
+    }
+
+    private fun ready(name: String) = synchronized(lock) {
+        val on = current
+        if (awaitReady && name == on) {
+            awaitReady = false
+            val took = System.nanoTime() - openAt
+            if (took < OPEN_LIMIT_NS) bucket(on).tally.ready(took / 1_000_000.0)
+        }
+    }
+
+    /** The player's counts. Buffering before the first picture is the opening, not a rebuffer. */
+    private fun count(key: String, value: Long) = synchronized(lock) {
+        val b = bucket(current ?: return@synchronized)
+        when {
+            current != "player" -> Unit
+            key == "dropped" -> b.dropped += value.coerceAtLeast(0L)
+            key == "buffering" && value > 0 -> if (!awaitReady && bufferingSince == 0L) {
+                bufferingSince = SystemClock.elapsedRealtime()
+                b.rebuffers++
+            }
+            key == "buffering" -> endBuffering(b)
+        }
+    }
+
+    private fun endBuffering(b: Bucket) {
+        if (bufferingSince != 0L) b.rebufferMs += SystemClock.elapsedRealtime() - bufferingSince
+        bufferingSince = 0L
     }
 
     /** A dialog is a window of its own, which the activity's listener does not hear. */
@@ -155,12 +250,20 @@ object ScreenProfiler {
         val was = current
         if (next == was) return
         settle()
+        was?.let {
+            val left = bucket(it)
+            left.tally.left()
+            endBuffering(left)
+        }
         current = next
         if (next == null) {
             worker?.removeCallbacks(sample)
             return
         }
-        bucket(next)
+        bucket(next).visits++
+        openAt = System.nanoTime()
+        awaitFrame = true
+        awaitReady = true
         if (was == null) worker?.postDelayed(sample, 1_000L)
         // A marker in a Perfetto or systrace capture where the screen changed.
         Trace.beginSection("tm-screen:$next".take(127))
@@ -175,10 +278,16 @@ object ScreenProfiler {
             val b = bucket(name)
             b.activeNs += now - since
             b.cpuMs += cpu - cpuSince
+            b.gcCount += stat("art.gc.gc-count") - gcCountSince
+            b.gcMs += stat("art.gc.gc-time") - gcMsSince
         }
+        gcCountSince = stat("art.gc.gc-count")
+        gcMsSince = stat("art.gc.gc-time")
         since = now
         cpuSince = cpu
     }
+
+    private fun stat(name: String): Long = android.os.Debug.getRuntimeStat(name)?.toLongOrNull() ?: 0L
 
     /** Heap, native and PSS on the profiler's thread: PSS takes a while to read. */
     private val sample: Runnable = object : Runnable {
@@ -188,19 +297,70 @@ object ScreenProfiler {
                 val rt = Runtime.getRuntime()
                 val heap = (rt.totalMemory() - rt.freeMemory()) shr 20
                 val nat = android.os.Debug.getNativeHeapAllocatedSize() shr 20
+                val began = System.nanoTime()
                 val info = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                val threads = java.io.File("/proc/self/task").list()?.size ?: Thread.activeCount()
+                val thermal = app?.let(::thermal) ?: -1
+                val battery = app?.let(::batteryC) ?: 0.0
+                val rate = app?.let(::refreshRate) ?: 0.0
                 synchronized(lock) {
                     current?.let {
                         val b = bucket(it)
                         b.heapMb = maxOf(b.heapMb, heap)
                         b.nativeMb = maxOf(b.nativeMb, nat)
                         b.pssMb = maxOf(b.pssMb, (info.totalPss shr 10).toLong())
+                        b.threads = maxOf(b.threads, threads)
+                        b.thermal = maxOf(b.thermal, thermal)
+                        b.batteryC = maxOf(b.batteryC, battery)
+                        if (rate > 0.0) b.hz = rate
                     }
+                    sampleNs += System.nanoTime() - began
+                    samples++
                 }
             }
             worker?.removeCallbacks(this)
             if (synchronized(lock) { current } != null) worker?.postDelayed(this, SAMPLE_MS)
         }
+    }
+
+    private fun thermal(context: Context): Int =
+        if (Build.VERSION.SDK_INT < 29) {
+            -1
+        } else {
+            context.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: -1
+        }
+
+    private fun batteryC(context: Context): Double {
+        val status = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return (status?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
+    }
+
+    private fun refreshRate(context: Context): Double =
+        context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate?.toDouble() ?: 0.0
+
+    /** Whether ART has compiled the app, on a thread of its own: the answer can take seconds. */
+    private fun readCompiled() = kotlin.concurrent.thread(name = "tm-profile-status") {
+        compiled = runCatching {
+            val status = ProfileVerifier.getCompilationStatusAsync().get()
+            when {
+                status.isCompiledWithProfile -> "yes"
+                status.hasProfileEnqueuedForCompilation() -> "not yet"
+                else -> "no"
+            }
+        }.getOrDefault("unknown")
+    }
+
+    /** What says whether the numbers can be trusted, and what measuring them cost. */
+    fun about(): Map<String, String> = synchronized(lock) {
+        mapOf(
+            "build" to BuildConfig.BUILD_TYPE,
+            "compiled" to compiled,
+            "profiler" to "%d us per frame, %.0f ms per memory sample, off the main thread".format(
+                if (listened == 0L) 0L else listenerNs / listened / 1000,
+                if (samples == 0) 0.0 else sampleNs / samples / 1_000_000.0,
+            ),
+        )
     }
 
     /**
@@ -269,6 +429,18 @@ object ScreenProfiler {
                 heapMb = b.heapMb,
                 nativeMb = b.nativeMb,
                 pssMb = b.pssMb,
+                extras = b.tally.extras().copy(
+                    visits = b.visits,
+                    gcCount = b.gcCount,
+                    gcMs = b.gcMs,
+                    threads = b.threads,
+                    thermal = b.thermal,
+                    hz = b.hz,
+                    batteryC = b.batteryC,
+                    rebuffers = b.rebuffers,
+                    rebufferMs = b.rebufferMs,
+                    droppedFrames = b.dropped,
+                ),
             )
         }.filterValues { it.frames > 0 || it.activeMs > 0 }
     }
@@ -277,7 +449,7 @@ object ScreenProfiler {
 
     fun refreshHz(): Float = hz
 
-    fun json(): String = FrameStats.toJson(device(), hz, summaries())
+    fun json(): String = FrameStats.toJson(device(), hz, summaries(), about())
 
     fun reset() = synchronized(lock) {
         settle()

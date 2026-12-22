@@ -492,6 +492,7 @@ fun DownloadsScreen(
     // Nothing is known until the first pass over TDLib has finished, and an empty list drawn in
     // the meantime reads as "you have downloaded nothing" rather than as "still counting".
     var counted by remember { mutableStateOf(false) }
+    com.tmplayer.PerfReady("downloads", counted)
 
     /**
      * Measures a record against the disk, or drops it when there is nothing there any more.

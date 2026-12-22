@@ -377,6 +377,7 @@ internal fun BrowseScreen(
     androidx.compose.runtime.LaunchedEffect(tab) {
         com.tmplayer.data.PerfTag.screen("browse." + ((tab as? BrowseSection.Tab)?.tab?.name ?: "other"))
     }
+    com.tmplayer.PerfReady("browse." + ((tab as? BrowseSection.Tab)?.tab?.name ?: "other"), state is UiState.Content)
     var query by remember { mutableStateOf("") }
     // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
     var chatMenu by remember { mutableStateOf<ChatSummary?>(null) }
