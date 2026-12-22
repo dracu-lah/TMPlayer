@@ -265,3 +265,18 @@ test('a message id that is not a server message\'s is left alone, never turned i
     assert.deepEqual(log, [])
     assert.equal(done.changes, 0)
 })
+
+test('a removal noted here is sent although the last sync never held the place', () => {
+    const doc = collect(lists({ tombs: [{ list: 'resume', key: keyOf(1, tdlibMessageId(2)), at: NOW - 1_000 }] }), noBase(), emptyDoc(1), 1, NOW, 'web')
+    assert.deepEqual(doc.removed.map((r) => `${r.list}:${r.key}@${r.at}`), [`resume:${keyOf(1, tdlibMessageId(2))}@${NOW - 1_000}`])
+})
+
+test('a place older than the watched mark is merged away and dropped here; a rewatch stays', () => {
+    const at = (time: number) => collect(lists({ resumes: [{ chatId: 1, messageId: 2, position: 60, length: 100, time }] }), noBase(), emptyDoc(1), 1, NOW, 'web')
+    const marked = collect(lists({ watched: [{ chatId: 1, messageId: 2, time: NOW - 1_000 }] }), noBase(), emptyDoc(1), 1, NOW, 'web')
+    const older = at(NOW - 5_000)
+    const merged = mergeCounting(older, marked, NOW).doc
+    assert.equal(merged.resume.length, 0)
+    assert.deepEqual([...apply(older, merged).resumeOut.keys()], [keyOf(1, tdlibMessageId(2))])
+    assert.equal(mergeCounting(at(NOW - 500), marked, NOW).doc.resume.length, 1)
+})

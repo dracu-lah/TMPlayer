@@ -40,4 +40,25 @@ class RemovedPlaceSyncTest {
         val rewatch = SyncDocument(account = 1, resume = listOf(place(now)))
         assertEquals(1, SyncDocuments.merge(rewatch, marked, now).resume.size)
     }
+
+    private val dir = java.nio.file.Files.createTempDirectory("tm-removed").toFile()
+    private val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+    private val watched = WatchedStore(WatchedStore.openDataStore(dir.resolve(WatchedStore.FILE_NAME)))
+
+    @Test
+    fun `a place removed here is not taken in again from the file`() = kotlinx.coroutines.runBlocking {
+        val then = System.currentTimeMillis() - day
+        settings.importSyncedResume(place(then), 1, "Video", "")
+        settings.takeResume(listOf("-100_5"))
+        assertEquals(false, settings.importSyncedResume(place(then), 1, "Video", ""))
+        // Watched again on the other device afterwards: that place is taken in.
+        assertEquals(true, settings.importSyncedResume(place(System.currentTimeMillis() + 1_000), 1, "Video", ""))
+    }
+
+    @Test
+    fun `mark as watched with no place here still notes the removal`() = kotlinx.coroutines.runBlocking {
+        val video = place(now).toMediaItem()
+        HistoryEdits.markWatched(settings, watched, video, "Show")
+        assertEquals(false, settings.importSyncedResume(place(System.currentTimeMillis() - day), 1, "Video", ""))
+    }
 }
