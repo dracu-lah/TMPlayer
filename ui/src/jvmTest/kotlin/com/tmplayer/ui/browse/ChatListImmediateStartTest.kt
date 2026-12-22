@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.Account
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
@@ -32,7 +34,11 @@ class ChatListImmediateStartTest {
     private val dir: File = Files.createTempDirectory("chatlist-immediate").toFile()
     private val file = dir.resolve(SettingsStore.FILE_NAME)
 
+    private val models = mutableListOf<ChatListViewModel>()
+
     @After fun tearDown() {
+        // Left collecting, a model is resumed while a later test sets the main dispatcher.
+        models.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
         dir.deleteRecursively()
     }
@@ -52,7 +58,7 @@ class ChatListImmediateStartTest {
         }
         Dispatchers.setMain(UnconfinedTestDispatcher())
 
-        val model = ChatListViewModel(store)
+        val model = ChatListViewModel(store).also(models::add)
 
         runBlocking {
             withTimeout(5_000) {

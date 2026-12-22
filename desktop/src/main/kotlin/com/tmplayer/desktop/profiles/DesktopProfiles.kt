@@ -210,8 +210,14 @@ private const val CLEAR_CACHE_MS = 5_000L
  */
 class WindowPresence(
     private val now: () -> Long = { com.tmplayer.data.PinClock.now() },
-    private val background: (Long) -> Unit = { ProfileUnlock.onBackground(it) },
-    private val foreground: (Long) -> Unit = { ProfileUnlock.onForeground(it) },
+    private val background: (Long) -> Unit = {
+        ProfileUnlock.onBackground(it)
+        com.tmplayer.data.ResumeSync.setForeground(false)
+    },
+    private val foreground: (Long) -> Unit = {
+        ProfileUnlock.onForeground(it)
+        com.tmplayer.data.ResumeSync.setForeground(true)
+    },
 ) {
     private val shown = java.util.Collections.synchronizedSet(HashSet<Any>())
     private var away = false

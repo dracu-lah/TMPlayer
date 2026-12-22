@@ -40,7 +40,8 @@ class ChatRepository(private val td: TdlClient) {
     suspend fun syncChats(
         limit: Int = CHAT_LIMIT,
         known: List<ChatSummary> = emptyList(),
-    ): ChatSync = withContext(Dispatchers.IO) { ChatListLoad.sync(listCalls, limit, known, ARCHIVE_LIMIT) }
+        only: Set<Long>? = null,
+    ): ChatSync = withContext(Dispatchers.IO) { ChatListLoad.sync(listCalls, limit, known, ARCHIVE_LIMIT, only) }
 
     /**
      * Reads the chat list already in TDLib's database without requiring a network connection
@@ -50,7 +51,10 @@ class ChatRepository(private val td: TdlClient) {
         limit: Int = CHAT_LIMIT,
         known: List<ChatSummary> = emptyList(),
         archiveLimit: Int = ARCHIVE_FIRST,
-    ): ChatSync = withContext(Dispatchers.IO) { ChatListLoad.cached(listCalls, limit, known, archiveLimit) }
+        only: Set<Long>? = null,
+    ): ChatSync = withContext(Dispatchers.IO) {
+        ChatListLoad.cached(listCalls, limit, known, archiveLimit, only = only)
+    }
 
     /** Which chats are in which folder ([ChatListLoad.membership]): read behind the list, never ahead of it. */
     suspend fun folderMembership(): FolderMembership =
@@ -822,6 +826,11 @@ class ChatRepository(private val td: TdlClient) {
     suspend fun summary(chatId: Long): ChatSummary? = withContext(Dispatchers.IO) {
         val chat = td.getChat(chatId).valueOrNull ?: return@withContext null
         summarise(chat, Td.myId())
+    }
+
+    /** [summary], but a refusal is thrown with TDLib's message, so a flood wait can be waited out. */
+    suspend fun summaryOrThrow(chatId: Long): ChatSummary = withContext(Dispatchers.IO) {
+        summarise(td.getChat(chatId).value(), Td.myId())
     }
 
     /**
