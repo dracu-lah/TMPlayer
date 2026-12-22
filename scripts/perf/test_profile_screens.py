@@ -13,6 +13,11 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(7.0, merge_rounds(rs)["home"]["p50"])
         self.assertEqual(3, merge_rounds(rs)["home"]["rounds"])
 
+    def test_unsampled_memory_stays_out(self):
+        rs = [{"screens": {"home": {"pssMb": v, "cpuPct": 0}}} for v in (0, 120, 140)]
+        self.assertEqual(130.0, merge_rounds(rs)["home"]["pssMb"])
+        self.assertEqual(0.0, merge_rounds(rs)["home"]["cpuPct"])
+
     def test_garbage_is_skipped(self):
         rs = [None, {}, {"screens": []}, {"screens": {"a": {"p50": "x", "p90": float("nan"), "p99": True}}}, "junk"]
         self.assertEqual(0.0, merge_rounds(rs)["a"]["p50"])

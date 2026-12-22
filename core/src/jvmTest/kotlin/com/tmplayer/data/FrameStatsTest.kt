@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class FrameStatsTest {
@@ -49,5 +50,44 @@ class FrameStatsTest {
         assertTrue(j.startsWith("{\"device\":\"po\\\"co \""))
         assertTrue(j.contains("\"a\\\\b\":{\"frames\":1"))
         assertTrue(j.contains("\"framesPer5s\":5.0"))
+    }
+
+    @Test fun capKeepsTheLatestAndStillCountsEveryFrame() {
+        val kept = ArrayDeque<Double>()
+        for (i in 1..10) FrameStats.keep(kept, i.toDouble(), cap = 3)
+        assertEquals(listOf(8.0, 9.0, 10.0), kept.toList())
+        val r = FrameStats.summarize(kept, b, 5000, drawn = 10)
+        assertTrue(r.capped)
+        assertEquals(3, r.frames)
+        assertEquals(10.0, r.framesPer5s)
+        assertFalse(FrameStats.summarize(kept, b, 5000, drawn = 3).capped)
+        assertFalse(FrameStats.summarize(kept, b, 5000, drawn = -7).capped)
+        FrameStats.keep(kept, 1.0, cap = -1)
+        assertTrue(kept.isEmpty())
+    }
+
+    @Test fun cpuIgnoresSillyClocks() {
+        assertEquals(50.0, FrameStats.cpuPct(500, 1000))
+        assertEquals(0.0, FrameStats.cpuPct(500, 0))
+        assertEquals(0.0, FrameStats.cpuPct(-5, 1000))
+        assertEquals(0.0, FrameStats.cpuPct(5, -1000))
+    }
+
+    @Test fun aPageOverAScreenGivesItsNameBack() {
+        val seen = ArrayList<String>()
+        assertEquals(0, PerfTag.push("off"))
+        PerfTag.sink = { seen.add(it) }
+        try {
+            PerfTag.screen("browse.Home")
+            val detail = PerfTag.push("detail")
+            val series = PerfTag.push("series")
+            PerfTag.screen("media")
+            PerfTag.pop(detail)
+            PerfTag.pop(series)
+            PerfTag.pop(99)
+            assertEquals(listOf("browse.Home", "detail", "series", "series", "series", "media", "media"), seen)
+        } finally {
+            PerfTag.sink = null
+        }
     }
 }

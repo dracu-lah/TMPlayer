@@ -26,7 +26,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "devicepass"))
 from adb_flow import Device, Skip, Strings  # noqa: E402
 
 S = Strings()
-FIELDS = ["frames", "over", "slow", "jankPct", "p50", "p90", "p99", "worst", "framesPer5s", "activeMs"]
+FIELDS = ["frames", "over", "slow", "jankPct", "p50", "p90", "p99", "worst", "framesPer5s", "activeMs", "cpuPct"]
+MEMORY = ["heapMb", "nativeMb", "pssMb"]  # 0 means not sampled, so it stays out of the median
+FIELDS += MEMORY
 REMOTE = "/sdcard/Android/data/com.tmplayer/files/perf.json"
 
 
@@ -44,7 +46,7 @@ def merge_rounds(rounds: list[dict]) -> dict:
             vals = []
             for r in rounds:
                 v = (r.get("screens") or {}).get(n, {}).get(f) if isinstance(r, dict) and isinstance(r.get("screens"), dict) else None
-                if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf"):
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf") and not (f in MEMORY and v <= 0):
                     vals.append(float(v))
             row[f] = round(statistics.median(vals), 2) if vals else 0.0
             row["rounds"] = max(row["rounds"], len(vals))
