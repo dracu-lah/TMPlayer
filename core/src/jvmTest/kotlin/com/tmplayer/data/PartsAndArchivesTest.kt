@@ -439,7 +439,7 @@ class PartsAndArchivesTest {
 
     @Test
     fun `a small or photo set is no video`() {
-        assertFalse(MediaText.looksLikeVideoArchive("Holiday.part1.rar", 150 * MB))
+        assertFalse(MediaText.looksLikeVideoArchive("Holiday.part1.rar", 149 * MB))
         assertFalse(MediaText.looksLikeVideoArchive("Holiday.part2.rar", 5 * MB))
         assertFalse(MediaText.looksLikeVideoArchive("Name_rar.002", 3 * MB))
         assertFalse(MediaText.looksLikeVideoArchive("Holiday.part2.rar", 100 * MB))

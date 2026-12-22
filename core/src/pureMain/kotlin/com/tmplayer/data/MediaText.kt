@@ -168,8 +168,11 @@ object MediaText {
         "takeout", "gapps", "recovery", "obb",
     )
 
-    private fun hasNonVideoWord(stem: String): Boolean =
-        stem.lowercase().split(Regex("[^a-z0-9]+")).any { it in NON_VIDEO_WORDS || it in AUDIO_WORDS }
+    private fun hasNonVideoWord(stem: String): Boolean {
+        val lower = stem.lowercase()
+        // Apps write their backups' names without a separator ("NotesBackup_20260930").
+        return "backup" in lower || lower.split(Regex("[^a-z0-9]+")).any { it in NON_VIDEO_WORDS || it in AUDIO_WORDS }
+    }
 
     private val ARCHIVE_SUFFIX = Regex("""\.(zip|rar)(\.\d{1,4})?$""", RegexOption.IGNORE_CASE)
 

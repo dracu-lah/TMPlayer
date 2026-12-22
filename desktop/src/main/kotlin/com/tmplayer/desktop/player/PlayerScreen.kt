@@ -2561,8 +2561,8 @@ private fun PlayerSession.Gather() {
         val name = com.tmplayer.data.SeriesShelf.episodeOf(here)
         if (name.episode != null || name.title.isBlank()) return@LaunchedEffect
         if (com.tmplayer.data.VideoCopies.keyOf(com.tmplayer.data.VideoCopies.whole(here)) == null) return@LaunchedEffect
-        val repository = runCatching { com.tmplayer.data.ChatRepository(com.tmplayer.data.Td.awaitAuthorizedSession().client) }.getOrNull()
-            ?: return@LaunchedEffect
+        val session = runCatching { com.tmplayer.data.Td.sessionFor(accountOwner) }.getOrNull() ?: return@LaunchedEffect
+        val repository = com.tmplayer.data.ChatRepository(session.client)
         searched = com.tmplayer.data.VideoCopies.searchVersions(here) { cursors ->
             runCatching { repository.mediaPage(here.chatId, cursors, query = name.title) }.getOrNull()
         }
