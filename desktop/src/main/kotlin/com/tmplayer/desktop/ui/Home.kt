@@ -984,6 +984,9 @@ private data class CardSizes(val card: Dp, val wide: Dp, val poster: Dp, private
 @Composable
 private fun Strip(side: Dp, content: LazyListScope.() -> Unit) {
     val strip = com.tmplayer.ui.components.rememberAheadListState()
+    // Painted over the margins where the row stands on the plain page: no layer drawn again with every change.
+    // Not in the big-screen mode, where the hero's picture runs under the first row.
+    val ground = Tone.background.takeUnless { BigScreen.on }
     com.tmplayer.ui.components.KeepAtStart(strip)
     val scope = rememberCoroutineScope()
     val hover = remember { MutableInteractionSource() }
@@ -1010,7 +1013,7 @@ private fun Strip(side: Dp, content: LazyListScope.() -> Unit) {
         // and a card the keyboard moves to stays inside them.
         WithinMargins(side, side + 8.dp) {
             LazyRow(
-                modifier = Modifier.edgeFade(strip, side, side + 8.dp).remembersRemoteItem(),
+                modifier = Modifier.edgeFade(strip, side, side + 8.dp, ground = ground).remembersRemoteItem(),
                 state = strip,
                 contentPadding = PaddingValues(start = side, end = side + 8.dp, top = 8.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
