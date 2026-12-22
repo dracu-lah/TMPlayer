@@ -197,6 +197,9 @@ class Device:
         cat = "android.intent.category.LEANBACK_LAUNCHER" if tv else "android.intent.category.LAUNCHER"
         out = self.shell("cmd", "package", "resolve-activity", "--brief", "-c", cat, self.package).strip()
         comp = out.splitlines()[-1] if "/" in out else ""
+        # Debug and preview builds have a second launcher entry (TMPlayer metrics): never open that one.
+        if comp and (not comp.startswith(self.package + "/") or "Metrics" in comp):
+            comp = f"{self.package}/com.tmplayer.MainActivity"
         if not comp:
             raise SystemExit(f"{self.package} has no {cat} activity on {self.serial}; is it installed?")
         self.mark_log()

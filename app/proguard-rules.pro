@@ -48,3 +48,5 @@
 # The debug tools' "No poster only" words (src/dev, debug and preview builds only) are installed by name
 # from App.onCreate; a release has no such class, so this rule matches nothing there.
 -keep class com.tmplayer.dev.NoPosterDebug { public static void install(); }
+# The same for the frame profiler behind "TMPlayer metrics".
+-keep class com.tmplayer.dev.ScreenProfiler { public static void install(android.app.Application); }
