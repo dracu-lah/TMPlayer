@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.Density
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.player.CopiesSheet
+import com.tmplayer.ui.browse.CopyDetails
+import com.tmplayer.ui.browse.CopyDetailsSheet
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
@@ -101,11 +103,51 @@ class WayOutTest {
     }
 
     @Test
+    fun theCopiesSwitcherHasCloseAtALargeFont() {
+        show(1.3f) { CopiesSheet(copies, "7:1", chatOf = { "" }, onPick = {}, onClose = { closed++ }) }
+        press("phone-copies-font13")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h740dp-port-night-xhdpi")
+    fun theCopiesSwitcherHasCloseRightToLeft() {
+        show { CopiesSheet(copies, "7:1", chatOf = { "" }, onPick = {}, onClose = { closed++ }) }
+        press("phone-copies-rtl")
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun aTelevisionListPickerHasThePill() {
+        FormFactor.override(true)
+        show(1.3f) {
+            ChoiceSheet(title = "Add to a list", onDismiss = { closed++ }) {
+                TvChoiceRow(title = "Weekend series", selected = true, onClick = {})
+                TvChoiceRow(title = "Travel clips", selected = false, onClick = {})
+            }
+        }
+        press("tv-picker-font13")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp-land-television-night-xhdpi")
+    fun aTelevisionDetailsSheetHasThePill() {
+        FormFactor.override(true)
+        show {
+            CopyDetailsSheet(
+                CopyDetails("Harbour Lights 1080p", null, listOf("Size" to "812 MB", "Chat" to "Weekend series", "Length" to "50:00")),
+                onClose = { closed++ },
+            )
+        }
+        press("tv-details-rtl")
+    }
+
+    @Test
     fun aPickerGivenNoCloseStillHasOne() {
         show { ChoiceSheet(title = "Add to a list", onDismiss = { closed++ }) { Text("A line") } }
         press("phone-picker")
     }
 
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     @Test
     fun thePhoneSheetHasCloseInItsHandleRow() {
         show { PhoneSheet(onDismissRequest = { closed++ }) { Text("A line") } }

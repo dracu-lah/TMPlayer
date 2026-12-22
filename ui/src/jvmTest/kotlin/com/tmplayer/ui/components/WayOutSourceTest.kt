@@ -17,13 +17,30 @@ class WayOutSourceTest {
     /** A window with no button of its own: what it holds draws the way out, or it is a picture. */
     private val drawnElsewhere = setOf("ShowMenu.kt", "DetailHero.kt", "FloatingWindow.kt")
 
+    /** Windows whose way out is another part: each file must still hold the line that draws it. */
+    private val ownWayOut = mapOf(
+        "SponsorScan.kt" to "SupportButton(s.commonBack, onBack",
+        "SponsorSheet.kt" to "s.supportSheetClose",
+        "SponsorThanks.kt" to "SupportButton(s.supportThanksDone, onDone",
+        "SupportCards.kt" to "SupportButton(s.commonClose, onClose",
+        "EnginePopover.kt" to "ChoicePopover(",
+        "QrEnlarged.kt" to "contentDescription = s.commonClose",
+        // Pages: a finger gets the round Back or Close, a remote has Back.
+        "ListPage.kt" to "FloatingBackButton(",
+        "MediaDetailSheet.kt" to "onClose = back",
+        "SeriesScreens.kt" to "onBack = motion.close",
+    )
+
     @Test
     fun everyWindowHasAWayOutOnScreen() {
         val root = generateSequence(File(".").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val sources = listOf("ui/src/shared/kotlin", "app/src/main/java", "desktop/src/main/kotlin")
         val missing = sources.flatMap { File(root, it).walkTopDown().filter { f -> f.extension == "kt" }.toList() }
             .filter { it.name !in drawnElsewhere }
-            .filter { file -> file.readText().let { opens.containsMatchIn(it) && !waysOut.containsMatchIn(it) } }
+            .filter { file ->
+                val text = file.readText()
+                opens.containsMatchIn(text) && !waysOut.containsMatchIn(text) && ownWayOut[file.name]?.let { it in text } != true
+            }
             .map { it.name }
         assertTrue("no way out on screen: $missing", missing.isEmpty())
     }

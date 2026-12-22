@@ -7,6 +7,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.i18n.LocalStrings
@@ -31,7 +32,9 @@ fun CloseButton(
 ) {
     val tagged = modifier.testTag(CLOSE_BUTTON_TAG)
     when {
-        !isTouch() -> ReviewButton(label, null, onClick, ButtonKind.Quiet, tagged)
+        // Focusable whatever the input mode, as the app's television buttons are: a sheet's first
+        // focus request must land even before the first press of the remote.
+        !isTouch() -> ReviewButton(label, null, onClick, ButtonKind.Quiet, tagged.focusProperties { canFocus = true })
         tight -> IconTip(label) {
             PressIconButton(onClick = onClick, modifier = tagged) { Icon(TmIcons.Close, contentDescription = label, tint = Tone.text) }
         }

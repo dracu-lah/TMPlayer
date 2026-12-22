@@ -230,6 +230,15 @@ class TvDownloadsCompactTest {
     }
 
     @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp-land-television-night-xhdpi")
+    fun `right to left draws the rows mirrored`() {
+        keep(9)
+        queue(50, OfflineDownloads.Stage.Running)
+        show()
+        shot("9-items-rtl")
+    }
+
+    @Test
     fun `OK plays, holding OK opens the menu, and after a delete the remote is on the next card`() {
         keep(4)
         val ux = show()
