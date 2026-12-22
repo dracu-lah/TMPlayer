@@ -319,6 +319,8 @@ object SettingsMap {
         row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
         row("lighter_pictures", a, "settings.lighter_pictures", PT, onOff("settings.lighter_pictures"))
         row("reduce_motion", a, "settings.reduce_motion", PTD, onOff("settings.reduce_motion"))
+        // Shown on a low-end device, or where a stored off came along in a backup.
+        row("heavy_effects", a, "settings.heavy_effects", PT, listOf("settings.heavy_effects_detail"), SettingsNeed.State)
         // The phone's floating bar as glass (user, 2026-12-12); a television has no such bar.
         row("blur", a, "settings.blur", P, listOf("settings.blur_detail"))
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))

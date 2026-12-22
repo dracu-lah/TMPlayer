@@ -59,7 +59,7 @@ class DetailRowFactsTest {
         assertEquals("A harbour town keeps a secret.", facts.story)
         assertEquals(listOf("Drama", "Mystery", "Thriller"), facts.genres)
         assertEquals(s.formatter.duration(112 * 60L), facts.runtime)
-        assertEquals(s.formatter.decimal(7.84, 1), facts.score)
+        assertEquals(7.84, facts.score?.outOfTen)
         assertTrue(facts.infoLine.startsWith("2021"))
         assertTrue(facts.infoLine.contains("PG-13"))
         assertTrue(facts.hasDetails)
