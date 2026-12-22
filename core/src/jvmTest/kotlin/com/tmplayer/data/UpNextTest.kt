@@ -64,8 +64,8 @@ class UpNextTest {
         val one = video("Harbour.Notes.S01E01.1080p.mkv")
         val two = video("Harbour.Notes.S01E02.1080p.mkv")
         val four = video("Harbour.Notes.S01E04.1080p.mkv")
-        // E03 is missing: the next one the chat holds is E04, which is a gap-skip, still the next present.
-        assertEquals(listOf(four.messageId), cards(listOf(one, two, four), listOf(watched(two))).map { it.messageId })
+        // E03 is missing: only the episode straight after gets a card.
+        assertTrue(cards(listOf(one, two, four), listOf(watched(two))).isEmpty())
         assertTrue(cards(listOf(one), listOf(watched(one))).isEmpty())
     }
 
@@ -196,5 +196,35 @@ class UpNextTest {
         } finally {
             UpNext.onArrange = null
         }
+    }
+
+    @Test
+    fun `a show not watched for over a month has no card`() {
+        val one = video("Harbour.Notes.S01E01.1080p.mkv")
+        val pool = listOf(one, video("Harbour.Notes.S01E02.1080p.mkv"))
+        val watched = listOf(watched(one))
+        val shows = NewEpisodes.inProgress(emptyList(), watched)
+        fun after(days: Int) = UpNext.cards(shows, shows.associate { it.key to pool }, emptyList(), watched, now = visit + days * 86_400_000L)
+        assertEquals(1, after(29).size)
+        assertTrue(after(365).isEmpty())
+    }
+
+    @Test
+    fun `a pool that holds only the newest episodes never jumps ahead to one of them`() {
+        val all = (1..30).map { video("Harbour.Notes.S01E%02d.1080p.mkv".format(it)) }
+        val found = cards(all.takeLast(10) + all[4], listOf(watched(all[4])))
+        assertTrue(found.toString(), found.isEmpty())
+    }
+
+    @Test
+    fun `an episode finished in one chat is not up next from another`() {
+        val four = video("Harbour.Notes.S01E04.1080p.mkv", chatId = 2)
+        val otherFive = video("Harbour.Notes.S01E05.1080p.mkv", chatId = 2)
+        val five = video("Harbour.Notes.S01E05.1080p.mkv", chatId = 1)
+        val watched = listOf(watched(four, visit - 10), watched(five))
+        val shows = NewEpisodes.inProgress(emptyList(), watched)
+        val pools = shows.associate { show -> show.key to listOf(four, otherFive, five).filter { it.chatId == show.chatId } }
+        val found = UpNext.cards(shows, pools, emptyList(), watched)
+        assertTrue(found.toString(), found.isEmpty())
     }
 }

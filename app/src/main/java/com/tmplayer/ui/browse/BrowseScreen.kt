@@ -1464,6 +1464,8 @@ internal fun BrowseScreen(
             message = s.browseRemoveFromHistoryMessage(SeriesShelf.tileTitle(record.toMediaItem())),
             detail = s.browseRemoveSelectedDetail,
             confirmLabel = s.commonRemove,
+// Undone by watching again, so a second OK does it rather than cancelling unseen.
+focusConfirm = true,
             onConfirm = {
                 confirmForget = null
                 // The card leaving is the answer, and the remote moves to the one beside it.

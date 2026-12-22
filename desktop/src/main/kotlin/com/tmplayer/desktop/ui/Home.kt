@@ -174,6 +174,8 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // the carousel on this row. Only while the row or the carousel is on.
     val named by remember { state.watched.lists.visible }.collectAsState(initial = emptyList())
     val upNextDismissed by state.settings.upNextDismissed.collectAsState(initial = emptyMap())
+    // Places a finish left behind before 1.29.13, dropped once per profile.
+    LaunchedEffect(state, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(state.settings, state.watched) } }
     val rows = rememberHomeRows(model, list, favourites, history, later, watched.values, upNextDismissed, recentMinStarred = 1, layout = layout, lists = named)
     // With nothing of its own to show yet, Home waits on the chat list, or says why it failed,
     // rather than greet somebody with starred chats as a first run. With starred chats it waits a

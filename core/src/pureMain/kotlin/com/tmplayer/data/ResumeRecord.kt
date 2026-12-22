@@ -253,6 +253,26 @@ object ResumeRules {
     const val END_FRACTION = 0.08
     const val WATCHED_FRACTION = 0.90
 
+    /** Timed credits that begin before this much of the video are taken for a wrong time. */
+    const val CREDITS_FLOOR = 0.75
+
+    /** Going on to the next episode from here says this one is done with. */
+    const val MOVING_ON_FRACTION = 0.80
+
+    /**
+     * Whether the viewer is done with a video at [positionMs]: it [ended], or it is at
+     * [WATCHED_FRACTION], or past timed credits that begin no earlier than [CREDITS_FLOOR], or
+     * [movingOn] to the next episode from [MOVING_ON_FRACTION]. The caller passes the message's own
+     * length where the player has none, and never asks for a video missing a piece.
+     */
+    fun finished(positionMs: Long, durationMs: Long, creditsAtMs: Long?, ended: Boolean, movingOn: Boolean): Boolean {
+        if (ended) return true
+        if (durationMs <= 0) return false
+        if (watched(positionMs, durationMs)) return true
+        if (creditsAtMs != null && creditsAtMs >= durationMs * CREDITS_FLOOR && positionMs >= creditsAtMs) return true
+        return movingOn && positionMs >= durationMs * MOVING_ON_FRACTION
+    }
+
     /** Whether [positionMs] is a resume point worth writing down. */
     fun keeps(positionMs: Long, durationMs: Long): Boolean {
         if (positionMs < MIN_POSITION_MS) return false
@@ -274,4 +294,31 @@ object ResumeRules {
     /** Whether playback at [positionMs] has seen enough of the video to call it watched. */
     fun watched(positionMs: Long, durationMs: Long): Boolean =
         durationMs > 0 && positionMs >= durationMs * WATCHED_FRACTION
+}
+
+/**
+ * That the video on screen was finished here. While it [holds], a save forgets the place and writes
+ * none: the hand over to the next episode, a close or a last tick must not undo the finish. A save
+ * from further back than where it was noted (a seek back, Watch again) lets go of it. One per video.
+ */
+class FinishedHere {
+    private var from = -1L
+
+    fun note(positionMs: Long) {
+        from = positionMs.coerceAtLeast(0L)
+    }
+
+    fun clear() {
+        from = -1L
+    }
+
+    fun holds(positionMs: Long): Boolean {
+        if (from >= 0 && positionMs < from - SEEK_BACK_MS) clear()
+        return from >= 0
+    }
+
+    private companion object {
+        /** A player's place can step back this far without anybody seeking. */
+        const val SEEK_BACK_MS = 5_000L
+    }
 }

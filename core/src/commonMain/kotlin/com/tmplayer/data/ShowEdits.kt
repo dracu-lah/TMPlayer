@@ -70,6 +70,8 @@ object ShowEdits {
             val resume = settings.takeResume(ids)
             HistoryEdits.pushLater(settings, resume.isNotEmpty())
         } else {
+            // Or the episode before them comes back as an up next card.
+            settings.dismissUpNext(choice.episodes.flatMap { it.copies }.mapNotNull { HomeRows.seriesKeyOf(it) }.distinct(), now)
             val ids = ShowMarks.toUnmark(choice.episodes).map { ProgressKeys.of(it.chatId, it.messageId) }
             watched.takeMarks(ids)
             val resume = settings.takeResume(ids)

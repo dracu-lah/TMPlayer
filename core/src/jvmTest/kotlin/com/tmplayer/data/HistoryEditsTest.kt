@@ -209,4 +209,75 @@ class HistoryEditsTest {
         assertTrue(undo.isEmpty)
         assertTrue(d.watched.history.first().isEmpty())
     }
+
+    private fun episode(number: Int) = MediaItem(
+        chatId = -100L, messageId = number.toLong(), fileId = number, title = "Harbour.Notes.S01E0$number.mkv",
+        sizeBytes = 1_000L + number, durationSec = 2_700, mimeType = "video/x-matroska", thumbnailFileId = 0,
+        miniThumbnail = null, date = 1, fileName = "Harbour.Notes.S01E0$number.mkv",
+    )
+
+    private suspend fun begin(d: Device, number: Int, at: Long) = d.settings.saveResumePosition(
+        -100L, number.toLong(), 2_376_000L, 2_700_000L,
+        ResumeRecord.encode(
+            fileId = number, title = episode(number).title, chatTitle = "Show", sizeBytes = 1_000L + number,
+            durationSec = 2_700, updatedAt = at, fileName = episode(number).fileName,
+        ),
+    )
+
+    /** What Home's Continue watching shows: the places, and the up next cards beside them. */
+    private suspend fun home(d: Device): List<Long> {
+        val resume = d.settings.continueWatching.first()
+        val marks = d.watched.history.first()
+        val shows = NewEpisodes.inProgress(resume, marks)
+        val pool = (1..6).map { episode(it) }
+        val next = UpNext.cards(shows, shows.associate { it.key to pool }, resume, marks, d.settings.upNextDismissed.first())
+        return (resume.map { it.messageId } + next.map { it.messageId }).sorted()
+    }
+
+    @Test
+    fun `removing a begun episode from its menu leaves no card of the show`() = runBlocking {
+        val d = Device()
+        (1..4).forEach { d.watched.markWatched(WatchedRecord.of(episode(it), "Show", it * 1_000L, manual = false)) }
+        begin(d, 5, 10_000L)
+        assertEquals(listOf(5L), home(d))
+        val undo = HistoryEdits.removeVideo(d.settings, d.watched, episode(5))
+        assertEquals(emptyList<Long>(), home(d))
+        HistoryEdits.undo(d.settings, d.watched, undo)
+        assertEquals(listOf(5L), home(d))
+    }
+
+    @Test
+    fun `removing one of two begun episodes does not bring the other one up`() = runBlocking {
+        val d = Device()
+        begin(d, 4, 9_000L)
+        begin(d, 5, 10_000L)
+        val undo = HistoryEdits.removeVideo(d.settings, d.watched, episode(5))
+        assertEquals(emptyList<Long>(), home(d))
+        HistoryEdits.undo(d.settings, d.watched, undo)
+        assertEquals(listOf(4L, 5L), home(d))
+    }
+
+    @Test
+    fun `removing an up next card takes the card, and undo brings it back`() = runBlocking {
+        val d = Device()
+        d.watched.markWatched(WatchedRecord.of(episode(4), "Show", 4_000L, manual = false))
+        assertEquals(listOf(5L), home(d))
+        val undo = HistoryEdits.removeVideo(d.settings, d.watched, episode(5))
+        assertEquals(emptyList<Long>(), home(d))
+        HistoryEdits.undo(d.settings, d.watched, undo)
+        assertEquals(listOf(5L), home(d))
+    }
+
+    @Test
+    fun `the one time tidy drops places a finish left behind and keeps a real rewatch`() = runBlocking {
+        val d = Device()
+        // 88 % and marked; marked after the place; begun again after the mark.
+        begin(d, 1, 10_000L)
+        d.settings.saveResumePosition(-100L, 2L, 600_000L, 2_700_000L, line("Two", 10_000L))
+        d.settings.saveResumePosition(-100L, 3L, 600_000L, 2_700_000L, line("Three", 30_000L))
+        (1..3).forEach { d.watched.markWatched(WatchedRecord.of(episode(it), "Show", 20_000L, manual = false)) }
+        HistoryEdits.tidyFinished(d.settings, d.watched)
+        assertEquals(listOf(3L), d.settings.continueWatching.first().map { it.messageId })
+        assertEquals(3, d.watched.history.first().size)
+    }
 }

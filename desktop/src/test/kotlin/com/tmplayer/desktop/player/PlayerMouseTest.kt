@@ -825,7 +825,7 @@ class PlayerMouseTest {
         selected = selected, isDefault = false, external = false,
     )
 
-    private class FakeEngine : PlaybackEngine {
+    internal class FakeEngine : PlaybackEngine {
         val calls = mutableListOf<String>()
         fun count(call: String) = calls.count { it == call }
         private val _state = MutableStateFlow(PlaybackStatus())
@@ -876,7 +876,7 @@ class PlayerMouseTest {
         override fun close() = Unit
     }
 
-    private class FakeMedia : PlayerMedia {
+    internal class FakeMedia : PlayerMedia {
         var downloads = 0
         @Volatile var linkAsked = false
         override val item = MediaItem(
@@ -888,6 +888,8 @@ class PlayerMouseTest {
         override suspend fun open(): MediaData = UriMediaData("night-train.mkv")
         /** What the chat answers for the episodes either side; none unless a test sets them. */
         var steps = Episodes()
+        var timed = emptyList<com.tmplayer.online.SkipSegment>()
+        override suspend fun skipTimes() = timed
         val switchedTo = mutableListOf<MediaItem>()
         override suspend fun episodes() = steps
         override fun episode(other: MediaItem): PlayerMedia {

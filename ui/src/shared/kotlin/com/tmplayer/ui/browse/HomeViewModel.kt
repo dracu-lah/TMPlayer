@@ -24,6 +24,9 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.NewEpisode
 import com.tmplayer.data.NewEpisodes
 import com.tmplayer.data.UpNext
+import kotlinx.coroutines.sync.withLock
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.EpisodeNeighbours
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShowReached
@@ -122,6 +125,9 @@ interface HomeSource {
      * (an episode the viewer watched) was posted in, newest first: one small search, for New
      * episodes. None by default.
      */
+    /** One page of a chat's videos, for the next episode a show's newest few did not hold; null where there is none to ask. */
+    suspend fun showPage(chatId: Long, messageId: Long, query: String, cursors: MediaCursors): MediaPage? = null
+
     suspend fun showMedia(chatId: Long, messageId: Long, query: String): List<MediaItem> = emptyList()
 
     /**
@@ -252,6 +258,12 @@ object TdHomeSource : HomeSource {
     override suspend fun follow(chatId: Long): AutoCloseable? {
         Td.awaitAuthorizedSession()
         return Td.watchChat(chatId)
+    }
+
+    override suspend fun showPage(chatId: Long, messageId: Long, query: String, cursors: MediaCursors): MediaPage {
+        val repository = repository()
+        val topic = runCatching { repository.topicOf(chatId, messageId) }.getOrDefault(0)
+        return repository.mediaPage(chatId, cursors, query = query, topicId = topic)
     }
 
     override suspend fun showMedia(chatId: Long, messageId: Long, query: String): List<MediaItem> {
@@ -600,6 +612,32 @@ class HomeViewModel(
 
     private val upNextMemo = UpNext.Memo()
 
+    /** The episodes already looked for this visit, by show and the episode before. */
+    private val lookedFor = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val lookLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * The next episode of a show that the newest few did not hold, looked for as the player does:
+     * one show at a time, at most [LOOK_PAGES] pages each, once a visit. What it finds joins the
+     * show's videos, which draws the card.
+     */
+    private fun lookFor(shows: List<ShowReached>) {
+        for (show in shows) {
+            if (!lookedFor.add("${show.key}|${show.item.id}")) continue
+            viewModelScope.launch {
+                lookLock.withLock {
+                    var pages = 0
+                    val next = runCatchingCancellable {
+                        EpisodeNeighbours.lookUp(show.item, show.searchFor) { query, cursors ->
+                            if (pages++ >= LOOK_PAGES) null else runCatchingCancellable { source.showPage(show.chatId, show.item.messageId, query, cursors) }.getOrNull()
+                        }.next
+                    }.getOrNull() ?: return@withLock
+                    found.update { it + (show.key to (it[show.key].orEmpty() + next)) }
+                }
+            }
+        }
+    }
+
     @OptIn(FlowPreview::class)
     private fun followNewEpisodes() {
         viewModelScope.launch {
@@ -618,6 +656,7 @@ class HomeViewModel(
                 if (inputs.tracked.shows.isEmpty()) {
                     _newEpisodes.value = emptyList()
                     _upNext.value = emptyList()
+                    UpNext.shown = emptySet()
                     return@collectLatest
                 }
                 val (fresh, next) = withContext(work) {
@@ -625,10 +664,17 @@ class HomeViewModel(
                     // newer answer stops this one between shows instead of queueing behind it.
                     val pools = inputs.pools()
                     val stop = currentCoroutineContext()
-                    inputs.newEpisodes(pools) to UpNext.cards(inputs.tracked.shows, pools, inputs.tracked.resume, inputs.tracked.watched, inputs.tracked.dismissed, upNextMemo) { stop.ensureActive() }
+                    val missing = ArrayList<ShowReached>()
+                    val cards = UpNext.cards(
+                        inputs.tracked.shows, pools, inputs.tracked.resume, inputs.tracked.watched, inputs.tracked.dismissed,
+                        upNextMemo, System.currentTimeMillis(), { missing += it },
+                    ) { stop.ensureActive() }
+                    lookFor(missing)
+                    inputs.newEpisodes(pools) to cards
                 }
                 _newEpisodes.value = fresh
                 _upNext.value = next
+                UpNext.shown = next.mapTo(HashSet()) { SettingsStore.progressKey(it.chatId, it.messageId) }
             }
         }
     }
@@ -1535,6 +1581,9 @@ class HomeViewModel(
 
         /** Inputs of the up next and new episodes pass settle this long before it runs. */
         const val UP_NEXT_DEBOUNCE_MS = 300L
+
+        /** Pages read at most, per show, looking for its next episode. */
+        const val LOOK_PAGES = 3
 
         /**
          * Where Home's read of each chat stopped, for a See all page to read on from ([seeAll]).

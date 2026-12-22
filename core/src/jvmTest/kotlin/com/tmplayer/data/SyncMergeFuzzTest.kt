@@ -90,6 +90,8 @@ class SyncMergeFuzzTest {
             for (place in here.resume) {
                 val key = ProgressKeys.of(place.chatId, place.messageId)
                 if (key !in apply.resumeOut) continue
+                // A watched mark no older than the place ends it too.
+                if ((here.watched + file.watched).any { it.key == key && clamp(it.watchedAt) >= clamp(place.updatedAt) }) continue
                 val removal = removals[SyncList.Resume to key] ?: error("seed $seed: $key dropped with no removal")
                 assertTrue(clamp(removal) > clamp(place.updatedAt), "seed $seed: $key dropped by an older removal")
             }
@@ -145,7 +147,8 @@ class SyncMergeFuzzTest {
             val apply = SyncDocuments.apply(mine, merged)
             // A file that reads but says nothing of removals takes nothing away here.
             if (read.doc.removed.isEmpty()) {
-                assertTrue(apply.resumeOut.isEmpty() && apply.watchedOut.isEmpty() && apply.favouritesOut.isEmpty(), "shape $i")
+                val marked = (read.doc.watched + mine.watched).mapTo(HashSet()) { it.key }
+                assertTrue((apply.resumeOut.keys - marked).isEmpty() && apply.watchedOut.isEmpty() && apply.favouritesOut.isEmpty(), "shape $i")
             }
             SyncDocuments.encode(merged)
         }

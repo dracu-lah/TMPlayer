@@ -227,6 +227,12 @@ class WatchedStore(private val store: DataStore<Preferences>) {
         return taken
     }
 
+    /** Drops the removal notes of [keys]: marks made and undone before any sync wrote them. */
+    suspend fun forgetWatchedRemovals(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        store.edit { prefs -> for (key in keys) SyncRemovals.forgetWatched(prefs, key) }
+    }
+
     /** Undo for [takeMarks]: each mark back as it was, unless the video was marked again since. */
     suspend fun putBackMarks(records: List<WatchedRecord>) {
         if (records.isEmpty()) return
