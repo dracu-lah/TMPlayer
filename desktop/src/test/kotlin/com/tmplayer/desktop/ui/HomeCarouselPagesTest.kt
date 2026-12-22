@@ -8,6 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -28,6 +32,8 @@ import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.ui.browse.DOT_FILL_TAG
+import com.tmplayer.ui.browse.DotFillFraction
+import com.tmplayer.ui.browse.heroDwellStepMs
 import com.tmplayer.ui.browse.SeriesWatch
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
@@ -118,6 +124,59 @@ class HomeCarouselPagesTest {
         mainClock.advanceTimeByFrame()
         assertEquals(1, onAllNodesWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
         // Taken off screen, so its clock ends and the test can finish.
+        shown = false
+        mainClock.advanceTimeByFrame()
+        mainClock.autoAdvance = true
+        waitForIdle()
+    }
+
+    @Test
+    fun `the dwell fills a pixel at a step, a frame at a step, and turns the page at its end`() = runComposeUiTest {
+        Motion.reduced = false
+        var shown by mutableStateOf(true)
+        var draws = 0
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                TmMaterialTheme(dark = true) {
+                    if (shown) {
+                        Box(Modifier.size(1280.dp, 800.dp).drawWithContent { draws++; drawContent() }) {
+                            FeaturedCarousel(
+                                picks = picks, height = featuredHeight(1280.dp, 800.dp), side = 24.dp, watch = SeriesWatch.None,
+                                chatTitle = { "Film Club" }, onPlay = {}, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        fun pageUp(n: Int) = onAllNodes(hasContentDescription("Page $n of 3") and !hasClickAction())
+            .fetchSemanticsNodes().size == 1
+        fun fill() = onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
+        fun frames(ms: Long, each: () -> Unit = {}) = repeat((ms / 16).toInt()) {
+            mainClock.advanceTimeByFrame()
+            onRoot().captureToImage()
+            each()
+        }
+        // Past the first frames, then pixels are asked for once a frame, as the window would.
+        frames(1_000)
+        // The pill is 24 px at this density, so a step is a twenty-fourth of the dwell.
+        val step = heroDwellStepMs(24)
+        var last = fill()
+        draws = 0
+        frames(3_000) {
+            val now = fill()
+            assertTrue("the fill jumped ${(now - last) * 24} px", (now - last) * 24f <= 1.001f)
+            last = now
+        }
+        assertTrue("$draws draws in 3 s", draws <= 3_000 / step + 1)
+        mainClock.advanceTimeBy(Motion.HeroAdvanceMs - 4_000L - 500L)
+        assertTrue(pageUp(1))
+        draws = 0
+        frames(1_000)
+        assertTrue(pageUp(2))
+        // The turn runs on frames, not on the dwell's steps.
+        assertTrue("only $draws draws in the second round the turn", draws > 2 * (1_000 / step))
         shown = false
         mainClock.advanceTimeByFrame()
         mainClock.autoAdvance = true

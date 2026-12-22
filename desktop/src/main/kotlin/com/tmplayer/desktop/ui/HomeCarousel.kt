@@ -32,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -97,6 +96,8 @@ import com.tmplayer.ui.browse.CarouselDots
 import com.tmplayer.ui.browse.FeaturedInfo
 import com.tmplayer.ui.browse.HeroPill
 import com.tmplayer.ui.browse.SeriesWatch
+import com.tmplayer.ui.browse.rememberHeroDwellStepMs
+import com.tmplayer.ui.browse.runHeroDwell
 import com.tmplayer.ui.browse.seriesPlayLabel
 import com.tmplayer.ui.components.EdgeBackdrop
 import com.tmplayer.ui.components.BackdropSource
@@ -196,25 +197,18 @@ internal fun FeaturedCarousel(
         }
         val auto = count > 1 && !still
         val paused = hovered || focusedWithin || dragged || touchHeld
-        // Ticks in coarse steps, not per frame, so an idle Home draws nothing between steps.
+        // Ticks a pixel of the dot's fill at a time ([runHeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
         val settled = pager.settledPage
-        LaunchedEffect(settled, paused, auto, count) {
+        val stepMs = rememberHeroDwellStepMs()
+        LaunchedEffect(settled, paused, auto, count, stepMs) {
             if (progressPage != settled || progress.floatValue >= 1f) {
                 progress.floatValue = 0f
                 progressPage = settled
             }
             if (!auto || paused) return@LaunchedEffect
-            val from = progress.floatValue.coerceIn(0f, 1f)
-            val start = withFrameMillis { it }
-            while (true) {
-                val at = from + (withFrameMillis { it } - start).toFloat() / Motion.HeroAdvanceMs
-                if (at >= 1f) break
-                progress.floatValue = at
-                delay(120L)
-            }
-            progress.floatValue = 1f
+            runHeroDwell(progress, stepMs)
             try {
                 pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
             } catch (e: CancellationException) {
