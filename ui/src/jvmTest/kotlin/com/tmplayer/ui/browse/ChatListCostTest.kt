@@ -111,7 +111,7 @@ class ChatListCostTest {
             repeat(20) { filterChats(all, BrowseSection.of(BrowseTab.Chats), emptySet(), "chat 1") }
             println("W2| one search keystroke over ${all.size} chats: ${(System.nanoTime() - from) / 20_000_000} ms")
             runBlocking(main) { model.viewModelScope.cancel() }
-            assertTrue("$asked getChat", asked in 1..5_000)
+            assertTrue("$asked getChat", asked in picks.size..200)
         } finally {
             AddedChats.set(AddedChoice())
             Dispatchers.resetMain()

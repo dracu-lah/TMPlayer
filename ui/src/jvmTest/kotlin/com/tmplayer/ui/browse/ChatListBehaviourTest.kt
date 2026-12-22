@@ -95,6 +95,12 @@ class ChatListBehaviourTest {
         /** When set, the connected sync waits for it. */
         var syncGate: CompletableDeferred<Unit>? = null
 
+        /** When set, asking for a connection waits for it. */
+        var connectGate: CompletableDeferred<Unit>? = null
+
+        /** Chats whose next read is refused with a flood wait. */
+        val flooded = HashSet<Long>()
+
         /** When set, the signed in client never comes. */
         var signedOut = false
 
@@ -146,7 +152,10 @@ class ChatListBehaviourTest {
 
         override suspend fun order(limit: Int): List<Long> = main.take(limit) + archive
         override suspend fun membership(): FolderMembership = ChatListLoad.membership(calls, ChatRepository.FOLDER_LIMIT)
-        override suspend fun summary(chatId: Long): ChatSummary? = calls.summary(chatId, saved)
+        override suspend fun summary(chatId: Long): ChatSummary? {
+            if (flooded.remove(chatId)) throw RuntimeException("FLOOD_WAIT_1")
+            return calls.summary(chatId, saved)
+        }
 
         override val titles = MutableSharedFlow<Pair<Long, String>>(extraBufferCapacity = 64)
         override val photos = MutableSharedFlow<Triple<Long, ByteArray?, Int>>(extraBufferCapacity = 64)
@@ -157,7 +166,10 @@ class ChatListBehaviourTest {
         /** The source the model reads from; a test swaps it for an account switch. */
         var live: FakeAccount = this
         override suspend fun authorized(): ChatListSession = if (live.signedOut) awaitCancellation() else live
-        override suspend fun connected(): ChatListSession? = if (live.online) live else null
+        override suspend fun connected(): ChatListSession? {
+            connectGate?.await()
+            return if (live.online) live else null
+        }
         override suspend fun awaitSignedOut() = awaitCancellation()
         override fun folderIds(): List<Int> = live.folders
     }
@@ -418,5 +430,102 @@ class ChatListBehaviourTest {
         val cold = model(FakeAccount().apply { signedOut = true }, store)
         assertEquals(listOf(3L), cold.await { true }.ids())
         assertEquals(60, cold.everything.value.size)
+    }
+
+    private fun all() = AddedChats.set(AddedChoice(AddedMode.All))
+
+    @Test
+    fun `picks given up for All read the whole list, and a partial one is never called whole`() {
+        val account = FakeAccount(200)
+        picked(2)
+        val model = model(account)
+        model.settled()
+        assertTrue(model.narrowed.value)
+        assertTrue(!model.wholeList())
+        all()
+        model.await { it.chats.size == 200 }
+        eventually { !model.narrowed.value }
+        model.settled()
+        assertTrue(model.wholeList())
+    }
+
+    @Test
+    fun `All chosen during a load that ends offline still reads every chat`() {
+        val gate = CompletableDeferred<Unit>()
+        val account = FakeAccount(200).apply { connectGate = gate }
+        picked(2)
+        val model = model(account)
+        model.await { it.ids() == listOf(2L) }
+        all()
+        account.online = false
+        gate.complete(Unit)
+        model.await { it.chats.size == 200 }
+        eventually { !model.narrowed.value }
+    }
+
+    @Test
+    fun `an account switch forgets the picker's ask and reads only the picks again`() {
+        val account = FakeAccount(200)
+        picked(2)
+        val model = model(account)
+        model.settled()
+        onMain { model.wantEveryChat() }
+        model.settled()
+        assertTrue(!model.narrowed.value)
+        onMain { model.reset() }
+        assertTrue(!model.narrowed.value)
+        onMain { model.load() }
+        model.settled()
+        assertTrue(model.narrowed.value)
+        assertTrue(model.everything.value.size < 200)
+    }
+
+    @Test
+    fun `a picked archived chat past the hundredth is read`() {
+        val account = FakeAccount(10)
+        (1_001L..1_300L).forEach { account.add(it, archived = true) }
+        picked(1_250)
+        val model = model(account)
+        model.settled()
+        assertEquals(listOf(1_250L), model.await { true }.ids())
+    }
+
+    @Test
+    fun `a flood wait on a newly picked chat says the list is short and reads it after the wait`() {
+        val account = FakeAccount(200)
+        picked(2)
+        val model = model(account)
+        model.settled()
+        account.flooded += 170L
+        picked(2, 170)
+        eventually { model.paging.value.partial }
+        assertEquals(listOf(2L, 170L), model.await { it.chats.size == 2 }.ids())
+        eventually { !model.paging.value.partial }
+    }
+
+    @Test
+    fun `ids wanted from outside are read with the picks`() {
+        val account = FakeAccount(200)
+        picked(2)
+        val model = model(account)
+        model.settled()
+        onMain { model.wantAlso(setOf(150L)) }
+        eventually { model.everything.value.any { it.id == 150L } }
+        assertEquals(listOf(2L), model.await { true }.ids())
+    }
+
+    @Test
+    fun `a copy card fetches the picture of a chat that was not read`() {
+        ChatBriefs.remember(emptyList())
+        val asked = mutableListOf<Long>()
+        runBlocking {
+            ChatBriefs.fetch(listOf(9L, 9L)) { id ->
+                asked += id
+                ChatSummary(id, "Club", null, 5, ChatKind.Channel)
+            }
+        }
+        assertEquals(listOf(9L), asked)
+        assertEquals(5, ChatBriefs.of(9L, "Club")?.photoFileId)
+        ChatBriefs.forget()
     }
 }

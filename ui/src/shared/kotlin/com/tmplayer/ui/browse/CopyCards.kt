@@ -88,6 +88,10 @@ object ChatBriefs {
         byId = HashMap<Long, ChatBrief>(chats.size * 2).also { map -> chats.forEach { map[it.id] = ChatBrief.of(it) } }
     }
 
+    suspend fun fetch(ids: List<Long>, read: suspend (Long) -> ChatSummary?) {}
+
+    fun forget() {}
+
     /**
      * The chat [id]: its known picture and name, else only [name] on a letter tile, else null (no
      * name is known, so the card shows no chat at all).

@@ -436,6 +436,10 @@ class ChatListViewModel(
         return if (everyChat) null else picks + starred
     }
 
+    fun wholeList(): Boolean = !paging.value.more && !paging.value.partial
+
+    fun wantAlso(ids: Set<Long>) {}
+
     /** The chat picker is open, or about to be: [everything] must hold every chat. */
     fun wantEveryChat() {
         if (everyChat) return
