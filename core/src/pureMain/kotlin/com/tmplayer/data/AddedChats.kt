@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import com.tmplayer.platform.Background
+import com.tmplayer.platform.PlainLock
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -94,6 +95,9 @@ object AddedChats {
 
     private var job: Job? = null
 
+    /** [take] and [close] one at a time, as [ChatGate] does. */
+    private val lock = PlainLock()
+
     @Volatile
     private var source: AddedChatsSource? = null
 
@@ -142,9 +146,9 @@ object AddedChats {
     /** Sets the answer directly. For tests, and for a process with no store to follow. */
     fun set(answer: AddedChoice) = take(answer, ProfileTurn.now)
 
-    private fun take(answer: AddedChoice, stamp: AccountStamp) {
+    private fun take(answer: AddedChoice, stamp: AccountStamp) = lock.locked {
         // A late answer of the last profile's subscription.
-        if (stamp != ProfileTurn.now) return
+        if (stamp != ProfileTurn.now) return@locked
         state.value = answer
         idState.value = answer.ids
         turn.value = stamp
@@ -169,7 +173,7 @@ object AddedChats {
      * Another profile is opening: a pick of the last one's lets nothing through until the new
      * one's answer is read ([ChatGate.close]).
      */
-    internal fun close() {
+    internal fun close() = lock.locked {
         if (idState.value != null) idState.value = emptySet()
     }
 

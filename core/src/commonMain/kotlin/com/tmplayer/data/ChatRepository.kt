@@ -522,7 +522,9 @@ class ChatRepository(private val td: TdlClient) {
             // getChat. Beware that this is a post-filter over ONE global search: a viewer with few
             // added chats can get nothing back, which is why Home reads its Recently added row
             // per added chat ([HomeLayout.chosenChats]) once a choice has been made, not from here.
-            val allowed = ChatGate.awaitBrowsing()
+            // Never a timed out gate here: Home would keep the empty row it made. Its own time limit
+            // fails the row instead, which is then asked again.
+            val allowed = ChatGate.browsingWhenRead()
             found.filter { KidsLock.allows(allowed, it.chatId) }.groupBy { it.chatId }.flatMap { (chatId, messages) ->
                 val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
                 MediaMapper.screen(messages, chatProtected, ChatSensitivity.of(td, chatId)).items

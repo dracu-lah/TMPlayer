@@ -20,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -186,11 +187,61 @@ class GateSwitchTest {
     fun `browsing is never open right after the cold start wait, 500 times`() = runBlocking {
         source.lock(null, setOf(1L))
         source.pick(null, 1, 2)
+        // [ChatGate.browsing] outlives the tests: let it hear of the lock before the first round.
+        stop()
+        ChatGate.unreadForTest(closed = true)
+        withTimeout(5_000) { ChatGate.browsing.first { it != null } }
         repeat(500) {
             stop()
-            start()
+            // Closed, as a process that follows a store starts.
+            ChatGate.unreadForTest(closed = true)
+            AddedChats.unreadForTest()
+            ChatGate.follow(source)
+            AddedChats.follow(source)
             assertEquals(setOf(1L), withTimeout(5_000) { ChatGate.awaitBrowsing() })
             assertEquals(setOf(1L), ChatGate.browsingNow())
+            // The shared flow may be a step behind, but never open or wider than the lock.
+            val behind = ChatGate.browsing.value
+            assertTrue("behind: $behind", behind != null && setOf(1L).containsAll(behind))
+        }
+    }
+
+    @Test
+    fun `an alert pass is refused while a gate is unread`() = runBlocking {
+        assertNull(ChatGate.readBrowsing())
+        source.lock(null, setOf(1L))
+        assertNull(ChatGate.readBrowsing())
+        source.pick(null, 1, 2)
+        assertEquals(setOf(1L), ChatGate.readBrowsing()?.chats)
+    }
+
+    @Test
+    fun `a row waits for the reading instead of coming out empty`() = runBlocking {
+        val asked = async(Dispatchers.Default) { ChatGate.browsingWhenRead() }
+        // Past the two seconds [ChatGate.awaitBrowsing] gives up at.
+        delay(2_300)
+        assertFalse(asked.isCompleted)
+        source.lock(null, setOf(1L))
+        source.pick(null, 1, 2)
+        assertEquals(setOf(1L), withTimeout(1_500) { asked.await() })
+    }
+
+    @Test
+    fun `an answer of the last profile arriving after the close is refused`() = runBlocking {
+        first(setOf(1L))
+        val before = ProfileTurn.now
+        // As a switch begins: the stamp has moved and the gates are closed, the stores not yet.
+        ProfileTurn.now = AccountStamp(before.generation + 1, "bbbbbb")
+        try {
+            ChatGate.close()
+            AddedChats.close()
+            source.lock(null, setOf(9L))
+            source.pick(null, 9)
+            delay(200)
+            assertEquals(emptySet<Long>(), ChatGate.allowed.value)
+            assertEquals(emptySet<Long>(), AddedChats.ids.value)
+        } finally {
+            ProfileTurn.now = before
         }
     }
 }

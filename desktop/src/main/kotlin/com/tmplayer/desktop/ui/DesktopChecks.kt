@@ -64,10 +64,12 @@ private suspend fun checkOnce(state: ShellState) = withContext(Dispatchers.IO) {
     val owner = com.tmplayer.data.Accounts.stamp
     if ((newVideos || episodes || pieces) && com.tmplayer.desktop.os.ProfileOutside.alertsAllowed(com.tmplayer.desktop.os.ProfileOutside.hiddenNow())) {
         val session = Td.sessionFor(owner, CONNECT_WAIT_MS)
-        if (session != null) {
+        // Unread in time: no pass at all, or the alerts would forget what they had seen.
+        val read = if (session == null) null else ChatGate.readBrowsing()
+        if (session != null && read != null) {
             // The kids lock and the chats the viewer added (HX27): no alert comes from a chat
             // they never added.
-            val allowed = ChatGate.awaitBrowsing()
+            val allowed = read.chats
             if (newVideos) {
                 val alert = NewVideoAlerts.check(session.client, settings, allowed)
                 if (alert != null && !focused) {

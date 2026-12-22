@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import com.tmplayer.platform.Background
+import com.tmplayer.platform.PlainLock
 
 /**
  * The kids lock (CP57): while it is on, browsing lists only the chats the viewer allowed.
@@ -82,6 +83,9 @@ object ChatGate {
 
     private var job: Job? = null
 
+    /** [take] and [close] one at a time: a late answer must not land just after the close. */
+    private val lock = PlainLock()
+
     /** A test's "not read yet" in a process that follows no store ([unreadForTest]). */
     @Volatile
     private var held = false
@@ -126,6 +130,21 @@ object ChatGate {
         val _ = combine(readings, ProfileTurn.opened) { _, _ -> }.first { readNow() && AddedChats.readNow() }
     }
 
+    /** [browsing] once both gates hold the open profile's values, however long that takes. */
+    suspend fun browsingWhenRead(): Set<Long>? {
+        untilRead()
+        return browsingNow()
+    }
+
+    /**
+     * [awaitBrowsing] for a pass that forgets what it cannot see (the alerts' seen marks): null when
+     * either gate is still unread, and the pass is skipped.
+     */
+    suspend fun readBrowsing(): BrowseReading? {
+        val chats = awaitBrowsing()
+        return if (readNow() && AddedChats.readNow()) BrowseReading(chats) else null
+    }
+
     /**
      * [source] as the kids lock lets it through, for a viewer's own records. Nothing is passed on
      * until the open profile's lock is read, so a new profile's records never meet the last one's
@@ -163,9 +182,9 @@ object ChatGate {
     /** Sets the gate directly. For tests, and for a process with no store to follow. */
     fun set(chats: Set<Long>?) = take(chats, ProfileTurn.now)
 
-    private fun take(chats: Set<Long>?, stamp: AccountStamp) {
+    private fun take(chats: Set<Long>?, stamp: AccountStamp) = lock.locked {
         // A late answer of the last profile's subscription.
-        if (stamp != ProfileTurn.now) return
+        if (stamp != ProfileTurn.now) return@locked
         held = false
         state.value = chats
         turn.value = stamp
@@ -173,9 +192,9 @@ object ChatGate {
     }
 
     /** Back to "not read yet", as at a cold start before the store answers. For tests. */
-    fun unreadForTest() {
+    fun unreadForTest(closed: Boolean = false) {
         held = true
-        state.value = null
+        state.value = if (closed) emptySet() else null
         ready.value = false
     }
 
@@ -184,7 +203,7 @@ object ChatGate {
      * on nothing is let through until the new profile's list is read. The lock is the device's, so
      * one that is off stays off.
      */
-    internal fun close() {
+    internal fun close() = lock.locked {
         if (state.value != null) state.value = emptySet()
     }
 
@@ -209,6 +228,9 @@ object ChatGate {
 
     private const val READY_WAIT_MS = 2_000L
 }
+
+/** [ChatGate.browsing] as read for the open profile: [chats] is null when nothing narrows it. */
+class BrowseReading(val chats: Set<Long>?)
 
 /** Where the kids lock's allowed chats are stored: [SettingsStore] in the apps. */
 interface AllowedChatsSource {
