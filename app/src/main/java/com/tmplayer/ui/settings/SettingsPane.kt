@@ -56,6 +56,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.relocation.bringIntoView
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -830,29 +836,38 @@ internal fun paneScrollDistance(offset: Float, size: Float, containerSize: Float
 
 /**
  * For one item of the television's pane that holds several rows (Home's Order of rows) or a row
- * taller than the control the remote lands on (Playing videos' tabs): when the
- * remote comes into it, the whole item is brought into view, not only the row it lands on. The
- * pane leaves out an item an edge cuts ([wholeItemsOnly]), so Up onto the block's last row with its
- * top above the list drew no focused row at all (TV pass 2, 2026-12-08). An item taller than the
- * list is left to its rows: the pane draws such an item as it is.
+ * taller than the control the remote lands on (Playing videos' tabs): whatever inside asks to be
+ * brought into view, the whole item is. The pane leaves out an item an edge cuts
+ * ([wholeItemsOnly]), so Up onto the block's last row with its top above the list drew no focused
+ * row at all (TV pass 2, 2026-12-08), and so did a later row's own scroll pushing the block's foot
+ * past the strip. An item taller than the list is left to its rows: the pane draws it as it is.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.wholeWhenFocused(): Modifier {
     val crumb = LocalSettingsBreadcrumb.current ?: return this
-    val requester = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    val height = remember { intArrayOf(0) }
-    return this
-        .bringIntoViewRequester(requester)
-        .onSizeChanged { height[0] = it.height }
-        .onFocusChanged { state ->
-            if (!state.hasFocus) return@onFocusChanged
-            val info = crumb.state?.layoutInfo ?: return@onFocusChanged
-            if (height[0] > info.viewportEndOffset - info.viewportStartOffset) return@onFocusChanged
-            // After the row's own request, which has already moved the list for the row.
-            scope.launch { val _ = runCatching { requester.bringIntoView() } }
+    return this then WholeItemElement(crumb)
+}
+
+private data class WholeItemElement(val crumb: SettingsBreadcrumb) : ModifierNodeElement<WholeItemNode>() {
+    override fun create() = WholeItemNode(crumb)
+
+    override fun update(node: WholeItemNode) {
+        node.crumb = crumb
+    }
+}
+
+private class WholeItemNode(var crumb: SettingsBreadcrumb) : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+        val own = requireLayoutCoordinates()
+        val info = crumb.state?.layoutInfo
+        if (info != null && own.size.height <= info.viewportEndOffset - info.viewportStartOffset) {
+            bringIntoView()
+        } else {
+            bringIntoView {
+                if (!childCoordinates.isAttached) null else boundsProvider()?.translate(own.localPositionOf(childCoordinates, Offset.Zero))
+            }
         }
+    }
 }
 
 /** The bring-into-view rule the pane's items give back to what they hold (see [PaneBringIntoView]); null outside the pane. */

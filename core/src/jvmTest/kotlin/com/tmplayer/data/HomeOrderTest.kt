@@ -44,6 +44,13 @@ class HomeOrderTest {
     }
 
     @Test
+    fun `the hint cards stay at the foot whatever the stored order says`() {
+        val rows = listOf(HomeOrder.HINTS, "continue", "recent")
+        assertEquals(listOf("continue", "recent", "hints"), HomeOrder.arrange(rows, emptyList()))
+        assertEquals(listOf("recent", "continue", "hints"), HomeOrder.arrange(rows, listOf("hints", "recent", "continue")))
+    }
+
+    @Test
     fun `an unstarred chat drops out of the order Settings lists`() {
         val stored = listOf("chat-3", "chat-2", "continue", "recent", "chat-1")
         val listed = HomeOrder.editorRows(listOf(chat(1), chat(3)), stored).map { it.key }

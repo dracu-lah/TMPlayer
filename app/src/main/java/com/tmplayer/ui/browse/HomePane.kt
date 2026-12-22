@@ -576,7 +576,12 @@ internal fun HomePane(
         if (touch) StatusIconsOverArt(overArt && shown)
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-        val carouselOnScreen by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+        val heroLower by androidx.compose.runtime.rememberUpdatedState(movedHero)
+        val carouselOnScreen by remember {
+            derivedStateOf {
+                if (heroLower) listState.layoutInfo.visibleItemsInfo.any { it.key == FEATURED_KEY } else listState.firstVisibleItemIndex == 0
+            }
+        }
         // A sheet or a dialog takes the window's focus, which is what stops the pages moving under it.
         val active = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && windowFocused && carouselOnScreen && shown && opened.series == null
         // Tiles here may wear the show's or the film's picture (see LocalOnlineArt); a chat's grid keeps frames.

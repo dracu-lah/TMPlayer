@@ -111,7 +111,7 @@ fun TvMenu(
     val first = remember { FocusRequester() }
     // Held on a row of the television's Home: the row can be taken off from here as well.
     val row = remember { com.tmplayer.ui.browse.HomeRowAsk.focused }
-    val removeRow = com.tmplayer.ui.i18n.LocalStrings.current.homeRemoveRow
+    val removeRow = s.homeRemoveRow
     @Suppress("NAME_SHADOWING")
     val actions = if (row == null) {
         actions

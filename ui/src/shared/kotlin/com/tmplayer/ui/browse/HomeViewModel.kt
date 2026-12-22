@@ -319,7 +319,6 @@ class HomeViewModel(
     /** The channels My channels can show, as the rows were last built from them: what its editor lists. */
     var channels by androidx.compose.runtime.mutableStateOf(emptyList<ChatSummary>())
 
-
     /**
      * Every TDLib fetch Home makes, run to a budget ([HomeFetches]). Declared ahead of `init`,
      * whose collectors use it.

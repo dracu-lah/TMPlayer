@@ -69,16 +69,17 @@ object HomeOrder {
      * it is placed).
      */
     fun arrange(defaults: List<String>, stored: List<String>): List<String> {
-        val every = defaults.distinct()
+        val every = defaults.distinct().let { keys -> if (HINTS in keys) keys - HINTS + HINTS else keys }
         if (stored.isEmpty() || every.size < 2) return every
-        val wanted = every.toHashSet()
+        // The hint cards stay at the foot, wherever a stored order names them: no screen draws them higher.
+        val wanted = every.toHashSet().apply { remove(HINTS) }
         val placed = LinkedHashSet<String>()
         stored.forEach { if (it in wanted) placed += it }
         if (placed.size == every.size) return placed.toList()
+        if (HINTS in every && placed.size == every.size - 1) return placed.toList() + HINTS
         val out = placed.toMutableList()
         every.forEachIndexed { at, key ->
             if (key in placed) return@forEachIndexed
-            // The hint cards' default place is the foot, not after whatever stands before them.
             if (key == HINTS) {
                 out.add(key)
                 return@forEachIndexed
@@ -98,14 +99,11 @@ object HomeOrder {
     }
 
     /**
-     * How many of the [rows] stand before [key] ([CAROUSEL] or [HINTS], which the screen draws
-     * itself) in the order [stored] asks for. [atEnd] is its default place: the foot rather than
-     * the top.
+     * How many of the [rows] stand before [key] ([CAROUSEL], which the screen draws itself) in the
+     * order [stored] asks for. Its default place is the top.
      */
-    fun slot(rows: List<String>, key: String, stored: List<String>, atEnd: Boolean = false): Int {
-        val defaults = if (atEnd) rows + key else listOf(key) + rows
-        return arrange(defaults, stored).indexOf(key).coerceAtLeast(0)
-    }
+    fun slot(rows: List<String>, key: String, stored: List<String>): Int =
+        arrange(listOf(key) + rows, stored).indexOf(key).coerceAtLeast(0)
 
     /**
      * [next] with every key of [previous] it does not name kept after it, so a row only a newer

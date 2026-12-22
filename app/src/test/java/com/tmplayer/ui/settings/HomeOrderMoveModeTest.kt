@@ -170,4 +170,37 @@ class HomeOrderMoveModeTest {
         assertEquals(listOf("continue" to false), asked)
         rule.onNode(androidx.compose.ui.test.isFocused()).assert(androidx.compose.ui.test.hasContentDescription("Show: Continue watching"))
     }
+
+    @Test
+    fun `a pinned row is not picked up and no row moves below it`() {
+        FormFactor.override(true)
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                HomeOrderEditor(
+                    rows = listOf(HomeOrderRow("continue", "Continue watching"), HomeOrderRow("hints", "Hints", movable = false)),
+                    onOrder = { written += it },
+                    remote = true,
+                )
+            }
+        }
+        val viewRoot = rule.activity.window.decorView.parent
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "ensureTouchMode",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "windowFocusChanged",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+        )
+        rule.onNode(hasText("Continue watching")).requestFocus()
+        rule.waitForIdle()
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        rule.onNode(hasText("Continue watching") and hasText("1 of 2")).assertIsFocused()
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        rule.onAllNodesWithText("Moving. Up and Down move it, OK puts it down, Back puts it back").assertCountEquals(0)
+        assertEquals(emptyList<List<String>>(), written)
+    }
 }

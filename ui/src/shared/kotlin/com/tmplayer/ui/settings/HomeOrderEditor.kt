@@ -71,6 +71,8 @@ data class HomeOrderRow(
     val subtitle: String? = null,
     /** Whether the row is switched on; the editor's Show or Hide button where it takes a toggle. */
     val on: Boolean = true,
+    /** False for a row that stays where it is, at the foot of the list: shown or hidden only. */
+    val movable: Boolean = true,
 )
 
 /**
@@ -110,6 +112,8 @@ fun HomeOrderEditor(
     var dragging by remember(rows) { mutableStateOf<String?>(null) }
     var dragY by remember(rows) { mutableStateOf(0f) }
     val total = order.size
+    // The last place a row can be moved to: the pinned rows under it stay put.
+    val lastMovable = order.indexOfLast { byKey[it]?.movable != false }
 
     fun put(next: List<String>) {
         if (next == stored) {
@@ -172,7 +176,8 @@ fun HomeOrderEditor(
                                         val down = event.type == KeyEventType.KeyDown
                                         when (event.key) {
                                             Key.DirectionUp, Key.DirectionDown -> {
-                                                if (down) working = HomeOrder.move(order, rowKey, if (event.key == Key.DirectionUp) -1 else 1)
+                                                val by = if (event.key == Key.DirectionUp) -1 else 1
+                                                if (down && order.indexOf(rowKey) + by <= lastMovable) working = HomeOrder.move(order, rowKey, by)
                                                 true
                                             }
                                             // Held on the row: nothing else may take the remote while it is in hand.
@@ -198,7 +203,7 @@ fun HomeOrderEditor(
                                         interactionSource = interactions,
                                         indication = null,
                                         role = Role.Button,
-                                        onClick = { if (picked == null) picked = rowKey },
+                                        onClick = { if (picked == null && row.movable) picked = rowKey },
                                     )
                             } else {
                                 Modifier
@@ -208,7 +213,8 @@ fun HomeOrderEditor(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val onFill = isPicked || (remote && focused)
-                    if (!remote) {
+                    if (!remote && !row.movable) Spacer(Modifier.width(40.dp))
+                    if (!remote && row.movable) {
                         val handleLabel = s.settingsHomeOrderHandle
                         Box(
                             Modifier
@@ -227,7 +233,7 @@ fun HomeOrderEditor(
                                             val now = working ?: order
                                             val at = now.indexOf(rowKey)
                                             // Past half a row, it takes the next place and the row it passed takes its old one.
-                                            if (dragY > step / 2 && at < now.lastIndex) {
+                                            if (dragY > step / 2 && at < lastMovable) {
                                                 working = HomeOrder.moveTo(now, at, at + 1)
                                                 dragY -= step
                                             } else if (dragY < -step / 2 && at > 0) {
@@ -281,9 +287,11 @@ fun HomeOrderEditor(
                             color = if (onFill) Tone.onFocusFill.copy(alpha = 0.85f) else Tone.muted,
                             maxLines = 1,
                         )
+                    } else if (!row.movable) {
+                        Spacer(Modifier.width(96.dp))
                     } else {
                         val first = index == 0
-                        val last = index == order.lastIndex
+                        val last = index >= lastMovable
                         com.tmplayer.ui.components.IconTip(s.settingsHomeOrderUp) {
                             PressIconButton(
                                 onClick = { put(HomeOrder.move(order, rowKey, -1)) },
@@ -374,7 +382,7 @@ fun rememberHomeOrderRows(layout: HomeLayout, starred: List<ChatSummary>, lists:
                 else -> entry.listName ?: entry.chatTitle?.ifBlank { null } ?: entry.key
             }
             val on = layout.isOn(entry.key)
-            HomeOrderRow(entry.key, title, off.takeIf { !on }, on = on)
+            HomeOrderRow(entry.key, title, off.takeIf { !on }, on = on, movable = entry.key != HomeOrder.HINTS)
         }
     }
 }

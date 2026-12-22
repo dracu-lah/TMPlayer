@@ -57,13 +57,12 @@ class HomeMyChannelsTest {
     }
 
     @Test
-    fun carouselAndHintsHaveAPlace() {
+    fun theCarouselHasAPlace() {
         val rows = listOf("continue", "my-channels")
         assertEquals(0, HomeOrder.slot(rows, HomeOrder.CAROUSEL, emptyList()))
         // An order stored before the carousel could move leaves it at the top.
         assertEquals(0, HomeOrder.slot(rows, HomeOrder.CAROUSEL, listOf("my-channels", "continue")))
         assertEquals(1, HomeOrder.slot(rows, HomeOrder.CAROUSEL, listOf("continue", "carousel", "my-channels")))
-        assertEquals(2, HomeOrder.slot(rows, HomeOrder.HINTS, emptyList(), atEnd = true))
     }
 
     @Test
