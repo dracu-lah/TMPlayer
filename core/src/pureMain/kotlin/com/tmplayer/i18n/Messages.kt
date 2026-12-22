@@ -1,5 +1,8 @@
 package com.tmplayer.i18n
 
+import com.tmplayer.platform.Logger
+import kotlin.concurrent.Volatile
+
 /**
  * One UI language's text: its own catalog over the English one, key by key. A key the language
  * has not translated yet, or translated into something that does not parse or names arguments the
@@ -11,8 +14,8 @@ package com.tmplayer.i18n
 class Messages internal constructor(
     /** The shipped tag (`es-419`), or [Languages.PSEUDO]. */
     val tag: String,
-    private val own: Map<String, Icu.Pattern>,
-    private val english: Map<String, Icu.Pattern>,
+    private val own: Map<String, LazyPattern>,
+    private val english: Map<String, LazyPattern>,
     private val pseudo: Boolean = false,
 ) : Strings {
 
@@ -28,14 +31,27 @@ class Messages internal constructor(
     val formatter: LocaleFormatter = LocaleFormatter(this)
 
     /** Whether this language has its own text for [key], rather than falling back to English. */
-    fun translates(key: String): Boolean = key in own
+    fun translates(key: String): Boolean = translated(key) != null
+
+    /** This language's pattern for [key], or null when it has none that the English arguments fit. */
+    private fun translated(key: String): Icu.Pattern? {
+        val mine = own[key] ?: return null
+        val pattern = mine.pattern() ?: return null
+        val reference = english[key]
+        if (reference === mine) return pattern
+        val expected = reference?.pattern()?.args ?: return null
+        return pattern.takeIf { expected.keys.containsAll(it.args.keys) }
+    }
+
+    /** How many of this language's own patterns have been parsed, for the tests. */
+    internal fun parsedPatterns(): Int = own.values.count { it.parsed }
 
     fun text(key: String): String = format(key, emptyMap())
 
     fun format(key: String, vararg args: Pair<String, Any?>): String = format(key, args.toMap())
 
     fun format(key: String, args: Map<String, Any?>): String {
-        val pattern = own[key] ?: english[key] ?: return key
+        val pattern = translated(key) ?: english[key]?.pattern() ?: return key
         val out = StringBuilder()
         render(pattern.parts, args, null, out)
         return if (pseudo) Pseudo.wrap(out.toString()) else out.toString()
@@ -74,6 +90,31 @@ class Messages internal constructor(
     }
 
     override fun toString(): String = "Messages($tag, ${own.size} of ${english.size} keys)" // i18n-ok: debug toString
+}
+
+/**
+ * One message kept as its text until it is first asked for, so loading a language parses nothing.
+ * Safe from two threads without a lock: parsing the same text twice gives the same pattern, and
+ * a pattern never changes. [pattern] is null when the text does not parse.
+ */
+internal class LazyPattern(
+    private val source: String,
+    private val transform: ((Icu.Pattern) -> Icu.Pattern)? = null,
+) {
+    @Volatile
+    private var result: Result<Icu.Pattern>? = null
+
+    val parsed: Boolean get() = result != null
+
+    fun pattern(): Icu.Pattern? = (result ?: parse()).getOrNull()
+
+    private fun parse(): Result<Icu.Pattern> =
+        runCatching { Icu.parse(source).let { transform?.invoke(it) ?: it } }
+            .onFailure { Logger.w("Translator", "A message does not parse: $source", it) }
+            .also { result = it }
+
+    /** The same message with its literal text passed through [change] when it is parsed. */
+    fun mapText(change: (String) -> String): LazyPattern = LazyPattern(source) { it.mapText(change) }
 }
 
 /**
