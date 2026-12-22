@@ -169,7 +169,7 @@ internal fun TvFeaturedCarousel(
         val go: (Int) -> Unit = { to -> latest.getOrNull(((to % count) + count) % count)?.let { currentKey = it.key } }
 
         val still = rememberReducedMotion() || Motion.reduced
-        val auto = count > 1 && !still
+        val auto = count > 1 && !still && Motion.heavy
         // Whether the remote is on Play or Details. Read only by [CarouselTurns]: read here, the
         // first Down from Play to the rows composed the whole carousel again, its page, its buttons
         // and its dots, in the frame the remote moved (Mi TV, 2026-10-23).
