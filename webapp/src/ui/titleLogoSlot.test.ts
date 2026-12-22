@@ -134,11 +134,13 @@ test('TitleLogo scanLogoPixels auto-crops transparent margins and classifies bri
         .slice(0, src.indexOf('interface CachedScan'))
         .replace(/^import .*$/gm, '')
         .replace(/^export /gm, '')
-    const js = `${stripTypeScriptTypes(pureSection)}\nreturn { BRIGHT, DARK, TRIM_ALPHA, scanLogoPixels };`
-    const { BRIGHT, DARK, scanLogoPixels } = new Function(js)() as {
-        BRIGHT: number
-        DARK: number
-        scanLogoPixels: (px: Uint8ClampedArray, w: number, h: number) => { tone: number | null; crop: { x: number; y: number; w: number; h: number } | null }
+    const js = `${stripTypeScriptTypes(pureSection)}\nreturn { LIGHT_PAGE, DARK_PAGE, reads, scanLogoPixels };`
+    type Tone = { light: number; shade: number }
+    const { LIGHT_PAGE, DARK_PAGE, reads, scanLogoPixels } = new Function(js)() as {
+        LIGHT_PAGE: number
+        DARK_PAGE: number
+        reads: (tone: Tone, ground: number) => boolean
+        scanLogoPixels: (px: Uint8ClampedArray, w: number, h: number) => { tone: Tone | null; crop: { x: number; y: number; w: number; h: number } | null }
     }
 
     // 20x12 image with dark ink (RGB 10,12,16) inside (4..15, 3..8) and alpha=4 export dust at (0,0).
@@ -154,7 +156,7 @@ test('TitleLogo scanLogoPixels auto-crops transparent margins and classifies bri
         }
     }
     const darkRes = scanLogoPixels(darkPx, 20, 12)
-    assert.ok(darkRes.tone !== null && darkRes.tone < DARK)
+    assert.ok(darkRes.tone !== null && !reads(darkRes.tone, DARK_PAGE) && reads(darkRes.tone, LIGHT_PAGE))
     assert.deepEqual(darkRes.crop, { x: 4, y: 3, w: 12, h: 6 })
 
     // Already-tight white logo (> BRIGHT) returns crop: null so no redundant data URL is generated.
@@ -166,7 +168,7 @@ test('TitleLogo scanLogoPixels auto-crops transparent margins and classifies bri
         whitePx[i + 3] = 255
     }
     const whiteRes = scanLogoPixels(whitePx, 10, 6)
-    assert.ok(whiteRes.tone !== null && whiteRes.tone > BRIGHT)
+    assert.ok(whiteRes.tone !== null && !reads(whiteRes.tone, LIGHT_PAGE) && reads(whiteRes.tone, DARK_PAGE))
     assert.equal(whiteRes.crop, null)
 
     // Fully transparent / empty buffers never throw.
