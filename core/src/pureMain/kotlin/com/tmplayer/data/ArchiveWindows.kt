@@ -12,7 +12,7 @@ import com.tmplayer.platform.Logger
 object ArchiveWindows {
 
     sealed interface Opened {
-        /** The video plays: [windows] are its bytes in the joined stream, [name] its own, [notice] what is missing. */
+        /** The video plays: [windows] are its bytes in the joined stream, [name] its own, [notice] what the viewer should know. */
         data class Plays(val windows: List<ArchiveSlice>, val name: String, val notice: String?) : Opened
 
         /** It does not, and [reason] says why; [retryable] when another try could read it. */
@@ -29,7 +29,7 @@ object ArchiveWindows {
         // One line for a report (T5: a log carried no word on an archive), never the file's name.
         val what = if (volumeSizes == null) "one archive" else "RAR set of ${volumeSizes.size} volumes"
         Logger.i(TAG, "$what: " + when (opened) {
-            is Opened.Plays -> "plays from ${opened.windows.size} windows, ${opened.windows.sumOf { it.length }} bytes${if (opened.notice != null) ", a volume missing" else ""}"
+            is Opened.Plays -> "plays from ${opened.windows.size} windows, ${opened.windows.sumOf { it.length }} bytes${if (opened.notice != null) ", with a note" else ""}"
             is Opened.Refused -> "refused: ${opened.reason}"
         })
         return opened

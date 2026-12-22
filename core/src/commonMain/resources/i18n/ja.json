@@ -2375,6 +2375,7 @@
     "already_downloading": "ダウンロード中です",
     "already_in_downloads": "すでにダウンロードに入っています",
     "always_on_top": "常に手前に表示",
+    "archive_videos": "{count, plural, other {このアーカイブには動画が#本あります。最大のものを再生します。}}",
     "asking_again": "Telegramにこの動画を再リクエスト中…",
     "audio": "音声",
     "audio_delay": "音声遅延 {delay}",

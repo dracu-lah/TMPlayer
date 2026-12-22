@@ -59,7 +59,9 @@ object RarArchive {
         // The video goes on into a next volume: one of a set handed over alone (the others not in
         // the chat, or named `.r00`, which is not followed). Its own part plays up to the next.
         splitVideo(entries)?.let { video -> return followVolumes(video, listOf(entries), listOf(0L), listOf(source.size)) }
-        ZipArchive.bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it, rar = true) }
+        ZipArchive.bestVideo(entries)?.let {
+            return ZipVerdict(ZipVerdict.Kind.Playable, it, rar = true, videos = ZipArchive.videoCount(entries))
+        }
         return blockedVerdict(entries)
     }
 
@@ -95,7 +97,7 @@ object RarArchive {
             if (video == null) {
                 // The whole video in the first volume (or none at all): played as one archive is.
                 val whole = ZipArchive.bestVideo(entries) ?: return blockedVerdict(entries)
-                return ZipVerdict(ZipVerdict.Kind.Playable, whole, rar = true)
+                return ZipVerdict(ZipVerdict.Kind.Playable, whole, rar = true, videos = ZipArchive.videoCount(entries))
             }
             for (index in 1 until known.size) {
                 val walked = walk(Volume(source, starts[index], known[index]))
@@ -150,7 +152,7 @@ object RarArchive {
         val missing = if (part.splitAfter) walks.size + 1 else 0
         // Every part in hand and still short of the video, or nothing to play at all: not a stored video to trust.
         if ((missing == 0 && have != video.uncompressedSize) || have == 0L) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
-        return ZipVerdict(ZipVerdict.Kind.Playable, video, rar = true, slices = slices, missingPart = missing)
+        return ZipVerdict(ZipVerdict.Kind.Playable, video, rar = true, slices = slices, missingPart = missing, videos = ZipArchive.videoCount(walks[0]))
     }
 
     private fun blockedVerdict(entries: List<ZipEntry>): ZipVerdict {

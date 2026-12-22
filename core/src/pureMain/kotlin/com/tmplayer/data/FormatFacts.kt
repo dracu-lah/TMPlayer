@@ -129,7 +129,11 @@ object FormatFacts {
     }
 
     /** [resolutionOf] for a video as the list has it. */
-    fun resolutionOf(item: MediaItem): Tag? = resolutionOf(item.width, item.height, item.fileName.ifBlank { item.title })
+    fun resolutionOf(item: MediaItem): Tag? {
+        val picture = QualityRead.pictureOf(item)
+        if (picture != null && picture != MediaFacts.resolutionOf(item.width, item.height)) return Tag(Kind.Resolution, picture)
+        return resolutionOf(item.width, item.height, item.fileName.ifBlank { item.title })
+    }
 
     /**
      * The one pill a poster tile wears: the resolution at 720p and up, and only when known. Below

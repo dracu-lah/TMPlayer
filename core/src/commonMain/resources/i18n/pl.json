@@ -2375,6 +2375,7 @@
     "already_downloading": "Już się pobiera",
     "already_in_downloads": "Już w Pobranych",
     "always_on_top": "Zawsze na wierzchu",
+    "archive_videos": "{count, plural, one {To archiwum zawiera # film, odtwarzany jest największy.} few {To archiwum zawiera # filmy, odtwarzany jest największy.} many {To archiwum zawiera # filmów, odtwarzany jest największy.} other {To archiwum zawiera # filmu, odtwarzany jest największy.}}",
     "asking_again": "Ponowne pytanie Telegrama o ten film…",
     "audio": "Dźwięk",
     "audio_delay": "Opóźnienie dźwięku: {delay}",

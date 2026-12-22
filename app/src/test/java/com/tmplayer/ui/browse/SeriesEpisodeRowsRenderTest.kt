@@ -159,10 +159,10 @@ class SeriesEpisodeRowsRenderTest {
         val gaps = all.filter { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("Episode ") } == true }
         assertEquals(2, gaps.size)
         gaps.forEach { assertNull("a gap is not focusable", it.config.getOrNull(SemanticsProperties.Focused)) }
-        // The held episodes carry the provider's title and the running time first in the line of facts, the day
+        // The held episodes carry the provider's title, and in the line of facts (after where it was left) the running time, the day
         // only where there is room for it (a television, a large window), and never the file's size.
         val texts = all.flatMap { words(it) }
-        assertTrue(texts.toString(), texts.any { it.startsWith("43m") && it.contains("Oct 3, 2024") == (tv || large) })
+        assertTrue(texts.toString(), texts.any { it.contains("43m") && it.contains("Oct 3, 2024") == (tv || large) })
         assertTrue(texts.toString(), texts.none { it.endsWith("GB") })
         // The code stands on the picture, once per held episode.
         assertTrue(texts.toString(), "S2 E1" in texts && "S2 E2" in texts)

@@ -92,7 +92,7 @@ class ChatGridDisk(private val base: File) : GridStore {
                     .put("arch", JSONArray(grid.archives.map { a ->
                         JSONObject()
                             .put("c", a.chatId).put("m", a.messageId).put("f", a.fileId).put("n", a.fileName)
-                            .put("s", a.sizeBytes).put("d", a.date).put("k", a.kind.name).put("vol", a.volume)
+                            .put("s", a.sizeBytes).put("d", a.date).put("k", a.kind.name).put("vol", a.volume).put("cand", a.candidate).put("vp", a.videoPiece)
                     }))
             }))
             .toString()
@@ -129,6 +129,8 @@ class ChatGridDisk(private val base: File) : GridStore {
                                 date = a.optInt("d"),
                                 kind = kind,
                                 volume = a.optBoolean("vol"),
+                                candidate = a.optBoolean("cand"),
+                                videoPiece = a.optBoolean("vp"),
                             )
                         },
                         selfDestructing = g.optInt("sd"),

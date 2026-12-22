@@ -2375,6 +2375,7 @@
     "already_downloading": "Já está baixando",
     "already_in_downloads": "Já está em Downloads",
     "always_on_top": "Sempre no topo",
+    "archive_videos": "{count, plural, one {Este arquivo compactado tem # vídeo, reproduzindo o maior.} many {Este arquivo compactado tem # vídeos, reproduzindo o maior.} other {Este arquivo compactado tem # vídeos, reproduzindo o maior.}}",
     "asking_again": "Pedindo este vídeo ao Telegram de novo…",
     "audio": "Áudio",
     "audio_delay": "Atraso do áudio {delay}",

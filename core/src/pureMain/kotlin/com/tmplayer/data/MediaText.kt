@@ -81,27 +81,39 @@ object MediaText {
             else -> return false
         }
         val stem = base.dropLast(4)
+        if (stem.isBlank()) return false
         // An album or a soundtrack in a ZIP ("..._Original_Motion_Picture_Soundtrack_AMAZON_UHD.zip") reads like a
         // release by its source and quality words and has no video in it. A release name that carries a real
         // resolution or a video extension is kept even when it has one of these words.
         if (isAudioPack(stem)) return false
-        val release = stem.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS ||
-            qualityTags(stem).isNotEmpty() || EpisodeCopies.markers(stem).isNotEmpty()
+        val release = isReleaseName(stem)
         if (!release) {
             if (byNameOnly) return false
-            // A set named like nothing ("Family Trip (2025).part1.rar", a hash, a bare title) is cut from one big
-            // file, and only a video-sized set counts: a single piece of UNNAMED_SET_PIECE_BYTES or more, or a
-            // later piece of UNNAMED_LATER_PIECE_BYTES or more (the first is as large, so 2 pieces make 300 MB).
-            // A small piece alone (a photo pack, a small part 2) stays an archive row, and so does any name with
-            // a photo, document or audio word. The set's total is judged again by Archives.listed. Whether the
-            // video inside is stored is read from the RAR headers when it is opened.
-            if (piece == null || hasNonVideoWord(stem)) return false
-            return sizeBytes >= UNNAMED_SET_PIECE_BYTES || (piece.number >= 2 && sizeBytes >= UNNAMED_LATER_PIECE_BYTES)
+            // A name like nothing ("Family Trip (2025).part1.rar", a hash, a bare title) is taken by size: a whole
+            // archive of UNNAMED_SET_PIECE_BYTES or more, a piece of UNNAMED_LATER_PIECE_BYTES or more (a lone
+            // small one is left out again by [SplitPieces.join]). A photo, document, audio or system update word
+            // keeps it out. Whether the video inside is stored is read from its headers when it is opened.
+            if (hasNonVideoWord(stem)) return false
+            return sizeBytes >= if (piece == null) UNNAMED_SET_PIECE_BYTES else UNNAMED_LATER_PIECE_BYTES
         }
         // A piece of a numbered set is one whatever its size (the last is the remainder); a lone
         // archive has to be as large as a video to be taken for one.
         return piece != null || sizeBytes >= MIN_ZIP_VIDEO_BYTES
     }
+
+    private fun isReleaseName(stem: String): Boolean =
+        stem.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS ||
+            qualityTags(stem).isNotEmpty() || EpisodeCopies.markers(stem).isNotEmpty()
+
+    /** A piece of a ZIP or RAR taken for a video by its size alone, its name saying nothing. */
+    fun isUnnamedPiece(fileName: String, sizeBytes: Long): Boolean {
+        val piece = SplitPieces.pieceOf(fileName.trim()) ?: return false
+        return !isReleaseName(piece.base.dropLast(4)) && looksLikeVideoArchive(fileName, sizeBytes)
+    }
+
+    /** An [isUnnamedPiece] too small to be a video where it is the only one of its set. */
+    fun isSmallUnnamedPiece(fileName: String, sizeBytes: Long): Boolean =
+        sizeBytes < UNNAMED_SET_PIECE_BYTES && isUnnamedPiece(fileName, sizeBytes)
 
     /**
      * The name a ZIP or RAR (or one piece of a split one) goes by in the listing.
@@ -120,8 +132,16 @@ object MediaText {
         val suffix = ARCHIVE_SUFFIX.find(name)?.value ?: return fileName
         if (looksLikeVideoArchive(name, Long.MAX_VALUE, byNameOnly = true)) return fileName
         val line = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return fileName
-        if (line.length > MediaName.MAX_NAME_CHARS || !line.endsWith(suffix, ignoreCase = true)) return fileName
-        return if (looksLikeVideoArchive(line, Long.MAX_VALUE, byNameOnly = true)) line else fileName
+        if (line.length > MediaName.MAX_NAME_CHARS) return fileName
+        if (line.endsWith(suffix, ignoreCase = true)) {
+            return if (looksLikeVideoArchive(line, Long.MAX_VALUE, byNameOnly = true)) line else fileName
+        }
+        // A whole zip or rar also takes a line with no suffix that says a quality or an episode. Never
+        // a piece: pieces captioned apart would no longer be one set.
+        if (SplitPieces.pieceOf(name) != null) return fileName
+        val names = qualityTags(line).isNotEmpty() || MediaName.parse(line).episode != null
+        if (!names || hasNonVideoWord(line) || hasNonVideoWord(name.dropLast(suffix.length))) return fileName
+        return line + suffix
     }
 
     /** Words that make an archive name an album, not a video: the whole word between separators, `_` and `.` included. */
@@ -143,10 +163,16 @@ object MediaText {
         "photo", "photos", "picture", "pictures", "pics", "images", "image", "wallpapers", "scans", "scan",
         "document", "documents", "docs", "doc", "pdf", "ebook", "ebooks", "books", "backup", "backups",
         "music", "audio", "audiobook", "mp3", "flac", "soundtrack", "ost", "album", "songs",
+        // Phone updates and mods, which are large and named like nothing too.
+        "ota", "rom", "roms", "firmware", "flashable", "signed", "unofficial", "magisk", "installer", "setup",
+        "takeout", "gapps", "recovery", "obb",
     )
 
-    private fun hasNonVideoWord(stem: String): Boolean =
-        stem.lowercase().split(Regex("[^a-z0-9]+")).any { it in NON_VIDEO_WORDS || it in AUDIO_WORDS }
+    private fun hasNonVideoWord(stem: String): Boolean {
+        val lower = stem.lowercase()
+        // Apps write their backups' names without a separator ("NotesBackup_20260930").
+        return "backup" in lower || lower.split(Regex("[^a-z0-9]+")).any { it in NON_VIDEO_WORDS || it in AUDIO_WORDS }
+    }
 
     private val ARCHIVE_SUFFIX = Regex("""\.(zip|rar)(\.\d{1,4})?$""", RegexOption.IGNORE_CASE)
 
@@ -161,15 +187,17 @@ object MediaText {
      * act on, and a tile wearing three badges is harder to read than one wearing the badge that
      * decides anything.
      */
-    fun qualityTags(fileName: String?): List<String> {
+    fun qualityTags(fileName: String?): List<String> = everyQualityTag(fileName).take(1)
+
+    /** Every resolution the name carries, the highest first: "4K.Remastered.1080p" has two. */
+    fun everyQualityTag(fileName: String?): List<String> {
         val name = fileName?.lowercase() ?: return emptyList()
-        return when {
-            RESOLUTION_4K.containsMatchIn(name) -> listOf("4K")
-            name.contains("1080p") || name.contains("1080i") || (BARE_1080.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) -> listOf("1080p")
-            name.contains("720p") || (BARE_720.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) -> listOf("720p")
-            name.contains("480p") || name.contains("360p") -> listOf("SD")
-            else -> emptyList()
-        }
+        return listOfNotNull(
+            "4K".takeIf { RESOLUTION_4K.containsMatchIn(name) },
+            "1080p".takeIf { name.contains("1080p") || name.contains("1080i") || (BARE_1080.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) },
+            "720p".takeIf { name.contains("720p") || (BARE_720.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) },
+            "SD".takeIf { name.contains("480p") || name.contains("360p") },
+        )
     }
 
     private val RESOLUTION_4K = Regex("""\b(2160p|4k|uhd)\b""")

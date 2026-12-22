@@ -2375,6 +2375,7 @@
     "already_downloading": "ইতিমধ্যে ডাউনলোড হচ্ছে",
     "already_in_downloads": "ইতিমধ্যে ডাউনলোডে আছে",
     "always_on_top": "সবসময় উপরে",
+    "archive_videos": "{count, plural, one {এই আর্কাইভে #টি ভিডিও আছে, সবচেয়ে বড়টি চলছে।} other {এই আর্কাইভে #টি ভিডিও আছে, সবচেয়ে বড়টি চলছে।}}",
     "asking_again": "Telegram-এর কাছে এই ভিডিও আবার চাওয়া হচ্ছে…",
     "audio": "অডিও",
     "audio_delay": "অডিও বিলম্ব {delay}",

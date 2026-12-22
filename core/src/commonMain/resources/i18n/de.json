@@ -2375,6 +2375,7 @@
     "already_downloading": "Wird bereits heruntergeladen",
     "already_in_downloads": "Schon in den Downloads",
     "always_on_top": "Immer im Vordergrund",
+    "archive_videos": "{count, plural, one {Dieses Archiv enthält # Video, das größte wird abgespielt.} other {Dieses Archiv enthält # Videos, das größte wird abgespielt.}}",
     "asking_again": "Telegram wird erneut nach diesem Video gefragt…",
     "audio": "Audio",
     "audio_delay": "Audioverzögerung {delay}",

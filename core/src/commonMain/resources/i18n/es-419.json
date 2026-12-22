@@ -2375,6 +2375,7 @@
     "already_downloading": "Ya se está descargando",
     "already_in_downloads": "Ya está en Descargas",
     "always_on_top": "Siempre visible",
+    "archive_videos": "{count, plural, one {Este archivo comprimido tiene # video, se reproduce el más grande.} many {Este archivo comprimido tiene # videos, se reproduce el más grande.} other {Este archivo comprimido tiene # videos, se reproduce el más grande.}}",
     "asking_again": "Pidiendo este video a Telegram otra vez…",
     "audio": "Audio",
     "audio_delay": "Retraso de audio {delay}",

@@ -2375,6 +2375,7 @@
     "already_downloading": "در حال دانلود است",
     "already_in_downloads": "از قبل در دانلودها هست",
     "always_on_top": "همیشه روی بقیه",
+    "archive_videos": "{count, plural, one {این بایگانی # ویدیو دارد، بزرگ‌ترین پخش می‌شود.} other {این بایگانی # ویدیو دارد، بزرگ‌ترین پخش می‌شود.}}",
     "asking_again": "در حال درخواست دوبارهٔ این ویدیو از Telegram…",
     "audio": "صدا",
     "audio_delay": "تأخیر صدا {delay}",

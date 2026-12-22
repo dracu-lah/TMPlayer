@@ -1406,7 +1406,8 @@ class HomeViewModel(
         currentMaxBytes = max
         sizeLimitsRead = true
         WholeSeries.floor = floor
-        return items.filter { SizeFilter.matches(it.sizeBytes, floor, max) }
+        // A cut video is judged by its pieces together: its small last piece stays with it.
+        return SizeFilter.keep(items, floor, max)
     }
 
     companion object {
