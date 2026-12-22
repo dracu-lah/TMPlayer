@@ -17,7 +17,7 @@ enum class FrameStage(val key: String) {
 
 /** What a screen came to beyond its frame times. A 0 means none, or not measured here. */
 data class ScreenExtras(
-    /** Time over the frame budget for every second of motion: the figure screens are ranked by. */
+    /** Time past the frames' deadlines for every second of motion: the figure screens are ranked by. */
     val hitchMsPerS: Double = 0.0,
     val motionMs: Long = 0,
     /** Vsyncs that went by while a frame was late. */
@@ -64,16 +64,17 @@ class ScreenTally {
     /** Motion is counted up to here, so windows drawing together do not count a vsync twice. */
     private var coveredMs = Double.NaN
 
-    /** The longest frame of each of the latest vsyncs, one per window drawing together. */
-    private val vsyncs = LinkedHashMap<Double, Double>()
+    /** The longest and the latest frame of each recent vsync, one per window drawing together. */
+    private class Worst(val ms: Double, val lateMs: Double)
+    private val vsyncs = LinkedHashMap<Double, Worst>()
     private var frames = 0L
 
-    /** Frames over one budget, and over 1.5, each against the budget it was drawn under. */
+    /** Frames past their deadline, and past it by over half a budget. */
     var over = 0L
         private set
     var slow = 0L
         private set
-    val jankPct: Double get() = if (frames == 0L) 0.0 else slow * 100.0 / frames
+    val jankPct: Double get() = if (frames == 0L) 0.0 else over * 100.0 / frames
     private val stageMs = DoubleArray(FrameStage.entries.size)
     private val stageFrames = IntArray(FrameStage.entries.size)
     private var overrunMs = 0.0
@@ -81,18 +82,23 @@ class ScreenTally {
     private val opens = ArrayDeque<Double>()
     private val readies = ArrayDeque<Double>()
 
-    /** A frame of [durationMs] whose vsync was at [vsyncMs], against [budgetMs]. */
-    fun frame(durationMs: Double, vsyncMs: Double, budgetMs: Double) {
+    /**
+     * A frame of [durationMs] whose vsync was at [vsyncMs], under a refresh of [budgetMs]. It is late
+     * past [allowedMs]: the system draws two or three frames ahead, so a frame of 28 ms on a 60 Hz
+     * screen is on time, and counting it against one budget called a smooth scroll two thirds late.
+     */
+    fun frame(durationMs: Double, vsyncMs: Double, budgetMs: Double, allowedMs: Double = budgetMs) {
         if (!sane(durationMs) || !sane(budgetMs) || budgetMs == 0.0) return
+        val lateMs = maxOf(0.0, durationMs - if (sane(allowedMs)) maxOf(allowedMs, budgetMs) else budgetMs)
         frames++
-        if (durationMs > budgetMs) over++
-        if (durationMs > budgetMs * 1.5) slow++
+        if (lateMs > 0.0) over++
+        if (lateMs > budgetMs * 0.5) slow++
         // Without a vsync time there is nothing to share it with.
-        val before = if (sane(vsyncMs)) vsyncs[vsyncMs] ?: 0.0 else 0.0
-        val worst = maxOf(before, durationMs)
-        hitchMs += maxOf(0.0, worst - budgetMs) - maxOf(0.0, before - budgetMs)
-        missed += lateVsyncs(worst, budgetMs) - lateVsyncs(before, budgetMs)
-        if (worst > FROZEN_MS && before <= FROZEN_MS) frozen++
+        val before = (if (sane(vsyncMs)) vsyncs[vsyncMs] else null) ?: Worst(0.0, 0.0)
+        val worst = Worst(maxOf(before.ms, durationMs), maxOf(before.lateMs, lateMs))
+        hitchMs += worst.lateMs - before.lateMs
+        missed += lateVsyncs(worst.lateMs, budgetMs) - lateVsyncs(before.lateMs, budgetMs)
+        if (worst.ms > FROZEN_MS && before.ms <= FROZEN_MS) frozen++
         if (!sane(vsyncMs)) {
             motionMs += maxOf(durationMs, budgetMs)
             return
@@ -112,8 +118,7 @@ class ScreenTally {
         lastVsyncMs = if (lastVsyncMs.isNaN()) vsyncMs else maxOf(lastVsyncMs, vsyncMs)
     }
 
-    private fun lateVsyncs(durationMs: Double, budgetMs: Double): Long =
-        if (durationMs <= budgetMs) 0L else (kotlin.math.ceil(durationMs / budgetMs) - 1).toLong()
+    private fun lateVsyncs(lateMs: Double, budgetMs: Double): Long = kotlin.math.ceil(lateMs / budgetMs).toLong()
 
     /** A slow frame's [stage]. */
     fun stage(stage: FrameStage, ms: Double) {

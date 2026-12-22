@@ -3,9 +3,9 @@ package com.tmplayer.data
 /** What one screen's frames came to, from [FrameStats.summarize]. Times are milliseconds. */
 data class FrameSummary(
     val frames: Int,
-    /** Frames over one vsync budget. */
+    /** Frames over one vsync budget; from the profiler, past their deadline. */
     val over: Int,
-    /** Frames over 1.5 vsync budgets: a dropped frame the eye can catch. */
+    /** Frames over 1.5 vsync budgets; from the profiler, past their deadline by over half of one. */
     val slow: Int,
     val jankPct: Double,
     val p50: Double,
