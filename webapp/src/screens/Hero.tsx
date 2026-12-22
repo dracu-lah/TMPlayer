@@ -8,7 +8,7 @@ import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, loadPoster
 import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { settings } from '../store'
 import { TitleLogo } from '../ui/TitleLogo'
-import { TmdbMark } from '../ui/TmdbMark'
+import { Rating } from '../ui/Rating'
 import { coverBackground } from './cover'
 import { pagePlayLabel, pageTitle, useFeatured } from './featured'
 import { featuredFactsLine } from './featuredFacts'
@@ -411,11 +411,7 @@ function HeroWords(props: { tile: Tile; leaving: boolean; swapping: boolean; pro
             <TitleLogo level={2} class="hero-title" name={card().title} extras={extras()} pending={pending()} />
             <p class="hero-facts">{facts()}</p>
             <Show when={extras()?.rating}>
-                {/* TMDB's score (MetaScore): its mark and the number out of ten. */}
-                <p class="hero-score" role="img" aria-label={t('metadata.score_out_of_ten', { site: 'TMDB', score: extras()!.rating! })}>
-                    <TmdbMark height={14} />
-                    <span>{extras()!.rating!.toFixed(1)}</span>
-                </p>
+                <p class="hero-score"><Rating class="" value={extras()!.rating!} site="TMDB" /></p>
             </Show>
             <Show when={overview()}>
                 <p class="hero-overview">{overview()}</p>

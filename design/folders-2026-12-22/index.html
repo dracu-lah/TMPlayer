@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Folders, 2026-12-22</title><link rel="stylesheet" href="kit.css">
+<style>
+body{margin:0;background:#07080a;color:#f2f4f5;font:16px/1.55 Roboto,"Noto Sans",system-ui,sans-serif;padding:48px 24px 96px}
+main{max-width:1280px;margin:0 auto}
+body h1,body h2{font-family:Manrope,sans-serif;font-weight:700;letter-spacing:-.01em}
+main>h1{font-size:36px;line-height:44px;margin:0 0 8px}main>h2{font-size:26px;line-height:34px;margin:72px 0 4px}
+main>p{color:#aeb5bb;max-width:72ch;margin:0 0 24px}
+.fr{display:flex;gap:32px;overflow-x:auto;padding:0 0 16px;align-items:flex-start}
+figure{margin:0;flex:none}figure .s{border-radius:20px;box-shadow:0 0 0 1px #2e3337}figure.ph .s{border-radius:36px}
+figcaption{margin-top:14px;font-size:15px;line-height:22px;color:#aeb5bb}figcaption b{color:#f2f4f5;font-weight:600;display:block}
+.nw{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px;margin:24px 0 0;padding:0;list-style:none}.nw li{border-top:1px solid #2e3337;padding:14px 0;color:#aeb5bb}.nw b{color:#f2f4f5;display:block}
+.ks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;--mid:#1a1d20}.ks div{display:flex;gap:10px;align-items:center;font-size:14px;color:#aeb5bb}
+</style></head><body><main>
+<h1>Folders, first class</h1>
+<p>Drawn at true size: one pixel is one dp. The app's own dark colours, type and shapes. Every name and picture is invented. Exact figures, words, limits and tasks are in the plan, folders-2026-12-22.md.</p>
+<ul class="nw">
+<li><b>One mark for a folder</b>A rounded square with Telegram's icon for it, in its Telegram colour. The same on Home, in Chats, in Edit Home and in Choose chats.</li>
+<li><b>Two faces</b>A folder's videos (its page) and a folder's chats (Chats, on that folder). Each is one press from the other.</li>
+<li><b>Nothing for people without folders</b>No row, no card, no chip and no setting until Telegram has one.</li>
+<li><b>Telegram stays the owner</b>Folders are read, never written. Order, names and members are Telegram's. A row name on Home is TMPlayer's own.</li>
+</ul>
+<div id="out"></div>
+<h2>The mark</h2>
+<p>Telegram has thirty folder icons. The ones the app already has a glyph for are drawn; the others are the plain folder. No colour in Telegram gives the folder its own steady colour, as a chat without a photo has.</p>
+<div class="ks" id="ks"></div>
+</main><script src="icons.js"></script><script src="mock.js"></script><script>
+const S=[
+['Phone: Home and the folder page','The Folders row shows every folder once there are two. A folder can also have a row of its newest videos, added with one press.',[['phone-home','Home','Cards 160 x 64. The Recipes row was added from its page.'],['phone-folder','Folder page','Videos first. "14 chats" opens Chats on this folder.'],['phone-hold','Hold a card','The same five lines everywhere a folder stands.'],['phone-home-rtl','Right to left','All mirrored, numbers in the language\u2019s own digits.']]],
+['Phone: Chats, Choose chats, Search','The two round buttons are order and filter; the folders come right after All chats. Swipe left and right to the next folder.',[['phone-chats','Chats on a folder','The first line opens its videos.'],['phone-choose','Whole folder','One switch. A chat can still be left out.'],['phone-search','Search in a folder','The chip goes with a press on its cross.'],['phone-edit','Edit Home','Folder rows sit in the same list as every row.']]],
+['Phone: the hard cases','',[['phone-thirty','Thirty folders','From nine folders on, a list button stands first.'],['phone-empty','Nothing added yet','Says why it is empty and mends it in one press.'],['phone-loading','First opening','Every part keeps its place while the videos come. Telegram allows a name of 12 characters, so it is never cut.'],['phone-offline','Offline','The last videos stay, with one quiet line.']]],
+['Television','960 x 540. Margins 48 and 27. Four cards or six pictures fill the 864 dp width exactly.',[['tv-home','Home, scrolled to the folders','Card 207 x 72, filled when focused.'],['tv-folder','Folder page','One row of actions; focus starts on Play newest.'],['tv-chats','Chats','The rail of Choose chats, now here too. Right or OK opens the folder.'],['tv-thirty','Thirty folders','The rail scrolls; the page beside it stays.'],['tv-empty','Nothing added yet','Focus starts on Add folder.'],['tv-edit','Edit Home','Folder rows in HM-1\u2019s editor.'],['tv-home-rtl','Right to left','']]],
+['Desktop and web','From 900 px wide Chats has the folders at its side. Narrower windows keep the chips.',[['desktop-home','Home','Two folder rows added. The Travel card is under the pointer.'],['desktop-folder','Folder page',''],['desktop-chats','Chats','Up and Down walk the folders, Enter opens one.']]]]
+const out=document.getElementById('out')
+for(const[t,p,fs]of S){out.insertAdjacentHTML('beforeend',`<h2 style="font-size:26px;line-height:34px;margin:72px 0 4px">${t}</h2><p style="color:#aeb5bb;max-width:72ch;margin:0 0 24px">${p}</p>`)
+ const r=document.createElement('div');r.className='fr';r.tabIndex=0;for(const[n,b,c]of fs){const g=document.createElement('figure');g.className=FRAMES[n].cls;const d=document.createElement('div');draw(d,n);g.append(d);g.insertAdjacentHTML('beforeend',`<figcaption style="max-width:${FRAMES[n].w}px"><b>${b}</b>${c}</figcaption>`);r.append(g)}out.append(r)}
+document.getElementById('ks').innerHTML=[['Custom','Folder','amber'],['Channels','Channel','teal'],['Groups','Group','blue'],['Favorite','Star','orange'],['Love','Heart','pink'],['Home','Home','green'],['Game','Game','indigo'],['Sport','Sport','green'],['Study','Study','blue'],['Travel','Travel','cyan'],['Work','Work','teal'],['Note','Music','violet'],['Palette','Palette','red'],['Book','Book','amber']].map(x=>`<div><span class="fm" style="--c:${HUE[x[2]]}">${I(x[1])}</span>${x[0]}</div>`).join('')
+</script></body></html>
