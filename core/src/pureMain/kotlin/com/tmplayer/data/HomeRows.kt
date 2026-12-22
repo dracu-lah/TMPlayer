@@ -664,6 +664,15 @@ object HomeRows {
      * show cost a tap while one card hiding a second show costs the video. Two episodes with no year
      * on either side fold by the title alone, as before (in any chat: nothing else tells them apart).
      */
+    fun seriesKeyOf(item: MediaItem): String? = seriesKeyOf(
+        ResumeRecord(
+            chatId = item.chatId, messageId = item.messageId, fileId = item.fileId, title = item.title, chatTitle = "",
+            sizeBytes = item.sizeBytes, durationSec = item.durationSec, positionMs = 0L, durationMs = 0L, updatedAt = 0L,
+            fileName = item.fileName.ifBlank { null },
+            caption = item.caption.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() },
+        ),
+    )
+
     fun seriesKeyOf(record: ResumeRecord): String? {
         val parsed = SeriesShelf.episodeOf(record.toMediaItem())
         if (parsed.episode == null || parsed.extra != null) return null

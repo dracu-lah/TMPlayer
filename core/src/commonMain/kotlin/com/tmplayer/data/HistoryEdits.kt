@@ -14,9 +14,11 @@ class HistoryUndo internal constructor(
     val count: Int,
     /** The videos (chat id, message id) a Mark as watched ticked, which Undo unticks again. */
     internal val marked: List<Pair<Long, Long>> = emptyList(),
+    /** The shows whose up next card this removal took, each with when it was removed before. */
+    internal val dismissed: Map<String, Long?> = emptyMap(),
 ) {
     /** Nothing was there to take, as when the same card is removed twice. */
-    val isEmpty: Boolean get() = resume.isEmpty() && marks.isEmpty() && later.isEmpty() && marked.isEmpty()
+    val isEmpty: Boolean get() = resume.isEmpty() && marks.isEmpty() && later.isEmpty() && marked.isEmpty() && dismissed.isEmpty()
 }
 
 /**
@@ -69,9 +71,36 @@ object HistoryEdits {
         if (cards.isEmpty()) return HistoryUndo(emptyMap(), emptyList(), emptyList(), 0)
         val all = settings.continueWatching.first()
         // An up next card has no stored place to take: the show's removal is remembered instead, until it is watched again.
-        settings.dismissUpNext(cards.mapNotNull { HomeRows.seriesKeyOf(it) }.distinct())
-        val undo = remove(settings, watched, cards.flatMap { showIdsOf(it, all) }.distinct(), cards.size)
-        return undo
+        val dismissed = dismiss(settings, watched, all, cards.mapNotNull { HomeRows.seriesKeyOf(it) })
+        return remove(settings, watched, cards.flatMap { showIdsOf(it, all) }.distinct(), cards.size).with(settings, dismissed)
+    }
+
+    private suspend fun HistoryUndo.with(settings: SettingsStore, dismissed: Map<String, Long?>): HistoryUndo {
+        pushLater(settings, dismissed.isNotEmpty())
+        return HistoryUndo(resume, marks, later, count, marked, dismissed)
+    }
+
+    /**
+     * Takes the up next cards of [shows] off Continue watching. Answers, for [HistoryUndo], the ones
+     * that had not been removed since the show was last watched, so a second Remove takes nothing.
+     */
+    private suspend fun dismiss(
+        settings: SettingsStore,
+        watched: WatchedStore,
+        continuing: List<ResumeRecord>,
+        shows: List<String>,
+    ): Map<String, Long?> {
+        if (shows.isEmpty()) return emptyMap()
+        val before = settings.upNextDismissed.first()
+        val marks = watched.history.first()
+        val changed = shows.distinct().filter { show ->
+            val removed = before[show] ?: return@filter true
+            val touched = continuing.filter { HomeRows.seriesKeyOf(it) == show }.map { it.updatedAt } +
+                marks.filter { HomeRows.seriesKeyOf(it.toMediaItem()) == show }.map { it.watchedAt }
+            touched.any { it > removed }
+        }
+        settings.dismissUpNext(shows.distinct())
+        return changed.associateWith { before[it] }
     }
 
     /** Remove from history for Watched cards, each with the copies folded into it. */
@@ -83,13 +112,18 @@ object HistoryEdits {
 
     /**
      * Remove from history for [item] from its page or menu: its own copies, and the copies of it
-     * Continue watching folded into its card, so none comes back in its place.
+     * Continue watching folded into its card, so none comes back in its place. An episode takes its
+     * show off Continue watching as its card would ([removeContinueCards]): the other episodes begun,
+     * and the up next card that would bring this one straight back.
      */
     suspend fun removeVideo(settings: SettingsStore, watched: WatchedStore, item: MediaItem): HistoryUndo {
         val continuing = settings.continueWatching.first()
         val card = continuing.firstOrNull { it.chatId == item.chatId && it.messageId == item.messageId }
-        val ids = idsOf(item) + (card?.let { idsOf(it, continuing) } ?: emptyList())
-        return remove(settings, watched, ids.distinct(), 1)
+        val show = HomeRows.seriesKeyOf(item)
+        val episodes = if (show == null) emptyList() else continuing.filter { HomeRows.seriesKeyOf(it) == show }
+        val ids = idsOf(item) + (listOfNotNull(card) + episodes).flatMap { idsOf(it, continuing) }
+        val dismissed = dismiss(settings, watched, continuing, listOfNotNull(show))
+        return remove(settings, watched, ids.distinct(), 1).with(settings, dismissed)
     }
 
     /**
@@ -183,7 +217,24 @@ object HistoryEdits {
         settings.putBackResume(undo.resume)
         watched.putBackMarks(undo.marks)
         watched.watchLater.putBack(undo.later)
+        settings.restoreUpNextDismissals(undo.dismissed)
         pushLater(settings, !undo.isEmpty)
+    }
+
+    /**
+     * Once per profile: places left behind by a finish that a later save undid (before 1.29.13).
+     * A watched video loses its place when the place is at [ResumeRules.MOVING_ON_FRACTION] or
+     * later, or no newer than the mark. A real rewatch stays, and no mark is touched.
+     */
+    suspend fun tidyFinished(settings: SettingsStore, watched: WatchedStore) {
+        if (settings.finishedPlacesTidied()) return
+        val marks = watched.history.first().associateBy { it.key }
+        val stale = settings.continueWatching.first().filter { record ->
+            val mark = marks[ProgressKeys.of(record.chatId, record.messageId)] ?: return@filter false
+            record.fraction >= ResumeRules.MOVING_ON_FRACTION || record.updatedAt <= mark.watchedAt
+        }
+        pushLater(settings, settings.takeResume(stale.map { ProgressKeys.of(it.chatId, it.messageId) }).isNotEmpty())
+        settings.setFinishedPlacesTidied()
     }
 
     internal suspend fun pushLater(settings: SettingsStore, changed: Boolean) {

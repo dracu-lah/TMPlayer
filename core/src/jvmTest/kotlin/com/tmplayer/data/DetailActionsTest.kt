@@ -114,6 +114,13 @@ class DetailActionsTest {
     }
 
     @Test
+    fun `an up next card with no place still offers Remove from history`() {
+        val card = DetailContext(canBeSaved = true, canRemoveFromHistory = true, inContinue = true)
+        assertTrue(DetailAction.RemoveFromHistory in DetailActions.of(card))
+        assertTrue(DetailAction.RemoveFromHistory !in DetailActions.of(card.copy(inContinue = false)))
+    }
+
+    @Test
     fun `the television has no other app and no clipboard`() {
         val tv = DetailContext(canBeSaved = true, inDownloads = true, canSelect = true)
         assertEquals(listOf(Play, MarkWatched, InDownloads, RemoveDownload), DetailActions.of(tv))

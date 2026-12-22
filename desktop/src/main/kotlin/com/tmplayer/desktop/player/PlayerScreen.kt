@@ -376,6 +376,8 @@ private class PlayerUi(
     // Videos already put on the Watched list for being left past 90 %, so leaving the same one
     // twice (switching away, then closing) marks it once.
     val watchedHere = mutableSetOf<String>()
+    val finishedHere = HashMap<String, com.tmplayer.data.FinishedHere>()
+    var movingTo: MediaItem? = null
     // Chapters, the online lists and the viewer's marks merged, with the per kind choice and the
     // countdown: what the controller says goes over the picture.
     val skipSay = arrayOf<(String) -> Unit>({})
@@ -577,6 +579,8 @@ private class PlayerSession(
     var seekRun by ui::seekRun
     val markedHere = ui.markedHere
     val watchedHere = ui.watchedHere
+    val finishedHere = ui.finishedHere
+    var movingTo by ui::movingTo
     val skipSay = ui.skipSay
     var keepRepeat by ui::keepRepeat
     var autoplayedInARow by ui::autoplayedInARow
@@ -821,6 +825,7 @@ private class PlayerSession(
         if (!hasMessage(it)) return
         // The end of what is here is not the end of a video missing a piece.
         if (!manual && m.incomplete) return
+        if (!manual) finishedHere.getOrPut(SettingsStore.progressKey(it.chatId, it.messageId)) { com.tmplayer.data.FinishedHere() }.note(engine.state.value.positionMs)
         val known = it.durationSec.takeIf { d -> d > 0 } ?: (durationMs / 1000).toInt().coerceAtLeast(0)
         val record = WatchedRecord.of(it.copy(durationSec = known), m.chatTitle, System.currentTimeMillis(), manual)
         val versions = if (::copies.isInitialized) copies else emptyList()
@@ -846,8 +851,17 @@ private class PlayerSession(
         val duration = s.durationMs
         val watched = ResumeRules.watched(position, duration) && !m.incomplete
         val key = SettingsStore.progressKey(it.chatId, it.messageId)
-        if (watched && leaving && watchedHere.add(key)) recordWatched(m, duration, manual = false)
-        val forget = watched || key in markedHere
+        // On the way out the credits, the next episode and the message's own length count too.
+        val done = leaving && !m.incomplete && run {
+            val length = duration.takeIf { d -> d > 0 } ?: (it.durationSec * 1_000L)
+            val credits = SkipSegments.creditsStart(skipCtl.segments(length), length)
+            val movingOn = movingTo != null && movingTo?.id == next?.id
+            ResumeRules.finished(position, length, credits, s.ended, movingOn)
+        }
+        if (done && watchedHere.add(key)) recordWatched(m, duration, manual = false)
+        val here = finishedHere.getOrPut(key) { com.tmplayer.data.FinishedHere() }
+        if (done) here.note(position)
+        val forget = here.holds(position) || watched || key in markedHere
         // The upload's file and size, whichever of Telegram's copies plays (CP80).
         val upload = TelegramQualities.upload(it)
         val description = ResumeRecord.encode(
@@ -887,7 +901,11 @@ private class PlayerSession(
     }
 
     fun switchTo(next: MediaItem) {
+        movingTo = next
         saveResume(current, engine.state.value, leaving = true)
+        movingTo = null
+        // A new viewing: finished before or not, its place is kept again.
+        if (next.id != current.item.id) finishedHere.remove(SettingsStore.progressKey(next.chatId, next.messageId))
         current = current.episode(next)
     }
 
@@ -1268,6 +1286,7 @@ private class PlayerSession(
         val key = SettingsStore.progressKey(item.chatId, item.messageId)
         if (key in watchedKeys) {
             markedHere.remove(key)
+            finishedHere.remove(key)
             val chat = item.chatId
             val message = item.messageId
             val versions = if (::copies.isInitialized) copies else emptyList()
@@ -3049,7 +3068,7 @@ private fun PlayerSession.Ending() {
             return@LaunchedEffect
         }
         recordWatched(current, status.durationMs, manual = false)
-        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, owner = accountOwner) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList()) }
         val next = episodes.next
         val autoplays = next != null && autoplayNext && !nextUpDismissed
         if (sleepAtTheEnd) {
@@ -3135,7 +3154,7 @@ private fun PlayerSession.Ending() {
     LaunchedEffect(earlyCredits && nextUpVisible && nextUpSeconds <= 0) {
         if (!(earlyCredits && nextUpVisible && nextUpSeconds <= 0) || next == null) return@LaunchedEffect
         recordWatched(current, status.durationMs, manual = false)
-        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, owner = accountOwner) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList()) }
         if (StillWatching.askBeforeAutoplay(autoplayedInARow)) {
             askStillWatching(s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT), next, ended = true)
         } else {

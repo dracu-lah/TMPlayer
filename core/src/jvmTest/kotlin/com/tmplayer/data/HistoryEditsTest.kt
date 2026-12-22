@@ -267,4 +267,17 @@ class HistoryEditsTest {
         HistoryEdits.undo(d.settings, d.watched, undo)
         assertEquals(listOf(5L), home(d))
     }
+
+    @Test
+    fun `the one time tidy drops places a finish left behind and keeps a real rewatch`() = runBlocking {
+        val d = Device()
+        // 88 % and marked; marked after the place; begun again after the mark.
+        begin(d, 1, 10_000L)
+        d.settings.saveResumePosition(-100L, 2L, 600_000L, 2_700_000L, line("Two", 10_000L))
+        d.settings.saveResumePosition(-100L, 3L, 600_000L, 2_700_000L, line("Three", 30_000L))
+        (1..3).forEach { d.watched.markWatched(WatchedRecord.of(episode(it), "Show", 20_000L, manual = false)) }
+        HistoryEdits.tidyFinished(d.settings, d.watched)
+        assertEquals(listOf(3L), d.settings.continueWatching.first().map { it.messageId })
+        assertEquals(3, d.watched.history.first().size)
+    }
 }

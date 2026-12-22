@@ -2492,6 +2492,8 @@ private fun Root() {
         // each change to the chat list, recomposes that and the browser's Home, not the shell.
         val homeRows = remember { mutableStateOf(homeViewModel.lastRows, androidx.compose.runtime.referentialEqualityPolicy()) }
         val tvChannelsOn by settings.tvChannels.collectAsStateWithLifecycle(initialValue = null)
+        // Places a finish left behind before 1.29.13, dropped once per profile.
+        LaunchedEffect(settings, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(settings, watchedStore) } }
         val upNextDismissed by settings.upNextDismissed.collectAsStateWithLifecycle(initialValue = emptyMap())
         ShellHomeRows(
             model = homeViewModel,

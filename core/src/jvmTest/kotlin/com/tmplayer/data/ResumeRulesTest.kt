@@ -159,4 +159,29 @@ class ResumeRulesTest {
         assertEquals(0L, settings.resumePosition(5, 9))
         assertTrue(settings.continueWatching.first().isEmpty())
     }
+
+    @Test
+    fun `finished by the credits, by moving on, or by the end`() {
+        val length = 2_700_000L
+        fun done(at: Long, credits: Long? = null, ended: Boolean = false, movingOn: Boolean = false, duration: Long = length) =
+            ResumeRules.finished(at, duration, credits, ended, movingOn)
+        assertEquals(true, done(length * 87 / 100, credits = length * 85 / 100))
+        assertEquals(true, done(length * 88 / 100, movingOn = true))
+        assertEquals(false, done(length * 88 / 100))
+        assertEquals(false, done(length * 79 / 100, movingOn = true))
+        assertEquals(false, done(length * 60 / 100, credits = length * 55 / 100, movingOn = true))
+        assertEquals(true, done(0, ended = true, duration = 0))
+        assertEquals(false, done(length, duration = 0))
+    }
+
+    @Test
+    fun `a finish holds until a save comes from further back`() {
+        val here = FinishedHere()
+        assertEquals(false, here.holds(100_000))
+        here.note(2_365_000)
+        assertEquals(true, here.holds(2_364_000))
+        assertEquals(true, here.holds(2_700_000))
+        assertEquals(false, here.holds(900_000))
+        assertEquals(false, here.holds(2_700_000))
+    }
 }

@@ -132,6 +132,7 @@ private val DEVICE_CARD_DISMISSED = booleanPreferencesKey("device_card_dismissed
 private val DISMISSED_CARDS = stringSetPreferencesKey("dismissed_cards")
 // Up next cards the viewer removed from Continue watching: "time|show key" lines (see UpNext).
 private val UP_NEXT_DISMISSED = stringSetPreferencesKey("up_next_dismissed")
+private val FINISHED_PLACES_TIDIED = booleanPreferencesKey("finished_places_tidied")
 private val DEVICE_HINT_SHOWN = booleanPreferencesKey("device_hint_shown")
 private val TRICKPLAY = booleanPreferencesKey("trickplay")
 private val WATCH_NEXT = booleanPreferencesKey("watch_next")
@@ -1831,6 +1832,21 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     val upNextDismissed: Flow<Map<String, Long>> = read { UpNextDismissals.decode(it[UP_NEXT_DISMISSED]) }
 
     /** Removes the up next cards of the shows [keys] ([HomeRows.seriesKeyOf]): they return once the show is watched again. */
+    /** Undo for [dismissUpNext]: each show back to when it was removed before, or to never. */
+    suspend fun restoreUpNextDismissals(earlier: Map<String, Long?>) {
+        if (earlier.isEmpty()) return
+        prefs.edit { prefs ->
+            val then = earlier.mapNotNull { (key, at) -> at?.let { key to it } }
+            prefs[UP_NEXT_DISMISSED] = UpNextDismissals.encode(UpNextDismissals.decode(prefs[UP_NEXT_DISMISSED]) - earlier.keys + then)
+        }
+    }
+
+    suspend fun finishedPlacesTidied(): Boolean = read { it[FINISHED_PLACES_TIDIED] == true }.first()
+
+    suspend fun setFinishedPlacesTidied() {
+        prefs.edit { it[FINISHED_PLACES_TIDIED] = true }
+    }
+
     suspend fun dismissUpNext(keys: Collection<String>, nowMs: Long = System.currentTimeMillis()) {
         if (keys.isEmpty()) return
         prefs.edit { it[UP_NEXT_DISMISSED] = UpNextDismissals.encode(UpNextDismissals.decode(it[UP_NEXT_DISMISSED]) + keys.associateWith { nowMs }) }

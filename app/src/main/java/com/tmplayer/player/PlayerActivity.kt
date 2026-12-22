@@ -311,6 +311,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * into Continue watching a moment after they took it out.
      */
     private var markedWatchedHere = false
+    private val finishedHere = com.tmplayer.data.FinishedHere()
+
+    private fun isNextEpisode(item: MediaItem): Boolean =
+        _episodes.value.next?.let { it.id == item.id || (com.tmplayer.data.VideoCopies.keyOf(it) != null && com.tmplayer.data.VideoCopies.keyOf(it) == com.tmplayer.data.VideoCopies.keyOf(item)) } == true
 
     /**
      * Set once leaving past 90 % has put this video on the Watched list, so going to the
@@ -6590,7 +6594,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun continueUnseen(next: MediaItem) {
         if (handingOver) return
         // The one ending: its place, the Watched list and the home screen row, as on the way out.
-        saveResumePosition(leaving = true)
+        saveResumePosition(leaving = true, movingOn = isNextEpisode(next))
         // The service keeps the foreground while the new player opens.
         PlaybackService.setPlayWhenReady(true)
         holdFile(0)
@@ -6665,6 +6669,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         undoChip?.hide()
         markedWatchedHere = false
         watchedHere = false
+        finishedHere.clear()
         onWatchedList = false
         videoWidth = 0
         videoHeight = 0
@@ -8307,7 +8312,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // player to WarmPlayerPool (or releasing immediately on <= 1 GB devices) before the next
         // activity creates its player hands over the warm instance and frees active decoders now.
         if (player != null) {
-            saveResumePosition(leaving = true)
+            saveResumePosition(leaving = true, movingOn = isNextEpisode(item))
             // A stopped player has no tracks to report, so the later saves on the way out would
             // write the place without them: this one is the last.
             savedForHandOver = true
@@ -8415,7 +8420,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         recordFinished()
         lifecycleScope.launch {
-            settings.clearResumePosition(chatId, messageId, currentItem())
+            settings.clearResumePosition(chatId, messageId, currentItem(), owner = accountOwner, copies = copies)
             val next = _episodes.value.next
             // Play all and Shuffle play on whatever the Autoplay next setting says (PB2-07).
             val autoplay = com.tmplayer.data.PlayAll.playsOn(playAllMode, runCatching { settings.autoplayNextNow() }.getOrDefault(true))
@@ -13439,16 +13444,22 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun neutralArtwork(): ByteArray? = neutralIcon
 
     /** Writes the place; returns the write, for a caller that must wait for it ([saveBeforeInstall]). */
-    private fun saveResumePosition(leaving: Boolean = false, heartbeat: Boolean = false): Job? {
+    private fun saveResumePosition(leaving: Boolean = false, heartbeat: Boolean = false, movingOn: Boolean = false): Job? {
         if (savedForHandOver) return null
         val exo = playing ?: return null
         // While the video is on a TV, the TV's place is the one to keep.
         val castAt = cast?.positionMs
         val position = castAt ?: exo.currentPosition
-        val duration = if (castAt != null) cast?.durationMs ?: exo.duration else exo.duration
+        val duration = if (castAt != null) cast?.durationMs?.takeIf { it > 0 } ?: exo.duration else exo.duration
         // Watched from 90 %, and the position then forgotten; see [ResumeRules]. Never for a video
         // whose pieces stop at a gap: the end of what is here is not the end of the video.
         val watched = ResumeRules.watched(position, duration) && !piecesIncomplete
+        // On the way out the credits, the next episode and the message's own length count too.
+        val done = leaving && !piecesIncomplete && run {
+            val length = duration.takeIf { it > 0 } ?: (durationSec * 1_000L)
+            val credits = SkipSegments.creditsStart(skipCtl.segments(length), length)
+            ResumeRules.finished(position, length, credits, castAt == null && exo.playbackState == Player.STATE_ENDED, movingOn)
+        }
         val store = settings
         val chat = chatId
         val message = messageId
@@ -13469,11 +13480,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             fileName = mediaFileName,
             caption = mediaCaption,
         )
-        if (watched && leaving && !watchedHere) {
+        if (done && !watchedHere) {
             watchedHere = true
             recordFinished()
         }
-        val forget = watched || markedWatchedHere
+        if (done) finishedHere.note(position)
+        val forget = finishedHere.holds(position) || watched || markedWatchedHere
         // Taken here, in the order the saves were asked for: a tick still on its way when the
         // player closes is older than the close's save and is dropped ([SettingsStore.heartbeatResumePosition]).
         val at = System.currentTimeMillis()
@@ -13531,7 +13543,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             ?: playing?.duration?.takeIf { it > 0 }?.let { (it / 1_000).toInt() }
             ?: 0
         return WatchedRecord.of(
-            item = mediaItemForCache().copy(durationSec = known),
+            item = currentItem().copy(durationSec = known),
             chatTitle = chatTitle,
             watchedAt = System.currentTimeMillis(),
             manual = manual,
@@ -13544,6 +13556,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * Back straight away.
      */
     private fun recordFinished() {
+        finishedHere.note(cast?.positionMs ?: playing?.currentPosition ?: 0L)
         if (!hasMessage()) return
         onWatchedList = true
         val record = watchedRecord(manual = false)
@@ -13572,6 +13585,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (onWatchedList) {
             onWatchedList = false
             markedWatchedHere = false
+            finishedHere.clear()
             val versions = copies
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } })
             showGestureFeedback(L.playerMarkedUnwatched)

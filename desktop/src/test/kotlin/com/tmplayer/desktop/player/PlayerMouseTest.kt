@@ -44,9 +44,7 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.desktop.DesktopPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -825,23 +823,7 @@ class PlayerMouseTest {
         selected = selected, isDefault = false, external = false,
     )
 
-    /** Timed credits note the finish, then the hand over to the next episode saves the place again. */
-    @Test
-    fun `the hand over after timed credits does not bring the finished episode back`() = runComposeUiTest {
-        val next = media.item.copy(messageId = 10, fileId = 4, title = "Night Train 2", fileName = "Night Train 2.mkv")
-        media.steps = Episodes(next = next)
-        engine.chapters = listOf(com.tmplayer.player.Chapter(0, "Story"), com.tmplayer.player.Chapter(480_000, "Credits"))
-        open()
-        engine.seekTo(490_000)
-        waitForIdle()
-        engine.seekTo(500_000)
-        waitUntil(timeoutMillis = 10_000) { media.switchedTo.isNotEmpty() }
-        waitForIdle()
-        Thread.sleep(1_500)
-        assertEquals(emptyList<Long>(), runBlocking { settings.continueWatching.first() }.map { it.messageId })
-    }
-
-    private class FakeEngine : PlaybackEngine {
+    internal class FakeEngine : PlaybackEngine {
         val calls = mutableListOf<String>()
         fun count(call: String) = calls.count { it == call }
         private val _state = MutableStateFlow(PlaybackStatus())
@@ -892,7 +874,7 @@ class PlayerMouseTest {
         override fun close() = Unit
     }
 
-    private class FakeMedia : PlayerMedia {
+    internal class FakeMedia : PlayerMedia {
         var downloads = 0
         @Volatile var linkAsked = false
         override val item = MediaItem(
