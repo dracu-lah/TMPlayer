@@ -197,4 +197,23 @@ class UpNextTest {
             UpNext.onArrange = null
         }
     }
+
+    @Test
+    fun `a pool that holds only the newest episodes never jumps ahead to one of them`() {
+        val all = (1..30).map { video("Harbour.Notes.S01E%02d.1080p.mkv".format(it)) }
+        val found = cards(all.takeLast(10) + all[4], listOf(watched(all[4])))
+        assertTrue(found.toString(), found.isEmpty())
+    }
+
+    @Test
+    fun `an episode finished in one chat is not up next from another`() {
+        val four = video("Harbour.Notes.S01E04.1080p.mkv", chatId = 2)
+        val otherFive = video("Harbour.Notes.S01E05.1080p.mkv", chatId = 2)
+        val five = video("Harbour.Notes.S01E05.1080p.mkv", chatId = 1)
+        val watched = listOf(watched(four, visit - 10), watched(five))
+        val shows = NewEpisodes.inProgress(emptyList(), watched)
+        val pools = shows.associate { show -> show.key to listOf(four, otherFive, five).filter { it.chatId == show.chatId } }
+        val found = UpNext.cards(shows, pools, emptyList(), watched)
+        assertTrue(found.toString(), found.isEmpty())
+    }
 }
