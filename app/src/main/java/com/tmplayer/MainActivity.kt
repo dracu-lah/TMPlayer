@@ -3126,7 +3126,8 @@ private fun Root() {
                                 }
                                 // A chat and About open as they always have, at once.
                                 from == null || to == null -> EnterTransition.None togetherWith ExitTransition.None
-                                reducedMotion -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
+                                // Between tabs the slide is a heavy effect; reduced motion is in it.
+                                reducedMotion || !Motion.heavy -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
                                 else -> (
                                     fadeIn(Motion.standard(Motion.Normal)) +
                                         slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / TouchScreens.SLIDE_PART }
