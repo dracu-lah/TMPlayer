@@ -161,7 +161,7 @@ internal fun FeaturedCarousel(
 
         val still = rememberReducedMotion() || Motion.reduced
         val talkBack = rememberTouchExploration()
-        val auto = count > 1 && !still && !talkBack
+        val auto = count > 1 && !still && !talkBack && Motion.heavy
         var held by remember { mutableStateOf(false) }
         val dragged by pager.interactionSource.collectIsDraggedAsState()
         val paused = held || dragged || !active
@@ -676,7 +676,7 @@ private const val SEPARATOR = "  ·  "
 
 /** The most a title logo takes over the phone's carousel: about two lines of the name. */
 private val LOGO_MAX_WIDTH = 260.dp
-private val LOGO_MAX_HEIGHT = 84.dp
+private val LOGO_MAX_HEIGHT = 96.dp
 
 /** A logo on its side, where the height is short: about one line and a half of the name. */
 private val WIDE_LOGO_MAX_HEIGHT = 64.dp

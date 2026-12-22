@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.SpeedNote
+import com.tmplayer.data.SpeedRules
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +63,8 @@ import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.settings.adviceLine
 import com.tmplayer.data.SettingsGroup
+import com.tmplayer.ui.theme.Frost
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.SettingsHues
 import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
@@ -73,6 +78,63 @@ import kotlinx.coroutines.withContext
  * The rows of each settings page, drawn inside the page's SettingsColumn, in the phone's order
  * with the desktop's own rows where the phone has its touch ones.
  */
+
+/**
+ * The two looks a computer that draws its window without a graphics card starts without
+ * ([Motion.lowEnd]). Turning one on there asks first.
+ */
+@Composable
+private fun EffectRows(settings: SettingsStore) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    val slow = Motion.lowEnd
+    val blurChoice by settings.blur.collectAsState(initial = null)
+    val heavyChoice by settings.heavyEffectsChoice.collectAsState(initial = null)
+    var asking by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    fun press(turningOn: Boolean, question: String, write: suspend () -> Unit) {
+        if (SpeedRules.asks(slow, turningOn)) asking = question to write else scope.launch { write() }
+    }
+    fun note(choice: Boolean?, on: Boolean, plain: String): String = when (SpeedRules.note(slow, choice, drawn = on)) {
+        SpeedNote.DeviceHolds -> s.settingsBlurLowEnd
+        SpeedNote.ChoseAgainst -> s.settingsSpeedChosenOn
+        SpeedNote.None -> plain
+    }
+
+    val contrast = Frost.highContrast
+    val glass = (blurChoice ?: Frost.deviceDefault) && !contrast
+    Toggle(
+        s.settingsFrostedGlass,
+        if (contrast) s.settingsBlurContrast else note(blurChoice, glass, s.settingsFrostedGlassDetail),
+        glass,
+        icon = TmIcons.Layers,
+        enabled = !contrast,
+    ) { on -> press(on, s.settingsSpeedAskGlass) { settings.setBlur(on.takeUnless { !it && slow }) } }
+
+    val reduced = Motion.reduced
+    val heavy = Motion.heavyAllowed(heavyChoice, slow, reduced)
+    Toggle(
+        s.settingsHeavyEffects,
+        if (reduced) s.settingsHeavyEffectsReduced else note(heavyChoice, heavy, s.settingsHeavyEffectsDetail),
+        heavy,
+        icon = TmIcons.Frames,
+        enabled = !reduced,
+    ) { on -> press(on, s.settingsSpeedAskHeavy) { settings.setHeavyEffects(on.takeUnless { !it && slow }) } }
+
+    asking?.let { (question, write) ->
+        ConfirmDialog(
+            title = question,
+            message = s.settingsSpeedAskBody,
+            confirmLabel = s.settingsSpeedAskConfirm,
+            cancelLabel = s.settingsSpeedAskKeep,
+            destructive = false,
+            onConfirm = {
+                asking = null
+                scope.launch { write() }
+            },
+            onDismiss = { asking = null },
+        )
+    }
+}
 
 /** Appearance and language: the theme, the language, the interface size and the window's title bar. */
 @Composable
@@ -147,6 +209,7 @@ internal fun AppearanceRows(state: ShellState) {
             if (picked != null) scope.launch { settings.setReduceMotion(picked) }
         }
     }
+    EffectRows(settings)
     Action(s.settingsLanguage, s.languageRowDetail(language), TmIcons.Language) { pickingLanguage = true }
     // The big-screen mode for a computer on a television (plan 8.7). Desktop or TV, no Auto: a
     // computer cannot tell a television from a monitor, so the viewer, or `--tv`, says so.
