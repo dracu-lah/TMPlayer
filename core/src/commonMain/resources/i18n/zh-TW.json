@@ -4352,6 +4352,7 @@
     "usage_device_share": "TMPlayer 佔用了此裝置儲存空間的 {percent}",
     "usage_device_share_tiny": "TMPlayer 佔用的此裝置儲存空間不到 0.1%",
     "usage_empty": "尚未儲存任何內容。你播放或下載的影片會顯示在這裡。",
+    "usage_line": "已用 {size}，占儲存空間 {percent}",
     "usage_share_under_one": "<1%",
     "usage_title": "儲存空間使用情況"
   },

@@ -1,24 +1,31 @@
 [
   {
+    "version": "1.29.11",
+    "published": "2026-12-21T10:47:02Z",
+    "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.11",
+    "notes": "",
+    "downloads": 0
+  },
+  {
     "version": "1.29.8",
     "published": "2026-12-20T23:00:29Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.8",
     "notes": "- New app icon: a gray card on a soft white ground\n- Continue watching offers the next episode, and a show can be removed\n- Series in forum groups show every season, from every topic\n- Copies grouped by quality in a compact versions sheet\n- One quality chip in the player, with copies and audio inside\n- Download or cancel one episode from its hold menu\n- Split ZIP sets play more often and say when a part is missing\n- Report a problem shows its code and no longer hangs\n- The updater works again on Android 9 and 10\n- Android TV: focus fixes on Home, detail and the More dialog",
-    "downloads": 0
+    "downloads": 630
   },
   {
     "version": "1.29.6",
     "published": "2026-12-18T04:41:00Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.6",
     "notes": "Archives\n- RAR and split archives play, including sets with plain names, with no stalls between parts\n- Short, clear messages when an archive can't play\n\nSeries and posters\n- Posters with titles, with a fallback poster when one has no title\n- Series show seasons and episodes, the missing ones marked, specials last\n- Download season is easy to find: open a show, pick a season, tap Download season (also from Search)\n\nLibrary\n- Hide watched videos on Home\n- Select videos and mark them watched or unwatched\n- Time left shows on downloads\n- \"Use the caption\" in Fix\n\nPlayer\n- The player shows the quality it plays\n- Cast names show under the play button when paused\n- Subtitles in your language\n\nAndroid TV\n- Focus fixes and one keyboard in search\n\nTranslations in 22 languages",
-    "downloads": 2331
+    "downloads": 2338
   },
   {
     "version": "1.29.5",
     "published": "2026-12-17T10:04:46Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.5",
     "notes": "- The Google Play version follows Play's rules for online search and subtitles\n- Desktop tests run on Windows again",
-    "downloads": 948
+    "downloads": 955
   },
   {
     "version": "1.29.4",
@@ -39,7 +46,7 @@
     "published": "2026-11-26T05:04:07Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.0",
     "notes": "- Add more than one Telegram account and switch between them, each with its own library, history and settings, and an optional PIN for a profile\n- A Downloads tab on phone, TV and desktop: one list, a storage page, and a question before a running download is cancelled\n- Search shows what it is doing at every step, has one clear button everywhere, and a result with progress has a Resume button\n- The player's Episodes list is a sheet on a phone and a panel on a TV and desktop, with 16:9 pictures and a Next up card that no longer grabs the remote\n- Holding an arrow to seek on a TV is paced and grows in steps, and the speed button shows the speed\n- TV: one focus ring per control, a larger Home hero, and the account menu opens as a side sheet\n- Phone: a fixed top bar on Settings, About and Downloads, a more compact bottom bar, and text that stays whole at a large font\n- One name for the sync switch everywhere: Sync across my devices\n- Home no longer says Get your first video while a slow account is still loading\n- Videos start faster on low-end devices, where decoding now uses half the cores",
-    "downloads": 6488
+    "downloads": 6496
   },
   {
     "version": "1.28.5",

@@ -4352,6 +4352,7 @@
     "usage_device_share": "TMPlayer belegt {percent} des Speichers dieses Geräts",
     "usage_device_share_tiny": "TMPlayer belegt weniger als 0,1 % des Speichers dieses Geräts",
     "usage_empty": "Noch nichts gespeichert. Videos, die du abspielst oder herunterlädst, erscheinen hier.",
+    "usage_line": "{size} belegt, {percent} des Speichers",
     "usage_share_under_one": "<1%",
     "usage_title": "Speichernutzung"
   },

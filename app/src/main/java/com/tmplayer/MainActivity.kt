@@ -2872,6 +2872,12 @@ private fun Root() {
                         onCleared = { downloadsClear = emptySet(); screen = Screen.Settings },
                         onPlay = { record -> resumeMedia(record) },
                         onBack = leaveDownloads,
+                        // The television's storage line: Settings' Storage, and Back comes back here.
+                        onOpenStorage = {
+                            openSettings()
+                            settingsCameFrom = Screen.Downloads
+                            settingsPage = SettingsPage.Storage
+                        },
                         openFreeUp = downloadsFreeUp > 0,
                         askedForRoom = downloadsFreeUp > 0 && downloadsAskedForRoom,
                         onFreeUpClosed = if (downloadsFreeUp > 0 && !downloadsAskedForRoom && downloadsCameFrom is Screen.Settings) {

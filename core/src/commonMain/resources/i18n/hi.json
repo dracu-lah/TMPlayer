@@ -4352,6 +4352,7 @@
     "usage_device_share": "TMPlayer इस डिवाइस के स्टोरेज का {percent} उपयोग करता है",
     "usage_device_share_tiny": "TMPlayer इस डिवाइस के स्टोरेज का 0.1% से कम उपयोग करता है",
     "usage_empty": "अभी कुछ संग्रहित नहीं है। आप जो वीडियो चलाते या डाउनलोड करते हैं, वे यहाँ दिखते हैं।",
+    "usage_line": "{size} उपयोग में, स्टोरेज का {percent}",
     "usage_share_under_one": "<1%",
     "usage_title": "स्टोरेज उपयोग"
   },

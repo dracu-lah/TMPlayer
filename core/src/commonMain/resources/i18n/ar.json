@@ -4352,6 +4352,7 @@
     "usage_device_share": "يستخدم TMPlayer {percent} من مساحة تخزين هذا الجهاز",
     "usage_device_share_tiny": "يستخدم TMPlayer أقل من 0.1% من مساحة تخزين هذا الجهاز",
     "usage_empty": "لم يُخزَّن شيء بعد. تظهر هنا المقاطع التي تشغّلها أو تنزّلها.",
+    "usage_line": "{size} مستخدمة، {percent} من التخزين",
     "usage_share_under_one": "<1%",
     "usage_title": "استخدام التخزين"
   },

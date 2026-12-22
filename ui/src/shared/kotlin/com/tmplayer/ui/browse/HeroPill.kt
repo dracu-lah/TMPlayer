@@ -49,6 +49,7 @@ import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRingOnHighContrast
 
@@ -79,6 +80,8 @@ fun HeroPill(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+    /** A pill at the end of a one line card on a television: only as wide as its word, [Tv.CompactPill] tall. */
+    small: Boolean = false,
 ) {
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
@@ -107,6 +110,7 @@ fun HeroPill(
     // Television: the bigger pill for 10 feet, sized in layout so focus never changes it.
     val tvLarge = tv && !compact
     val widthModifier = when {
+        small -> Modifier
         stretch -> Modifier.widthIn(max = HERO_PILL_MAX).fillMaxWidth()
         compact -> Modifier.widthIn(min = HERO_COMPACT_MIN, max = HERO_COMPACT_MAX)
         tvLarge -> Modifier.widthIn(min = HERO_TV_MIN_WIDTH, max = HERO_PILL_MAX)
@@ -114,11 +118,13 @@ fun HeroPill(
         else -> Modifier.widthIn(min = 160.dp, max = HERO_PILL_MAX)
     }
     val minHeight = when {
+        small -> Tv.CompactPill
         compact -> HERO_COMPACT_HEIGHT
         tv || large -> HERO_LARGE_HEIGHT
         else -> HERO_PILL_HEIGHT
     }
     val horizontalPad = when {
+        small -> 16.dp
         compact -> HERO_COMPACT_SIDE_PAD
         tvLarge -> HERO_TV_SIDE_PAD
         large -> 26.dp
@@ -149,6 +155,7 @@ fun HeroPill(
         else -> 22.dp
     }
     val textStyle = when {
+        small -> MaterialTheme.typography.labelLarge
         compact -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
         tvLarge -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
         large -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
@@ -165,7 +172,7 @@ fun HeroPill(
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)
             .then(clickModifier)
-            .padding(horizontal = horizontalPad, vertical = if (compact) 6.dp else 8.dp),
+            .padding(horizontal = horizontalPad, vertical = if (compact || small) 6.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

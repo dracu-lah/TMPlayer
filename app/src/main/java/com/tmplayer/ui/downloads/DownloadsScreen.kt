@@ -1,5 +1,14 @@
 package com.tmplayer.ui.downloads
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import com.tmplayer.ui.components.MenuAction
+import com.tmplayer.ui.components.TvMenu
+import com.tmplayer.ui.components.OneTimeHint
+import com.tmplayer.data.HintIds
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.components.ToastKind
@@ -269,6 +278,8 @@ fun DownloadsScreen(
     onBrowse: (() -> Unit)? = null,
     /** Beside it: Home, where a show's page has Download season. */
     onDownloadSeason: (() -> Unit)? = null,
+    /** The television's storage line: the full storage page (Settings). Null opens Free up space here. */
+    onOpenStorage: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -868,8 +879,11 @@ fun DownloadsScreen(
     fun delete(row: DownloadRow, done: () -> Unit = {}) {
         val owner = com.tmplayer.data.Accounts.stamp
         scope.launch {
-            if (!removeOne(row, owner)) toast(L.downloadsDeleteFailed(file = row.title), ToastKind.Error, byPress = true)
-            refresh(history)
+            val removed = removeOne(row, owner)
+            if (!removed) toast(L.downloadsDeleteFailed(file = row.title), ToastKind.Error, byPress = true)
+            // `history` here is still the list from before: measured as it is, the deleted row came
+            // back as "File missing" for a moment and the remote stayed on it, then fell to a tab.
+            refresh(if (removed) history.filterNot { it.chatId == row.record.chatId && it.messageId == row.record.messageId } else history)
             done()
         }
     }
@@ -1023,7 +1037,8 @@ fun DownloadsScreen(
         }
     }
     // Read once the removal has run, when the list composed earlier is out of date.
-    fun keptNow(): Set<String> = everything.mapTo(HashSet()) { it.key }
+    // The states themselves: `everything` as this composition saw it still holds the row that went.
+    fun keptNow(): Set<String> = (rows + cachedRows).mapTo(HashSet()) { it.key }
     fun activeNow(): Set<String> = OfflineDownloads.active.value.values.mapTo(HashSet()) { "active_${it.fileId}" }
     val activeOrder = remember(active) { active.map { "active_${it.fileId}" } }
     // Cancel on a touch screen is undoable (7.2): the card leaves at once and the download waits,
@@ -1097,8 +1112,7 @@ fun DownloadsScreen(
             },
             onKeep = if (row.cached) ({ saveToDownloads(row) }) else null,
             onShare = { share(listOf(row)) },
-            // A phone's card has room for it as a square beside Delete; a television's card stays
-            // Watch, Share and Delete, and its heading's Save to folder says why it cannot.
+            // Phones and tablets only: a television draws TvDownloadCard.
             onSaveToFolder = if (canSaveToFolder) ({ saveToFolder(listOf(row)) }) else null,
             onSaveToGallery = if (canSaveToGallery) ({ saveToGallery(listOf(row)) }) else null,
             onDownloadAgain = { downloadAgain(row) },
@@ -1141,119 +1155,6 @@ fun DownloadsScreen(
             result = freeUpResult,
             onFreeUp = { if (!freeUpBusy) freeingUp = true },
         )
-    }
-    // What each of the television's tabs lists.
-    val tabBody: LazyListScope.() -> Unit = body@{
-        if (tab == ONGOING) {
-            if (active.isNotEmpty()) {
-                item {
-                    QueueHeading(
-                        title = queueHeading(active),
-                        // Only worth offering on a real queue. With one video the card's
-                        // own button says the same thing an inch further down the screen.
-                        bulk = if (active.size > 1) {
-                            if (active.any { it.busy }) L.commonPauseAll else L.commonResumeAll
-                        } else {
-                            null
-                        },
-                        onBulk = {
-                            play(Haptic.Tap)
-                            if (active.any { it.busy }) {
-                                OfflineDownloads.pauseAll(context)
-                            } else {
-                                OfflineDownloads.resumeAll(context)
-                            }
-                        },
-                    )
-                }
-                items(active, key = { "active_${it.fileId}" }) { progress ->
-                    focusTarget("active_${progress.fileId}") {
-                    ActiveDownloadCard(
-                        progress = progress,
-                        // Where it stands among the videos still to be fetched, so a
-                        // waiting row can say how long the wait is.
-                        //
-                        // Looked up from the map built once above rather than worked out
-                        // per row: the progress ticker rebuilds this list once a second
-                        // for as long as anything is downloading.
-                        place = queuePlaces[progress.fileId] ?: -1,
-                        onPause = { play(Haptic.Tap); OfflineDownloads.pause(context, progress.fileId) },
-                        onResume = { play(Haptic.Tap); OfflineDownloads.resume(context, progress.fileId) },
-                        // The row goes with the remote on it: on to the next one, as after a delete.
-                        onCancel = { cancelRow(progress) },
-                        onFreeUp = { freeingUp = true },
-                    )
-                    }
-                }
-            } else {
-                item {
-                    // Given a height of its own: BigEmpty fills what it is given, and
-                    // inside a LazyColumn that is nothing, so it would collapse to a line.
-                    EmptyState(0.7f, viewport) {
-                        BigEmpty(
-                            L.downloadsEmptyDownloading,
-                            icon = TmIcons.Download,
-                            actionLabel = onBrowse?.let { L.browseGoToChats },
-                            onAction = onBrowse,
-                            secondLabel = onDownloadSeason?.let { L.downloadsEmptySeason },
-                            onSecondAction = onDownloadSeason,
-                            // The tab holds the remote; a button below it taking the focus scrolled the page.
-                            takeFocus = false,
-                            scrollable = false,
-                        )
-                    }
-                }
-            }
-            return@body
-        }
-
-        // Free up space first, then the list: the remote steps down from the tabs onto the button.
-        item(key = "storage") { storageCard() }
-        if (shown.isNotEmpty() && onDownloadSeason != null) item(key = "season-link") { SeasonLink(onDownloadSeason) }
-        if (everything.size > 1) item(key = "sort") { sortChips() }
-        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
-        // Grouped by show as the phone's page is, so the two read as one list. The headings take
-        // no focus: the remote steps from card to card and each heading scrolls in with its first.
-        shelf.forEach { entry ->
-            when (entry) {
-                is com.tmplayer.data.DownloadShelf.Entry.Single -> item(key = entry.key) { keptCard(entry.row) }
-                is com.tmplayer.data.DownloadShelf.Entry.Show -> {
-                    item(key = entry.key) {
-                        ShowHeading(
-                            title = entry.title,
-                            detail = listOf(
-                                if (entry.pieces) L.gridPartsCount(entry.episodes.size) else L.seriesEpisodesCount(count = entry.episodes.size),
-                                Translator.messages.formatter.bytes(entry.episodes.sumOf { it.bytes }),
-                            ).joinToString(DOT),
-                        )
-                    }
-                    items(entry.episodes, key = { it.key }) { keptCard(it) }
-                }
-            }
-        }
-        if (counted && shown.isEmpty()) {
-            item {
-                EmptyState(0.6f, viewport) {
-                    BigEmpty(
-                        L.downloadsEmptyDownloaded(folder = LegacyDownloads.FOLDER),
-                        icon = TmIcons.Download,
-                        actionLabel = onBrowse?.let { L.browseGoToChats },
-                        onAction = onBrowse,
-                        secondLabel = onDownloadSeason?.let { L.downloadsEmptySeason },
-                        onSecondAction = onDownloadSeason,
-                        // Under the storage card on a television: one row, so card, sentence and buttons fit whole; and
-                        // the tab keeps the remote (a button taking it scrolled the card under the header, 2026-11-25).
-                        compact = true,
-                        takeFocus = false,
-                        linkLabel = openDownloadsFolder?.let { L.downloadsOpenFolder },
-                        onLink = openDownloadsFolder,
-                        scrollable = false,
-                    )
-                }
-            }
-            // The sponsor flow's quiet line under the empty page (place 7), a phone's and a tablet's only.
-            item(key = "sponsor-quiet") { com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 16.dp)) }
-        }
     }
     val pageBody: LazyListScope.() -> Unit = {
         item(key = "storage") { storageCard() }
@@ -1338,8 +1239,38 @@ fun DownloadsScreen(
             item(key = "sponsor-quiet") { com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 16.dp)) }
         }
     }
-    // The television's two column grid of the same cards: the queue heading, the storage card, the sort chips and a
-    // show's heading span both columns, cards take one each.
+    // The television's three columns of small cards. The storage line, the tabs and the sort pill
+    // stand above the grid (see TvDownloads), so the first nine videos are on screen on opening.
+    var menuKey by remember { mutableStateOf<String?>(null) }
+    var detailsKey by remember { mutableStateOf<String?>(null) }
+    val watchNow by settings.watchProgress.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val firstFocus = remember { FocusRequester() }
+    val firstKey = if (tab == ONGOING) activeOrder.firstOrNull() else keptOrder.firstOrNull().takeIf { counted }
+    val tvCard: @Composable (DownloadRow) -> Unit = { row ->
+        focusTarget(row.key) {
+            Box(if (row.key == firstKey) Modifier.focusRequester(firstFocus) else Modifier) {
+                TvDownloadCard(
+                    row = row,
+                    watched = watchNow[SettingsStore.progressKey(row.record.chatId, row.record.messageId)],
+                    picking = picking,
+                    checked = row.key in picked,
+                    onClick = {
+                        when {
+                            picking -> picked = if (row.key in picked) picked - row.key else picked + row.key
+                            row.missing -> menuKey = row.key
+                            // A download that stopped part way resumes, anything else plays.
+                            row.partial && !row.cached -> saveToDownloads(row)
+                            else -> {
+                                opener.opened(row.key)
+                                onPlay(row.record)
+                            }
+                        }
+                    },
+                    onHold = { if (!picking) menuKey = row.key },
+                )
+            }
+        }
+    }
     val tvGridBody: LazyGridScope.() -> Unit = body@{
         val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
         if (tab == ONGOING) {
@@ -1359,15 +1290,15 @@ fun DownloadsScreen(
                     )
                 }
                 items(active, key = { "active_${it.fileId}" }) { progress ->
-                    focusTarget("active_${progress.fileId}") {
-                        ActiveDownloadCard(
-                            progress = progress,
-                            place = queuePlaces[progress.fileId] ?: -1,
-                            onPause = { play(Haptic.Tap); OfflineDownloads.pause(context, progress.fileId) },
-                            onResume = { play(Haptic.Tap); OfflineDownloads.resume(context, progress.fileId) },
-                            onCancel = { cancelRow(progress) },
-                            onFreeUp = { freeingUp = true },
-                        )
+                    val key = "active_${progress.fileId}"
+                    focusTarget(key) {
+                        Box(if (key == firstKey) Modifier.focusRequester(firstFocus) else Modifier) {
+                            TvActiveCard(
+                                progress = progress,
+                                place = queuePlaces[progress.fileId] ?: -1,
+                                onClick = { menuKey = key },
+                            )
+                        }
                     }
                 }
             } else {
@@ -1380,6 +1311,7 @@ fun DownloadsScreen(
                             onAction = onBrowse,
                             secondLabel = onDownloadSeason?.let { L.downloadsEmptySeason },
                             onSecondAction = onDownloadSeason,
+                            compact = true,
                             takeFocus = false,
                             scrollable = false,
                         )
@@ -1388,27 +1320,30 @@ fun DownloadsScreen(
             }
             return@body
         }
-        item(key = "storage", span = full) { storageCard() }
-        if (shown.isNotEmpty() && onDownloadSeason != null) item(key = "season-link", span = full) { SeasonLink(onDownloadSeason) }
-        if (everything.size > 1) item(key = "sort", span = full) { sortChips() }
-        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note", span = full) { autoSavedNote() }
         shelf.forEach { entry ->
             when (entry) {
-                is com.tmplayer.data.DownloadShelf.Entry.Single -> item(key = entry.key) { keptCard(entry.row) }
+                is com.tmplayer.data.DownloadShelf.Entry.Single -> item(key = entry.key) { tvCard(entry.row) }
                 is com.tmplayer.data.DownloadShelf.Entry.Show -> {
                     item(key = entry.key, span = full) {
-                        ShowHeading(
-                            title = entry.title,
-                            detail = listOf(
+                        TvText(
+                            listOf(
+                                entry.title,
                                 if (entry.pieces) L.gridPartsCount(entry.episodes.size) else L.seriesEpisodesCount(count = entry.episodes.size),
                                 Translator.messages.formatter.bytes(entry.episodes.sumOf { it.bytes }),
                             ).joinToString(DOT),
+                            style = TvTheme.typography.titleSmall,
+                            color = Tone.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                         )
                     }
-                    items(entry.episodes, key = { it.key }) { keptCard(it) }
+                    items(entry.episodes, key = { it.key }) { tvCard(it) }
                 }
             }
         }
+        // What "Auto-saved" means: under the cards, so it costs the first screen nothing.
+        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note", span = full) { autoSavedNote() }
         if (counted && shown.isEmpty()) {
             item(span = full) {
                 EmptyState(0.6f, viewport) {
@@ -1429,7 +1364,6 @@ fun DownloadsScreen(
             }
         }
     }
-    val body = if (onePage) pageBody else tabBody
     val tabLabel = { which: Int ->
         when (which) {
             ONGOING -> if (active.isEmpty()) L.downloadsTabDownloading else L.downloadsTabDownloadingCount(count = active.size)
@@ -1459,7 +1393,7 @@ fun DownloadsScreen(
             onDeleteChosen = { confirmingDeleteMany = true },
             listState = listState,
             pageTiles = pageTiles,
-            body = body,
+            body = pageBody,
         )
     } else if (!isTouch()) {
         TvDownloads(
@@ -1470,7 +1404,6 @@ fun DownloadsScreen(
             chosenCount = chosen.size,
             canSelect = everything.isNotEmpty() && tab == COMPLETED,
             allChosen = chosen.size >= shown.size,
-            onBack = onBack,
             onSelect = { picking = true },
             onLeavePicking = { leavePicking() },
             onSelectAll = { picked = shown.map { it.key }.toSet() },
@@ -1482,8 +1415,112 @@ fun DownloadsScreen(
             gridState = gridState,
             pageTiles = pageTiles,
             refocus = deleted,
+            settings = settings,
+            figures = split.chart(disk),
+            measured = counted && disk.totalBytes > 0,
+            onOpenStorage = onOpenStorage ?: { freeingUp = true },
+            firstKey = firstKey,
+            firstFocus = firstFocus,
+            sort = downloadsSort,
+            onSort = if (tab == COMPLETED && everything.size > 1) ({ picked -> scope.launch { settings.setDownloadsSort(picked) } }) else null,
+            onPlayRandom = if (tab == COMPLETED) playRandom else null,
+            onDownloadSeason = if (tab == COMPLETED && everything.isNotEmpty()) onDownloadSeason else null,
             body = tvGridBody,
         )
+
+        // Holding OK on a card (OK on a running one): what can be done to it, the app's menu.
+        menuKey?.let { key ->
+            val row = everything.firstOrNull { it.key == key }
+            val running = active.firstOrNull { "active_${it.fileId}" == key }
+            if (row == null && running == null) {
+                LaunchedEffect(key) { menuKey = null }
+                return@let
+            }
+            val strings = LocalStrings.current
+            val actions = if (row != null) {
+                buildList {
+                    if (!row.missing) {
+                        add(
+                            MenuAction(if (row.partial) strings.commonResume else strings.navWatch, TmIcons.Play) {
+                                menuKey = null
+                                if (row.partial && !row.cached) {
+                                    saveToDownloads(row)
+                                } else {
+                                    opener.opened(row.key)
+                                    onPlay(row.record)
+                                }
+                            },
+                        )
+                    } else {
+                        add(MenuAction(strings.downloadsDownloadAgain, TmIcons.Download) { menuKey = null; downloadAgain(row) })
+                    }
+                    add(MenuAction(strings.detailHeading, TmIcons.Info) { menuKey = null; detailsKey = row.key })
+                    if (!row.missing) {
+                        if (row.cached) add(MenuAction(strings.downloadsKeep, TmIcons.Download) { menuKey = null; saveToDownloads(row) })
+                        add(MenuAction(strings.commonShare, TmIcons.Share) { menuKey = null; share(listOf(row)) })
+                        add(MenuAction(strings.downloadsSaveToFolder, TmIcons.Folder) { menuKey = null; if (canSaveToFolder) saveToFolder(listOf(row)) else explainingNoFolder = true })
+                    }
+                    add(
+                        MenuAction(if (row.missing) strings.commonRemove else strings.commonDelete, TmIcons.Delete, destructive = true) {
+                            menuKey = null
+                            if (row.missing) {
+                                val before = keptOrder
+                                removeMissing(row) { landAfterRemoving(before, row.key, keptNow()) }
+                            } else {
+                                confirmingDelete = row
+                            }
+                        },
+                    )
+                }
+            } else {
+                val progress = running!!
+                val failed = progress.stage == OfflineDownloads.Stage.Failed
+                buildList {
+                    when (progress.stage) {
+                        OfflineDownloads.Stage.Running, OfflineDownloads.Stage.Offline, OfflineDownloads.Stage.NoWifi, OfflineDownloads.Stage.Yielding ->
+                            add(MenuAction(strings.commonPause, TmIcons.Pause) { menuKey = null; OfflineDownloads.pause(context, progress.fileId) })
+                        OfflineDownloads.Stage.Paused ->
+                            add(MenuAction(strings.commonResume, TmIcons.Play) { menuKey = null; OfflineDownloads.resume(context, progress.fileId) })
+                        OfflineDownloads.Stage.Failed -> {
+                            if (com.tmplayer.data.isNoSpaceFailure(progress.failure)) {
+                                add(MenuAction(strings.downloadsFreeUpSpace, TmIcons.Delete) { menuKey = null; freeingUp = true })
+                            }
+                            if (progress.failure != ContentProtection.NOT_SAVABLE) {
+                                add(MenuAction(strings.commonTryAgain, TmIcons.Refresh) { menuKey = null; OfflineDownloads.resume(context, progress.fileId) })
+                            }
+                        }
+                        OfflineDownloads.Stage.Queued, OfflineDownloads.Stage.Moving -> Unit
+                    }
+                    add(MenuAction(strings.detailHeading, TmIcons.Info) { menuKey = null; detailsKey = key })
+                    add(MenuAction(if (failed) strings.commonDismiss else strings.commonCancel, TmIcons.Close, destructive = true) { menuKey = null; cancelRow(progress) })
+                }
+            }
+            val item = remember(key) { row?.record?.toMediaItem() ?: running!!.request.item() }
+            TvMenu(
+                title = com.tmplayer.ui.browse.rememberVideoName(item),
+                subtitle = if (running != null) tvActiveLine(running, queuePlaces[running.fileId] ?: -1) else row?.chatTitle?.ifBlank { null },
+                actions = actions,
+                onDismiss = { menuKey = null },
+            )
+        }
+        // Details: the whole name and what the card had no room for.
+        detailsKey?.let { key ->
+            val row = everything.firstOrNull { it.key == key }
+            val running = active.firstOrNull { "active_${it.fileId}" == key }
+            val item = remember(key) { row?.record?.toMediaItem() ?: running?.request?.item() } ?: return@let
+            val f = LocalStrings.current.formatter
+            com.tmplayer.ui.components.ChoiceSheet(
+                title = com.tmplayer.ui.browse.rememberVideoName(item),
+                onDismiss = { detailsKey = null },
+                onClose = { detailsKey = null },
+                note = listOfNotNull(
+                    item.title,
+                    item.durationSec.takeIf { it > 0 }?.let { f.duration(it.toLong()) },
+                    (row?.bytes ?: running?.totalBytes ?: 0L).takeIf { it > 0 }?.let { f.bytes(it) },
+                    (row?.chatTitle ?: running?.request?.chatTitle).orEmpty().ifBlank { null },
+                ).joinToString("\n"),
+            ) {}
+        }
     } else {
         Scaffold(
             containerColor = Tone.background,
@@ -1568,7 +1605,7 @@ fun DownloadsScreen(
                         state = listState,
                         modifier = Modifier.fillMaxSize().dropStaleArrowRepeats().pageKeys(listState, pageTiles),
                         contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + LocalBottomChrome.current),
-                        content = body,
+                        content = pageBody,
                     )
                     ScrollToTop(listState)
                     FastScroller(listState)
@@ -2614,7 +2651,6 @@ private fun TvDownloads(
     chosenCount: Int,
     canSelect: Boolean,
     allChosen: Boolean,
-    onBack: () -> Unit,
     onSelect: () -> Unit,
     onLeavePicking: () -> Unit,
     onSelectAll: () -> Unit,
@@ -2631,6 +2667,18 @@ private fun TvDownloads(
      * the tab.
      */
     refocus: Int = 0,
+    settings: SettingsStore,
+    figures: StorageChart.Figures,
+    measured: Boolean,
+    onOpenStorage: () -> Unit,
+    /** The first card of the open tab, where the remote starts; null when there is none yet. */
+    firstKey: String?,
+    firstFocus: FocusRequester,
+    sort: com.tmplayer.data.DownloadShelf.Sort,
+    /** Null when there is nothing to put in order. */
+    onSort: ((com.tmplayer.data.DownloadShelf.Sort) -> Unit)?,
+    onPlayRandom: (() -> Unit)?,
+    onDownloadSeason: (() -> Unit)?,
     body: LazyGridScope.() -> Unit,
 ) {
     val s = LocalStrings.current
@@ -2648,98 +2696,169 @@ private fun TvDownloads(
         withFrameNanos { }
         val _ = runCatching { tabFocus[tab].requestFocus() }
     }
-    // The remote lands on the tab being shown, as the rail lands on the page being shown: before
-    // this nothing held focus until the first press, which then went to Back.
+    // The remote lands on the tab at once, as the rail lands on the page being shown (before this
+    // nothing held focus until the first press), and goes on to the first card when the list is in,
+    // unless a key was pressed meanwhile.
+    var pressed by remember { mutableStateOf(false) }
+    var landed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         repeat(3) {
             withFrameNanos { }
             if (runCatching { tabFocus[tab].requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
+    LaunchedEffect(firstKey != null) {
+        if (firstKey == null || pressed || landed) return@LaunchedEffect
+        repeat(ROW_FOCUS_TRIES) {
+            withFrameNanos { }
+            if (pressed) return@LaunchedEffect
+            if (runCatching { firstFocus.requestFocus() }.getOrDefault(false)) {
+                landed = true
+                return@LaunchedEffect
+            }
+        }
+    }
+    // Entering a selection takes the Select pill away: the remote goes to the first card to tick.
+    LaunchedEffect(picking) {
+        if (!picking) return@LaunchedEffect
+        withFrameNanos { }
+        val _ = runCatching { firstFocus.requestFocus() }
+    }
+    var sorting by remember { mutableStateOf(false) }
+    // The line above the grid: Up from the first row lands on it, not on whichever tab is nearest.
+    val lineFocus = remember { FocusRequester() }
     Column(
         Modifier
             .fillMaxSize()
             .background(Tone.background)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) pressed = true
+                false
+            }
             // The rows below keep 16dp of their own each side, so the page owes that much less to
             // the overscan margin and the heading, tabs and rows all start on one line.
             // The page starts right below the top bar.
             .padding(start = Tv.SafeH - 16.dp, end = Tv.SafeH - 16.dp, top = 4.dp),
     ) {
-        // Under the top bar, whose Back goes up to the bar, the page keeps a compact one line
-        // title (the bar marks the account's picture, not Downloads) and no back button but the
-        // one that leaves a selection.
+        // Under the top bar, whose Back goes up to the bar, the page has no title and no back
+        // button: the tabs take its line, then the sort pill and Select.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).onFocusChanged(listToTop),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (picking) {
-                TvPill(
-                    label = if (picking) s.downloadsLeaveSelection else s.commonBack,
-                    icon = if (picking) TmIcons.Close else TmIcons.ArrowBack,
-                    showLabel = false,
-                    onClick = if (picking) onLeavePicking else onBack,
-                )
-                Spacer(Modifier.width(16.dp))
-            }
-            if (picking) {
-                Column(Modifier.weight(1f)) {
-                    TvText(
-                        if (chosenCount == 0) s.downloadsSelectVideos else listOfNotNull(s.downloadsSelected(count = chosenCount), chosenSize).joinToString(DOT),
-                        style = TvTheme.typography.titleLarge,
-                        color = Tone.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            } else {
-                // No page title: the tabs take its line, the open one holds the remote on arrival.
-                Row(
-                    Modifier.weight(1f).focusRestorer(tabFocus[tab]),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    TvPill(tabLabel(ONGOING), TmIcons.Download, selected = tab == ONGOING, modifier = Modifier.focusRequester(tabFocus[ONGOING])) { onTab(ONGOING) }
-                    TvPill(tabLabel(COMPLETED), TmIcons.CheckCircle, selected = tab == COMPLETED, modifier = Modifier.focusRequester(tabFocus[COMPLETED])) { onTab(COMPLETED) }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                when {
-                    picking -> {
-                        TvPill(s.downloadsSelectAll, TmIcons.Checklist, enabled = !allChosen, onClick = onSelectAll)
-                        if (chosenCount > 0) {
-                            TvPill(s.commonShare, TmIcons.Share, onClick = onShareChosen)
-                            TvPill(s.downloadsSaveToFolder, TmIcons.Folder, onClick = onSaveChosen)
-                            TvPill(s.commonDelete, TmIcons.Delete, danger = true, onClick = onDeleteChosen)
-                        }
-                    }
-                    canSelect -> TvPill(s.downloadsSelect, TmIcons.Checklist, onClick = onSelect)
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        if (picking) {
             Row(
-                Modifier.padding(horizontal = 16.dp).onFocusChanged(listToTop).focusRestorer(tabFocus[tab]),
+                Modifier.weight(1f).focusRestorer(tabFocus[tab]),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TvPill(tabLabel(ONGOING), TmIcons.Download, selected = tab == ONGOING, modifier = Modifier.focusRequester(tabFocus[ONGOING])) { onTab(ONGOING) }
                 TvPill(tabLabel(COMPLETED), TmIcons.CheckCircle, selected = tab == COMPLETED, modifier = Modifier.focusRequester(tabFocus[COMPLETED])) { onTab(COMPLETED) }
             }
+            if (!picking) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onSort != null || onPlayRandom != null || onDownloadSeason != null) {
+                        TvPill(
+                            when (sort) {
+                                com.tmplayer.data.DownloadShelf.Sort.Newest -> s.downloadsSortNewest
+                                com.tmplayer.data.DownloadShelf.Sort.Name -> s.downloadsSortName
+                                com.tmplayer.data.DownloadShelf.Sort.Largest -> s.downloadsSortLargest
+                            },
+                            TmIcons.Sort,
+                            onClick = { sorting = true },
+                        )
+                    }
+                    if (canSelect) TvPill(s.downloadsSelect, TmIcons.Checklist, onClick = onSelect)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (picking) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 40.dp).onFocusChanged(listToTop),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TvText(
+                    if (chosenCount == 0) s.downloadsSelectVideos else listOfNotNull(s.downloadsSelected(count = chosenCount), chosenSize).joinToString(DOT),
+                    style = TvTheme.typography.titleSmall,
+                    color = Tone.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TvPill(s.downloadsSelectAll, TmIcons.Checklist, enabled = !allChosen, onClick = onSelectAll)
+                if (chosenCount > 0) {
+                    TvPill(s.commonShare, TmIcons.Share, showLabel = false, onClick = onShareChosen)
+                    TvPill(s.downloadsSaveToFolder, TmIcons.Folder, showLabel = false, onClick = onSaveChosen)
+                    TvPill(s.commonDelete, TmIcons.Delete, danger = true, onClick = onDeleteChosen)
+                }
+                TvPill(s.downloadsLeaveSelection, TmIcons.Close, showLabel = false, onClick = onLeavePicking)
+            }
+            if (chosenWarning != null) {
+                TvText(chosenWarning, style = TvTheme.typography.bodySmall, color = Tone.caution, modifier = Modifier.padding(horizontal = 16.dp))
+            }
+        } else {
+            TvStorageLine(
+                figures = figures,
+                measured = measured,
+                onOpen = onOpenStorage,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .onFocusChanged(listToTop)
+                    .focusRequester(lineFocus)
+                    .focusProperties {
+                        up = tabFocus[tab]
+                        if (firstKey != null && gridState.firstVisibleItemIndex == 0) down = firstFocus
+                    },
+                hint = {
+                    OneTimeHint(settings, HintIds.DOWNLOADS_HOLD, s.browseHoldHint, visible = firstKey != null) { label ->
+                        TvText(label, style = TvTheme.typography.bodySmall, maxLines = 1)
+                    }
+                },
+            )
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(3),
                 state = gridState,
                 modifier = Modifier
                     .fillMaxSize()
                     // The first and last 24 dp melt into the page where there is more that way: no half cut line.
                     .softVerticalEdges(Tone.background, atTop = { gridState.canScrollBackward }, atBottom = { gridState.canScrollForward })
-                    .keepTopInSight(gridState).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
-                contentPadding = PaddingValues(bottom = Tv.SafeV),
+                    .keepTopInSight(gridState).dropStaleArrowRepeats().pageKeys(gridState, pageTiles)
+                    .focusProperties {
+                        onExit = {
+                            if (requestedFocusDirection == FocusDirection.Up && !picking && runCatching { lineFocus.requestFocus() }.getOrDefault(false)) cancelFocusChange()
+                        }
+                    }
+                    .focusGroup(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = Tv.SafeV),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = body,
             )
             ScrollToTop(gridState)
         }
+    }
+    if (sorting) {
+        TvMenu(
+            title = s.downloadsSortLabel,
+            actions = buildList {
+                if (onSort != null) {
+                    com.tmplayer.data.DownloadShelf.Sort.entries.forEach { order ->
+                        val label = when (order) {
+                            com.tmplayer.data.DownloadShelf.Sort.Newest -> s.downloadsSortNewest
+                            com.tmplayer.data.DownloadShelf.Sort.Name -> s.downloadsSortName
+                            com.tmplayer.data.DownloadShelf.Sort.Largest -> s.downloadsSortLargest
+                        }
+                        add(MenuAction(label, if (order == sort) TmIcons.CheckCircle else TmIcons.Sort) { sorting = false; onSort(order) })
+                    }
+                }
+                if (onPlayRandom != null) add(MenuAction(s.gridPlayRandom, TmIcons.Shuffle) { sorting = false; onPlayRandom() })
+                if (onDownloadSeason != null) add(MenuAction(s.downloadsEmptySeason, TmIcons.Download) { sorting = false; onDownloadSeason() })
+            },
+            onDismiss = { sorting = false },
+        )
     }
 }
 
@@ -2795,7 +2914,7 @@ internal fun TvPill(
     val pill: @Composable (Modifier) -> Unit = { own ->
         Row(
             own
-                .height(48.dp)
+                .height(Tv.CompactPill)
                 .clip(CircleShape)
                 .background(background)
                 .focusRing(focused && !danger, CircleShape)
@@ -2807,17 +2926,17 @@ internal fun TvPill(
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button) { if (enabled) onClick() }
                 .alpha(if (enabled) 1f else 0.5f)
                 // An icon on its own gets even padding, so the pill comes out round rather than wide.
-                .padding(horizontal = if (showLabel) 18.dp else 13.dp),
+                .padding(horizontal = if (showLabel) 14.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
             }
             if (showLabel) {
                 TvText(
                     label,
-                    style = TvTheme.typography.bodyLarge,
+                    style = TvTheme.typography.labelLarge,
                     fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
                     color = foreground,
                     maxLines = 1,
@@ -2844,7 +2963,7 @@ private const val ONGOING = 0
 private const val COMPLETED = 1
 
 /** The separator these rows join their figures with, spaced as the rest of the app spaces it. */
-private const val DOT = "  ·  "
+internal const val DOT = "  ·  "
 
 /** How far a card on this screen sits in from the sides of the list. */
 private val CARD_EDGE = 16.dp
