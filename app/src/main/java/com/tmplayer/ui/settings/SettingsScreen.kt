@@ -1770,7 +1770,6 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setAutoplayNext(!autoplayNext) } },
                     )
                 }
-                if (rotationHonoured) item { VideosOpenRow(videosOpen) { pickingVideosOpen = true } }
                 // After a video that is not an episode, and whether Repeat this video outlasts it
                 // (EG-F30, EG-F52): two rows under the autoplay switch they belong to.
                 switchItem {
@@ -1801,6 +1800,7 @@ fun SettingsScreen(
                         onToggle = { scope.launch { settings.setKeepRepeat(!keepRepeat) } },
                     )
                 }
+                if (rotationHonoured) item { VideosOpenRow(videosOpen) { pickingVideosOpen = true } }
                 // The default player (which absorbs "Open videos in another app"), the engine and
                 // its two switches, and the collapsed Advanced group (PR4, PR5).
                 playerRows(
