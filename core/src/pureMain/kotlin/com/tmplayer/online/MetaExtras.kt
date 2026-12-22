@@ -498,8 +498,9 @@ object KnownMedia {
      */
     val version: kotlinx.coroutines.flow.StateFlow<Int> get() = changes
 
-    fun note(list: Collection<MediaItem>) {
+    fun note(list: Collection<MediaItem>, stamp: com.tmplayer.data.AccountStamp? = null) {
         if (list.isEmpty()) return
+        com.tmplayer.data.LibraryIndex.note(list, stamp)
         items.locked { list.forEach { this[it.id] = it } }
         changes.value = changes.value + 1
     }

@@ -204,6 +204,8 @@ fun main(args: Array<String>) {
         // And the chats opened most recently, so a cold start opens one of them at once (PageQueries).
         com.tmplayer.data.PageQueries.store = com.tmplayer.data.ChatGridDisk(java.io.File(DesktopPaths.dataDir, "chat-grids.json"))
         Background.scope.launch { val _ = runCatching { com.tmplayer.data.PageQueries.preload() } }
+        // The index of listed videos, for browsing across chats: nothing is read here.
+        com.tmplayer.data.LibraryIndexDisk(java.io.File(DesktopPaths.dataDir, "library-index.txt")).install()
         // Every store that keeps a profile's data is open now (HX88, review LOW 1): the first sweep
         // of a removed profile's folders may clear its keys and cache files from all of them.
         DesktopServices.watched

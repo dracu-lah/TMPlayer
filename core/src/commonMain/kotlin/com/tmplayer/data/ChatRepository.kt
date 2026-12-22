@@ -145,6 +145,8 @@ class ChatRepository(private val td: TdlClient) {
         // inside a loop that may do it eight times: nearly two thousand syscalls, none of which
         // belong on the thread drawing the grid.
         withContext(Dispatchers.IO) {
+        // A page that answers after a profile switch is not the new profile's ([LibraryIndex]).
+        val stamp = Accounts.stamp
         coroutineScope {
             // TDLib answers getChat from memory for any chat it has listed, so this is no round trip.
             val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
@@ -216,7 +218,7 @@ class ChatRepository(private val td: TdlClient) {
             )
             val hidden = results.withIndex().sumOf { (i, result) -> if (result == null || settled.again[i]) 0 else result.selfDestructing }
             // "More like this" offers only titles the viewer has; this is how it knows them.
-            com.tmplayer.online.KnownMedia.note(items)
+            com.tmplayer.online.KnownMedia.note(items, stamp)
             MediaPage(items, next, next.allDone, hidden, documentResult?.archives.orEmpty())
         }
         }
@@ -495,6 +497,7 @@ class ChatRepository(private val td: TdlClient) {
      * either search found, which is all it needs to see which chats are busy.
      */
     suspend fun recentMedia(limit: Int = RECENT_LIMIT, settled: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
+        val stamp = Accounts.stamp
         coroutineScope {
             val filters = listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument())
             val answers = filters.map { filter ->
@@ -521,7 +524,7 @@ class ChatRepository(private val td: TdlClient) {
                 MediaMapper.screen(messages, chatProtected, ChatSensitivity.of(td, chatId)).items
             }.distinctBy { it.id }
                 .sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId })
-                .also { com.tmplayer.online.KnownMedia.note(it) }
+                .also { com.tmplayer.online.KnownMedia.note(it, stamp) }
         }
     }
 
