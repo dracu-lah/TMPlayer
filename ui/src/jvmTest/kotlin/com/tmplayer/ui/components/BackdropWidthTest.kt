@@ -52,4 +52,10 @@ class BackdropWidthTest {
         Motion.television = false
         assertEquals(1280, Thumbnails.lighter(1280, full = true))
     }
+
+    @Test
+    fun `a phone decodes the backdrop at 1280 whatever the frame width`() {
+        assertEquals(1280, backdropDecode(1920, television = false))
+        assertEquals(1280, backdropDecode(800, television = false))
+    }
 }
