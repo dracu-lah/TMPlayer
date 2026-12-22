@@ -182,6 +182,7 @@ internal fun PhoneSearchScreen(
     onVoice: (() -> Unit)?,
     listState: LazyListState,
 ) {
+    com.tmplayer.PerfPage("search")
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
