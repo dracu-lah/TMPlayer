@@ -616,8 +616,11 @@ private fun ColumnScope.SpeedTiles(current: Float, onPick: (Float) -> Unit) {
         val count = PlaybackSpeed.CHOICES.size
         val perRow = if (maxWidth >= (TILE_MIN + TILE_GAP) * count) count else 4
         val tile = (maxWidth - TILE_GAP * (perRow - 1)) / perRow
+        val rows = PlaybackSpeed.CHOICES.chunked(perRow)
+        // Shorter tiles where the room is short (a title on two lines at twice the font), so the last row is never cut.
+        val tall = ((maxHeight - TILE_GAP * (rows.size - 1)) / rows.size).coerceIn(TILE_LOW, TILE_HEIGHT)
         Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
-            PlaybackSpeed.CHOICES.chunked(perRow).forEach { row ->
+            rows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
                     row.forEach { choice ->
                         val selected = kotlin.math.abs(choice - current) < 0.001f
@@ -625,7 +628,7 @@ private fun ColumnScope.SpeedTiles(current: Float, onPick: (Float) -> Unit) {
                         Column(
                             Modifier
                                 .width(tile)
-                                .height(TILE_HEIGHT)
+                                .height(tall)
                                 .clip(shape)
                                 .background(if (selected) Tone.accent else FloatingTone.control)
                                 .selectable(selected = selected, role = Role.RadioButton) { onPick(choice) },
@@ -649,6 +652,7 @@ private fun ColumnScope.SpeedTiles(current: Float, onPick: (Float) -> Unit) {
 
 private val TILE_HEIGHT = 112.dp
 private val TILE_MIN = 88.dp
+private val TILE_LOW = 48.dp
 private val TILE_GAP = 12.dp
 
 /**
