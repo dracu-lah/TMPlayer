@@ -433,12 +433,44 @@ class ChatListViewModel(
      */
     private fun wanted(): Set<Long>? {
         val picks = com.tmplayer.data.AddedChats.choice.value.ids ?: return null
-        return if (everyChat) null else picks + starred
+        return if (everyChat) null else picks + starred + alsoWanted
     }
 
-    fun wholeList(): Boolean = !paging.value.more && !paging.value.partial
+    /**
+     * Whether [everything] is every chat of the account, so that a chat missing from it may be taken
+     * for gone ("Turn off All chats").
+     */
+    fun wholeList(): Boolean = !paging.value.more && !paging.value.partial && !_narrowed.value
 
-    fun wantAlso(ids: Set<Long>) {}
+    /** Chats wanted by someone outside, read with the picks under a pick (a folder's members). */
+    private var alsoWanted: Set<Long> = emptySet()
+
+    fun wantAlso(ids: Set<Long>) {
+        if (ids == alsoWanted) return
+        alsoWanted = ids
+        readMissing()
+    }
+
+    private var missingAsked: Set<Long> = emptySet()
+
+    /** A full read that failed is tried again once by itself; after that the list's Try again does. */
+    private var wholeRetried = false
+
+    /**
+     * A load ended with All (or the picker) asking for every chat and only some held: read them now
+     * when the pick was given up during that load ([asked] false), else once the line is back.
+     */
+    private suspend fun readWhole(askedForAll: Boolean) {
+        fun short() = _narrowed.value && wanted() == null && loadJob?.isActive != true
+        if (!short()) return
+        if (askedForAll) {
+            if (wholeRetried) return
+            wholeRetried = true
+            do delay(com.tmplayer.data.ChatListLoad.RETRY_PAUSE_MS) while (source.connected() == null)
+            if (!short()) return
+        }
+        load()
+    }
 
     /** The chat picker is open, or about to be: [everything] must hold every chat. */
     fun wantEveryChat() {
@@ -453,34 +485,67 @@ class ChatListViewModel(
      * A pick or a star that arrived from elsewhere (a restore, a sync, a menu) is read on its own;
      * a pick given up for every chat reads the whole list.
      */
-    private fun readMissing(afterLoad: Boolean = false) {
+    private fun readMissing() {
         if (!_narrowed.value) return
         val wanted = wanted()
         if (wanted == null) {
-            if (!everyChat && (afterLoad || loadJob?.isActive != true)) load()
+            if (!everyChat && loadJob?.isActive != true) load()
             return
         }
-        val held = chats ?: return
-        val have = held.mapTo(HashSet()) { it.id }
-        val missing = listed.filter { it in wanted && it !in have }
-        if (missing.isEmpty()) return
+        val have = chats?.mapTo(HashSet()) { it.id } ?: return
+        val missing = listed.filterTo(LinkedHashSet()) { it in wanted && it !in have }
+        // The same ask waiting out a flood wait is not started again over its own wait.
+        if (missing.isEmpty() || (missingJob?.isActive == true && missing == missingAsked)) return
+        missingAsked = missing
         missingJob?.cancel()
         missingJob = viewModelScope.launch {
             val session = source.authorized()
-            val read = missing.chunked(com.tmplayer.data.ChatListLoad.CHUNK).flatMap { chunk ->
-                coroutineScope {
-                    chunk.map { id -> async { runCatching { session.summary(id) }.getOrNull() } }.awaitAll()
-                }.filterNotNull()
+            var left: Collection<Long> = missing
+            var tries = 0
+            var short = false
+            while (left.isNotEmpty()) {
+                val read = left.chunked(com.tmplayer.data.ChatListLoad.CHUNK).flatMap { chunk ->
+                    coroutineScope {
+                        chunk.map { id ->
+                            async {
+                                try {
+                                    id to Result.success(session.summary(id))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Throwable) {
+                                    id to Result.failure(error)
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                }
+                if (!session.isCurrent()) return@launch
+                addRead(read.mapNotNull { it.second.getOrNull() })
+                val failed = read.filter { it.second.getOrNull() == null }
+                if (failed.isEmpty()) break
+                // Never silently short: the list says some chats did not load.
+                short = true
+                _paging.value = _paging.value.copy(partial = true, failure = L.chatsSomeNotLoaded)
+                val message = failed.firstNotNullOfOrNull { it.second.exceptionOrNull()?.message }
+                Td.noteFailure(message)
+                val seconds = Failures.floodWaitSeconds(message)
+                if (seconds == null && ++tries > 1) return@launch
+                delay(seconds?.let { it * 1000L + 250L } ?: com.tmplayer.data.ChatListLoad.RETRY_PAUSE_MS)
+                left = failed.map { it.first }
             }
-            if (!session.isCurrent()) return@launch
-            val now = chats ?: return@launch
-            val known = now.mapTo(HashSet()) { it.id }
-            val added = read.filterNot { it.id in known }
-            if (added.isEmpty()) return@launch
-            val order = listed.withIndex().associate { (at, id) -> id to at }
-            chats = foldered(arrangeChats((now + added).sortedBy { order[it.id] ?: Int.MAX_VALUE }))
-            publish()
+            if (short) _paging.value = _paging.value.copy(partial = false, failure = null)
         }
+    }
+
+    /** [read] takes its place in the list, in the order Telegram listed it. */
+    private fun addRead(read: List<ChatSummary>) {
+        val now = chats ?: return
+        val known = now.mapTo(HashSet()) { it.id }
+        val added = read.filterNot { it.id in known }
+        if (added.isEmpty()) return
+        val order = listed.withIndex().associate { (at, id) -> id to at }
+        chats = foldered(arrangeChats((now + added).sortedBy { order[it.id] ?: Int.MAX_VALUE }))
+        publish()
     }
 
     /** When the list last finished syncing, for [refreshIfStale]. */
@@ -545,7 +610,7 @@ class ChatListViewModel(
                     failure = sync.failure?.let { Failures.humanise(it) } ?: L.chatsSomeNotLoaded.takeIf { partial },
                     partial = partial,
                 )
-                readMissing(afterLoad = true)
+                readMissing()
             } catch (cancelled: CancellationException) {
                 _paging.value = _paging.value.copy(loading = false)
                 throw cancelled
@@ -739,6 +804,7 @@ class ChatListViewModel(
         _refreshing.value = true
         asked = pressed
         syncingNow()
+        var askedForAll = false
         val job = viewModelScope.launch {
             val session = source.authorized()
             try {
@@ -757,6 +823,7 @@ class ChatListViewModel(
                     settings?.let { store -> runCatching { store.favorites.first() }.getOrNull()?.let { starred = it } }
                     val held = chats.orEmpty()
                     val only = wanted()
+                    askedForAll = only == null
                     val read = session.cached(
                         limit,
                         known = held.filter { it.isArchived },
@@ -850,7 +917,7 @@ class ChatListViewModel(
                 )
                 if (session.isCurrent() && folderReads.readAfterLoad(folderIds())) fillFolders(session)
                 // A pick made while this read ran.
-                readMissing(afterLoad = true)
+                readMissing()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
@@ -875,7 +942,11 @@ class ChatListViewModel(
         }
         loadJob = job
         // A newer load cancels this one; only the newest says when the list has arrived.
-        job.invokeOnCompletion { if (loadJob === job) _refreshing.value = false }
+        job.invokeOnCompletion { cause ->
+            if (loadJob !== job) return@invokeOnCompletion
+            _refreshing.value = false
+            if (cause == null) viewModelScope.launch { readWhole(askedForAll) }
+        }
     }
 
     /** What a read listed, and whether it left chats unread. */
@@ -883,6 +954,7 @@ class ChatListViewModel(
         listed = read.listed
         mainListed = read.mainListed
         _narrowed.value = only != null && read.chats.size < read.listed.size
+        if (only == null) wholeRetried = false
     }
 
     /** A load that ended before the folders were read: their pages say so instead of waiting for ever. */
@@ -899,6 +971,9 @@ class ChatListViewModel(
         foldersJob?.cancel()
         missingJob?.cancel()
         everyChat = false
+        alsoWanted = emptySet()
+        wholeRetried = false
+        ChatBriefs.forget()
         _narrowed.value = false
         listed = emptyList()
         mainListed = 0

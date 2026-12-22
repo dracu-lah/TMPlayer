@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import kotlinx.coroutines.CancellationException
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,16 +90,34 @@ object ChatBriefs {
         byId = HashMap<Long, ChatBrief>(chats.size * 2).also { map -> chats.forEach { map[it.id] = ChatBrief.of(it) } }
     }
 
-    suspend fun fetch(ids: List<Long>, read: suspend (Long) -> ChatSummary?) {}
+    /** Chats the list did not read (a pick reads only the picks), fetched as their cards open. */
+    private val fetched = mutableStateMapOf<Long, ChatBrief>()
 
-    fun forget() {}
+    suspend fun fetch(ids: List<Long>, read: suspend (Long) -> ChatSummary?) {
+        ids.distinct().filterNot { it in byId || it in fetched }.forEach { id ->
+            val chat = try {
+                read(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
+            if (chat != null) fetched[id] = ChatBrief.of(chat)
+        }
+    }
+
+    /** A sign out or an account switch. */
+    fun forget() {
+        byId = emptyMap()
+        fetched.clear()
+    }
 
     /**
      * The chat [id]: its known picture and name, else only [name] on a letter tile, else null (no
      * name is known, so the card shows no chat at all).
      */
     fun of(id: Long, name: String?): ChatBrief? =
-        byId[id] ?: name?.takeIf { it.isNotBlank() }?.let { ChatBrief(id, it, ChatKind.Group) }
+        byId[id] ?: fetched[id] ?: name?.takeIf { it.isNotBlank() }?.let { ChatBrief(id, it, ChatKind.Group) }
 }
 
 /** What a chip is about, so it takes its colour from one place ([copyChipTone]). */

@@ -46,6 +46,7 @@ interface ChatListSession {
     suspend fun sync(limit: Int, known: List<ChatSummary>, only: Set<Long>?): ChatSync
     suspend fun order(limit: Int): List<Long>
     suspend fun membership(): FolderMembership
+    /** Throws what Telegram refused it with, a flood wait included. */
     suspend fun summary(chatId: Long): ChatSummary?
 
     val titles: Flow<Pair<Long, String>>
@@ -84,7 +85,7 @@ private class TdChatListSession(private val session: TdSession) : ChatListSessio
         repository.syncChats(limit, known, only)
     override suspend fun order(limit: Int) = repository.chatOrder(limit)
     override suspend fun membership() = repository.folderMembership()
-    override suspend fun summary(chatId: Long) = repository.summary(chatId)
+    override suspend fun summary(chatId: Long) = repository.summaryOrThrow(chatId)
 
     override val titles get() = client.chatTitleUpdates.map { it.chatId to it.title }
     override val photos get() = client.chatPhotoUpdates.map {

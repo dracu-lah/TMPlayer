@@ -267,7 +267,7 @@ fun ChatsPage(
                     actions = ChatRowActions(
                         allChatsOn = !com.tmplayer.data.AddedChats.removable(addedChoice),
                         onTurnOffAll = {
-                            val whole = !model.paging.value.more && !model.paging.value.partial
+                            val whole = model.wholeList()
                             scope.launch {
                                 runCatching { state.settings.turnOffAllChats(model.everything.value, whole) }
                                     .onFailure { System.err.println("Chats: turning off All chats failed: $it") }

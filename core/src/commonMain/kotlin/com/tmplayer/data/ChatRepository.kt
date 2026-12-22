@@ -825,6 +825,11 @@ class ChatRepository(private val td: TdlClient) {
         summarise(chat, Td.myId())
     }
 
+    /** [summary], but a refusal is thrown with TDLib's message, so a flood wait can be waited out. */
+    suspend fun summaryOrThrow(chatId: Long): ChatSummary = withContext(Dispatchers.IO) {
+        summarise(td.getChat(chatId).value(), Td.myId())
+    }
+
     /**
      * A supergroup is Telegram's one type for both broadcast channels and large groups; only the
      * `isChannel` flag separates them, and getting it wrong puts a video channel under "Groups".

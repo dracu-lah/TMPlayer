@@ -457,6 +457,9 @@ class ChatListBehaviourTest {
         val model = model(account)
         model.await { it.ids() == listOf(2L) }
         all()
+        // The gate has caught up and the model has seen it while its load still runs: nothing later tells it again.
+        runBlocking { withTimeout(10_000) { ChatGate.browsing.first { it == null } } }
+        onMain {}
         account.online = false
         gate.complete(Unit)
         model.await { it.chats.size == 200 }
