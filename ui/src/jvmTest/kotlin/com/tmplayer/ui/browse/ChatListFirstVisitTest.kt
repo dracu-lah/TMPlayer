@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.SettingsStore
@@ -35,7 +37,11 @@ class ChatListFirstVisitTest {
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
+    private val models = mutableListOf<ChatListViewModel>()
+
     @After fun tearDown() {
+        // Left collecting, a model is resumed while a later test sets the main dispatcher.
+        models.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
         dir.deleteRecursively()
     }
@@ -54,7 +60,7 @@ class ChatListFirstVisitTest {
         val store = SettingsStore(SettingsStore.openDataStore(file))
         store.saveChatSnapshot(chats)
 
-        val model = ChatListViewModel(store)
+        val model = ChatListViewModel(store).also(models::add)
         val shown = inRealTime { model.state.first { it !is UiState.Loading } }
 
         assertTrue(shown is UiState.Content)
@@ -63,7 +69,7 @@ class ChatListFirstVisitTest {
 
     @Test
     fun `an install that has never had a list says the first sync is the slow one`() = runTest(dispatcher) {
-        val model = ChatListViewModel(SettingsStore(SettingsStore.openDataStore(file)))
+        val model = ChatListViewModel(SettingsStore(SettingsStore.openDataStore(file))).also(models::add)
         val shown = inRealTime { model.state.first { (it as? UiState.Loading)?.tip != null } }
 
         assertEquals(FIRST_LOAD_TIP, (shown as UiState.Loading).tip)
@@ -78,7 +84,7 @@ class ChatListFirstVisitTest {
     fun `a settings file that cannot be read starts again as a first visit`() = runTest(dispatcher) {
         file.parentFile.mkdirs()
         file.writeBytes(byteArrayOf(0x7f, 0x01, 0x02, 0x03, 0x04))
-        val model = ChatListViewModel(SettingsStore(SettingsStore.openDataStore(file)))
+        val model = ChatListViewModel(SettingsStore(SettingsStore.openDataStore(file))).also(models::add)
         val shown = inRealTime { model.state.first { (it as? UiState.Loading)?.tip != null } }
 
         assertEquals(FIRST_LOAD_TIP, (shown as UiState.Loading).tip)
