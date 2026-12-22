@@ -41,7 +41,9 @@ import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.TvNoticeStack
 import com.tmplayer.ui.components.tvHoldsFocus
+import com.tmplayer.ui.components.tvNoticePlacement
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.LocalOnFloating
@@ -183,10 +185,14 @@ fun androidx.compose.foundation.layout.BoxScope.LayoutNudgeHost() {
             FormFactor.setNudgeNever(context)
             LayoutNudge.dismiss()
         },
-        modifier = Modifier
-            .align(if (tv) Alignment.BottomEnd else Alignment.BottomCenter)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(if (tv) 40.dp else 16.dp),
+        modifier = if (tv) {
+            Modifier.tvNoticePlacement(TvNoticeStack.Priority.Question)
+        } else {
+            Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(16.dp)
+        },
     )
 }
 
