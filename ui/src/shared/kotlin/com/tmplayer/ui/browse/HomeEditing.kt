@@ -3,7 +3,6 @@ package com.tmplayer.ui.browse
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -26,7 +25,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -129,14 +127,12 @@ fun HomeEditHost(
             onDismissRequest = { edit.menu = null },
             title = { Text(menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     @Composable
-                    fun line(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-                        TextButton(onClick = onClick, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text(label, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
-                        }
+                    fun line(label: String, focus: FocusRequester? = null, onClick: () -> Unit) {
+                        HeroPill(label, onClick, Modifier.fillMaxWidth(), stretch = true, focus = focus, icon = null, calm = true)
                     }
-                    line(s.homeRemoveRow, Modifier.focusRequester(focus)) {
+                    line(s.homeRemoveRow, focus) {
                         remove(menu)
                     }
                     if (menu.key == HomeOrder.MY_CHANNELS) {
@@ -155,7 +151,7 @@ fun HomeEditHost(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { edit.menu = null }) { Text(s.commonCancel) } },
+            confirmButton = { HeroPill(s.commonCancel, { edit.menu = null }, icon = null, calm = true) },
         )
         LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
     }
@@ -168,22 +164,28 @@ fun HomeEditHost(
             },
             text = { Text(s.homeRowRemoved(removed.title)) },
             confirmButton = {
-                TextButton(
-                    onClick = {
+                HeroPill(
+                    s.commonDone,
+                    {
                         edit.removed = null
                         HomeRowAsk.settled++
                     },
-                    modifier = Modifier.focusRequester(focus),
-                ) { Text(s.commonDone) }
+                    focus = focus,
+                    icon = null,
+                    calm = true,
+                )
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
+                HeroPill(
+                    s.browseUndo,
+                    {
                         scope.launch { settings.setHomeRowOn(removed.key, true) }
                         edit.removed = null
                         HomeRowAsk.settled++
                     },
-                ) { Text(s.browseUndo) }
+                    icon = null,
+                    calm = true,
+                )
             },
         )
         LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
@@ -241,12 +243,17 @@ fun HomeChannelsDialog(
                 )
             }
         },
-        confirmButton = { TextButton(onClick = ::done) { Text(s.commonDone) } },
+        confirmButton = { HeroPill(s.commonDone, ::done, icon = null, calm = true) },
         dismissButton = {
-            TextButton(onClick = {
-                name = ""
-                scope.launch { settings.resetHomeChannels() }
-            }) { Text(s.homeRowDefault) }
+            HeroPill(
+                s.homeRowDefault,
+                {
+                    name = ""
+                    scope.launch { settings.resetHomeChannels() }
+                },
+                icon = null,
+                calm = true,
+            )
         },
     )
 }

@@ -102,4 +102,13 @@ class HomeEditTest {
         rule.waitUntil { off().isEmpty() }
         assertEquals(emptySet<String>(), off())
     }
+
+    @Test
+    fun `a television's hold menu takes the row off, with Undo`() {
+        show(tv = true, rows = row)
+        rule.runOnIdle { HomeRowAsk.remove = HomeRowTarget("chat-7", "Garden Notes") }
+        rule.waitUntil { off() == setOf("chat-7") }
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil { off().isEmpty() }
+    }
 }

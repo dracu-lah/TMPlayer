@@ -255,14 +255,15 @@ fun HomeOrderEditor(
                     }
                     Spacer(Modifier.width(if (remote) 4.dp else 0.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center) {
+                        val line = if (isPicked) s.settingsHomeOrderMoving else row.subtitle
                         Text(
                             row.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = if (onFill) Tone.onFocusFill else Tone.text,
-                            maxLines = 1,
+                            // Two lines where the arrows and Show or Hide leave a narrow phone little room.
+                            maxLines = if (line == null) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val line = if (isPicked) s.settingsHomeOrderMoving else row.subtitle
                         if (line != null) {
                             Text(
                                 line,
@@ -305,11 +306,12 @@ fun HomeOrderEditor(
                 }
                 if (onToggle != null) {
                     val label = if (row.on) s.homeRowHide else s.homeRowShow
-                    TextButton(
-                        onClick = { onToggle(rowKey, !row.on) },
-                        modifier = Modifier.padding(start = 4.dp).semantics { contentDescription = "$label: ${row.title}" },
-                    ) {
-                        Text(label, maxLines = 1)
+                    val spoken = Modifier.padding(start = 4.dp).semantics { contentDescription = "$label: ${row.title}" }
+                    if (remote) {
+                        // The pill's fill shows where the remote is; a text button barely does.
+                        com.tmplayer.ui.browse.HeroPill(label, { onToggle(rowKey, !row.on) }, spoken, icon = null, calm = true, compact = true)
+                    } else {
+                        TextButton(onClick = { onToggle(rowKey, !row.on) }, modifier = spoken) { Text(label, maxLines = 1) }
                     }
                 }
                 }
