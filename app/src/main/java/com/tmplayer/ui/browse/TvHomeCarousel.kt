@@ -96,7 +96,7 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  *
  * Made for a remote and a 1 GB stick rather than a finger:
  * - One page is composed at a time, cross-faded to the next: no pager, so only one picture is
- *   fetched and held, a w780 backdrop of about 0.7 MB.
+ *   fetched and held, a w1280 backdrop decoded ARGB_8888 (1280 x 720 x 4, about 3.7 MB; 8 MB at 1920).
  * - Play and Details stay put while the pages change under them, so the remote never loses its
  *   place. Left on Play goes back a page, Right on Details goes on a page (both round the ends),
  *   Right on Play and Left on Details move between the two buttons; OK on Play plays; Down goes

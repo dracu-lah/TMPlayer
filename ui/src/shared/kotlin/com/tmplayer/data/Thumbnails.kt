@@ -100,7 +100,9 @@ object Thumbnails {
     /** A decode width under [light]: three fifths, and never below what a small tile needs. */
     // A television always: its posters are drawn about 250 px wide, and each picture decoded
     // larger was a bigger upload to a TV stick's GPU as a row moved (measured on a Mi TV, 1 GB).
-    fun lighter(maxWidth: Int): Int = if (light || com.tmplayer.ui.theme.Motion.television) (maxWidth * 3 / 5).coerceAtLeast(LIGHT_MIN_WIDTH).coerceAtMost(maxWidth) else maxWidth
+    // [full] is for the one wide hero picture, which a television draws across the whole screen: it
+    // skips the television cut (not the "Lighter pictures" setting).
+    fun lighter(maxWidth: Int, full: Boolean = false): Int = if (light || (com.tmplayer.ui.theme.Motion.television && !full)) (maxWidth * 3 / 5).coerceAtLeast(LIGHT_MIN_WIDTH).coerceAtMost(maxWidth) else maxWidth
 
     /** Hands the pictures back: all of them, or half when the system is only asking politely. */
     fun trim(everything: Boolean) {
@@ -316,20 +318,20 @@ object Thumbnails {
     }
 
     /** A poster already decoded, for the first frame. See [online]. */
-    fun peekOnline(url: String, maxWidth: Int): ImageBitmap? = cache.get(onlineKey(url, lighter(maxWidth)))
+    fun peekOnline(url: String, maxWidth: Int, full: Boolean = false): ImageBitmap? = cache.get(onlineKey(url, lighter(maxWidth, full)))
 
     /**
      * A poster from the online metadata providers: [fetch] puts it on the disk (or finds it there),
      * and it is decoded here at [maxWidth] and kept beside the thumbnails, under the same budget.
      */
-    suspend fun online(url: String, wanted: Int, alpha: Boolean = false, fetch: suspend () -> java.io.File?): ImageBitmap? {
-        val maxWidth = lighter(wanted)
+    suspend fun online(url: String, wanted: Int, alpha: Boolean = false, full: Boolean = false, fetch: suspend () -> java.io.File?): ImageBitmap? {
+        val maxWidth = lighter(wanted, full)
         val key = onlineKey(url, maxWidth)
         cache.get(key)?.let { return it }
         val file = withContext(Dispatchers.IO) { runCatching { fetch() }.getOrNull() } ?: return null
         cache.get(key)?.let { return it }
         return withContext(decoding) {
-            runCatching { decodeImageFile(file.path, maxWidth, alpha) }.getOrNull()?.also { cache.put(key, it) }
+            runCatching { decodeImageFile(file.path, maxWidth, alpha, highQuality = full) }.getOrNull()?.also { cache.put(key, it) }
         }
     }
 
@@ -337,16 +339,16 @@ object Thumbnails {
      * The best already decoded copy of the provider's picture [url] for drawing [pixels] wide: the
      * larger copy [sharp] would fetch, else the one named. For the first frame.
      */
-    fun peekSharp(url: String, pixels: Int, maxWidth: Int, sharper: (String, Int) -> String = ::sharperUrl): ImageBitmap? {
-        val larger = sharper(url, lighter(pixels))
-        val decodeWidth = lighter(if (decodesFullSize) maxOf(maxWidth, pixels) else maxWidth)
+    fun peekSharp(url: String, pixels: Int, maxWidth: Int, sharper: (String, Int) -> String = ::sharperUrl, full: Boolean = false): ImageBitmap? {
+        val larger = sharper(url, lighter(pixels, full))
+        val decodeWidth = lighter(if (decodesFullSize) maxOf(maxWidth, pixels) else maxWidth, full)
         return (if (larger != url) cache.get(onlineKey(larger, decodeWidth)) else null)
             // The copy [sharp] last decoded for [url], whatever width asked for it: a tile composed
             // again has not been measured yet, so [pixels] is its default and names a smaller copy
             // than the one its measured width fetched. Missing that, a poster scrolled back to
             // drew nothing on its first frame and faded in again although it was in memory.
             ?: sharpOf.get(url)?.let { (cachedUrl, cachedWidth) -> cache.get(onlineKey(cachedUrl, cachedWidth)) }
-            ?: peekOnline(url, maxWidth)
+            ?: peekOnline(url, maxWidth, full)
     }
 
     /** Which larger copy [sharp] last decoded for a named picture: the named address to the fetched address and decode width. */
@@ -357,24 +359,26 @@ object Thumbnails {
      * desktop), the provider's copy at least [pixels] wide ([sharperUrl]) is fetched in place of
      * the one [url] names, which is only fetched when there is no larger one or it cannot be had.
      * [maxWidth] is the decode width Android samples down to, as for [online]. [sharper] picks the
-     * larger copy; a backdrop passes the provider's ladder on every platform.
+     * larger copy; a backdrop passes the provider's ladder on every platform. [full] keeps a
+     * television's backdrop at the width asked for, in full colour ([lighter], [decodeImageFile]).
      */
     suspend fun sharp(
         url: String,
         pixels: Int,
         maxWidth: Int,
         sharper: (String, Int) -> String = ::sharperUrl,
+        full: Boolean = false,
         fetch: suspend (String) -> java.io.File?,
     ): ImageBitmap? {
-        val larger = sharper(url, lighter(pixels))
+        val larger = sharper(url, lighter(pixels, full))
         if (larger != url) {
             val decodeWidth = if (decodesFullSize) maxOf(maxWidth, pixels) else maxWidth
-            online(larger, decodeWidth) { fetch(larger) }?.let {
-                sharpOf.put(url, larger to lighter(decodeWidth))
+            online(larger, decodeWidth, full = full) { fetch(larger) }?.let {
+                sharpOf.put(url, larger to lighter(decodeWidth, full))
                 return it
             }
         }
-        return online(url, maxWidth) { fetch(url) }
+        return online(url, maxWidth, full = full) { fetch(url) }
     }
 
     /** Always keyed by [maxWidth] since every platform downsamples decoded files to the requested width. */
