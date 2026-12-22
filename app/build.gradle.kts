@@ -511,6 +511,7 @@ android {
                         "com/tmplayer/ui/components/FastScrollerRenderDarkTest*",
                         "com/tmplayer/ui/components/FastScrollerRenderLightTest*",
                         "com/tmplayer/player/PlayerMoreRenderTest*",
+                        "com/tmplayer/player/SubtitleRtlRenderTest*",
                         "com/tmplayer/ui/components/BrandLoaderRenderTest*",
                         "com/tmplayer/ui/components/EmptyAndFillRenderTest*",
                         "com/tmplayer/ui/auth/IntroScreenShots*",

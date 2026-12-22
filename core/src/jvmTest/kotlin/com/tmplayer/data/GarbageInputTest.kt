@@ -365,6 +365,12 @@ class GarbageInputTest {
                 style.mpvScale
                 com.tmplayer.player.SyncDelays.decode(text)
             }
+            // A subtitle file's line: right to left marks (EG-A).
+            survive("CueDirection.mark", text) {
+                com.tmplayer.player.CueDirection.mark(text)
+                com.tmplayer.player.CueDirection.mark(text, markup = true)
+                com.tmplayer.player.CueDirection.embeddings(text)
+            }
             // One video's own look (WP-29 "This video only"): any text reads as a look or as nothing.
             survive("SubtitleStyle.decode", text) {
                 com.tmplayer.player.SubtitleStyle.decode(text)?.summary()
