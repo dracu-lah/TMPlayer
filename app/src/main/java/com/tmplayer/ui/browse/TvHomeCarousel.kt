@@ -172,8 +172,12 @@ internal fun TvFeaturedCarousel(
         val restIndex = picks.indexOfFirst { it.key == turn.loadKey }.coerceAtLeast(0)
         com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex)
         if (count > 1) PrefetchNextHeroLogo(picks[(restIndex + 1) % count])
-        val go: (Int, Int) -> Unit = { to, way ->
-            latest.getOrNull(((to % count) + count) % count)?.let {
+        // Worked out from the page the remote is on at the press, not the one last composed, so no
+        // press of a held key is lost.
+        val go: (Int) -> Unit = { way ->
+            val now = latest
+            val at = now.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
+            now.getOrNull((at + way).mod(now.size.coerceAtLeast(1)))?.let {
                 turn.way = way
                 currentKey = it.key
             }
@@ -255,7 +259,7 @@ internal fun TvFeaturedCarousel(
                         // Back a page, round to the last from the first (as Right on Details goes
                         // round the other way): one press turns the page, the place stays.
                         if (event.type == KeyEventType.KeyDown && event.key == back && count > 1) {
-                            go(index - 1, -1)
+                            go(-1)
                             true
                         } else {
                             false
@@ -269,7 +273,7 @@ internal fun TvFeaturedCarousel(
                     .onFocusChanged { if (it.isFocused) spot.intValue = 1 }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == forward && count > 1) {
-                            go(index + 1, 1)
+                            go(1)
                             true
                         } else {
                             false
@@ -378,6 +382,9 @@ internal class HeroTurn(key: String) {
     /** How many pages have been drawn: a new visit every time one is. */
     var visit by mutableIntStateOf(0)
 
+    /** A key is held or hurried: nothing is loaded until it rests. */
+    var hurrying by mutableStateOf(false)
+
     /** The veil over the picture, 0 to 1. */
     val veil = Animatable(0f)
 
@@ -398,11 +405,13 @@ private fun rememberHeroTurn(key: String, cut: Boolean): HeroTurn {
             turn.shownKey = key
             turn.visit++
         }
+        turn.hurrying = hurried
         if (hurried) {
             turn.veil.snapTo(0f)
             swap()
             delay(HERO_REST_MS)
             turn.loadKey = key
+            turn.hurrying = false
         } else if (cut) {
             turn.veil.snapTo(0f)
             swap()
@@ -442,7 +451,7 @@ private fun TvHeroPage(
     val series = pick.series
     // A show's backdrop rather than one episode's still: the page stands for the whole show.
     val metaState = rememberFeaturedMetaState(pick)
-    val load = turn.loadKey == turn.shownKey
+    val load = !turn.hurrying && turn.loadKey == turn.shownKey
     val meta = metaState.value
     val cover = rememberCover(item, chat)
     // An uploader's advert on the cover is not the hero's picture: the generated cover stands in, and a provider's art still wins.

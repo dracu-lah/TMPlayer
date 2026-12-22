@@ -133,7 +133,11 @@ class TvHeroMotionTest {
         asked.clear()
         rule.mainClock.autoAdvance = false
         repeat(10) {
-            rule.onNode(isRoot()).performKeyInput { pressKey(Key.DirectionRight) }
+            // Down and up at once: pressKey's own hold would add to the tenth of a second.
+            rule.onNode(isRoot()).performKeyInput {
+                keyDown(Key.DirectionRight)
+                keyUp(Key.DirectionRight)
+            }
             rule.mainClock.advanceTimeBy(100)
         }
         rule.mainClock.advanceTimeBy(1_000)

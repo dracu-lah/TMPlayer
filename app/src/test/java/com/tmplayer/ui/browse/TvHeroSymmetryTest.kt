@@ -90,7 +90,7 @@ class TvHeroSymmetryTest {
         Case("name only", "Orbit Nine", facts = NO_FACTS, desc = ""),
         Case("logo and desc", "Orbit Nine", flatLogo(3.5f), NO_FACTS),
         Case("logo and facts", "Orbit Nine", flatLogo(3.5f), desc = ""),
-        Case("show in progress", "Paper Comet", facts = facts(kind = "Series", length = "24 min left", progress = 0.4f)),
+        Case("show in progress", "Orbit Nine", facts = facts(kind = "Series", length = "24 min left", progress = 0.4f)),
     )
 
     private fun start() {
