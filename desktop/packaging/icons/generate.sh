@@ -23,7 +23,7 @@ trap 'rm -rf "$tmp"' EXIT
 card="$tmp/card.svg"
 sed -e '/<rect width="108" height="108"/d' \
     -e 's/viewBox="0 0 108 108" width="108" height="108"/viewBox="30 30 48 48" width="48" height="48"/' \
-    -e 's/a full bleed square of the dark ground (#14141A), never pre-rounded, because every/the card only, on a transparent ground (the Android launcher icon adds the dark ground), because every/' \
+    -e 's/a full bleed square of the graphite ground (#3A3A46), never pre-rounded, because every/the card only, on a transparent ground (the Android launcher icon adds the graphite ground), because every/' \
     "$svg" > "$card"
 grep -q 'viewBox="30 30 48 48"' "$card" || { echo "card.svg crop failed" >&2; exit 1; }
 ! grep -q '<rect' "$card" || { echo "ground rect still present" >&2; exit 1; }

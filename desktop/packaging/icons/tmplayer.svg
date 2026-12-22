@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="30 30 48 48" width="48" height="48" role="img" aria-labelledby="tmplayer-logo-title">
   <title id="tmplayer-logo-title">TMPlayer</title>
   <!--
-    The icon: the card only, on a transparent ground (the Android launcher icon adds the soft white ground), because every
+    The icon: the card only, on a transparent ground (the Android launcher icon adds the graphite ground), because every
     platform masks it itself. The app's Get started mark (rounded tile, 22% corners) sits inside it,
     48 of 108 units across (66% of the launcher circle), the same size and place as the launcher foreground layer. The mark is a gray (#1E1E28) card.
     Source of every icon file; art/make-square-icon.sh says where they are regenerated from.
