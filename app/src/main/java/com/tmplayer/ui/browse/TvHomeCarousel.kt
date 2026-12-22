@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -427,7 +428,7 @@ internal fun TvHeroWords(
     Column(
         modifier
             .fillMaxWidth(TEXT_SHARE)
-            .padding(start = start, bottom = PAGE_PAD + HERO_PILL_HEIGHT + TITLE_GAP)
+            .padding(start = start, bottom = PAGE_PAD + HERO_LARGE_HEIGHT + TITLE_GAP)
             // The room above, as padding would keep it, worked out as the column is measured.
             .layout { measurable, constraints ->
                 val top = (headerFade().toDp() + if (roomy) TITLE_TOP_GAP else TITLE_TOP_GAP_SHORT).roundToPx().coerceAtLeast(0)
@@ -470,17 +471,18 @@ internal fun TvDetailsPill(label: String, onClick: () -> Unit, modifier: Modifie
     val ink by animateColorAsState(if (focused) Tone.onFocusFill else Tone.text, Motion.standard(Motion.Fast), label = "detailsInk")
     Row(
         modifier
-            .heightIn(min = com.tmplayer.ui.browse.HERO_COMPACT_HEIGHT)
+            .widthIn(min = com.tmplayer.ui.browse.HERO_TV_MIN_WIDTH)
+            .heightIn(min = com.tmplayer.ui.browse.HERO_LARGE_HEIGHT)
             .clip(CircleShape)
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
-            .padding(start = 16.dp, end = 20.dp),
+            .padding(horizontal = com.tmplayer.ui.browse.HERO_TV_SIDE_PAD),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        Icon(TmIcons.Info, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
-        Text(label, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 1)
+        Icon(TmIcons.Info, contentDescription = null, tint = ink, modifier = Modifier.size(com.tmplayer.ui.browse.HERO_TV_ICON))
+        Text(label, style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = ink, maxLines = 1)
     }
 }
 
