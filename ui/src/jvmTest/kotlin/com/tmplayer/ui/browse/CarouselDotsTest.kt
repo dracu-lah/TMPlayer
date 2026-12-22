@@ -1,9 +1,13 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -71,6 +75,38 @@ class CarouselDotsTest {
         }
         compose.waitForIdle()
         assertEquals(0, compose.onAllNodesWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun aTurnNeitherRecomposesNorLaysOutPerFrame() {
+        var current by mutableIntStateOf(0)
+        var layouts = 0
+        compose.setContent {
+            CarouselDots(
+                count = 3,
+                current = current,
+                onPick = {},
+                modifier = Modifier.layout { measurable, constraints ->
+                    layouts++
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                },
+                progress = { 0.5f },
+            )
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        fun changes() = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
+        current = 1
+        // The turn's own recomposition and layout.
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val composed = changes()
+        assertTrue("the recomposer is seen", composed > 0)
+        val laidOut = layouts
+        repeat(10) { compose.mainClock.advanceTimeByFrame() }
+        assertEquals(composed, changes())
+        assertEquals(laidOut, layouts)
+        compose.mainClock.autoAdvance = true
     }
 
     @Test
