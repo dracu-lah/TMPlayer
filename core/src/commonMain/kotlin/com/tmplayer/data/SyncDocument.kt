@@ -625,6 +625,7 @@ object SyncDocuments {
         }
         // A watched mark ends a place saved no later than it, here as on the device that marked it
         // (the merge itself keeps to removals). A place saved after the mark is a rewatch, and stays.
+        // Accepted limit: marks never expire, so a device with a slow clock loses its rewatches.
         val localResume = local.resume.associateBy { ProgressKeys.of(it.chatId, it.messageId) }
         val mergedResume = merged.resume.associateBy { ProgressKeys.of(it.chatId, it.messageId) }
         val resumeIn = merged.resume.filter { m ->

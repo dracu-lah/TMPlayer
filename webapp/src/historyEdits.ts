@@ -4,6 +4,7 @@
 // remote cannot reach the toast, so there the caller asks first and no Undo is offered.
 import { t } from './i18n'
 import { removeFromHistory, removeLater, restoreHistory, restoreLater } from './store'
+import { syncOn } from './sync'
 import { showToast } from './ui/Toast'
 
 let busy = false
@@ -21,7 +22,7 @@ export async function removeWithUndo(ids: string[], undo = true): Promise<number
         showToast({
             kind: 'success',
             text: t('browse.removed_from_history', { count: removed.count }),
-            action: undo ? { label: t('browse.undo'), run: () => restoreHistory(removed.snapshot) } : undefined,
+            action: undo ? { label: t('browse.undo'), run: () => restoreHistory(removed.snapshot, syncOn() ? Date.now() : undefined) } : undefined,
         })
         return removed.count
     } finally {

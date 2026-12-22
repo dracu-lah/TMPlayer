@@ -228,18 +228,24 @@ object HistoryEdits {
     }
 
     /**
-     * Once per profile: places left behind by a finish that a later save undid (before 1.29.13).
-     * A watched video loses its place when the place is at [ResumeRules.MOVING_ON_FRACTION] or
-     * later, or no newer than the mark. A real rewatch stays, and no mark is touched.
+     * Once per profile: places left behind by a finish (before 1.29.13). A watched video loses a
+     * place no newer than its mark; one saved after the mark is a rewatch and stays. The removal is
+     * dated just after the place itself, so another device's newer, not yet synced one survives.
      */
     suspend fun tidyFinished(settings: SettingsStore, watched: WatchedStore) {
         if (settings.finishedPlacesTidied()) return
         val marks = watched.history.first().associateBy { it.key }
-        val stale = settings.continueWatching.first().filter { record ->
-            val mark = marks[ProgressKeys.of(record.chatId, record.messageId)] ?: return@filter false
-            record.fraction >= ResumeRules.MOVING_ON_FRACTION || record.updatedAt <= mark.watchedAt
+        val stale = settings.continueWatching.first()
+            .associateBy { ProgressKeys.of(it.chatId, it.messageId) }
+            .filter { (key, record) -> record.updatedAt <= (marks[key]?.watchedAt ?: Long.MIN_VALUE) }
+        val taken = settings.takeResume(stale.keys)
+        // Out of the base, or the next sync dates the removal after the last one instead.
+        if (stale.isNotEmpty()) {
+            val base = settings.resumeSyncBaseNow()
+            settings.setResumeSyncBase(base.copy(resumeKeys = base.resumeKeys - stale.keys))
         }
-        pushLater(settings, settings.takeResume(stale.map { ProgressKeys.of(it.chatId, it.messageId) }).isNotEmpty())
+        for ((key, record) in stale) settings.noteResumeRemovals(listOf(key), record.updatedAt + 1)
+        pushLater(settings, taken.isNotEmpty())
         settings.setFinishedPlacesTidied()
     }
 

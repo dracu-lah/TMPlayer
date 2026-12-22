@@ -3176,13 +3176,8 @@ private fun Root() {
         )
 
         markWatchedAsk?.let { (item, _, mark) ->
-            // Mark as unwatched is one press away, but the place is forgotten, so it is asked, and
-            // focus starts on Cancel.
-            TvConfirm(
-                title = L.browseMarkWatchedTitle,
-                message = L.browseMarkWatchedMessage(com.tmplayer.ui.browse.continueCardTitle(item, L.messages).ifBlank { item.title }),
-                confirmLabel = L.gridMarkWatched,
-                destructive = false,
+            com.tmplayer.ui.browse.MarkWatchedConfirm(
+                item = item,
                 onConfirm = {
                     markWatchedAsk = null
                     mark()

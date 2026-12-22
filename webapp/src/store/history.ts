@@ -183,8 +183,9 @@ export async function clearHistory(): Promise<HistorySnapshot | null> {
     return snap
 }
 
-export function restoreHistory(snap: HistorySnapshot) {
-    for (const [k, v] of snap.resumes) write(k, v)
+/** `at` (sync on): the places are dated now, or a removal already in the sync file takes them again. */
+export function restoreHistory(snap: HistorySnapshot, at?: number) {
+    for (const [k, v] of snap.resumes) write(k, at ? { ...v, time: at } : v)
     for (const [k, v] of snap.watched) write(k, v)
     setWatchedTick(watchedTick() + 1)
 }

@@ -137,4 +137,48 @@ class RemovedPlaceSyncTest {
 
     @Test
     fun `one device, sync on, mark as watched`() = oneDevice(true, false) { HistoryEdits.markWatched(settings, watched, it, "Show") }
+
+    private val newerAt = now - 3_000
+
+    /** The upgrading device's stale place goes; the other device's newer, unsynced rewatch stays. */
+    @Test
+    fun `tidy drops a stale place without taking another device's newer rewatch`() = kotlinx.coroutines.runBlocking {
+        val stale = place(now - day)
+        settings.importSyncedResume(stale, 1, stale.title, "Show")
+        watched.markWatched(mark(now - day + 1_000))
+        settings.setResumeSyncBase(SyncBase(resumeKeys = setOf("-100_5"), at = now - 1_000))
+        HistoryEdits.tidyFinished(settings, watched)
+        assertEquals(emptyList<ResumeRecord>(), settings.continueWatching.first())
+        val other = SyncDocument(account = 1, resume = listOf(place(newerAt)))
+        val merged = SyncDocuments.merge(other, syncFile(settings.resumeSyncBaseNow()), System.currentTimeMillis())
+        assertEquals(listOf(newerAt), merged.resume.map { it.updatedAt })
+        assertEquals(emptySet<String>(), SyncDocuments.apply(other, merged).resumeOut.keys)
+    }
+
+    @Test
+    fun `tidy keeps a rewatch at 85 percent`() = kotlinx.coroutines.runBlocking {
+        val rewatch = place(now).copy(positionMs = 2_295_000L)
+        watched.markWatched(mark(now - day))
+        settings.importSyncedResume(rewatch, 1, rewatch.title, "Show")
+        HistoryEdits.tidyFinished(settings, watched)
+        assertEquals(listOf(2_295_000L), settings.continueWatching.first().map { it.positionMs })
+    }
+
+    @Test
+    fun `undo after a sync keeps the place`() = kotlinx.coroutines.runBlocking {
+        settings.setResumeSync(true)
+        val saved = place(System.currentTimeMillis() - day)
+        settings.importSyncedResume(saved, 1, saved.title, "Show")
+        val undo = HistoryEdits.removeVideo(settings, watched, saved.toMediaItem())
+        val pushed = SyncDocuments.merge(
+            SyncDocument(account = 1, resume = listOf(saved)),
+            syncFile(SyncBase(resumeKeys = setOf("-100_5"), at = System.currentTimeMillis() - 1_000)),
+            System.currentTimeMillis(),
+        )
+        HistoryEdits.undo(settings, watched, undo)
+        val local = syncFile()
+        val merged = SyncDocuments.merge(pushed, local, System.currentTimeMillis())
+        assertEquals(1, merged.resume.size)
+        assertEquals(emptySet<String>(), SyncDocuments.apply(local, merged).resumeOut.keys)
+    }
 }

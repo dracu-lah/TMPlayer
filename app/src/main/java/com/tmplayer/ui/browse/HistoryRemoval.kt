@@ -8,9 +8,11 @@ import com.tmplayer.App
 import com.tmplayer.data.Failures
 import com.tmplayer.data.HistoryEdits
 import com.tmplayer.data.HistoryUndo
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.i18n.L
+import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.rememberActionToast
 import com.tmplayer.ui.components.showMessage
@@ -60,4 +62,21 @@ internal fun rememberHistoryRemoval(): HistoryRemoval {
     val touch = isTouch()
     val undoToast = rememberActionToast()
     return remember(context, touch, undoToast) { HistoryRemoval(context.applicationContext, touch, undoToast) }
+}
+
+/**
+ * A television's question before Mark as watched forgets a place. Mark as unwatched is one press
+ * away, so focus starts on the answer: a second OK does it rather than cancelling unseen.
+ */
+@Composable
+internal fun MarkWatchedConfirm(item: MediaItem, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    TvConfirm(
+        title = L.browseMarkWatchedTitle,
+        message = L.browseMarkWatchedMessage(continueCardTitle(item, L.messages).ifBlank { item.title }),
+        confirmLabel = L.gridMarkWatched,
+        destructive = false,
+        focusConfirm = true,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }

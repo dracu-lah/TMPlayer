@@ -5281,11 +5281,21 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 val now = prefs[stringPreferencesKey("meta_$ids")]?.let(ResumeRecord::updatedAtOf)
                 if (prefs[longPreferencesKey("resume_$ids")] != null && now != null && now > then) continue
                 for ((name, value) in lines) prefs.putRaw(name, value)
+                // With sync on the file may hold the removal already: dated now, or it goes again.
+                if (prefs[RESUME_SYNC] == true) prefs.redate("meta_$ids", ids, System.currentTimeMillis())
                 // Back: its removal no longer stands (HX96 review).
                 prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
             }
             evictOldestHistory(prefs)
         }
+    }
+
+    private fun MutablePreferences.redate(name: String, ids: String, at: Long) {
+        val key = stringPreferencesKey(name)
+        val r = this[key]?.let { ResumeRecord.decode(ids, it, 0L, 0L) } ?: return
+        this[key] = ResumeRecord.encode(
+            r.fileId, r.title, r.chatTitle, r.sizeBytes, r.durationSec, at, r.localPath, r.state, r.fileName, r.caption,
+        )
     }
 
     companion object {

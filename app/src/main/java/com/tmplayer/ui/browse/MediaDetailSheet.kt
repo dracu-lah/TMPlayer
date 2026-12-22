@@ -224,6 +224,8 @@ internal fun MediaDetailOpened(
             message = s.browseRemoveFromHistoryMessage(rememberVideoName(item)),
             detail = s.browseRemoveSelectedDetail,
             confirmLabel = s.commonRemove,
+// Undone by watching again, so a second OK does it rather than cancelling unseen.
+focusConfirm = true,
             onConfirm = {
                 confirmingHistory = false
                 removeFromHistory()
