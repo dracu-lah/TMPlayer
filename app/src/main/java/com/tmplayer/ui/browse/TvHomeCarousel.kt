@@ -450,7 +450,7 @@ internal fun TvHeroWords(
         )
         // Ten-foot sizes: the marks at 24 dp (16 dp is a phone's), two lines for them so none is
         // clipped, three of the overview where the hero has the room for them.
-        FeaturedInfo(pick, meta, overviewLines = if (roomy) 3 else 2, scoreLogoHeight = 24.dp, scoreLines = if (roomy) 2 else 1, leftSec = leftSec, extras = extras)
+        FeaturedInfo(pick, meta, overviewLines = if (roomy) 3 else 2, leftSec = leftSec, extras = extras)
     }
     }
 }

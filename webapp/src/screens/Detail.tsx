@@ -13,7 +13,6 @@ import { scrollBehavior } from '../ui/motion'
 import { Icon } from '../ui/Icon'
 import { blurredNow } from '../ui/sensitive'
 import { SensitiveVeil } from '../ui/SensitiveVeil'
-import { TmdbMark } from '../ui/TmdbMark'
 import { TitleLogo } from '../ui/TitleLogo'
 import { openTrailer } from '../ui/TrailerSheet'
 import { inApp, isValidKey, watchUrl } from '../ui/trailer'
@@ -378,12 +377,9 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                                 <p class="detail-genres">{genres()}</p>
                             </Show>
                             <Show when={extras()?.rating}>
-                                {/* TMDB's score (MetaScore): its mark and the number out of ten. */}
                                 <p class="detail-scores">
-                                    <span class="detail-score" role="img" aria-label={t('metadata.score_out_of_ten', { site: provider(), score: extras()!.rating! })}>
-                                        <Show when={provider() === 'TMDB'}><TmdbMark height={14} /></Show>
-                                        <Show when={provider() !== 'TMDB'}><span>{provider()}</span></Show>
-                                        <span>{extras()!.rating!.toFixed(1)}</span>
+                                    <span class="detail-score" aria-label={t('metadata.score_out_of_ten', { site: provider(), score: extras()!.rating! })}>
+                                        {provider()} {extras()!.rating!.toFixed(1)}
                                     </span>
                                 </p>
                             </Show>

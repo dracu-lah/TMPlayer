@@ -674,34 +674,25 @@ internal fun detailPrimaryLabel(
     else -> row.label
 }
 
-/** Picks the one primary rating score for a compact detail badge row, or null when unscored. */
-internal fun primaryScoreOf(
-    extras: com.tmplayer.online.MetaExtras?,
-    provider: MetaProvider = MetaProvider.Tmdb,
-): MetaScore? {
-    extras ?: return null
-    val all = extras.withProviderScore(provider).scores
-    return all.firstOrNull { it.source == ScoreSource.Imdb }
-        ?: all.firstOrNull { it.source == ScoreSource.Tmdb }
-        ?: all.firstOrNull()
-}
-
 /**
- * Single clean badge row for portrait phone detail: primary rating chip (e.g. `8.6`) + quality chip
+ * Single clean badge row for portrait phone detail: the named scores ([NamedScores]) + quality chip
  * (e.g. `1080p`), holding a fixed 26 dp height while [hold] is active so late score arrival never
  * shifts Play, and collapsing completely on lean unmatched videos.
  */
 @Composable
 internal fun HeroBadgeRow(
-    score: MetaScore?,
+    extras: com.tmplayer.online.MetaExtras?,
+    provider: MetaProvider,
     quality: String?,
     hold: Boolean,
     waiting: Boolean,
     modifier: Modifier = Modifier,
     centered: Boolean = true,
 ) {
-    if (score == null && quality == null && !hold) return
-    val s = LocalStrings.current
+    val scored = remember(extras, provider) {
+        extras != null && MetaScore.detailPick(extras.withProviderScore(provider).scores).isNotEmpty()
+    }
+    if (!scored && quality == null && !hold) return
     Row(
         modifier
             .then(if (centered) Modifier.fillMaxWidth() else Modifier)
@@ -712,43 +703,8 @@ internal fun HeroBadgeRow(
         ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (score != null) {
-            val whole = score.value.roundToInt()
-            val percent = score.source == ScoreSource.RottenTomatoes || score.source == ScoreSource.AniList
-            val text = when {
-                percent -> s.formatter.percent((whole + 0.5) / 100.0)
-                score.outOfHundred -> s.formatter.number(whole)
-                else -> s.formatter.decimal(score.value, 1)
-            }
-            val site = when (score.source) {
-                ScoreSource.Imdb -> "IMDb"
-                ScoreSource.RottenTomatoes -> "Rotten Tomatoes"
-                ScoreSource.Metacritic -> "Metacritic"
-                ScoreSource.Tmdb -> "TMDB"
-                ScoreSource.AniList -> "AniList"
-                ScoreSource.TvMaze -> "TVmaze"
-            }
-            val spoken = when {
-                percent -> s.metadataScorePerCent(site = site, score = s.formatter.number(whole))
-                score.outOfHundred -> s.metadataScoreOutOfHundred(site = site, score = text)
-                else -> s.metadataScoreOutOfTen(site = site, score = text)
-            }
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(RATING_BADGE_GREEN)
-                    .semantics(mergeDescendants = true) { contentDescription = spoken }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                )
-            }
+        if (scored && extras != null) {
+            com.tmplayer.ui.online.NamedScores(extras, provider = provider, style = MaterialTheme.typography.labelMedium)
         } else if (hold && waiting && quality == null) {
             SkeletonBox(
                 rememberShimmer(),
@@ -775,8 +731,6 @@ internal fun HeroBadgeRow(
         }
     }
 }
-
-private val RATING_BADGE_GREEN = Color(0xFF1F8A3B)
 
 /**
  * Round secondary icon button placed right beside [HeroPill] on compact touch detail (Download /

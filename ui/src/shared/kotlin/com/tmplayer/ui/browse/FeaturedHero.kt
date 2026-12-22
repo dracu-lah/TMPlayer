@@ -53,7 +53,7 @@ import com.tmplayer.i18n.Messages
 import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.ui.online.MetaScoresRow
+import com.tmplayer.ui.online.RatingLine
 import com.tmplayer.ui.online.rememberMetaExtras
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
@@ -108,8 +108,6 @@ fun FeaturedInfo(
     modifier: Modifier = Modifier,
     overviewLines: Int = 3,
     textAlign: TextAlign = TextAlign.Start,
-    scoreLogoHeight: androidx.compose.ui.unit.Dp = 16.dp,
-    scoreLines: Int = 1,
     /** The time left of a film being watched, in seconds ([SeriesWatch.leftSec]); null for none. */
     leftSec: Long? = null,
     /** What the provider has beyond the name; only a test gives it, the page asks for it here. */
@@ -135,17 +133,7 @@ fun FeaturedInfo(
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
         )
-        // The first three sites' scores, on one line, each with its mark.
-        extras?.let {
-            MetaScoresRow(
-                it,
-                Modifier.padding(top = INFO_GAP),
-                maxLines = scoreLines,
-                limit = 3,
-                centered = textAlign == TextAlign.Center,
-                logoHeight = scoreLogoHeight,
-            )
-        }
+        extras?.let { RatingLine(it, Modifier.padding(top = INFO_GAP), meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb) }
         if (overview.isNotEmpty() && overviewLines > 0) {
             val style = MaterialTheme.typography.bodyMedium
             Text(

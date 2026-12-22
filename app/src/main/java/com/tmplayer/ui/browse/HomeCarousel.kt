@@ -676,7 +676,7 @@ private const val SEPARATOR = "  ·  "
 
 /** The most a title logo takes over the phone's carousel: about two lines of the name. */
 private val LOGO_MAX_WIDTH = 260.dp
-private val LOGO_MAX_HEIGHT = 84.dp
+private val LOGO_MAX_HEIGHT = 96.dp
 
 /** A logo on its side, where the height is short: about one line and a half of the name. */
 private val WIDE_LOGO_MAX_HEIGHT = 64.dp

@@ -23,7 +23,7 @@ import { featuredFactsLine } from '../screens/featuredFacts'
 import { settings } from '../store'
 import { detailPath, shortLength, tileCard, useProgress, watchPath } from '../screens/VideoList'
 import { TitleLogo } from '../ui/TitleLogo'
-import { TmdbMark } from '../ui/TmdbMark'
+import { Rating } from '../ui/Rating'
 import { VersionFooter } from '../ui/VersionFooter'
 import { createFocusMap, resting } from './focus'
 import type { HomeRow, Tile } from '../tg/types'
@@ -490,7 +490,7 @@ const countOf = (n: unknown): number | null => (typeof n === 'number' && Number.
  * One page's words over Play and Details (TvHomeCarousel's column): the title's logo where TMDB has
  * one, in a 340 by 56 dp box (TV_LOGO_MAX_*), the name in type until it is clear there is none;
  * the facts line as the apps write it (kind, year, two genres, a film's length or a show's
- * seasons); and the score with its site's mark. Lookups off or no question to ask: the name at
+ * seasons); and one rating. Lookups off or no question to ask: the name at
  * once, no placeholder. What the worker answers is checked before it is drawn.
  */
 function TvHeroWords(props: { tile: Tile; title: string }) {
@@ -532,7 +532,7 @@ function TvHeroWords(props: { tile: Tile; title: string }) {
             { film: t('home.featured_film'), series: t('home.featured_series'), length: shortLength, seasons: (count) => t('metadata.seasons', { count }) },
         )
     }
-    // The anime provider answers for a fansub name; its score says so, with its name for a mark.
+    // The anime provider answers for a fansub name; its score says so to a screen reader.
     const site = () => (found()?.source === 'anilist' ? 'AniList' : 'TMDB')
     const score = () => scoreOf(extras())
     return (
@@ -540,23 +540,8 @@ function TvHeroWords(props: { tile: Tile; title: string }) {
             <TitleLogo level={2} class="tv-hero-title" name={props.title} extras={extras()} pending={pending()} />
             <p class="tv-hero-facts">{facts()}</p>
             {/* The score's line is always there, empty until the extras come, so the logo and facts above it never jump. */}
-            <p
-                class="tv-hero-score"
-                classList={{ empty: !score() }}
-                role={score() ? 'img' : undefined}
-                aria-hidden={score() ? undefined : 'true'}
-                aria-label={score() ? t('metadata.score_out_of_ten', { site: site(), score: score()! }) : undefined}
-            >
-                <Show when={score()}>
-                    {(value) => (
-                        <>
-                            <Show when={site() === 'TMDB'} fallback={<span class="tv-hero-site">{site()}</span>}>
-                                <TmdbMark height={14} />
-                            </Show>
-                            <span>{value().toFixed(1)}</span>
-                        </>
-                    )}
-                </Show>
+            <p class="tv-hero-score" classList={{ empty: !score() }} aria-hidden={score() ? undefined : 'true'}>
+                <Show when={score()}>{(value) => <Rating class="" value={value()} site={site()} />}</Show>
             </p>
         </div>
     )

@@ -586,9 +586,6 @@ private fun FactsBlock(page: DetailPage, holds: Holds, centered: Boolean) {
         val quality = remember(page.item, rawFacts) {
             com.tmplayer.data.VideoCopies.qualityLabel(page.item) ?: rawFacts.resolution
         }
-        val score = remember(page.extras, page.meta?.provider) {
-            primaryScoreOf(page.extras, page.meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb)
-        }
         val waiting = !page.extrasState.settled && !holds.expired
         val facts = remember(page.item, page.meta, page.extras, page.chatTitle, page.finished, unmatched, s) {
             portraitVideoFacts(page, parsedYear ?: page.meta?.year, unmatched, s)
@@ -600,7 +597,8 @@ private fun FactsBlock(page: DetailPage, holds: Holds, centered: Boolean) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HeroBadgeRow(
-                score = if (unmatched) null else score,
+                extras = if (unmatched) null else page.extras,
+                provider = page.meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb,
                 quality = quality,
                 hold = holds.metaLines && !unmatched,
                 waiting = waiting,
