@@ -44,7 +44,9 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.desktop.DesktopPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -886,6 +888,8 @@ class PlayerMouseTest {
         override suspend fun open(): MediaData = UriMediaData("night-train.mkv")
         /** What the chat answers for the episodes either side; none unless a test sets them. */
         var steps = Episodes()
+        var timed = emptyList<com.tmplayer.online.SkipSegment>()
+        override suspend fun skipTimes() = timed
         val switchedTo = mutableListOf<MediaItem>()
         override suspend fun episodes() = steps
         override fun episode(other: MediaItem): PlayerMedia {

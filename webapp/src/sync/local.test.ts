@@ -19,7 +19,7 @@ const coreFile = async (): Promise<SyncDoc> => {
 function recorder() {
     const log: string[] = []
     const writer: Writer = {
-        putResume: (r) => log.push(`resume ${r.chatId}:${r.messageId} ${r.position}/${r.length} @${r.time}`),
+        putResume: (r) => void log.push(`resume ${r.chatId}:${r.messageId} ${r.position}/${r.length} @${r.time}`),
         dropResume: (c, m) => log.push(`unresume ${c}:${m}`),
         putWatched: (c, m, t) => void log.push(`watched ${c}:${m} @${t}`),
         dropWatched: (c, m) => log.push(`unwatched ${c}:${m}`),
@@ -271,12 +271,21 @@ test('a removal noted here is sent although the last sync never held the place',
     assert.deepEqual(doc.removed.map((r) => `${r.list}:${r.key}@${r.at}`), [`resume:${keyOf(1, tdlibMessageId(2))}@${NOW - 1_000}`])
 })
 
-test('a place older than the watched mark is merged away and dropped here; a rewatch stays', () => {
-    const at = (time: number) => collect(lists({ resumes: [{ chatId: 1, messageId: 2, position: 60, length: 100, time }] }), noBase(), emptyDoc(1), 1, NOW, 'web')
+test('a noted removal travels although the last sync never held the place; a watched mark ends an older one here, a rewatch stays', async () => {
+    const key = keyOf(1, tdlibMessageId(2))
+    const local = collect(lists({ tombs: [{ list: 'resume', key, at: NOW - 1_000 }] }), noBase(), emptyDoc(1), 1, NOW, 'web')
+    assert.deepEqual(local.removed, [{ list: 'resume', key, at: NOW - 1_000 }])
+    const place = (at: number) => collect(lists({ resumes: [{ chatId: 1, messageId: 2, position: 2_376, length: 2_700, time: at }] }), noBase(), emptyDoc(1), 1, NOW, 'web')
     const marked = collect(lists({ watched: [{ chatId: 1, messageId: 2, time: NOW - 1_000 }] }), noBase(), emptyDoc(1), 1, NOW, 'web')
-    const older = at(NOW - 5_000)
+    const older = place(NOW - 86_400_000)
     const merged = mergeCounting(older, marked, NOW).doc
-    assert.equal(merged.resume.length, 0)
-    assert.deepEqual([...apply(older, merged).resumeOut.keys()], [keyOf(1, tdlibMessageId(2))])
-    assert.equal(mergeCounting(at(NOW - 500), marked, NOW).doc.resume.length, 1)
+    assert.deepEqual([...apply(older, merged).resumeOut.keys()], [key])
+    assert.equal(apply(marked, merged).resumeIn.length, 0)
+    const rewatch = mergeCounting(place(NOW), marked, NOW).doc
+    assert.equal(apply(place(NOW), rewatch).resumeOut.size, 0)
+    assert.equal(apply(marked, rewatch).resumeIn.length, 1)
+    // Removed here while the sync ran: the writer says no, and the place is not counted as held.
+    const { writer } = recorder()
+    const done = await applyLocal(apply(emptyDoc(1), older), { ...writer, putResume: () => false })
+    assert.equal(done.resumed.size, 0)
 })

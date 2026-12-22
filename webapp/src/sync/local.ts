@@ -157,6 +157,13 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
     for (const t of lists.tombs) if (t.list === 'resume' || t.list === 'favourite') noted.set(`${t.list}|${t.key}`, t.at)
     for (const key of base.resumeKeys) if (!held.has(key)) removed.push({ list: 'resume', key, at: baseRemovalAt(noted.get(`resume|${key}`), base.at, now) })
     for (const id of base.favourites) if (!starred.has(id)) removed.push({ list: 'favourite', key: String(id), at: baseRemovalAt(noted.get(`favourite|${id}`), base.at, now) })
+    // A noted removal is said again whether or not the last sync held the entry (SyncDocuments.collect).
+    const synced = new Set([...base.resumeKeys.map((k) => `resume|${k}`), ...base.favourites.map((id) => `favourite|${id}`)])
+    for (const t of lists.tombs) {
+        if ((t.list !== 'resume' && t.list !== 'favourite') || !(t.at > 0 && t.at <= now) || !validKey(t.list, t.key) || synced.has(`${t.list}|${t.key}`)) continue
+        if (t.list === 'resume' ? held.has(t.key) : starred.has(Number(t.key))) continue
+        removed.push({ list: t.list, key: t.key, at: t.at })
+    }
 
     // Poster picks and renames are the corrections the web has: each joined to the other lines the file holds for that video.
     const others = new Map(remote.corrections.map((c) => [keyOf(c.chat, c.msg), c] as const))
@@ -233,7 +240,8 @@ export function baseRemovalAt(noted: number | undefined, baseAt: number, now: nu
 
 /** What a merged file writes into this device's lists. Every method is quiet (no removal noted) and keeps the times the file gave. */
 export interface Writer {
-    putResume(r: { chatId: number; messageId: number; position: number; length: number; time: number }): void
+    /** False: removed here after that save, so not written. */
+    putResume(r: { chatId: number; messageId: number; position: number; length: number; time: number }): Promise<boolean | void> | boolean | void
     dropResume(chatId: number, messageId: number): void
     putWatched(chatId: number, messageId: number, time: number): Promise<void> | void
     dropWatched(chatId: number, messageId: number): void
@@ -269,7 +277,8 @@ export async function applyLocal(apply: SyncApply, writer: Writer, budget = LATE
     for (const r of apply.resumeIn) {
         const messageId = webMessageId(r.msg)
         if (messageId === null || !(r.positionMs > 0)) continue
-        writer.putResume({ chatId: r.chat, messageId, position: Math.floor(r.positionMs / 1000), length: Math.round(r.durationMs / 1000), time: r.updatedAt })
+        const wrote = await writer.putResume({ chatId: r.chat, messageId, position: Math.floor(r.positionMs / 1000), length: Math.round(r.durationMs / 1000), time: r.updatedAt })
+        if (wrote === false) continue
         resumed.add(keyOf(r.chat, r.msg))
         changes++
     }

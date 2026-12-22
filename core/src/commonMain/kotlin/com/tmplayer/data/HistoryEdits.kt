@@ -16,6 +16,8 @@ class HistoryUndo internal constructor(
     internal val marked: List<Pair<Long, Long>> = emptyList(),
     /** The shows whose up next card this removal took, each with when it was removed before. */
     internal val dismissed: Map<String, Long?> = emptyMap(),
+    /** The videos a Mark as watched noted as removed for the other devices, which Undo forgets. */
+    internal val noted: List<String> = emptyList(),
 ) {
     /** Nothing was there to take, as when the same card is removed twice. */
     val isEmpty: Boolean get() = resume.isEmpty() && marks.isEmpty() && later.isEmpty() && marked.isEmpty() && dismissed.isEmpty()
@@ -156,12 +158,14 @@ object HistoryEdits {
         val card = continuing.firstOrNull { it.chatId == item.chatId && it.messageId == item.messageId }
         val own = idsOf(item)
         val resume = settings.takeResume((own + (card?.let { idsOf(it, continuing) } ?: emptyList())).distinct())
+        // Also with no place here: another device may hold one.
+        val noted = settings.noteResumeRemovals(own, now)
         val later = watched.watchLater.take(own)
         val earlier = watched.takeMarks(own)
         watched.markWatched(WatchedRecord.of(item, chatTitle, now, manual = true), copies = item.versions)
-        pushLater(settings, resume.isNotEmpty())
+        pushLater(settings, true)
         val marked = (listOf(item) + item.versions).map { it.chatId to it.messageId }.distinct()
-        return HistoryUndo(resume, earlier, later, 1, marked)
+        return HistoryUndo(resume, earlier, later, 1, marked, noted = noted)
     }
 
     /**
@@ -188,7 +192,8 @@ object HistoryEdits {
             WatchedRecord.of(item, chatTitle, now - (videos.size - 1 - index), manual = true)
         }
         watched.markAllWatched(records, videos.flatMap { it.versions })
-        pushLater(settings, resume.isNotEmpty())
+        // The marks alone end the other devices' places (SyncDocuments.merge).
+        pushLater(settings, true)
         val written = videos.flatMap { listOf(it) + it.versions }
             .filter { ProgressKeys.of(it.chatId, it.messageId) !in already }
             .map { it.chatId to it.messageId }.distinct()
@@ -214,6 +219,7 @@ object HistoryEdits {
     suspend fun undo(settings: SettingsStore, watched: WatchedStore, undo: HistoryUndo) {
         // A tick Mark as watched made goes first, so the tick it replaced (if any) goes back after.
         watched.markUnwatchedMany(undo.marked)
+        settings.forgetResumeRemovals(undo.noted)
         settings.putBackResume(undo.resume)
         watched.putBackMarks(undo.marks)
         watched.watchLater.putBack(undo.later)

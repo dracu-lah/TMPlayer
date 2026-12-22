@@ -654,6 +654,9 @@ private class PlayerSession(
     var handOffAllowed by androidx.compose.runtime.mutableStateOf(false)
     val castState get() = castStateState.value
     lateinit var copies: List<MediaItem>
+
+    /** [copies], or none before they are read. */
+    fun copiesNow(): List<MediaItem> = if (::copies.isInitialized) copies else emptyList()
     lateinit var qualities: List<com.tmplayer.data.TelegramQuality>
     var storyboard: DesktopStoryboard? = null
     var frameSource: FrameSource? = null
@@ -882,7 +885,7 @@ private class PlayerSession(
             val flushed = runCatching {
                 when {
                     forget -> {
-                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList())
+                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = copiesNow())
                         true
                     }
                     heartbeat && !leaving ->
@@ -1296,7 +1299,7 @@ private class PlayerSession(
             markedHere.add(key)
             val chat = item.chatId
             val message = item.messageId
-            recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList()) }
+            recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message, owner = accountOwner, copies = copiesNow()) }
             showFlash(Flash.Kind.Text, L.playerMarkedWatched)
         }
     }
@@ -3068,7 +3071,7 @@ private fun PlayerSession.Ending() {
             return@LaunchedEffect
         }
         recordWatched(current, status.durationMs, manual = false)
-        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList()) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = copiesNow()) }
         val next = episodes.next
         val autoplays = next != null && autoplayNext && !nextUpDismissed
         if (sleepAtTheEnd) {
@@ -3154,7 +3157,7 @@ private fun PlayerSession.Ending() {
     LaunchedEffect(earlyCredits && nextUpVisible && nextUpSeconds <= 0) {
         if (!(earlyCredits && nextUpVisible && nextUpSeconds <= 0) || next == null) return@LaunchedEffect
         recordWatched(current, status.durationMs, manual = false)
-        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = if (::copies.isInitialized) copies else emptyList()) }
+        val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = copiesNow()) }
         if (StillWatching.askBeforeAutoplay(autoplayedInARow)) {
             askStillWatching(s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT), next, ended = true)
         } else {

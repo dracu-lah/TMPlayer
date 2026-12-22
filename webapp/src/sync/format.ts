@@ -379,14 +379,6 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
     }
     const removedAt = (list: SyncList, key: string) => removalAt.get(`${list}|${key}`) ?? Number.MIN_SAFE_INTEGER
 
-    const resumeAll = [...groupBy([...a.resume, ...b.resume], resumeKey)]
-        .flatMap(([key, all]) => {
-            const kept = all.filter((r) => r.updatedAt >= removedAt('resume', key))
-            return kept.length ? [newest(kept, (r) => r.updatedAt, (r) => r.positionMs)] : []
-        })
-        .sort((x, y) => y.updatedAt - x.updatedAt || (resumeKey(x) < resumeKey(y) ? -1 : 1))
-    const resume = resumeAll.slice(0, MAX_RESUME)
-
     const watchedAll = [...groupBy([...a.watched, ...b.watched], watchedKey)]
         .flatMap(([key, all]) => {
             const kept = all.filter((w) => w.watchedAt >= removedAt('watched', key))
@@ -394,6 +386,14 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
         })
         .sort((x, y) => y.watchedAt - x.watchedAt || (watchedKey(x) < watchedKey(y) ? -1 : 1))
     const watched = watchedAll.slice(0, MAX_WATCHED)
+
+    const resumeAll = [...groupBy([...a.resume, ...b.resume], resumeKey)]
+        .flatMap(([key, all]) => {
+            const kept = all.filter((r) => r.updatedAt >= removedAt('resume', key))
+            return kept.length ? [newest(kept, (r) => r.updatedAt, (r) => r.positionMs)] : []
+        })
+        .sort((x, y) => y.updatedAt - x.updatedAt || (resumeKey(x) < resumeKey(y) ? -1 : 1))
+    const resume = resumeAll.slice(0, MAX_RESUME)
 
     const laterAll = [...groupBy([...a.later, ...b.later], laterId)]
         .flatMap(([id, all]) => {
@@ -533,19 +533,6 @@ export function apply(local: SyncDoc, merged: SyncDoc): SyncApply {
     const removalAt = new Map(merged.removed.map((r) => [`${r.list}|${r.key}`, r.at] as const))
     const removedAt = (list: SyncList, key: string) => removalAt.get(`${list}|${key}`)
 
-    const localResume = new Map(local.resume.map((r) => [resumeKey(r), r]))
-    const mergedResume = new Map(merged.resume.map((r) => [resumeKey(r), r]))
-    const resumeIn = merged.resume.filter((m) => {
-        const mine = localResume.get(resumeKey(m))
-        return !mine || mine.updatedAt < m.updatedAt
-    })
-    const resumeOut = new Map<string, number>()
-    for (const [key, mine] of localResume) {
-        if (mergedResume.has(key)) continue
-        const at = removedAt('resume', key)
-        if (at !== undefined && at > mine.updatedAt) resumeOut.set(key, at)
-    }
-
     const localWatched = new Map(local.watched.map((w) => [watchedKey(w), w]))
     const mergedWatched = new Map(merged.watched.map((w) => [watchedKey(w), w]))
     const watchedIn: WatchedRec[] = []
@@ -568,6 +555,27 @@ export function apply(local: SyncDoc, merged: SyncDoc): SyncApply {
         const times = [localWatched.get(key)?.watchedAt, mergedWatched.get(key)?.watchedAt].filter((t): t is number => t !== undefined)
         return times.length ? Math.max(...times) : null
     }
+    // A watched mark ends a place saved no later than it, here as on the device that marked it (the
+    // merge itself keeps to removals). A place saved after the mark is a rewatch, and stays.
+    const localResume = new Map(local.resume.map((r) => [resumeKey(r), r]))
+    const mergedResume = new Map(merged.resume.map((r) => [resumeKey(r), r]))
+    const resumeIn = merged.resume.filter((m) => {
+        const mine = localResume.get(resumeKey(m))
+        return (!mine || mine.updatedAt < m.updatedAt) && m.updatedAt > (watchedAt(resumeKey(m)) ?? Number.MIN_SAFE_INTEGER)
+    })
+    const resumeOut = new Map<string, number>()
+    for (const [key, mine] of localResume) {
+        const mark = watchedAt(key)
+        // A newer place from the file takes this one's spot by resumeIn instead.
+        if (mark !== null && mine.updatedAt <= mark && (mergedResume.get(key)?.updatedAt ?? Number.MIN_SAFE_INTEGER) <= mark) {
+            resumeOut.set(key, mark + 1)
+            continue
+        }
+        if (mergedResume.has(key)) continue
+        const at = removedAt('resume', key)
+        if (at !== undefined && at > mine.updatedAt) resumeOut.set(key, at)
+    }
+
     const covered = (line: LaterRec) => !line.series && (watchedAt(keyOf(line.chat, line.msg)) ?? Number.MIN_SAFE_INTEGER) >= line.addedAt
 
     const localLater = new Map(local.later.map((l) => [laterId(l), l]))

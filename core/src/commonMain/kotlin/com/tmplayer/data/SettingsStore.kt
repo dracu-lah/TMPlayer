@@ -1831,7 +1831,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** The shows whose up next card was removed from Continue watching, by [HomeRows.seriesKeyOf], with when ([UpNext.cards]). */
     val upNextDismissed: Flow<Map<String, Long>> = read { UpNextDismissals.decode(it[UP_NEXT_DISMISSED]) }
 
-    /** Removes the up next cards of the shows [keys] ([HomeRows.seriesKeyOf]): they return once the show is watched again. */
     /** Undo for [dismissUpNext]: each show back to when it was removed before, or to never. */
     suspend fun restoreUpNextDismissals(earlier: Map<String, Long?>) {
         if (earlier.isEmpty()) return
@@ -1847,6 +1846,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it[FINISHED_PLACES_TIDIED] = true }
     }
 
+    /** Removes the up next cards of the shows [keys] ([HomeRows.seriesKeyOf]): they return once the show is watched again. */
     suspend fun dismissUpNext(keys: Collection<String>, nowMs: Long = System.currentTimeMillis()) {
         if (keys.isEmpty()) return
         prefs.edit { it[UP_NEXT_DISMISSED] = UpNextDismissals.encode(UpNextDismissals.decode(it[UP_NEXT_DISMISSED]) + keys.associateWith { nowMs }) }
@@ -2184,6 +2184,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(record.chatId, record.messageId)]) ?: Long.MIN_VALUE
             if (local >= record.updatedAt && prefs[resumeKey(record.chatId, record.messageId)] != null) return@edit
+            // Removed here after the other device saved it, perhaps while this sync ran: it stays removed.
+            val removed = prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + progressKey(record.chatId, record.messageId))]
+            if (removed != null && removed > record.updatedAt) return@edit
             prefs[resumeKey(record.chatId, record.messageId)] = record.positionMs
             if (record.durationMs > 0) prefs[durationKey(record.chatId, record.messageId)] = record.durationMs
             prefs[metaKey(record.chatId, record.messageId)] = ResumeRecord.encode(
@@ -5207,6 +5210,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         val folder = activeWriteFolder()
         liveResume.awaitFolded(folder)
         val wanted = ids.toHashSet()
+        // A tick still on its way from the player must not write the place back after this.
+        val sealAt = System.currentTimeMillis()
+        for (id in wanted) {
+            val chat = id.substringBefore('_').toLongOrNull() ?: continue
+            val message = id.substringAfter('_', "").toLongOrNull() ?: continue
+            liveResume.seal(folder, chat, message, sealAt)
+        }
         val taken = LinkedHashMap<String, Any>()
         val activeLive = liveResume.overlayFor()
         if (activeLive != null && progressKey(activeLive.chatId, activeLive.messageId) in wanted) {
@@ -5231,6 +5241,28 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
         liveResume.clearMatching(folder) { progressKey(it.chatId, it.messageId) in wanted }
         return taken
+    }
+
+    /**
+     * Notes a removal for the other devices of places this one may not hold ([HistoryEdits.markWatched]).
+     * Answers the [ids] that had no note before, which Undo forgets again ([forgetResumeRemovals]).
+     */
+    suspend fun noteResumeRemovals(ids: Collection<String>, at: Long): List<String> {
+        val fresh = ArrayList<String>()
+        prefs.edit { prefs ->
+            fresh.clear()
+            for (id in ids) {
+                if (prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + id)] == null) fresh += id
+                SyncRemovals.resume(prefs, id, at)
+            }
+            SyncRemovals.prune(prefs, at)
+        }
+        return fresh
+    }
+
+    suspend fun forgetResumeRemovals(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        prefs.edit { prefs -> for (id in ids) prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + id)) }
     }
 
     /**

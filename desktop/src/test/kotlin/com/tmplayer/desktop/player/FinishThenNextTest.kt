@@ -54,7 +54,7 @@ class FinishThenNextTest {
     fun `the hand over after timed credits does not bring the finished episode back`() = runComposeUiTest {
         val next = media.item.copy(messageId = 10, fileId = 4, title = "Night Train 2", fileName = "Night Train 2.mkv")
         media.steps = Episodes(next = next)
-        engine.chapters = listOf(com.tmplayer.player.Chapter(0, "Story"), com.tmplayer.player.Chapter(480_000, "Credits"))
+        media.timed = listOf(com.tmplayer.online.SkipSegment(com.tmplayer.online.SkipKind.Credits, 480_000, null))
         open()
         engine.seekTo(490_000)
         waitForIdle()

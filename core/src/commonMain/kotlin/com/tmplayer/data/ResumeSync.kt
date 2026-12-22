@@ -702,6 +702,8 @@ object ResumeSync {
                 }
             }
             val (localSide, remoteSide) = SyncConflicts.resolve(answer ?: SyncChoice.Merge, local, remote, now)
+            // Taking the file's lists takes its places too, the ones removed here included.
+            if (answer == SyncChoice.TakeThere) settings.forgetResumeRemovals(remote.resume.map { ProgressKeys.of(it.chatId, it.messageId) })
             val (merged, cappedOut) = SyncDocuments.mergeCounting(remoteSide, localSide, now)
             val apply = SyncDocuments.apply(local, merged)
             val imported = takeIn(merged, apply, withLists = true)

@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -33,12 +34,13 @@ class RemovedPlaceSyncTest {
     fun `a place older than the watched mark stays gone, a rewatch stays`() {
         val marked = SyncDocument(account = 1, watched = listOf(mark(now - 1_000)))
         val older = SyncDocument(account = 1, resume = listOf(place(now - day)))
-        val merged = SyncDocuments.merge(older, marked, now)
-        assertEquals(emptyList<ResumeRecord>(), merged.resume)
-        // And the device still holding it lets it go.
-        assertEquals(setOf("-100_5"), SyncDocuments.apply(older, merged).resumeOut.keys)
+        // The device still holding it lets it go, and one that marked it does not take it back.
+        assertEquals(setOf("-100_5"), SyncDocuments.apply(older, SyncDocuments.merge(older, marked, now)).resumeOut.keys)
+        assertEquals(emptyList<ResumeRecord>(), SyncDocuments.apply(marked, SyncDocuments.merge(older, marked, now)).resumeIn)
         val rewatch = SyncDocument(account = 1, resume = listOf(place(now)))
-        assertEquals(1, SyncDocuments.merge(rewatch, marked, now).resume.size)
+        val merged = SyncDocuments.merge(rewatch, marked, now)
+        assertEquals(emptySet<String>(), SyncDocuments.apply(rewatch, merged).resumeOut.keys)
+        assertEquals(1, SyncDocuments.apply(marked, merged).resumeIn.size)
     }
 
     private val dir = java.nio.file.Files.createTempDirectory("tm-removed").toFile()
@@ -61,4 +63,78 @@ class RemovedPlaceSyncTest {
         HistoryEdits.markWatched(settings, watched, video, "Show")
         assertEquals(false, settings.importSyncedResume(place(System.currentTimeMillis() - day), 1, "Video", ""))
     }
+
+    private suspend fun syncFile(base: SyncBase = SyncBase()) = SyncDocuments.collect(
+        settings = settings.rawEntries(), watched = watched.rawEntries(), base = base,
+        remoteFavourites = emptyMap(), account = 1, now = System.currentTimeMillis(), appVersion = "t",
+    )
+
+    /** Betty, sync off and on: the card is gone here, and the other device's same paused point goes too. */
+    private fun goneHereAndThere(act: suspend (MediaItem) -> Unit) = kotlinx.coroutines.runBlocking {
+        val saved = place(System.currentTimeMillis() - day)
+        settings.importSyncedResume(saved, 1, saved.title, "Show")
+        act(saved.toMediaItem())
+        assertEquals(emptyList<ResumeRecord>(), settings.continueWatching.first())
+        val other = SyncDocument(account = 1, resume = listOf(saved))
+        val now = System.currentTimeMillis()
+        val merged = SyncDocuments.merge(other, syncFile(), now)
+        assertEquals(emptyList<ResumeRecord>(), merged.resume)
+        assertEquals(setOf("-100_5"), SyncDocuments.apply(other, merged).resumeOut.keys)
+        assertEquals(false, settings.importSyncedResume(saved, 1, saved.title, "Show"))
+    }
+
+    @Test
+    fun `remove takes the same paused point off both devices`() = goneHereAndThere { HistoryEdits.removeVideo(settings, watched, it) }
+
+    @Test
+    fun `mark as watched takes the same paused point off both devices`() =
+        goneHereAndThere { HistoryEdits.markWatched(settings, watched, it, "Show") }
+
+    @Test
+    fun `undo of a mark with no place here forgets its note`() = kotlinx.coroutines.runBlocking {
+        val undo = HistoryEdits.markWatched(settings, watched, place(now).toMediaItem(), "Show")
+        HistoryEdits.undo(settings, watched, undo)
+        assertEquals(true, settings.importSyncedResume(place(System.currentTimeMillis() - day), 1, "Video", ""))
+    }
+
+    @Test
+    fun `take there beats this device's noted removal`() {
+        val local = SyncDocument(account = 1, removed = listOf(SyncRemoval(SyncList.Resume, "-100_5", now - 1)))
+        val there = SyncDocument(account = 1, resume = listOf(place(now - day)))
+        val (mine, theirs) = SyncConflicts.resolve(SyncChoice.TakeThere, local, there, now)
+        assertEquals(1, SyncDocuments.merge(theirs, mine, now).resume.size)
+    }
+
+    /** One television and nothing else writing: its own place, taken off, stays off. */
+    private fun oneDevice(syncOn: Boolean, held: Boolean, act: suspend (MediaItem) -> Unit) = kotlinx.coroutines.runBlocking {
+        val video = place(now).toMediaItem()
+        val before = System.currentTimeMillis() - 60_000
+        settings.importSyncedResume(place(before), 1, video.title, "Show")
+        // What the last sync left in the file: this device's own place, held in the base or not.
+        val file = syncFile()
+        val base = if (held) SyncBase(resumeKeys = setOf("-100_5"), at = System.currentTimeMillis() - 30_000) else SyncBase()
+        act(video)
+        // A tick taken before the press and written after it.
+        settings.heartbeatResumePosition(-100L, 5L, 2_376_000L, 2_700_000L, null, nowMs = before)
+        assertEquals(emptyList<ResumeRecord>(), settings.continueWatching.first())
+        if (!syncOn) return@runBlocking
+        val local = syncFile(base)
+        val apply = SyncDocuments.apply(local, SyncDocuments.merge(file, local, System.currentTimeMillis()))
+        assertEquals(emptyList<ResumeRecord>(), apply.resumeIn)
+    }
+
+    @Test
+    fun `one device, sync off, remove`() = oneDevice(false, false) { HistoryEdits.removeVideo(settings, watched, it) }
+
+    @Test
+    fun `one device, sync off, mark as watched`() = oneDevice(false, false) { HistoryEdits.markWatched(settings, watched, it, "Show") }
+
+    @Test
+    fun `one device, sync on, remove, the last sync held the place`() = oneDevice(true, true) { HistoryEdits.removeVideo(settings, watched, it) }
+
+    @Test
+    fun `one device, sync on, remove, the last sync did not hold the place`() = oneDevice(true, false) { HistoryEdits.removeVideo(settings, watched, it) }
+
+    @Test
+    fun `one device, sync on, mark as watched`() = oneDevice(true, false) { HistoryEdits.markWatched(settings, watched, it, "Show") }
 }

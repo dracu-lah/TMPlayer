@@ -156,7 +156,8 @@ object UpNext {
         // After the one finished, never a wrap to the start; and never the specials of season 0.
         if (next.season <= 0) return null
         if (compareValuesBy(next, reached, { it.season }, { it.episode }, { it.part }) <= 0) return null
-        val item = next.item
+        // The copy in the chat the show was last watched in, when it has one.
+        val item = next.item.takeIf { it.chatId == show.chatId } ?: (next.copies + next.alsoIn).firstOrNull { it.chatId == show.chatId } ?: next.item
         return ResumeRecord(
             chatId = item.chatId,
             messageId = item.messageId,
