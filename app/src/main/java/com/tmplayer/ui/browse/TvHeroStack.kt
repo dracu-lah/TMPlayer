@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,11 +19,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas as GraphicsCanvas
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
@@ -56,7 +52,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.online.HeroLogoPicture
 import com.tmplayer.ui.online.HeroLogoState
 import com.tmplayer.ui.online.HERO_LOGO_MAX_WIDTH
@@ -342,7 +337,7 @@ private fun HeroStackContent(
         title.substring(laid.getLineStart(last).coerceIn(0, title.length), laid.getLineEnd(last).coerceIn(0, title.length)).any { it in HANGING }
     }
     val nameShift = if (isName) rememberInkShift(title, nameStyle) else 0
-    val factsShift = if (!facts.isEmpty) rememberInkShift(listOfNotNull(facts.kind, facts.year, facts.genres.firstOrNull(), facts.length, facts.rating).firstOrNull().orEmpty(), factsStyle) else 0
+    val factsShift = if (!facts.isEmpty) rememberInkShift(listOfNotNull(facts.kind, facts.year, facts.genres.firstOrNull(), facts.length, facts.ratingText).firstOrNull().orEmpty(), factsStyle) else 0
     val descShift = if (descShown) rememberInkShift(description, descStyle) else 0
 
     Layout(
@@ -420,30 +415,12 @@ private fun HeroStackContent(
 internal const val HERO_HELD_TAG = "heroLogoHeld"
 internal const val HERO_LOGO_TAG = "heroLogo"
 
-/** The logo, its ink box exactly the node's, lifted or darkened where it would not read on the page. */
+/** The logo, its ink box exactly the node's, inked where it would not read on the page. */
 @Composable
 private fun HeroLogoImage(logo: HeroLogoPicture, title: String, room: Float, modifier: Modifier) {
     val density = LocalDensity.current
     val box = heroLogoBox(logo.ratio, with(density) { room.toDp().value }) ?: return
-    val dark = Tone.background.luminance() < 0.5f
-    val filter = remember(logo, dark) {
-        when {
-            dark && logo.dark -> ColorFilter.colorMatrix(
-                ColorMatrix(
-                    floatArrayOf(
-                        LIFT, 0f, 0f, 0f, 255f * 0.84f,
-                        0f, LIFT, 0f, 0f, 255f * 0.85f,
-                        0f, 0f, LIFT, 0f, 255f * 0.86f,
-                        0f, 0f, 0f, 1f, 0f,
-                    ),
-                ),
-            )
-            !dark && logo.bright -> ColorFilter.colorMatrix(
-                ColorMatrix(floatArrayOf(0.25f, 0f, 0f, 0f, 0f, 0f, 0.25f, 0f, 0f, 0f, 0f, 0f, 0.25f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)),
-            )
-            else -> null
-        }
-    }
+    val filter = com.tmplayer.ui.online.heroLogoTint(logo)
     val painter = remember(logo) {
         BitmapPainter(logo.picture, IntOffset(logo.left, logo.top), IntSize(logo.width, logo.height), com.tmplayer.data.Thumbnails.drawFilter)
     }
@@ -456,8 +433,6 @@ private fun HeroLogoImage(logo: HeroLogoPicture, title: String, room: Float, mod
     )
 }
 
-private const val LIFT = 0.16f
-
 private val DOT_GAP_FACTS = 10.dp
 
 /** One line: parts set apart by a small dot, the time left after its bar, the rating last after a star. */
@@ -469,7 +444,7 @@ private fun HeroFactsLine(facts: HeroFacts, style: TextStyle, modifier: Modifier
     // Over the width: the second genre goes, then the genre.
     val genres = remember(facts, style, density) {
         fun width(count: Int): Float {
-            val parts = listOfNotNull(facts.kind, facts.year, facts.genres.take(count).joinToString(", ").ifEmpty { null }, facts.length, facts.rating)
+            val parts = listOfNotNull(facts.kind, facts.year, facts.genres.take(count).joinToString(", ").ifEmpty { null }, facts.length, facts.ratingText)
             var total = parts.sumOf { measurer.measure(it, style, softWrap = false).size.width }.toFloat()
             with(density) {
                 total += (parts.size - 1).coerceAtLeast(0) * 24.dp.toPx()
@@ -516,12 +491,7 @@ private fun HeroFactsLine(facts: HeroFacts, style: TextStyle, modifier: Modifier
         }
         facts.rating?.let {
             dot()
-            val spoken = facts.ratingSpoken ?: it
-            Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
-                Icon(TmIcons.Star, contentDescription = null, tint = style.color, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(it, style = style, maxLines = 1, softWrap = false)
-            }
+            com.tmplayer.ui.online.StarRating(it, style = style)
         }
     }
 }

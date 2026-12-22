@@ -1,5 +1,6 @@
 package com.tmplayer.ui.online
 
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,10 +55,12 @@ import com.tmplayer.online.MetaWords
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.MetaProvider
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.layout.layout
 import com.tmplayer.ui.browse.neverShrink
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.pow
 
 /*
  * Posters and overviews in Compose, shared by the phone, the television and the desktop. Every
@@ -669,18 +672,18 @@ fun TitleArt(
         answer = com.tmplayer.online.LogoAnswer(withContext(Dispatchers.IO) { runCatching { online.logo(meta) }.getOrNull() })
     }
     val url = answer?.url
-    var logo by remember(url) { mutableStateOf(url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS) }) }
+    var logo by remember(url) { mutableStateOf(url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS, full = true) }) }
     var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) {
         if (url == null || logo != null || online == null) return@LaunchedEffect
-        val decoded = Thumbnails.online(url, LOGO_PIXELS, alpha = true) { online.image(url) }
+        val decoded = Thumbnails.online(url, LOGO_PIXELS, alpha = true, full = true) { online.image(url) }
         if (decoded == null) failed = true else logo = decoded
     }
     val shown = logo
     // Logos are drawn for dark grounds, white or near white as a rule, while Wikimedia Commons and
-    // some TMDB uploads are black ink on a clear ground: a white logo on a light page or a near-black
-    // one (< 0.15 luminance) on a dark page is set in the page's ink, its shape kept, and transparent
-    // PNG margins are trimmed in the same pixel scan. Kept per logo for frame-1 reuse.
+    // some TMDB uploads are black or navy ink on a clear ground: one that would not read on this
+    // page ([LogoScan.reads]) is set in the page's ink, its shape kept, and transparent PNG
+    // margins are trimmed in the same pixel scan. Kept per logo for frame-1 reuse.
     var scan by remember(url, shown) { mutableStateOf(if (url != null && shown != null) LogoTone.known(url, shown) else null) }
     LaunchedEffect(url, shown) {
         if (url == null || shown == null || scan != null) return@LaunchedEffect
@@ -700,13 +703,7 @@ fun TitleArt(
         waited = true
     }
     val verdict = scan
-    val ink = Tone.text
-    val light = Tone.background.luminance() > 0.5f
-    val tint = if (verdict != null && ((light && verdict.bright) || (!light && verdict.dark))) {
-        androidx.compose.ui.graphics.ColorFilter.tint(ink)
-    } else {
-        null
-    }
+    val tint = logoTint(verdict)
     val noLogo = online == null || !enabled || failed || (answer != null && url == null) || (meta == null && settled)
     val step: Any = when {
         // Wait the sub-millisecond scan so neither white-on-light nor black-on-dark flashes untinted,
@@ -779,7 +776,6 @@ private fun LogoImage(
     val top = (scan?.top ?: 0).coerceIn(0, (picture.height - 1).coerceAtLeast(0))
     val cropW = (scan?.width ?: picture.width).coerceIn(1, (picture.width - left).coerceAtLeast(1))
     val cropH = (scan?.height ?: picture.height).coerceIn(1, (picture.height - top).coerceAtLeast(1))
-    val ratio = cropW.toFloat() / cropH.coerceAtLeast(1)
     val filter = Thumbnails.drawFilter
     val painter = remember(picture, left, top, cropW, cropH, filter) {
         androidx.compose.ui.graphics.painter.BitmapPainter(
@@ -793,24 +789,72 @@ private fun LogoImage(
         Modifier.fillMaxWidth().then(if (minHeight.isSpecified) Modifier.heightIn(min = minHeight) else Modifier),
         contentAlignment = alignment,
     ) {
-        Box(Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentAlignment = alignment) {
-            Image(
-                painter = painter,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                alignment = alignment,
-                colorFilter = tint,
-                modifier = Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = maxWidth / maxHeight > ratio),
-            )
-        }
+        Image(
+            painter = painter,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            alignment = alignment,
+            colorFilter = tint,
+            modifier = Modifier.logoSize(cropW, cropH, maxWidth, maxHeight),
+        )
     }
 }
+
+/** The page's ink for a logo that would not read on the page, null for one that keeps its colours. */
+@Composable
+internal fun logoTint(scan: LogoScan?): androidx.compose.ui.graphics.ColorFilter? {
+    val ground = Tone.background.luminance()
+    val ink = Tone.text
+    return if (scan != null && !scan.reads(ground)) androidx.compose.ui.graphics.ColorFilter.tint(ink) else null
+}
+
+/**
+ * How big a logo of [pictureW] by [pictureH] pixels is drawn in a box of [maxW] by [maxH] pixels:
+ * every shape gets about the same area ([LOGO_AREA] of the box), so a square or two line logo is as
+ * tall as the box and a long one is wide and low, and none is drawn over [LOGO_UPSCALE] times its own
+ * pixels.
+ */
+internal fun logoDrawn(
+    pictureW: Int,
+    pictureH: Int,
+    maxW: Int,
+    maxH: Int,
+    area: Float = LOGO_AREA * maxW * maxH,
+): androidx.compose.ui.unit.IntSize {
+    if (pictureW <= 0 || pictureH <= 0 || maxW <= 0 || maxH <= 0) return androidx.compose.ui.unit.IntSize.Zero
+    val ratio = pictureW.toFloat() / pictureH
+    var height = minOf(maxH.toFloat(), kotlin.math.sqrt(area / ratio))
+    height = minOf(height, maxW / ratio, pictureW * LOGO_UPSCALE / ratio)
+    return androidx.compose.ui.unit.IntSize(
+        (height * ratio).roundToInt().coerceIn(1, maxW),
+        height.roundToInt().coerceIn(1, maxH),
+    )
+}
+
+/** [logoDrawn] as a modifier: the logo's own size inside [maxWidth] by [maxHeight] and the room given. */
+internal fun Modifier.logoSize(pictureW: Int, pictureH: Int, maxWidth: androidx.compose.ui.unit.Dp, maxHeight: androidx.compose.ui.unit.Dp): Modifier =
+    layout { measurable, constraints ->
+        val size = logoDrawn(
+            pictureW,
+            pictureH,
+            minOf(maxWidth.roundToPx(), constraints.maxWidth),
+            minOf(maxHeight.roundToPx(), constraints.maxHeight),
+        )
+        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(size.width, size.height))
+        layout(size.width, size.height) { placeable.place(0, 0) }
+    }
+
+/** The share of its box a logo's area may fill. */
+private const val LOGO_AREA = 0.7f
+
+/** How far past its own pixels a logo may be drawn and still look sharp. */
+private const val LOGO_UPSCALE = 1.5f
 
 private data class RenderedLogo(val bitmap: ImageBitmap, val scan: LogoScan)
 
 /**
- * A title logo already decoded, and whether it is near-white ([bright], inked on a light page) or
- * near-black ([dark], lifted in light ink on a dark page).
+ * A title logo already decoded, and whether it would not read on a light page ([bright]) or on a
+ * dark one ([dark]), so it is set in the page's ink there.
  */
 @androidx.compose.runtime.Immutable
 class TitleLogo(val picture: ImageBitmap, val bright: Boolean, val dark: Boolean = false) {
@@ -832,13 +876,13 @@ fun rememberCachedTitleLogo(meta: MetaInfo?): TitleLogo? {
     val enabled = online.settings.collectAsState().value.enabled
     return remember(meta, enabled) {
         val url = if (meta != null && enabled) online.peekLogo(meta)?.url else null
-        val picture = url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS) }
+        val picture = url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS, full = true) }
         val scan = if (url != null && picture != null) LogoTone.known(url, picture) else null
         if (picture != null && scan != null) TitleLogo(picture, scan) else null
     }
 }
 
-/** [logo] as [TitleArt] draws it: inside [maxWidth] by [maxHeight], white inked on light pages and near-black lifted on dark pages. */
+/** [logo] as [TitleArt] draws it: inside [maxWidth] by [maxHeight], inked where it would not read on the page. */
 @Composable
 fun TitleLogoImage(
     logo: TitleLogo,
@@ -847,12 +891,7 @@ fun TitleLogoImage(
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.BottomStart,
 ) {
-    val light = Tone.background.luminance() > 0.5f
-    val tint = if ((light && logo.bright) || (!light && logo.dark)) {
-        androidx.compose.ui.graphics.ColorFilter.tint(Tone.text)
-    } else {
-        null
-    }
+    val tint = logoTint(logo.scan ?: LogoScan.of(logo.bright, logo.dark))
     Box(modifier) { LogoImage(logo.picture, tint, maxWidth, maxHeight, alignment, scan = logo.scan) }
 }
 
@@ -1063,22 +1102,47 @@ suspend fun prefetchTitleLogo(info: MetaInfo) {
     val known = online.peekLogo(info)
     val url = if (known != null) known.url else withContext(Dispatchers.IO) { runCatching { online.logo(info) }.getOrNull() }
     url ?: return
-    val picture = Thumbnails.peekOnline(url, LOGO_PIXELS)
-        ?: Thumbnails.online(url, LOGO_PIXELS, alpha = true) { online.image(url) }
+    val picture = Thumbnails.peekOnline(url, LOGO_PIXELS, full = true)
+        ?: Thumbnails.online(url, LOGO_PIXELS, alpha = true, full = true) { online.image(url) }
         ?: return
     if (LogoTone.known(url, picture) == null) withContext(Dispatchers.Default) { LogoTone.of(url, picture) }
 }
 
-/** One pass over a decoded title logo: its bright/dark ink verdict and its trimmed opaque bounds. */
+/**
+ * One pass over a decoded title logo: how light its ink is and its trimmed opaque bounds. [light] is
+ * the luminance 40 % of the ink is above, [shade] the one 40 % is below, so a logo of several colours
+ * reads as long as enough of it does.
+ */
 @androidx.compose.runtime.Immutable
 internal data class LogoScan(
-    val bright: Boolean,
-    val dark: Boolean,
+    val light: Float,
+    val shade: Float,
     val left: Int,
     val top: Int,
     val width: Int,
     val height: Int,
-)
+) {
+    /** Whether enough of the ink stands out from a ground of relative luminance [ground], about 3:1. */
+    fun reads(ground: Float): Boolean =
+        (light + 0.05f) / (ground + 0.05f) >= MIN_LOGO_CONTRAST || (ground + 0.05f) / (shade + 0.05f) >= MIN_LOGO_CONTRAST
+
+    /** It would not read on a light page. */
+    val bright: Boolean get() = !reads(LIGHT_PAGE)
+
+    /** It would not read on a dark page. */
+    val dark: Boolean get() = !reads(DARK_PAGE)
+
+    companion object {
+        fun of(bright: Boolean, dark: Boolean, width: Int = Int.MAX_VALUE, height: Int = Int.MAX_VALUE) =
+            LogoScan(if (dark) 0f else 1f, if (bright) 1f else 0f, 0, 0, width, height)
+    }
+}
+
+/** Under the 3:1 of large graphics by a little, so a gold logo on white keeps its colour. */
+private const val MIN_LOGO_CONTRAST = 2.7f
+
+private const val LIGHT_PAGE = 0.9f
+private const val DARK_PAGE = 0.007f
 
 /**
  * Each title logo's [LogoScan] seen this run, by its address and the size of the picture read: the
@@ -1091,7 +1155,7 @@ internal object LogoTone {
 
     fun of(url: String, picture: ImageBitmap): LogoScan =
         known(url, picture) ?: runCatching { scanLogo(picture) }
-            .getOrElse { LogoScan(bright = false, dark = false, left = 0, top = 0, width = picture.width.coerceAtLeast(1), height = picture.height.coerceAtLeast(1)) }
+            .getOrElse { LogoScan.of(bright = false, dark = false, width = picture.width.coerceAtLeast(1), height = picture.height.coerceAtLeast(1)) }
             .also { verdicts.put(key(url, picture), it) }
 
     private fun key(url: String, picture: ImageBitmap) = "$url ${picture.width}x${picture.height}"
@@ -1113,19 +1177,18 @@ internal const val LOGO_SKELETON_TAG = "logoSkeleton"
 private const val LOGO_SKELETON_SHARE = 0.66f
 
 /**
- * Single-pass alpha and luminance scan over [picture]: measures alpha-weighted luminance of solid
- * pixels (`alpha > 127`) for [BRIGHT_LOGO] (`> 0.72`) and [DARK_LOGO] (`< 0.15`), and finds the
- * tight bounding box of non-transparent pixels (`alpha > LOGO_TRIM_ALPHA`) so padded PNG margins
- * do not shrink the rendered logo.
+ * Single-pass alpha and luminance scan over [picture]: counts the solid pixels (`alpha > 127`) by
+ * their relative luminance for [LogoScan.reads], and finds the tight bounding box of non-transparent
+ * pixels (`alpha > LOGO_TRIM_ALPHA`) so padded PNG margins do not shrink the rendered logo.
  */
 internal fun scanLogo(picture: ImageBitmap): LogoScan {
     val w = picture.width
     val h = picture.height
-    if (w <= 0 || h <= 0) return LogoScan(false, false, 0, 0, 1, 1)
+    if (w <= 0 || h <= 0) return LogoScan.of(false, false, 1, 1)
     val pixels = IntArray(w * h)
     picture.readPixels(pixels)
-    var sum = 0.0
-    var weight = 0.0
+    val counts = IntArray(LUMINANCE_STEPS)
+    var solid = 0
     var minX = w
     var minY = h
     var maxX = -1
@@ -1141,21 +1204,27 @@ internal fun scanLogo(picture: ImageBitmap): LogoScan {
                 if (y < minY) minY = y
                 if (y > maxY) maxY = y
                 if (alpha > 127) {
-                    val a = alpha / 255.0
-                    val r = (c shr 16 and 0xFF) / 255.0
-                    val g = (c shr 8 and 0xFF) / 255.0
-                    val b = (c and 0xFF) / 255.0
-                    sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a
-                    weight += a
+                    val luminance = 0.2126f * LINEAR[c shr 16 and 0xFF] + 0.7152f * LINEAR[c shr 8 and 0xFF] + 0.0722f * LINEAR[c and 0xFF]
+                    counts[(luminance * (LUMINANCE_STEPS - 1)).toInt().coerceIn(0, LUMINANCE_STEPS - 1)]++
+                    solid++
                 }
             }
         }
     }
-    val mean = if (weight > 0.0) sum / weight else -1.0
+    // The luminance with [share] of the ink below it; with no solid ink, one that reads anywhere.
+    fun below(share: Float, none: Float): Float {
+        if (solid == 0) return none
+        var seen = 0
+        for (step in counts.indices) {
+            seen += counts[step]
+            if (seen > solid * share) return step.toFloat() / (LUMINANCE_STEPS - 1)
+        }
+        return 1f
+    }
     val hasInk = maxX >= minX && maxY >= minY
     return LogoScan(
-        bright = weight > 0.0 && mean > BRIGHT_LOGO,
-        dark = weight > 0.0 && mean < DARK_LOGO,
+        light = below(1f - READING_SHARE, 1f),
+        shade = below(READING_SHARE, 0f),
         left = if (hasInk) minX else 0,
         top = if (hasInk) minY else 0,
         width = if (hasInk) (maxX - minX + 1) else w,
@@ -1163,11 +1232,16 @@ internal fun scanLogo(picture: ImageBitmap): LogoScan {
     )
 }
 
-/** Above this mean luminance a logo is white or near it, and vanishes on a light page. */
-internal const val BRIGHT_LOGO = 0.72
+/** The share of a logo's ink that has to stand out for the logo to read. */
+private const val READING_SHARE = 0.4f
 
-/** Below this mean luminance a logo is black or near it, and sinks into a dark hero scrim. */
-internal const val DARK_LOGO = 0.15
+private const val LUMINANCE_STEPS = 1024
+
+/** sRGB channel to linear light. */
+private val LINEAR = FloatArray(256) {
+    val v = it / 255.0
+    (if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)).toFloat()
+}
 
 /** Alpha values at or below this threshold (out of 255) are transparent export margin dust. */
 internal const val LOGO_TRIM_ALPHA = 8

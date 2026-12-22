@@ -114,7 +114,7 @@ class TvHeroShots {
             top = minOf(top, y)
             bottom = maxOf(bottom, y)
         }
-        return HeroLogoState.Shown(HeroLogoPicture(bitmap.asImageBitmap(), left, top, right - left + 1, bottom - top + 1, dark = false, bright = false))
+        return HeroLogoState.Shown(HeroLogoPicture(bitmap.asImageBitmap(), left, top, right - left + 1, bottom - top + 1))
     }
 
     private var shown by mutableStateOf(0)

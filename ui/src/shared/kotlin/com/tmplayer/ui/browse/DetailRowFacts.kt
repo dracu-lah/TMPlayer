@@ -27,8 +27,8 @@ import com.tmplayer.online.withProviderScore
 data class DetailRowFacts(
     val title: String,
     val year: Int? = null,
-    /** The title's one score, as written ("7.8", "86%"), or null. */
-    val score: String? = null,
+    /** The title's one rating ([MetaScore.rating]), or null. */
+    val score: MetaScore? = null,
     /** What the score is read as, for a screen reader ("7.8 out of 10 on IMDb"). */
     val scoreSpoken: String? = null,
     val certification: String? = null,
@@ -107,10 +107,12 @@ data class DetailRowFacts(
         fun cleanFraction(raw: Float): Float = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)
 
         /** A name to show: the one given, else the file's own, else the words for a video without a name. */
+        private val SPACES = Regex(" {2,}")
+
         fun cleanTitle(title: String?, fileName: String?, fallback: String): String {
             fun tidy(raw: String?): String? {
                 val text = raw ?: return null
-                val one = text.filter { !it.isISOControl() || it == ' ' }.trim()
+                val one = text.filter { !it.isISOControl() || it == ' ' }.replace(SPACES, " ").trim()
                 return one.take(TITLE_CHARS).takeIf { it.isNotBlank() }
             }
             return tidy(title) ?: tidy(fileName) ?: fallback
@@ -182,12 +184,13 @@ data class DetailRowFacts(
             val length = s.formatter.duration(item.durationSec.toLong())
             val runtime = extras?.runtimeMin?.takeIf { it in 1..1000 }?.let { s.formatter.duration(it * 60L) }
                 ?: length.ifEmpty { null }
-            val pair = scoreText(score ?: extras?.withProviderScore(meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb)?.scores?.let { MetaScore.cardPick(it) }, s)
+            val rating = score ?: extras?.withProviderScore(meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb)?.scores?.let { MetaScore.rating(it) }
+            val pair = scoreText(rating, s)
             val fraction = watched?.takeIf { !finished }?.fraction?.let(::cleanFraction) ?: 0f
             return DetailRowFacts(
                 title = cleanTitle(title, item.fileName, untitled),
                 year = cleanYear(meta?.year ?: item.parsedName.year),
-                score = pair?.first,
+                score = rating?.takeIf { pair != null },
                 scoreSpoken = pair?.second,
                 certification = extras?.certification?.trim()?.take(8)?.takeIf { it.isNotEmpty() },
                 genres = cleanGenres(extras?.genres),
@@ -219,7 +222,8 @@ data class DetailRowFacts(
         ): DetailRowFacts {
             val safeTotal = total.coerceAtLeast(0)
             val safeWatched = watched.coerceIn(0, safeTotal)
-            val pair = scoreText(score ?: extras?.withProviderScore(meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb)?.scores?.let { MetaScore.cardPick(it) }, s)
+            val rating = score ?: extras?.withProviderScore(meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb)?.scores?.let { MetaScore.rating(it) }
+            val pair = scoreText(rating, s)
             val progressWords = when {
                 finished && safeTotal > 0 -> s.seriesAllWatched
                 safeWatched > 0 -> s.seriesProgress(safeWatched, safeTotal)
@@ -228,7 +232,7 @@ data class DetailRowFacts(
             return DetailRowFacts(
                 title = cleanTitle(title, null, untitled),
                 year = cleanYear(meta?.year),
-                score = pair?.first,
+                score = rating?.takeIf { pair != null },
                 scoreSpoken = pair?.second,
                 certification = extras?.certification?.trim()?.take(8)?.takeIf { it.isNotEmpty() },
                 genres = cleanGenres(extras?.genres),

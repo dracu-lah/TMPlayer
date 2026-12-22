@@ -7,7 +7,6 @@ import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.MetaScore
 import com.tmplayer.online.withProviderScore
-import com.tmplayer.ui.online.scoreSiteName
 
 /**
  * The television hero's facts, one part each, in the order they are drawn: Series (only a show says
@@ -20,10 +19,10 @@ data class HeroFacts(
     /** How far in, 0 to 1, for the bar before the time left; null when nothing is being watched. */
     val progress: Float?,
     val length: String?,
-    /** Out of ten, as "8.0"; null for none. */
-    val rating: String?,
-    /** What a screen reader says for it, the site and the scale with it. */
-    val ratingSpoken: String? = null,
+    /** The one rating ([MetaScore.rating]), drawn by the shared star and figure; null for none. */
+    val rating: MetaScore?,
+    /** Its figure as drawn, for the line's width. */
+    val ratingText: String? = null,
 ) {
     val isEmpty: Boolean get() = kind == null && year == null && genres.isEmpty() && length == null && rating == null
 }
@@ -46,9 +45,7 @@ fun heroFacts(
     } else {
         (extras?.runtimeMin?.let { it * 60L } ?: item.durationSec.toLong().takeIf { it > 0 })?.let { s.formatter.duration(it) }
     }
-    val score = heroScore(extras, meta)
-    val outOfTen = score?.let { if (it.outOfHundred) it.value / 10.0 else it.value }?.takeIf { it.isFinite() && it > 0.0 && it <= 10.0 }
-    val rating = outOfTen?.let { s.formatter.decimal(it, 1) }
+    val rating = (if (meta != null) extras?.withProviderScore(meta.provider) else extras)?.let { MetaScore.rating(it.scores) }
     return HeroFacts(
         kind = if (pick.isShow) s.homeFeaturedSeries else null,
         year = (meta?.year ?: SeriesShelf.episodeOf(item).year)?.toString(),
@@ -56,12 +53,6 @@ fun heroFacts(
         progress = progress?.takeIf { watching && it.isFinite() }?.coerceIn(0f, 1f),
         length = length,
         rating = rating,
-        ratingSpoken = rating?.let { s.metadataScoreOutOfTen(site = scoreSiteName(score!!.source), score = it) },
+        ratingText = rating?.outOfTen?.let { s.formatter.decimal(it, 1) },
     )
-}
-
-/** The one rating a hero names: the card's pick, which the provider's own score stands in for. */
-private fun heroScore(extras: MetaExtras?, meta: MetaInfo?): MetaScore? {
-    val scores = (if (meta != null) extras?.withProviderScore(meta.provider) else extras)?.scores ?: return null
-    return MetaScore.cardPick(scores)
 }

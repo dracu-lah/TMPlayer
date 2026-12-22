@@ -71,7 +71,10 @@ internal fun facts(
     rating: String? = "8.0",
     kind: String? = null,
     progress: Float? = null,
-) = HeroFacts(kind, year, genres, progress, length, rating)
+) = HeroFacts(
+    kind, year, genres, progress, length,
+    rating?.let { com.tmplayer.online.MetaScore(com.tmplayer.online.ScoreSource.Tmdb, it.toDouble()) }, rating,
+)
 
 internal val NO_FACTS = facts(year = null, genres = emptyList(), length = null, rating = null)
 
@@ -80,5 +83,5 @@ internal fun flatLogo(ratio: Float, colour: Int = -1): HeroLogoState {
     val h = 100
     val w = (h * ratio).toInt()
     val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) }
-    return HeroLogoState.Shown(HeroLogoPicture(bitmap.asImageBitmap(), 0, 0, w, h, dark = false, bright = false))
+    return HeroLogoState.Shown(HeroLogoPicture(bitmap.asImageBitmap(), 0, 0, w, h))
 }

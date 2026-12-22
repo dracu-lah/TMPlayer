@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -80,17 +82,18 @@ import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.TrailerRoute
 import com.tmplayer.online.TrailerRules
 import com.tmplayer.ui.auth.QrCode
+import com.tmplayer.ui.browse.DetailRowFacts
 import com.tmplayer.ui.components.MediaArt
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Focus
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.roundToInt
 
 /*
  * The detail page's extras in Compose, shared by the phone, the television and the desktop: the
@@ -163,7 +166,7 @@ fun rememberMetaExtrasState(info: MetaInfo?, infoSettled: Boolean): MetaState<Me
 
 /**
  * "Drama, Crime  ·  56 min  ·  5 seasons  ·  TV-MA", or null with nothing to say. The scores are
- * not in it: [MetaScoresRow] draws them under it, each with its site's mark. A page whose own
+ * not in it: [NamedScores] draws them under it. A page whose own
  * facts line already says the length or the number of seasons leaves them out here
  * ([runtime], [seasons] false), so neither is said twice.
  */
@@ -191,44 +194,77 @@ fun MetaFactsLines(extras: MetaExtras?, modifier: Modifier = Modifier, maxLines:
     val s = LocalStrings.current
     val facts = metaFactsLine(extras, s, runtime = runtime)
     val people = metaPeopleLine(extras, s)
-    val scored = extras.scores.isNotEmpty() || extras.rating != null
+    val scored = MetaScore.detailPick(extras.withProviderScore(MetaProvider.Tmdb).scores).isNotEmpty()
     if (facts == null && people == null && !scored) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         facts?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
-        if (scored) MetaScoresRow(extras, maxLines = maxLines)
+        if (scored) NamedScores(extras, maxLines = maxLines)
         people?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
     }
 }
 
-/**
- * Each site's score as plain text ("IMDb 7.8", "Rotten Tomatoes 91%", "Metacritic 74",
- * "AniList 82%"), with TMDB's own attributed mark when shown, wrapping to another line when narrow,
- * no more than [maxLines]. [limit] keeps only the first few (the Home carousel's one line),
- * [centered] centres them under centred text. An answer kept from before the scores were asked for
- * has only the provider's rating: it is shown as [provider]'s own score, like any other.
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** The one rating of [extras] as [StarRating]; nothing, no gap, when there is none. */
 @Composable
-fun MetaScoresRow(
+fun RatingLine(
     extras: MetaExtras,
     modifier: Modifier = Modifier,
-    maxLines: Int = 2,
-    limit: Int = Int.MAX_VALUE,
-    centered: Boolean = false,
     provider: MetaProvider = MetaProvider.Tmdb,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
-    logoHeight: Dp = LOGO_HEIGHT,
 ) {
-    val scores = remember(extras, provider) { extras.withProviderScore(provider).scores }
+    val score = remember(extras, provider) { MetaScore.rating(extras.withProviderScore(provider).scores) }
+    StarRating(score ?: return, modifier, style)
+}
+
+/** The scores a title's page names ([MetaScore.detailPick]), as plain text; nothing when there is none. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NamedScores(
+    extras: MetaExtras,
+    modifier: Modifier = Modifier,
+    provider: MetaProvider = MetaProvider.Tmdb,
+    centered: Boolean = false,
+    maxLines: Int = 1,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
+) {
+    val s = LocalStrings.current
+    val scores = remember(extras, provider) { MetaScore.detailPick(extras.withProviderScore(provider).scores) }
     if (scores.isEmpty()) return
     FlowRow(
         modifier,
-        horizontalArrangement = if (centered) Arrangement.spacedBy(SCORE_GAP, Alignment.CenterHorizontally) else Arrangement.spacedBy(SCORE_GAP),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.X3, if (centered) Alignment.CenterHorizontally else Alignment.Start),
         maxLines = maxLines,
     ) {
-        for (score in scores.take(limit)) ScoreItem(score, style, logoHeight = logoHeight)
+        for (score in scores) {
+            val (value, spoken) = DetailRowFacts.scoreText(score, s) ?: continue
+            Text(
+                "${scoreSiteName(score.source)} $value",
+                Modifier.semantics { contentDescription = spoken },
+                style = style,
+                color = Tone.text,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** One rating everywhere: a star and the figure out of ten, no site's name or mark; the screen reader hears both. */
+@Composable
+fun StarRating(
+    score: MetaScore,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelLarge,
+    ink: Color = Tone.text,
+) {
+    val s = LocalStrings.current
+    val value = score.outOfTen ?: return
+    val spoken = DetailRowFacts.scoreText(score, s)?.second.orEmpty()
+    Row(
+        modifier.clearAndSetSemantics { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(Space.X1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(com.tmplayer.ui.icons.TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(with(LocalDensity.current) { style.fontSize.toDp() }))
+        Text(s.formatter.decimal(value, 1), style = style, color = ink, maxLines = 1)
     }
 }
 
@@ -250,74 +286,26 @@ fun rememberCardScore(meta: MetaInfo?): MetaScore? {
 }
 
 /**
- * A card's one score ([MetaScore.cardPick]) with its site's mark, in a small dark pill for the
- * corner of a poster or a tile: only from what is already on this device
- * ([OnlineMetadata.cachedCardScore]), never a lookup per card, and nothing at all, no placeholder,
- * when none is kept. [meta] is the card's match, or null for none.
+ * A card's one rating in a small dark pill for the corner of a poster or a tile: only from what is
+ * already on this device ([OnlineMetadata.cachedCardScore]), never a lookup per card, and nothing
+ * at all, no placeholder, when none is kept. [meta] is the card's match, or null for none.
  */
 @Composable
-fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false, markless: Boolean = false) {
+fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false) {
     val shown = rememberCardScore(meta) ?: return
-    val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
-    Box(
+    StarRating(
+        shown,
         modifier
             // A rounded fill, not a clip layer per card, as the tiles' other badges.
             .background(com.tmplayer.ui.components.TileBadgeFill, CircleShape)
-            .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 3.dp),
-    ) {
-        ScoreItem(shown, style, ink = Color.White, logoHeight = if (compact) 11.dp else 12.dp, gap = 4.dp, markless = markless)
-    }
-}
-
-@Composable
-private fun ScoreItem(
-    score: MetaScore,
-    style: androidx.compose.ui.text.TextStyle,
-    ink: Color = Tone.text,
-    logoHeight: Dp = LOGO_HEIGHT,
-    gap: Dp = 6.dp,
-    /** No site mark or name, a star and the figure: for a tile too narrow for both (the television's Compact cover size). */
-    markless: Boolean = false,
-) {
-    val s = LocalStrings.current
-    val site = scoreSiteName(score.source)
-    val whole = score.value.roundToInt()
-    val percent = score.source == ScoreSource.RottenTomatoes || score.source == ScoreSource.AniList
-    val value = when {
-        // percent() rounds down, so half a point more keeps 29 from coming out as 28.
-        percent -> s.formatter.percent((whole + 0.5) / 100.0)
-        score.outOfHundred -> s.formatter.number(whole)
-        else -> s.formatter.decimal(score.value, 1)
-    }
-    val spoken = when {
-        percent -> s.metadataScorePerCent(site = site, score = s.formatter.number(whole))
-        score.outOfHundred -> s.metadataScoreOutOfHundred(site = site, score = value)
-        else -> s.metadataScoreOutOfTen(site = site, score = value)
-    }
-    Row(
-        Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
-        horizontalArrangement = Arrangement.spacedBy(gap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val logo = scoreLogo(score)
-        if (markless) {
-            Icon(com.tmplayer.ui.icons.TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(logoHeight))
-        } else if (logo != null) {
-            Image(
-                logo,
-                contentDescription = null,
-                modifier = Modifier.height(logoHeight * TMDB_SHARE)
-                    .aspectRatio(logo.viewportWidth / logo.viewportHeight),
-            )
-        } else {
-            Text(site, style = style, color = if (ink == Tone.text) Tone.muted else ink.copy(alpha = 0.8f), maxLines = 1)
-        }
-        Text(value, style = style, color = ink, maxLines = 1)
-    }
+            .padding(horizontal = if (compact) Space.X1 else Space.X2, vertical = Space.X1),
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+        ink = Color.White,
+    )
 }
 
 /** Brand names stay as the sites write them, in every language. */
-internal fun scoreSiteName(source: ScoreSource): String = when (source) {
+private fun scoreSiteName(source: ScoreSource): String = when (source) {
     ScoreSource.Imdb -> "IMDb"
     ScoreSource.RottenTomatoes -> "Rotten Tomatoes"
     ScoreSource.Metacritic -> "Metacritic"
@@ -326,17 +314,9 @@ internal fun scoreSiteName(source: ScoreSource): String = when (source) {
     ScoreSource.TvMaze -> "TVmaze"
 }
 
-private fun scoreLogo(score: MetaScore): ImageVector? =
-    if (score.source == ScoreSource.Tmdb) com.tmplayer.ui.about.TmdbLogo else null
-
 /** How long a show's page holds its first paint for the anime episode guide (T11), before it lists what it has. */
 private const val ANIME_GUIDE_WAIT_MS = 2_500L
 
-private val LOGO_HEIGHT: Dp = 16.dp
-
-/** TMDB's mark is a long wordmark; at this share of the others' height its letters stand as tall as the text's. */
-private const val TMDB_SHARE = 11f / 16f
-private val SCORE_GAP: Dp = 14.dp
 
 // ---- the trailer ------------------------------------------------------------------------------
 

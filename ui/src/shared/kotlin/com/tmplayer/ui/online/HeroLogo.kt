@@ -14,7 +14,6 @@ import com.tmplayer.online.OnlineMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.sqrt
 
 /** How big a title logo is drawn on a hero, in dp. */
 data class LogoBox(val width: Float, val height: Float)
@@ -28,25 +27,28 @@ const val HERO_LOGO_MAX_HEIGHT = 120f
 const val HERO_LOGO_MIN_HEIGHT = 28f
 
 /**
- * The box of a logo whose ink is [ratio] wide for one high, with [room] dp of height free: the same
- * [area] for every shape, no higher than [maxHeight] or [room], no wider than [maxWidth], and never
- * under [HERO_LOGO_MIN_HEIGHT] unless the width is the limit. Null for a ratio that is no shape.
+ * The box of a logo whose ink is [ratio] wide for one high, with [room] dp of height free: every
+ * card's area rule ([logoDrawn]) with the hero's own figures, and never under [HERO_LOGO_MIN_HEIGHT]
+ * unless the width is the limit. Null for a ratio that is no shape.
  */
-fun heroLogoBox(
-    ratio: Float,
-    room: Float,
-    area: Float = HERO_LOGO_AREA,
-    maxWidth: Float = HERO_LOGO_MAX_WIDTH,
-    maxHeight: Float = HERO_LOGO_MAX_HEIGHT,
-): LogoBox? {
+fun heroLogoBox(ratio: Float, room: Float): LogoBox? {
     if (!ratio.isFinite() || ratio <= 0f) return null
-    var height = minOf(sqrt(area / ratio), maxHeight, maxWidth / ratio)
-    if (room.isFinite()) height = minOf(height, room)
-    height = maxOf(height, minOf(HERO_LOGO_MIN_HEIGHT, maxWidth / ratio))
-    return LogoBox((height * ratio).coerceAtMost(maxWidth), height)
+    // In tenths of a dp, of a picture too large for the upscale limit to matter.
+    val max = if (room.isFinite()) minOf(HERO_LOGO_MAX_HEIGHT, room) else HERO_LOGO_MAX_HEIGHT
+    val drawn = logoDrawn(
+        (ratio.coerceAtMost(1000f) * PROBE).toInt().coerceAtLeast(1),
+        PROBE,
+        (HERO_LOGO_MAX_WIDTH * 10).toInt(),
+        (max * 10).toInt().coerceAtLeast(1),
+        HERO_LOGO_AREA * 100,
+    )
+    val height = maxOf(drawn.height / 10f, minOf(HERO_LOGO_MIN_HEIGHT, HERO_LOGO_MAX_WIDTH / ratio))
+    return LogoBox((height * ratio).coerceAtMost(HERO_LOGO_MAX_WIDTH), height)
 }
 
-/** A decoded logo and the box of its ink in it; [dark] or [bright] ink would not read on a dark or light page. */
+private const val PROBE = 10_000
+
+/** A decoded logo, the box of its ink in it, and how light that ink is (see [LogoScan.reads]). */
 @androidx.compose.runtime.Immutable
 data class HeroLogoPicture(
     val picture: ImageBitmap,
@@ -54,11 +56,16 @@ data class HeroLogoPicture(
     val top: Int,
     val width: Int,
     val height: Int,
-    val dark: Boolean,
-    val bright: Boolean,
+    val light: Float = 1f,
+    val shade: Float = 1f,
 ) {
     val ratio: Float get() = width.toFloat() / height.coerceAtLeast(1)
 }
+
+/** The page's ink for a hero logo that would not read on the page, as every other title logo is inked. */
+@Composable
+fun heroLogoTint(logo: HeroLogoPicture): androidx.compose.ui.graphics.ColorFilter? =
+    logoTint(LogoScan(logo.light, logo.shade, logo.left, logo.top, logo.width, logo.height))
 
 /** What a hero's title is: its place held for a logo, the name in type, or the logo. */
 sealed interface HeroLogoState {
@@ -152,7 +159,7 @@ private fun ImageBitmap.withScan(scan: LogoScan): HeroLogoPicture {
         top,
         scan.width.coerceIn(1, (width - left).coerceAtLeast(1)),
         scan.height.coerceIn(1, (height - top).coerceAtLeast(1)),
-        dark = scan.dark,
-        bright = scan.bright,
+        light = scan.light,
+        shade = scan.shade,
     )
 }
