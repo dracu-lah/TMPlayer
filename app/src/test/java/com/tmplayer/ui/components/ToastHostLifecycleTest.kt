@@ -12,6 +12,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.profiles.AndroidProfilePlatform
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -52,6 +53,18 @@ class ToastHostLifecycleTest {
             }
         }
         rule.waitForIdle()
+    }
+
+    @Test
+    fun `what the profiles say is seen while the picker hides the card`() {
+        ShadowToast.reset()
+        rule.setContent {
+            TMPlayerTheme { Box(Modifier.fillMaxSize()) { TopMessageHost(suppressed = true) } }
+        }
+        rule.waitForIdle()
+        AndroidProfilePlatform(RuntimeEnvironment.getApplication()).say("Signed out")
+        rule.waitForIdle()
+        assertEquals("Signed out", ShadowToast.getTextOfLatestToast())
     }
 
     @Test

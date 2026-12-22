@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -77,17 +78,23 @@ object TvNoticeStack {
 
 /**
  * The bottom edge of the screen's header (the bar of tabs, a settings title) in window pixels, so a
- * notice stands under it. Each header reports itself with [tvHeaderEdge]; the lowest counts; one
- * that leaves the screen takes itself out.
+ * notice stands under it. Each header reports itself with [tvHeaderEdge]; the lowest of the
+ * notice's own window counts (a dialog is not under the header behind it); one that leaves the
+ * screen takes itself out.
  */
 object TvHeaderEdge {
-    private val bottoms = mutableStateMapOf<Any, Int>()
+    /** By owner: the window the header is in (null: it counts in every window) and its bottom. */
+    private val bottoms = mutableStateMapOf<Any, Pair<Any?, Int>>()
 
-    /** The lowest reported bottom, zero with nothing reported. */
-    val px: Int get() = bottoms.values.maxOrNull() ?: 0
+    /** The lowest reported bottom of any window, zero with nothing reported. */
+    val px: Int get() = bottoms.values.maxOfOrNull { it.second } ?: 0
 
-    fun report(owner: Any, bottom: Int) {
-        if (bottoms[owner] != bottom) bottoms[owner] = bottom
+    /** The lowest reported bottom in [window], zero with nothing reported there. */
+    fun pxIn(window: Any?): Int = bottoms.values.filter { it.first == null || it.first === window }.maxOfOrNull { it.second } ?: 0
+
+    fun report(owner: Any, bottom: Int, window: Any? = null) {
+        val entry = window to bottom
+        if (bottoms[owner] != entry) bottoms[owner] = entry
     }
 
     fun clear(owner: Any) {
@@ -100,10 +107,11 @@ object TvHeaderEdge {
 fun Modifier.tvHeaderEdge(): Modifier {
     if (isTouch()) return this
     val owner = remember { Any() }
+    val window = LocalWindowInfo.current
     DisposableEffect(owner) { onDispose { TvHeaderEdge.clear(owner) } }
     return onGloballyPositioned { coordinates ->
         val bottom = coordinates.boundsInWindow().bottom
-        if (bottom.isFinite()) TvHeaderEdge.report(owner, bottom.roundToInt().coerceAtLeast(0))
+        if (bottom.isFinite()) TvHeaderEdge.report(owner, bottom.roundToInt().coerceAtLeast(0), window)
     }
 }
 
@@ -116,6 +124,7 @@ fun Modifier.tvHeaderEdge(): Modifier {
 fun Modifier.tvNoticePlacement(priority: TvNoticeStack.Priority): Modifier {
     if (isTouch()) return this
     DisposableEffect(priority) { onDispose { TvNoticeStack.clear(priority) } }
+    val window = LocalWindowInfo.current
     return this
         .layout { measurable, constraints ->
             val safeH = Tv.SafeH.roundToPx()
@@ -124,7 +133,7 @@ fun Modifier.tvNoticePlacement(priority: TvNoticeStack.Priority): Modifier {
             val placeable = measurable.measure(Constraints(maxWidth = maxW, maxHeight = constraints.maxHeight))
             val top = TvNoticeStack.topPx(
                 priority = priority,
-                edge = TvHeaderEdge.px,
+                edge = TvHeaderEdge.pxIn(window),
                 safeTop = Tv.SafeV.roundToPx(),
                 gap = ToastLayout.Gap.roundToPx(),
                 heightOf = TvNoticeStack::heightOf,
@@ -162,6 +171,7 @@ fun TvNoticePill(label: String, kind: ToastKind, onClick: () -> Unit, modifier: 
  * action, a Dismiss pill. It never takes the remote: Up from the header goes in ([tvReachable]),
  * Left and Right walk the pills, Back closes it. [onHeld] says while the remote is inside, so a
  * timer can wait. An action runs, then [onDismiss] closes the card. Place it with [tvNoticePlacement].
+ * A card with no [actions] has nothing to press, so the remote cannot go into it at all.
  */
 @Composable
 fun TvNoticeCard(
@@ -172,12 +182,17 @@ fun TvNoticeCard(
     modifier: Modifier = Modifier,
     animateIcon: Boolean = true,
     onHeld: (Boolean) -> Unit = {},
+    priority: TvNoticeStack.Priority = TvNoticeStack.Priority.Toast,
 ) {
     var held by remember { mutableStateOf(false) }
     val latestHeld = rememberUpdatedState(onHeld)
-    val reach = Modifier.tvReachable(TvReach.Edge.Top) {
-        held = it
-        latestHeld.value(it)
+    val reach = if (actions.isEmpty()) {
+        Modifier
+    } else {
+        Modifier.tvReachable(TvReach.Edge.Top, priority) {
+            held = it
+            latestHeld.value(it)
+        }
     }
     // After tvReachable's own Back, so this one wins: Back inside closes the notice, and the
     // card going away gives the remote back where it was.

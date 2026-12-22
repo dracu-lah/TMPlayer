@@ -169,6 +169,24 @@ class TvToastTest {
     }
 
     @Test
+    fun `a new message waits while the remote is on an action`() {
+        open()
+        rule.onNodeWithTag("below").requestFocus()
+        rule.runOnUiThread { say("Chat hidden", "Undo") { undone++ } }
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        rule.runOnUiThread { showMessage(rule.activity, "Saved") }
+        rule.waitForIdle()
+        rule.onNodeWithText("Undo").assertIsFocused()
+        rule.onNodeWithText("Saved").assertDoesNotExist()
+        press(Key.DirectionCenter)
+        assertEquals(1, undone)
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("Saved").assertExists()
+        rule.onNodeWithTag("below").assertIsFocused()
+    }
+
+    @Test
     fun `Back closes a message first`() {
         open()
         rule.runOnUiThread { say("Chat hidden", "Undo") { undone++ } }
