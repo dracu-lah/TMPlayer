@@ -1678,7 +1678,7 @@ private fun continueWidth(touch: Boolean): Dp = covered(if (touch) com.tmplayer.
 private const val PLACEHOLDER_TILES = 5
 
 /** The TV button's own height, which every TV row heading takes so the rows space evenly. */
-private val TV_SEE_ALL_HEIGHT = 40.dp
+private val TV_SEE_ALL_HEIGHT = Tv.CompactPill
 
 /**
  * A television's See all at a row's end: what it opens, and its tile's size. [label] is the row's

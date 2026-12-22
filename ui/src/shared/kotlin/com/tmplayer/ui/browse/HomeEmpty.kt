@@ -164,6 +164,25 @@ fun FavouritesHintCard(
     }
     val choose = onChoose?.let { go -> { leave(); go() } }
     val notNow = onDismiss?.let { go -> { leave(); go() } }
+    // A television's: one short row, the sentence and a small Not now at its end, whole on screen
+    // under the first row.
+    if (!touch && choose == null) {
+        Row(
+            modifier
+                .fillMaxWidth()
+                .padding(start = start, end = end)
+                .clip(RoundedCornerShape(Corner.Large))
+                .background(Tone.surface)
+                .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconChip(TmIcons.StarOutline, size = 28.dp)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.weight(1f))
+            if (notNow != null) HeroPill(label = s.homeFavouritesNotNow, onClick = notNow, icon = null, calm = true, small = true)
+        }
+        return
+    }
     Column(
         modifier
             .fillMaxWidth()
