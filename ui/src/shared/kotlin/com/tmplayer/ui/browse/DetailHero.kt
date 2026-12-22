@@ -780,7 +780,8 @@ private val RATING_BADGE_GREEN = Color(0xFF1F8A3B)
 
 /**
  * Round secondary icon button placed right beside [HeroPill] on compact touch detail (Download /
- * Cancel / Downloaded), wearing the live download progress ring.
+ * Cancel / Downloaded, and the upright row's Watch later, Watched and More), wearing the live
+ * download progress ring.
  */
 @Composable
 internal fun SecondaryRoundIconButton(
@@ -793,7 +794,9 @@ internal fun SecondaryRoundIconButton(
     enabled: Boolean = true,
     on: Boolean = false,
     caption: String? = null,
+    toggles: Boolean? = null,
 ) {
+    val tick = rememberToggleTick()
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
@@ -832,7 +835,7 @@ internal fun SecondaryRoundIconButton(
                 role = Role.Button,
                 onClick = {
                     if (enabled) {
-                        playHaptics(Haptic.Tap)
+                        if (toggles != null) tick(toggles) else playHaptics(Haptic.Tap)
                         onClick()
                     }
                 },

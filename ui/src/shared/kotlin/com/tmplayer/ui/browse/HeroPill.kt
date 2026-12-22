@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.IndeterminateSpinner
@@ -143,7 +145,7 @@ fun HeroPill(
         )
     }
     val iconSize = when {
-        compact -> 20.dp
+        compact -> COMPACT_ICON
         tvLarge -> HERO_TV_ICON
         large -> 24.dp
         else -> 22.dp
@@ -166,7 +168,7 @@ fun HeroPill(
             .focusRingOnHighContrast(focused, CircleShape)
             .then(clickModifier)
             .padding(horizontal = horizontalPad, vertical = if (compact) 6.dp else 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) COMPACT_ICON_GAP else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -201,6 +203,23 @@ fun HeroPill(
         }
     }
 }
+
+/** The width a compact pill with an icon needs to show [label] whole. */
+@Composable
+internal fun compactHeroPillWidth(label: String): Dp {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+    return remember(label, style, density) {
+        val capped = Density(density.density, density.fontScale.coerceAtMost(HERO_PILL_MAX_SCALE))
+        val words = measurer.measure(label, style, maxLines = 1, softWrap = false, density = capped).size.width
+        // A pixel to spare for rounding.
+        with(density) { (words + 1).toDp() } + HERO_COMPACT_SIDE_PAD * 2 + COMPACT_ICON + COMPACT_ICON_GAP
+    }
+}
+
+private val COMPACT_ICON = 20.dp
+private val COMPACT_ICON_GAP = 6.dp
 
 /** The most the pill's words grow with the system font. */
 private const val HERO_PILL_MAX_SCALE = 1.3f

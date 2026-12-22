@@ -1540,6 +1540,7 @@ fun SeriesPanel(
                     Unit
                 },
                 hasMore = hasMore,
+                onMoreLead = { uiState.moreLead = it },
                 moreOpen = uiState.moreOpen,
                 onOpenMore = { uiState.moreOpen = true },
                 unopenedTrailer = trailers.unopened?.takeIf { it == extras?.trailer },
@@ -1853,6 +1854,7 @@ fun SeriesPanel(
     if (uiState.moreOpen) {
         SeriesMoreOverlay(
             title = meta?.title?.takeIf { it.isNotBlank() } ?: series.title,
+            lead = uiState.moreLead,
             series = series,
             shown = shown,
             watch = watch,
@@ -2264,6 +2266,9 @@ internal fun episodeArtWidth(large: Boolean, tv: Boolean): Dp {
 }
 
 private class SeriesUiState {
+    /** What More leads with on an upright page. Not state: it is only read as the sheet opens. */
+    var moreLead: List<DetailRow> = emptyList()
+
     var moreOpen by mutableStateOf(false)
     var filterUnwatched by mutableStateOf(false)
     var filterDownloaded by mutableStateOf(false)
@@ -2386,6 +2391,7 @@ private fun SeriesPortraitActions(
     buttons: SeasonButtons,
     onDownloadSeason: () -> Unit,
     hasMore: Boolean,
+    onMoreLead: (List<DetailRow>) -> Unit,
     moreOpen: Boolean,
     onOpenMore: () -> Unit,
     unopenedTrailer: com.tmplayer.online.MetaTrailer?,
@@ -2397,6 +2403,16 @@ private fun SeriesPortraitActions(
     val moreFocus = remember { FocusRequester() }
     MoreFocusReturn(moreOpen, moreFocus)
     val side = if (centered) Alignment.CenterHorizontally else Alignment.Start
+    val trailerRow = (trailer != null).takeIf { it }?.let {
+        DetailRow(com.tmplayer.data.DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = onOpenTrailer)
+    }
+    // Only the upright row leads More with anything.
+    if (!centered) SideEffect { onMoreLead(emptyList()) }
+    val seasonLabel = when (buttons.state) {
+        SeasonDownload.State.Fetch, SeasonDownload.State.Nothing -> s.seriesDownloadSeason
+        SeasonDownload.State.Coming -> s.downloadsDownloading
+        SeasonDownload.State.Done -> s.downloadsDownloaded
+    }
     val items = buildList {
         if (trailer != null || holdTrailer) {
             add(
@@ -2454,40 +2470,87 @@ private fun SeriesPortraitActions(
         horizontalAlignment = side,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, side),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val play: @Composable (Modifier) -> Unit = { rowModifier ->
             HeroPill(
                 label = playLabel,
                 icon = TmIcons.Play,
                 onClick = onPlay,
                 compact = centered,
                 large = large,
-                modifier = playModifier,
+                modifier = rowModifier.then(playModifier),
                 focusRequester = playFocus,
             )
-            if (downloads) {
-                val dlLabel = when (buttons.state) {
-                    SeasonDownload.State.Fetch, SeasonDownload.State.Nothing -> s.seriesDownloadSeason
-                    SeasonDownload.State.Coming -> s.downloadsDownloading
-                    SeasonDownload.State.Done -> s.downloadsDownloaded
-                }
-                SecondaryRoundIconButton(
-                    label = dlLabel,
-                    icon = TmIcons.Download,
-                    onClick = if (buttons.state == SeasonDownload.State.Fetch) onDownloadSeason else ({}),
-                    progress = when (buttons.state) {
-                        SeasonDownload.State.Fetch -> if (buttons.asked) 0f else null
-                        SeasonDownload.State.Coming -> buttons.progress
-                        else -> null
-                    },
-                    enabled = buttons.state == SeasonDownload.State.Fetch,
-                    on = buttons.state == SeasonDownload.State.Done,
-                    caption = dlLabel,
-                    modifier = Modifier.weight(1f, fill = false),
+        }
+        val dlProgress = when (buttons.state) {
+            SeasonDownload.State.Fetch -> if (buttons.asked) 0f else null
+            SeasonDownload.State.Coming -> buttons.progress
+            else -> null
+        }
+        val download = if (downloads) {
+            DetailRow(
+                com.tmplayer.data.DetailAction.Download,
+                seasonLabel,
+                TmIcons.Download,
+                onSelect = onDownloadSeason,
+                progress = dlProgress,
+                enabled = buttons.state == SeasonDownload.State.Fetch,
+                stateIcon = TmIcons.Download.takeIf { buttons.state == SeasonDownload.State.Done },
+            )
+        } else {
+            null
+        }
+        if (centered) {
+            val watchLater = showActions?.watchLater?.let { on ->
+                DetailRow(
+                    if (on) com.tmplayer.data.DetailAction.RemoveWatchLater else com.tmplayer.data.DetailAction.AddWatchLater,
+                    if (on) s.detailWatchLaterRemove else s.detailWatchLaterAdd,
+                    TmIcons.Bookmark,
+                    onSelect = { showActions.onWatchLater(!on) },
+                    stateIcon = TmIcons.Clock.takeIf { on },
                 )
+            }
+            val watched = if (showActions?.onMark != null) {
+                DetailRow(
+                    if (allWatched) com.tmplayer.data.DetailAction.MarkUnwatched else com.tmplayer.data.DetailAction.MarkWatched,
+                    if (allWatched) s.gridMarkUnwatched else s.gridMarkWatched,
+                    TmIcons.Check,
+                    onSelect = { marking.value = true },
+                    stateIcon = TmIcons.Check.takeIf { allWatched },
+                )
+            } else {
+                null
+            }
+            PortraitActionRow(
+                playLabel = playLabel,
+                download = download,
+                watchLater = watchLater,
+                watched = watched,
+                // A trailer's line counts from the first frame, so More does not arrive late.
+                moreAlways = hasMore || trailer != null || holdTrailer,
+                moreFocus = moreFocus,
+                onDropped = { onMoreLead(it + listOfNotNull(trailerRow)) },
+                onMore = onOpenMore,
+                play = play,
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, side),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                play(Modifier)
+                download?.let { dl ->
+                    SecondaryRoundIconButton(
+                        label = dl.label,
+                        icon = TmIcons.Download,
+                        onClick = if (dl.enabled) dl.onSelect else ({}),
+                        progress = dl.progress,
+                        enabled = dl.enabled,
+                        on = dl.on,
+                        caption = dl.label,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
             }
         }
         if (hasResumePoint(targetPoint)) {
@@ -2499,7 +2562,7 @@ private fun SeriesPortraitActions(
                 centered = centered,
             )
         }
-        FlatPriorityActionRow(items, align = side)
+        if (!centered) FlatPriorityActionRow(items, align = side)
         unopenedTrailer?.let { TrailerQr(it) }
     }
 }
@@ -2572,6 +2635,8 @@ private fun SeriesFilterAndGuideBar(
 @Composable
 private fun SeriesMoreOverlay(
     title: String,
+    /** The lines the upright page's row had no room for. */
+    lead: List<DetailRow>,
     series: Series,
     shown: SeriesSeason,
     watch: SeriesWatch,
@@ -2676,7 +2741,7 @@ private fun SeriesMoreOverlay(
     }
     DetailMoreSheet(
         title = title,
-        rows = rows,
+        rows = lead + rows,
         onDismiss = onDismiss,
     )
 }

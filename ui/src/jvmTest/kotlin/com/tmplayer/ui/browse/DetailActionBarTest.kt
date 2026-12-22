@@ -25,8 +25,9 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The bar below Play is the same on every layout: Watch later, Watched, Trailer or Share and More
- * (at most [MAX_PRIORITY_ACTIONS]), and each other action is a line of the More sheet.
+ * The bar below Play on wide layouts holds Watch later, Watched, Trailer or Share and More (at most
+ * [MAX_PRIORITY_ACTIONS]); an upright phone's row ([UprightDetailRowTest]) leaves Trailer and Share
+ * to More. Either way each other action is a line of the More sheet.
  */
 class DetailActionBarTest {
 
@@ -103,7 +104,7 @@ class DetailActionBarTest {
     }
 
     @Test
-    fun `the bar shows at most four actions on a phone in portrait and every More entry opens`() {
+    fun `a phone in portrait keeps Share in More and every More entry opens`() {
         Motion.reduced = true
         val opened = mutableListOf<DetailAction>()
         compose.setContent {
@@ -114,11 +115,11 @@ class DetailActionBarTest {
             }
         }
         compose.waitForIdle()
-        val barTags = listOf(DetailAction.AddWatchLater, DetailAction.MarkWatched, DetailAction.Share).map { PRIORITY_ACTION_TAG_PREFIX + it }
+        val barTags = listOf(DetailAction.AddWatchLater, DetailAction.MarkWatched).map { PRIORITY_ACTION_TAG_PREFIX + it }
         barTags.forEach { compose.onNodeWithTag(it).assertIsDisplayed() }
         compose.onNodeWithTag("${PRIORITY_ACTION_TAG_PREFIX}more-overflow").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        listOf(L.listsAddTo, L.fixTitle, L.gridNotSameVideo).forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        listOf(L.commonShare, L.listsAddTo, L.fixTitle, L.gridNotSameVideo).forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose.onNodeWithText(L.listsAddTo).performClick()
         compose.waitForIdle()
         assertTrue(DetailAction.AddToList in opened)

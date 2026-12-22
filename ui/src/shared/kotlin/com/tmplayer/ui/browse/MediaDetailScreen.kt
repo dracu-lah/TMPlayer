@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -469,8 +470,8 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
                     .fillMaxWidth()
                     .windowInsetsPadding(com.tmplayer.ui.components.LocalTopChromeInsetsOverride.current ?: WindowInsets.safeDrawing)
                     .padding(
-                        start = if (centered) 24.dp else 16.dp,
-                        end = if (centered) 24.dp else 16.dp,
+                        start = 16.dp,
+                        end = 16.dp,
                         top = maxOf(backdrop * 0.4f, com.tmplayer.ui.components.FloatingChrome.TopClearance),
                         bottom = if (centered) 8.dp else 0.dp,
                     )
@@ -492,15 +493,18 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
             Column(Modifier.revealFromTop(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 FactsBlock(page, holds, centered = centered)
                 Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), centered = centered)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
-                    TelegramQualityLine(page.item)
+                // Neither line, no empty slot, which would read as a double gap.
+                if (page.item.versions.size > 1 || page.item.qualities.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
+                        TelegramQualityLine(page.item)
+                    }
                 }
                 val syn = synopsisOf(page)
                 if (syn != null || (holds.synopsis && !unmatched)) {
                     SynopsisSlot(syn, waiting = !page.metaState.settled && !holds.expired, hold = holds.synopsis && !unmatched)
                 }
-                ProtectedNote(page.item)
+                ProtectedNote(page.item, if (centered) Modifier.align(Alignment.CenterHorizontally) else Modifier)
                 DetailBookmarks(page.bookmarks, page.onOpenBookmark)
             }
             BelowTheFold(page, holds, unmatched = unmatched, includeInlineFacts = false, episodesModifier = Modifier.bringIntoViewRequester(episodes))
@@ -714,13 +718,13 @@ private fun synopsisOf(page: DetailPage): String? {
 
 /** "This chat does not allow saving": said once, quietly, where the download would be. */
 @Composable
-private fun ProtectedNote(item: MediaItem) {
+private fun ProtectedNote(item: MediaItem, modifier: Modifier = Modifier) {
     if (item.canBeSaved) return
     Text(
         LocalStrings.current.detailProtected,
         style = MaterialTheme.typography.bodySmall,
         color = Tone.muted,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(Corner.Small))
             .background(Tone.surfaceHigh)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -728,10 +732,10 @@ private fun ProtectedNote(item: MediaItem) {
 }
 
 /**
- * Play (or Resume, with no time inside) with the round Download beside it, the resume line under
- * it, then the bar of at most four actions (Watch later, Watched, Trailer or Share, More) on every
- * layout: [centered] on a phone held upright, from the start edge in a wide window or on a
- * television. Everything else is a line of the More sheet ([DetailActionBar]).
+ * Play (or Resume, with no time inside) and its actions. [centered], a phone held upright: one row
+ * ([PortraitActionRow]) with the resume line under it. A wide window or a television: the round
+ * Download beside Play, then the bar of at most four actions (Watch later, Watched, Trailer or
+ * Share, More) from the start edge. Everything else is a line of the More sheet.
  */
 @Composable
 private fun Actions(
@@ -764,13 +768,55 @@ private fun Actions(
         null
     }
     val model = actionBarModel(page.rows, episodesRow, trailerRow, unmatched)
+    val fileDetails: @Composable () -> Unit = {
+        DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
+    }
     val side = if (centered) Alignment.CenterHorizontally else Alignment.Start
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = side,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (primary != null) {
+        val oneRow = centered && primary != null
+        var moreOpen by remember { mutableStateOf(false) }
+        val moreFocus = remember { FocusRequester() }
+        // Not state: it is only read as the sheet opens.
+        val dropped = remember { arrayListOf<DetailRow>() }
+        // The upright row has no room for the bar's trailer, Share or Episodes: they lead More.
+        val watchLater = model.bar.firstOrNull { slotOf(it) == DetailAction.AddWatchLater }
+        val watched = model.bar.firstOrNull { slotOf(it) == DetailAction.MarkWatched }
+        val rest = model.bar.filter { it !== watchLater && it !== watched }
+        if (oneRow) {
+            MoreFocusReturn(moreOpen, moreFocus)
+            val playLabel = detailPrimaryLabel(primary, page.watched, page.finished, s)
+            PortraitActionRow(
+                playLabel = playLabel,
+                download = model.download,
+                watchLater = watchLater,
+                watched = watched,
+                moreAlways = model.hasMore || rest.isNotEmpty(),
+                moreFocus = moreFocus,
+                onDropped = { gone -> dropped.clear(); dropped.addAll(gone) },
+                onMore = { moreOpen = true },
+            ) { playModifier ->
+                HeroPill(
+                    label = playLabel,
+                    icon = primary.icon,
+                    onClick = primary.onSelect,
+                    modifier = playModifier,
+                    compact = true,
+                    focusRequester = page.firstAction,
+                )
+            }
+            if (moreOpen) {
+                DetailMoreSheet(
+                    title = heading,
+                    rows = dropped + rest.filter { !it.placeholder } + model.more,
+                    onDismiss = { moreOpen = false },
+                    fileDetails = fileDetails,
+                )
+            }
+        } else if (primary != null) {
             Row(
                 Modifier.fillMaxWidth().playRowEdge(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, side),
@@ -780,7 +826,6 @@ private fun Actions(
                     label = detailPrimaryLabel(primary, page.watched, page.finished, s),
                     icon = primary.icon,
                     onClick = primary.onSelect,
-                    compact = centered,
                     focusRequester = page.firstAction,
                 )
                 model.download?.let { dl ->
@@ -807,16 +852,16 @@ private fun Actions(
             )
         }
         // Under a remote the toast stands above the bar, not over the button the viewer just pressed.
-        Box(if (isTouch()) Modifier else Modifier.toastFloor()) {
-            DetailActionBar(
-                model = model,
-                title = heading,
-                extrasWaiting = extrasWaiting,
-                align = side,
-                fileDetails = {
-                    DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
-                },
-            )
+        if (!oneRow) {
+            Box(if (isTouch()) Modifier else Modifier.toastFloor()) {
+                DetailActionBar(
+                    model = model,
+                    title = heading,
+                    extrasWaiting = extrasWaiting,
+                    align = side,
+                    fileDetails = fileDetails,
+                )
+            }
         }
         page.rows.firstNotNullOfOrNull { it.status }?.let { line ->
             Text(

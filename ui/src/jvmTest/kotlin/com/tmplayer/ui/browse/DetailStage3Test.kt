@@ -51,9 +51,9 @@ import kotlin.math.abs
 
 /**
  * Covers Stage 3 Detail & Versions requirements on shared Compose UI:
- *  - Portrait centered header, compact Resume/Play pill (no clock inside) + round Download icon,
- *    resume progress line + time left + Start over text button (T3.33), 4-item flat priority action
- *    row staying on 1 line at 1.3x font scale, and secondary actions inside the More sheet.
+ *  - Portrait centered header, compact Resume/Play pill (no clock inside) + round Download, Watch later,
+ *    Watched and More on one row at 1.3x font scale (PD-1), resume progress line + time left + Start
+ *    over text button (T3.33) under it, and secondary actions inside the More sheet.
  *  - Lean unmatched detail across phone portrait, landscape/tablet, and WideDetailPanel, including
  *    4,000-character captions (More) and RTL captions (T3.32).
  *  - Detail version chips (quality + audio language) and compact versions row opening the lazy
@@ -114,7 +114,7 @@ class DetailStage3Test {
     }
 
     @Test
-    fun `portrait resume pill is one line without clock, time left and Start over sit under it, and 4 priority actions stay on one line at font 1_3`() {
+    fun `portrait resume pill is one line without clock, time left and Start over sit under it, and the round actions share its row at font 1_3`() {
         var startedOver = 0
         val item = copy(1, "Harbour.Chronicles.2024.1080p.WEB-DL.mkv")
         val watchPoint = WatchPoint(positionMs = 39 * 60_000L, durationMs = 70 * 60_000L)
@@ -162,14 +162,15 @@ class DetailStage3Test {
         compose.onNodeWithText(L.detailStartOver).assertIsDisplayed().performClick()
         assertEquals(1, startedOver)
 
-        // Flat priority row has at most 4 actions on one horizontal line, and secondary actions live inside More.
+        // Watch later, Watched and More share Play's row and height; Share and the rest live in More.
+        // (Which of them a longer label drops is [UprightDetailRowTest]'s.)
         val saveTop = compose.onNodeWithContentDescription(L.detailWatchLaterAdd).fetchSemanticsNode().boundsInRoot.top
         val watchedTop = compose.onNodeWithContentDescription(L.gridMarkWatched).fetchSemanticsNode().boundsInRoot.top
-        val shareTop = compose.onNodeWithContentDescription(L.commonShare).fetchSemanticsNode().boundsInRoot.top
         val moreTop = compose.onNodeWithContentDescription(L.commonMore).fetchSemanticsNode().boundsInRoot.top
+        assertEquals(pillNode.boundsInRoot.top, saveTop, 1.5f)
         assertEquals(saveTop, watchedTop, 1.5f)
-        assertEquals(saveTop, shareTop, 1.5f)
         assertEquals(saveTop, moreTop, 1.5f)
+        assertTrue("Share is in More", compose.onAllNodes(hasContentDescription(L.commonShare)).fetchSemanticsNodes().isEmpty())
         assertTrue("Fix match hidden until More opens", compose.onAllNodes(hasContentDescription(L.fixTitle)).fetchSemanticsNodes().isEmpty())
 
         // Opening More exposes secondary actions and File details.

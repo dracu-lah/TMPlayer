@@ -109,7 +109,8 @@ class DetailCollapsingTopBarTest {
                     LocalTopChromeInsetsOverride provides WindowInsets(top = statusBarHeight),
                     LocalLayoutDirection provides direction,
                 ) {
-                    Box(Modifier.size(360.dp, 640.dp)) {
+                    // Short enough that the opened synopsis leaves the page more to scroll than its art is tall.
+                    Box(Modifier.size(360.dp, 500.dp)) {
                         MediaDetailScreen(
                             item = video,
                             chatTitle = "Film Club",
