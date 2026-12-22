@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -63,6 +64,13 @@ object TitleMarkRules {
 
     fun size(text: String, box: MarkBox): TextUnit = (SIZES.getValue(box)[step(text)]).sp
 
+    /**
+     * The line's height in font sizes: scripts with marks over and under their letters, joined ones
+     * and CJK are taller than Latin, and at 1.15 their tops and feet met the line above or the edge.
+     */
+    fun lineHeight(text: String): Float =
+        if (joinsLetters(text) || text.any { wide(it) || marked(it) }) 1.4f else 1.15f
+
     /** The mark's own 1 % tight tracking, but none where it would break joined or marked letters, or a right-to-left page. */
     fun tracking(text: String, rtl: Boolean): TextUnit =
         if (rtl || joinsLetters(text) || text.any { wide(it) || marked(it) }) 0.em else (-0.01).em
@@ -91,7 +99,8 @@ fun TitleMark(
     val style: TextStyle = TmType.mark.copy(
         color = color,
         fontSize = size,
-        lineHeight = size * 1.15f,
+        lineHeight = size * TitleMarkRules.lineHeight(text),
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
         letterSpacing = TitleMarkRules.tracking(text, rtl),
         lineBreak = LineBreak.Heading,
         textAlign = if (alignment == Alignment.BottomCenter || alignment == Alignment.Center) TextAlign.Center else TextAlign.Start,
