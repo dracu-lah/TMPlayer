@@ -103,8 +103,6 @@ fun ChoiceSheet(
      * pickers, which a landscape phone otherwise squeezes to three lines. See [FullScreenChoiceSheet].
      */
     fullScreen: Boolean = false,
-    /** False for a sheet closed by swipe, Back or a tap outside, as the detail page's versions sheet: no X on a full-screen phone sheet. */
-    closeButton: Boolean = true,
     /** A wider panel than the 560/640 dp default, for a picker that sets its choices in two columns. */
     panelMax: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -122,7 +120,7 @@ fun ChoiceSheet(
     val filled = fullScreen && touch && minOf(screen.screenWidthDp, screen.screenHeightDp).dp < FULL_SCREEN_BELOW
     FloatingWindow(onDismiss = onDismiss, ignoreRelease = ignoreRelease, immersive = filled) {
         if (filled) {
-            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeButton = closeButton, content = content)
+            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeLabel = closeLabel, content = content)
             return@FloatingWindow
         }
         val panel = min(maxWidth - PhonePad.Side * 2, panelMax ?: if (touch) 560.dp else 640.dp)
@@ -151,13 +149,11 @@ fun ChoiceSheet(
                 content()
                 if (scrolls.value) ChoiceDivider()
             }
-            if (onClose != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = if (touch) 8.dp else 16.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    SheetCloseButton(onClose, if (closeFocus != null) Modifier.focusRequester(closeFocus) else Modifier, closeLabel)
-                }
+            Row(
+                Modifier.fillMaxWidth().padding(top = if (touch) 8.dp else 16.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                CloseButton(onClose ?: onDismiss, if (closeFocus != null) Modifier.focusRequester(closeFocus) else Modifier, closeLabel)
             }
         }
     }
@@ -184,7 +180,7 @@ class ChoicePage(
 val LocalChoicePageHost = compositionLocalOf<(@Composable (ChoicePage) -> Unit)?> { null }
 
 /**
- * A [ChoiceSheet] that fills a phone's screen: the title and an X that closes at the top, the way
+ * A [ChoiceSheet] that fills a phone's screen: the title and Close at the top, the way
  * Material's full-screen dialog has them, and every other dp given to the lines, which scroll under
  * the bar. With Close up top there is no button row eating the foot of a landscape screen, so a
  * picker that showed three lines in the floating panel shows five or six.
@@ -198,10 +194,9 @@ private fun FullScreenChoiceSheet(
     note: String?,
     onClose: () -> Unit,
     wide: Boolean,
-    closeButton: Boolean = true,
+    closeLabel: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val close = LocalStrings.current.commonClose
     Column(
         Modifier
             .fillMaxSize()
@@ -218,13 +213,7 @@ private fun FullScreenChoiceSheet(
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
                 if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
-            if (closeButton) {
-                com.tmplayer.ui.components.IconTip(close, side = com.tmplayer.ui.components.TipSide.Below) {
-                    PressIconButton(onClick = onClose) {
-                        M3Icon(TmIcons.Close, contentDescription = close, tint = Tone.text)
-                    }
-                }
-            }
+            CloseButton(onClose, label = closeLabel)
         }
         HorizontalDivider(color = Tone.outline)
         CompositionLocalProvider(LocalChoiceWide provides wide, LocalChoiceFullScreen provides true) {
@@ -264,21 +253,6 @@ private val FULL_SCREEN_BELOW = 600.dp
 
 /** From this width a full-screen picker sets its groups side by side. */
 private val WIDE_FROM = 640.dp
-
-/**
- * Close at the bottom end of a [ChoiceSheet]: Material's text button on a phone, as a basic
- * dialog's action is; on a television the app's quiet button, which the remote can stand on.
- */
-@Composable
-fun SheetCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = LocalStrings.current.commonClose) {
-    if (isTouch()) {
-        TextButton(onClick = onClick, modifier = modifier) { M3Text(label) }
-    } else {
-        CompositionLocalProvider(LocalOnFloating provides true) {
-            TmSecondaryButton(onClick = onClick, modifier = modifier) { Text(label) }
-        }
-    }
-}
 
 /**
  * Sends the remote to [requester] once a panel is up (and again when [key] changes). Called from

@@ -76,7 +76,7 @@ data class MenuAction(
  * window ignores ([FloatingWindow]'s ignoreRelease), so that line is not run without being chosen.
  * The heading stays put at the top and Close at the foot while a long list scrolls between them.
  *
- * It ends with Close at the bottom end ([SheetCloseButton]), as every picker and Material dialog
+ * It ends with Close at the bottom end ([CloseButton]), as every picker and Material dialog
  * does, which Down from the last line reaches. Close is [onClose], which is [onDismiss] unless a
  * page of a bigger menu (the player's More) uses Back to step back a page and Close to shut it.
  */
@@ -197,7 +197,7 @@ fun TvMenu(
                     modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp),
                 )
                 // A 48 dp target, as every TV control: the button alone is 40 dp.
-                if (onClose != null) SheetCloseButton(onClose, Modifier.heightIn(min = 48.dp))
+                if (onClose != null) CloseButton(onClose)
             }
         }
 

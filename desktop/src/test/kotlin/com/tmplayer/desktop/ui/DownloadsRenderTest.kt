@@ -101,6 +101,12 @@ class DownloadsRenderTest {
                 // One list, with the auto-saved videos among the downloads and tagged (R2).
                 save("downloads-${w}x$h-$theme.png", render(w, h, dark) { DownloadsPage(shell, folder) })
             }
+            // The large font and a right to left layout, at one size.
+            save("downloads-1280x800-font13.png", render(1280, 800, true, fontScale = 1.3f) { DownloadsPage(shell, folder) })
+            save(
+                "downloads-1280x800-rtl.png",
+                render(1280, 800, true, direction = androidx.compose.ui.unit.LayoutDirection.Rtl) { DownloadsPage(shell, folder) },
+            )
         } finally {
             OfflineDownloads.forget(41)
             OfflineDownloads.forget(42)
@@ -115,8 +121,16 @@ class DownloadsRenderTest {
         }
     }
 
-    private fun render(width: Int, height: Int, dark: Boolean, page: @androidx.compose.runtime.Composable () -> Unit): ByteArray =
-        ImageComposeScene(width, height, Density(1f)) {
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    private fun render(
+        width: Int,
+        height: Int,
+        dark: Boolean,
+        fontScale: Float = 1f,
+        direction: androidx.compose.ui.unit.LayoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+        page: @androidx.compose.runtime.Composable () -> Unit,
+    ): ByteArray =
+        ImageComposeScene(width, height, Density(1f, fontScale), layoutDirection = direction) {
             TmMaterialTheme(dark = dark) {
                 Surface(Modifier.fillMaxSize(), color = Tone.background) {
                     NavFrame(shell, null, null) { page() }
