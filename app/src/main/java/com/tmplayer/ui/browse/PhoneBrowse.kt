@@ -42,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -488,7 +487,7 @@ internal fun chatsPageOf(lastChats: String): BrowseSection =
  * to follow the swipe.
  */
 @Composable
-internal fun HomeChatsPager(
+private fun HomeChatsPager(
     tab: BrowseSection,
     chats: BrowseSection,
     onSettle: (BrowseSection) -> Unit,
@@ -509,14 +508,12 @@ internal fun HomeChatsPager(
         // twice as long to settle.
         if (reduced) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.standard(Motion.Normal))
     }
-    // The page beside the one on screen is composed once the slide back has ended, not in the same
-    // frame: coming back from Settings or a chat, the browser is built again, and building Home and
-    // Chats at once was most of the wait between the press and the first frame, then long frames
-    // inside the slide. A press or a swipe to it before that composes it there and then.
+    // The page beside the one on screen is composed a frame later, not in the same frame: coming
+    // back from Settings or a chat, the browser is built again, and building Home and Chats at
+    // once was most of the wait between the press and the first frame.
     var beside by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        delay(Motion.Normal + 100L)
         beside = 1
     }
     val currentChats by rememberUpdatedState(chats)
