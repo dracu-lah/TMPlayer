@@ -1,5 +1,16 @@
 package com.tmplayer.ui.components
 
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.shadows.ShadowDialog
+import com.tmplayer.ui.browse.COPY_DETAILS_TAG
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.input.key.Key
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
@@ -37,6 +48,7 @@ import java.io.File
  * player's copies switcher among them, the floating panel a picker without a Close of its own used
  * to be, and the phone's bottom sheet. Pictures go to `CB_SHOTS_DIR`.
  */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-port-night-xhdpi")
@@ -160,5 +172,64 @@ class WayOutTest {
         FormFactor.override(true)
         show { CopiesSheet(copies, "7:1", chatOf = { "" }, onPick = {}, onClose = { closed++ }) }
         press("tv-copies")
+    }
+
+    /** A window opened by a tap is in touch mode, where nothing takes focus: the remote's first press ends that. */
+    private fun remote() {
+        val window = checkNotNull(ShadowDialog.getLatestDialog()?.window).decorView.parent
+        rule.runOnUiThread {
+            ReflectionHelpers.callInstanceMethod<Any>(window, "ensureTouchMode", ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+            ReflectionHelpers.callInstanceMethod<Any>(window, "windowFocusChanged", ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+    }
+
+    private fun press(key: Key) {
+        rule.onNode(isFocused()).performKeyInput { pressKey(key) }
+        rule.waitForIdle()
+    }
+
+    /** Walks Down until the remote stands on Close, then OK. */
+    private fun walkToClose() {
+        repeat(12) {
+            if (runCatching { rule.onNodeWithTag(CLOSE_BUTTON_TAG).assertIsFocused() }.isSuccess) return@repeat
+            press(Key.DirectionDown)
+        }
+        rule.onNodeWithTag(CLOSE_BUTTON_TAG).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun aRemoteReachesCloseInTheCopies() {
+        FormFactor.override(true)
+        show { CopiesSheet(copies, "7:1", chatOf = { "" }, onPick = {}, onClose = { closed++ }) }
+        remote()
+        walkToClose()
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun aLongDetailsCardOpensAtTheNameAndTheRemoteMovesItsWords() {
+        FormFactor.override(true)
+        val caption = (1..80).joinToString("\n") { "Line $it of the caption" }
+        show {
+            CopyDetailsSheet(
+                CopyDetails("Harbour Lights 1080p", caption, listOf("Size" to "812 MB")),
+                onClose = { closed++ },
+            )
+        }
+        remote()
+        rule.onNodeWithTag(COPY_DETAILS_TAG).assertIsDisplayed()
+        rule.onNodeWithText("812 MB").assertIsNotDisplayed()
+        rule.onNodeWithTag(CLOSE_BUTTON_TAG).assertIsFocused()
+        repeat(20) { press(Key.DirectionDown) }
+        rule.onNodeWithText("812 MB").assertIsDisplayed()
+        repeat(20) { press(Key.DirectionUp) }
+        rule.onNodeWithTag(COPY_DETAILS_TAG).assertIsDisplayed()
+        press(Key.DirectionCenter)
+        assertEquals(1, closed)
     }
 }

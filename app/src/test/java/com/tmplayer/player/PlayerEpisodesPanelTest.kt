@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.CLOSE_BUTTON_TAG
+import androidx.compose.ui.test.onNodeWithTag
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -170,6 +172,23 @@ class PlayerEpisodesPanelTest {
         assertFalse(panel.isOpen)
         assertEquals("the player hears of the close once", 1, closed)
         assertTrue("opening and closing played nothing", played.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a remote walks past the last card onto Close and OK closes`() {
+        val panel = open(tv = true, playing = items.last())
+        waitFocused("Episode 6")
+        // Past the last card stand the choices, then Close.
+        val close = { rule.onNodeWithTag(CLOSE_BUTTON_TAG).assertIsFocused() }
+        for (step in 1..12) {
+            if (runCatching(close).isSuccess) break
+            press(Key.DirectionDown)
+        }
+        close()
+        press(Key.DirectionCenter)
+        assertFalse(panel.isOpen)
+        assertEquals(1, closed)
     }
 
     @Test

@@ -2457,7 +2457,7 @@ internal fun ActiveDownloadCard(
     RowCard(accent = if (failed) MaterialTheme.colorScheme.error.copy(alpha = 0.5f) else null) {
         // The finished row's picture and words, so a video arriving is a row of the same list.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VideoRowThumb(item = item, fraction = 0f)
+            VideoRowThumb(item = item, fraction = 0f, queueBadge = false)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
