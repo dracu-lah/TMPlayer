@@ -2452,36 +2452,42 @@ internal fun ActiveDownloadCard(
     // since that is space a viewer looking for room can get back (user, 2026-10-18).
     val held = stage != OfflineDownloads.Stage.Running && stage != OfflineDownloads.Stage.Moving &&
         progress.downloadedBytes > 0
-    val name = com.tmplayer.ui.browse.rememberVideoName(remember(progress.request) { progress.request.item() })
+    val item = remember(progress.request) { progress.request.item() }
+    val name = com.tmplayer.ui.browse.rememberVideoName(item)
     RowCard(accent = if (failed) MaterialTheme.colorScheme.error.copy(alpha = 0.5f) else null) {
-        Text(
-            name,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (held) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                s.downloadsUnfinishedOnDevice(size = s.formatter.bytes(progress.downloadedBytes)),
-                style = MaterialTheme.typography.bodySmall,
-                color = Tone.caution,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // The finished row's picture and words, so a video arriving is a row of the same list.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            VideoRowThumb(item = item, fraction = 0f)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (held) {
+                    Text(
+                        s.downloadsUnfinishedOnDevice(size = s.formatter.bytes(progress.downloadedBytes)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Tone.caution,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (failed) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            line,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (failed) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
         if (!failed) {
             Spacer(Modifier.height(10.dp))
             // A bar for every stage, so the cards are one shape and the list does not jump as
