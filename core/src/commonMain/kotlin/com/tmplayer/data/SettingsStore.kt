@@ -120,6 +120,7 @@ private val LIGHTER_PICTURES = booleanPreferencesKey("lighter_pictures")
 private val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
 // The phone's floating bar as frosted glass over the page (user, 2026-12-12); absent until pressed.
 private val BLUR = booleanPreferencesKey("blur")
+private val HEAVY_EFFECTS = booleanPreferencesKey("heavy_effects")
 // The setup chose the lighter pictures and less motion for this device: a device's answer, not the viewer's.
 private val DEVICE_LIGHT = booleanPreferencesKey("device_light")
 // 18+ media shown without blur (LG6): per profile, off on every build.
@@ -1230,7 +1231,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val uiScale = prefs[UI_SCALE]
             // How light the device needs the app to be is the device's, not the account's, and so
             // is how sparingly it may use the mobile data it pays for.
-            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN)
+            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, HEAVY_EFFECTS, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN)
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
             val keptMobileData = prefs[MOBILE_DATA]
             val closedCards = prefs[DISMISSED_CARDS]
@@ -1721,15 +1722,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** Whether the setup chose lighter pictures for this device: what an untouched switch follows. */
     val deviceLighter: Flow<Boolean> = read { deviceLighter(it) }
 
-    /** Whether an untouched Reduce motion is on: a low-end device ([slowDevice]), or the setup chose it. */
-    val deviceLessMotion: Flow<Boolean> = read { deviceLessMotion(it) }
-
     private fun deviceLighter(prefs: Preferences): Boolean = prefs[DEVICE_LIGHT] == true
 
-    private fun deviceLessMotion(prefs: Preferences): Boolean = slowDevice || deviceLighter(prefs)
-
     /** "Reduce motion": pictures and panels appear at once and the loading shimmer stands still. */
-    val reduceMotion: Flow<Boolean> = read { it[REDUCE_MOTION] ?: deviceLessMotion(it) }
+    val reduceMotion: Flow<Boolean> = read { it[REDUCE_MOTION] ?: deviceLighter(it) }
 
     /** What the viewer set [reduceMotion] to; null while it follows the device. */
     val reduceMotionChoice: Flow<Boolean?> = read { it[REDUCE_MOTION] }
@@ -1737,6 +1733,18 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** As [setLighterPictures]. */
     suspend fun setReduceMotion(value: Boolean?) {
         prefs.edit { if (value == null) it.remove(REDUCE_MOTION) else it[REDUCE_MOTION] = value }
+    }
+
+    /**
+     * "Heavy effects": the hero turning by itself, the slide between tabs, the picture fade-in and
+     * the moving shimmer. Null while never touched: on, except on a low-end device
+     * ([com.tmplayer.ui.theme.Motion.heavy]).
+     */
+    val heavyEffectsChoice: Flow<Boolean?> = read { it[HEAVY_EFFECTS] }
+
+    /** Null goes back to following the device. */
+    suspend fun setHeavyEffects(value: Boolean?) {
+        prefs.edit { if (value == null) it.remove(HEAVY_EFFECTS) else it[HEAVY_EFFECTS] = value }
     }
 
     /**
@@ -1777,7 +1785,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             lowStorageMode = it[LOW_STORAGE_MODE] ?: false,
             seekThumbnails = it[TRICKPLAY] ?: true,
             lighterPictures = it[LIGHTER_PICTURES] ?: deviceLighter(it),
-            reduceMotion = it[REDUCE_MOTION] ?: deviceLessMotion(it),
+            reduceMotion = it[REDUCE_MOTION] ?: deviceLighter(it),
         )
     }
 
@@ -4220,11 +4228,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             before = AppearanceSnapshot(
                 theme = p[THEME_CHOICE], pureBlack = p[PURE_BLACK], accent = p[ACCENT], customAccent = p[ACCENT_CUSTOM]?.toInt(),
                 dynamic = p[DYNAMIC_COLOUR], uiScale = p[UI_SCALE], typeface = p[APP_TYPEFACE], highContrast = p[HIGH_CONTRAST],
-                blur = p[BLUR],
+                blur = p[BLUR], heavyEffects = p[HEAVY_EFFECTS],
             )
             listOf(ACCENT, UI_SCALE, UI_SCALE_TENTATIVE, APP_TYPEFACE).forEach { p.remove(it) }
             p[THEME_CHOICE] = ThemeChoice.Default.name
-            listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR).forEach { p.remove(it) }
+            listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR, HEAVY_EFFECTS).forEach { p.remove(it) }
             p.remove(ACCENT_CUSTOM)
         }
         return before!!
@@ -4243,6 +4251,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             put(APP_TYPEFACE, snapshot.typeface)
             put(HIGH_CONTRAST, snapshot.highContrast)
             put(BLUR, snapshot.blur)
+            put(HEAVY_EFFECTS, snapshot.heavyEffects)
         }
     }
 
@@ -5286,13 +5295,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     companion object {
-        /**
-         * A low-end device (LowEndProbe), set by the app before any setting is read: less motion
-         * until the viewer says otherwise.
-         */
-        @Volatile
-        var slowDevice: Boolean = false
-
         /** What one video's place is kept in, each followed by its [progressKey]. */
         private val RESUME_LINES = listOf("resume_", "duration_", "meta_", "delay_")
 

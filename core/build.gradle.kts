@@ -188,6 +188,29 @@ val generateStrings = tasks.register("generateStrings") {
     }
 }
 
+// Each catalog again as `i18n/<tag>.flat`, one `key<TAB>text` line per message (FlatCatalog.kt), so
+// the apps read a language in one pass instead of building a JSON tree before the first frame. The
+// JSON stays the source, the web player's file and the fallback. Generated, never checked in.
+val generateFlatCatalogs = tasks.register("generateFlatCatalogs") {
+    val source = layout.projectDirectory.dir("src/commonMain/resources/i18n")
+    val out = layout.buildDirectory.dir("generated/i18n-flat")
+    inputs.dir(source)
+    outputs.dir(out)
+    doLast {
+        val dir = out.get().asFile.apply { deleteRecursively() }.resolve("i18n").apply { mkdirs() }
+        source.asFile.listFiles { f -> f.extension == "json" }.orEmpty().forEach { file ->
+            @Suppress("UNCHECKED_CAST")
+            val root = groovy.json.JsonSlurper().parse(file, "UTF-8") as Map<String, Any?>
+            val catalog = LinkedHashMap<String, String>().also { flattenCatalog("", root, it) }
+            val lines = catalog.entries.joinToString("") { (key, text) ->
+                val escaped = text.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+                "$key\t$escaped\n"
+            }
+            dir.resolve("${file.nameWithoutExtension}.flat").writeText("tmflat1\t${catalog.size}\n$lines", Charsets.UTF_8)
+        }
+    }
+}
+
 // The JVM tests of the pure half that the web player's rules rest on (core/js-test-sources.txt),
 // run on Kotlin/JS as well: the browser's RegExp, numbers and collation are not the JDK's, and a
 // name the apps group one way must group the same way in the web player. Copied into jsTest only;
@@ -377,6 +400,7 @@ kotlin {
         val jvmSharedMain by getting {
             kotlin.srcDir("src/commonMain/kotlin")
             resources.srcDir("src/commonMain/resources")
+            resources.srcDir(generateFlatCatalogs)
             dependencies {
                 api(libs.tdl.coroutines)
                 api(libs.androidx.datastore.preferences.core)
@@ -452,7 +476,13 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinNativeLink>()
         val catalogs = file("src/commonMain/resources/i18n")
         val binary = outputFile
         inputs.dir(catalogs)
-        doLast { catalogs.copyRecursively(binary.get().parentFile.resolve("i18n"), overwrite = true) }
+        val flat = generateFlatCatalogs.map { it.outputs.files.singleFile.resolve("i18n") }
+        inputs.dir(flat)
+        doLast {
+            val into = binary.get().parentFile.resolve("i18n")
+            catalogs.copyRecursively(into, overwrite = true)
+            flat.get().copyRecursively(into, overwrite = true)
+        }
     }
 
 // The Compose compiler only records stability for :app's and :ui's screens, which are JVM; the

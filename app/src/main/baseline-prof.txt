@@ -33,3 +33,20 @@ Lcom/tmplayer/ui/browse/**;
 Lcom/tmplayer/ui/components/**;
 Lcom/tmplayer/data/**;
 Lcom/tmplayer/player/**;
+# The rest of a start: the language, settings, what draws the other screens, and the libraries they
+# stand on. Each was under a third compiled on the TV (scripts/perf/check-profile.py holds the floor).
+HSPLcom/tmplayer/i18n/**;->**(**)**
+HSPLcom/tmplayer/platform/**;->**(**)**
+HSPLcom/tmplayer/cast/**;->**(**)**
+HSPLcom/tmplayer/ui/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**
+HSPLkotlinx/serialization/json/**;->**(**)**
+HSPLandroidx/datastore/**;->**(**)**
+HSPLandroidx/lifecycle/**;->**(**)**
+HSPLandroidx/activity/**;->**(**)**
+HSPLandroidx/compose/material3/**;->**(**)**
+HSPLandroidx/media3/common/**;->**(**)**
+Lcom/tmplayer/i18n/**;
+Lcom/tmplayer/platform/**;
+Lcom/tmplayer/cast/**;
+Lcom/tmplayer/ui/**;

@@ -161,7 +161,7 @@ internal fun FeaturedCarousel(
 
         val still = rememberReducedMotion() || Motion.reduced
         val talkBack = rememberTouchExploration()
-        val auto = count > 1 && !still && !talkBack
+        val auto = count > 1 && !still && !talkBack && Motion.heavy
         var held by remember { mutableStateOf(false) }
         val dragged by pager.interactionSource.collectIsDraggedAsState()
         val paused = held || dragged || !active
