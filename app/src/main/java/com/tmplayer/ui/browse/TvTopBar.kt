@@ -58,6 +58,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import com.tmplayer.ui.components.tvReturnPoint
+import com.tmplayer.ui.components.tvHeaderEdge
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -252,6 +253,7 @@ internal fun TvTopBar(
             .semantics { isTraversalGroup = true; traversalIndex = -1f }
             .fillMaxWidth()
             .height(TV_BAR_HEIGHT)
+            .tvHeaderEdge()
             // Every other page starts below the bar and is clipped there; only Home runs up under
             // it, and once its rows have scrolled up there the page's ground fills in behind.
             .drawBehind { if (solid() > 0f) drawRect(ground.copy(alpha = solid())) },

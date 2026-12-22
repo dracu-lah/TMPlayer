@@ -104,19 +104,23 @@ fun HeroPill(
         Motion.standard(Motion.Fast),
         label = "heroPillInk",
     )
+    // Television: the bigger pill for 10 feet, sized in layout so focus never changes it.
+    val tvLarge = tv && !compact
     val widthModifier = when {
         stretch -> Modifier.widthIn(max = HERO_PILL_MAX).fillMaxWidth()
         compact -> Modifier.widthIn(min = HERO_COMPACT_MIN, max = HERO_COMPACT_MAX)
+        tvLarge -> Modifier.widthIn(min = HERO_TV_MIN_WIDTH, max = HERO_PILL_MAX)
         large -> Modifier.widthIn(min = 176.dp, max = HERO_PILL_MAX)
         else -> Modifier.widthIn(min = 160.dp, max = HERO_PILL_MAX)
     }
     val minHeight = when {
-        compact || tv -> HERO_COMPACT_HEIGHT
-        large -> HERO_LARGE_HEIGHT
+        compact -> HERO_COMPACT_HEIGHT
+        tv || large -> HERO_LARGE_HEIGHT
         else -> HERO_PILL_HEIGHT
     }
     val horizontalPad = when {
         compact -> HERO_COMPACT_SIDE_PAD
+        tvLarge -> HERO_TV_SIDE_PAD
         large -> 26.dp
         else -> 24.dp
     }
@@ -140,11 +144,13 @@ fun HeroPill(
     }
     val iconSize = when {
         compact -> 20.dp
+        tvLarge -> HERO_TV_ICON
         large -> 24.dp
         else -> 22.dp
     }
     val textStyle = when {
         compact -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+        tvLarge -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
         large -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
         else -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
     }
@@ -207,6 +213,11 @@ val HERO_COMPACT_HEIGHT = 48.dp
 
 /** Wide-window detail page pill height. */
 val HERO_LARGE_HEIGHT = 56.dp
+
+/** Television pill: minimum width, side padding and icon size (height is [HERO_LARGE_HEIGHT]). */
+val HERO_TV_MIN_WIDTH = 180.dp
+val HERO_TV_SIDE_PAD = 28.dp
+val HERO_TV_ICON = 26.dp
 
 /** Compact phone hero width bounds: 160 to 200 dp wide, 24 dp total side room (12 dp each side). */
 internal val HERO_COMPACT_MIN = 160.dp

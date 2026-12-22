@@ -104,11 +104,6 @@ class PlayerControls(
     private val onShapes: () -> Unit = {},
     /** Whether this opening of the player says the words under the six icons ([ControlLabels]). */
     showLabels: Boolean = false,
-    /**
-     * Asked when the video pauses: gives [deliver] the cast line for the playing title from what is
-     * kept (never the network), now or a moment later, or null for none (T15).
-     */
-    private val pauseCast: (deliver: (String?) -> Unit) -> Unit = {},
 ) {
 
     private val container: View = root.findViewById(R.id.player_controls)
@@ -1616,7 +1611,6 @@ class PlayerControls(
         if (!shown) return
         rememberSpots()
         shown = false
-        hideCast()
         glass.stop()
         // A row put away (by Back) with the reader on one of its parts may send no focus cleared
         // from a gone view: without this every later show would stay up for good (PB-11).
@@ -1671,7 +1665,6 @@ class PlayerControls(
         container.removeCallbacks(tick)
         if (shown) rememberSpots()
         shown = false
-        hideCast()
         glass.stop()
         container.animate().cancel()
         container.alpha = 0f
@@ -1741,121 +1734,39 @@ class PlayerControls(
 
     /**
      * A television, paused by the viewer (WP-21): an OLED panel must not hold the row and the
-     * clock still for an hour, so [PAUSE_DIM_MS] after the last press the row goes and a small
-     * "Paused" mark takes its place, which moves to another corner every minute (not under Reduce
-     * motion, where it stays and only dims). Any key brings the row back.
+     * clock still for an hour, so [PAUSE_DIM_MS] after the last press the row goes and nothing
+     * takes its place: the bare paused picture, no text. Any key brings the row back.
      */
     private val pauseDim = Runnable { dimPause() }
-    private var pauseMark: TextView? = null
-    private var markSpot = 0
-    private val moveMark = object : Runnable {
-        override fun run() {
-            markSpot = (markSpot + 1) % MARK_GRAVITY.size
-            placeMark()
-            container.postDelayed(this, MARK_MOVE_MS)
-        }
-    }
+    private var rowAwayForPause = false
 
-    /** Whether the "Paused" mark stands in for the row now: the next key only brings the row back (PB2-03). */
-    val pauseMarkShown: Boolean get() = pauseMark?.visibility == View.VISIBLE
+    /** Whether the row is away because of the pause now: the next key only brings the row back (PB2-03). */
+    val pauseRowHidden: Boolean get() = rowAwayForPause
 
     private fun pausedByViewer(): Boolean = isTv && player()?.let { it.playWhenReady.not() && it.playbackState != Player.STATE_ENDED } == true
 
     private fun dimPause() {
         if (!pausedByViewer() || !shown || scrubbing || held) return
         hideAnimated()
-        val parent = container.parent as? android.widget.FrameLayout ?: return
-        val mark = pauseMark ?: TextView(container.context).apply {
-            val density = resources.displayMetrics.density
-            // Status text, not a button: bare, with the shadow of the other lines over a bare frame.
-            setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
-            bareShadow()
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            maxLines = 1
-            // The state is already said by the play disc's description when the row is up; the mark is for the eyes.
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            parent.addView(this, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
-            pauseMark = this
-        }
-        mark.text = L.playerPaused
-        mark.alpha = if (com.tmplayer.ui.theme.Motion.reduced) MARK_DIM_ALPHA else 1f
-        mark.visibility = View.VISIBLE
-        placeMark()
-        container.removeCallbacks(moveMark)
-        if (!com.tmplayer.ui.theme.Motion.reduced) container.postDelayed(moveMark, MARK_MOVE_MS)
+        rowAwayForPause = true
     }
 
-    private fun placeMark() {
-        val mark = pauseMark ?: return
-        val density = mark.resources.displayMetrics.density
-        val params = mark.layoutParams as android.widget.FrameLayout.LayoutParams
-        params.gravity = MARK_GRAVITY[markSpot]
-        // Inside the television's safe area (Tv.SafeH 48 dp, Tv.SafeV 27 dp).
-        params.setMargins((48 * density).toInt(), (27 * density).toInt(), (48 * density).toInt(), (27 * density).toInt())
-        mark.layoutParams = params
-    }
-
-    private var castLine: TextView? = null
-
-    /** Asks for the names once per pause, and draws them under the play disc while the row is up and the video is paused. */
-    private fun showCast() {
-        pauseCast { text ->
-            val exo = player()
-            val stillPaused = exo != null && !exo.playWhenReady && exo.playbackState != Player.STATE_ENDED
-            if (text.isNullOrBlank() || !stillPaused || !shown) return@pauseCast
-            val parent = container.parent as? android.widget.FrameLayout ?: return@pauseCast
-            val density = container.resources.displayMetrics.density
-            val line = castLine ?: TextView(container.context).apply {
-                bareShadow()
-                setTextColor(Color.WHITE)
-                textSize = if (isTv) 16f else 14f
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                gravity = android.view.Gravity.CENTER
-                // Text only: never a stop for the remote, so Up and Down move as before.
-                isFocusable = false
-                isClickable = false
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                parent.addView(
-                    this,
-                    android.widget.FrameLayout.LayoutParams(
-                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                        android.view.Gravity.CENTER,
-                    ),
-                )
-                castLine = this
-            }
-            val side = ((if (isTv) 160 else 48) * density).toInt()
-            line.setPadding(side, 0, side, 0)
-            line.translationY = (if (isTv) 112 else 84) * density
-            line.text = text
-            line.visibility = View.VISIBLE
-        }
-    }
-
-    private fun hideCast() {
-        castLine?.visibility = View.GONE
-    }
-
-    private fun hideMark() {
-        container.removeCallbacks(moveMark)
-        pauseMark?.visibility = View.GONE
+    private fun clearPauseHide() {
+        rowAwayForPause = false
     }
 
     /** Nothing of the dim runs once the screen is left or stopped: no timer outlives the activity (the low-end rule). */
     fun stopPauseDim() {
         container.removeCallbacks(pauseDim)
-        hideMark()
+        clearPauseHide()
     }
 
     /** Buys the row its timeout again. Called by every interaction, however it arrived. */
     fun poke() {
         container.removeCallbacks(hide)
-        // Whatever the viewer just did: the mark is gone, and a pause starts counting again.
+        // Whatever the viewer just did: the row is back, and a pause starts counting again.
         container.removeCallbacks(pauseDim)
-        hideMark()
+        clearPauseHide()
         if (pausedByViewer()) container.postDelayed(pauseDim, PAUSE_DIM_MS)
         if (held || player()?.isPlaying != true) return
         // The resume's own time holds for the pokes the resume itself sets off (the player's
@@ -1911,7 +1822,6 @@ class PlayerControls(
     fun paused() {
         resumeHideMs = null
         show()
-        showCast()
         // Not off a row button the viewer is on (HX22): a pause that came from elsewhere while
         // they work the row leaves them there, so their next OK is that button's again.
         if (isTv && !buttons.hasFocus()) centerPlay.requestFocus()
@@ -1941,7 +1851,6 @@ class PlayerControls(
     fun resumed(hideAfterMs: Long) {
         resumeHideMs = hideAfterMs
         resumedAt = SystemClock.uptimeMillis()
-        hideCast()
         if (!shown) show() else poke()
     }
 
@@ -2054,20 +1963,6 @@ class PlayerControls(
     internal companion object {
         /** After this long paused with no press, a television's row goes and the mark takes its place (WP-21). */
         const val PAUSE_DIM_MS = 10_000L
-
-        /** The mark steps to the next corner this often. */
-        const val MARK_MOVE_MS = 60_000L
-
-        /** A mark that does not move (Reduce motion) is drawn at this strength. */
-        const val MARK_DIM_ALPHA = 0.6f
-
-        /** The corners the mark visits, top left first, clockwise. */
-        val MARK_GRAVITY = intArrayOf(
-            android.view.Gravity.TOP or android.view.Gravity.START,
-            android.view.Gravity.TOP or android.view.Gravity.END,
-            android.view.Gravity.BOTTOM or android.view.Gravity.END,
-            android.view.Gravity.BOTTOM or android.view.Gravity.START,
-        )
 
         /** When, after a press that stays on the row, the remote is checked to still be on its button. */
         val HOLD_FOCUS_CHECKS_MS = longArrayOf(0L, 150L, 400L, 900L)

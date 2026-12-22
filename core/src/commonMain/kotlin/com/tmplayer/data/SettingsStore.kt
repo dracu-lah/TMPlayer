@@ -118,8 +118,10 @@ private val DOWNLOAD_ROOT = stringPreferencesKey("download_root")
 private val DOWNLOAD_ROOT_PENDING = stringPreferencesKey("download_root_pending")
 private val LIGHTER_PICTURES = booleanPreferencesKey("lighter_pictures")
 private val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
-// The phone's floating bar as frosted glass over the page (user, 2026-12-12); on by default.
+// The phone's floating bar as frosted glass over the page (user, 2026-12-12); absent until pressed.
 private val BLUR = booleanPreferencesKey("blur")
+// The setup chose the lighter pictures and less motion for this device: a device's answer, not the viewer's.
+private val DEVICE_LIGHT = booleanPreferencesKey("device_light")
 // 18+ media shown without blur (LG6): per profile, off on every build.
 private val SHOW_SENSITIVE = booleanPreferencesKey("show_sensitive")
 // T8: the television's focus ring thicker still with a contrasting outer line (HIGH_CONTRAST_FOCUS).
@@ -1224,7 +1226,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val uiScale = prefs[UI_SCALE]
             // How light the device needs the app to be is the device's, not the account's, and so
             // is how sparingly it may use the mobile data it pays for.
-            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN)
+            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN)
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
             val keptMobileData = prefs[MOBILE_DATA]
             val closedCards = prefs[DISMISSED_CARDS]
@@ -1698,30 +1700,51 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /**
      * "Lighter pictures": the picture memory takes half its usual share of the heap, posters,
-     * stills and thumbnails are decoded smaller, and art is not blurred behind itself. Off by
-     * default; recommended on a device short of memory ([DeviceFitRules]).
+     * stills and thumbnails are decoded smaller, and art is not blurred behind itself. Untouched, it
+     * is off unless the setup chose it ([deviceLighter]): a low-end device alone never lowers the
+     * picture size.
      */
-    val lighterPictures: Flow<Boolean> = read { it[LIGHTER_PICTURES] ?: false }
+    val lighterPictures: Flow<Boolean> = read { it[LIGHTER_PICTURES] ?: deviceLighter(it) }
 
-    suspend fun setLighterPictures(value: Boolean) {
-        prefs.edit { it[LIGHTER_PICTURES] = value }
+    /** What the viewer set [lighterPictures] to; null while it follows the device. */
+    val lighterPicturesChoice: Flow<Boolean?> = read { it[LIGHTER_PICTURES] }
+
+    /** The viewer's choice, kept even where it matches the device's; null goes back to automatic. */
+    suspend fun setLighterPictures(value: Boolean?) {
+        prefs.edit { if (value == null) it.remove(LIGHTER_PICTURES) else it[LIGHTER_PICTURES] = value }
     }
 
-    /** "Reduce motion": pictures and panels appear at once and the loading shimmer stands still. */
-    val reduceMotion: Flow<Boolean> = read { it[REDUCE_MOTION] ?: false }
+    /** Whether the setup chose lighter pictures for this device: what an untouched switch follows. */
+    val deviceLighter: Flow<Boolean> = read { deviceLighter(it) }
 
-    suspend fun setReduceMotion(value: Boolean) {
-        prefs.edit { it[REDUCE_MOTION] = value }
+    /** Whether an untouched Reduce motion is on: a low-end device ([slowDevice]), or the setup chose it. */
+    val deviceLessMotion: Flow<Boolean> = read { deviceLessMotion(it) }
+
+    private fun deviceLighter(prefs: Preferences): Boolean = prefs[DEVICE_LIGHT] == true
+
+    private fun deviceLessMotion(prefs: Preferences): Boolean = slowDevice || deviceLighter(prefs)
+
+    /** "Reduce motion": pictures and panels appear at once and the loading shimmer stands still. */
+    val reduceMotion: Flow<Boolean> = read { it[REDUCE_MOTION] ?: deviceLessMotion(it) }
+
+    /** What the viewer set [reduceMotion] to; null while it follows the device. */
+    val reduceMotionChoice: Flow<Boolean?> = read { it[REDUCE_MOTION] }
+
+    /** As [setLighterPictures]. */
+    suspend fun setReduceMotion(value: Boolean?) {
+        prefs.edit { if (value == null) it.remove(REDUCE_MOTION) else it[REDUCE_MOTION] = value }
     }
 
     /**
-     * "Frosted bar": the page shows blurred through the phone's floating bar. On by default; drawn
-     * only on Android 12 and later and never on a low-end device or a television ([com.tmplayer.ui.theme.Frost]).
+     * "Frosted bar": the page shows blurred through the phone's floating bar. Null while never
+     * touched, which is the app's own default ([com.tmplayer.ui.theme.Frost]); a stored value, from any
+     * version, was the viewer's own press (nothing else ever wrote one).
      */
-    val blur: Flow<Boolean> = read { it[BLUR] ?: true }
+    val blur: Flow<Boolean?> = read { it[BLUR] }
 
-    suspend fun setBlur(value: Boolean) {
-        prefs.edit { it[BLUR] = value }
+    /** Null goes back to following the device. */
+    suspend fun setBlur(value: Boolean?) {
+        prefs.edit { if (value == null) it.remove(BLUR) else it[BLUR] = value }
     }
 
     /**
@@ -1749,21 +1772,22 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         LightSettings(
             lowStorageMode = it[LOW_STORAGE_MODE] ?: false,
             seekThumbnails = it[TRICKPLAY] ?: true,
-            lighterPictures = it[LIGHTER_PICTURES] ?: false,
-            reduceMotion = it[REDUCE_MOTION] ?: false,
+            lighterPictures = it[LIGHTER_PICTURES] ?: deviceLighter(it),
+            reduceMotion = it[REDUCE_MOTION] ?: deviceLessMotion(it),
         )
     }
 
     /** Applies [recommendations] in one write; each stays its own setting, undone in its own row. */
-    suspend fun applyRecommendations(recommendations: Collection<Recommendation>) {
+    suspend fun applyRecommendations(recommendations: Collection<Recommendation>, byDevice: Boolean = false) {
         if (recommendations.isEmpty()) return
         prefs.edit {
             for (recommendation in recommendations) {
                 when (recommendation) {
                     Recommendation.LowStorageMode -> it[LOW_STORAGE_MODE] = true
                     Recommendation.NoSeekThumbnails -> it[TRICKPLAY] = false
-                    Recommendation.LighterPictures -> it[LIGHTER_PICTURES] = true
-                    Recommendation.ReduceMotion -> it[REDUCE_MOTION] = true
+                    // The setup's own answer is the device's: an untouched switch follows it.
+                    Recommendation.LighterPictures -> if (byDevice) it[DEVICE_LIGHT] = true else it[LIGHTER_PICTURES] = true
+                    Recommendation.ReduceMotion -> if (byDevice) it[DEVICE_LIGHT] = true else it[REDUCE_MOTION] = true
                 }
             }
         }
@@ -5208,6 +5232,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     companion object {
+        /**
+         * A low-end device (LowEndProbe), set by the app before any setting is read: less motion
+         * until the viewer says otherwise.
+         */
+        @Volatile
+        var slowDevice: Boolean = false
+
         /** What one video's place is kept in, each followed by its [progressKey]. */
         private val RESUME_LINES = listOf("resume_", "duration_", "meta_", "delay_")
 

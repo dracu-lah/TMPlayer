@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The launch splash's mark (Theme.TMPlayer.Starting): the launcher icon's gray card (#1E1E28) with the mark, 128 dp across on
-  a 288 dp canvas, the same card and place as ic_launcher_foreground, on the soft white ground. It
+  a 288 dp canvas, the same card and place as ic_launcher_foreground, on the graphite ground (#3A3A46). It
   sits well inside the circle Android 12 and later cut a splash icon to, so both paths show the
   whole card. The mark's
   paths are the foreground layer's (ic_launcher_foreground, kept in step by SplashResourcesTest),

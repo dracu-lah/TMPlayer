@@ -44,5 +44,26 @@
             android:name="com.tmplayer.dev.DumpService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- "TMPlayer metrics": the profiler's numbers on the device itself (docs/BUILDING.md). -->
+        <activity
+            android:name="com.tmplayer.dev.MetricsActivity"
+            android:exported="true"
+            android:label="TMPlayer metrics"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.metrics"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- getLaunchIntentForPackage asks for INFO first: notification taps still open the app, not the metrics. -->
+        <activity android:name="com.tmplayer.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.INFO" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

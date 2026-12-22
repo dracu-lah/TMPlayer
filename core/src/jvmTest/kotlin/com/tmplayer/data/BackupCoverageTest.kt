@@ -100,6 +100,8 @@ class BackupCoverageTest {
         // and is chosen again, or found again by its caption, on a restored one.
         "sync_channel", "sync_channel_title", "sync_channel_account", "sync_channel_block",
         "sync_file_chat", "sync_sent_chat", "sync_old_copy",
+        // The setup's lighter pictures and less motion for this device: another device answers for itself.
+        "device_light",
         // Which kinds of picture this device kept up with in software, and whose "may stutter"
         // question was turned off (HX2): about this device's CPU and decoders, not another's.
         "decode_memory", "heavy_ask_skip",

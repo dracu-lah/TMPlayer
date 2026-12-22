@@ -3,9 +3,12 @@
 # `git config core.hooksPath .githooks`. Skip with SKIP_LOCAL_CI=1 set before the push.
 # Only a push that sends no branch (tags alone, or a branch deletion) has nothing to test here.
 # It tests the checkout, not the pushed commit, so push from the branch you are on.
+# A release tag (v*) without release notes never leaves the machine, SKIP_LOCAL_CI or not.
+root="$(git rev-parse --show-toplevel)"
 branch=0
 while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$local_ref" in refs/tags/v*) "$root/scripts/check-release-notes.py" "${local_ref#refs/tags/}" || exit 1 ;; esac
   case "$local_ref" in refs/tags/*|"(delete)") ;; *) branch=1 ;; esac
 done
 [ "$branch" = 1 ] || exit 0
-exec "$(git rev-parse --show-toplevel)/scripts/ci-local.sh"
+exec "$root/scripts/ci-local.sh"

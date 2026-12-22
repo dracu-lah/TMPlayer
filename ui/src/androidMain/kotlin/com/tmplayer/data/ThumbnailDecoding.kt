@@ -37,13 +37,14 @@ internal fun shouldUseHardwareBitmap(
 /**
  * Decodes [path] downsampled to [maxWidth]. Uses [ImageDecoder] with [ImageDecoder.ALLOCATOR_HARDWARE]
  * when [shouldUseHardwareBitmap] allows it, and software [BitmapFactory] (`RGB_565` for opaque,
- * `ARGB_8888` for [alpha]) otherwise or if hardware decoding fails.
+ * `ARGB_8888` for [alpha] or [highQuality], the hero backdrop, whose dark fades band in 565) otherwise or if hardware decoding fails.
  */
 internal fun decodeImageFile(
     path: String,
     maxWidth: Int,
     alpha: Boolean = false,
     softwarePixelsNeeded: Boolean = false,
+    highQuality: Boolean = false,
 ): ImageBitmap? {
     if (shouldUseHardwareBitmap(alpha = alpha, softwarePixelsNeeded = softwarePixelsNeeded) &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -51,7 +52,7 @@ internal fun decodeImageFile(
         val hw = runCatching { decodeHardware(path, maxWidth) }
         if (hw.isSuccess) return hw.getOrNull()
     }
-    return decodeSoftware(path, maxWidth, alpha)
+    return decodeSoftware(path, maxWidth, alpha || highQuality)
 }
 
 @RequiresApi(Build.VERSION_CODES.P)

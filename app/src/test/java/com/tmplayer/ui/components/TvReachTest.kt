@@ -67,6 +67,8 @@ class TvReachTest {
     private var proxies = 0
     private var bannerShown by mutableStateOf(true)
     private var cardShown by mutableStateOf(false)
+    private var toast by mutableStateOf<List<TvNoticeAction>?>(null)
+    private var undone = 0
     private val tile = List(3) { FocusRequester() }
 
     private fun Modifier.named(name: String) = onFocusChanged { if (it.isFocused) focused = name else if (focused == name) focused = null }
@@ -100,6 +102,15 @@ class TvReachTest {
                             onRetry = { retried++ },
                             onOpenProxies = { proxies++ },
                             modifier = Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = 48.dp).widthIn(max = 440.dp),
+                        )
+                    }
+                    toast?.let { actions ->
+                        TvNoticeCard(
+                            kind = ToastKind.Success,
+                            message = "Saved.",
+                            actions = actions,
+                            onDismiss = { toast = null },
+                            modifier = Modifier.align(Alignment.CenterEnd),
                         )
                     }
                     if (cardShown) {
@@ -182,6 +193,43 @@ class TvReachTest {
         // No banner: Up from the bar does nothing, as before.
         key(KeyEvent.KEYCODE_DPAD_UP)
         assertEquals("chats", focused)
+    }
+
+    @Test
+    fun aPlainToastDoesNotStandBetweenTheRemoteAndTheBanner() {
+        compose()
+        toast = emptyList()
+        idle()
+        tile[0].requestFocus()
+        idle()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals(null, focused)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, retried)
+    }
+
+    @Test
+    fun aBannerArrivingAfterAToastStillStandsAboveIt() {
+        compose()
+        bannerShown = false
+        toast = listOf(TvNoticeAction("Undo") { undone++ })
+        idle()
+        bannerShown = true
+        idle()
+        tile[0].requestFocus()
+        idle()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+
+        // From the bar into the toast, then Up to the banner, and Down back to the toast.
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, retried)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, undone)
+        assertEquals(1, retried)
     }
 
     @Test

@@ -25,6 +25,10 @@ release: 1.28.1
 - Buttons in the light theme are readable again
 ```
 
+Notes are mandatory, test versions included: `scripts/check-release-notes.py --file notes.txt`
+checks the text, and the pre-push hook and the first job of `release.yml` refuse a `v*` tag whose
+message has no list.
+
 That list heads the GitHub release page, the Telegram post and the site's changelog page as it
 is. The update popup in installed apps shows one short paragraph, so the feed
 (`scripts/write-latest-json.py`) turns each item into a sentence there. The store changelog,

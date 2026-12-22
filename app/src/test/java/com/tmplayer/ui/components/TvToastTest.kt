@@ -4,9 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -36,8 +40,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Messages on a television: held for their length, an action the remote can walk to, and Back that
- * closes a message before it leaves the screen.
+ * Messages on a television: a card at the top under the header, held for their length (and while
+ * the remote is inside), an action the remote can walk to, and Back that closes a message first.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -69,14 +73,26 @@ class TvToastTest {
         assertEquals(8_000L, ToastTiming.durationMs("Hidden", hasAction = true))
     }
 
+    private val top = FocusRequester()
+
+    /** A header (reports its edge), under it a full-height list whose first row holds the remote, the host over all. */
     private fun open() {
         FormFactor.override(true)
         Motion.reduced = true
         rule.setContent {
             TMPlayerTheme {
                 say = rememberActionToast()
-                Box(Modifier.fillMaxSize().background(Tone.background)) {
-                    Box(Modifier.align(Alignment.BottomCenter).size(80.dp).testTag("below").focusable())
+                Box(Modifier.fillMaxSize().background(Tone.background).tvReachRoot()) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxWidth().height(64.dp).tvHeaderEdge().testTag("header"))
+                        Column(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier.size(160.dp, 48.dp).testTag("below")
+                                    .focusRequester(top).tvReturnPoint(top).focusable(),
+                            )
+                            Box(Modifier.size(160.dp, 48.dp).focusable())
+                        }
+                    }
                     TopMessageHost()
                 }
             }
@@ -98,20 +114,76 @@ class TvToastTest {
         rule.waitForIdle()
     }
 
+    private fun dp(px: Float) = px / rule.activity.resources.displayMetrics.density
+
     @Test
-    fun `on a television the action is drawn, the remote reaches it with Up and OK runs it`() {
+    fun `on a television the card stands at the top under the header, inside the margin, and takes no focus`() {
         open()
-        rule.onNodeWithTag("below").requestFocus()
+        rule.runOnUiThread { top.requestFocus() }
+        rule.waitForIdle()
+        rule.runOnUiThread { say("Chat hidden", "Undo") { undone++ } }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(600)
+        val card = rule.onNodeWithText("Chat hidden").fetchSemanticsNode().boundsInRoot
+        val header = rule.onNodeWithTag("header").fetchSemanticsNode().boundsInRoot
+        assertTrue("under the header", card.top >= header.bottom)
+        assertTrue("at the top, not the foot", dp(card.bottom) < 270f)
+        assertTrue("inside the 5 per cent margin", dp(rule.activity.resources.displayMetrics.widthPixels - card.right) >= 960f * 0.05f - 1f)
+        rule.onNodeWithTag("below").assertIsFocused()
+    }
+
+    @Test
+    fun `Up from the top row reaches Undo and OK runs it`() {
+        open()
+        rule.runOnUiThread { top.requestFocus() }
+        rule.waitForIdle()
         rule.runOnUiThread { say("Chat hidden", "Undo") { undone++ } }
         rule.waitForIdle()
         rule.onNodeWithText("Chat hidden").assertExists()
-        // It took no focus on its own.
         rule.onNodeWithTag("below").assertIsFocused()
         press(Key.DirectionUp)
         rule.onNodeWithText("Undo").assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(1, undone)
+        rule.mainClock.advanceTimeBy(500)
         rule.onNodeWithText("Chat hidden").assertDoesNotExist()
+    }
+
+    @Test
+    fun `held by the remote for 30 s it stays, left it times out`() {
+        open()
+        rule.runOnUiThread { top.requestFocus() }
+        rule.waitForIdle()
+        rule.runOnUiThread { say("Chat hidden", "Undo") { undone++ } }
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        rule.onNodeWithText("Undo").assertIsFocused()
+        rule.mainClock.advanceTimeBy(30_000)
+        rule.onNodeWithText("Chat hidden").assertExists()
+        press(Key.DirectionDown)
+        rule.onNodeWithTag("below").assertIsFocused()
+        rule.mainClock.advanceTimeBy(13_000)
+        rule.waitForIdle()
+        rule.onNodeWithText("Chat hidden").assertDoesNotExist()
+        assertEquals(0, undone)
+    }
+
+    @Test
+    fun `a new message waits while the remote is on an action`() {
+        open()
+        rule.onNodeWithTag("below").requestFocus()
+        rule.runOnUiThread { say("Chat hidden", "Undo") { undone++ } }
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        rule.runOnUiThread { showMessage(rule.activity, "Saved") }
+        rule.waitForIdle()
+        rule.onNodeWithText("Undo").assertIsFocused()
+        rule.onNodeWithText("Saved").assertDoesNotExist()
+        press(Key.DirectionCenter)
+        assertEquals(1, undone)
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("Saved").assertExists()
+        rule.onNodeWithTag("below").assertIsFocused()
     }
 
     @Test

@@ -114,6 +114,7 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
      */
     override fun appLockNow(): com.tmplayer.data.AppLockSettings? = null
 
+    /** The system's toast, not the card: a sign out says this as the picker opens, which hides the card. */
     override fun say(text: String) {
         Handler(Looper.getMainLooper()).post { val _ = runCatching { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() } }
     }

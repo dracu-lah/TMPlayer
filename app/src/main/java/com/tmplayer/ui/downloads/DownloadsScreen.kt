@@ -35,6 +35,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.tmplayer.ui.browse.BarOverflow
@@ -412,6 +419,8 @@ fun DownloadsScreen(
         active.filter { it.downloadedBytes > 0 }
     }
     val listState = rememberLazyListState()
+    // The television's grid of cards (TvDownloads); the list state above is the phone's and the tablet's.
+    val gridState = rememberLazyGridState()
     // The list's own height, which an empty section's message takes a share of as its least.
     val viewportPx by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
     val viewport = with(androidx.compose.ui.platform.LocalDensity.current) { viewportPx.toDp() }
@@ -492,6 +501,7 @@ fun DownloadsScreen(
     // Nothing is known until the first pass over TDLib has finished, and an empty list drawn in
     // the meantime reads as "you have downloaded nothing" rather than as "still counting".
     var counted by remember { mutableStateOf(false) }
+    com.tmplayer.PerfReady("downloads", counted)
 
     /**
      * Measures a record against the disk, or drops it when there is nothing there any more.
@@ -1328,6 +1338,97 @@ fun DownloadsScreen(
             item(key = "sponsor-quiet") { com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 16.dp)) }
         }
     }
+    // The television's two column grid of the same cards: the queue heading, the storage card, the sort chips and a
+    // show's heading span both columns, cards take one each.
+    val tvGridBody: LazyGridScope.() -> Unit = body@{
+        val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+        if (tab == ONGOING) {
+            if (active.isNotEmpty()) {
+                item(span = full) {
+                    QueueHeading(
+                        title = queueHeading(active),
+                        bulk = if (active.size > 1) {
+                            if (active.any { it.busy }) L.commonPauseAll else L.commonResumeAll
+                        } else {
+                            null
+                        },
+                        onBulk = {
+                            play(Haptic.Tap)
+                            if (active.any { it.busy }) OfflineDownloads.pauseAll(context) else OfflineDownloads.resumeAll(context)
+                        },
+                    )
+                }
+                items(active, key = { "active_${it.fileId}" }) { progress ->
+                    focusTarget("active_${progress.fileId}") {
+                        ActiveDownloadCard(
+                            progress = progress,
+                            place = queuePlaces[progress.fileId] ?: -1,
+                            onPause = { play(Haptic.Tap); OfflineDownloads.pause(context, progress.fileId) },
+                            onResume = { play(Haptic.Tap); OfflineDownloads.resume(context, progress.fileId) },
+                            onCancel = { cancelRow(progress) },
+                            onFreeUp = { freeingUp = true },
+                        )
+                    }
+                }
+            } else {
+                item(span = full) {
+                    EmptyState(0.7f, viewport) {
+                        BigEmpty(
+                            L.downloadsEmptyDownloading,
+                            icon = TmIcons.Download,
+                            actionLabel = onBrowse?.let { L.browseGoToChats },
+                            onAction = onBrowse,
+                            secondLabel = onDownloadSeason?.let { L.downloadsEmptySeason },
+                            onSecondAction = onDownloadSeason,
+                            takeFocus = false,
+                            scrollable = false,
+                        )
+                    }
+                }
+            }
+            return@body
+        }
+        item(key = "storage", span = full) { storageCard() }
+        if (shown.isNotEmpty() && onDownloadSeason != null) item(key = "season-link", span = full) { SeasonLink(onDownloadSeason) }
+        if (everything.size > 1) item(key = "sort", span = full) { sortChips() }
+        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note", span = full) { autoSavedNote() }
+        shelf.forEach { entry ->
+            when (entry) {
+                is com.tmplayer.data.DownloadShelf.Entry.Single -> item(key = entry.key) { keptCard(entry.row) }
+                is com.tmplayer.data.DownloadShelf.Entry.Show -> {
+                    item(key = entry.key, span = full) {
+                        ShowHeading(
+                            title = entry.title,
+                            detail = listOf(
+                                if (entry.pieces) L.gridPartsCount(entry.episodes.size) else L.seriesEpisodesCount(count = entry.episodes.size),
+                                Translator.messages.formatter.bytes(entry.episodes.sumOf { it.bytes }),
+                            ).joinToString(DOT),
+                        )
+                    }
+                    items(entry.episodes, key = { it.key }) { keptCard(it) }
+                }
+            }
+        }
+        if (counted && shown.isEmpty()) {
+            item(span = full) {
+                EmptyState(0.6f, viewport) {
+                    BigEmpty(
+                        L.downloadsEmptyDownloaded(folder = LegacyDownloads.FOLDER),
+                        icon = TmIcons.Download,
+                        actionLabel = onBrowse?.let { L.browseGoToChats },
+                        onAction = onBrowse,
+                        secondLabel = onDownloadSeason?.let { L.downloadsEmptySeason },
+                        onSecondAction = onDownloadSeason,
+                        compact = true,
+                        takeFocus = false,
+                        linkLabel = openDownloadsFolder?.let { L.downloadsOpenFolder },
+                        onLink = openDownloadsFolder,
+                        scrollable = false,
+                    )
+                }
+            }
+        }
+    }
     val body = if (onePage) pageBody else tabBody
     val tabLabel = { which: Int ->
         when (which) {
@@ -1378,10 +1479,10 @@ fun DownloadsScreen(
             chosenSize = chosenSize,
             chosenWarning = chosenWarning,
             onDeleteChosen = { confirmingDeleteMany = true },
-            listState = listState,
+            gridState = gridState,
             pageTiles = pageTiles,
             refocus = deleted,
-            body = body,
+            body = tvGridBody,
         )
     } else {
         Scaffold(
@@ -2523,14 +2624,14 @@ private fun TvDownloads(
     chosenSize: String?,
     chosenWarning: String?,
     onDeleteChosen: () -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     pageTiles: PageTiles,
     /**
      * Bumped when a delete left no row to go on to (or took several at once): focus goes back to
      * the tab.
      */
     refocus: Int = 0,
-    body: LazyListScope.() -> Unit,
+    body: LazyGridScope.() -> Unit,
 ) {
     val s = LocalStrings.current
     val tabFocus = remember { List(2) { FocusRequester() } }
@@ -2538,8 +2639,8 @@ private fun TvDownloads(
     // storage card and the first row stand whole under the tabs (it stayed cut after Up, Mi TV, 2026-11-25).
     val topScope = androidx.compose.runtime.rememberCoroutineScope()
     val listToTop: (androidx.compose.ui.focus.FocusState) -> Unit = { state ->
-        if (state.hasFocus && (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)) {
-            topScope.launch { listState.scrollToItem(0) }
+        if (state.hasFocus && (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0)) {
+            topScope.launch { gridState.scrollToItem(0) }
         }
     }
     LaunchedEffect(refocus) {
@@ -2580,18 +2681,25 @@ private fun TvDownloads(
                 )
                 Spacer(Modifier.width(16.dp))
             }
-            Column(Modifier.weight(1f)) {
-                TvText(
-                    when {
-                        !picking -> s.downloadsTitle
-                        chosenCount == 0 -> s.downloadsSelectVideos
-                        else -> listOfNotNull(s.downloadsSelected(count = chosenCount), chosenSize).joinToString(DOT)
-                    },
-                    style = TvTheme.typography.titleLarge,
-                    color = Tone.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (picking) {
+                Column(Modifier.weight(1f)) {
+                    TvText(
+                        if (chosenCount == 0) s.downloadsSelectVideos else listOfNotNull(s.downloadsSelected(count = chosenCount), chosenSize).joinToString(DOT),
+                        style = TvTheme.typography.titleLarge,
+                        color = Tone.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                // No page title: the tabs take its line, the open one holds the remote on arrival.
+                Row(
+                    Modifier.weight(1f).focusRestorer(tabFocus[tab]),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TvPill(tabLabel(ONGOING), TmIcons.Download, selected = tab == ONGOING, modifier = Modifier.focusRequester(tabFocus[ONGOING])) { onTab(ONGOING) }
+                    TvPill(tabLabel(COMPLETED), TmIcons.CheckCircle, selected = tab == COMPLETED, modifier = Modifier.focusRequester(tabFocus[COMPLETED])) { onTab(COMPLETED) }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
@@ -2608,26 +2716,29 @@ private fun TvDownloads(
             }
         }
         Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.padding(horizontal = 16.dp).onFocusChanged(listToTop).focusRestorer(tabFocus[tab]),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TvPill(tabLabel(ONGOING), TmIcons.Download, selected = tab == ONGOING, modifier = Modifier.focusRequester(tabFocus[ONGOING])) { onTab(ONGOING) }
-            TvPill(tabLabel(COMPLETED), TmIcons.CheckCircle, selected = tab == COMPLETED, modifier = Modifier.focusRequester(tabFocus[COMPLETED])) { onTab(COMPLETED) }
+        if (picking) {
+            Row(
+                Modifier.padding(horizontal = 16.dp).onFocusChanged(listToTop).focusRestorer(tabFocus[tab]),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TvPill(tabLabel(ONGOING), TmIcons.Download, selected = tab == ONGOING, modifier = Modifier.focusRequester(tabFocus[ONGOING])) { onTab(ONGOING) }
+                TvPill(tabLabel(COMPLETED), TmIcons.CheckCircle, selected = tab == COMPLETED, modifier = Modifier.focusRequester(tabFocus[COMPLETED])) { onTab(COMPLETED) }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                state = gridState,
                 modifier = Modifier
                     .fillMaxSize()
                     // The first and last 24 dp melt into the page where there is more that way: no half cut line.
-                    .softVerticalEdges(Tone.background, atTop = { listState.canScrollBackward }, atBottom = { listState.canScrollForward })
-                    .keepTopInSight(listState).dropStaleArrowRepeats().pageKeys(listState, pageTiles),
+                    .softVerticalEdges(Tone.background, atTop = { gridState.canScrollBackward }, atBottom = { gridState.canScrollForward })
+                    .keepTopInSight(gridState).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
                 contentPadding = PaddingValues(bottom = Tv.SafeV),
                 content = body,
             )
-            ScrollToTop(listState)
+            ScrollToTop(gridState)
         }
     }
 }

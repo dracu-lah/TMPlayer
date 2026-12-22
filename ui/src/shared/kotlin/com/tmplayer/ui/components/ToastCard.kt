@@ -181,6 +181,10 @@ object ToastMotion {
     fun enter(still: Boolean): EnterTransition =
         if (still) fadeIn(tween(ToastLayout.EnterMs)) else fadeIn(tween(ToastLayout.EnterMs)) + slideInVertically(tween(ToastLayout.EnterMs)) { it / 2 }
 
+    /** A television notice that stands at the top: down and in from above, fade only with less motion asked for. */
+    fun enterFromTop(still: Boolean): EnterTransition =
+        if (still) fadeIn(tween(ToastLayout.EnterMs)) else fadeIn(tween(ToastLayout.EnterMs)) + slideInVertically(tween(ToastLayout.EnterMs)) { -it / 2 }
+
     fun exit(): ExitTransition = fadeOut(tween(ToastLayout.ExitMs))
 }
 

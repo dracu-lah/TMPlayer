@@ -28,6 +28,8 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -91,6 +93,8 @@ fun TvSearchField(
     // way to everything below it, and a keyboard that throws itself over the screen each time
     // makes the row impossible to move past. Editing begins on a deliberate press.
     var editing by remember { mutableStateOf(false) }
+    // Raised by every press on the box, so OK reopens the keyboard even when editing is already on.
+    var openCount by remember { mutableStateOf(0) }
     var everFocused by remember { mutableStateOf(false) }
     // Set around the deliberate clear-and-reclaim focus dance below (HX49), so the field's own
     // onFocusChanged does not read that blip as the viewer leaving and close editing.
@@ -135,7 +139,10 @@ fun TvSearchField(
                 indication = null,
                 // A role for a screen reader (WP-90): the box opens the field, as a button does.
                 role = Role.Button,
-            ) { editing = true }
+            ) {
+                editing = true
+                openCount++
+            }
             .padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -143,15 +150,19 @@ fun TvSearchField(
         Spacer(Modifier.width(14.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (editing) {
-                val held = com.tmplayer.ui.components.rememberHeldText(value)
+                // The field keeps its own text and caret. The owner (a view model flow, a
+                // debounce) answers a moment later, and that late echo of an earlier keystroke
+                // must not rewind the field or read as a text from elsewhere (issue 4, 2026-12-21:
+                // the keyboard closed mid-word and the next letter was lost).
+                val held = remember { OwnText(value) }
+                held.sync(value)
                 // HX49: a text from elsewhere (Clear, a recent search tapped) can shrink the field
                 // while the IME still holds a focus-rect query built for the old, longer text, a
-                // known class of Compose foundation crash. Dropping focus and taking it back gives
-                // the IME a fresh layout to ask about instead of a stale one.
-                LaunchedEffect(held.value.text) {
-                    if (held.externalChange && focused) {
+                // known class of Compose foundation crash. Asking for focus again gives the IME a
+                // fresh layout to ask about; it never clears focus, which hid the keyboard.
+                LaunchedEffect(held.externalCount) {
+                    if (held.externalCount > 0 && focused) {
                         reclaimingFocus = true
-                        focusManager.clearFocus(force = true)
                         val _ = runCatching { field.requestFocus() }
                         reclaimingFocus = false
                     }
@@ -224,7 +235,7 @@ fun TvSearchField(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                LaunchedEffect(Unit) {
+                LaunchedEffect(openCount) {
                     everFocused = false
                     val _ = runCatching { field.requestFocus() }
                     keyboard?.show()
@@ -247,4 +258,52 @@ fun TvSearchField(
 @Composable
 private fun MagnifierGlyph(color: androidx.compose.ui.graphics.Color) {
     Icon(TmIcons.Search, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+}
+
+/**
+ * The search field's text and caret, held by the field. The owner's answers are read back, but an
+ * answer equal to something the field typed a moment ago is a late echo and is ignored; only a
+ * text the field never made (Clear, a recent search, voice) replaces the field's own.
+ */
+private class OwnText(initial: String) {
+    var value by mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+        private set
+
+    /** How many texts from elsewhere have arrived; the field reclaims focus on each. */
+    var externalCount by mutableStateOf(0)
+        private set
+
+    private val recent = ArrayDeque<String>()
+
+    /** The owner's text as last read: only a change in it is news. */
+    private var lastOwner = initial
+
+    fun sync(text: String) {
+        if (text == lastOwner) return
+        lastOwner = text
+        if (text == value.text) {
+            recent.clear()
+            return
+        }
+        // A late echo: it also retires every older text the owner skipped over, so a later recent search
+        // or Clear that equals one of those is read as news, not as a stale echo.
+        val seen = recent.indexOf(text)
+        if (seen >= 0) {
+            repeat(seen + 1) { recent.removeFirst() }
+            return
+        }
+        recent.clear()
+        value = TextFieldValue(text, TextRange(text.length))
+        externalCount++
+    }
+
+    fun edit(next: TextFieldValue, onText: (String) -> Unit) {
+        val changed = next.text != value.text
+        value = next
+        if (changed) {
+            recent.addLast(next.text)
+            if (recent.size > 8) recent.removeFirst()
+            onText(next.text)
+        }
+    }
 }

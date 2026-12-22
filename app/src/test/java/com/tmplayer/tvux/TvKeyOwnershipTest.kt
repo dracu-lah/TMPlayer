@@ -363,14 +363,14 @@ class TvKeyOwnershipTest {
     @Test
     fun `player, after the pause dim any key but the media ones only raises the row, Back does not leave (WP-21, PB2-03)`() {
         val dispatch = playerDispatch()
-        val mark = dispatch.indexOf("pauseMarkKeys.onKey(")
-        assertTrue("the pause mark is asked before Back, the arrows and OK", mark in 1 until dispatch.indexOf("// Back peels the overlays off in the order"))
+        val mark = dispatch.indexOf("pausedRowKeys.onKey(")
+        assertTrue("the paused-row keys are asked before Back, the arrows and OK", mark in 1 until dispatch.indexOf("// Back peels the overlays off in the order"))
         assertTrue(mark < dispatch.indexOf("okPress.pausesOnRelease"))
         assertTrue("{ controls?.paused() }" in dispatch)
-        assertTrue(PlayerRemoteKeys.actsThroughPauseMark(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
-        assertTrue(PlayerRemoteKeys.actsThroughPauseMark(KeyEvent.KEYCODE_CAPTIONS))
+        assertTrue(PlayerRemoteKeys.actsThroughHiddenRow(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertTrue(PlayerRemoteKeys.actsThroughHiddenRow(KeyEvent.KEYCODE_CAPTIONS))
         for (key in listOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_MENU)) {
-            assertFalse("$key raises the row", PlayerRemoteKeys.actsThroughPauseMark(key))
+            assertFalse("$key raises the row", PlayerRemoteKeys.actsThroughHiddenRow(key))
         }
     }
 

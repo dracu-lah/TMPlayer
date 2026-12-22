@@ -54,6 +54,17 @@ class App : Application() {
         com.tmplayer.ui.theme.Motion.television = com.tmplayer.data.FormFactor.isTv(this)
         // A low-end device moves nothing the polish modifiers would move (docs/agents/motion.md).
         com.tmplayer.ui.theme.Motion.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
+        // And less motion until the viewer says otherwise, from the first frame: the stored answer follows.
+        SettingsStore.slowDevice = com.tmplayer.ui.theme.Motion.lowEnd
+        com.tmplayer.ui.theme.Motion.reduced = com.tmplayer.ui.theme.Motion.lowEnd
+        com.tmplayer.ui.theme.Frost.startsOn = false
+        com.tmplayer.ui.theme.Frost.deviceCapable = runCatching {
+            val peak = (getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
+                .getDisplay(android.view.Display.DEFAULT_DISPLAY).supportedModes.maxOf { it.refreshRate }
+            val perfClass = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) android.os.Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0
+            val lowRam = (getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
+            com.tmplayer.ui.theme.Frost.capableOfBlur(peak, perfClass, lowRam)
+        }.getOrDefault(true)
         com.tmplayer.data.SettingsDefaults.evenVolume = !com.tmplayer.data.FormFactor.isTv(this)
         // The shared code logs through a facade; on Android it goes to logcat as it always has.
         Logger.sink = AndroidLogSink

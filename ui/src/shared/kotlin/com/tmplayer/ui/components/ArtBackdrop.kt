@@ -194,7 +194,7 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
     // Keyed on the frame being measured too: a frame narrow enough that its width still asks for
     // [ONLINE_WIDTH] (the details pane) left widest as it was once measured, so the effect that
     // returned early below never ran again and the frame stayed an empty box.
-    val measured = !decodesFullSize || drawn > 0
+    val measured = (!decodesFullSize && !com.tmplayer.ui.theme.Motion.television) || drawn > 0
     LaunchedEffect(source, widest, measured) {
         // Not until the frame has been measured, so the first fetch is the size that is drawn.
         if (!measured) return@LaunchedEffect
@@ -206,7 +206,7 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
             if (top > 0 || foot > 0) art = BackdropArt(picture = shown.picture, cropTop = top, cropFoot = foot)
         }
         val wide = source.wideUrl?.let { url ->
-            Thumbnails.peekSharp(url, widest, ONLINE_WIDTH, MetaImageSize::atLeast)
+            Thumbnails.peekSharp(url, widest, backdropDecode(widest), MetaImageSize::atLeast, full = com.tmplayer.ui.theme.Motion.television)
                 ?.takeIf { it.width >= widest || MetaImageSize.atLeast(url, widest) == url }
                 ?: online?.let { provider ->
                     kotlinx.coroutines.coroutineScope {
@@ -222,7 +222,7 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
                             if (com.tmplayer.ui.theme.Motion.television) return@launch
                             val tiny = MetaImageSize.tiny(url) ?: return@launch
                             val onDisk = withContext(Dispatchers.IO) {
-                                provider.hasImage(url) || provider.hasImage(MetaImageSize.atLeast(url, Thumbnails.lighter(widest)))
+                                provider.hasImage(url) || provider.hasImage(MetaImageSize.atLeast(url, Thumbnails.lighter(widest, full = com.tmplayer.ui.theme.Motion.television)))
                             }
                             if (onDisk) return@launch
                             Thumbnails.online(tiny, TINY_WIDTH) { provider.image(tiny) }?.let {
@@ -230,14 +230,17 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
                                 PerfLog.mark("backdrop small", started)
                             }
                         }
-                        Thumbnails.sharp(url, widest, ONLINE_WIDTH, MetaImageSize::atLeast) { provider.image(it) }
+                        Thumbnails.sharp(url, widest, backdropDecode(widest), MetaImageSize::atLeast, full = com.tmplayer.ui.theme.Motion.television) { provider.image(it) }
                             .also { early.cancel() }
                     }
                 }
         }
         if (wide != null && wide.width >= SHARP_MIN_WIDTH) {
             if (art != null) PerfLog.mark("backdrop sharp", started)
-            art = withContext(Dispatchers.Default) { LetterboxTrim.bars(wide) }.let { (top, foot) -> BackdropArt(picture = wide, cropTop = top, cropFoot = foot) }
+            // Shown at once with the bars already known; the crop follows when the scan is done.
+            art = LetterboxTrim.known(wide).let { (top, foot) -> BackdropArt(picture = wide, cropTop = top, cropFoot = foot) }
+            val (top, foot) = withContext(Dispatchers.Default) { LetterboxTrim.bars(wide) }
+            if (top > 0 || foot > 0) art = BackdropArt(picture = wide, cropTop = top, cropFoot = foot)
             return@LaunchedEffect
         }
         // Until the thumbnail is in, the inline preview stretched is the backdrop.
@@ -304,8 +307,20 @@ internal val STAND_IN_BLUR = 18.dp
 internal const val TINY_WIDTH = 160
 
 /** The online picture's width for a frame [drawn] pixels wide: see [rememberBackdropArt]. */
-private fun backdropWidth(drawn: Int): Int =
-    if (decodesFullSize) maxOf(ONLINE_WIDTH, (drawn + WIDTH_STEP - 1) / WIDTH_STEP * WIDTH_STEP) else ONLINE_WIDTH
+internal fun backdropWidth(drawn: Int, television: Boolean = com.tmplayer.ui.theme.Motion.television): Int = when {
+    // A television draws the picture across its whole screen: the measured width, in steps, from
+    // TMDB's w1280 up to a 1080p screen's 1920 (the original), not a phone's fixed 1280.
+    television -> ((drawn + WIDTH_STEP - 1) / WIDTH_STEP * WIDTH_STEP).coerceIn(ONLINE_WIDTH, TV_BACKDROP_MAX)
+    decodesFullSize -> maxOf(ONLINE_WIDTH, (drawn + WIDTH_STEP - 1) / WIDTH_STEP * WIDTH_STEP)
+    else -> ONLINE_WIDTH
+}
+
+/** The width the hero backdrop of [wanted] pixels is decoded at: what is drawn on a television, else [ONLINE_WIDTH]. */
+internal fun backdropDecode(wanted: Int, television: Boolean = com.tmplayer.ui.theme.Motion.television): Int =
+    if (television) wanted else ONLINE_WIDTH
+
+/** The widest backdrop a television decodes: a 1080p screen, 1920 x 1080 x 4 = 8 MB. */
+private const val TV_BACKDROP_MAX = 1920
 
 /** How wide the Home carousel's picture was last drawn, in pixels: what [prefetchBackdrop] decodes for. Set by [EdgeBackdrop]. */
 @Volatile
@@ -322,9 +337,9 @@ suspend fun prefetchBackdrop(wideUrl: String?, thumbnailFileId: Int) {
     val wanted = backdropWidth(edgeDrawnWidth)
     val online = OnlineMetadata.current
     if (wideUrl != null && online != null) {
-        val have = Thumbnails.peekSharp(wideUrl, wanted, ONLINE_WIDTH, MetaImageSize::atLeast)
+        val have = Thumbnails.peekSharp(wideUrl, wanted, backdropDecode(wanted), MetaImageSize::atLeast, full = com.tmplayer.ui.theme.Motion.television)
         if (have != null && (have.width >= wanted || MetaImageSize.atLeast(wideUrl, wanted) == wideUrl)) { notePicture(have); return }
-        val sharp = Thumbnails.sharp(wideUrl, wanted, ONLINE_WIDTH, MetaImageSize::atLeast) { online.image(it) }
+        val sharp = Thumbnails.sharp(wideUrl, wanted, backdropDecode(wanted), MetaImageSize::atLeast, full = com.tmplayer.ui.theme.Motion.television) { online.image(it) }
         if (sharp != null && sharp.width >= SHARP_MIN_WIDTH) { notePicture(sharp); return }
     }
     if (Thumbnails.peekFull(thumbnailFileId) == null) Thumbnails.full(thumbnailFileId)
@@ -338,7 +353,7 @@ private suspend fun notePicture(picture: ImageBitmap) {
 
 /** What is already decoded for [source], so a backdrop seen before is there on the first frame. */
 private fun peek(source: BackdropSource, pixels: Int): BackdropArt? {
-    source.wideUrl?.let { url -> Thumbnails.peekSharp(url, pixels, ONLINE_WIDTH, MetaImageSize::atLeast)?.let { return LetterboxTrim.known(it).let { (top, foot) -> BackdropArt(picture = it, cropTop = top, cropFoot = foot) } } }
+    source.wideUrl?.let { url -> Thumbnails.peekSharp(url, pixels, backdropDecode(pixels), MetaImageSize::atLeast, full = com.tmplayer.ui.theme.Motion.television)?.let { return LetterboxTrim.known(it).let { (top, foot) -> BackdropArt(picture = it, cropTop = top, cropFoot = foot) } } }
     val full = Thumbnails.peekFull(source.thumbnailFileId) ?: return null
     return if (full.width >= SHARP_MIN_WIDTH) LetterboxTrim.known(full).let { (top, foot) -> BackdropArt(picture = full, cropTop = top, cropFoot = foot) } else null
 }

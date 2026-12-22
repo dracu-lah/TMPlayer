@@ -26,7 +26,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "devicepass"))
 from adb_flow import Device, Skip, Strings  # noqa: E402
 
 S = Strings()
-FIELDS = ["frames", "over", "slow", "jankPct", "p50", "p90", "p99", "worst", "framesPer5s", "activeMs"]
+FIELDS = ["frames", "over", "slow", "jankPct", "p50", "p90", "p99", "worst", "framesPer5s", "activeMs", "cpuPct"]
+FIELDS += [
+    "hitchMsPerS", "motionMs", "missed", "longestGapMs", "frozen", "delayMs", "inputMs", "animMs", "layoutMs", "drawMs",
+    "syncMs", "commandMs", "swapMs", "gpuMs", "overrunMs", "visits", "gcCount", "gcMs", "rebuffers", "rebufferMs", "droppedFrames",
+]
+# 0 means not measured in that round, so it stays out of the median.
+MEASURED = ["heapMb", "nativeMb", "pssMb", "openMs", "readyMs", "threads", "hz", "batteryC"]
+FIELDS += MEASURED
 REMOTE = "/sdcard/Android/data/com.tmplayer/files/perf.json"
 
 
@@ -44,7 +51,7 @@ def merge_rounds(rounds: list[dict]) -> dict:
             vals = []
             for r in rounds:
                 v = (r.get("screens") or {}).get(n, {}).get(f) if isinstance(r, dict) and isinstance(r.get("screens"), dict) else None
-                if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf"):
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf") and not (f in MEASURED and v <= 0):
                     vals.append(float(v))
             row[f] = round(statistics.median(vals), 2) if vals else 0.0
             row["rounds"] = max(row["rounds"], len(vals))
@@ -165,9 +172,9 @@ def main() -> int:
         w.writerow(["screen", "rounds"] + FIELDS)
         for n, row in merged.items():
             w.writerow([n, row["rounds"]] + [row[x] for x in FIELDS])
-    print(f"{'screen':24} {'frames':>6} {'jank%':>6} {'p50':>6} {'p90':>6} {'p99':>6} {'worst':>7} {'f/5s':>6}")
-    for n, r in merged.items():
-        print(f"{n:24} {r['frames']:6.0f} {r['jankPct']:6.1f} {r['p50']:6.1f} {r['p90']:6.1f} {r['p99']:6.1f} {r['worst']:7.1f} {r['framesPer5s']:6.1f}")
+    print(f"{'screen':24} {'hitch':>6} {'frames':>6} {'jank%':>6} {'p50':>6} {'p90':>6} {'p99':>6} {'worst':>7} {'f/5s':>6}")
+    for n, r in sorted(merged.items(), key=lambda kv: -kv[1]["hitchMsPerS"]):
+        print(f"{n:24} {r['hitchMsPerS']:6.1f} {r['frames']:6.0f} {r['jankPct']:6.1f} {r['p50']:6.1f} {r['p90']:6.1f} {r['p99']:6.1f} {r['worst']:7.1f} {r['framesPer5s']:6.1f}")
     return 0
 
 

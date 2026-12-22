@@ -34,7 +34,7 @@ the same change.
 | Play/Pause, Stop | nothing | nothing | nothing | nothing | toggle (today); Stop leaves (today) | same | Play/Pause, Play, Pause and Stop still work under the panel and the pickers (WP-19, today) | OK on the play button |
 | Left, Right hold | move (today, tested on tiles only) | move, stale repeats dropped (WP-13) | same | rail and pane: move, stale repeats dropped; Right or OK on the rail enters the pane (today, WP-07) | 10 s, live ramp, gated (WP-18); with the scan option (WP-79, behind Settings, off) a held key from its 3rd repeat moves the bar's thumb and a time card and seeks once on release | bar: 10 s, ramped scrub, stale repeats dropped, one commit (WP-18); a scan under way keeps the keys | move | n/a |
 | Rewind hold | nothing | screenful (today, WP-12) | screenful (today, WP-12) | nothing | jump back, ramped (today); with the scan option (WP-79, behind Settings, off) it scans like a held Left | same | group jump in More (WP-20) | Left |
-| Any key, paused 10 s on a TV | n/a | n/a | n/a | n/a | the row makes way for a small "Paused" mark (WP-21): any key but Play/Pause, Play, Pause, Stop, Fast forward, Rewind, Next, Previous, CC and volume only raises the row, the play disc holding the remote, its repeats and release taken too (PB2-03, `PlayerRemoteKeys.PauseMarkKeys`): Back does not leave, the arrows do not seek, OK does not resume | n/a | n/a | n/a |
+| Any key, paused 10 s on a TV | n/a | n/a | n/a | n/a | the row goes away and nothing takes its place, no text (WP-21): any key but Play/Pause, Play, Pause, Stop, Fast forward, Rewind, Next, Previous, CC and volume only raises the row, the play disc holding the remote, its repeats and release taken too (PB2-03, `PlayerRemoteKeys.PausedRowKeys`): Back does not leave, the arrows do not seek, OK does not resume | n/a | n/a | n/a |
 
 ## Player actions without a key
 
@@ -125,8 +125,8 @@ Found while pinning the table (WP-69):
   The scan option (WP-79, Settings, off by default) turns a held Left, Right or Rewind, from its
   3rd repeat, into a scrub of the bar's thumb with a time card and no frames fetched; the seek
   lands once when the key is let go, or 400 ms after the last repeat (`RemoteScan`).
-- **The pause mark (WP-21).** Paused 10 s on a television, the row goes and a small "Paused" mark
-  takes its place, so the first key only brings the row back (PB2-03); with the row up the keys
+- **The pause hide (WP-21).** Paused 10 s on a television, the row goes and nothing takes its
+  place (no text over the picture, by the owner's choice), so the first key only brings the row back (PB2-03); with the row up the keys
   are the row's again, so Back puts the row down and the next Back leaves.
 
 - **An episode's hold on a show's page (HX108).** Held OK on an episode card opens its menu (Mark this

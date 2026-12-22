@@ -96,6 +96,7 @@ internal fun decodeImageFile(
     maxWidth: Int,
     alpha: Boolean = false,
     softwarePixelsNeeded: Boolean = false,
+    highQuality: Boolean = false,
 ): ImageBitmap? {
     // In a pool of its own: the decoding threads are Kotlin's, with no pool to drain what Foundation autoreleases.
     val sampled = kotlinx.cinterop.autoreleasepool { runCatching { sampledDecode(path, maxWidth, alpha) }.getOrNull() }
