@@ -32,7 +32,8 @@ per form factor: `design/ux-system/index.html`.
 - **Heavy effects.** `Motion.heavy` is the one answer for the four costly ones: the hero turning by
   itself, the slide between tabs, the picture fade-in and the moving shimmer. A `Motion.lowEnd` device
   starts without them until the viewer turns "Heavy effects" on (with the speed warning); Reduce
-  motion stops them everywhere. Focus, scrolling, page and menu motion never read it.
+  motion stops them everywhere. The desktop counts a software renderer as low-end (`RenderCheck`) and
+  has the same switch beside "Frosted glass". Focus, scrolling, page and menu motion never read it.
 - **Input first.** Motion starts on the input frame: open first, fill later.
 - **Pages and the hero** (springs hold no overshoot, every one snaps where motion is not allowed):
 
