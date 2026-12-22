@@ -392,7 +392,9 @@ private fun HeroStackContent(
         }
         up(desc) {
             val first = it[FirstBaseline].toFloat()
-            InkBox(first - (CAP + extra) * sizePx, first + (fit.descLines - 1) * descLh, descShift)
+            // The real last baseline where the words fill their lines; the kept lines' where they are fewer.
+            val last = maxOf(it[LastBaseline].toFloat(), first + (fit.descLines - 1) * descLh)
+            InkBox(first - (CAP + extra) * sizePx, last, descShift)
         }
         up(facts1) {
             val first = it[FirstBaseline].toFloat()
