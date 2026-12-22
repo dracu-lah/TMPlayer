@@ -85,7 +85,7 @@ class SearchTitlesDesktopTest {
             override suspend fun titles(query: MetaQuery) = PosterChoices.Found(titles)
             override suspend fun whereToWatch(title: PosterChoice) = offers
         },
-    )
+    ).also { it.setOnlyMyChats(false) }
 
     @Test
     fun `the titles lead the palette, and the sheet lists the services`() = kotlinx.coroutines.runBlocking {
@@ -161,6 +161,7 @@ class SearchTitlesDesktopTest {
                 override suspend fun whereToWatch(title: PosterChoice) = offers
             },
         )
+        model.setOnlyMyChats(false)
         shell.paletteOpen = true
         shell.paletteQuery = TextFieldValue("night train", TextRange(11))
         shell.paletteSubmit = true

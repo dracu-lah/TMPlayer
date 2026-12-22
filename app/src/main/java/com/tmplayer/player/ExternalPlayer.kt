@@ -146,8 +146,8 @@ object ExternalPlayer {
         subtitle: Uri? = null,
     ): Intent {
         val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, mimeType.ifBlank { "video/*" })
-            .setClassName(app.packageName, app.className)
+            .setDataAndType(uri, ExternalPlay.sendType(mimeType))
+            .setClassName(app.packageName, app.classFor(uri.scheme))
             .putExtra(Intent.EXTRA_TITLE, title)
         for (extra in ExternalExtras.forApp(app.packageName, title, positionMs, subtitle?.toString())) {
             when (extra) {
