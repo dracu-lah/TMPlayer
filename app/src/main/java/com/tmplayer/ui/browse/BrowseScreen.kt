@@ -3403,7 +3403,15 @@ private fun EmptyTab(
     // Chats for every other tab that fills from them.
     when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead)) {
         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats ->
-            BigEmpty(message, icon = icon, actionLabel = s.searchAllChats, onAction = { SearchRequest.ask(query) })
+            // The remote stays in the search field: a button that took it here closed the keyboard on
+            // the letter that stopped matching.
+            BigEmpty(
+                message,
+                icon = icon,
+                actionLabel = s.searchAllChats,
+                onAction = { SearchRequest.ask(query) },
+                takeFocus = false,
+            )
         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain ->
             BigEmpty(message, icon = icon, actionLabel = s.commonTryAgain, onAction = onRetryFolders)
         com.tmplayer.ui.browse.EmptyTabNext.GoToChats ->
