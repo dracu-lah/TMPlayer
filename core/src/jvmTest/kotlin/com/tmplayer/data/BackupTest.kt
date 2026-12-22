@@ -212,6 +212,26 @@ class BackupTest {
     }
 
     @Test
+    fun `an old backup's false was never chosen, so it turns nothing off`() {
+        val old = (Backups.decode("""{"format": "tmplayer-backup", "version": 1, "metadata": {"search_only_mine": false}}""") as BackupRead.Ok).backup
+        assertTrue(Backups.metadataAfter(MetaSettings(), old).searchOnlyMine)
+        assertFalse("a choice made here stands", Backups.metadataAfter(MetaSettings(searchOnlyMine = false), old).searchOnlyMine)
+        assertEquals(0, Backups.plan(old, emptyMap(), emptyMap(), MetaSettings()).settingsChanged)
+        for (mark in listOf("\"true\"", "1", "false", "null", "{}")) {
+            val text = """{"format": "tmplayer-backup", "version": 1, "metadata": {"search_only_mine": false, "search_only_mine_chosen": $mark}}"""
+            assertTrue(mark, Backups.metadataAfter(MetaSettings(), (Backups.decode(text) as BackupRead.Ok).backup).searchOnlyMine)
+        }
+    }
+
+    @Test
+    fun `a chosen false travels in a backup`() {
+        val backup = Backups.collect(emptyMap(), emptyMap(), MetaSettings(searchOnlyMine = false), 1L, "1.0")
+        val read = (Backups.decode(Backups.encode(backup)) as BackupRead.Ok).backup
+        assertFalse(Backups.metadataAfter(MetaSettings(), read).searchOnlyMine)
+        assertEquals(1, Backups.plan(read, emptyMap(), emptyMap(), MetaSettings()).settingsChanged)
+    }
+
+    @Test
     fun `of two resume points the newer one is kept`() {
         val device = mapOf<String, Any>(
             "resume_-100_5" to 100_000L, "meta_-100_5" to resumeLine(updatedAt = 900),
