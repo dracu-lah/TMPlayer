@@ -82,6 +82,9 @@ object SensitiveGate {
             }
     }
 
+    /** Whether 18+ chats may be named and pictured outright (My channels): the setting and the account both allow it. */
+    val showsChats: Boolean get() = showSetting && account.ignores
+
     private fun key(item: MediaItem) = "${profile.orEmpty()}|${item.id}"
 
     /** Whether [item]'s picture must be drawn blurred right now. Reads snapshot state, so a screen redraws on a reveal. */

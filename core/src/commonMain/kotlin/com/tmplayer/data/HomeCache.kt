@@ -682,8 +682,10 @@ object HomeCache {
                 is HomeRow.MyChannels -> {
                     writeByte(ROW_MY_CHANNELS)
                     writeString(row.name.orEmpty())
-                    writeCount(row.channels.size, MAX_LIST_ITEMS)
-                    for (chat in row.channels) {
+                    // An 18+ channel is never written: the next start may not be allowed to show it.
+                    val saved = row.channels.filterNot { it.isSensitive }
+                    writeCount(saved.size, MAX_LIST_ITEMS)
+                    for (chat in saved) {
                         writeLong(chat.id)
                         writeString(chat.title)
                         writeBoolean(chat.isOwned)

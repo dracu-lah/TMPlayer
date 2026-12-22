@@ -2567,8 +2567,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
-    /** Edit Home's switch for one row, the carousel or the hint cards, by its [HomeOrder] key. */
-    suspend fun setHomeRowOn(key: String, on: Boolean) {
+    /**
+     * Edit Home's switch for one row, the carousel or the hint cards, by its [HomeOrder] key.
+     * [chatRows] are the listed chat rows: one asked back while every starred row is off keeps the others off.
+     */
+    suspend fun setHomeRowOn(key: String, on: Boolean, chatRows: List<String> = emptyList()) {
         prefs.edit {
             when {
                 key == HomeOrder.CAROUSEL -> it[HOME_CAROUSEL] = on
@@ -2577,8 +2580,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 else -> {
                     val off = LinkedHashSet(HomeOrder.parse(it[HOME_OFF]))
                     if (on) off.remove(key) else off.add(key)
-                    // A chat's row asked back while every starred row is off.
-                    if (on && key.startsWith("chat-")) it[HOME_STARRED_ROWS] = true
+                    if (on && key.startsWith("chat-") && it[HOME_STARRED_ROWS] == false) {
+                        off.addAll(chatRows.filter { row -> row != key })
+                        it[HOME_STARRED_ROWS] = true
+                    }
                     if (off.isEmpty()) it.remove(HOME_OFF) else it[HOME_OFF] = HomeOrder.encode(off.toList())
                 }
             }

@@ -81,6 +81,19 @@ class HomeEdit {
     }
 }
 
+/** The field My channels' name is typed into: (value, onValueChange, hint, onDone). A television's app gives its own. */
+val LocalHomeNameField = staticCompositionLocalOf<@Composable (String, (String) -> Unit, String, () -> Unit) -> Unit> {
+    { value, onValueChange, hint, _ ->
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = { Text(hint) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 /** Null where Home cannot be edited from its rows (a test of a pane alone). */
 val LocalHomeEdit = staticCompositionLocalOf<HomeEdit?> { null }
 
@@ -135,6 +148,7 @@ fun HomeEditHost(
                     line(s.homeRemoveRow, focus) {
                         remove(menu)
                     }
+                    LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
                     if (menu.key == HomeOrder.MY_CHANNELS) {
                         line(s.homeChooseChannels) {
                             edit.menu = null
@@ -153,7 +167,6 @@ fun HomeEditHost(
             },
             confirmButton = { HeroPill(s.commonCancel, { edit.menu = null }, icon = null, calm = true) },
         )
-        LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
     }
     if (removed != null) {
         val focus = remember { FocusRequester() }
@@ -174,6 +187,7 @@ fun HomeEditHost(
                     icon = null,
                     calm = true,
                 )
+                LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
             },
             dismissButton = {
                 HeroPill(
@@ -188,7 +202,6 @@ fun HomeEditHost(
                 )
             },
         )
-        LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
     }
     if (edit.channels) HomeChannelsDialog(settings, channels, layout, remote) { edit.channels = false }
 }
@@ -220,19 +233,15 @@ fun HomeChannelsDialog(
         scope.launch { settings.setHomeChannelsName(name) }
         onDismiss()
     }
+    // A dialog opens with nothing focused: a remote starts on Done, Up goes into the list.
+    val first = remember { FocusRequester() }
+    val nameField = LocalHomeNameField.current
     AlertDialog(
         onDismissRequest = ::done,
         title = { Text(s.homeChooseChannels) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(HomeLayout.NAME_MAX) },
-                    label = { Text(s.homeRowName) },
-                    placeholder = { Text(s.homeRowMyChannels) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                nameField(name, { name = it.take(HomeLayout.NAME_MAX) }, s.homeRowMyChannels, ::done)
                 HomeOrderEditor(
                     rows,
                     onOrder = { next -> scope.launch { settings.setHomeChannels(next, layout.channelsOff) } },
@@ -243,7 +252,11 @@ fun HomeChannelsDialog(
                 )
             }
         },
-        confirmButton = { HeroPill(s.commonDone, ::done, icon = null, calm = true) },
+        confirmButton = {
+            HeroPill(s.commonDone, ::done, focus = first, icon = null, calm = true)
+            // Asked from inside the dialog's window, once the button is there to take it.
+            if (remote) LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
+        },
         dismissButton = {
             HeroPill(
                 s.homeRowDefault,
@@ -270,10 +283,15 @@ fun HomeChannelsSetting(
     val s = LocalStrings.current
     val added by com.tmplayer.data.AddedChats.ids.collectAsState()
     val allowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
-    val channels = remember(chats, added, allowed) { HomeRows.myChannels(chats, added, allowed) }
+    val marked = com.tmplayer.ui.components.SensitiveGate.showsChats
+    val channels = remember(chats, added, allowed, marked) { HomeRows.myChannels(chats, added, allowed, showSensitive = marked) }
     if (channels.isEmpty()) return
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = true }, modifier = modifier) { Text(s.homeChooseChannels) }
+    if (remote) {
+        HeroPill(s.homeChooseChannels, { open = true }, modifier, icon = null, calm = true, compact = true)
+    } else {
+        TextButton(onClick = { open = true }, modifier = modifier) { Text(s.homeChooseChannels) }
+    }
     if (open) HomeChannelsDialog(settings, channels, layout, remote) { open = false }
 }
 

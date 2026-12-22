@@ -26,6 +26,15 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
+private class ChannelTraits(val owned: Boolean, val sensitive: Boolean, val at: Long)
+
+private const val FACTS_TTL_MS = 10 * 60_000L
+private val NOT_A_CHANNEL = ChannelTraits(owned = false, sensitive = false, at = 0)
+
+/** By supergroup id, for the account whose client is [factsOwner]; both under `synchronized(facts)`. */
+private val facts = HashMap<Long, ChannelTraits>()
+private var factsOwner: TdlClient? = null
+
 class ChatRepository(private val td: TdlClient) {
 
     /**
@@ -96,6 +105,7 @@ class ChatRepository(private val td: TdlClient) {
             it.list is ChatListMain || it.list is ChatListArchive
         }
         if (!saved) com.tmplayer.online.ChatLanguageHints.note(chat.id, chat.title)
+        val channel = channelTraits(chat.type)
         return ChatSummary(
             id = chat.id,
             title = if (saved) L.chatsSavedMessages else chat.title.ifBlank { L.chatsUntitled(chat.id.toString()) },
@@ -111,18 +121,38 @@ class ChatRepository(private val td: TdlClient) {
             isMuted = chat.notificationSettings?.let {
                 !it.useDefaultMuteFor && it.muteFor > 0
             } == true,
-            isOwned = owns(chat.type),
+            isOwned = channel.owned,
+            isSensitive = channel.sensitive,
             // Folders are filled in by the caller, from Telegram's own per folder answer.
         )
     }
 
     /**
-     * Whether this account created the channel. TDLib holds the supergroup of every chat it has
-     * handed over, so this is answered from memory, not by Telegram.
+     * Whether this account created the channel and whether Telegram marks it 18+. Asked once per
+     * supergroup and kept for [FACTS_TTL_MS], so a sync of a long list does not ask again. A read
+     * that fails counts as 18+ and is not kept, as [ChatSensitivity] fails closed.
      */
-    private suspend fun owns(type: ChatType): Boolean =
-        type is ChatTypeSupergroup && type.isChannel &&
-            td.getSupergroup(type.supergroupId).valueOrNull?.status is ChatMemberStatusCreator
+    private suspend fun channelTraits(type: ChatType): ChannelTraits {
+        if (type !is ChatTypeSupergroup || !type.isChannel) return NOT_A_CHANNEL
+        val id = type.supergroupId
+        val now = System.currentTimeMillis()
+        synchronized(facts) {
+            // Another account's client: nothing kept is about this one.
+            if (factsOwner !== td) {
+                facts.clear()
+                factsOwner = td
+            }
+            facts[id]?.takeIf { now - it.at < FACTS_TTL_MS }?.let { return it }
+        }
+        val group = td.getSupergroup(id).valueOrNull ?: return ChannelTraits(owned = false, sensitive = true, at = 0)
+        val answer = ChannelTraits(
+            owned = group.status is ChatMemberStatusCreator,
+            sensitive = group.restrictionInfo?.hasSensitiveContent ?: false,
+            at = now,
+        )
+        synchronized(facts) { if (factsOwner === td) facts[id] = answer }
+        return answer
+    }
 
     /**
      * The ids TDLib currently holds, in its own order, and nothing else.

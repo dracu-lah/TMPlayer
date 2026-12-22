@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.tmplayer.data.HomeLayout
+import com.tmplayer.ui.browse.LocalHomeNameField
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 
@@ -95,4 +98,15 @@ fun SheetTextField(
                 },
         )
     }
+}
+
+/** My channels' editor inside [content] types its name into a [SheetTextField], which a remote can leave. */
+@Composable
+fun TvHomeNameField(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalHomeNameField provides { value, onValueChange, hint, onDone ->
+            SheetTextField(value, onValueChange, hint, onDone)
+        },
+        content = content,
+    )
 }

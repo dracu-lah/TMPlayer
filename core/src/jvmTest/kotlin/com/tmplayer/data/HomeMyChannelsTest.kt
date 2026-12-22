@@ -1,5 +1,8 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -77,5 +80,38 @@ class HomeMyChannelsTest {
         val shown = HomeRows.myChannels(listOf(chat(1), mine), null, null, newest = mapOf(1L to 9))
         assertEquals(listOf(2L, 1L), shown.map { it.id })
         assertTrue(ChatSnapshot.decode(ChatSnapshot.encode(shown)).first().isOwned)
+    }
+
+    @Test
+    fun anAdultChannelShowsOnlyWhenAllowedAndNeverUnderAKidsLock() {
+        val chats = listOf(
+            ChatSummary(1, "Plain", null, 0, ChatKind.Channel),
+            ChatSummary(2, "Marked", null, 0, ChatKind.Channel, isSensitive = true),
+        )
+        fun ids(allowed: Set<Long>?, show: Boolean) = HomeRows.myChannels(chats, null, allowed, showSensitive = show).map { it.id }
+        assertEquals(listOf(1L), ids(null, false))
+        assertEquals(listOf(1L, 2L), ids(null, true))
+        assertEquals(listOf(1L), ids(setOf(1L, 2L), true))
+        assertTrue(ChatSnapshot.decode(ChatSnapshot.encode(chats)).last().isSensitive)
+    }
+
+    @Test
+    fun laterNewsMovesNoChannel() {
+        val chats = (1L..3L).map { ChatSummary(it, "C$it", null, 0, ChatKind.Channel) }
+        val first = HomeRows.myChannels(chats, null, null).map { it.id }
+        val later = HomeRows.myChannels(chats, null, null, newest = mapOf(3L to 100))
+        assertEquals(3L, later.first().id)
+        assertEquals(first, HomeRows.steadyChannels(later, first).map { it.id })
+        assertEquals(listOf(1L, 2L, 3L), HomeRows.steadyChannels(later, listOf(1L, 2L)).map { it.id })
+    }
+
+    @Test
+    fun showingOneChatRowLeavesTheOtherStarredRowsOff() = runBlocking {
+        val file = Files.createTempDirectory("rows").toFile().resolve(SettingsStore.FILE_NAME)
+        val store = SettingsStore(SettingsStore.openDataStore(file))
+        store.setHomeStarredRows(false)
+        store.setHomeRowOn("chat-2", true, listOf("chat-1", "chat-2", "chat-3"))
+        val layout = store.homeLayout.first()
+        assertEquals(listOf(false, true, false), listOf("chat-1", "chat-2", "chat-3").map(layout::isOn))
     }
 }

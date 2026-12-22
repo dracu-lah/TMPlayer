@@ -378,6 +378,8 @@ internal fun HomePane(
     // The TV banner's Details button and which of its buttons the remote was last on, held here
     // so the place survives the banner scrolling out of the list and coming back.
     val bannerDetails = remember { FocusRequester() }
+    // Play of a carousel Edit Home moved below some rows.
+    val lowerPlay = remember { FocusRequester() }
     val bannerSpot = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Whether a key has been pressed on Home yet: until then the remote may still be put on the banner.
     val keyed = remember { booleanArrayOf(false) }
@@ -504,7 +506,7 @@ internal fun HomePane(
         if (carousel && !scrolled) listState.scrollToItem(0)
         // The carousel gone (no complete page once its fill decided) with the remote on its
         // stand-in: the remote moves to the first row, now at the top, rather than onto nothing.
-        if (!carousel && !touch && focusedSpot[0] == FEATURED_KEY) {
+        if (!carousel && !movedHero && !touch && focusedSpot[0] == FEATURED_KEY) {
             focusedSpot[0] = null
             withFrameNanos { }
             val _ = runCatching { first.requestFocus() }
@@ -1031,7 +1033,15 @@ internal fun HomePane(
                             picks = featured, height = carouselHeight, start = start, end = end, watch = watch,
                             chatTitle = chatTitle, active = active, onPlay = onPlayNow,
                             onDetails = { pick -> onDetails(pick.item, chatTitle(pick.item.chatId)) },
-                            header = null, playFocus = null, detailsFocus = bannerDetails, spot = bannerSpot, idle = homeIdle,
+                            header = null, playFocus = lowerPlay, detailsFocus = bannerDetails, spot = bannerSpot, idle = homeIdle,
+                            modifier = Modifier.onFocusChanged { state ->
+                                if (state.hasFocus) {
+                                    focusedSpot[0] = FEATURED_KEY
+                                    HomeFocusMemory.spot = FEATURED_KEY
+                                } else if (focusedSpot[0] == FEATURED_KEY) {
+                                    focusedSpot[0] = null
+                                }
+                            },
                         )
                     }
                 }
@@ -1200,6 +1210,13 @@ internal fun HomePane(
         restored[0] = true
         // The carousel's lazy index is 0; the rows follow it.
         suspend fun putBack(): Boolean {
+            if (spot == FEATURED_KEY && movedHero) {
+                if (listState.layoutInfo.visibleItemsInfo.none { it.key == FEATURED_KEY }) {
+                    listState.scrollToItem(heroSlot.coerceAtMost(listed.size))
+                    withFrameNanos { }
+                }
+                return runCatching { if (bannerSpot.intValue == 1) bannerDetails.requestFocus() else lowerPlay.requestFocus() }.isSuccess
+            }
             if (spot == FEATURED_KEY) {
                 val play = tvPlayFocus ?: return false
                 if (!carousel) return false

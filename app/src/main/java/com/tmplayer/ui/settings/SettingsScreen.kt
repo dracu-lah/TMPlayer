@@ -1347,14 +1347,16 @@ fun SettingsScreen(
                     Column {
                     HomeOrderSection(
                         rows = orderRows,
-                        onToggle = { key, on -> scope.launch { settings.setHomeRowOn(key, on) } },
+                        onToggle = { key, on -> scope.launch { settings.setHomeRowOn(key, on, orderRows.map { it.key }.filter { it.startsWith("chat-") }) } },
                         hasOrder = homeLayout.order.isNotEmpty(),
                         onOrder = { next -> scope.launch { settings.setHomeOrder(next) } },
                         onReset = { scope.launch { settings.setHomeOrder(emptyList()) } },
                         remote = !isTouch(),
                         modifier = Modifier.padding(horizontal = 16.dp).seekable(s.settingsHomeOrder),
                     )
-                    com.tmplayer.ui.browse.HomeChannelsSetting(settings, chats, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
+                    com.tmplayer.ui.components.TvHomeNameField {
+                        com.tmplayer.ui.browse.HomeChannelsSetting(settings, chats, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
+                    }
                     }
                 }
         }

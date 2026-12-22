@@ -756,6 +756,7 @@ internal fun BrowseScreen(
                             // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
                             val editContext = LocalContext.current
                             val editSettings = remember(editContext) { SettingsStore(editContext.applicationContext) }
+                            com.tmplayer.ui.components.TvHomeNameField {
                             HomeEditHost(
                                 settings = editSettings,
                                 channels = homeChannels,
@@ -836,6 +837,7 @@ internal fun BrowseScreen(
                                 onRefresh = onRefreshHome,
                                 topNotice = homeNotice,
                             )
+                            }
                             }
                             }
                         }

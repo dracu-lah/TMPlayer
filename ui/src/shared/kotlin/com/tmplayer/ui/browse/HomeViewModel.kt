@@ -319,6 +319,16 @@ class HomeViewModel(
     /** The channels My channels can show, as the rows were last built from them: what its editor lists. */
     var channels by androidx.compose.runtime.mutableStateOf(emptyList<ChatSummary>())
 
+    /** The order My channels was first drawn in this visit: later news never moves a tile. */
+    private var channelOrder = emptyList<Long>()
+
+    /** [listed] in the order first drawn, a channel that turned up since at the end. */
+    internal fun steady(listed: List<ChatSummary>): List<ChatSummary> {
+        val kept = HomeRows.steadyChannels(listed, channelOrder)
+        channelOrder = (channelOrder + kept.map { it.id }).distinct()
+        return kept
+    }
+
     /**
      * Every TDLib fetch Home makes, run to a budget ([HomeFetches]). Declared ahead of `init`,
      * whose collectors use it.
@@ -1661,18 +1671,21 @@ fun rememberHomeRows(
         if (!hideWatched) emptySet() else HomeRows.watchedKeys(watched, continueWatching)
     }
     // My channels, from the chats already listed: no request of its own, newest video known first.
-    val channels = remember(chats, added, kidsAllowed, recent, loaded) {
-        val newest = HashMap<Long, Int>()
-        recent?.forEach { if (it.date > (newest[it.chatId] ?: 0)) newest[it.chatId] = it.date }
-        loaded.forEach { (id, items) -> items.firstOrNull()?.let { if (it.date > (newest[id] ?: 0)) newest[id] = it.date } }
-        val listed = HomeRows.myChannels(chats, added, kidsAllowed, newest)
-        if (fromList) {
-            listed
+    val marked = com.tmplayer.ui.components.SensitiveGate.showsChats
+    val channels = remember(chats, added, kidsAllowed, recent, loaded, marked) {
+        // Last time's channels, as saved: they hold the row's place and its order until the list is in.
+        val saved = model.lastRows.filterIsInstance<HomeRow.MyChannels>().firstOrNull()?.channels.orEmpty()
+            .filter { com.tmplayer.data.AddedChats.shows(added, it.id) && com.tmplayer.data.KidsLock.allows(kidsAllowed, it.id) }
+        if (!fromList) {
+            saved
         } else {
-            // The chat list is not in yet: last time's channels hold the row's place.
-            val kept = model.lastRows.filterIsInstance<HomeRow.MyChannels>().firstOrNull()?.channels.orEmpty()
-                .filter { com.tmplayer.data.AddedChats.shows(added, it.id) && com.tmplayer.data.KidsLock.allows(kidsAllowed, it.id) }
-            kept.ifEmpty { listed }
+            val newest = HashMap<Long, Int>()
+            recent?.forEach { if (it.date > (newest[it.chatId] ?: 0)) newest[it.chatId] = it.date }
+            loaded.forEach { (id, items) -> items.firstOrNull()?.let { if (it.date > (newest[id] ?: 0)) newest[id] = it.date } }
+            val listed = HomeRows.myChannels(chats, added, kidsAllowed, newest, showSensitive = marked)
+            val byId = listed.associateBy { it.id }
+            val _ = model.steady(saved.mapNotNull { byId[it.id] })
+            model.steady(listed)
         }
     }
     SideEffect { model.channels = channels }
