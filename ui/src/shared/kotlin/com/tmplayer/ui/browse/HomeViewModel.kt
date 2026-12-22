@@ -1666,7 +1666,15 @@ fun rememberHomeRows(
         val newest = HashMap<Long, Int>()
         recent?.forEach { if (it.date > (newest[it.chatId] ?: 0)) newest[it.chatId] = it.date }
         loaded.forEach { (id, items) -> items.firstOrNull()?.let { if (it.date > (newest[id] ?: 0)) newest[id] = it.date } }
-        HomeRows.myChannels(chats, added, kidsAllowed, newest)
+        val listed = HomeRows.myChannels(chats, added, kidsAllowed, newest)
+        if (fromList) {
+            listed
+        } else {
+            // The chat list is not in yet: last time's channels hold the row's place.
+            val kept = model.lastRows.filterIsInstance<HomeRow.MyChannels>().firstOrNull()?.channels.orEmpty()
+                .filter { com.tmplayer.data.AddedChats.shows(added, it.id) && com.tmplayer.data.KidsLock.allows(kidsAllowed, it.id) }
+            kept.ifEmpty { listed }
+        }
     }
     SideEffect { model.channels = channels }
     val rows by produceState(model.lastRows, channels, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, watchedKeys) {

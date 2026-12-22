@@ -51,6 +51,21 @@ import kotlinx.coroutines.launch
 /** What a held heading or channel tile opens: the row's menu, by its [HomeOrder] key. */
 data class HomeRowTarget(val key: String, val title: String)
 
+/**
+ * How a television's hold menus, which open outside Home, take off the row the remote is in: Home
+ * says which row that is, the menu asks for its removal, [HomeEditHost] does it with Undo.
+ */
+object HomeRowAsk {
+    /** The row the remote is in and its place among the rows; null off Home's rows. */
+    var focused: HomeRowTarget? = null
+    var focusedAt = 0
+
+    var remove by mutableStateOf<HomeRowTarget?>(null)
+
+    /** Counts up as a removal or its Undo is settled, for Home to put the remote back. */
+    var settled by mutableStateOf(0)
+}
+
 /** Home's own editing, from the rows themselves ([HomeEditHost]). */
 class HomeEdit {
     /** The row whose menu is up. */
@@ -90,6 +105,22 @@ fun HomeEditHost(
     val scope = rememberCoroutineScope()
     val edit = remember { HomeEdit() }
     CompositionLocalProvider(LocalHomeEdit provides edit) { content() }
+    fun remove(target: HomeRowTarget) {
+        scope.launch { settings.setHomeRowOn(target.key, false) }
+        edit.menu = null
+        if (undoToast != null) {
+            undoToast(s.homeRowRemoved(target.title), s.browseUndo, byPress = true) { scope.launch { settings.setHomeRowOn(target.key, true) } }
+        } else {
+            edit.removed = target
+        }
+    }
+    val asked = HomeRowAsk.remove
+    LaunchedEffect(asked) {
+        if (asked != null) {
+            HomeRowAsk.remove = null
+            remove(asked)
+        }
+    }
     val menu = edit.menu
     val removed = edit.removed
     if (menu != null) {
@@ -106,14 +137,7 @@ fun HomeEditHost(
                         }
                     }
                     line(s.homeRemoveRow, Modifier.focusRequester(focus)) {
-                        scope.launch { settings.setHomeRowOn(menu.key, false) }
-                        edit.menu = null
-                        val message = s.homeRowRemoved(menu.title)
-                        if (undoToast != null) {
-                            undoToast(message, s.browseUndo, byPress = true) { scope.launch { settings.setHomeRowOn(menu.key, true) } }
-                        } else {
-                            edit.removed = menu
-                        }
+                        remove(menu)
                     }
                     if (menu.key == HomeOrder.MY_CHANNELS) {
                         line(s.homeChooseChannels) {
@@ -138,16 +162,26 @@ fun HomeEditHost(
     if (removed != null) {
         val focus = remember { FocusRequester() }
         AlertDialog(
-            onDismissRequest = { edit.removed = null },
+            onDismissRequest = {
+                edit.removed = null
+                HomeRowAsk.settled++
+            },
             text = { Text(s.homeRowRemoved(removed.title)) },
             confirmButton = {
-                TextButton(onClick = { edit.removed = null }, modifier = Modifier.focusRequester(focus)) { Text(s.commonDone) }
+                TextButton(
+                    onClick = {
+                        edit.removed = null
+                        HomeRowAsk.settled++
+                    },
+                    modifier = Modifier.focusRequester(focus),
+                ) { Text(s.commonDone) }
             },
             dismissButton = {
                 TextButton(
                     onClick = {
                         scope.launch { settings.setHomeRowOn(removed.key, true) }
                         edit.removed = null
+                        HomeRowAsk.settled++
                     },
                 ) { Text(s.browseUndo) }
             },

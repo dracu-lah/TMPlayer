@@ -71,4 +71,12 @@ class HomeMyChannelsTest {
         val keys = HomeOrder.editorRows(emptyList(), listOf("recent", "continue")).map { it.key }
         assertEquals("my-channels", keys[keys.indexOf("recent") + 1])
     }
+
+    @Test
+    fun ownedChannelsLead_andSurviveTheDisk() {
+        val mine = chat(2).copy(isOwned = true)
+        val shown = HomeRows.myChannels(listOf(chat(1), mine), null, null, newest = mapOf(1L to 9))
+        assertEquals(listOf(2L, 1L), shown.map { it.id })
+        assertTrue(ChatSnapshot.decode(ChatSnapshot.encode(shown)).first().isOwned)
+    }
 }

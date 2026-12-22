@@ -3,6 +3,8 @@ package com.tmplayer.data
 import com.tmplayer.i18n.L
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.ChatType
+import dev.g000sha256.tdl.dto.ChatMemberStatusCreator
 import dev.g000sha256.tdl.dto.Chat
 import dev.g000sha256.tdl.dto.ChatListArchive
 import dev.g000sha256.tdl.dto.ChatListFolder
@@ -82,7 +84,7 @@ class ChatRepository(private val td: TdlClient) {
         override fun folders(): List<Int> = Td.folders.value.map { it.id }
     }
 
-    private fun summarise(chat: Chat, myId: Long): ChatSummary {
+    private suspend fun summarise(chat: Chat, myId: Long): ChatSummary {
         val saved = myId != 0L && chat.id == myId
         // Whichever list this chat is actually in. A chat has at most one of the two, and asking
         // about the wrong one is how a pinned archived chat loses its pin on the way here.
@@ -105,9 +107,18 @@ class ChatRepository(private val td: TdlClient) {
             isMuted = chat.notificationSettings?.let {
                 !it.useDefaultMuteFor && it.muteFor > 0
             } == true,
+            isOwned = owns(chat.type),
             // Folders are filled in by the caller, from Telegram's own per folder answer.
         )
     }
+
+    /**
+     * Whether this account created the channel. TDLib holds the supergroup of every chat it has
+     * handed over, so this is answered from memory, not by Telegram.
+     */
+    private suspend fun owns(type: ChatType): Boolean =
+        type is ChatTypeSupergroup && type.isChannel &&
+            td.getSupergroup(type.supergroupId).valueOrNull?.status is ChatMemberStatusCreator
 
     /**
      * The ids TDLib currently holds, in its own order, and nothing else.

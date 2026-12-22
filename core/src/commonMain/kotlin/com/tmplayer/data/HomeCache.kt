@@ -182,8 +182,7 @@ object HomeCache {
     private fun capBuiltRows(snapshot: Snapshot): Snapshot {
         if (snapshot.rows.isEmpty()) return snapshot
         val kept = snapshot.rows
-            // My channels is built from the chat list itself, so it is never kept.
-            .filter { it.hasContent() && it !is HomeRow.MyChannels }
+            .filter { it.hasContent() }
             .take(MAX_BUILT_ROWS)
             .map { row ->
                 when (row) {
@@ -254,6 +253,7 @@ object HomeCache {
     private const val ROW_LISTED = 4
     private const val ROW_NEW_EPISODES = 5
     private const val ROW_RECENT = 6
+    private const val ROW_MY_CHANNELS = 7
 
     private const val ENTRY_FILE = 1
     private const val ENTRY_SHOW = 2
@@ -679,7 +679,16 @@ object HomeCache {
                     writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (r in row.more) writeWatchLaterRecord(r)
                 }
-                is HomeRow.MyChannels -> Unit
+                is HomeRow.MyChannels -> {
+                    writeByte(ROW_MY_CHANNELS)
+                    writeString(row.name.orEmpty())
+                    writeCount(row.channels.size, MAX_LIST_ITEMS)
+                    for (chat in row.channels) {
+                        writeLong(chat.id)
+                        writeString(chat.title)
+                        writeBoolean(chat.isOwned)
+                    }
+                }
                 is HomeRow.Listed -> {
                     writeByte(ROW_LISTED)
                     writeString(row.listId)
@@ -1006,6 +1015,17 @@ object HomeCache {
                 repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
                 if ((!loaded || entries.isEmpty()) && !noneChosen) null
                 else HomeRow.Recent(entries, loaded, starredOnly, chatIds, asRow, noneChosen)
+            }
+            ROW_MY_CHANNELS -> {
+                val name = readString().ifEmpty { null }
+                val count = readCount(MAX_LIST_ITEMS)
+                // No picture ids, as for the chats above: the letter stands until the chat list is in.
+                val channels = List(count) {
+                    val id = readLong()
+                    val title = readString()
+                    ChatSummary(id, title, miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel, isOwned = readBoolean())
+                }
+                if (channels.isEmpty()) null else HomeRow.MyChannels(channels, name)
             }
             else -> throw CorruptBinaryCache
         }

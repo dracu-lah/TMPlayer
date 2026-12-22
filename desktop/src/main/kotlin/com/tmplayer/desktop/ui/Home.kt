@@ -711,6 +711,8 @@ private fun RowPage(
                     )
                     is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + SeriesShelf.arrange(row.more)), { row.title }, onOpenSeries)
                     is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
+                    // No See all: every channel is in the row itself.
+                    is HomeRow.MyChannels -> emptyList()
                 }
             }
             val list = com.tmplayer.ui.components.rememberAheadListState()

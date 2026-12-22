@@ -1,18 +1,13 @@
 package com.tmplayer.ui.browse
 
-import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.ChatKind
@@ -28,18 +23,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
 
-/** Home's row menu: Remove from Home and its Undo, and (with -Pshots=true) pictures of the states. */
+/** Home's row menu: Remove from Home and its Undo. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h851dp-port-night-xhdpi")
@@ -109,41 +102,4 @@ class HomeEditTest {
         rule.waitUntil { off().isEmpty() }
         assertEquals(emptySet<String>(), off())
     }
-
-    private fun shot(name: String, dialog: Boolean = false) {
-        val bitmap = (if (dialog) rule.onNode(isDialog()) else rule.onRoot()).captureToImage().asAndroidBitmap()
-        val out = File("/tmp/claude-1000/s/113953150625/scratchpad/hm1").apply { mkdirs() }
-        File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    private fun shots(name: String, tv: Boolean, font: Float = 1f) {
-        Assume.assumeTrue(System.getProperty("hm1.shots") != null || File("/tmp/claude-1000/s/113953150625/scratchpad/hm1").isDirectory)
-        RuntimeEnvironment.setFontScale(font)
-        show(tv, row)
-        shot("$name-home")
-        rule.runOnIdle { edit[0]!!.open("my-channels", "My channels") }
-        rule.waitForIdle()
-        shot("$name-menu", dialog = true)
-        rule.runOnIdle {
-            edit[0]!!.menu = null
-            edit[0]!!.channels = true
-        }
-        rule.waitForIdle()
-        shot("$name-channels", dialog = true)
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h640dp-port-night-xhdpi")
-    fun `pictures phone small`() = shots("phone360", tv = false)
-
-    @Test
-    fun `pictures phone large font`() = shots("phone393-f13", tv = false, font = 1.3f)
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `pictures tv`() = shots("tv", tv = true)
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `pictures tv large font`() = shots("tv-f13", tv = true, font = 1.3f)
 }

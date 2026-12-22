@@ -48,6 +48,7 @@ class HomeRowsTest {
         is HomeRow.Chat -> row.entries.flatMap(::idsOf)
         is HomeRow.NewEpisodes -> row.episodes.map { it.item.messageId }
         is HomeRow.Recent -> row.entries.flatMap(::idsOf)
+        is HomeRow.MyChannels -> row.channels.map { it.id }
     }
 
     private fun idsOf(entry: ShelfEntry): List<Long> = when (entry) {
@@ -118,6 +119,7 @@ class HomeRowsTest {
                 is HomeRow.Chat -> row.entries.size
                 is HomeRow.NewEpisodes -> row.episodes.size
                 is HomeRow.Recent -> row.entries.size
+                is HomeRow.MyChannels -> row.channels.size
             }
             assertEquals(row.key, HomeRows.LIMIT, size)
         }

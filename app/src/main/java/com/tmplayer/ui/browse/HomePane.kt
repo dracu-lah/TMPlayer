@@ -444,6 +444,19 @@ internal fun HomePane(
     val restored = remember { booleanArrayOf(false) }
     // Each row's tiles, by row key, for putting the remote back into the row it was in.
     val rowFocus = remember { HashMap<String, FocusRequester>() }
+    // A row taken off from a hold menu, or put back: the remote goes to the row now in its place.
+    if (!touch) {
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { HomeRowAsk.focused = null } }
+        val settled = HomeRowAsk.settled
+        val rowsNow by androidx.compose.runtime.rememberUpdatedState(listed)
+        val before = remember { settled }
+        LaunchedEffect(settled) {
+            if (settled == before) return@LaunchedEffect
+            repeat(3) { withFrameNanos { } }
+            val target = rowsNow.getOrNull(minOf(HomeRowAsk.focusedAt, rowsNow.lastIndex))
+            if (runCatching { rowFocus.getValue(target?.key.orEmpty()).requestFocus() }.isFailure) { val _ = runCatching { first.requestFocus() } }
+        }
+    }
     // Whether the foot's status line was up last time (WP-93): kept through the retry it offered.
     val footHeld = remember { booleanArrayOf(false) }
     if (!touch) {
@@ -838,8 +851,11 @@ internal fun HomePane(
                             if (state.hasFocus) {
                                 focusedSpot[0] = row.key
                                 HomeFocusMemory.spot = row.key
+                                HomeRowAsk.focused = HomeRowTarget(row.key, title)
+                                HomeRowAsk.focusedAt = listed.indexOf(row)
                             } else if (focusedSpot[0] == row.key) {
                                 focusedSpot[0] = null
+                                HomeRowAsk.focused = null
                             }
                         }
                     }

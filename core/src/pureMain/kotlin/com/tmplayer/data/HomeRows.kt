@@ -270,8 +270,8 @@ object HomeRows {
 
     /**
      * The channels My channels can show: the channels among [chats] that were added ([added], null
-     * while every chat is), not archived and let through the kids lock ([allowed]). The one with the
-     * newest video known ([newest], by chat id) first, then the chat list's order. Read from what is
+     * while every chat is), not archived and let through the kids lock ([allowed]). The ones this
+     * account created come first, then the one with the newest video known ([newest], by chat id) first, then the chat list's order. Read from what is
      * loaded: nothing is asked of Telegram.
      */
     fun myChannels(
@@ -284,7 +284,7 @@ object HomeRows {
         .filter { AddedChats.shows(added, it.id) && KidsLock.allows(allowed, it.id) }
         .distinctBy { it.id }
         .toList()
-        .sortedByDescending { newest[it.id] ?: 0 }
+        .sortedWith(compareByDescending<ChatSummary> { it.isOwned }.thenByDescending { newest[it.id] ?: 0 })
         .take(CHANNELS_MAX)
 
     /** [channels] as [layout] wants them: in the viewer's order, without the ones left out. */
