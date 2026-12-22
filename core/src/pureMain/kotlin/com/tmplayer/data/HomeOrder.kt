@@ -78,6 +78,11 @@ object HomeOrder {
         val out = placed.toMutableList()
         every.forEachIndexed { at, key ->
             if (key in placed) return@forEachIndexed
+            // The hint cards' default place is the foot, not after whatever stands before them.
+            if (key == HINTS) {
+                out.add(key)
+                return@forEachIndexed
+            }
             // Its default neighbour above, or the top when there is none.
             var spot = 0
             for (before in at - 1 downTo 0) {

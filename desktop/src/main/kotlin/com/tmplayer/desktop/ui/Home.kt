@@ -556,7 +556,7 @@ internal fun HomeRowsView(
                                         Box(Modifier.width(sizes.card)) { LaterCell(state, record, art, onLaterArtWanted, onOpenShow = { series -> openSeries = series }) }
                                     }
                                 }
-                                is HomeRow.MyChannels -> Strip(side) {
+                                is HomeRow.MyChannels -> Strip(side - 8.dp) {
                                     items(row.channels, key = { "c-${it.id}" }) { chat ->
                                         val interactions = remember { MutableInteractionSource() }
                                         com.tmplayer.ui.browse.HomeChannelTile(

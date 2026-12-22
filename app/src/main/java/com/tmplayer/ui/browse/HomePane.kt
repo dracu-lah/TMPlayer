@@ -937,7 +937,8 @@ internal fun HomePane(
                                 }
                             }
                             }
-                            is HomeRow.MyChannels -> TileRow(start, end, rowTiles, endClearance = rowEndClearance) {
+                            // The tile's own inset is taken back, so the pictures line up with the heading.
+                            is HomeRow.MyChannels -> TileRow(start - CHANNEL_INSET, end, rowTiles, endClearance = rowEndClearance) {
                                 items(row.channels, key = { "c-${it.id}" }) { chat ->
                                     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                                     val focused by interactions.collectIsFocusedAsState()
@@ -1858,6 +1859,7 @@ private const val FEATURED_KEY = "featured"
 /** A My channels tile: the picture and two lines of name. */
 private val CHANNEL_TILE_TOUCH = 96.dp
 private val CHANNEL_TILE_TV = 128.dp
+private val CHANNEL_INSET = 8.dp
 
 /** The list key of Home's [HomePane] topNotice. */
 private const val NOTICE_KEY = "top-notice"
