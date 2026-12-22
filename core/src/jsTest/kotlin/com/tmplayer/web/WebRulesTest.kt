@@ -478,6 +478,14 @@ class WebRulesTest {
         assertTrue(mine[1].id in shown(true, watched))
         val garbage = arrayOf("", "x", "1:", ":2", "a:b", "1:2:3", "\u0000", "9e99:1")
         assertEquals(ids.toSet(), shown(true, garbage).toSet())
+        // A starred chat's row follows the switch, and another copy of the film goes with it.
+        val harbour = chat(2.0, "Harbour")
+        val copies = videosIn(2.0, 20 to "Quiet.Coast.2021.720p.mkv", 21 to "Harbour.Notes.2019.mkv")
+        val rows = home(
+            emptyArray(), arrayOf(harbour, saved), arrayOf(2.0), arrayOf(chatVideos(1.0, mine), chatVideos(2.0, copies)), emptyArray(), false,
+            layout(hideWatched = true), null, false, watched,
+        )
+        assertContentEquals(listOf(copies[1].id), rows.first { it.kind == "chat" }.tiles.mapNotNull { it.video?.id })
         assertTrue(webWatchedKeys(garbage).isEmpty())
     }
 
