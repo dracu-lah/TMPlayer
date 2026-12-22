@@ -2406,8 +2406,9 @@ private fun SeriesPortraitActions(
     val trailerRow = (trailer != null).takeIf { it }?.let {
         DetailRow(com.tmplayer.data.DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = onOpenTrailer)
     }
+    val oneRow = centered && uprightRowHere()
     // Only the upright row leads More with anything.
-    if (!centered) SideEffect { onMoreLead(emptyList()) }
+    if (!oneRow) SideEffect { onMoreLead(emptyList()) }
     val seasonLabel = when (buttons.state) {
         SeasonDownload.State.Fetch, SeasonDownload.State.Nothing -> s.seriesDownloadSeason
         SeasonDownload.State.Coming -> s.downloadsDownloading
@@ -2499,7 +2500,7 @@ private fun SeriesPortraitActions(
         } else {
             null
         }
-        if (centered) {
+        if (oneRow) {
             val watchLater = showActions?.watchLater?.let { on ->
                 DetailRow(
                     if (on) com.tmplayer.data.DetailAction.RemoveWatchLater else com.tmplayer.data.DetailAction.AddWatchLater,
@@ -2562,7 +2563,7 @@ private fun SeriesPortraitActions(
                 centered = centered,
             )
         }
-        if (!centered) FlatPriorityActionRow(items, align = side)
+        if (!oneRow) FlatPriorityActionRow(items, align = side)
         unopenedTrailer?.let { TrailerQr(it) }
     }
 }

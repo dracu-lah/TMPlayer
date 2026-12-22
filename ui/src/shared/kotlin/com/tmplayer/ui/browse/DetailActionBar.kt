@@ -237,6 +237,17 @@ internal fun PortraitActionRow(
     }
 }
 
+/**
+ * Whether an upright page draws [PortraitActionRow]: a phone or a tablet, and not the desktop,
+ * whose tall window keeps the bar under Play. [LocalUprightRowOverride] lets a desktop test see
+ * the phone's page.
+ */
+@Composable
+internal fun uprightRowHere(): Boolean =
+    LocalUprightRowOverride.current ?: (com.tmplayer.ui.components.deviceForm() != com.tmplayer.data.DeviceForm.Desktop)
+
+internal val LocalUprightRowOverride = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
+
 /** Between Play and each round button of the upright row. */
 internal val PORTRAIT_GAP = 8.dp
 

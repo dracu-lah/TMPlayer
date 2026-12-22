@@ -732,9 +732,8 @@ private fun ProtectedNote(item: MediaItem, modifier: Modifier = Modifier) {
 }
 
 /**
- * Play (or Resume, with no time inside) and its actions. [centered], a phone held upright: one row
- * ([PortraitActionRow]) with the resume line under it. A wide window or a television: the round
- * Download beside Play, then the bar of at most four actions (Watch later, Watched, Trailer or
+ * Play (or Resume, with no time inside) and its actions. A phone held upright: one row
+ * ([PortraitActionRow]) with the resume line under it. Elsewhere: the round Download beside Play, then the bar of at most four actions (Watch later, Watched, Trailer or
  * Share, More) from the start edge. Everything else is a line of the More sheet.
  */
 @Composable
@@ -777,7 +776,7 @@ private fun Actions(
         horizontalAlignment = side,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val oneRow = centered && primary != null
+        val oneRow = centered && primary != null && uprightRowHere()
         var moreOpen by remember { mutableStateOf(false) }
         val moreFocus = remember { FocusRequester() }
         // Not state: it is only read as the sheet opens.
@@ -826,6 +825,7 @@ private fun Actions(
                     label = detailPrimaryLabel(primary, page.watched, page.finished, s),
                     icon = primary.icon,
                     onClick = primary.onSelect,
+                    compact = centered,
                     focusRequester = page.firstAction,
                 )
                 model.download?.let { dl ->

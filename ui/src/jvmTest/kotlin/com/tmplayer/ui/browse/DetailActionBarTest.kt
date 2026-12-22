@@ -108,10 +108,12 @@ class DetailActionBarTest {
         Motion.reduced = true
         val opened = mutableListOf<DetailAction>()
         compose.setContent {
-            TmMaterialTheme(dark = true) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalUprightRowOverride provides true) {
+              TmMaterialTheme(dark = true) {
                 Box(Modifier.size(411.dp, 891.dp)) {
                     MediaDetailScreen(item = item, chatTitle = "Archive", watched = null, finished = false, rows = rows(opened), onClose = {}, onOpenItem = {})
                 }
+              }
             }
         }
         compose.waitForIdle()

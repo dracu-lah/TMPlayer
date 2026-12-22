@@ -95,6 +95,7 @@ class UprightDetailRowTest {
                     LocalDensity provides Density(1f, case.scale),
                     LocalFloatingChromeOverride provides true,
                     LocalStrings provides s,
+                    LocalUprightRowOverride provides true,
                 ) {
                     TmMaterialTheme(dark = true) {
                         // Inside the theme, which sets the direction of the app's own language.

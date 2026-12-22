@@ -123,6 +123,7 @@ class DetailStage3Test {
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, fontScale = 1.3f),
                 LocalFloatingChromeOverride provides true,
+                LocalUprightRowOverride provides true,
             ) {
                 TmMaterialTheme(dark = true) {
                     Box(Modifier.size(411.dp, 891.dp)) {
