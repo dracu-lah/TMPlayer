@@ -563,6 +563,10 @@ class GarbageInputTest {
             }
             survive("EngineChoice.from", text) { com.tmplayer.player.EngineChoice.from(text) }
             survive("PlayerChoice.parse", text) { com.tmplayer.player.PlayerChoice.parse(text) }
+            survive("ExternalPlay.outcome", text) {
+                com.tmplayer.player.ExternalPlay.outcome(mapOf("position" to text, "duration" to Long.MAX_VALUE, "end_by" to text), -1)
+                com.tmplayer.player.ExternalPlay.outcome(mapOf("extra_position" to Long.MIN_VALUE, "extra_duration" to text), Long.MAX_VALUE)
+            }
             survive("TunneledMode.from", text) { com.tmplayer.player.TunneledMode.from(text) }
             // HX114: the stored picture choices, and what an engine says about a video's colour.
             survive("ToneMapChoice.from", text) { com.tmplayer.player.ToneMapChoice.from(text) }

@@ -587,7 +587,13 @@ class MainActivity : FragmentActivity() {
                     return@launch
                 }
             }
-            startActivity(PlayerActivity.intent(this@MainActivity, video.toMediaItem(), video.chatTitle))
+            val choice = runCatching { SettingsStore(this@MainActivity).defaultPlayerNow() }.getOrDefault(com.tmplayer.player.PlayerChoice.TmPlayer)
+            if (choice == com.tmplayer.player.PlayerChoice.TmPlayer) {
+                startActivity(PlayerActivity.intent(this@MainActivity, video.toMediaItem(), video.chatTitle))
+            } else {
+                // Another player, or a question: the shell plays it as any other press does.
+                com.tmplayer.player.ExternalPlayRouter.asked.value = video.toMediaItem() to video.chatTitle
+            }
         }
     }
 
@@ -1976,6 +1982,14 @@ private fun Root() {
                 com.tmplayer.ui.components.PlayPress.end(press)
             }
         }
+    }
+
+    // A home screen press with another player chosen: looked up afresh and played like a stored row.
+    val homeAsk by com.tmplayer.player.ExternalPlayRouter.asked.collectAsStateWithLifecycle()
+    LaunchedEffect(homeAsk) {
+        val (item, chatTitle) = homeAsk ?: return@LaunchedEffect
+        com.tmplayer.player.ExternalPlayRouter.asked.value = null
+        openStored(item, chatTitle)
     }
 
     /**

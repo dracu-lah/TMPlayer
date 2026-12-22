@@ -101,9 +101,11 @@ class PlayerChoiceTest {
         // Restored on a phone without the app, the same.
         val noKodi = ExternalPlay.plan(kodi.choice, listOf(vlc), kidsLocked = false, casting = false)
         assertEquals(ExternalPlay.Plan.Ask(listOf(vlc), gone = kodi.choice), noKodi)
-        // A video not all here goes to an app that takes an address; Kodi (file only) falls out.
+        // A file only player with a video not all here is said so, never "not installed".
         val streamed = ExternalPlay.plan(kodi.choice, installed, kidsLocked = false, casting = false, needsStream = true)
-        assertEquals(ExternalPlay.Plan.Ask(listOf(vlc), gone = kodi.choice), streamed)
+        assertEquals(ExternalPlay.Plan.BuiltIn(ExternalPlay.BuiltInWhy.NeedsWhole), streamed)
+        val asked = ExternalPlay.plan(PlayerChoice.Ask, listOf(kodi), kidsLocked = false, casting = false, needsStream = true)
+        assertEquals(ExternalPlay.Plan.BuiltIn(ExternalPlay.BuiltInWhy.NeedsWhole), asked)
         // An update that renamed the activity keeps the choice.
         val renamed = vlc.copy(className = "org.videolan.vlc.NewActivity")
         assertEquals(ExternalPlay.Plan.Launch(renamed), ExternalPlay.plan(vlc.choice, listOf(renamed), false, false))
@@ -127,12 +129,41 @@ class PlayerChoiceTest {
     }
 
     @Test
-    fun `a position the app returns is taken only when it is plausible`() {
-        assertEquals(5_000L, ExternalPlay.positionFrom(listOf(null, 5_000L), 60_000))
-        assertNull(ExternalPlay.positionFrom(listOf(-1L, 0L, 90_000L), 60_000))
-        assertEquals(90_000L, ExternalPlay.positionFrom(listOf(90_000L), 0))
-        assertNull(ExternalPlay.positionFrom(listOf(Long.MAX_VALUE), 0))
-        assertNull(ExternalPlay.positionFrom(emptyList(), 60_000))
+    fun `an app that did not answer for the video, and an archive, keep it here`() {
+        val apps = listOf(vlc)
+        assertEquals(
+            ExternalPlay.Plan.BuiltIn(ExternalPlay.BuiltInWhy.NotChecked),
+            ExternalPlay.plan(vlc.choice, apps, false, false, unchecked = true),
+        )
+        assertEquals(ExternalPlay.Plan.BuiltIn(ExternalPlay.BuiltInWhy.Archive), ExternalPlay.plan(PlayerChoice.Ask, apps, false, false, archive = true))
+    }
+
+    @Test
+    fun `one app with two activities aims each address at its own`() {
+        val files = vlc.copy(className = "a.Files", acceptsStream = false)
+        val streams = vlc.copy(className = "a.Streams", acceptsFile = false)
+        val one = ExternalPlay.order(listOf(files, streams), "").single()
+        assertEquals("a.Files", one.classFor("content"))
+        assertEquals("a.Streams", one.classFor("http"))
+        assertEquals("video/x-matroska", ExternalPlay.sendType("video/x-matroska"))
+        assertEquals("video/*", ExternalPlay.sendType("application/octet-stream"))
+        assertEquals("video/*", ExternalPlay.sendType(""))
+    }
+
+    @Test
+    fun `what another app answers is finished, a place, or nothing`() {
+        val length = 600_000L
+        fun of(vararg extras: Pair<String, Any?>, duration: Long = length) = ExternalPlay.outcome(mapOf(*extras), duration)
+        assertEquals(ExternalPlay.Outcome.Place(5_000, length), of("extra_position" to 5_000L, "extra_duration" to length))
+        assertEquals(ExternalPlay.Outcome.Place(5_000, length), of("position" to 5_000, "duration" to 600_000, "end_by" to "user"))
+        assertEquals(ExternalPlay.Outcome.Finished(length), of("end_by" to "playback_completion"))
+        assertEquals(ExternalPlay.Outcome.Finished(length), of("extra_position" to 540_000L))
+        assertEquals(ExternalPlay.Outcome.Finished(length), of("position" to 604_000))
+        assertEquals(ExternalPlay.Outcome.Finished(length), of("position" to 599_000, "duration" to 600_000, duration = 0))
+        for (bad in listOf<Any?>(0, -1L, 606_000L, Long.MAX_VALUE, "12", null)) {
+            assertEquals(ExternalPlay.Outcome.Nothing, of("position" to bad), "for $bad")
+        }
+        assertEquals(ExternalPlay.Outcome.Nothing, of())
     }
 
     @Test

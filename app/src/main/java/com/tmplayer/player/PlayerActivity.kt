@@ -6913,6 +6913,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                         passedOver = null
                         sayPassedOver(heavy)
                     }
+                    // Why the chosen external player was not used, gone with the next key.
+                    ExternalPlayRouter.takeNote(chatId, messageId)?.let {
+                        softwareNoteUp = true
+                        feedback?.message(it, holdMs = SOFTWARE_NOTE_MS)
+                    }
                     startWatch()
                 }
                 // Already moved on from the credits; the file running out behind it changes nothing.
