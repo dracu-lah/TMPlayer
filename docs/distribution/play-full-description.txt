@@ -1,10 +1,22 @@
 TMPlayer is a free, open source video player for the videos already in your own Telegram chats and channels. Sign in once and watch them on Android TV or Google TV, a Fire TV stick, an Android phone or tablet, or a Windows, macOS or Linux computer. It is unofficial.
 
-A video starts within seconds while it is still arriving, so a large file never has to download first, and seeking jumps straight to the part you asked for.
-
 Easy to start:
 - Sign in with your phone number, or on a TV by scanning a QR code with your phone.
-- One question after sign in: which chats hold your videos. Everything else is chosen for your device and can be changed later in Settings.
+- One question after sign in: which chats hold your videos. The rest is chosen for your device and can be changed in Settings.
+
+Keep my place on all my devices:
+- Start on the phone, finish on the TV: free, kept in your own Saved Messages, and off until you say yes. It holds where you stopped, what you watched, Watch later, favourites, bookmarks and the titles you fixed, in one small file, with no TMPlayer server in between.
+
+A real player:
+- Starts within seconds while the file is still arriving, and seeking jumps straight there.
+- MKV, MP4, HEVC, AV1 and more, play as they are, unconverted.
+- Several audio tracks, and subtitles with your own size, colour and delay: from the file, from a file of your own or found online.
+- Small badges show 4K, 1080p, HDR, Dolby Vision, Atmos or 5.1 where the file says so.
+- If the picture does not start or freezes while the sound goes on, TMPlayer tries another decoder or player by itself, and a Report stutter button marks the moment for the logs.
+- Night mode for sound keeps dialogue clear and loud scenes quiet; volume boost for quiet files.
+- A sleep timer, A-B repeat, bookmarks, a speed remembered for each show, and Save to a folder with the free space shown.
+- Light, Dark and Pure black themes for OLED screens, and 22 languages.
+- Videos posted in parts play as one video.
 
 On a phone:
 - Stream without downloading first, or download several videos at once. The Downloads tab shows what is running, paused or saved, and Free up space gives room back without touching Telegram.
@@ -22,19 +34,7 @@ Your videos in order:
 - Pages for a show or a run of videos in your chats put every season and episode in order, with a button to resume the one you were on.
 - Skip intro, recap and credits buttons use the chapters inside the file or your own mark. Choose per kind: ask, skip by itself, or off.
 
-Playing well:
-- MKV, MP4, HEVC, AV1 and more, with subtitles from the file, from a file of your own or found online, and every audio track the file carries.
-- Small badges show 4K, 1080p, HDR, Dolby Vision, Atmos or 5.1 where the file says so.
-- If the picture does not start or freezes while the sound goes on, TMPlayer tries another decoder or player by itself, and a Report stutter button marks the moment for the logs.
-- Night mode for sound keeps dialogue clear and loud scenes quiet; volume boost for quiet files.
-- A sleep timer, A-B repeat, bookmarks, a speed remembered for each show, and Save to a folder with the free space shown.
-- Light, Dark and Pure black themes for OLED screens, and 22 languages.
-- Videos posted in parts play as one video.
-
-Keep my place on all my devices:
-- Optional, off until you say yes. Where you stopped, what you watched, Watch later, favourites, bookmarks and the titles you fixed are kept in one small file in your own Saved Messages, so your phone, TV and computer agree. There is no TMPlayer server in between.
-
-Free, with no analytics and no server run by the developer. TMPlayer uses the Telegram API through TDLib, Telegram's own library, and never sends, joins or marks anything read. Poster, subtitle and skip time lookups send only a title or an id. Paid: nothing; every feature is free. Ads: Telegram's own sponsored messages in public channels, as Telegram requires.
+Free: every feature, with no account of ours and no trial. No analytics and no server run by the developer. TMPlayer uses the Telegram API through TDLib, Telegram's own library, and never sends, joins or marks anything read. Poster, subtitle and skip time lookups send only a title or an id. Paid: nothing. Ads: Telegram's own sponsored messages in public channels, as Telegram requires.
 
 TMPlayer only plays what is already in your chats. Use it with videos you are allowed to watch.
 
