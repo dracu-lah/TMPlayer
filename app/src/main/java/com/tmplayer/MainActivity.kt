@@ -110,6 +110,7 @@ import com.tmplayer.ui.theme.Tone
 import androidx.compose.ui.graphics.toArgb
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.auth.LoginScreen
+import com.tmplayer.ui.browse.deafWhile
 import com.tmplayer.ui.browse.BrowseScreen
 import com.tmplayer.ui.browse.TouchChrome
 import com.tmplayer.ui.browse.onChatsPage
@@ -3109,7 +3110,7 @@ private fun Root() {
                                 else -> (
                                     fadeIn(Motion.standard(Motion.Normal)) +
                                         slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / TouchScreens.SLIDE_PART }
-                                    ) togetherWith fadeOut(Motion.standard(Motion.Fast))
+                                    ) togetherWith com.tmplayer.ui.browse.barPageExit()
                             }
                         },
                         label = "phoneScreen",
@@ -3119,7 +3120,8 @@ private fun Root() {
                             CompositionLocalProvider(LocalTouchPageKey provides key) {
                                 com.tmplayer.ui.browse.ListPickerHost(watchedStore.lists, toast) {
                                     androidx.compose.foundation.layout.Box(
-                                        Modifier.pageBackScale(pageBack.floatValue, com.tmplayer.ui.theme.rememberReducedMotion()),
+                                        Modifier.pageBackScale(pageBack.floatValue, com.tmplayer.ui.theme.rememberReducedMotion())
+                                            .deafWhile { transition.targetState == androidx.compose.animation.EnterExitState.PostExit },
                                     ) { screens(shown) }
                                 }
                             }
