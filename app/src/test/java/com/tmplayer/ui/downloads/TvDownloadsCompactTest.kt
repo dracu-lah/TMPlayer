@@ -1,6 +1,13 @@
 package com.tmplayer.ui.downloads
 
 import android.graphics.Bitmap
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -34,6 +41,7 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.tvux.TvUxChecklist
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,7 +56,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * The television's compact Downloads page (T-7): one storage line, three columns of small cards,
+ * The television's compact Downloads page (T-7): one storage line, one video per row,
  * and the remote's way through them. Pictures go to the folder in `-Dshots.dir`, or
  * `build/device-test/tv-downloads/`.
  */
@@ -65,12 +73,25 @@ class TvDownloadsCompactTest {
 
     private lateinit var settings: SettingsStore
     private var opened = 0
+
+    /** Telegram's watch cache: what [keepCached] left in it. */
+    private val cache = object : com.tmplayer.data.TdFiles {
+        val held = mutableMapOf<Int, Long>()
+        override suspend fun currentFileId(chatId: Long, messageId: Long, storedFileId: Int) = storedFileId
+        override suspend fun deleteFile(fileId: Int) { held.remove(fileId) }
+        override suspend fun localDownloadedBytes(fileId: Int) = held[fileId] ?: 0L
+        override suspend fun localPathAnyway(fileId: Int): String? = null
+    }
     private val played = mutableListOf<Long>()
 
     @Before
     fun clean() {
         settings = SettingsStore(rule.activity.applicationContext)
-        runBlocking { settings.downloadsNow().forEach { settings.forgetDownload(it.chatId, it.messageId) } }
+        runBlocking {
+            settings.downloadsNow().forEach { settings.forgetDownload(it.chatId, it.messageId) }
+            settings.cachedVideos.first().forEach { settings.forgetCachedVideo(it.chatId, it.messageId) }
+            val _ = runCatching { settings.reviveCard(com.tmplayer.data.CardIds.NOTE_AUTO_SAVED) }
+        }
     }
 
     @After
@@ -111,7 +132,7 @@ class TvDownloadsCompactTest {
         ),
     )
 
-    private fun show(fontScale: Float = 1f): TvUxChecklist {
+    private fun show(fontScale: Float = 1f, clear: Boolean = false): TvUxChecklist {
         FormFactor.override(true)
         Motion.reduced = true
         val ux = TvUxChecklist(rule, "downloads")
@@ -127,6 +148,9 @@ class TvDownloadsCompactTest {
                             onBrowse = {},
                             onDownloadSeason = {},
                             onOpenStorage = { opened++ },
+                            tdFiles = cache,
+                            clearGroups = if (clear) setOf(com.tmplayer.data.FreeUpReview.Group.Downloads) else emptySet(),
+                            onCleared = {},
                         )
                     }
                 }
@@ -172,15 +196,15 @@ class TvDownloadsCompactTest {
     private fun assertWhole(count: Int) {
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val whole = nodes(TV_CARD_TAG).count { it.boundsInRoot.bottom <= root.bottom && it.boundsInRoot.height > 0f }
-        assertTrue("$whole cards whole on opening, wanted $count", whole >= count)
+        assertTrue("$whole rows whole on opening, wanted $count", whole >= count)
     }
 
     @Test
-    fun `entry is on the first card, nine are whole, and Up goes to the storage line, then the tabs`() {
+    fun `entry is on the first card, six rows are whole, and Up goes to the storage line, then the tabs`() {
         keep(9)
         val ux = show()
         assertEquals(card(9), focusedTag())
-        assertWhole(9)
+        assertWhole(6)
         assertTrue("the hold hint shows", rule.onAllNodes(hasText(L.browseHoldHint)).fetchSemanticsNodes().isNotEmpty())
         shot("9-items")
         ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
@@ -196,10 +220,10 @@ class TvDownloadsCompactTest {
     }
 
     @Test
-    fun `at a large font nine are still whole`() {
+    fun `at a large font six are still whole`() {
         keep(9)
         show(fontScale = 1.3f)
-        assertWhole(9)
+        assertWhole(6)
         shot("9-items-large-font")
     }
 
@@ -272,7 +296,7 @@ class TvDownloadsCompactTest {
         shot("1-item")
         keep(40)
         settle(ux)
-        assertWhole(9)
+        assertWhole(6)
         shot("40-items")
     }
 
@@ -280,7 +304,7 @@ class TvDownloadsCompactTest {
     fun `forty at a large font`() {
         keep(40)
         show(fontScale = 1.3f)
-        assertWhole(9)
+        assertWhole(6)
         shot("40-items-large-font")
     }
 
@@ -318,5 +342,197 @@ class TvDownloadsCompactTest {
         assertTrue("pill whole on screen: $pill in $root", pill.right <= root.right - 48 * density + 1 && pill.bottom <= root.bottom)
         assertTrue("pill is compact: ${pill.height / density} dp", pill.height <= 41 * density)
         assertTrue("the pill is beside the words, not under them", pill.left >= words.right && pill.top < words.bottom)
+    }
+
+    @Test
+    fun `a failed download's whole reason is in Details`() {
+        val why = "Telegram refused the file part way: the message it came from was deleted, so it cannot be fetched again from this chat."
+        OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = DownloadRequest.from(item(60, "Harbour Lights"), "Travel clips"),
+                downloadedBytes = 1, totalBytes = 812L * 1024 * 1024, stage = OfflineDownloads.Stage.Failed, failure = why,
+            ),
+        )
+        val ux = show()
+        hold(ux)
+        press(ux, L.detailHeading)
+        val said = rule.onAllNodes(hasText(why, substring = true) and hasText("Travel clips", substring = true)).fetchSemanticsNodes()
+        assertEquals(1, said.size)
+        shot("failed-details")
+    }
+
+    @Test
+    fun `Free up space says on the storage line what it did, for a notice's time`() {
+        keep(2)
+        val ux = show(clear = true)
+        // The demo disk of a test is empty, so nothing is ticked: the line says that just as it would a size.
+        fun said() = rule.onAllNodes(hasText(L.downloadsReviewFreedNone, substring = true)).fetchSemanticsNodes().size
+        assertEquals(1, said())
+        shot("freed")
+        ux.settle(30_000)
+        assertEquals("gone after the notice's time", 0, said())
+    }
+
+    @Test
+    fun `while Free up space runs the storage line says so`() {
+        FormFactor.override(true)
+        rule.setContent {
+            TMPlayerTheme {
+                TvStorageLine(
+                    figures = com.tmplayer.data.StorageChart.Figures(0, 0, 0, 0, 0, 0, 0),
+                    measured = true, onOpen = {}, busy = true,
+                )
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(1, rule.onAllNodes(hasText(L.downloadsReviewFreeing)).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `Remove on a missing file puts the remote on the next card`() {
+        keep(3)
+        File(rule.activity.filesDir, "downloads/v3.mp4").delete()
+        val ux = show()
+        assertEquals(card(3), focusedTag())
+        hold(ux)
+        press(ux, L.commonRemove)
+        settle(ux)
+        ux.windowForRemote()
+        settle(ux, 3)
+        assertEquals(0, rule.onAllNodes(hasTestTag(card(3))).fetchSemanticsNodes().size)
+        assertEquals(card(2), focusedTag())
+    }
+
+    @Test
+    fun `a running download that finishes under the remote hands it to the next, then to a tab`() {
+        queue(50, OfflineDownloads.Stage.Running)
+        queue(51, OfflineDownloads.Stage.Running)
+        val ux = show()
+        assertEquals("${TV_CARD_TAG}active_50", focusedTag())
+        rule.runOnUiThread { OfflineDownloads.forget(50) }
+        settle(ux)
+        assertEquals("${TV_CARD_TAG}active_51", focusedTag())
+        rule.runOnUiThread { OfflineDownloads.forget(51) }
+        settle(ux)
+        assertTrue("on a tab: '${focusedName(ux)}'", focusedName(ux).startsWith(L.downloadsTabDownloading))
+    }
+
+    @Test
+    fun `the storage line opens Settings only where no PIN would be asked for`() {
+        assertTrue(storageLineOpensSettings(pinSet = false, unlocked = false))
+        assertTrue(storageLineOpensSettings(pinSet = true, unlocked = true))
+        assertTrue(!storageLineOpensSettings(pinSet = true, unlocked = false))
+        assertTrue(!storageLineOpensSettings(pinSet = null, unlocked = false))
+    }
+
+    @Test
+    fun `rows are one a line with the storage line's edges, and Left and Right stay on the row`() {
+        keep(9)
+        val ux = show()
+        val line = rule.onNode(hasTestTag(STORAGE_CARD_TAG)).fetchSemanticsNode().boundsInRoot
+        val rows = nodes(TV_CARD_TAG).map { it.boundsInRoot }
+        rows.forEach {
+            assertEquals(line.left, it.left, 1f)
+            assertEquals(line.right, it.right, 1f)
+        }
+        assertEquals("one row a line", rows.size, rows.map { it.top }.distinct().size)
+        ux.key(KeyEvent.KEYCODE_DPAD_LEFT, 300)
+        assertEquals(card(9), focusedTag())
+        ux.key(KeyEvent.KEYCODE_DPAD_RIGHT, 300)
+        assertEquals(card(9), focusedTag())
+        ux.key(KeyEvent.KEYCODE_DPAD_DOWN, 300)
+        assertEquals(card(8), focusedTag())
+    }
+
+    @Test
+    fun `Select in the menu ticks its row, OK ticks another, and Back leaves selecting on the page`() {
+        keep(4)
+        val ux = show()
+        hold(ux)
+        press(ux, L.downloadsSelect)
+        ux.windowForRemote()
+        settle(ux, 3)
+        assertEquals(1, rule.onAllNodes(hasText(L.downloadsSelected(count = 1), substring = true)).fetchSemanticsNodes().size)
+        assertEquals(card(4), focusedTag())
+        ux.key(KeyEvent.KEYCODE_DPAD_DOWN, 300)
+        ux.key(KeyEvent.KEYCODE_DPAD_CENTER, 300)
+        assertEquals(1, rule.onAllNodes(hasText(L.downloadsSelected(count = 2), substring = true)).fetchSemanticsNodes().size)
+        shot("selecting")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle(ux, 3)
+        assertEquals(0, rule.onAllNodes(hasText(L.downloadsSelected(count = 2), substring = true)).fetchSemanticsNodes().size)
+        assertEquals(card(3), focusedTag())
+        assertTrue("nothing played", played.isEmpty())
+    }
+
+    @Test
+    fun `the Auto-saved note is one row with the list's edges, and dismissing it hands the remote to the row above`() {
+        keep(1)
+        keepCached(90)
+        val ux = show()
+        val line = rule.onNode(hasTestTag(STORAGE_CARD_TAG)).fetchSemanticsNode().boundsInRoot
+        val words = rule.onAllNodes(hasText(L.downloadsAutoSavedNote)).fetchSemanticsNodes().single().boundsInRoot
+        shot("auto-note")
+        val dismiss = rule.onAllNodes(hasText(L.commonDismiss)).fetchSemanticsNodes().single().boundsInRoot
+        assertTrue("within the list: $words $dismiss $line", words.left > line.left && dismiss.right <= line.right && dismiss.right > line.right - 24f * 2)
+        repeat(3) { ux.key(KeyEvent.KEYCODE_DPAD_DOWN, 300) }
+        assertTrue("on Dismiss: '${focusedName(ux)}'", focusedName(ux).startsWith(L.commonDismiss))
+        ux.key(KeyEvent.KEYCODE_DPAD_CENTER, 500)
+        settle(ux, 3)
+        assertEquals(0, rule.onAllNodes(hasText(L.downloadsAutoSavedNote)).fetchSemanticsNodes().size)
+        assertTrue("on a row: '${focusedTag()}'", focusedTag().startsWith(TV_CARD_TAG))
+    }
+
+    @Test
+    fun `coming from the top bar the remote lands on the first row`() {
+        keep(3)
+        FormFactor.override(true)
+        Motion.reduced = true
+        val ux = TvUxChecklist(rule, "downloads")
+        rule.mainClock.autoAdvance = false
+        val bar = androidx.compose.ui.focus.FocusRequester()
+        val content = androidx.compose.ui.focus.FocusRequester()
+        val opened = androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            TMPlayerTheme {
+                com.tmplayer.ui.browse.TvBarFrame(
+                    shown = true, barFocus = bar, contentFocus = content,
+                    bar = {
+                        androidx.tv.material3.Text(
+                            "bar item",
+                            Modifier
+                                .focusRequester(bar)
+                                .onPreviewKeyEvent { event ->
+                                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                    when (event.key) {
+                                        Key.DirectionDown -> { val _ = content.requestFocus(); true }
+                                        Key.DirectionCenter -> { opened.value = true; true }
+                                        else -> false
+                                    }
+                                }
+                                .focusable(),
+                        )
+                    },
+                ) {
+                    if (opened.value) DownloadsScreen(onPlay = {}, onBack = {}, onBrowse = {}, onDownloadSeason = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        ux.windowForRemote()
+        rule.runOnUiThread { val _ = bar.requestFocus() }
+        ux.settle(300)
+        ux.key(KeyEvent.KEYCODE_DPAD_CENTER, 300)
+        settle(ux)
+        ux.key(KeyEvent.KEYCODE_DPAD_DOWN, 300)
+        settle(ux, 2)
+        val first = focusedTag()
+        assertTrue("on the first or second row, not '$first' '${focusedName(ux)}'", first == card(3) || first == card(2))
+    }
+
+    /** A video playing left behind: in the watch cache, with no file of its own. */
+    private fun keepCached(id: Long) = runBlocking {
+        cache.held[id.toInt()] = 211L * 1024 * 1024
+        settings.rememberCachedVideo(item(id, "Night market walk $id"), "Weekend series")
     }
 }

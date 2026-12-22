@@ -2873,10 +2873,15 @@ private fun Root() {
                         onPlay = { record -> resumeMedia(record) },
                         onBack = leaveDownloads,
                         // The television's storage line: Settings' Storage, and Back comes back here.
-                        onOpenStorage = {
-                            openSettings()
-                            settingsCameFrom = Screen.Downloads
-                            settingsPage = SettingsPage.Storage
+                        // Behind a PIN it opens Free up space here instead, which asks for none.
+                        onOpenStorage = if (com.tmplayer.ui.downloads.storageLineOpensSettings(appLock?.pinSet, settingsUnlocked)) {
+                            {
+                                openSettings()
+                                settingsCameFrom = Screen.Downloads
+                                settingsPage = SettingsPage.Storage
+                            }
+                        } else {
+                            null
                         },
                         openFreeUp = downloadsFreeUp > 0,
                         askedForRoom = downloadsFreeUp > 0 && downloadsAskedForRoom,
