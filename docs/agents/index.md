@@ -26,3 +26,4 @@ Moved out of the root `AGENTS.md`: where each topic lives. Read the row that mat
 | Site rules: CSP, download mirror, performance | [site-infra.md](site-infra.md) |
 | Engineering: building a feature, edge cases, scale | [engineering-features.md](engineering-features.md) |
 | Token budget and publishing (global rules win) | [publishing.md](publishing.md) |
+| Brand: logo, launcher icon, TV banner (locked) | [brand.md](brand.md) |

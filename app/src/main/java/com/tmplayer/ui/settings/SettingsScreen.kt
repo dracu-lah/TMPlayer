@@ -700,6 +700,12 @@ fun SettingsScreen(
             },
         )
     }
+    // The name is built only for a profiler: a release has none.
+    if (com.tmplayer.data.PerfTag.sink != null) {
+        val perfName = page?.let { "settings." + it.name.lowercase() } ?: "settings"
+        com.tmplayer.PerfPage(perfName)
+        com.tmplayer.PerfReady(perfName)
+    }
     // The television's rail: one focus per category, and the header's section for the page shown.
     val railFocus = remember { SettingsPage.entries.associateWith { FocusRequester() } }
     val tvArrived = remember { BooleanArray(1) }

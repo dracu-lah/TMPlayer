@@ -1,11 +1,18 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -14,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.theme.Motion
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -47,13 +55,13 @@ class CarouselDotsTest {
         var progress by mutableFloatStateOf(0.25f)
         compose.setContent { CarouselDots(count = 3, current = 1, progress = { progress }) }
         compose.waitForIdle()
-        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(6.dp)
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertFill(0.25f)
         progress = 0.5f
         compose.waitForIdle()
-        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(12.dp)
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertFill(0.5f)
         progress = 1f
         compose.waitForIdle()
-        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(24.dp)
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertFill(1f)
     }
 
     @Test
@@ -61,7 +69,7 @@ class CarouselDotsTest {
         Motion.reduced = true
         compose.setContent { CarouselDots(count = 3, current = 0, progress = { 0.1f }) }
         compose.waitForIdle()
-        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertWidthIsEqualTo(24.dp)
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertFill(1f)
     }
 
     @Test
@@ -75,6 +83,50 @@ class CarouselDotsTest {
     }
 
     @Test
+    fun aTurnNeitherRecomposesNorLaysOutPerFrame() {
+        var current by mutableIntStateOf(0)
+        var layouts = 0
+        compose.setContent {
+            CarouselDots(
+                count = 3,
+                current = current,
+                onPick = {},
+                modifier = Modifier.layout { measurable, constraints ->
+                    layouts++
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                },
+                progress = { 0.5f },
+            )
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        fun changes() = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
+        current = 1
+        // The turn's own recomposition and layout.
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val composed = changes()
+        assertTrue("the recomposer is seen", composed > 0)
+        val laidOut = layouts
+        repeat(10) { compose.mainClock.advanceTimeByFrame() }
+        assertEquals(composed, changes())
+        assertEquals(laidOut, layouts)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun inATallerRowTheMarksAreDrawnOnTheirTargets() {
+        compose.setContent { CarouselDots(count = 3, current = 0, modifier = Modifier.testTag("row").height(44.dp), progress = { 1f }) }
+        compose.waitForIdle()
+        val row = compose.onNodeWithTag("row", useUnmergedTree = true)
+        val box = row.fetchSemanticsNode().boundsInRoot
+        val mark = compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val pixels = row.captureToImage().toPixelMap()
+        val ground = pixels[0, 0]
+        assertNotEquals(ground, pixels[(mark.center.x - box.left).toInt(), (mark.center.y - box.top).toInt()])
+    }
+
+    @Test
     fun inRightToLeftTheFillGrowsFromTheRightEdge() {
         var progress by mutableFloatStateOf(0.25f)
         compose.setContent {
@@ -83,11 +135,13 @@ class CarouselDotsTest {
             }
         }
         compose.waitForIdle()
-        val quarter = compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertFill(0.25f)
         progress = 1f
         compose.waitForIdle()
-        val whole = compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertEquals(whole.right, quarter.right, 0.5f)
-        assertTrue(quarter.left > whole.left)
+        compose.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertFill(1f)
     }
+}
+
+private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertFill(expected: Float) {
+    assertEquals(expected, fetchSemanticsNode().config[DotFillFraction].invoke(), 0.001f)
 }

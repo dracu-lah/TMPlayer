@@ -63,4 +63,31 @@ class LetterboxTrimTest {
         assertEquals(76, art.pictureHeight)
         assertEquals(76, art.painter!!.intrinsicSize.height.toInt())
     }
+
+    private class Counting(val inner: ImageBitmap) : ImageBitmap by inner {
+        var reads = 0
+        override fun readPixels(buffer: IntArray, startX: Int, startY: Int, width: Int, height: Int, bufferOffset: Int, stride: Int) {
+            reads++
+            inner.readPixels(buffer, startX, startY, width, height, bufferOffset, stride)
+        }
+    }
+
+    @Test
+    fun `a picture is read once`() {
+        val p = Counting(picture(64, 100, 12))
+        assertEquals(12 to 12, LetterboxTrim.bars(p))
+        LetterboxTrim.bars(p)
+        assertEquals(1, p.reads)
+    }
+
+    @Test
+    fun `garbage pictures give no bars`() {
+        assertEquals(0 to 0, LetterboxTrim.bars(picture(1, 1, 0)))
+        assertEquals(0 to 0, LetterboxTrim.bars(picture(64, 100, 100)))
+        val empty = object : ImageBitmap by picture(1, 1, 0) {
+            override val width = 0
+            override val height = 0
+        }
+        assertEquals(0 to 0, LetterboxTrim.bars(empty))
+    }
 }

@@ -49,6 +49,7 @@ internal fun decodeImageFile(
     maxWidth: Int,
     alpha: Boolean = false,
     softwarePixelsNeeded: Boolean = false,
+    highQuality: Boolean = false,
 ): ImageBitmap? {
     val file = File(path)
     val size = file.length()

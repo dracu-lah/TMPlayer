@@ -96,6 +96,7 @@ import com.tmplayer.data.HintIds
 import com.tmplayer.data.SettingsMap
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.ui.components.HintStyle
+import com.tmplayer.ui.components.tvHeaderEdge
 import com.tmplayer.ui.components.LocalHintSlot
 import com.tmplayer.ui.components.OneTimeHint
 import com.tmplayer.ui.components.PageKeys
@@ -401,6 +402,7 @@ internal fun SettingsHeader(
         Modifier
             .fillMaxWidth()
             .height(HEADER_HEIGHT)
+            .tvHeaderEdge()
             .testTag(SETTINGS_HEADER_TAG)
             .semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,

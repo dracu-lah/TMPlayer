@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -70,6 +71,8 @@ class ToastPositionTest {
                     Box(Modifier.align(Alignment.BottomCenter).toastFloor().padding(bottom = 16.dp)) {
                         Box(Modifier.width(360.dp).height(62.dp).background(Color(0xFF303030)).testTag("bar"))
                     }
+                    // A television's header reports its bottom edge; the notice stands under it.
+                    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(64.dp).tvHeaderEdge().testTag("header"))
                     TopMessageHost()
                 }
             }
@@ -131,11 +134,14 @@ class ToastPositionTest {
     private fun tvChecks(heightDp: Float) {
         open(tv = true)
         say("Up to date")
-        checkAboveBarAndCentred("Up to date")
         val node = rule.onNodeWithText("Up to date").fetchSemanticsNode()
         val window = rule.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val header = rule.onNodeWithTag("header").fetchSemanticsNode().boundsInRoot
         val card = node.boundsInRoot
-        assertTrue("inside the 5 per cent margin", dp(window.bottom - card.bottom) >= heightDp * 0.05f - 1f)
+        assertEquals("12 dp under the header", 12f, dp(card.top - header.bottom), 1f)
+        assertEquals("ends at the safe margin (Tv.SafeH), not centred", 48f, dp(window.right - card.right), 1f)
+        assertTrue("at most 440 dp wide", dp(card.width) <= 440f + 1f)
+        assertTrue("inside the 5 per cent margin at the foot", dp(window.bottom - card.bottom) >= heightDp * 0.05f - 1f)
         val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val size = results.firstOrNull()?.layoutInput?.style?.fontSize?.value
@@ -144,11 +150,11 @@ class ToastPositionTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `television 960 by 540, 16 sp or more, over the bar and inside the margin`() = tvChecks(540f)
+    fun `television 960 by 540, 16 sp or more, under the header and inside the margin`() = tvChecks(540f)
 
     @Test
     @Config(sdk = [35], qualifiers = "w1920dp-h1080dp-land-television-night-xhdpi")
-    fun `television 1920 by 1080, 16 sp or more, over the bar and inside the margin`() = tvChecks(1080f)
+    fun `television 1920 by 1080, 16 sp or more, under the header and inside the margin`() = tvChecks(1080f)
 
     // From ToastThreadTest.
     // A message asked for off the main thread (a coroutine that resumed on the settings store's

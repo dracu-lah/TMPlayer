@@ -2514,17 +2514,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onQuickSpeed = ::swapSpeed,
             onCycleOrientation = ::cycleOrientation,
             onPlayEpisode = ::playEpisode,
-            // The names under the play disc while paused: from what is kept, read off the main thread, never asked of the network (T15).
-            pauseCast = { deliver ->
-                val item = runCatching { currentItem() }.getOrNull()
-                if (item == null) {
-                    deliver(null)
-                } else {
-                    lifecycleScope.launch {
-                        deliver(withContext(Dispatchers.IO) { com.tmplayer.online.PauseCast.forItem(OnlineMetadata.current, item) })
-                    }
-                }
-            },
             onEpisodes = ::openEpisodes,
             onCopies = ::openCopies,
             // The row's picture shape button: the next shape along, as W does on the desktop.
@@ -2949,6 +2938,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun openItem() {
         initialBufferWarm = false
         loadGate?.resetForNewItem()
+        com.tmplayer.data.PerfTag.count("item", 1L)
         if (fileId <= 0) {
             showError(L.playerNothingToPlay, retryable = false)
             return
@@ -5837,6 +5827,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             elapsedMs: Long,
         ) {
             watchDropped += droppedFrames
+            com.tmplayer.data.PerfTag.count("dropped", droppedFrames.toLong())
             if (droppedFrames >= STUTTER_FRAMES) com.tmplayer.data.DeviceFitHint.raise()
         }
     }
@@ -6772,6 +6763,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onRenderedFirstFrame() {
+            com.tmplayer.data.PerfTag.ready("player")
             loadGate?.onFirstFrameRendered()
             pictureShown = true
             dropOpeningBackdrop()
@@ -6852,6 +6844,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onPlaybackStateChanged(state: Int) {
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
+            com.tmplayer.data.PerfTag.count("buffering", if (state == Player.STATE_BUFFERING) 1L else 0L)
             when (state) {
                 // Only the very first wait earns the full screen; later stalls get the chip.
                 Player.STATE_BUFFERING -> {
@@ -6942,6 +6935,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // A paused playhead moved by a seek may have left the skip pill's stretch or the
             // next-up card's last half minute, or come into them.
             wakeEndWatch()
+            if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+                com.tmplayer.data.PerfTag.count("seek", 1L)
+            }
             if (reason != Player.DISCONTINUITY_REASON_SEEK) {
                 // A skip, a transition or an internal jump moved the position: not playback either.
                 watch.interrupted()
@@ -8939,10 +8935,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // media ones only brings the row back, the play disc holding the remote, and its repeats
         // and release are taken too (PB2-03). Back does not leave, the arrows do not seek, OK does
         // not resume from a screen that shows no row.
-        if (FormFactor.isTv(this) && pauseMarkKeys.onKey(
+        if (FormFactor.isTv(this) && pausedRowKeys.onKey(
                 event.keyCode,
                 event.action,
-                markShown = controls?.pauseMarkShown == true && statusOverlay.visibility != View.VISIBLE,
+                markShown = controls?.pauseRowHidden == true && statusOverlay.visibility != View.VISIBLE,
             ) { controls?.paused() }
         ) {
             return true
@@ -9452,8 +9448,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The television's OK press now down: where it began, whether it handed over (WP-19). */
     private val okPress = PlayerRemoteKeys.OkPress()
 
-    /** The key that brought the row back from the pause mark, taken until its release (PB2-03). */
-    private val pauseMarkKeys = PlayerRemoteKeys.PauseMarkKeys()
+    /** The key that brought the row back from the pause, taken until its release (PB2-03). */
+    private val pausedRowKeys = PlayerRemoteKeys.PausedRowKeys()
 
     /** The CC key press now down (WP-19). */
     private val captionsKey = PlayerRemoteKeys.CaptionsKeyPress()
@@ -13248,7 +13244,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         stoppedAtMs = System.currentTimeMillis()
         steadyRate()
         controls?.cancelLiveScrub()
-        // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
+        // The pause timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()
         controls?.setInForeground(false)

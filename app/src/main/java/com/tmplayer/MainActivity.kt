@@ -110,6 +110,7 @@ import com.tmplayer.ui.theme.Tone
 import androidx.compose.ui.graphics.toArgb
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.auth.LoginScreen
+import com.tmplayer.ui.browse.deafWhile
 import com.tmplayer.ui.browse.BrowseScreen
 import com.tmplayer.ui.browse.TouchChrome
 import com.tmplayer.ui.browse.onChatsPage
@@ -164,6 +165,8 @@ import com.tmplayer.ui.settings.SettingsPage
 import com.tmplayer.ui.settings.SettingsScreen
 import com.tmplayer.ui.settings.CoffeeDialog
 import com.tmplayer.ui.settings.LanguageDialog
+import com.tmplayer.ui.components.TvNoticeStack
+import com.tmplayer.ui.components.tvNoticePlacement
 import com.tmplayer.ui.settings.LanguageNoticeCard
 import com.tmplayer.ui.onboarding.TipsCard
 import com.tmplayer.ui.settings.LayoutNudgeHost
@@ -2310,11 +2313,18 @@ private fun Root() {
             if (!introUp && com.tmplayer.ui.connect.signInBannerShown()) {
                 com.tmplayer.ui.connect.ConnectBanner(
                     onOpenProxies = { com.tmplayer.ui.connect.ProxyScreenState.open = true },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .zIndex(2f)
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(top = 8.dp, start = 16.dp, end = 16.dp),
+                    modifier = if (FormFactor.isTv(context)) {
+                        // On a TV, in the notice slot (end, under the header), same as the shell's.
+                        Modifier
+                            .zIndex(2f)
+                            .tvNoticePlacement(TvNoticeStack.Priority.Connection)
+                    } else {
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(2f)
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                    },
                 )
             }
             com.tmplayer.ui.connect.ProxyScreenHost(Modifier.zIndex(3f))
@@ -2629,7 +2639,16 @@ private fun Root() {
         // The debug frame profiler files frames under this name; release builds have no sink.
         androidx.compose.runtime.LaunchedEffect(screen) {
             // The browse screen names its own tab.
-            if (screen !is Screen.Chats) com.tmplayer.data.PerfTag.screen(screen::class.simpleName.orEmpty().lowercase())
+            // Spelled out: R8 renames the classes in the preview build.
+            val name = when (screen) {
+                is Screen.Media -> "media"
+                Screen.Settings -> "settings"
+                Screen.Downloads -> "downloads"
+                Screen.About -> "about"
+                Screen.AddChats -> "addchats"
+                Screen.Chats -> null
+            }
+            if (name != null) com.tmplayer.data.PerfTag.screen(name)
         }
         when (current) {
             is Screen.Chats -> {
@@ -3100,18 +3119,21 @@ private fun Root() {
                                 else -> (
                                     fadeIn(Motion.standard(Motion.Normal)) +
                                         slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / TouchScreens.SLIDE_PART }
-                                    ) togetherWith fadeOut(Motion.standard(Motion.Fast))
+                                    ) togetherWith com.tmplayer.ui.browse.barPageExit()
                             }
                         },
                         label = "phoneScreen",
                     ) { shown ->
                         val key = TouchScreens.key(shown)
-                        holder.SaveableStateProvider(key) {
-                            CompositionLocalProvider(LocalTouchPageKey provides key) {
-                                com.tmplayer.ui.browse.ListPickerHost(watchedStore.lists, toast) {
-                                    androidx.compose.foundation.layout.Box(
-                                        Modifier.pageBackScale(pageBack.floatValue, com.tmplayer.ui.theme.rememberReducedMotion()),
-                                    ) { screens(shown) }
+                        com.tmplayer.PerfLeaving({ transition.targetState == androidx.compose.animation.EnterExitState.PostExit }) {
+                            holder.SaveableStateProvider(key) {
+                                CompositionLocalProvider(LocalTouchPageKey provides key) {
+                                    com.tmplayer.ui.browse.ListPickerHost(watchedStore.lists, toast) {
+                                        androidx.compose.foundation.layout.Box(
+                                            Modifier.pageBackScale(pageBack.floatValue, com.tmplayer.ui.theme.rememberReducedMotion())
+                                                .deafWhile { transition.targetState == androidx.compose.animation.EnterExitState.PostExit },
+                                        ) { screens(shown) }
+                                    }
                                 }
                             }
                         }
@@ -3287,10 +3309,14 @@ private fun Root() {
                     languageNotice.dismiss()
                     pickingLanguage = true
                 },
-                modifier = Modifier
-                    .align(if (FormFactor.isTv(context)) Alignment.BottomEnd else Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(if (FormFactor.isTv(context)) 40.dp else 16.dp),
+                modifier = if (FormFactor.isTv(context)) {
+                    Modifier.tvNoticePlacement(TvNoticeStack.Priority.Question)
+                } else {
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(16.dp)
+                },
             )
         }
         if (pickingLanguage) LanguageDialog(settings, onClose = { pickingLanguage = false })
@@ -3373,10 +3399,8 @@ private fun Root() {
                 modifier = if (FormFactor.isTv(context)) {
                     // On a TV, in the Connect banner's place: Up from the bar goes into it (HX22).
                     Modifier
-                        .align(Alignment.TopEnd)
                         .zIndex(2f)
-                        .padding(top = com.tmplayer.ui.theme.Tv.SafeV, end = com.tmplayer.ui.theme.Tv.SafeH)
-                        .widthIn(max = TV_BANNER_MAX)
+                        .tvNoticePlacement(TvNoticeStack.Priority.Connection)
                 } else {
                     Modifier
                         .align(Alignment.TopCenter)
@@ -3405,9 +3429,8 @@ private fun Root() {
                     // On a TV, beside the bar's tabs at its end, never over them: Up from the bar
                     // (or Right from its last tab) goes into it (HX22).
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = com.tmplayer.ui.theme.Tv.SafeV, end = com.tmplayer.ui.theme.Tv.SafeH)
-                        .widthIn(max = TV_BANNER_MAX)
+                        .zIndex(2f)
+                        .tvNoticePlacement(TvNoticeStack.Priority.Connection)
                 } else {
                     Modifier
                         .align(Alignment.TopCenter)
@@ -3452,9 +3475,6 @@ internal fun ShellHomeRows(
     androidx.compose.runtime.SideEffect { into.value = rows }
     TvHomeChannels(model = model, rows = rows, chats = list, watchProgress = watchProgress, signedIn = signedIn, enabled = channelsOn)
 }
-
-/** The connection banner's width on a TV, clear of the bar's tabs at the start. */
-private val TV_BANNER_MAX = 440.dp
 
 /** How long a lost line may take to come back before the "Connecting" pill shows. */
 private const val CONNECTING_SETTLE_MS = 2_500L
