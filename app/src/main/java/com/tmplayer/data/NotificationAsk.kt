@@ -11,7 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.widget.Toast
+import com.tmplayer.ui.components.showMessage
 import androidx.core.content.ContextCompat
 import com.tmplayer.i18n.L
 
@@ -51,7 +51,7 @@ object NotificationAsk {
         // A no to the in context question shows the way back once: Settings, Notifications.
         val line = deniedLine
         deniedLine = null
-        if (granted == false && line != null) runCatching { Toast.makeText(context.applicationContext, line, Toast.LENGTH_LONG).show() }
+        if (granted == false && line != null) runCatching { showMessage(context.applicationContext, line) }
         context.getSharedPreferences(ONCE_PREFS, Context.MODE_PRIVATE).edit().putBoolean(ASKED, true).apply()
     }
 
@@ -90,7 +90,7 @@ object NotificationAsk {
         pending = true
         FirstUseAsks.notificationsUp(true)
         deniedLine = denied
-        runCatching { Toast.makeText(context.applicationContext, why, Toast.LENGTH_LONG).show() }
+        runCatching { showMessage(context.applicationContext, why) }
         Handler(Looper.getMainLooper()).postDelayed({
             pending = false
             request(context)
@@ -119,7 +119,7 @@ object NotificationAsk {
             .recoverCatching { context.startActivity(details) }
             .onFailure {
                 runCatching {
-                    Toast.makeText(context.applicationContext, L.notifyBlocked, Toast.LENGTH_LONG).show()
+                    showMessage(context.applicationContext, L.notifyBlocked)
                 }
             }
     }

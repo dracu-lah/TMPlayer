@@ -1,9 +1,7 @@
 package com.tmplayer.ui.profiles
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.widget.Toast
+import com.tmplayer.ui.components.showMessage
 import com.tmplayer.App
 import com.tmplayer.data.AccountSwitcher
 import com.tmplayer.data.BeforeSwitch
@@ -115,7 +113,7 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
     override fun appLockNow(): com.tmplayer.data.AppLockSettings? = null
 
     override fun say(text: String) {
-        Handler(Looper.getMainLooper()).post { val _ = runCatching { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() } }
+        showMessage(app, text)
     }
 
     private companion object {
