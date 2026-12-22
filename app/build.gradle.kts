@@ -320,6 +320,11 @@ android {
             useLegacyPackaging = true
         }
         resources.excludes += setOf("META-INF/*.version", "kotlin/**", "DebugProbesKt.bin")
+        // Each language is read from its flat file (:core generates them), so Android does not carry
+        // the JSON too: that was 2.3 MB of the APK. en.json stays, as the one fallback.
+        resources.excludes += rootProject.file("core/src/commonMain/resources/i18n").list().orEmpty()
+            .filter { it.endsWith(".json") && it != "en.json" }
+            .map { "i18n/$it" }
     }
 
     signingConfigs {

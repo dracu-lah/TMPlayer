@@ -656,9 +656,7 @@ internal fun BrowseGroupCard(group: ResultGroup, kindChip: String, width: androi
         onClick = { onOpen(group) },
         width = width,
         cover = com.tmplayer.ui.components.rememberCover(item),
-        miniThumbnail = item.miniThumbnail,
-        thumbnailFileId = item.thumbnailFileId,
-        thumbnailKey = item.id,
+        video = item,
         kindChip = kindChip,
         copies = copies,
     )
@@ -673,9 +671,7 @@ internal fun BrowseRecentCard(media: MediaItem, width: androidx.compose.ui.unit.
         onClick = { onOpen(group) },
         width = width,
         cover = com.tmplayer.ui.components.rememberCover(media),
-        miniThumbnail = media.miniThumbnail,
-        thumbnailFileId = media.thumbnailFileId,
-        thumbnailKey = media.id,
+        video = media,
         progress = progress,
     )
 }
