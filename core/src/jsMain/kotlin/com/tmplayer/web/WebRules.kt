@@ -846,6 +846,10 @@ fun chatSubtitles(
 
 // ---- one quality read, recommended copy first, versions (HX38) ----------------------------------
 
+/** The picture the browser really decoded for an upload (never a Telegram copy): it names its quality from here on. */
+fun noteDecoded(chatId: String, messageId: String, width: Int, height: Int): Boolean =
+    QualityRead.noteDecoded("$chatId:$messageId", QualityRead.ofDecoded(width, height))
+
 /** What picture a copy is, read one way for the badge, the list and the order ([QualityRead]). */
 interface WebQuality {
     /** "4K", "1080p", "720p", "SD", or null when neither the stated size nor the name says. */

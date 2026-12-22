@@ -68,9 +68,12 @@ export function isVideoName(name: string): boolean {
     return dot >= 0 && VIDEO_EXTENSIONS.has(leaf.slice(dot + 1).toLowerCase())
 }
 
-/** The videos an archive names; a Mac's "._" shadow files are none. */
+/** The videos an archive names; samples and a Mac's "._" shadow files are none. */
 export function videoCount(entries: ZipEntry[]): number {
-    const real = (name: string) => !name.startsWith('__MACOSX/') && !name.slice(name.lastIndexOf('/') + 1).startsWith('._')
+    const real = (name: string) => {
+        const leaf = name.slice(name.lastIndexOf('/') + 1)
+        return !name.startsWith('__MACOSX/') && !leaf.startsWith('._') && !/(^|[^a-z])sample([^a-z]|$)/i.test(leaf.slice(0, leaf.lastIndexOf('.')))
+    }
     return entries.filter((e) => isVideoName(e.name) && real(e.name)).length
 }
 

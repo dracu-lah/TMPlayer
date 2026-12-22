@@ -67,6 +67,7 @@ class ZipArchiveTest {
     fun `an archive of several videos says it plays the largest, one of one says nothing`() = runBlocking {
         val season = zip { out ->
             (1..3).forEach { stored("Harbour.Notes.S01E0$it.mkv", payload(1_000 * it, it), out) }
+            stored("sample.mkv", payload(40), out)
             stored("__MACOSX/._Harbour.Notes.S01E01.mkv", payload(40), out)
         }
         val plays = ArchiveWindows.open(Bytes(season)) as ArchiveWindows.Opened.Plays

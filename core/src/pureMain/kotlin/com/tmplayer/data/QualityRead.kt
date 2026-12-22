@@ -23,7 +23,10 @@ object QualityRead {
         if (item.caption.isBlank()) return stated
         val name = named(item) ?: return stated
         val said = MediaText.qualityTags(item.caption.take(MAX_NAME)).firstOrNull()
-        return if (said == name && rank(name) > rank(stated)) name else stated
+        if (said != name || rank(name) <= rank(stated)) return stated
+        // "4K.Remastered.1080p" or "1080p.UHD.BluRay" names its source too: the size is not overruled.
+        val tags = MediaText.everyQualityTag(item.fileName.ifBlank { item.title }) + MediaText.everyQualityTag(item.caption.take(MAX_NAME))
+        return if (tags.any { rank(it) < rank(name) }) stated else name
     }
 
     /** The label of a picture as decoded, its pixels' shape applied; null for no picture. */

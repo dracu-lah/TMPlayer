@@ -187,15 +187,17 @@ object MediaText {
      * act on, and a tile wearing three badges is harder to read than one wearing the badge that
      * decides anything.
      */
-    fun qualityTags(fileName: String?): List<String> {
+    fun qualityTags(fileName: String?): List<String> = everyQualityTag(fileName).take(1)
+
+    /** Every resolution the name carries, the highest first: "4K.Remastered.1080p" has two. */
+    fun everyQualityTag(fileName: String?): List<String> {
         val name = fileName?.lowercase() ?: return emptyList()
-        return when {
-            RESOLUTION_4K.containsMatchIn(name) -> listOf("4K")
-            name.contains("1080p") || name.contains("1080i") || (BARE_1080.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) -> listOf("1080p")
-            name.contains("720p") || (BARE_720.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) -> listOf("720p")
-            name.contains("480p") || name.contains("360p") -> listOf("SD")
-            else -> emptyList()
-        }
+        return listOfNotNull(
+            "4K".takeIf { RESOLUTION_4K.containsMatchIn(name) },
+            "1080p".takeIf { name.contains("1080p") || name.contains("1080i") || (BARE_1080.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) },
+            "720p".takeIf { name.contains("720p") || (BARE_720.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) },
+            "SD".takeIf { name.contains("480p") || name.contains("360p") },
+        )
     }
 
     private val RESOLUTION_4K = Regex("""\b(2160p|4k|uhd)\b""")

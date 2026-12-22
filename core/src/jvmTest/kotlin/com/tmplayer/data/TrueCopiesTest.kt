@@ -178,6 +178,27 @@ class TrueCopiesTest {
     }
 
     @Test
+    fun `a 4K tag beside a lower one does not overrule the stated size`() {
+        listOf(
+            "Night.Train.2019.4K.Remastered.1080p.mkv", "Night.Train.2019.1080p.UHD.BluRay.mkv",
+            "Night.Train.1080p.720p.mkv",
+        ).forEachIndexed { i, name ->
+            val stated = if (name.contains("720p")) 1280 to 720 else 1920 to 1080
+            val item = file(600L + i, name, width = stated.first, height = stated.second, caption = name)
+            assertEquals(name, if (stated.second == 720) "720p" else "1080p", QualityRead.of(item))
+        }
+    }
+
+    @Test
+    fun `numbers in a name that are no resolution tag change nothing`() {
+        listOf("Night.Train.x1080.mkv", "Night.Train.2160.Nights.mkv", "Night.Train.1080.mkv", "Night.Train.2019.mkv").forEachIndexed { i, name ->
+            assertEquals(name, "720p", QualityRead.of(file(610L + i, name, width = 1280, height = 720, caption = name)))
+        }
+        val smooth = file(620, "Night.Train.720p60.mkv", width = 854, height = 480, caption = "720p60")
+        assertEquals("720p", QualityRead.of(smooth))
+    }
+
+    @Test
     fun `a decoded size reads by its width, a portrait clip too`() {
         assertEquals("1080p", QualityRead.ofDecoded(1920, 800))
         assertEquals("1080p", QualityRead.ofDecoded(1080, 1920))

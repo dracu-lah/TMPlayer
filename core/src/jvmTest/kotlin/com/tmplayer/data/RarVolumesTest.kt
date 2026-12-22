@@ -75,6 +75,18 @@ class RarVolumesTest {
     }
 
     @Test
+    fun `a video over volumes beside another says the archive holds both`() = builders.forEach { (version, build) ->
+        runBlocking {
+            val video = payload(100_000, 6)
+            val head = Entry("Release.mkv", video.copyOf(60_000), unpacked = video.size.toLong(), splitAfter = true)
+            val first = build(arrayOf(Entry("Extra.mkv", payload(300, 9)), head))
+            val rest = build(arrayOf(Entry("Release.mkv", video.copyOfRange(60_000, video.size), unpacked = video.size.toLong(), splitBefore = true)))
+            val plays = assertIs<ArchiveWindows.Opened.Plays>(ArchiveWindows.open(Bytes(first + rest), listOf(first.size.toLong(), rest.size.toLong())), version)
+            assertEquals(L.playerArchiveVideos(2), plays.notice, version)
+        }
+    }
+
+    @Test
     fun `a set whose later volumes are not in hand plays up to them and says which`() = builders.forEach { (version, build) ->
         runBlocking {
             val video = payload(150_000, 4)

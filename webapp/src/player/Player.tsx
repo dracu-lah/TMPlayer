@@ -810,6 +810,8 @@ export function Player(props: {
                         } else if (seekStarted) timing('seek, until playing', seekStarted)
                         seekStarted = 0
                         everPlayed = true
+                        // Only the upload's own picture: a Telegram copy has a height of its own.
+                        if (!source().height) api.noteDecoded(item.chatId, item.messageId, video.videoWidth, video.videoHeight).catch(() => {})
                         setStall(null)
                         addStoryboard()
                         if (probed && engine) setDetails(`${probed.container}, ${probed.mime.replace(/^[^;]*;\s*/, '')}. ${engine.detail}`)

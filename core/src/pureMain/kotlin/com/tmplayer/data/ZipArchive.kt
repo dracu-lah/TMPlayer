@@ -351,10 +351,14 @@ object ZipArchive {
         return stored.takeIf { blocked.uncompressedSize / SAMPLE_SHARE <= stored.uncompressedSize }
     }
 
-    /** The videos an archive names; a Mac's "._" shadow files are none. */
+    /** The videos an archive names; samples and a Mac's "._" shadow files are none. */
     fun videoCount(entries: List<ZipEntry>): Int = entries.count {
-        isVideoName(it.name) && !it.name.startsWith("__MACOSX/") && !it.name.substringAfterLast('/').startsWith("._")
+        val leaf = it.name.substringAfterLast('/')
+        isVideoName(it.name) && !it.name.startsWith("__MACOSX/") && !leaf.startsWith("._") &&
+            !SAMPLE_NAME.containsMatchIn(leaf.substringBeforeLast('.'))
     }
+
+    private val SAMPLE_NAME = Regex("""(^|[^a-z])sample([^a-z]|$)""", RegexOption.IGNORE_CASE)
 
     /** A stored video under this share of a compressed one beside it is that one's sample. */
     const val SAMPLE_SHARE = 4L

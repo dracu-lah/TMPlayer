@@ -317,6 +317,6 @@ test('truncated at every length, a flipped byte anywhere and random bytes never 
 })
 
 test('the videos an archive names are counted, a Mac\'s shadow files are not', () => {
-    const entries = ['S01E01.mkv', 'S01E02.MKV', '__MACOSX/._S01E01.mkv', 'x/._S01E02.mkv', 'info.txt', 'folder/'].map((name) => ({ name }) as ZipEntry)
+    const entries = ['S01E01.mkv', 'S01E02.MKV', '__MACOSX/._S01E01.mkv', 'x/._S01E02.mkv', 'sample.mkv', 'x/Show-Sample.mp4', 'info.txt', 'folder/'].map((name) => ({ name }) as ZipEntry)
     assert.equal(videoCount(entries), 2)
 })

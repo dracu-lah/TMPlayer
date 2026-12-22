@@ -495,6 +495,7 @@ async function mountRar(file: JoinedFile, volumes: boolean): Promise<boolean> {
             throw problem('unreadable', e)
         }
         file.missingPart = followed.missingPart
+        file.videos = videoCount(walks[0])
         return true
     }
     const video = bestVideo(entries)
