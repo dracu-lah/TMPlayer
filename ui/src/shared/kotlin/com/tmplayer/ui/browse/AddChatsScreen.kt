@@ -2026,6 +2026,9 @@ fun AddChatsFed(
     onAdded: (Int) -> Unit = {},
 ) {
     val everything by chatsViewModel.everything.collectAsState()
+    // The picker lists every chat: under a pick only the picks are read until it asks (W2).
+    LaunchedEffect(chatsViewModel) { chatsViewModel.wantEveryChat() }
+    val narrowed by chatsViewModel.narrowed.collectAsState()
     val paging by chatsViewModel.paging.collectAsState()
     val refreshing by chatsViewModel.refreshing.collectAsState()
     val connected by Td.connected.collectAsState()
@@ -2043,7 +2046,7 @@ fun AddChatsFed(
     DisposableEffect(chatsViewModel) { onDispose { chatsViewModel.unwantFolders() } }
     AddChatsScreen(
         chats = chats,
-        listComplete = listComplete(everything, connected, refreshing, paging),
+        listComplete = !narrowed && listComplete(everything, connected, refreshing, paging),
         starred = starred,
         model = model,
         onClose = onClose,
