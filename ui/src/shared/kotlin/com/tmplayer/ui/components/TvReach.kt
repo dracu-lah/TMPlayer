@@ -85,6 +85,17 @@ object TvReach {
         return went
     }
 
+    /**
+     * The card on [spot]'s edge next to it: the next older one ([older]) or the next newer one, as
+     * Up (outward) and Down (back) step through a stack of top cards. Null at the end of the stack.
+     */
+    internal fun neighbour(spot: Spot, older: Boolean): FocusRequester? {
+        val same = spots.filter { it.edge == spot.edge }
+        val at = same.indexOf(spot)
+        if (at < 0) return null
+        return same.getOrNull(if (older) at - 1 else at + 1)?.focus
+    }
+
     internal fun add(spot: Spot) {
         spots.add(spot)
     }
@@ -202,7 +213,7 @@ fun Modifier.tvReachable(edge: TvReach.Edge, onHeld: (Boolean) -> Unit = {}): Mo
                 onHeld(it.hasFocus)
             }
         }
-        .onKeyEvent { event -> reachableKey(event, edge, manager, gate, leave) }
+        .onKeyEvent { event -> reachableKey(event, edge, spot, manager, gate, leave) }
         .focusProperties {
             // Only TvReach.enter brings the remote in, never an arrow passing by on the page: so
             // Up from the page still goes to the bar, and Up from the bar comes here.
@@ -278,14 +289,22 @@ private fun arrow(event: KeyEvent): FocusDirection? = when (event.key) {
 
 /**
  * The arrows inside a reachable card: they move between its buttons; at its edge, the outward
- * arrow (Up for a top card) stays, and any other leaves the way the remote came. Every arrow is
+ * arrow (Up for a top card) stays, and any other leaves the way the remote came; with several
+ * cards on the edge, Up goes to the next older one and Down back to the newer. Every arrow is
  * used here, so none reaches the screen behind.
  */
-private fun reachableKey(event: KeyEvent, edge: TvReach.Edge, manager: FocusManager, gate: Gate, leave: () -> Unit): Boolean {
+private fun reachableKey(event: KeyEvent, edge: TvReach.Edge, spot: TvReach.Spot, manager: FocusManager, gate: Gate, leave: () -> Unit): Boolean {
     val dir = arrow(event) ?: return false
     if (event.type != KeyEventType.KeyDown) return true
     val outward = if (edge == TvReach.Edge.Top) FocusDirection.Up else FocusDirection.Down
     val inward = if (edge == TvReach.Edge.Top) FocusDirection.Down else FocusDirection.Up
+    if (dir == outward || dir == inward) {
+        // With several cards stacked on the edge, the outward arrow steps to the next older one and
+        // the inward arrow back to the next newer one; the end of the stack keeps (outward) or
+        // leaves (inward).
+        val next = TvReach.neighbour(spot, older = dir == outward)
+        if (next != null && runCatching { next.requestFocus() }.getOrDefault(false)) return true
+    }
     if (dir == inward) {
         leave()
         return true

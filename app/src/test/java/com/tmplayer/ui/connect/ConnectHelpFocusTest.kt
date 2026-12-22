@@ -269,9 +269,16 @@ class ConnectHelpFocusTest {
         rule.waitForIdle()
         val first = listOf(L.commonTryAgain, "Undo").filter { runCatching { rule.onNodeWithText(it).assertIsFocused() }.isSuccess }
         assertEquals("Up from the page goes into one notice: $first", 1, first.size)
-        // Known gap (N4 review): TvReach.enter takes the newest Top spot, so with a toast up Up lands
-        // on the toast and a second Up stays there: the banner is not reachable. Needs a TvReach change.
         assertEquals("the newest notice (the toast) takes the first Up", listOf("Undo"), first)
+        rule.onNodeWithText("Undo").performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        rule.onNodeWithText(L.commonTryAgain).assertIsFocused()
+        rule.onNodeWithText(L.commonTryAgain).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        rule.onNodeWithText(L.commonTryAgain).assertIsFocused()
+        rule.onNodeWithText(L.commonTryAgain).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Undo").assertIsFocused()
     }
 
     @Test
