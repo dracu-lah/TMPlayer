@@ -207,8 +207,8 @@ class BackupTest {
         val current = MetaSettings(searchOnlyMine = true)
         assertTrue("a skipped value leaves the choice as it was", Backups.metadataAfter(current, backup).searchOnlyMine)
         val on = (Backups.decode("""{"format": "tmplayer-backup", "version": 1, "metadata": {"search_only_mine": true}}""") as BackupRead.Ok).backup
-        assertTrue(Backups.metadataAfter(MetaSettings(), on).searchOnlyMine)
-        assertEquals(1, Backups.plan(on, emptyMap(), emptyMap(), MetaSettings()).settingsChanged)
+        assertTrue(Backups.metadataAfter(MetaSettings(searchOnlyMine = false), on).searchOnlyMine)
+        assertEquals(1, Backups.plan(on, emptyMap(), emptyMap(), MetaSettings(searchOnlyMine = false)).settingsChanged)
     }
 
     @Test

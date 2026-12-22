@@ -93,6 +93,7 @@ class SearchOnlyMyChatsTest {
     @Test
     fun `on, no title is asked, shown or looked up, and the videos are the same`() = runTest(dispatcher) {
         val off = model(FakeTitles(PosterChoices.Found(listOf(nightTrain))))
+        off.setOnlyMyChats(false)
         off.type("night train")
         advanceUntilIdle()
 
@@ -152,6 +153,7 @@ class SearchOnlyMyChatsTest {
     fun `switching it on clears the titles on screen and off asks for them again`() = runTest(dispatcher) {
         val titles = FakeTitles(PosterChoices.Found(listOf(nightTrain)))
         val search = model(titles)
+        search.setOnlyMyChats(false)
         search.type("night train")
         advanceUntilIdle()
         search.openWhereToWatch(nightTrain)
