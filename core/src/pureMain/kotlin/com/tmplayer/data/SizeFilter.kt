@@ -50,12 +50,6 @@ object SizeFilter {
     const val DEFAULT_MAX = CEILING
 
     /**
-     * A file passes when it sits inside the bounds.
-     *
-     * Files of unknown size always pass: Telegram sometimes reports zero for a document, and
-     * hiding something because it could not be measured would silently lose real videos.
-     */
-    /**
      * [items] within the limits, a piece of a cut video judged by the set it belongs to: asked
      * before [SplitPieces.join], a small last piece would else be lost and the video left short.
      */
@@ -71,6 +65,12 @@ object SizeFilter {
         }
     }
 
+    /**
+     * A file passes when it sits inside the bounds.
+     *
+     * Files of unknown size always pass: Telegram sometimes reports zero for a document, and
+     * hiding something because it could not be measured would silently lose real videos.
+     */
     fun matches(sizeBytes: Long, minBytes: Long, maxBytes: Long): Boolean {
         if (sizeBytes <= 0) return true
         if (sizeBytes < minBytes) return false

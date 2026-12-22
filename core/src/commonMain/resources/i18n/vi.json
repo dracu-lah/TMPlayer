@@ -2370,6 +2370,7 @@
     "already_downloading": "Đang tải xuống rồi",
     "already_in_downloads": "Đã có trong Tải xuống",
     "always_on_top": "Luôn ở trên cùng",
+    "archive_videos": "{count, plural, other {Tệp nén này có # video, đang phát video lớn nhất.}}",
     "asking_again": "Đang hỏi lại Telegram về video này…",
     "audio": "Âm thanh",
     "audio_delay": "Độ trễ âm thanh {delay}",

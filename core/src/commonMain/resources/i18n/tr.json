@@ -2370,6 +2370,7 @@
     "already_downloading": "Zaten indiriliyor",
     "already_in_downloads": "Zaten İndirilenler'de",
     "always_on_top": "Her zaman üstte",
+    "archive_videos": "{count, plural, one {Bu arşivde # video var, en büyüğü oynatılıyor.} other {Bu arşivde # video var, en büyüğü oynatılıyor.}}",
     "asking_again": "Bu video için Telegram'a yeniden soruluyor…",
     "audio": "Ses",
     "audio_delay": "Ses gecikmesi {delay}",

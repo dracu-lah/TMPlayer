@@ -222,6 +222,7 @@ export function Player(props: {
             // short of a volume, which its headers name when the set's own numbers do not.
             if (set?.firstMissing && (!zipped || j.missingPart)) setNotice(t('player.pieces_up_to', { number: set.firstMissing, total: set.total }))
             else if (j.missingPart) setNotice(t('player.rar_part_missing', { number: j.missingPart }))
+            else if (j.videos > 1) setNotice(t('player.archive_videos', { count: j.videos }))
         } catch (e) {
             j.close()
             throw e

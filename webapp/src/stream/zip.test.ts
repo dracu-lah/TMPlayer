@@ -2,7 +2,7 @@
 // `node --test "src/stream/*.test.ts"` (pnpm test:stream).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bestVideo, blockedVideo, blockerOf, dataOffset, looksLikeZip, MAX_ENTRIES, TAIL_READ, zipEntries, type ZipEntry, type ZipSource } from './zip.ts'
+import { bestVideo, blockedVideo, blockerOf, dataOffset, looksLikeZip, MAX_ENTRIES, TAIL_READ, videoCount, zipEntries, type ZipEntry, type ZipSource } from './zip.ts'
 
 interface Item {
     name: string
@@ -314,4 +314,9 @@ test('truncated at every length, a flipped byte anywhere and random bytes never 
     nasty.fill(0, 382, 400)
     nasty.fill(0xff, 388, 396)
     assert.equal(await zipEntries(over(nasty)), null)
+})
+
+test('the videos an archive names are counted, a Mac\'s shadow files are not', () => {
+    const entries = ['S01E01.mkv', 'S01E02.MKV', '__MACOSX/._S01E01.mkv', 'x/._S01E02.mkv', 'info.txt', 'folder/'].map((name) => ({ name }) as ZipEntry)
+    assert.equal(videoCount(entries), 2)
 })

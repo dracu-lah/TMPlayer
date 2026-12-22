@@ -2370,6 +2370,7 @@
     "already_downloading": "Déjà en téléchargement",
     "already_in_downloads": "Déjà dans Téléchargements",
     "always_on_top": "Toujours au premier plan",
+    "archive_videos": "{count, plural, one {Cette archive contient # vidéo, la plus grande est lue.} many {Cette archive contient # vidéos, la plus grande est lue.} other {Cette archive contient # vidéos, la plus grande est lue.}}",
     "asking_again": "Nouvelle demande de cette vidéo à Telegram…",
     "audio": "Audio",
     "audio_delay": "Décalage audio {delay}",

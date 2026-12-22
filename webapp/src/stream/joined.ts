@@ -6,7 +6,7 @@
 //
 // No imports of reader.ts but its types, so a Node test can run it against in-memory pieces.
 import type { MediaFile } from './reader'
-import { bestVideo, blockedVideo, blockerOf, dataOffset, endIsMissing, looksLikeVideo, looksLikeZip, zipEntries, type ZipSource } from './zip.ts'
+import { bestVideo, blockedVideo, blockerOf, dataOffset, endIsMissing, looksLikeVideo, looksLikeZip, videoCount, zipEntries, type ZipSource } from './zip.ts'
 import { followVolumes, looksLikeRar, MAX_VOLUMES, rarWalk, splitVideo, volumeOf, type RarEntry } from './rar.ts'
 
 const KiB = 1024
@@ -90,6 +90,8 @@ export class JoinedFile implements MediaFile {
 
     /** The first volume of a RAR set the video goes on into and that is not here (counted from 1), set by mountZip; 0 for none. */
     missingPart = 0
+    /** How many videos the archive playing names. */
+    videos = 1
 
     /** Every piece's bytes added up, whatever the window shows. */
     get joinedSize(): number {
@@ -445,6 +447,7 @@ export async function mountZip(file: JoinedFile, expectZip: boolean, volumes = f
     } catch (e) {
         throw new ZipProblem('unreadable', e)
     }
+    file.videos = videoCount(entries)
     return true
 }
 
@@ -506,5 +509,6 @@ async function mountRar(file: JoinedFile, volumes: boolean): Promise<boolean> {
     } catch (e) {
         throw problem('unreadable', e)
     }
+    file.videos = videoCount(entries)
     return true
 }

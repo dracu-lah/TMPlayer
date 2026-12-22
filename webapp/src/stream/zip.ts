@@ -68,6 +68,12 @@ export function isVideoName(name: string): boolean {
     return dot >= 0 && VIDEO_EXTENSIONS.has(leaf.slice(dot + 1).toLowerCase())
 }
 
+/** The videos an archive names; a Mac's "._" shadow files are none. */
+export function videoCount(entries: ZipEntry[]): number {
+    const real = (name: string) => !name.startsWith('__MACOSX/') && !name.slice(name.lastIndexOf('/') + 1).startsWith('._')
+    return entries.filter((e) => isVideoName(e.name) && real(e.name)).length
+}
+
 /** The one video to play out of an archive: the largest stored entry that is a video. */
 export function bestVideo(entries: ZipEntry[]): ZipEntry | null {
     let best: ZipEntry | null = null

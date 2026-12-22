@@ -2370,6 +2370,7 @@
     "already_downloading": "이미 다운로드 중",
     "already_in_downloads": "이미 다운로드에 있음",
     "always_on_top": "항상 위에 표시",
+    "archive_videos": "{count, plural, other {이 압축 파일에는 동영상이 #개 있습니다. 가장 큰 것을 재생합니다.}}",
     "asking_again": "Telegram에 이 영상을 다시 요청하는 중…",
     "audio": "오디오",
     "audio_delay": "오디오 지연 {delay}",

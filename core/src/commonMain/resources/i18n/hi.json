@@ -2370,6 +2370,7 @@
     "already_downloading": "पहले से डाउनलोड हो रहा है",
     "already_in_downloads": "पहले से डाउनलोड में है",
     "always_on_top": "हमेशा ऊपर",
+    "archive_videos": "{count, plural, one {इस आर्काइव में # वीडियो है, सबसे बड़ा चल रहा है।} other {इस आर्काइव में # वीडियो हैं, सबसे बड़ा चल रहा है।}}",
     "asking_again": "Telegram से यह वीडियो फिर माँगा जा रहा है…",
     "audio": "ऑडियो",
     "audio_delay": "ऑडियो देरी {delay}",

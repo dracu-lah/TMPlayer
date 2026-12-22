@@ -2370,6 +2370,7 @@
     "already_downloading": "Sudah diunduh",
     "already_in_downloads": "Sudah ada di Unduhan",
     "always_on_top": "Selalu di atas",
+    "archive_videos": "{count, plural, other {Arsip ini berisi # video, memutar yang terbesar.}}",
     "asking_again": "Meminta video ini lagi ke Telegram…",
     "audio": "Audio",
     "audio_delay": "Jeda audio {delay}",

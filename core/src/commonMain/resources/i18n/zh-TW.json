@@ -2370,6 +2370,7 @@
     "already_downloading": "已在下載",
     "already_in_downloads": "已在「下載」中",
     "always_on_top": "永遠在最上層",
+    "archive_videos": "{count, plural, other {此壓縮檔裡有 # 部影片，正在播放最大的那部。}}",
     "asking_again": "正在再次向 Telegram 要求這部影片…",
     "audio": "音訊",
     "audio_delay": "音訊延遲 {delay}",

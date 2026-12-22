@@ -59,7 +59,9 @@ object RarArchive {
         // The video goes on into a next volume: one of a set handed over alone (the others not in
         // the chat, or named `.r00`, which is not followed). Its own part plays up to the next.
         splitVideo(entries)?.let { video -> return followVolumes(video, listOf(entries), listOf(0L), listOf(source.size)) }
-        ZipArchive.bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it, rar = true) }
+        ZipArchive.bestVideo(entries)?.let {
+            return ZipVerdict(ZipVerdict.Kind.Playable, it, rar = true, videos = ZipArchive.videoCount(entries))
+        }
         return blockedVerdict(entries)
     }
 

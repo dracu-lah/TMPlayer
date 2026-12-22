@@ -2370,6 +2370,7 @@
     "already_downloading": "Už se stahuje",
     "already_in_downloads": "Už je ve Stažených",
     "always_on_top": "Vždy nahoře",
+    "archive_videos": "{count, plural, one {Tento archiv obsahuje # video, přehrává se největší.} few {Tento archiv obsahuje # videa, přehrává se největší.} many {Tento archiv obsahuje # videa, přehrává se největší.} other {Tento archiv obsahuje # videí, přehrává se největší.}}",
     "asking_again": "Znovu se ptám Telegramu na toto video…",
     "audio": "Zvuk",
     "audio_delay": "Zpoždění zvuku {delay}",
