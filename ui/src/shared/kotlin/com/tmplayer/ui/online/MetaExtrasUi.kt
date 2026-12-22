@@ -317,7 +317,7 @@ private fun ScoreItem(
 }
 
 /** Brand names stay as the sites write them, in every language. */
-private fun scoreSiteName(source: ScoreSource): String = when (source) {
+internal fun scoreSiteName(source: ScoreSource): String = when (source) {
     ScoreSource.Imdb -> "IMDb"
     ScoreSource.RottenTomatoes -> "Rotten Tomatoes"
     ScoreSource.Metacritic -> "Metacritic"

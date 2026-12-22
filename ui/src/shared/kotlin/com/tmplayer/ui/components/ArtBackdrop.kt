@@ -165,7 +165,7 @@ data class BackdropSource(
  * the one before. [drawn] is the frame's measured width in pixels, which the desktop fetches for.
  */
 @Composable
-internal fun rememberBackdropArt(source: BackdropSource, drawn: Int): BackdropArt? {
+fun rememberBackdropArt(source: BackdropSource, drawn: Int): BackdropArt? {
     val hidden = source.gated?.let { SensitiveGate.hidden(it) } == true
     // An uploader's logo is no backdrop: with the Telegram picture left out, the online art or
     // the generated cover stands (T37).
@@ -327,7 +327,7 @@ private const val TV_BACKDROP_MAX = 1920
 
 /** How wide the Home carousel's picture was last drawn, in pixels: what [prefetchBackdrop] decodes for. Set by [EdgeBackdrop]. */
 @Volatile
-internal var edgeDrawnWidth = 0
+var edgeDrawnWidth = 0
 
 /**
  * Fetches and decodes ahead the picture [EdgeBackdrop] would draw first for a video, at the width
