@@ -29,6 +29,7 @@ object Build {
 
     object VERSION {
         const val SDK_INT: Int = 36
+        const val MEDIA_PERFORMANCE_CLASS: Int = 0
         val RELEASE: String get() = UIDevice.currentDevice.systemVersion
         val INCREMENTAL: String get() = UIDevice.currentDevice.systemVersion
 

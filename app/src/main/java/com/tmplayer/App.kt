@@ -60,7 +60,7 @@ class App : Application() {
         com.tmplayer.ui.theme.Frost.startsOn = false
         com.tmplayer.ui.theme.Frost.deviceCapable = runCatching {
             val peak = (getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
-                .getDisplay(android.view.Display.DEFAULT_DISPLAY).supportedModes.maxOf { it.refreshRate }
+                .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.supportedModes?.maxOf { it.refreshRate } ?: 60f
             val perfClass = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) android.os.Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0
             val lowRam = (getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
             com.tmplayer.ui.theme.Frost.capableOfBlur(peak, perfClass, lowRam)
