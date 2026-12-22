@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.ChatCount
@@ -56,9 +58,13 @@ class ChatPickerScaleTest {
         reset()
     }
 
+    private val models = mutableListOf<ChatListViewModel>()
+
     @After fun tearDown() {
         // Reset before Main: collectors left on Main by earlier classes must find a dispatcher (see HomeScaleTest).
         reset()
+        // Left collecting, a model is resumed while a later test sets the main dispatcher.
+        models.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
         dir.deleteRecursively()
     }
@@ -114,7 +120,7 @@ class ChatPickerScaleTest {
         val store = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
         store.saveChatSnapshot(account.mainList())
         val opened = System.nanoTime()
-        val list = ChatListViewModel(store)
+        val list = ChatListViewModel(store).also(models::add)
         val shown = inRealTime { list.everything.first { it.isNotEmpty() } }
         val readMs = (System.nanoTime() - opened) / 1_000_000
         val rows = ChatPicking.rows(shown, added = emptySet())
