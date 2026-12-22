@@ -38,6 +38,7 @@ import com.tmplayer.data.SearchSuggestions
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.Td
 import com.tmplayer.data.TitleHit
+import com.tmplayer.i18n.Strings
 import com.tmplayer.online.PosterChoice
 import com.tmplayer.online.PosterChoices
 import com.tmplayer.online.WhereToWatch
@@ -185,6 +186,17 @@ class OnlineTitles(private val metadata: () -> OnlineMetadata?) : TitleSource {
 
     override suspend fun whereToWatch(title: PosterChoice): WhereToWatch =
         if (PlayPolicy.storeBuild) WhereToWatch.Off else metadata()?.whereToWatch(title) ?: WhereToWatch.Off
+}
+
+/**
+ * What a search that matched nothing says first. With no online titles (the default, lookups off,
+ * the Play build) it says plainly that the words are not in the viewer's chats, or in the added ones
+ * while those alone were searched. With [otherKinds] something did match, under another kind.
+ */
+fun GlobalSearchState.nothingFoundTitle(s: Strings, otherKinds: Boolean): String = when {
+    otherKinds || !(onlyMyChats || titleLookup == TitleLookup.Off) -> s.searchNone(query.text)
+    noneAddedNote -> s.searchNoneInAdded(query.text)
+    else -> s.searchNoneInChats(query.text)
 }
 
 /** How the title lookup above the cards stands (HX41). */
@@ -335,6 +347,8 @@ data class GlobalSearchState(
      * Clear filters is pressed.
      */
     val chatsFirst: Boolean = false,
+    /** "Search only my chats" is on ([com.tmplayer.online.MetaSettings.searchOnlyMine]). */
+    val onlyMyChats: Boolean = true,
 ) {
     /**
      * "Nothing found" may be said: the list is empty and every chat was read. Never while a chat
@@ -1097,13 +1111,13 @@ class GlobalSearchViewModel(
      * from the setting as it changes; the videos found in the viewer's chats are the same either way.
      */
     @Volatile
-    private var onlyMyChats: Boolean = false
+    private var onlyMyChats: Boolean = true
 
     /** Applies the setting now: turning it on clears the titles on screen, turning it off asks for them again. */
     fun setOnlyMyChats(on: Boolean) {
         if (onlyMyChats == on) return
         onlyMyChats = on
-        if (on) _state.update { it.copy(watching = null) }
+        _state.update { it.copy(onlyMyChats = on, watching = if (on) null else it.watching) }
         findTitles(settle = 0, force = true)
     }
 
@@ -1224,6 +1238,7 @@ class GlobalSearchViewModel(
                 addedOnly = addedOnlyNow(),
                 allChatsOn = allChatsNow(),
                 chatsFirst = now.chatsFirst,
+                onlyMyChats = onlyMyChats,
                 tooShort = tooShort,
             )
             return
@@ -1246,6 +1261,7 @@ class GlobalSearchViewModel(
             addedOnly = addedOnlyNow(),
                 allChatsOn = allChatsNow(),
             everyChat = everyChat,
+            onlyMyChats = onlyMyChats,
             // The titles stay up until the new words' own answer replaces them ([findTitles]).
             titles = now.titles,
             titleLookup = now.titleLookup,

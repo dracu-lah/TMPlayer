@@ -1,5 +1,7 @@
 package com.tmplayer.ui.downloads
 
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -233,6 +235,32 @@ class DownloadCardsRenderTest {
         assertEquals(listOf("delete"), calls)
         // Robolectric gives a popup no window focus to hand back, so where focus lands is a device check.
         assertEquals(0, rule.onAllNodes(hasText(L.commonDelete)).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `a video still arriving says its state once, not again on its picture`() {
+        // The queue a picture's corner badge reads.
+        OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = DownloadRequest.from(
+                    MediaItem(
+                        chatId = 2, messageId = 9, fileId = 9, title = "Mountain railway", sizeBytes = 1_500L * 1024 * 1024, durationSec = 0,
+                        mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+                    ),
+                    "Travel clips",
+                ),
+                downloadedBytes = 600L * 1024 * 1024, totalBytes = 1_500L * 1024 * 1024,
+                stage = OfflineDownloads.Stage.Paused,
+            ),
+        )
+        try {
+            show(tv = false)
+            rule.onAllNodesWithText(L.gridStagePausedLong, useUnmergedTree = true).assertCountEquals(0)
+            shot("cards-phone-active.png")
+        } finally {
+            OfflineDownloads.forget(9)
+        }
     }
 
     @Test

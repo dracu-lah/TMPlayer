@@ -686,12 +686,6 @@ internal fun TvSearchScreen(
                         Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             val hidden = state.hiddenBy
                             val otherKinds = GlobalSearch.hasOtherKindResults(state.groups, state.filters, state.query, chatMatches.size)
-                            // The empty pages' picture, never focusable: the remote stays on the keyboard
-                            // and the pills below, in the order they always had.
-                            com.tmplayer.ui.components.EmptyArt(
-                                if (hidden.isNotEmpty()) TmIcons.FilterHorizontal else TmIcons.SearchRemove,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
                             if (otherKinds) {
                                 TvOtherKinds { onFilters(state.filters.copy(kind = SearchKind.All)) }
                             }
@@ -701,7 +695,7 @@ internal fun TvSearchScreen(
                             } else {
                                 // A pasted post link is answered by "Open this post"; its words tidy away to nothing, so no "Nothing found for ''" beside it.
                                 val linkOnly = GlobalSearch.isLinkOnly(text)
-                                if (!linkOnly) Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text)
+                                if (!linkOnly) Text(state.nothingFoundTitle(s, otherKinds), style = MaterialTheme.typography.titleMedium, color = Tone.text)
                                 if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
                                 // Nothing in the chats the viewer chose: the way to choose more (HX62).
                                 if (state.noneAddedNote) Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
@@ -773,8 +767,11 @@ internal fun TvSearchScreen(
                 }
             }
         }
-        // A fixed height, so the list above never moves as the remote does.
-        DetailsStrip(focusedGroup?.takeIf { g -> shown.any { it.key == g.key } }, briefs)
+        // A fixed height, so the list above never moves as the remote does. Nothing found has no
+        // picture and no strip, so its pills are on screen at once (540 dp).
+        if (text.isBlank() || !state.nothingFound) {
+            DetailsStrip(focusedGroup?.takeIf { g -> shown.any { it.key == g.key } }, briefs)
+        }
         }
     }
     }

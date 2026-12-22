@@ -74,6 +74,10 @@ object PlayAll {
         armed = request
     }
 
+    /** Whether the press now waiting is Play all or Shuffle for this video, without taking it. */
+    fun isArmed(chatId: Long, messageId: Long): Boolean =
+        armed?.let { it.chatId == chatId && it.messageId == messageId } == true
+
     /**
      * The press for the video [chatId] and [messageId], once: a player that opens any other video
      * (a different press, a share, a resume) takes nothing, and a second open of the same video is

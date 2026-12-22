@@ -85,6 +85,7 @@ object RoomOnDisk {
         item: MediaItem,
         alreadyCached: Boolean,
         partialBytes: Long,
+        lowStorageAllowed: Boolean = true,
     ): Decision = withContext(Dispatchers.IO) {
         decide(
             item = item,
@@ -94,6 +95,7 @@ object RoomOnDisk {
             loadSettings = { SettingsStore(context) },
             resolveFileId = { record -> Td.currentFileId(record.chatId, record.messageId, record.fileId) },
             downloadedBytes = { fileId -> Td.localDownloadedBytes(fileId) },
+            lowStorageAllowed = lowStorageAllowed,
         )
     }
 
@@ -106,6 +108,8 @@ object RoomOnDisk {
         resolveFileId: suspend (ResumeRecord) -> Int,
         downloadedBytes: suspend (Int) -> Long,
         measureKept: (suspend (SettingsStore) -> Long)? = null,
+        /** False for a stream to another app, which keeps what it reads whatever Low storage mode says. */
+        lowStorageAllowed: Boolean = true,
     ): Decision = coroutineScope {
         if (alreadyCached) return@coroutineScope Decision(CacheShelf.Plan.Proceed, emptyMap())
         val free = readFreeBytes()
@@ -136,7 +140,7 @@ object RoomOnDisk {
         // room for all of it; anything else is a stream, which Low storage mode lets start on room
         // for its rolling window alone, and which is offered the mode when that is all it lacks.
         val kept = runCatching { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
-        val lowStorage = !kept && runCatching { settings.lowStorageModeNow() }.getOrDefault(false)
+        val lowStorage = lowStorageAllowed && !kept && runCatching { settings.lowStorageModeNow() }.getOrDefault(false)
         val plan = CacheShelf.plan(
             targetFileId = item.fileId,
             targetSizeBytes = item.sizeBytes,

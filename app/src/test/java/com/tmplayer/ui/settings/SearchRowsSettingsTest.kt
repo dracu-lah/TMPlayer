@@ -141,21 +141,21 @@ class SearchRowsSettingsTest {
             assertTrue("$title $box runs off the right of $width", box.right <= width + 0.5f)
             assertTrue("$title has a size", box.width > 0f && box.height > 0f)
             assertEquals(Role.Switch, node.config.getOrNull(SemanticsProperties.Role))
-            // Hide small clips is on by default (the smallest video shown is 50 MB); Search only my chats is off.
-            if (title == L.settingsHideSmallClips) rule.onAllNodes(row(title)).onFirst().assertIsOn() else rule.onAllNodes(row(title)).onFirst().assertIsOff()
+            // Both are on by default: the smallest video shown is 50 MB, and search reads the viewer's chats alone.
+            rule.onAllNodes(row(title)).onFirst().assertIsOn()
         }
         rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().performClick()
         rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == 0L }
-        rule.waitForIdle()
-        rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().assertIsOff()
+        // The switch redraws once the stored value reaches the screen: a slow runner is a frame behind.
+        rule.waitUntil(5_000) { runCatching { rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().assertIsOff() }.isSuccess }
         rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().performClick()
-        rule.waitUntil(5_000) { OnlineMetadata.current!!.settings.value.searchOnlyMine }
-        rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().assertIsOn()
+        rule.waitUntil(5_000) { !OnlineMetadata.current!!.settings.value.searchOnlyMine }
+        rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().assertIsOff()
         // On again: the floor is the clip floor, and the other choice is switched back off.
         rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().performClick()
         rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == SizeFilter.CLIP_MIN }
         rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().performClick()
-        rule.waitUntil(5_000) { !OnlineMetadata.current!!.settings.value.searchOnlyMine }
+        rule.waitUntil(5_000) { OnlineMetadata.current!!.settings.value.searchOnlyMine }
     }
 
     @Test
@@ -258,7 +258,7 @@ class SearchRowsSettingsTest {
         reveal(row(L.metadataSearchOnlyMine))
         rule.onNode(row(L.metadataSearchOnlyMine)).requestFocus()
         rule.onNode(row(L.metadataSearchOnlyMine)).performKeyInput { pressKey(Key.Enter) }
-        rule.waitUntil(5_000) { OnlineMetadata.current!!.settings.value.searchOnlyMine }
+        rule.waitUntil(5_000) { !OnlineMetadata.current!!.settings.value.searchOnlyMine }
         rule.onNode(row(L.metadataSearchOnlyMine)).assertIsFocused()
         assertTrue("the first switch kept its own state", !SizeFilter.hidesSmallClips(runBlocking { settings.minSizeBytes.first() }))
     }
