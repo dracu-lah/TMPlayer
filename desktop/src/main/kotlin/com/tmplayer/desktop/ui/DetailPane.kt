@@ -632,7 +632,16 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
  * window's dim, as wide as a reading column and no taller than its content or most of the window.
  * Esc or a click outside closes it.
  */
-val DesktopSheetHost = com.tmplayer.ui.components.SheetHost { onDismiss, _, content -> DesktopSheet(onDismiss, content) }
+val DesktopSheetHost = com.tmplayer.ui.components.SheetHost { onDismiss, _, content ->
+    // The phone sheet has Close at the end of its handle row; this card has it at the same corner.
+    val close = !com.tmplayer.ui.components.LocalSheetOwnsClose.current
+    DesktopSheet(onDismiss) {
+        if (close) {
+            com.tmplayer.ui.components.CloseButton(onDismiss, Modifier.align(Alignment.End).padding(top = 4.dp, end = 8.dp))
+        }
+        content()
+    }
+}
 
 @Composable
 internal fun DesktopSheet(onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {

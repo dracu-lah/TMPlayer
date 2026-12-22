@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -112,7 +113,7 @@ internal fun tvSheetWidth(screen: Dp): Dp = (screen * 0.4583f).coerceIn(400.dp, 
  * One column the remote walks with Up and Down, stopping at its two ends (no wrap): the header (the
  * picture, the name, the @username; not a stop), then Favourites, History and Watch later, then
  * Settings, Switch or add account (Add account with one profile), Refresh where the page has one and
- * the update when there is one, then the version, the app's tile and "v1.28.7", which opens About.
+ * the update when there is one, then, at the foot, the version (the app's tile and "v1.28.7", which opens About) and Close.
  * The viewing counts ride on the rows they belong to. Sign out is in Settings, Account, behind the
  * Settings PIN. The first row has the focus on open; Back or Menu close it and the caller puts the
  * remote back on the picture. The focus look is the shared one ([focusRingOnTv] and the focus fill);
@@ -319,20 +320,28 @@ internal fun SheetPanel(
                         SheetRow("update", TmIcons.Refresh, s.navUpdate, updateVersion, onUpdate, ink = Tone.caution)
                     }
                     Divider()
-                    // The version: the app's tile and "v1.28.7"; OK opens About. The last stop, which Down stops at.
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) true else false
-                            }
-                            .testTag(TV_ACCOUNT_VERSION_TAG),
-                    ) {
-                        com.tmplayer.ui.components.VersionMark(
-                            info = com.tmplayer.ui.components.rememberVersionInfo(),
-                            tv = true,
-                            onClick = onAbout,
-                            onClickLabel = s.settingsAbout,
+                    // One line for the foot, so Close costs the column no height: the version (opens About) and
+                    // Close, the way out and the last stop, which Down stops at. Back and Menu close too.
+                    val closeStop = remember { FocusRequester() }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .focusProperties { down = closeStop }
+                                .testTag(TV_ACCOUNT_VERSION_TAG),
+                        ) {
+                            com.tmplayer.ui.components.VersionMark(
+                                info = com.tmplayer.ui.components.rememberVersionInfo(),
+                                tv = true,
+                                onClick = onAbout,
+                                onClickLabel = s.settingsAbout,
+                            )
+                        }
+                        com.tmplayer.ui.components.CloseButton(
+                            onClose,
+                            Modifier
+                                .focusRequester(closeStop)
+                                .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown },
                         )
                     }
                 }

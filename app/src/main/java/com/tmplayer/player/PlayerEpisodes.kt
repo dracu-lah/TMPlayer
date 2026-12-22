@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.tmplayer.ui.components.CloseButton
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.keepScrollInSheet
 import com.tmplayer.ui.components.rememberLessMotion
@@ -127,7 +128,7 @@ class PlayerEpisodes(
         if (phone && upright) {
             // A phone held upright: the bottom sheet, as the player's More panel is. The video stays
             // playing behind it; swiping it down, the scrim and Back all close it.
-            PhoneSheet(onDismissRequest = ::close) {
+            PhoneSheet(onDismissRequest = ::close, closeButton = false) {
                 EpisodesPanel(
                     state = state,
                     watch = watch,
@@ -137,7 +138,7 @@ class PlayerEpisodes(
                         .height((screen.screenHeightDp * SHEET_HEIGHT).dp)
                         .keepScrollInSheet(),
                     contentPadding = 16.dp,
-                    trailing = { CloseButton() },
+                    trailing = { CloseButton(::close) },
                 )
             }
         } else {
@@ -192,22 +193,18 @@ class PlayerEpisodes(
                     )
                     .padding(start = 20.dp, end = if (touch) 8.dp else 16.dp, top = 12.dp),
             ) {
-                EpisodesPanel(
-                    state = state,
-                    watch = watch,
-                    actions = actions,
-                    // A tablet and a phone keep their close button; a remote has Back.
-                    trailing = { if (touch) CloseButton() },
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun CloseButton() {
-        com.tmplayer.ui.components.IconTip(LocalStrings.current.commonClose, side = com.tmplayer.ui.components.TipSide.Below) {
-            PressIconButton(onClick = ::close) {
-                Icon(TmIcons.Close, contentDescription = LocalStrings.current.commonClose, tint = Tone.text)
+                Column {
+                    EpisodesPanel(
+                        state = state,
+                        watch = watch,
+                        actions = actions,
+                        modifier = Modifier.weight(1f),
+                        // A tablet and a phone have Close in the header; a television has it at the foot.
+                        trailing = { if (touch) CloseButton(::close) },
+                    )
+                    // A television's way out, last in the remote's walk; Back closes too.
+                    if (!touch) com.tmplayer.ui.components.CloseButton(::close, Modifier.align(Alignment.End).padding(vertical = 8.dp))
+                }
             }
         }
     }

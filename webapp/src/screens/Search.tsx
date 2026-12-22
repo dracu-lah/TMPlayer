@@ -197,7 +197,7 @@ export function Search() {
                     <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
                 </Show>
                 <Show when={noMatch()}>
-                    <EmptyState icon={Search01Icon} title={t('search.none', { query: params.q!.trim() })} detail={offerOthers() ? [t('search.none_detail'), t('search.none_added')] : t('search.none_detail')}>
+                    <EmptyState icon={Search01Icon} title={t(offerOthers() ? 'search.none_in_added' : 'search.none_in_chats', { query: params.q!.trim() })} detail={offerOthers() ? [t('search.none_detail'), t('search.none_added')] : t('search.none_detail')}>
                         <button class="primary" type="button" onClick={clear}>{t('browse.clear_search')}</button>
                         <A class="outline-button" href="/added-chats">{t('picker.add_more')}</A>
                         {/* "or search your other chats this once" only while that is still on offer, never after it ran. */}

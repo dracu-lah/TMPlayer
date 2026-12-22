@@ -213,7 +213,7 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
             )
         } else {
             // A swipe or a tap outside puts the ask off; the Back button first walks a step back.
-            PhoneSheet(onDismissRequest = host::putOff) {
+            PhoneSheet(onDismissRequest = host::putOff, closeButton = false) {
                 BackHandler(enabled = ask.step != SponsorStep.Intro) { host.back() }
                 SponsorSheet(
                     way = way,
@@ -260,7 +260,7 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
                 form = DeviceForm.Tv,
             )
         } else {
-            PhoneSheet(onDismissRequest = done) {
+            PhoneSheet(onDismissRequest = done, closeButton = false) {
                 SponsorThanks(
                     start = thanks,
                     onSupported = host::supported,

@@ -66,7 +66,7 @@ test.describe('the palette at the desktop layout', () => {
         await expect(page.getByRole('heading', { name: /^Videos? in your chats \(\d+\)$/ })).toBeVisible({ timeout: 20_000 })
         await expect(page.locator('.palette-chips').getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
         // Shows hides plain files; Films and Chats tabs are present; Clear filters brings them back.
-        await expect(page.locator('.palette-chips').getByRole('button', { name: 'Films', exact: true })).toBeVisible()
+        await expect(page.locator('.palette-chips').getByRole('button', { name: 'Single videos', exact: true })).toBeVisible()
         await expect(page.locator('.palette-chips').getByRole('button', { name: 'Chats', exact: true })).toBeVisible()
         await page.locator('.palette-chips').getByRole('button', { name: 'Shows' }).click()
         await expect(page.locator('.search-other-kinds')).toBeVisible()
@@ -157,7 +157,7 @@ test.describe('the palette at the desktop layout', () => {
         await page.goto('/search')
         await field(page).fill('zzzz nothing')
         await expect(page.locator('.palette .empty-state')).toBeVisible({ timeout: 20_000 })
-        await expect(page.locator('.palette .empty-title')).toHaveText('Nothing found for “zzzz nothing”')
+        await expect(page.locator('.palette .empty-title')).toHaveText('No video in your chats matches “zzzz nothing”')
         await page.getByRole('button', { name: 'Clear search' }).last().click()
         await expect(field(page)).toHaveValue('')
     })
