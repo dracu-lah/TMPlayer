@@ -6,6 +6,7 @@ import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.MediaItem
+import com.tmplayer.i18n.L
 import com.tmplayer.online.MetaQuery
 import com.tmplayer.online.PosterChoice
 import com.tmplayer.online.PosterChoices
@@ -78,7 +79,7 @@ class SearchOnlyMyChatsTest {
         GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 100, cache = null, titleSource = titles)
 
     @Test
-    fun `off, which is the default, names titles as before`() = runTest(dispatcher) {
+    fun `off names titles as before`() = runTest(dispatcher) {
         val titles = FakeTitles(PosterChoices.Found(listOf(nightTrain)))
         val search = model(titles)
         search.setOnlyMyChats(false)
@@ -112,6 +113,29 @@ class SearchOnlyMyChatsTest {
         advanceUntilIdle()
         assertEquals(0, titles.watchAsked)
         assertNull(on.state.value.watching)
+    }
+
+    @Test
+    fun `nothing is asked of TMDB until the setting is turned off`() = runTest(dispatcher) {
+        val titles = FakeTitles(PosterChoices.Found(listOf(harbour)))
+        val search = model(titles)
+        search.type("harbour lights")
+        advanceUntilIdle()
+        assertTrue(titles.asked.isEmpty())
+        assertTrue(search.state.value.onlyMyChats)
+        assertEquals(L.searchNoneInChats("harbour lights"), search.state.value.nothingFoundTitle(L, otherKinds = false))
+    }
+
+    @Test
+    fun `what nothing found says follows what was searched`() {
+        val own = GlobalSearchState(query = com.tmplayer.data.GlobalSearch.parse("harbour"))
+        assertEquals(L.searchNoneInChats("harbour"), own.nothingFoundTitle(L, false))
+        assertEquals(L.searchNoneInAdded("harbour"), own.copy(addedOnly = true).nothingFoundTitle(L, false))
+        assertEquals(L.searchNoneInChats("harbour"), own.copy(addedOnly = true, everyChat = true).nothingFoundTitle(L, false))
+        assertEquals("another kind matched", L.searchNone("harbour"), own.nothingFoundTitle(L, true))
+        val online = own.copy(onlyMyChats = false)
+        assertEquals(L.searchNone("harbour"), online.nothingFoundTitle(L, false))
+        assertEquals("lookups off name no titles either", L.searchNoneInChats("harbour"), online.copy(titleLookup = TitleLookup.Off).nothingFoundTitle(L, false))
     }
 
     @Test

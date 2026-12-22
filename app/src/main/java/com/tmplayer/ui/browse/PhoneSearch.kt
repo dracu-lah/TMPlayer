@@ -884,7 +884,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                     TmSecondaryButton(onClick = onClearFilters) { Text(s.searchClearFilters) }
                 } else {
                     // A pasted post link is answered by "Open this post" above; its words tidy away to nothing, so no "Nothing found for ''" beside it.
-                    if (!linkOnly) Text(s.searchNone(state.query.text), style = MaterialTheme.typography.titleMedium, color = Tone.text, textAlign = TextAlign.Center)
+                    if (!linkOnly) Text(state.nothingFoundTitle(s, otherKinds), style = MaterialTheme.typography.titleMedium, color = Tone.text, textAlign = TextAlign.Center)
                     if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
                     // Nothing in the chats the viewer chose: the way to choose more (HX62), and the
                     // one-off look at the others, rather than a dead end.
