@@ -4352,6 +4352,7 @@
     "usage_device_share": "TMPlayer bu cihazın depolamasının {percent} kadarını kullanıyor",
     "usage_device_share_tiny": "TMPlayer bu cihazın depolamasının %0,1'inden azını kullanıyor",
     "usage_empty": "Henüz bir şey depolanmadı. Oynattığın veya indirdiğin videolar burada görünür.",
+    "usage_line": "{size} kullanılıyor, depolamanın {percent} kadarı",
     "usage_share_under_one": "<%1",
     "usage_title": "Depolama kullanımı"
   },

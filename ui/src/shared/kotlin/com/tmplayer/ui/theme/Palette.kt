@@ -59,6 +59,9 @@ object Tv {
      * tile against its edge would lose its focus border and shadow.
      */
     val FocusClearance = 8.dp
+
+    /** The height of a compact pill: See all, the Downloads tabs, a card's Not now. */
+    val CompactPill = 40.dp
 }
 
 /**

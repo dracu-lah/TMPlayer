@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,6 +138,27 @@ fun HomeEmptyCard(onOpenSaved: () -> Unit, modifier: Modifier = Modifier, focus:
 }
 
 /**
+ * A television's one row hint: a small icon, the sentence and, with [onClick], a small [button] at
+ * its end. Never focusable but for that button.
+ */
+@Composable
+fun TvHintRow(text: String, button: String, onClick: (() -> Unit)?, icon: ImageVector, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Corner.Large))
+            .background(Tone.surface)
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        IconChip(icon, size = 28.dp)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.weight(1f))
+        if (onClick != null) HeroPill(label = button, onClick = onClick, icon = null, calm = true, small = true)
+    }
+}
+
+/**
  * The quiet card under Home's rows when no chat is starred: a star in an icon chip and how to
  * add one. Without [onChoose] (the television) it is never focusable: the remote has nothing to
  * do here but dismiss it, and the way to star a chat is in the chat list, which the words name. With [onChoose]
@@ -164,6 +186,12 @@ fun FavouritesHintCard(
     }
     val choose = onChoose?.let { go -> { leave(); go() } }
     val notNow = onDismiss?.let { go -> { leave(); go() } }
+    // A television's: one short row, the sentence and a small Not now at its end, whole on screen
+    // under the first row.
+    if (!touch && choose == null) {
+        TvHintRow(text, s.homeFavouritesNotNow, notNow, TmIcons.StarOutline, modifier.padding(start = start, end = end))
+        return
+    }
     Column(
         modifier
             .fillMaxWidth()

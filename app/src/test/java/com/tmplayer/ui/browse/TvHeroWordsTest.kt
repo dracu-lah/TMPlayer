@@ -136,8 +136,8 @@ class TvHeroWordsTest {
                             ) {
                                 HeroPill(label = "Play S02E01", onClick = {}, calm = true)
                                 TvDetailsPill(label = "Details", onClick = {})
-                                TvCarouselPager(count = 5, current = 0, modifier = Modifier.padding(start = 12.dp))
                             }
+                            TvCarouselPager(count = 5, current = 0, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 16.dp).height(HERO_LARGE_HEIGHT))
                         }
                         // The first row under it: its heading and first card start where the hero's words do.
                         Text("Recently added", style = MaterialTheme.typography.titleLarge, color = Tone.text, modifier = Modifier.padding(start = 48.dp, top = 24.dp))

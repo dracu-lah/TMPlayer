@@ -33,6 +33,9 @@ object HintIds {
     /** The player's first-run hint (double tap or arrows jump). Was `player_hint_seen`. */
     const val PLAYER = "player"
 
+    /** The television's Downloads: holding OK on a card opens its actions. */
+    const val DOWNLOADS_HOLD = "downloads_hold"
+
     /** The television's browse hint. Was `tv_browse_hint_seen`. */
     const val TV_BROWSE = "tv_browse"
 

@@ -4352,6 +4352,7 @@
     "usage_device_share": "TMPlayer dùng {percent} dung lượng lưu trữ của thiết bị này",
     "usage_device_share_tiny": "TMPlayer dùng chưa đến 0,1% dung lượng lưu trữ của thiết bị này",
     "usage_empty": "Chưa lưu gì. Video bạn phát hoặc tải xuống sẽ hiện ở đây.",
+    "usage_line": "Đã dùng {size}, {percent} bộ nhớ",
     "usage_share_under_one": "<1%",
     "usage_title": "Mức dùng bộ nhớ"
   },

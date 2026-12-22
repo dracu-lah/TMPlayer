@@ -104,6 +104,11 @@ object Thumbnails {
     // skips the television cut (not the "Lighter pictures" setting).
     fun lighter(maxWidth: Int, full: Boolean = false): Int = if (light || (com.tmplayer.ui.theme.Motion.television && !full)) (maxWidth * 3 / 5).coerceAtLeast(LIGHT_MIN_WIDTH).coerceAtMost(maxWidth) else maxWidth
 
+    /** A blurred copy kept under [key] ([com.tmplayer.ui.components.BlurredPicture]), in the same budget as the pictures. */
+    fun peekBlurred(key: String): ImageBitmap? = cache.get(key)
+
+    fun keepBlurred(key: String, picture: ImageBitmap) = cache.put(key, picture)
+
     /** Hands the pictures back: all of them, or half when the system is only asking politely. */
     fun trim(everything: Boolean) {
         if (everything) cache.evictAll() else cache.trimToSize(cache.size() / 2)

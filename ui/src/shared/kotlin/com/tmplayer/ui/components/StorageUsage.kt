@@ -243,7 +243,7 @@ private fun HeaderWords(figures: StorageChart.Figures, measured: Boolean, empty:
                 if (share.tiny) {
                     s.storageUsageDeviceShareTiny
                 } else {
-                    s.storageUsageDeviceShare(percent = sharePercent(share.fraction, f))
+                    s.storageUsageDeviceShare(percent = storageSharePercent(share.fraction, f))
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = Tone.muted,
@@ -257,7 +257,7 @@ private fun HeaderWords(figures: StorageChart.Figures, measured: Boolean, empty:
 }
 
 /** "2.7%" under ten per cent, "27%" from there on. */
-private fun sharePercent(fraction: Double, f: com.tmplayer.i18n.LocaleFormatter): String {
+fun storageSharePercent(fraction: Double, f: com.tmplayer.i18n.LocaleFormatter): String {
     val percent = fraction * 100
     return if (percent < 10) f.decimal(percent, 1) + "%" else f.percent(fraction)
 }

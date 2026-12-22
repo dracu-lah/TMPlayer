@@ -51,6 +51,50 @@ object MiniBlur {
             }
         }
         val radius = (maxOf(outW, outH) * RADIUS_SHARE).roundToInt().coerceAtLeast(1)
+        return blurred(channels, outW, outH, radius)
+    }
+
+    /**
+     * The [srcW] x [srcH] part of [source] at ([srcX], [srcY]), shrunk (or stretched) to
+     * [outW] x [outH] and blurred by three box passes of [radius] pixels of that copy. The source
+     * is read in one call: a hardware bitmap is copied off the GPU whole each time it is read.
+     */
+    fun frosted(source: ImageBitmap, srcX: Int, srcY: Int, srcW: Int, srcH: Int, outW: Int, outH: Int, radius: Int): ImageBitmap {
+        val w = source.width
+        val pixels = IntArray(w * source.height)
+        source.readPixels(pixels)
+        val channels = Array(3) { FloatArray(outW * outH) }
+        val stepX = srcW.toFloat() / outW
+        val stepY = srcH.toFloat() / outH
+        for (y in 0 until outH) {
+            // The source pixels this row of the copy stands for, at least one.
+            val y0 = srcY + (y * stepY).toInt().coerceAtMost(srcH - 1)
+            val y1 = maxOf(y0 + 1, srcY + ((y + 1) * stepY).toInt().coerceAtMost(srcH))
+            for (x in 0 until outW) {
+                val x0 = srcX + (x * stepX).toInt().coerceAtMost(srcW - 1)
+                val x1 = maxOf(x0 + 1, srcX + ((x + 1) * stepX).toInt().coerceAtMost(srcW))
+                var r = 0
+                var g = 0
+                var b = 0
+                for (sy in y0 until y1) {
+                    for (sx in x0 until x1) {
+                        val p = pixels[sy * w + sx]
+                        r += p shr 16 and 0xFF
+                        g += p shr 8 and 0xFF
+                        b += p and 0xFF
+                    }
+                }
+                val n = ((x1 - x0) * (y1 - y0)).toFloat()
+                val i = y * outW + x
+                channels[0][i] = r / n
+                channels[1][i] = g / n
+                channels[2][i] = b / n
+            }
+        }
+        return blurred(channels, outW, outH, radius)
+    }
+
+    private fun blurred(channels: Array<FloatArray>, outW: Int, outH: Int, radius: Int): ImageBitmap {
         val scratch = FloatArray(maxOf(outW, outH))
         for (channel in channels) {
             repeat(3) {

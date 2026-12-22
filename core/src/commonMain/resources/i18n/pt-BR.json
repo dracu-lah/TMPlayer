@@ -4352,6 +4352,7 @@
     "usage_device_share": "O TMPlayer usa {percent} do armazenamento deste dispositivo",
     "usage_device_share_tiny": "O TMPlayer usa menos de 0,1% do armazenamento deste dispositivo",
     "usage_empty": "Nada armazenado ainda. Os vídeos que você reproduz ou baixa aparecem aqui.",
+    "usage_line": "{size} usados, {percent} do armazenamento",
     "usage_share_under_one": "<1%",
     "usage_title": "Uso do armazenamento"
   },

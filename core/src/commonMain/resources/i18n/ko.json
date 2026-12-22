@@ -4352,6 +4352,7 @@
     "usage_device_share": "TMPlayer가 이 기기 저장공간의 {percent}을(를) 사용해요",
     "usage_device_share_tiny": "TMPlayer가 이 기기 저장공간의 0.1% 미만을 사용해요",
     "usage_empty": "아직 저장된 것이 없어요. 재생하거나 다운로드한 동영상이 여기에 표시돼요.",
+    "usage_line": "{size} 사용 중, 저장공간의 {percent}",
     "usage_share_under_one": "<1%",
     "usage_title": "저장공간 사용량"
   },

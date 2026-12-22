@@ -415,6 +415,14 @@ fun main(args: Array<String>) {
                     UndecoratedFrame.restoreCaptionStyles(window)
                     UndecoratedFrame.holdToWorkArea(window)
                 }
+                // A window drawn without a graphics card drops the blur and the hero's own turning.
+                LaunchedEffect(Unit) {
+                    val check = { com.tmplayer.desktop.os.RenderCheck.apply(window) { com.tmplayer.platform.Logger.i("Window", it) } }
+                    // Two frames on, the renderer has drawn and says what it is.
+                    repeat(2) { androidx.compose.runtime.withFrameMillis { } }
+                    check()
+                    window.onRenderApiChanged { check() }
+                }
                 // Minimised or hidden for more than a minute, the open profile asks its PIN again
                 // when the window is back (HX88); a window that only lost the focus is still shown.
                 DisposableEffect(window) { onDispose(com.tmplayer.desktop.profiles.WindowPresence.live.follow(window)) }
