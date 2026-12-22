@@ -161,7 +161,7 @@ internal fun TvFeaturedCarousel(
         var currentKey by remember { mutableStateOf(picks.first().key) }
         val index = picks.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
         val still = rememberReducedMotion() || Motion.reduced
-        val auto = count > 1 && !still && !Motion.lowEnd
+        val auto = count > 1 && !still && Motion.heavy
         val turn = rememberHeroTurn(currentKey, still || Motion.lowEnd)
         // The page drawn: the one before until the veil is up, the one the remote is on after.
         val shownIndex = picks.indexOfFirst { it.key == turn.shownKey }.takeIf { it >= 0 } ?: index

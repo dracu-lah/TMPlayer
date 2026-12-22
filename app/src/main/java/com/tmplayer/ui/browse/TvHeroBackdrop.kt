@@ -167,7 +167,7 @@ internal fun TvHeroPicture(
     LaunchedEffect(page) { ground.value = page }
 
     // A picture that was here at once is drawn at once; one that arrives later fades in.
-    val still = rememberReducedMotion() || Motion.reduced || Motion.lowEnd
+    val still = rememberReducedMotion() || !Motion.heavy
     val shown = remember(cover) { Animatable(if (picture != null) 1f else 0f) }
     LaunchedEffect(picture != null, still) {
         if (picture == null) return@LaunchedEffect

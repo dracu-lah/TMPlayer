@@ -375,7 +375,7 @@ fun MetaPicture(
     // Already decoded when the tile was composed: shown sharp at once, no fade.
     val reveal = remember(url) { Animatable(if (bitmap != null) 1f else 0f) }
     // No fades on a television, where speed comes before looks.
-    val still = com.tmplayer.ui.theme.Motion.television || com.tmplayer.ui.theme.rememberReducedMotion() || com.tmplayer.ui.theme.Motion.reduced
+    val still = com.tmplayer.ui.theme.Motion.television || com.tmplayer.ui.theme.rememberReducedMotion() || !com.tmplayer.ui.theme.Motion.heavy
     LaunchedEffect(url, wanted) {
         val have = bitmap
         // Against the width it would be decoded at: on a television (or under Lighter pictures)

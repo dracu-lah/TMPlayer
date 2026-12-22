@@ -135,6 +135,9 @@ private fun peekHero(online: OnlineMetadata?, meta: MetaInfo?): HeroLogoState? {
     return HeroLogoState.Shown(picture.withScan(scan))
 }
 
+/** [picture] with the box and the lightness of its ink, as a hero draws it. */
+fun scanHeroLogo(picture: ImageBitmap): HeroLogoPicture = picture.withScan(scanLogo(picture))
+
 private suspend fun loadHeroLogo(online: OnlineMetadata, meta: MetaInfo): HeroLogoPicture? {
     return try {
         val known = online.peekLogo(meta)

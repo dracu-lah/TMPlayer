@@ -67,7 +67,7 @@ fun ArtBackdrop(
 
     Box(modifier.onSizeChanged { drawn = it.width }) {
         // From nothing too, so the first picture fades in rather than popping.
-        Crossfade(targetState = art, animationSpec = Motion.standard(), label = "artBackdrop") { step ->
+        Crossfade(targetState = art, animationSpec = if (Motion.heavy) Motion.standard() else androidx.compose.animation.core.snap(), label = "artBackdrop") { step ->
             when {
                 step == null -> Unit
                 step.picture != null && step.field == null -> Image(

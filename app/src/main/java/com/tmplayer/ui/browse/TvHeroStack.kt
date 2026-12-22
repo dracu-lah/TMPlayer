@@ -272,7 +272,6 @@ private fun HeroStackContent(
         color = Tone.text,
         textAlign = align,
         lineBreak = LineBreak.Heading,
-        hyphens = Hyphens.Auto,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
         letterSpacing = if (rtl || heroMarked(title) || title.any(::wideLetter)) 0.em else (-0.012).em,
     )
@@ -298,7 +297,9 @@ private fun HeroStackContent(
         val w = if (word.isEmpty()) 0 else measurer.measure(word, nameStyle(HERO_NAME_SIZES[heroNameStep(title)]), softWrap = false).size.width
         if (w > widthPx && w > 0) widthPx / w.toFloat() else 1f
     }
+    // Hyphens only for a word still wider than the column once shrunk; words otherwise stay whole.
     fun nameStyleFit(sp: Float) = nameStyle((sp * wordScale).coerceAtLeast(minOf(sp, NAME_MIN_SP)))
+        .let { if (sp * wordScale < NAME_MIN_SP) it.copy(hyphens = Hyphens.Auto) else it }
 
     fun nameLayout(sp: Float, lines: Int) =
         measurer.measure(title, nameStyleFit(sp), overflow = TextOverflow.Ellipsis, maxLines = lines, constraints = Constraints(maxWidth = widthPx))

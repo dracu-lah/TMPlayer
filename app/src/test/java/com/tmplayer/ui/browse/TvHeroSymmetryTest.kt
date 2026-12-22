@@ -83,7 +83,7 @@ class TvHeroSymmetryTest {
         Case("wide logo", "Tidewater Clerks", flatLogo(8.7f)),
         Case("square logo", "Kitewright", flatLogo(1.65f)),
         Case("name", "Harvest of Small Bells"),
-        Case("long name", "The Remarkably Patient and Occasionally Mistaken Travels of Two Inspectors"),
+        Case("long name", "The Remarkable and Rather Mistaken Travels of Two Lost Old Sailors Ahead"),
         Case("no description", "Orbit Nine", desc = ""),
         Case("no facts", "Orbit Nine", facts = NO_FACTS),
         Case("logo only", "Orbit Nine", flatLogo(3.5f), NO_FACTS, ""),
@@ -99,11 +99,12 @@ class TvHeroSymmetryTest {
         rule.setContent {
             val (case, frame) = shown ?: return@setContent
             val base = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(base.density, frame.font),
-                LocalLayoutDirection provides if (frame.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                TMPlayerTheme {
+            TMPlayerTheme {
+                // Inside the theme, which sets the direction from the app's language.
+                CompositionLocalProvider(
+                    LocalDensity provides Density(base.density, frame.font),
+                    LocalLayoutDirection provides if (frame.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
                     ground = Tone.background.toArgb()
                     Box(Modifier.size(frame.window.first.dp, frame.window.second.dp).background(Tone.background)) {
                         androidx.compose.runtime.key(case, frame) {

@@ -58,6 +58,7 @@ class TvHeroMotionTest {
         FormFactor.override(false)
         Motion.reduced = false
         Motion.lowEnd = false
+        Motion.heavyChoice = null
     }
 
     private fun picks(): List<FeaturedPick> = HomeFeatured.pick(
@@ -138,7 +139,9 @@ class TvHeroMotionTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Page 1 of 5").assertExists()
+        val page = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Page ", substring = true)).fetchSemanticsNodes()
+            .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription] }
+        assertEquals("$asked", listOf(listOf("Page 1 of 5")), page)
         assertTrue("loaded ${asked.size}: $asked", asked.size <= 2)
     }
 

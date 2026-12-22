@@ -27,8 +27,8 @@ import com.tmplayer.data.FormFactor
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.components.BackdropArt
 import com.tmplayer.ui.components.Cover
-import com.tmplayer.ui.online.HeroLogoPicture
 import com.tmplayer.ui.online.HeroLogoState
+import com.tmplayer.ui.online.scanHeroLogo
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
@@ -98,24 +98,9 @@ class TvHeroShots {
 
     private fun picture(name: String): Bitmap = BitmapFactory.decodeFile(File(design, "art/$name.jpg").path)
 
-    /** The logo and the box of its solid ink. */
-    private fun logo(name: String): HeroLogoState {
-        val bitmap = BitmapFactory.decodeFile(File(design, "logos/$name.png").path)
-        val w = bitmap.width
-        val h = bitmap.height
-        val pixels = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
-        var left = w
-        var top = h
-        var right = -1
-        var bottom = -1
-        for (y in 0 until h) for (x in 0 until w) if ((pixels[y * w + x] ushr 24) > 127) {
-            left = minOf(left, x)
-            right = maxOf(right, x)
-            top = minOf(top, y)
-            bottom = maxOf(bottom, y)
-        }
-        return HeroLogoState.Shown(HeroLogoPicture(bitmap.asImageBitmap(), left, top, right - left + 1, bottom - top + 1))
-    }
+    /** The logo scanned as the app scans one, so a dark one is inked as on a television. */
+    private fun logo(name: String): HeroLogoState =
+        HeroLogoState.Shown(scanHeroLogo(BitmapFactory.decodeFile(File(design, "logos/$name.png").path).asImageBitmap()))
 
     private var shown by mutableStateOf(0)
 
@@ -130,8 +115,8 @@ class TvHeroShots {
         )
         rule.setContent {
             val page = pages[shown]
-            CompositionLocalProvider(LocalLayoutDirection provides if (page.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                TMPlayerTheme {
+            TMPlayerTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides if (page.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     key(page.shot) {
                         val art = remember { BackdropArt(picture = page.art?.let { picture(it).asImageBitmap() }) }
                         val logo = remember { page.logo?.let { logo(it) } ?: HeroLogoState.Name }
