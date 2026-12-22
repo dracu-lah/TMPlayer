@@ -13167,6 +13167,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     override fun onStart() {
         super.onStart()
+        // Nothing of the sync is read while a video is up (ResumeSync).
+        com.tmplayer.data.ResumeSync.playerOpened()
         // Back after more than a minute away, or restored into a process that never had the PIN
         // (HX88): a PIN profile's video does not show again until its PIN is given. The player
         // closes, its place kept, and the shell behind it asks for the PIN.
@@ -13264,6 +13266,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         saveResumePosition(leaving = !inPictureInPicture)
         // This place out to the other devices, once the saves have settled (ResumeSync).
         com.tmplayer.data.ResumeSync.leavingPlayer(settings)
+        com.tmplayer.data.ResumeSync.playerClosed()
         // On a TV the video carries on with the phone put away; nothing here to pause.
         if (cast?.casting == true) return
         // In picture in picture the activity is stopped while the video is still on screen and
