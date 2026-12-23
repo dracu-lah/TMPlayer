@@ -7,21 +7,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import com.tmplayer.i18n.L
-import com.tmplayer.ui.theme.TmTheme
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.settings.StepperRow
+import com.tmplayer.ui.theme.TmMaterialTheme
+import com.tmplayer.ui.theme.effectsDetail
+import com.tmplayer.ui.theme.effectsName
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Home's weak device card: the D-pad path through it and a picture of it on each screen. */
+/** Home's weak device card: the D-pad path through it, and a picture of it and of the setting's row on each screen. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,18 +43,31 @@ import java.io.File
 class EffectsCardTest {
 
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createAndroidComposeRule<ComponentActivity>()
 
     private var used = 0
 
+    @org.junit.After
+    fun tearDown() = com.tmplayer.data.FormFactor.override(false)
+
     private fun show(above: FocusRequester) {
         rule.setContent {
-            TmTheme {
+            TmMaterialTheme(dark = true) {
                 Surface(Modifier.fillMaxSize()) {
                     Column {
-                        androidx.compose.material3.Button(onClick = {}, modifier = Modifier.focusRequester(above)) { androidx.compose.material3.Text("Carousel") }
+                        StepperRow(
+                            title = L.settingsEffects,
+                            subtitle = L.messages.effectsDetail(Effects.Full, systemStill = false),
+                            value = L.messages.effectsName(Effects.Full),
+                            icon = com.tmplayer.ui.icons.TmIcons.Frames,
+                            canDecrease = false,
+                            canIncrease = true,
+                            onStep = {},
+                            onWrap = {},
+                        )
+                        HeroPill(label = "Carousel", onClick = {}, focus = above)
                         EffectsCard(onUse = { used++ }, onClose = {}, start = 48.dp, end = 48.dp)
-                        androidx.compose.material3.Button(onClick = {}) { androidx.compose.material3.Text("Row") }
+                        HeroPill(label = "Row", onClick = {})
                     }
                 }
             }
@@ -69,7 +86,13 @@ class EffectsCardTest {
     @Config(qualifiers = "w960dp-h540dp-television-mdpi")
     fun `on a television Down reaches it, OK answers and the remote goes on to the row`() {
         val above = FocusRequester()
+        com.tmplayer.data.FormFactor.override(true)
         show(above)
+        // A window the remote works in: out of touch mode, as on a television.
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            rule.activity.window.decorView.parent, "ensureTouchMode",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
         rule.runOnIdle { above.requestFocus() }
         rule.onNodeWithText("Carousel").assertIsFocused()
         rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }

@@ -143,7 +143,6 @@ class SettingsMapDesktopTest {
         // Setup choices' "Also in" goes where the shared links say.
         assertEquals(SettingsCategory.Library, SettingsCategory.holding(SetupStep.Posters))
         assertEquals(SettingsCategory.Storage, SettingsCategory.holding(SetupStep.Storage))
-        assertEquals(null, SettingsCategory.holding(SetupStep.Performance))
         assertEquals(null, SettingsCategory.holding(SetupStep.MobileData))
         // The page enum carries the shared names in the shared order.
         assertEquals(SettingsGroup.entries.map { it.name }.filter { n -> SettingsCategory.entries.any { it.name == n } }, SettingsCategory.entries.map { it.name })

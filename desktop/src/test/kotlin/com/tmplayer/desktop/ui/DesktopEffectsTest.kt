@@ -7,6 +7,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import com.tmplayer.data.Effects
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import java.io.File
+import androidx.compose.ui.unit.dp
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.SettingsStore
@@ -75,6 +82,10 @@ class DesktopEffectsTest {
         setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
         waitForIdle()
         assertTrue("Full by default on a slow computer too", Frost.on && Motion.heavy)
+        onNode(hasText(L.settingsEffectsSubtle)).performScrollTo()
+        File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("row-desktop.png").writeBytes(
+            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
+        )
 
         onNode(hasText(L.settingsEffectsSubtle)).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Subtle }
@@ -85,5 +96,18 @@ class DesktopEffectsTest {
         onNode(hasText(L.settingsEffectsFull)).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Full }
         assertTrue(Frost.on && Motion.heavy)
+    }
+
+    @Test
+    fun `the weak device card is drawn for the desktop`() = runComposeUiTest {
+        setContent {
+            TmMaterialTheme(dark = true) {
+                Surface { com.tmplayer.ui.browse.EffectsCard(onUse = {}, onClose = {}, start = 48.dp, end = 48.dp) }
+            }
+        }
+        onNode(hasText(L.settingsEffectsCardUse)).assertExists()
+        File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("card-desktop.png").writeBytes(
+            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
+        )
     }
 }

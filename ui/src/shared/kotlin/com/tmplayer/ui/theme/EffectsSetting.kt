@@ -9,9 +9,7 @@ import com.tmplayer.data.DeviceMemory
 import com.tmplayer.data.Effects
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.i18n.Strings
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
 
 /** The choice's name. */
 fun Strings.effectsName(level: Effects): String = when (level) {
@@ -46,10 +44,7 @@ object EffectsNotice {
 }
 
 /** Keeps [EffectsNotice.due] as the store has it, for the life of the process. */
-suspend fun followEffectsNotice(settings: SettingsStore) = coroutineScope {
-    launch {
-        combine(settings.effectsChoice, settings.cardDismissed(CardIds.EFFECTS_WEAK)) { choice, closed -> choice == null && !closed }
-            .collect { EffectsNotice.due = it }
-    }
-    Unit
+suspend fun followEffectsNotice(settings: SettingsStore) {
+    combine(settings.effectsChoice, settings.cardDismissed(CardIds.EFFECTS_WEAK)) { choice, closed -> choice == null && !closed }
+        .collect { EffectsNotice.due = it }
 }
