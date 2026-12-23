@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -14,6 +15,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import com.tmplayer.data.FormFactor
 import androidx.compose.ui.input.key.Key
@@ -35,7 +37,8 @@ import androidx.compose.ui.semantics.semantics
  * for a D-pad hold on the target device, and it swallows the ordinary click as well. Auto-repeat is
  * the signal used instead, since the first repeat arrives exactly at the system's own long-press
  * interval and needs no timer of ours. Click therefore fires on key up, not key down, so that a
- * hold does not also count as a press.
+ * hold does not also count as a press. The press is told to [interactionSource] as `clickable` would,
+ * so the shared press sink (`pressScale`) answers it; a hold lets it go as the menu opens.
  *
  * A finger sends no key events, and the semantics below describe the gestures without performing
  * them, so touch goes to `combinedClickable`: its long press does work on a real screen, and it
@@ -62,6 +65,11 @@ fun Modifier.holdable(
     // Not Compose state: nothing renders from it, and it is written from inside a key callback
     // whose only job is to remember, until the key comes back up, that this press was a hold.
     val held = remember { booleanArrayOf(false) }
+    val pressed = remember { arrayOfNulls<PressInteraction.Press>(1) }
+    fun letGo() {
+        pressed[0]?.let { interactionSource.tryEmit(PressInteraction.Release(it)) }
+        pressed[0] = null
+    }
 
     return this
         // Merged (WP-90): a screen reader names the tile by what is in it (title, facts, progress),
@@ -84,15 +92,21 @@ fun Modifier.holdable(
                     // A hold opens a menu in its own window, which takes the key up with it, so
                     // the release below may never arrive here to clear this. Every fresh press
                     // starts at repeat zero, and that is the reliable place to start again.
-                    if (event.nativeKeyEvent.repeatCount == 0) held[0] = false
+                    if (event.nativeKeyEvent.repeatCount == 0) {
+                        held[0] = false
+                        letGo()
+                        pressed[0] = PressInteraction.Press(Offset.Zero).also { interactionSource.tryEmit(it) }
+                    }
                     if (!held[0] && event.nativeKeyEvent.repeatCount > 0) {
                         held[0] = true
+                        letGo()
                         onHold()
                     }
                     true
                 }
 
                 KeyEventType.KeyUp -> {
+                    letGo()
                     if (!held[0]) onClick()
                     held[0] = false
                     true
