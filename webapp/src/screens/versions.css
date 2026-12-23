@@ -15,7 +15,7 @@
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: start;
   background: none; border: 0; border-radius: var(--r-m); padding: 10px 12px; color: inherit;
 }
-.detail-copy-repair-button:hover { background: var(--surface); }
+@media (hover: hover) { .detail-copy-repair-button:hover { background: var(--surface); } }
 html[data-form=tv] .detail-copy-repair { max-width: calc(var(--dp) * 720); }
 /* The TV scales by its density (tv.css --dp): the copy's heading and tag in step with the lines under them. */
 html[data-form=tv] .detail-copy-line { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 22); }
@@ -27,7 +27,7 @@ html[data-form=tv] .detail-copy-best { font-size: calc(var(--dp) * 14); line-hei
 .episode-list li.has-versions { position: relative; container-type: inline-size; }
 .versions-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 2px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .versions-pill { display: inline-block; padding: 4px 14px; border-radius: 999px; background: var(--surface-high); font-size: 0.75rem; line-height: 1rem; white-space: nowrap; }
-.versions-chip:hover .versions-pill { background: color-mix(in srgb, var(--accent) 16%, var(--surface-high)); }
+@media (hover: hover) { .versions-chip:hover .versions-pill { background: color-mix(in srgb, var(--accent) 16%, var(--surface-high)); } }
 .versions-chip:focus-visible { outline: none; }
 .versions-chip:focus-visible .versions-pill { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* A phone: the chip goes under the row's facts, in the text column (the still is 40% of the row, 136 to 220 px, and a 12 px gap). */
@@ -52,17 +52,16 @@ dialog.versions-picker::backdrop { background: rgb(0 0 0 / .5); }
 .versions-head h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; overflow-wrap: anywhere; }
 .versions-list { list-style: none; margin: 0; padding: 0 8px; display: flex; flex-direction: column; }
 .versions-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; text-align: start; background: none; border: 0; border-radius: var(--r-m); color: inherit; font: inherit; cursor: pointer; }
-.versions-option:hover { background: var(--surface); }
+@media (hover: hover) { .versions-option:hover { background: var(--surface); } }
 .versions-option[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .versions-option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .versions-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .versions-label { font-size: 1rem; line-height: 1.5rem; font-weight: 500; overflow-wrap: anywhere; }
 .versions-more { margin: 4px 20px; }
 dialog.versions-picker .confirm-buttons { padding: 8px 20px 0; }
-@keyframes versions-sheet-up { from { transform: translateY(100%); } }
 :root[data-form="phone"] dialog.versions-picker {
   position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 560px; max-height: min(88dvh, 100% - 8px); padding-bottom: env(safe-area-inset-bottom);
-  border-bottom: 0; border-radius: 24px 24px 0 0; animation: versions-sheet-up var(--dur-250) var(--ease);
+  border-bottom: 0; border-radius: 24px 24px 0 0;
 }
 :root[data-form="phone"] .versions-grip { display: block; width: 40px; height: 4px; margin: 12px auto 0; border-radius: 2px; background: var(--line-strong, var(--muted)); opacity: .6; }
 html[data-form=tv] dialog.versions-picker { width: calc(var(--dp) * 560); max-height: calc(var(--dp) * 460); border-radius: calc(var(--dp) * 20); }
@@ -71,4 +70,3 @@ html[data-form=tv] .versions-head h2 { font-size: calc(var(--dp) * 22); line-hei
 html[data-form=tv] .versions-option { min-height: calc(var(--dp) * 56); padding: calc(var(--dp) * 8) calc(var(--dp) * 16); }
 html[data-form=tv] .versions-label { font-size: calc(var(--dp) * 18); line-height: calc(var(--dp) * 24); }
 html[data-form=tv] .versions-option:focus-visible { outline: calc(var(--dp) * 3) solid var(--accent); outline-offset: calc(var(--dp) * -3); }
-@media (prefers-reduced-motion: reduce) { :root[data-form="phone"] dialog.versions-picker { animation: none; } }

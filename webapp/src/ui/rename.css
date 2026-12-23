@@ -30,7 +30,8 @@
 .fix-name-foot .rename-reset { min-height: 44px; }
 .fix-choices { display: flex; flex-direction: column; gap: 4px; }
 .fix-choice { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 52px; padding: 8px 12px; background: none; border: 1px solid var(--line); border-radius: var(--r-md, 12px); color: inherit; text-align: start; cursor: pointer; }
-.fix-choice:hover, .fix-choice:focus-visible { background: var(--surface-high); }
+.fix-choice:focus-visible { background: var(--surface-high); }
+@media (hover: hover) { .fix-choice:hover { background: var(--surface-high); } }
 .fix-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .fix-choice[aria-checked='true'] { border-color: var(--accent); }
 .fix-mark { flex: none; width: 18px; height: 18px; border: 2px solid var(--muted, currentColor); border-radius: 50%; box-sizing: border-box; }
