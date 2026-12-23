@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
+import com.tmplayer.ui.theme.focusDrawn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -612,12 +613,16 @@ internal fun HomePane(
         }
         // A sheet or a dialog takes the window's focus, which is what stops the pages moving under it;
         // what is drawn in this window over Home is asked for by name.
-        val active = heroActive(
-            resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
-            windowFocused = windowFocused,
-            onScreen = carouselOnScreen && shown,
-            covered = opened.series != null || seeAllRow != null || com.tmplayer.ui.browse.HomeCover.up,
-        )
+        // Asked inside the carousel's own item: read here, the carousel leaving the screen or coming
+        // back composed all of Home in the frame of the key.
+        val active = {
+            heroActive(
+                resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+                windowFocused = windowFocused,
+                onScreen = carouselOnScreen && shown,
+                covered = opened.series != null || seeAllRow != null || com.tmplayer.ui.browse.HomeCover.up,
+            )
+        }
         // Tiles here may wear the show's or the film's picture (see LocalOnlineArt); a chat's grid keeps frames.
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         val rowStep = with(density) { TV_DOWN_STEP.toPx() }
@@ -637,6 +642,8 @@ internal fun HomePane(
         val rowKeys by androidx.compose.runtime.rememberUpdatedState(remember(listed) { listed.mapTo(HashSet()) { it.key } })
         // Without the carousel the bar stands above the list rather than over it.
         val rowLine by androidx.compose.runtime.rememberUpdatedState(if (headerOnArt) barPx else 0f)
+        val lastRow by androidx.compose.runtime.rememberUpdatedState(listed.lastOrNull()?.key)
+        val focusRoom = with(density) { Tv.FocusClearance.toPx() }
         val calm = remember(barPx, listState) {
             calmVertical(barPx) { offset, size, container ->
                 val info = listState.layoutInfo
@@ -649,8 +656,22 @@ internal fun HomePane(
                     // rule took the whole page up by about a third of the screen every time the
                     // remote reached Play, banner half gone.
                     if (row.key == FEATURED_KEY) return@calmVertical minOf(top, 0f)
-                    // The hint under the rows is already in sight: the row above it stays put.
-                    if (row.key == "favourites-hint" && offset + size <= container) return@calmVertical 0f
+                    // A line under the last row (the hint, the keep my place card, Edit Home): in sight
+                    // whole, nothing moves; else by as little as shows it, never past the bar. The band's
+                    // rule threw the page up into the empty room under the list, a sliver of the last row
+                    // left over it (Mi TV, 2026-12-23).
+                    // Known by its key, the last row may have scrolled out of the window (a short one,
+                    // big text). The index covers the effects card, a foot line only when the carousel
+                    // stands at the foot.
+                    val last = info.visibleItemsInfo.firstOrNull { it.key == lastRow }
+                    if (row.key in FOOT_KEYS || (last != null && row.index > last.index)) {
+                        val foot = top + row.size
+                        return@calmVertical when {
+                            top < rowLine -> top - rowLine
+                            foot <= container -> 0f
+                            else -> minOf(foot - container + focusRoom, top - rowLine)
+                        }
+                    }
                     if (row.key !in rowKeys) return@calmVertical null
                     return@calmVertical top - rowLine
                 }
@@ -729,6 +750,15 @@ internal fun HomePane(
                                 if (event.key != Key.DirectionDown) return@onPreviewKeyEvent false
                                 if (focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) return@onPreviewKeyEvent true
                                 if (!listState.canScrollForward) return@onPreviewKeyEvent false
+                                // The last line is in sight whole: under it is only the room the last row
+                                // comes up by, and there is nothing to show by moving into it.
+                                val page = listState.layoutInfo
+                                val foot = page.visibleItemsInfo.lastOrNull()
+                                if (foot != null && foot.index == page.totalItemsCount - 1 &&
+                                    foot.offset - page.viewportStartOffset + foot.size <= page.viewportSize.height
+                                ) {
+                                    return@onPreviewKeyEvent true
+                                }
                                 // From the last row there is nothing to move into: the list shows what
                                 // is left under it (the favourites hint) but keeps the row whole, so the
                                 // next Left or Right does not have to bring it back.
@@ -772,7 +802,7 @@ internal fun HomePane(
                                 end = end,
                                 watch = watch,
                                 chatTitle = chatTitle,
-                                active = active,
+                                active = active(),
                                 onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
@@ -809,7 +839,7 @@ internal fun HomePane(
                                 end = end,
                                 watch = watch,
                                 chatTitle = chatTitle,
-                                active = active,
+                                active = active(),
                                 onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
@@ -1000,14 +1030,22 @@ internal fun HomePane(
                                 is HomeRow.MyChannels -> TileRow(start - CHANNEL_INSET, end, rowTiles, endClearance = rowEndClearance) {
                                     items(row.channels, key = { "c-${it.id}" }) { chat ->
                                         val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                                        val focused by interactions.collectIsFocusedAsState()
+                                        // Read where the ring is drawn: a press composes no tile, and only
+                                        // the focused one draws a ring.
+                                        val focused = interactions.collectIsFocusedAsState()
                                         HomeChannelTile(
                                             chat,
                                             width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
                                             modifier = Modifier
                                                 .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                 .clip(RoundedCornerShape(Corner.Large))
-                                                .border(2.dp, if (focused && !touch) Tone.accent else Color.Transparent, RoundedCornerShape(Corner.Large))
+                                                .then(
+                                                    if (touch) {
+                                                        Modifier.border(2.dp, Color.Transparent, RoundedCornerShape(Corner.Large))
+                                                    } else {
+                                                        Modifier.focusDrawn(focused, Tone.accent, RoundedCornerShape(Corner.Large))
+                                                    },
+                                                )
                                                 .holdable(interactions, onClick = { onOpenChat(chat.id) }, onHold = { edit?.open(row.key, title) }),
                                         )
                                     }
@@ -1076,7 +1114,7 @@ internal fun HomePane(
                         if (touch) {
                             FeaturedCarousel(
                                 picks = featured, height = carouselHeight, under = 0.dp, start = start, end = end, watch = watch,
-                                chatTitle = chatTitle, active = active, onPlay = onPlayNow,
+                                chatTitle = chatTitle, active = active(), onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
                                     if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
@@ -1086,7 +1124,7 @@ internal fun HomePane(
                         } else {
                             TvFeaturedCarousel(
                                 picks = featured, height = carouselHeight, start = start, end = end, watch = watch,
-                                chatTitle = chatTitle, active = active, onPlay = onPlayNow,
+                                chatTitle = chatTitle, active = active(), onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
                                     if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
@@ -1149,7 +1187,7 @@ internal fun HomePane(
                     // focusable but for its Not now button, and the way to star a chat is in the chat
                     // list, which the hint names.
                     if (noFavourites && hintsOn) {
-                        item(key = "favourites-hint", contentType = "favourites-hint") {
+                        item(key = FAVOURITES_HINT_KEY, contentType = FAVOURITES_HINT_KEY) {
                             val context = androidx.compose.ui.platform.LocalContext.current
                             val settings = remember { SettingsStore(context.applicationContext) }
                             val card = com.tmplayer.ui.components.rememberCardDismissal(
@@ -1177,12 +1215,12 @@ internal fun HomePane(
                     // Asked once, last: "Keep my place on all my devices?" (FQ12). Counted as shown when
                     // its item comes into the list, so it is one showing and never again.
                     if (hintsOn && !effectsCard && keepPlace?.visible == true) {
-                        item(key = "keep-place", contentType = "keep-place") {
+                        item(key = KEEP_PLACE_KEY, contentType = KEEP_PLACE_KEY) {
                             LaunchedEffect(Unit) { keepPlace.shown() }
                             KeepPlaceCard(onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd, modifier = Modifier.padding(top = 16.dp))
                         }
                     }
-                    item(key = "edit-home", contentType = "edit-home") {
+                    item(key = EDIT_HOME_KEY, contentType = EDIT_HOME_KEY) {
                         Box(Modifier.fillMaxWidth().padding(start = start, end = rowEnd, top = 8.dp), contentAlignment = Alignment.Center) {
                             EditHomeButton(onClick = onOpenHomeSettings)
                         }
@@ -1966,6 +2004,12 @@ private fun HomeEffectsCard(start: Dp, end: Dp) {
     val settings = remember { SettingsStore(context.applicationContext) }
     com.tmplayer.ui.browse.EffectsCard(settings, start, end, Modifier.padding(vertical = 4.dp))
 }
+
+/** The list keys of the lines under Home's last row, [WORK_FOOT_KEY] with them. */
+private const val FAVOURITES_HINT_KEY = "favourites-hint"
+private const val KEEP_PLACE_KEY = "keep-place"
+private const val EDIT_HOME_KEY = "edit-home"
+private val FOOT_KEYS: Set<Any> = setOf(WORK_FOOT_KEY, FAVOURITES_HINT_KEY, KEEP_PLACE_KEY, EDIT_HOME_KEY)
 
 /** The list key of Home's [HomePane] topNotice. */
 private const val NOTICE_KEY = "top-notice"

@@ -57,7 +57,10 @@ fun StepList(state: ScrollableState, stuck: () -> Int = { 0 }, content: @Composa
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val distance = inner.calculateScrollDistance(offset, size, containerSize)
+                // Under half a pixel the list moves nothing by itself; under one is no step either: a
+                // row took a second one of 0.6 px after a real one.
                 if (abs(distance) < 0.5f) return distance
+                if (abs(distance) < 1f) return 0f
                 val axis = axisOf(state) ?: return distance
                 // With a sticky header the list asks with what is left under it.
                 val asked = containerSize.toInt()

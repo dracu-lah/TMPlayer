@@ -228,6 +228,10 @@ def main() -> int:
         return 2
     dev = Device(a.serial, a.out, a.package)
     dev.log(f"{a.package} {dev.app_version()}")
+    if a.package == "com.tmplayer":
+        print("com.tmplayer is the release build, which ignores `--ez semantics`: on a TV with a key service the "
+              "screen dumps come back empty. Run against the preview build (--package com.tmplayer.test) or the "
+              "debug package.", file=sys.stderr)
     if "launch" not in names:
         dev.launch(tv=True)
     summaries = [run_flow(dev, n, FLOWS[n](a)) for n in names]

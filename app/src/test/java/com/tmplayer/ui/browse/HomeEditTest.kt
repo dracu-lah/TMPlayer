@@ -8,6 +8,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,6 +81,7 @@ class HomeEditTest {
         shownRows = rows
         rule.setContent {
             TmMaterialTheme(dark = true) {
+                accent = Tone.accent
                 Surface(Modifier.fillMaxSize().background(Tone.background), color = Tone.background) {
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalOfflineHome provides offline,
@@ -113,6 +118,9 @@ class HomeEditTest {
         }
         rule.waitForIdle()
     }
+
+    /** The theme's accent, which a focus ring is drawn in. */
+    private var accent = androidx.compose.ui.graphics.Color.Unspecified
 
     /** What Home shows, for a test that changes it under an open window. */
     private var shownRows by androidx.compose.runtime.mutableStateOf<List<HomeRow>>(emptyList())
@@ -193,6 +201,34 @@ class HomeEditTest {
         rule.onNode(press).requestFocus()
         rule.waitForIdle()
         assertEquals("featured", HomeFocusMemory.spot)
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a television's channel tile draws its ring only under the remote, with no border layer`() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        show(tv = true, rows = row)
+        remoteWindow(rule.activity.window.decorView.parent)
+        rule.waitForIdle()
+        val tile = rule.onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("Garden Notes"))
+        // The other tile takes the remote first, so this one is seen without it whatever Home did.
+        val other = rule.onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("Bread Lab"))
+        other.requestFocus()
+        rule.waitForIdle()
+        // The middle of the tile's start edge, where the ring runs and no picture or name stands.
+        fun edge() = tile.captureToImage().toPixelMap().let { it[1, it.height / 2] }
+        val bare = edge()
+        tile.requestFocus()
+        rule.waitForIdle()
+        tile.assertIsFocused()
+        assertEquals(accent.toArgb(), edge().toArgb())
+        other.requestFocus()
+        rule.waitForIdle()
+        assertEquals(bare.toArgb(), edge().toArgb())
+        assertTrue(bare.toArgb() != accent.toArgb())
+        val layers = tile.fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier.javaClass.simpleName }
+        assertTrue("no border on the tile: $layers", layers.none { it.startsWith("Border") })
     }
 
     /** The OK of a hold that opened the window goes on repeating into it, then comes up. */

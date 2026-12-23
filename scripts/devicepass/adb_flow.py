@@ -204,7 +204,9 @@ class Device:
             raise SystemExit(f"{self.package} has no {cat} activity on {self.serial}; is it installed?")
         self.mark_log()
         self.log(f"launch {comp}")
-        self.shell("am", "start", "-W", "-n", comp, timeout=60)
+        # A television leaves its content out of the accessibility tree while no reader is on, and a
+        # `uiautomator dump` would find nothing: debug and preview builds keep it for this extra.
+        self.shell("am", "start", "-W", "-n", comp, "--ez", "semantics", "true", timeout=60)
         time.sleep(wait)
 
     def app_version(self) -> str:
