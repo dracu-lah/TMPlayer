@@ -100,7 +100,7 @@ export function withLines(text: string | undefined, change: { pick?: string | nu
 /** `text` with the pick line set to `pick` (null: none), the rename and the rest kept. */
 /** The lines of a correction that change how copies are grouped. */
 export const groupingLines = (text: string): string =>
-    text.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l === 'separate' || SAME_LINE.test(l)).join('\n')
+    text.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l === 'separate' || l === 'unmerged' || SAME_LINE.test(l)).join('\n')
 
 export const withPick = (text: string | undefined, pick: string | null): string => withLines(text, { pick })
 

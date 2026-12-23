@@ -408,7 +408,11 @@ object SyncDocuments {
         return mark.copy(note = BookmarkCodec.cleanNote(mark.note))
     }
 
-    /** A correction as it travels: a rename cut to [TITLE_MAX]; one that says nothing is no correction. */
+    /**
+     * A correction as it travels: a rename cut to [TITLE_MAX]; one that says nothing is no correction.
+     * An app before 1.29.12 writes the file back without "same=" and "unmerged"; the device that made
+     * them still holds them and sends them again, and wins a tie by being the longer text.
+     */
     private fun stripCorrection(c: VideoCorrection): VideoCorrection? =
         c.copy(title = c.title?.trim()?.take(TITLE_MAX)?.trim()?.ifEmpty { null }).takeIf { !it.isEmpty }
 
@@ -542,7 +546,7 @@ object SyncDocuments {
             .groupBy { it.key }
             .mapNotNull { (key, all) ->
                 all.filter { it.at >= removedAt(SyncList.Correction, key) }
-                    .maxWithOrNull(compareBy<SyncCorrection> { it.at }.thenBy { it.text })
+                    .maxWithOrNull(compareBy<SyncCorrection> { it.at }.thenBy { it.text.length }.thenBy { it.text })
             }
             .sortedWith(compareByDescending<SyncCorrection> { it.at }.thenBy { it.key })
         val corrections = correctionsAll.take(MAX_CORRECTIONS)

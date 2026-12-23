@@ -40,8 +40,10 @@ data class VideoCorrection(
      * is the [MediaItem.id] of the file it started from. An older app skips the line.
      */
     val same: String? = null,
+    /** "Not the same video" on a card merged across years ([TitleMerge]): the years stay apart. */
+    val unmerged: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = !separate && !wrongMatch && title.isNullOrBlank() && pick == null && !ownPoster && same == null
+    val isEmpty: Boolean get() = !separate && !wrongMatch && title.isNullOrBlank() && pick == null && !ownPoster && same == null && !unmerged
 
     /** The viewer's pick of a poster. Picking one lifts a "Wrong match", which it answers. */
     fun withPick(chosen: PosterPick?): VideoCorrection = copy(pick = chosen, wrongMatch = if (chosen != null) false else wrongMatch)
@@ -63,6 +65,7 @@ data class VideoCorrection(
         pick?.let { add("$TMDB${if (it.show) SHOW else FILM}:${it.tmdbId}") }
         if (ownPoster) add(OWN_POSTER)
         same?.let { add("$SAME$it") }
+        if (unmerged) add(UNMERGED)
         title?.trim()?.takeIf { it.isNotEmpty() }?.let { add("$TITLE${it.replace('\n', ' ')}") }
     }.joinToString("\n")
 
@@ -73,6 +76,7 @@ data class VideoCorrection(
         private const val TITLE = "title="
         private const val TMDB = "tmdb="
         private const val SAME = "same="
+        private const val UNMERGED = "unmerged"
         private val TOKEN = Regex("""-?\d{1,20}:-?\d{1,20}""")
         private const val FILM = "film"
         private const val SHOW = "show"
@@ -85,6 +89,7 @@ data class VideoCorrection(
                 separate = SEPARATE in lines,
                 wrongMatch = WRONG in lines,
                 ownPoster = lines.any { it.trim() == OWN_POSTER },
+                unmerged = UNMERGED in lines,
                 same = lines.firstOrNull { it.startsWith(SAME) }?.removePrefix(SAME)?.trim()?.takeIf { TOKEN.matches(it) },
                 title = lines.firstOrNull { it.startsWith(TITLE) }?.removePrefix(TITLE)?.trim()?.ifEmpty { null },
                 // Anything but `tmdb=film:<id>` or `tmdb=show:<id>` is no pick, and the rest still reads.

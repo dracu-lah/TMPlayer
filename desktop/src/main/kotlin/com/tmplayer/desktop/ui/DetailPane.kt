@@ -319,7 +319,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             canReportTitle = com.tmplayer.data.TitleReports.canReport(item),
             grouped = item.versions.size > 1,
             joinable = com.tmplayer.data.HandMerge.offered(item),
-            separated = correction?.separate == true,
+            separated = correction?.separate == true || correction?.unmerged == true,
             matched = matched,
             wrongMatch = correction?.wrongMatch == true,
             comments = comments,
@@ -468,7 +468,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 val _ = runCatching { com.tmplayer.data.HandMerge.split(item, state.settings::correct) }
             }
             DetailAction.JoinCopies -> outlives.launch {
-                val _ = runCatching { state.settings.correct(listOf(item)) { it.copy(separate = false) } }
+                val _ = runCatching { com.tmplayer.data.HandMerge.rejoin(item, state.settings::correct) }
             }
             DetailAction.SameVideoAs -> Unit
             // The desktop never sets canReport: reporting is the Android app's (CP35 DM14).

@@ -59,8 +59,9 @@ object HandMerge {
     }
 
     /**
-     * "Not the same video" on [item]'s card. A card joined by hand is put back as it was; where the
-     * names alone would still hold it together, or it never was joined, [item] is set apart.
+     * "Not the same video" on [item]'s card. Files joined by hand come apart first. A card the
+     * names merged across years gives each year its own card again; a card of one year sets [item]
+     * apart from its copies.
      */
     suspend fun split(item: MediaItem, correct: suspend (List<MediaItem>, (VideoCorrection) -> VideoCorrection) -> Unit) {
         val files = VideoCorrections.filesOf(item)
@@ -71,8 +72,16 @@ object HandMerge {
             val alone = files.map { it.copy(versions = emptyList(), parts = emptyList()).keptReads(it) }
             if (SameVideo.group(alone, held + plain).size > 1) return
         }
-        correct(listOf(item)) { it.copy(separate = true) }
+        if (files.map { SeriesShelf.episodeOf(it, held).year }.toSet().size > 1) {
+            correct(files) { it.copy(unmerged = true) }
+        } else {
+            correct(listOf(item)) { it.copy(separate = true) }
+        }
     }
+
+    /** "Group with its copies again": undoes what [split] wrote on [item]'s card. */
+    suspend fun rejoin(item: MediaItem, correct: suspend (List<MediaItem>, (VideoCorrection) -> VideoCorrection) -> Unit) =
+        correct(VideoCorrections.filesOf(item)) { it.copy(separate = false, unmerged = false) }
 
     private fun wordsOf(item: MediaItem): List<String> =
         SeriesShelf.foldAccents(SeriesShelf.episodeOf(item).titleKey).split(' ').filter { it.isNotEmpty() }

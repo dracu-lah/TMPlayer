@@ -819,7 +819,7 @@ object HomeRows {
         merged(records.map { TitleMerge.Claim(it.toMediaItem(), foldKeyOf(it)) })
 
     private fun merged(claims: List<TitleMerge.Claim>): List<String?> {
-        val merged = TitleMerge.merge(claims)
+        val merged = TitleMerge.merge(claims, records = true)
         return claims.map { merged.key(it) }
     }
 

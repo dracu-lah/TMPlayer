@@ -68,7 +68,7 @@ export function cleanContext(raw: unknown): CopyContext {
 }
 
 /** The renames a context holds: each id checked, each title cleaned, the newest of an id kept, bounded. */
-const FIX_LINES = /^(separate|same=-?\d{1,20}:-?\d{1,20})(\n(separate|same=-?\d{1,20}:-?\d{1,20}))?$/
+const FIX_LINES = /^(separate|unmerged|same=-?\d{1,20}:-?\d{1,20})(\n(separate|unmerged|same=-?\d{1,20}:-?\d{1,20})){0,2}$/
 
 function fixes(v: unknown): CopyContext['fixed'] {
     if (!Array.isArray(v)) return []

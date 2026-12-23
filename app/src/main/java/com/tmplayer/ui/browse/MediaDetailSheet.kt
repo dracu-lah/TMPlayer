@@ -337,7 +337,7 @@ focusConfirm = true,
             demo = com.tmplayer.data.DataSandbox.active,
             grouped = item.versions.size > 1,
             joinable = com.tmplayer.data.HandMerge.offered(item),
-            separated = correction?.separate == true,
+            separated = correction?.separate == true || correction?.unmerged == true,
             matched = matched,
             wrongMatch = correction?.wrongMatch == true,
             comments = comments,
@@ -446,7 +446,7 @@ focusConfirm = true,
                 leave()
             } }
             DetailAction.JoinCopies -> { {
-                App.backgroundScope.launch { val _ = runCatching { settings.correct(listOf(item)) { it.copy(separate = false) } } }
+                App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HandMerge.rejoin(item, settings::correct) } }
                 leave()
             } }
             DetailAction.SameVideoAs -> { { joining = true } }

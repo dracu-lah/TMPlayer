@@ -9,11 +9,13 @@ data class TitleMatch(val id: String, val year: Int?)
  *
  * A wrong merge hides a video, so the rules lean to two cards:
  * - Years one apart merge when both are matched online to one title. With a match missing on either
- *   side, only when the listing holds no third year of that title and every file is named as a
- *   release (a quality marker), so "Holiday 2019" and "Holiday 2020" stay two videos.
+ *   side, only for a title of two words or more (so "Holiday 2019" and "Holiday 2020" stay two
+ *   videos), when the listing holds no third year of it and every file is named as a release.
  * - A file with no year joins the one dated video of its title: by the same match, or, unmatched,
  *   only for a title of two words or more that no show in the listing goes by.
- * - Years further apart, two different matches, and files Telegram marks 18+ are never merged.
+ * - Years further apart, two different matches, numbered parts and files Telegram marks 18+ are
+ *   never merged, nor what "Not the same video" took apart ([VideoCorrection.unmerged]).
+ * - Saved records know no third year and no chat, so without a match they also need one known length.
  *
  * Only keys change here. Lengths, sizes and parts are still weighed by [SameVideo], nothing is
  * stored on the result, and only answers already in memory are read, so nothing on screen moves
@@ -49,11 +51,13 @@ internal object TitleMerge {
     fun merge(
         claims: List<Claim>,
         corrections: Map<String, VideoCorrection> = VideoCorrections.current,
+        /** For saved records: without a match, only equal known lengths merge. */
+        records: Boolean = false,
         match: (MediaItem) -> TitleMatch? = SameTitle::matchOf,
     ): Merged {
         val keys = HashMap<String, String>()
         val years = HashMap<String, Int>()
-        mergeYears(claims, corrections, match, keys, years)
+        mergeYears(claims, corrections, match, records, keys, years)
         joinByHand(claims, corrections, keys)
         return if (keys.isEmpty() && years.isEmpty()) NONE else Merged(keys, years)
     }
@@ -62,6 +66,7 @@ internal object TitleMerge {
         claims: List<Claim>,
         corrections: Map<String, VideoCorrection>,
         match: (MediaItem) -> TitleMatch?,
+        records: Boolean,
         keys: HashMap<String, String>,
         years: HashMap<String, Int>,
     ) {
@@ -104,6 +109,8 @@ internal object TitleMerge {
             fun ids(of: List<Filed>): Set<TitleMatch> = of.mapNotNullTo(HashSet()) { filed ->
                 matches.getOrPut(filed.claim.item.id) { match(filed.claim.item) }
             }
+            fun takenApart(of: List<Filed>) = of.any { corrections[it.claim.item.id]?.unmerged == true }
+            fun alike(of: List<Filed>) = !records || sameLength(of)
             val byYear = files.filter { it.year != null }.groupBy { it.year!! }
             val dated = byYear.keys.sorted()
             val videos = ArrayList<Dated>(dated.size)
@@ -115,12 +122,15 @@ internal object TitleMerge {
                 if (next != null) {
                     val a = ids(mine)
                     val b = ids(next)
-                    val one = if (a.isNotEmpty() && b.isNotEmpty()) {
+                    val one = if (takenApart(mine) && takenApart(next)) {
+                        false
+                    } else if (a.isNotEmpty() && b.isNotEmpty()) {
                         (a + b).map { it.id }.toSet().size == 1
                     } else {
                         // "No other title of that name": these two years are all the listing holds.
                         all.mapNotNullTo(HashSet()) { it.year }.size == 2 && (a + b).size <= 1 &&
-                            (mine + next).all { it.claim.item.nameMarkers.isNotEmpty() }
+                            ' ' in spelt(first, corrections) &&
+                            (mine + next).all { it.claim.item.nameMarkers.isNotEmpty() } && alike(mine + next)
                     }
                     if (one) {
                         videos += Dated((mine + next).toMutableList(), a + b)
@@ -137,9 +147,10 @@ internal object TitleMerge {
                 if (videos.size > 1 || own.isNotEmpty()) videos.forEach { it.ids = ids(it.files) }
                 val matched = videos.filter { video -> own.size == 1 && video.ids.any { it.id in own } }
                 val home = matched.singleOrNull() ?: videos.singleOrNull()?.takeIf { video ->
-                    (own.isEmpty() || video.ids.isEmpty()) && ' ' in spelt(first, corrections) && spelt(first, corrections) !in shows
+                    (own.isEmpty() || own.size == 1 && video.ids.isEmpty()) &&
+                        ' ' in spelt(first, corrections) && spelt(first, corrections) !in shows && alike(video.files + undated)
                 }
-                home?.files?.addAll(undated)
+                home?.takeUnless { takenApart(it.files) && takenApart(undated) }?.files?.addAll(undated)
             }
             for (video in videos) {
                 val held = video.files.filter { it.year != null }
@@ -151,23 +162,25 @@ internal object TitleMerge {
                     ?: ids(video.files).firstNotNullOfOrNull { it.year }
                     ?: counts.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key }).firstOrNull()?.key
                     ?: continue
+                // Never past the years of these files: a third year's key belongs to another video.
+                val shown = year.coerceIn(counts.keys.minOrNull() ?: continue, counts.keys.maxOrNull() ?: continue)
                 // The dated files' own spelling of the title, which their other copies are keyed by.
                 val title = video.files.first { it.year != null }.title
                 for (filed in video.files) {
                     val id = filed.claim.item.id
-                    keys[id] = "$title|$year${filed.suffix}"
-                    if (filed.year != year) years[id] = year
+                    keys[id] = "$title|$shown${filed.suffix}"
                 }
                 // Copies keyed with a rewritten file (a cut name, another spelling) go with it.
                 video.files.forEach { filed -> filed.claim.key?.let { old -> keys[filed.claim.item.id]?.let { moved[old] = it } } }
                 // Every file of a merged video says one year, whichever of them leads the card.
-                video.files.forEach { years[it.claim.item.id] = year }
+                video.files.forEach { years[it.claim.item.id] = shown }
             }
         }
         if (moved.isEmpty()) return
         for (claim in claims) {
             val to = moved[claim.key] ?: continue
             if (claim.item.sensitive || claim.item.id in keys) continue
+            if (SeriesShelf.episodeOf(claim.item, corrections).part != null) continue
             val _ = keys.getOrPut(claim.item.id) { to }
         }
     }
@@ -179,29 +192,26 @@ internal object TitleMerge {
     private fun spelt(filed: Filed, corrections: Map<String, VideoCorrection>): String =
         SeriesShelf.foldAccents(SeriesShelf.episodeOf(filed.claim.item, corrections).titleKey)
 
-    /** Files the viewer joined share one key, and so do the copies that went with any of them. */
+    /** Every length known, and the same to the rounding of two uploads. */
+    private fun sameLength(files: List<Filed>): Boolean {
+        val lengths = files.map { it.claim.item.durationSec }
+        val shortest = lengths.minOrNull() ?: return false
+        return shortest > 0 && lengths.all { it - shortest <= EQUAL_SEC }
+    }
+
+    /**
+     * Files the viewer joined share their token's key: those files and no others, since a key built
+     * from a name ("Lecture 1") may hold videos nobody picked.
+     */
     private fun joinByHand(claims: List<Claim>, corrections: Map<String, VideoCorrection>, keys: HashMap<String, String>) {
         if (corrections.isEmpty()) return
-        val to = HashMap<String, String>()
-        var joined = false
         for (claim in claims) {
-            val token = corrections[claim.item.id]?.same ?: continue
-            joined = true
-            val auto = keys[claim.item.id] ?: claim.key
-            if (auto != null) {
-                val _ = to.getOrPut(auto) { "$HAND$token" }
-            }
-        }
-        if (!joined) return
-        for (claim in claims) {
-            val auto = keys[claim.item.id] ?: claim.key
-            val own = corrections[claim.item.id]?.same?.let { "$HAND$it" }
-            val key = own ?: auto?.let { to[it] } ?: continue
-            keys[claim.item.id] = key
+            corrections[claim.item.id]?.same?.let { keys[claim.item.id] = "$HAND$it" }
         }
     }
 
     private const val EPISODE = "episode:"
     private const val NO_YEAR = -1
     private const val HAND = "same:"
+    private const val EQUAL_SEC = 2
 }
