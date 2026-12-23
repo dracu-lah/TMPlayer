@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -90,5 +91,37 @@ class DownloadServiceVanishedPartFileTest {
         await(88)
         assertEquals(setOf(88), OfflineDownloads.active.value.keys)
         assertTrue(second.isFile)
+    }
+
+    /** A download from before the folder: stored as file 12, which is another video's in this run. */
+    private suspend fun oldDownload(settings: SettingsStore): Pair<File, File> {
+        val others = dir.resolve("others").apply { writeBytes(ByteArray(2_000_000)) }
+        val own = dir.resolve("own").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.files[12] = FakeTelegram.Held(2_000_000, others)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, own)
+        telegram.install()
+        settings.noteDownload(MediaItem(7, 2, 12, "Harbour", 2_000_000, 60, "video/x-matroska", 0, null, 0), "c")
+        return others to own
+    }
+
+    private fun store() = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+
+    @Test
+    fun `removing an old download never deletes the file its stale id names`() = runBlocking {
+        val settings = store()
+        val (others, own) = oldDownload(settings)
+        telegram.messages[2L] = 88 to 2_000_000L
+        assertTrue(LocalDownloads.deleteAnyKind(settings, settings.downloadRecord(7, 2)!!))
+        assertTrue(others.isFile)
+        assertEquals(false, own.isFile)
+    }
+
+    @Test
+    fun `the old downloads move never takes the file a stale id names`() = runBlocking {
+        val settings = store()
+        val (others, own) = oldDownload(settings)
+        val _ = LegacyDownloads(settings, { dir.resolve("Downloads") }).migrateOnce()
+        assertTrue(others.isFile && own.isFile)
+        assertEquals("tried again next launch", false, settings.downloadsMigratedNow())
     }
 }

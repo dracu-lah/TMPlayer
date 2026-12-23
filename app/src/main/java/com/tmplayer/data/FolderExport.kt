@@ -363,11 +363,14 @@ object FolderExport {
                 if (record.localPath != null) {
                     LocalDownloads.delete(settings, record)
                 } else {
-                    val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
+                    // Only the proven file; without proof the record goes and the sweep takes the bytes.
+                    val fileId = runCatching {
+                        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                    }.getOrNull()
                     // Again after the lookup, which suspends: never another profile's file of that id.
                     if (!ProfileJobs.mayWrite(owner)) return@runCatching false
-                    val _ = runCatching { Td.deleteFile(fileId) }
-                    val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+                    if (fileId != null) { val _ = runCatching { Td.deleteFile(fileId) } }
+                    val left = fileId?.let { id -> runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) } ?: 0L
                     if (left > 0) {
                         false
                     } else {

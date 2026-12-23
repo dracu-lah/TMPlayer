@@ -17,9 +17,9 @@ import java.io.IOException
  * queue moves it when it finishes. A record with nothing on the disk stays too, and shows as
  * missing, so the viewer is told rather than finding it gone.
  *
- * Done once per install ([SettingsStore.downloadsMigratedNow]). A move that failed leaves the flag
- * unset, so the next launch tries the ones that are left; the ones that moved already have a path
- * and are not looked at again.
+ * Done once per install ([SettingsStore.downloadsMigratedNow]). A move that failed, or a record
+ * whose file could not be proven, leaves the flag unset, so the next launch tries the ones that are
+ * left; the ones that moved already have a path and are not looked at again.
  */
 class LegacyDownloads(
     private val settings: SettingsStore,
@@ -46,9 +46,17 @@ class LegacyDownloads(
         // the first one does.
         val whole = mutableListOf<Pair<ResumeRecord, Pair<Int, String>>>()
         var partial = 0
+        var unproven = 0
         for (record in legacy) {
-            val fileId = runCatching { td.currentFileId(record.chatId, record.messageId, record.fileId) }
-                .getOrDefault(record.fileId)
+            // A stored id can name another video's file now: with no proof nothing moves, and the
+            // next launch asks again.
+            val fileId = runCatching {
+                td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            }.getOrNull()
+            if (fileId == null) {
+                unproven++
+                continue
+            }
             val path = runCatching { completePath(fileId) }.getOrNull()
             when {
                 path != null -> whole += record to (fileId to path)
@@ -98,7 +106,7 @@ class LegacyDownloads(
                 )
             }
         }
-        if (failed == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
+        if (failed == 0 && unproven == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
         return Result(moved = moved, partial = partial, failed = failed)
     }
 

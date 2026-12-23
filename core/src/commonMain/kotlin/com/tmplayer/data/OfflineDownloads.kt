@@ -514,6 +514,30 @@ object OfflineDownloads {
         persistQueue(settings, database = marker, onlyFor = owner to generation)
     }
 
+    /**
+     * Deletes what a removed unfinished row had fetched, so cancelling leaves no part file with
+     * nothing naming it. Only the proven file ([Td.provenFileId]): the row's stored id can name
+     * another download's part file now, and with no proof the sweep takes the leftovers later. A
+     * file that is also the recently played video is left to that.
+     *
+     * @return whether the bytes went.
+     */
+    suspend fun deletePart(settings: SettingsStore, request: DownloadRequest): Boolean {
+        val owner = Accounts.stamp
+        val fileId = Td.provenFileId(request.chatId, request.messageId, request.fileId, request.sizeBytes)
+            ?: return false
+        // After the lookup, which suspends (HX88).
+        if (owner != Accounts.stamp || !OwnedSessions.mayAct(owner)) return false
+        val message = request.chatId to request.messageId
+        // Another video's row holds that file now.
+        if (active.value[fileId]?.request?.let { it.chatId to it.messageId != message } == true) return false
+        Td.cancelDownload(fileId)
+        val cached = runCatching { settings.cachedVideosNow() }.getOrNull() ?: return false
+        if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
+        Td.deleteFile(fileId)
+        return Td.localDownloadedBytes(fileId) <= 0
+    }
+
     // ---- called by the runner ---------------------------------------------------------------
 
     /**

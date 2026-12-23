@@ -201,13 +201,12 @@ private suspend fun planDownloads(
         // downloaded on purpose are not touched either way.
         val cachedRecords = runCatching { settings.cachedVideosNow() }
             .getOrDefault(emptyList())
-        // Measured and later deleted through the id the message answers with now, not the
-        // one saved with the record: a saved id from an earlier session measures as zero
-        // and deletes nothing. See [WatchCache.evictAllBut].
+        // Measured and later deleted through the proven file alone: a saved id from an earlier
+        // session can name another video's file. See [WatchCache.evictAllBut].
         val owned = cachedRecords.mapNotNull { record ->
             val fileId = runCatching {
-                Td.currentFileId(record.chatId, record.messageId, record.fileId)
-            }.getOrDefault(record.fileId)
+                Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            }.getOrNull() ?: return@mapNotNull null
             val bytes = runCatching { Td.localDownloadedBytes(fileId) }
                 .getOrDefault(0L)
             if (bytes <= 0) null else CacheShelf.Held(fileId, bytes, record.updatedAt) to record

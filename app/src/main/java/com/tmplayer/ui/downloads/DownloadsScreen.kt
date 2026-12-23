@@ -688,14 +688,17 @@ fun DownloadsScreen(
             if (!row.cached && record.localPath != null) {
                 return@withContext LocalDownloads.delete(settings, record)
             }
-            // The same resolution [measure] reads with: the saved id stops answering after a restart,
-            // and a delete through it removes nothing while the row still leaves the list.
-            val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
-                .getOrDefault(record.fileId)
+            // A saved id can name another video's file after a restart, so only the proven one is
+            // deleted. Without proof the row still goes and the sweep takes the bytes later.
+            val fileId = runCatching {
+                Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            }.getOrNull()
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
-            val _ = runCatching { Td.deleteFile(fileId) }
-            val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
-            if (left > 0) return@withContext false
+            if (fileId != null) {
+                val _ = runCatching { Td.deleteFile(fileId) }
+                val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+                if (left > 0) return@withContext false
+            }
             if (row.cached) {
                 settings.forgetCachedVideo(record.chatId, record.messageId)
             } else {
@@ -726,17 +729,12 @@ fun DownloadsScreen(
         }
     }
 
-    /**
-     * Stops a download and deletes what it had fetched. Cancelling alone leaves the part file on
-     * the disk with nothing naming it, which is space the viewer can no longer find. A file that
-     * is also the recently played video is left to that, since the same bytes are its.
-     */
+    /** Stops a download and deletes what it had fetched ([OfflineDownloads.deletePart]). */
     suspend fun dropUnfinished(fileId: Int) {
+        val request = OfflineDownloads.active.value[fileId]?.request
         OfflineDownloads.cancel(context, fileId)
-        withContext(Dispatchers.IO) {
-            val _ = runCatching { Td.cancelDownload(fileId) }
-            if (cachedRows.none { it.fileId == fileId }) { val _ = runCatching { Td.deleteFile(fileId) } }
-        }
+        if (request == null) return
+        withContext(Dispatchers.IO) { val _ = runCatching { OfflineDownloads.deletePart(settings, request) } }
     }
 
     // Free up space's review, from the same measurement the page draws: the groups in the order

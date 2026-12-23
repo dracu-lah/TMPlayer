@@ -2,6 +2,7 @@ package com.tmplayer.desktop
 
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.FakeTelegram
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.SettingsStore
 import kotlinx.coroutines.runBlocking
@@ -78,5 +79,46 @@ class DesktopVanishedPartFileTest {
         assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
         assertTrue("the other piece stays where it is", second.isFile)
         assertNull(settings.downloadRecord(7, 2)?.localPath)
+    }
+
+    /** A download from before the folder: stored as file 12, which is another video's in this run. */
+    private suspend fun oldDownload(): Pair<File, File> {
+        val others = dir.resolve("others").apply { writeBytes(ByteArray(2_000_000)) }
+        val own = dir.resolve("own").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.files[12] = FakeTelegram.Held(2_000_000, others)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, own)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        settings.noteDownload(
+            MediaItem(7, 2, 12, "Harbour", 2_000_000, 60, "video/x-matroska", 0, null, 0), "c",
+        )
+        return others to own
+    }
+
+    @Test
+    fun `removing an old download deletes the file its message names now`() = runBlocking {
+        val (others, own) = oldDownload()
+        assertTrue(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!))
+        assertTrue(others.isFile)
+        assertEquals(false, own.isFile)
+    }
+
+    @Test
+    fun `removing an old download with no answer deletes nothing and drops the row`() = runBlocking {
+        val (others, own) = oldDownload()
+        telegram.messages.clear()
+        assertTrue(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!))
+        assertTrue(others.isFile && own.isFile)
+        assertNull(settings.downloadRecord(7, 2))
+    }
+
+    @Test
+    fun `the old downloads move never takes the file a stale id names`() = runBlocking {
+        val (others, own) = oldDownload()
+        telegram.messages.clear()
+        val migration = DownloadMigration(settings, downloadsDir = { downloads }, isOpen = { false }, mayAct = { true })
+        val _ = migration.run()
+        assertTrue(others.isFile && own.isFile)
+        assertEquals("tried again next launch", false, settings.downloadsMigratedNow())
     }
 }

@@ -339,4 +339,33 @@ class VanishedPartFileTest {
         val _ = rules(run).clearAll()
         assertTrue("clear", shared.exists())
     }
+
+    @Test
+    fun `removing a paused row never deletes the file its old id names now`() = runBlocking {
+        // 12 was this row's in the last run; it is another download's part file in this one.
+        val others = file("temp/130", 500)
+        val own = file("temp/131", 700)
+        telegram.files[12] = FakeTelegram.Held(2_000_000, others)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, own)
+        telegram.install()
+        val request = DownloadRequest.from(item(12, 2L), "Chat")
+        assertEquals("no answer", false, OfflineDownloads.deletePart(settings, request))
+        assertTrue(others.exists() && own.exists())
+        telegram.messages[2L] = 88 to 2_000_000L
+        assertTrue(OfflineDownloads.deletePart(settings, request))
+        assertTrue(others.exists())
+        assertEquals(false, own.exists())
+        assertEquals(listOf(88), telegram.deleted)
+    }
+
+    @Test
+    fun `removing a row leaves a file that is also the recently played video`() = runBlocking {
+        val own = file("temp/132", 700)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, own)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        remember(12, 2L)
+        assertEquals(false, OfflineDownloads.deletePart(settings, DownloadRequest.from(item(12, 2L), "Chat")))
+        assertTrue(own.exists())
+    }
 }

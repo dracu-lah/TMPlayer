@@ -96,8 +96,14 @@ object DownloadIndex {
                 return@withContext false
             }
         } else {
-            val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
-            val _ = runCatching { Td.deleteFile(id) }
+            // Only the proven file: a stored id can name another video's now. Without proof the
+            // record still goes and the sweep takes the bytes later.
+            val id = runCatching {
+                Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            }.getOrNull()
+            // After the lookup, which suspends (HX88).
+            if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
+            if (id != null) { val _ = runCatching { Td.deleteFile(id) } }
         }
         val _ = runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }
         true

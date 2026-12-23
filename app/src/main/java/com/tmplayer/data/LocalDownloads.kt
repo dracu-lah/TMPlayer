@@ -137,13 +137,18 @@ object LocalDownloads {
         if (record.localPath != null) return delete(settings, record)
         return withContext(Dispatchers.IO) {
             val owner = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
-            val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
-                .getOrDefault(record.fileId)
+            // Only the proven file: a stored id can name another video's now. Without proof the
+            // record still goes and the sweep takes the bytes later.
+            val fileId = runCatching {
+                Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            }.getOrNull()
             // After the lookup, which suspends (HX88): never another profile's file of that id. A
             // job of a profile no longer open stops here with its record kept.
             if (runCatching { OwnedSessions.ensure() }.isFailure) return@withContext false
-            val _ = runCatching { Td.deleteFile(fileId) }
-            if (runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return@withContext false
+            if (fileId != null) {
+                val _ = runCatching { Td.deleteFile(fileId) }
+                if (runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return@withContext false
+            }
             runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
         }
     }

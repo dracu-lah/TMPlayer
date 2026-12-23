@@ -93,7 +93,9 @@ object RoomOnDisk {
             partialBytes = partialBytes,
             readFreeBytes = { DiskSpace.read(context).freeBytes },
             loadSettings = { SettingsStore(context) },
-            resolveFileId = { record -> Td.currentFileId(record.chatId, record.messageId, record.fileId) },
+            resolveFileId = { record ->
+                Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            },
             downloadedBytes = { fileId -> Td.localDownloadedBytes(fileId) },
             lowStorageAllowed = lowStorageAllowed,
         )
@@ -105,7 +107,8 @@ object RoomOnDisk {
         partialBytes: Long,
         readFreeBytes: () -> Long,
         loadSettings: () -> SettingsStore,
-        resolveFileId: suspend (ResumeRecord) -> Int,
+        /** The proven file of a record, or null: then it is neither offered for eviction nor forgotten. */
+        resolveFileId: suspend (ResumeRecord) -> Int?,
         downloadedBytes: suspend (Int) -> Long,
         measureKept: (suspend (SettingsStore) -> Long)? = null,
         /** False for a stream to another app, which keeps what it reads whatever Low storage mode says. */
@@ -127,7 +130,7 @@ object RoomOnDisk {
         val owned = cachedRecords
             .map { record ->
                 async {
-                    val fileId = runCatching { resolveFileId(record) }.getOrDefault(record.fileId)
+                    val fileId = runCatching { resolveFileId(record) }.getOrNull() ?: return@async null
                     val bytes = runCatching { downloadedBytes(fileId) }.getOrDefault(0L)
                     if (bytes <= 0) null else CacheShelf.Held(fileId, bytes, record.updatedAt) to record
                 }
