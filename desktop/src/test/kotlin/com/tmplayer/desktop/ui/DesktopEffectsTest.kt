@@ -82,16 +82,16 @@ class DesktopEffectsTest {
         setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
         waitForIdle()
         assertTrue("Full by default on a slow computer too", Frost.on && Motion.heavy)
-        onNode(hasText(L.settingsEffectsSubtle)).performScrollTo()
-        File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("row-desktop.png").writeBytes(
-            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
-        )
-
         onNode(hasText(L.settingsEffectsSubtle)).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Subtle }
         assertFalse(Frost.on)
         assertFalse(Motion.heavy)
         assertEquals(Effects.Subtle, runBlocking { settings.effectsChoice.first() })
+        onNode(hasText(L.settingsEffectsSubtle)).performScrollTo()
+        waitForIdle()
+        File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("row-desktop.png").writeBytes(
+            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
+        )
 
         onNode(hasText(L.settingsEffectsFull)).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Full }
