@@ -380,6 +380,15 @@ object SeriesShelf {
         return out
     }
 
+    /** A show of the one episode [item] is, keyed as [arrange] keys it; null when it is no episode. */
+    fun seriesOfOne(item: MediaItem, corrections: Map<String, VideoCorrection> = VideoCorrections.current): Series? {
+        val name = episodeOf(item, corrections)
+        val number = name.episode
+        if (name.extra != null || number == null || name.titleKey.isEmpty()) return null
+        val file = Found(item, name.titleKey, name, number, emptyList())
+        return series(name.titleKey, listOf(file), emptyList(), separate = { false }, SameVideo.statedLength)
+    }
+
     /**
      * One file's tile and the extras listed after it, unless it is an extra already listed after
      * its film, or a copy of a video already listed.

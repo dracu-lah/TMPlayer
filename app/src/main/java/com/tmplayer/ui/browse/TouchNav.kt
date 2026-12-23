@@ -558,6 +558,8 @@ internal fun TouchNavHost(
                     lifecycleOwner.lifecycle.addObserver(closer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(closer) }
                 }
+                // The tablet's card is drawn in this window, as the lock's prompts are.
+                com.tmplayer.ui.browse.CoversHome((rail && chrome.youOpen) || nav.promptUp)
                 AccountMenu(
                     open = chrome.youOpen,
                     rail = rail,
@@ -703,6 +705,7 @@ internal fun TouchBrowseShell(
 
 
         val shared = LocalTouchShared.current
+        com.tmplayer.ui.browse.CoversHome(searchOpen)
         AnimatedVisibility(
             visible = searchOpen,
             enter = if (reduced) EnterTransition.None else fadeIn(Motion.standard(Motion.Normal)),
@@ -746,6 +749,31 @@ internal fun touchShellClearance(withActions: Boolean, rail: Boolean = false): D
     !rail -> BAR_MARGIN + BAR_HEIGHT + BAR_GAP + if (withActions) ACTIONS_HEIGHT + BAR_GAP else 0.dp
     withActions -> BAR_MARGIN + ACTIONS_HEIGHT + BAR_GAP
     else -> 0.dp
+}
+
+/**
+ * Whether a service that speaks the screen is on, TalkBack on a television included, where nothing is
+ * explored by touch. Followed as accessibility is switched on and off, and read again on coming back.
+ */
+@Composable
+internal fun rememberSpokenFeedback(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    fun speaking() = manager?.isEnabled == true &&
+        manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN).isNotEmpty()
+    var on by remember { mutableStateOf(speaking()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(manager, lifecycle) {
+        val listener = AccessibilityManager.AccessibilityStateChangeListener { on = speaking() }
+        val resumed = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) on = speaking() }
+        manager?.addAccessibilityStateChangeListener(listener)
+        lifecycle.addObserver(resumed)
+        onDispose {
+            manager?.removeAccessibilityStateChangeListener(listener)
+            lifecycle.removeObserver(resumed)
+        }
+    }
+    return on
 }
 
 /** Whether TalkBack, or anything else exploring the screen by touch, is on, followed as it changes. */

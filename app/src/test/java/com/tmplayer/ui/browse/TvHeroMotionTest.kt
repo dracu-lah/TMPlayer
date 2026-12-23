@@ -38,8 +38,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The hero's motion (TH-1): a weak stick and reduced motion never turn by themselves, a remote
- * hurried across the pages loads at most two pictures, and a hero at rest draws nothing.
+ * The hero's motion (TH-1): reduced motion never turns by itself, a remote hurried across the pages
+ * loads at most two pictures, and a hero held on Details draws nothing. When it turns is
+ * [HeroAutoTurnTest]'s.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -59,8 +60,6 @@ class TvHeroMotionTest {
     fun tearDown() {
         FormFactor.override(false)
         Motion.reduced = false
-        Motion.lowEnd = false
-        Motion.heavyChoice = null
     }
 
     private fun picks(): List<FeaturedPick> = HomeFeatured.pick(
@@ -114,22 +113,8 @@ class TvHeroMotionTest {
     }
 
     @Test
-    fun `a weak stick never turns by itself`() {
-        Motion.lowEnd = true
-        open(active = true)
-        staysOnPageOne()
-    }
-
-    @Test
     fun `reduced motion never turns by itself`() {
         Motion.reduced = true
-        open(active = true)
-        staysOnPageOne()
-    }
-
-    @Test
-    fun `heavy effects off never turns by itself`() {
-        Motion.heavyChoice = false
         open(active = true)
         staysOnPageOne()
     }
@@ -188,8 +173,8 @@ class TvHeroMotionTest {
     @Test
     fun `ten seconds at rest draw nothing`() {
         open(active = true)
-        rule.onNodeWithText("Play").requestFocus()
-        rule.mainClock.advanceTimeBy(2_000)
+        rule.onNodeWithText("Details").requestFocus()
+        rule.mainClock.advanceTimeBy(5_000)
         rule.waitForIdle()
         var draws = 0
         val listener = ViewTreeObserver.OnDrawListener { draws++ }

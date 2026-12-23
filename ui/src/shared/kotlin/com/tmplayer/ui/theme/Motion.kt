@@ -133,8 +133,8 @@ object Motion {
     var heavyChoice: Boolean? by mutableStateOf(null)
 
     /**
-     * The one answer for the four costly effects: the hero turning by itself, the slide between
-     * tabs, the picture fade-in and the moving shimmer. A [lowEnd] device starts without them.
+     * The one answer for the costly effects: the slide between tabs, the picture fade-in and the
+     * moving shimmer. A [lowEnd] device starts without them. The hero turns by itself either way.
      * The system's animations off are asked where each one is drawn ([rememberMotionAllowed]).
      */
     val heavy: Boolean get() = heavyAllowed(heavyChoice, lowEnd, reduced)

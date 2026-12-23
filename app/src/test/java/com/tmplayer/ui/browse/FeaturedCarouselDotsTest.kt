@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,7 +97,7 @@ class FeaturedCarouselDotsTest {
     }
 
     @Test
-    fun `the dot is whole when the carousel is not active`() {
+    fun `the pill holds its fill, empty, when the carousel was never active`() {
         rule.setContent {
             TMPlayerTheme {
                 Box(Modifier.size(411.dp, 500.dp)) {
@@ -108,7 +110,43 @@ class FeaturedCarouselDotsTest {
             }
         }
         rule.waitForIdle()
-        assertEquals(0, fills())
+        assertEquals(0f, rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke(), 0f)
+    }
+
+    @Test
+    fun `a weak phone with heavy effects off turns after seven seconds`() {
+        Motion.lowEnd = true
+        Motion.heavyChoice = false
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    if (shown) {
+                        Box(Modifier.size(411.dp, 500.dp)) {
+                            FeaturedCarousel(
+                                picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+            fun up(n: Int) = rule.onAllNodes(hasContentDescription("Page $n of 3") and isSelected(), useUnmergedTree = true)
+                .fetchSemanticsNodes().size == 1
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs - 500)
+            assertTrue(up(1))
+            rule.mainClock.advanceTimeBy(1_000)
+            assertTrue(up(2))
+        } finally {
+            Motion.lowEnd = false
+            Motion.heavyChoice = null
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
     }
 
     @Test

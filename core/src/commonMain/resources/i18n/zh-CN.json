@@ -3580,7 +3580,7 @@
     "haptics": "点按时振动",
     "haptics_detail": "在开关、选项、PIN 键盘、星标、“已观看”和“稍后观看”，以及播放器的点按和跳转时给出轻微的震动反馈",
     "heavy_effects": "高负载效果",
-    "heavy_effects_detail": "大图自动轮换，标签页滑动，图片淡入，加载中的行闪动",
+    "heavy_effects_detail": "标签页滑动，图片淡入，加载中的行闪动",
     "heavy_effects_reduced": "开启“减弱动态效果”时关闭",
     "help": "帮助",
     "hidden_chat_one": "不出现在聊天、主页和搜索中",

@@ -99,8 +99,9 @@ import kotlin.math.abs
  * starred chats are still being asked) the same frame holds a shimmering stand-in, so nothing on
  * Home moves when the pages land. The pictures run up under the status bar ([under]).
  *
- * The pages move on by themselves every [Motion.HeroAdvanceMs] only while nobody is touching them,
- * Home is [active] (on screen, with no sheet or dialog over it), motion is on, and TalkBack is off.
+ * The pages move on by themselves every [Motion.HeroAdvanceMs] on every device while nobody is
+ * touching them, Home is [active] (on screen, with no sheet or dialog over it), motion is on, and
+ * TalkBack is off. A weak device ([Motion.lowEnd]) cuts to the next page rather than sliding.
  * Only the page up and its neighbours are composed, so only they fetch pictures.
  */
 @Composable
@@ -161,7 +162,7 @@ internal fun FeaturedCarousel(
 
         val still = rememberReducedMotion() || Motion.reduced
         val talkBack = rememberTouchExploration()
-        val auto = count > 1 && !still && !talkBack && Motion.heavy
+        val auto = count > 1 && !still && !talkBack
         var held by remember { mutableStateOf(false) }
         val dragged by pager.interactionSource.collectIsDraggedAsState()
         val paused = held || dragged || !active
@@ -191,7 +192,7 @@ internal fun FeaturedCarousel(
             dwell.run(progress, stepMs)
             try {
                 val next = if (settled + 1 < pager.pageCount) settled + 1 else loopStartPage(count, actualSlideIndex(settled + 1, count))
-                pager.animateScrollToPage(next, animationSpec = turn)
+                pager.animateScrollToPage(next, animationSpec = if (Motion.lowEnd) snap() else turn)
             } catch (e: CancellationException) {
                 if (pager.settledPage == settled) {
                     progress.floatValue = 0f
@@ -199,10 +200,10 @@ internal fun FeaturedCarousel(
                 throw e
             }
         }
-        // The page up's dot fills with its time; empty on the incoming dot until the turn settles,
-        // frozen where it is while a finger holds the carousel (it carries on from there), whole only
-        // when the dwell is not running at all.
-        val dotProgress: (() -> Float)? = if (auto && active) {
+        // The page up's pill fills with its time; empty on the incoming one until the turn settles,
+        // held where it is while the carousel is paused (it carries on from there), whole only
+        // where the pages never turn by themselves.
+        val dotProgress: (() -> Float)? = if (auto) {
             { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.floatValue else 0f }
         } else {
             null
