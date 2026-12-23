@@ -140,17 +140,21 @@ class EpisodeMarksMenuTest {
 
     private fun episodeThree() = rule.onAllNodes(hasText("S1 E3", substring = true))[0]
 
-    /** The remote's way: Play first, then Down onto the up-next episode and two more. */
+    /** The remote's way: Play first, Down to the seasons, the next Down on the up-next episode, then one episode a press. */
     private fun remoteToEpisodeThree() {
         rule.onAllNodes(hasText("Play ", substring = true) and androidx.compose.ui.test.hasClickAction())[0].requestFocus()
         rule.waitForIdle()
-        repeat(3) { press(Key.DirectionDown) }
-        val here = rule.onNode(isFocused()).fetchSemanticsNode().let { node ->
-            generateSequence(listOf(node)) { level -> level.flatMap { it.children }.takeIf { it.isNotEmpty() } }
-                .flatten().flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { t -> t.text } }.toList()
+        // Every stop on the way is named, so a new or a dead one shows as itself and not as a wrong episode.
+        for (stop in listOf("Season 1", "S1 E1", "S1 E2", "S1 E3")) {
+            press(Key.DirectionDown)
+            val here = focusedTexts()
+            assertTrue("the remote is on $stop: $here", here.any { it.contains(stop) })
         }
-        assertTrue("the remote is on episode 3: $here", here.any { it.contains("S1 E3") })
     }
+
+    private fun focusedTexts(): List<String> = generateSequence(listOf(rule.onNode(isFocused()).fetchSemanticsNode())) { level ->
+        level.flatMap { it.children }.takeIf { it.isNotEmpty() }
+    }.flatten().flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { t -> t.text } }.toList()
 
     private fun press(key: Key) {
         rule.onNode(isFocused()).performKeyInput { pressKey(key) }
