@@ -123,6 +123,10 @@ private class KeepTopNode(private var link: TopLink) :
         // Already at the top, or scrolled past the first item: nothing to bring back.
         val offset = firstOffset()
         if (firstIndex() != 0 || offset == 0) return
+        // A list with a foot room that stopped at its end: the place passed up by the list's own scroll is where
+        // the row would have gone, not where it stopped, and going by it took the last row off the screen
+        // (Sign out of Telegram, Settings' Account page, 2026-12-23).
+        if (link.footRoom > 0.dp && (link.state as? LazyListState)?.canScrollForward == false) return
         if (job?.isActive == true) return
         // Where the focused row's foot would be with the list at its top.
         val top = list.localPositionOf(from, focused.topLeft).y
