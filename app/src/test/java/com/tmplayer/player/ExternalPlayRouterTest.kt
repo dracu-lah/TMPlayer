@@ -386,4 +386,37 @@ class ExternalPlayRouterTest {
     private companion object {
         const val GB = 1024L * 1024 * 1024
     }
+
+    @Test
+    fun `play in TMPlayer survives a slow look up, but not a press on another video`() {
+        ExternalPlayRouter.bypassNext(item())
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(20))
+        assertFalse(press())
+        assertTrue(launched.isEmpty())
+        ExternalPlayRouter.bypassNext(item())
+        assertTrue(press(item(message = 3L)))
+        assertTrue(press())
+        assertEquals(2, launched.size)
+    }
+
+    /** A video sent as a file has no length, and MX Player may answer with none either. */
+    @Test
+    fun `finished in the other app with no length leaves no place to resume`() {
+        val video = item().copy(durationSec = 0)
+        runBlocking { settings.saveResumePosition(video.chatId, video.messageId, 60_000L, 600_000L) }
+        assertTrue(press(video))
+        ExternalPlayRouter.onResult(context, settings, Intent().putExtra("end_by", "playback_completion"))
+        rule.waitUntil(5_000) { runBlocking { settings.resumeRecord(video.chatId, video.messageId) == null } }
+    }
+
+    @Test
+    fun `play in TMPlayer holds for whichever copy plays, once`() {
+        val other = item(message = 3L)
+        val shown = item().copy(versions = listOf(item(), other))
+        ExternalPlayRouter.bypassNext(shown)
+        assertFalse(press(other))
+        assertTrue(press(other))
+        assertTrue(press())
+        assertEquals(2, launched.size)
+    }
 }

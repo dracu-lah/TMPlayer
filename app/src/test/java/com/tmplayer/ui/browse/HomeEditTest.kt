@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -58,6 +60,9 @@ class HomeEditTest {
     @After
     fun tearDown() {
         FormFactor.override(false)
+        HomeChannelOrder.ids = emptyList()
+        HomeRowAsk.focused = null
+        HomeRowAsk.remove = null
         dir.deleteRecursively()
     }
 
@@ -69,18 +74,22 @@ class HomeEditTest {
     private fun show(tv: Boolean, rows: List<HomeRow>, layout: HomeLayout = HomeLayout(), carousel: Boolean = false,
         offline: com.tmplayer.data.OfflineHome = com.tmplayer.data.OfflineHome.Online) {
         FormFactor.override(tv)
+        shownRows = rows
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 Surface(Modifier.fillMaxSize().background(Tone.background), color = Tone.background) {
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalOfflineHome provides offline,
+                    ) {
+                    com.tmplayer.ui.components.TvHomeNameField {
+                    androidx.compose.runtime.CompositionLocalProvider(
                         LocalHomeNameField provides { value, change, hint, done -> if (nameField) com.tmplayer.ui.components.SheetTextField(value, change, hint, done) },
                     ) {
                     HomeEditHost(settings, channels, layout, onEditHome = {}, undoToast = null, remote = tv) {
                         edit[0] = LocalHomeEdit.current
                         Box(Modifier.fillMaxSize()) {
                             HomePane(
-                                rows = rows,
+                                rows = shownRows,
                                 watch = SeriesWatch(point = { null }, finished = { false }),
                                 art = emptyMap(),
                                 chatTitle = { "Clips" },
@@ -90,11 +99,13 @@ class HomeEditTest {
                                 onRowShown = {}, onArtWanted = {}, onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> },
                                 onSeeContinue = {}, onOpenChat = {},
                                 carouselOn = carousel,
-                                allOff = rows.isEmpty(),
+                                allOff = shownRows.isEmpty(),
                                 rowsReady = true,
                                 layout = layout,
                             )
                         }
+                    }
+                    }
                     }
                     }
                 }
@@ -102,6 +113,9 @@ class HomeEditTest {
         }
         rule.waitForIdle()
     }
+
+    /** What Home shows, for a test that changes it under an open window. */
+    private var shownRows by androidx.compose.runtime.mutableStateOf<List<HomeRow>>(emptyList())
 
     private val row = listOf<HomeRow>(HomeRow.MyChannels(channels))
 
@@ -179,5 +193,88 @@ class HomeEditTest {
         rule.onNode(press).requestFocus()
         rule.waitForIdle()
         assertEquals("featured", HomeFocusMemory.spot)
+    }
+
+    /** The OK of a hold that opened the window goes on repeating into it, then comes up. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the held OK that opened the row menu presses nothing, a fresh press does`() {
+        show(tv = true, rows = row)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        rule.runOnIdle { edit[0]!!.open("my-channels", "My channels") }
+        rule.waitForIdle()
+        val window = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+        remoteWindow(window.parent)
+        rule.waitForIdle()
+        rule.onNodeWithText("Remove from Home").assertIsFocused()
+        fun ok(action: Int, repeat: Int) {
+            rule.runOnIdle {
+                window.dispatchKeyEvent(android.view.KeyEvent(0L, 0L, action, android.view.KeyEvent.KEYCODE_DPAD_CENTER, repeat))
+            }
+            rule.waitForIdle()
+        }
+        ok(android.view.KeyEvent.ACTION_DOWN, 1)
+        ok(android.view.KeyEvent.ACTION_DOWN, 2)
+        ok(android.view.KeyEvent.ACTION_UP, 0)
+        rule.onNodeWithText("Remove from Home").assertIsFocused()
+        assertEquals(emptySet<String>(), off())
+        ok(android.view.KeyEvent.ACTION_DOWN, 0)
+        ok(android.view.KeyEvent.ACTION_UP, 0)
+        rule.waitUntil { off() == setOf("my-channels") }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `closing the channels editor puts the remote back though its tile is gone`() {
+        nameField = false
+        HomeFocusMemory.spot = null
+        // A row above, where a remote left to itself would land.
+        val record = com.tmplayer.data.ResumeRecord(
+            chatId = -1L, messageId = 1, fileId = 1, title = "Harbour Notes", chatTitle = "Clips", sizeBytes = 900_000_000,
+            durationSec = 6_000, positionMs = 600_000, durationMs = 6_000_000, updatedAt = 1,
+        )
+        val above = HomeRow.Continue(listOf(record))
+        show(tv = true, rows = listOf(above) + row)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        remoteWindow(rule.activity.window.decorView.parent)
+        rule.onNodeWithText("Bread Lab").requestFocus()
+        rule.waitForIdle()
+        rule.runOnIdle { edit[0]!!.channels = true }
+        rule.waitForIdle()
+        rule.runOnIdle { shownRows = listOf(above, HomeRow.MyChannels(channels.filterNot { it.title == "Bread Lab" })) }
+        rule.waitForIdle()
+        remoteWindow(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView.parent)
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+        remoteWindow(rule.activity.window.decorView.parent)
+        rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.isFocused() and androidx.compose.ui.test.hasText("Garden Notes")).assertExists()
+    }
+
+    @Test
+    fun `the offline on-this-phone row has no Remove from Home`() {
+        show(tv = true, rows = row)
+        rule.runOnIdle { edit[0]!!.open(ON_PHONE_KEY, "On this phone") }
+        rule.waitForIdle()
+        rule.onNodeWithText("Remove from Home").assertDoesNotExist()
+        rule.onNode(androidx.compose.ui.test.hasText("Edit Home") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).assertExists()
+    }
+
+    @Test
+    fun `Edit Home lists the channels in the order Home draws them`() {
+        FormFactor.override(false)
+        HomeChannelOrder.ids = listOf(3L, 1L, 4L, 2L)
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                // Without the name field, which never lets Robolectric's clock settle.
+                androidx.compose.runtime.CompositionLocalProvider(LocalHomeNameField provides { _, _, _, _ -> }) {
+                    HomeChannelsSetting(settings, channels, HomeLayout(), remote = false)
+                }
+            }
+        }
+        rule.onNodeWithText("Choose channels").performClick()
+        rule.waitForIdle()
+        val tops = listOf("Bread Lab", "Garden Notes", "Night Sky").map { rule.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.sorted(), tops)
     }
 }

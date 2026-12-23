@@ -213,7 +213,9 @@ object ChatListLoad {
         val myId = calls.myId()
         var dropped = 0
         val summaries = coroutineScope {
-            val byId = known.associateBy { it.id }
+            // A row without its 18+ mark ([ChatSummary.sensitiveKnown]) is read again, once: the
+            // new row has it. It stays as it was where that read is left out or fails.
+            val byId = known.filter { it.sensitiveKnown }.associateBy { it.id }
             val head = only?.let { (ids.take(ChatSnapshot.MAX_ENTRIES) + archived.orEmpty().take(ARCHIVE_PINS)).toHashSet() }
             val fresh = ids.filter { it !in byId && (only == null || it in only || it == myId || it in head!!) }
             val fetched = fresh.chunked(CHUNK).flatMap { chunk ->
@@ -222,7 +224,8 @@ object ChatListLoad {
                 got.filterNotNull()
             }
             val wanted = ids.toHashSet()
-            val all = known.filter { it.id in wanted } + fetched
+            val reread = fetched.mapTo(HashSet()) { it.id }
+            val all = known.filter { it.id in wanted && it.id !in reread } + fetched
             // Back into the order TDLib gave, which the reuse above does not preserve on its own.
             val order = ids.withIndex().associate { (at, id) -> id to at }
             all.sortedBy { order[it.id] ?: Int.MAX_VALUE }

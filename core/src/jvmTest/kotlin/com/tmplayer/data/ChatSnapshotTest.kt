@@ -60,13 +60,13 @@ class ChatSnapshotTest {
         // release on it. Read as a chat with no pin, no archive and no folders, so the first
         // launch after an update still opens on a list rather than on an empty screen.
         val decoded = ChatSnapshot.decode("1|Channel|7|Films")
-        assertEquals(listOf(chat(1, "Films")), decoded)
+        assertEquals(listOf(chat(1, "Films").copy(sensitiveKnown = false)), decoded)
     }
 
     @Test
     fun `an older title carrying the separator survives too`() {
         assertEquals(
-            listOf(chat(1, "Films | 4K | remuxes")),
+            listOf(chat(1, "Films | 4K | remuxes").copy(sensitiveKnown = false)),
             ChatSnapshot.decode("1|Channel|7|Films | 4K | remuxes"),
         )
     }

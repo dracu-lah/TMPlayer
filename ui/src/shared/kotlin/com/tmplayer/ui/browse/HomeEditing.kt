@@ -46,6 +46,9 @@ import com.tmplayer.ui.settings.HomeOrderRow
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.launch
 
+/** The key of the offline Continue watching row, [com.tmplayer.data.HomeRow.Continue] on this phone. */
+const val ON_PHONE_KEY = "on-phone"
+
 /** What a held heading or channel tile opens: the row's menu, by its [HomeOrder] key. */
 data class HomeRowTarget(val key: String, val title: String)
 
@@ -94,6 +97,20 @@ val LocalHomeNameField = staticCompositionLocalOf<@Composable (String, (String) 
     }
 }
 
+/**
+ * What a window opened by holding OK puts on itself, so the release of that hold does not press the
+ * button that has just taken focus. A television's app gives `ignoreStrayRelease`.
+ */
+val LocalHeldWindow = staticCompositionLocalOf<@Composable () -> Modifier> { { Modifier } }
+
+/**
+ * My channels' tiles as Home last listed them, newest video known first, for Edit Home's editor:
+ * it has no videos to order by, and another order there would move Home's tiles on the first move.
+ */
+object HomeChannelOrder {
+    var ids by mutableStateOf(emptyList<Long>())
+}
+
 /** Null where Home cannot be edited from its rows (a test of a pane alone). */
 val LocalHomeEdit = staticCompositionLocalOf<HomeEdit?> { null }
 
@@ -136,7 +153,10 @@ fun HomeEditHost(
     val removed = edit.removed
     if (menu != null) {
         val focus = remember { FocusRequester() }
+        // The offline "on this phone" row is not a row of Home's layout: there is nothing to remove.
+        val removable = menu.key != ON_PHONE_KEY
         AlertDialog(
+            modifier = LocalHeldWindow.current(),
             onDismissRequest = { edit.menu = null },
             title = { Text(menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
@@ -145,8 +165,10 @@ fun HomeEditHost(
                     fun line(label: String, focus: FocusRequester? = null, onClick: () -> Unit) {
                         HeroPill(label, onClick, Modifier.fillMaxWidth(), stretch = true, focus = focus, icon = null, calm = true)
                     }
-                    line(s.homeRemoveRow, focus) {
-                        remove(menu)
+                    if (removable) {
+                        line(s.homeRemoveRow, focus) {
+                            remove(menu)
+                        }
                     }
                     LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
                     if (menu.key == HomeOrder.MY_CHANNELS) {
@@ -159,7 +181,7 @@ fun HomeEditHost(
                             edit.channels = true
                         }
                     }
-                    line(s.homeEdit) {
+                    line(s.homeEdit, focus.takeIf { !removable }) {
                         edit.menu = null
                         onEditHome()
                     }
@@ -203,7 +225,16 @@ fun HomeEditHost(
             },
         )
     }
-    if (edit.channels) HomeChannelsDialog(settings, channels, layout, remote) { edit.channels = false }
+    if (edit.channels) {
+        // Read as it opens: a tile switched off under it hands the focus to another row meanwhile.
+        val from = remember { HomeRowAsk.focusedAt }
+        HomeChannelsDialog(settings, channels, layout, remote) {
+            edit.channels = false
+            // The tile it was opened from may be switched off: a television's Home puts the remote back.
+            HomeRowAsk.focusedAt = from
+            HomeRowAsk.settled++
+        }
+    }
 }
 
 /**
@@ -284,7 +315,10 @@ fun HomeChannelsSetting(
     val added by com.tmplayer.data.AddedChats.ids.collectAsState()
     val allowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
     val marked = com.tmplayer.ui.components.SensitiveGate.showsChats
-    val channels = remember(chats, added, allowed, marked) { HomeRows.myChannels(chats, added, allowed, showSensitive = marked) }
+    val seen = HomeChannelOrder.ids
+    val channels = remember(chats, added, allowed, marked, seen) {
+        HomeRows.steadyChannels(HomeRows.myChannels(chats, added, allowed, showSensitive = marked), seen)
+    }
     if (channels.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     if (remote) {

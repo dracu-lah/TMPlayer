@@ -95,6 +95,19 @@ class HomeMyChannelsTest {
         assertTrue(ChatSnapshot.decode(ChatSnapshot.encode(chats)).last().isSensitive)
     }
 
+    /** 1.29.11 wrote no 18+ bit, so its channels wait for Telegram before My channels shows them. */
+    @Test
+    fun aSnapshotWithoutTheAdultMarkStaysOffMyChannelsButNotOffTheList() {
+        val old = ChatSnapshot.decode("1|Channel|7|0|0||Unknown\n2|Channel|7|1|3|4|Pinned")
+        assertEquals(listOf("Unknown", "Pinned"), old.map { it.title })
+        assertEquals(emptyList<ChatSummary>(), HomeRows.myChannels(old, null, null, showSensitive = true))
+        // Saved again before Telegram answered, it is still unknown.
+        assertEquals(old, ChatSnapshot.decode(ChatSnapshot.encode(old)))
+        val read = listOf(chat(1), chat(2).copy(isSensitive = true))
+        assertEquals(read, ChatSnapshot.decode(ChatSnapshot.encode(read)))
+        assertEquals(listOf(1L), HomeRows.myChannels(read, null, null).map { it.id })
+    }
+
     /** Hide watched hides videos, not channels: with every video watched the row stays, so Home is not empty. */
     @Test
     fun hideWatchedLeavesTheChannels() {
