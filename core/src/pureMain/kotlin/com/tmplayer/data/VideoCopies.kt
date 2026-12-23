@@ -53,13 +53,22 @@ object VideoCopies {
         val byId = HashMap<String, MutableList<Int>>()
         val byFile = HashMap<Int, MutableList<Int>>()
         val byName = HashMap<String, MutableList<Int>>()
-        for (copy in visible(copies, allowed)) {
+        val shown = visible(copies, allowed)
+        // The videos put together from parts, by chat and name, and every part's message.
+        val sets = shown.mapNotNullTo(HashSet()) { copy -> copy.splitPiece?.takeIf { copy.isJoined }?.let { copy.chatId to it.key } }
+        val bySet = HashMap<Pair<Long, String>, Int>()
+        for (copy in shown) {
             val nameKey = if (copy.fileName.isNotBlank() && copy.sizeBytes > 0) "${copy.sizeBytes}:${copy.fileName}" else null
-            val found = listOfNotNull(
-                byId[copy.id],
-                if (copy.fileId > 0) byFile[copy.fileId] else null,
-                nameKey?.let { byName[it] },
-            ).flatten().minOrNull()
+            // A part is its video: on its own, or in a shorter reading of the same set.
+            val setKey = copy.splitPiece?.let { copy.chatId to it.key }?.takeIf { it in sets }
+            val parts = (copy.pieces + copy.parts).map { it.id }
+            val found = (
+                listOfNotNull(
+                    byId[copy.id],
+                    if (copy.fileId > 0) byFile[copy.fileId] else null,
+                    nameKey?.let { byName[it] },
+                ).flatten() + parts.flatMap { byId[it].orEmpty() } + listOfNotNull(setKey?.let { bySet[it] })
+                ).minOrNull()
             val index = if (found != null) {
                 groups[found] += copy
                 found
@@ -68,20 +77,28 @@ object VideoCopies {
                 groups.size - 1
             }
             byId.getOrPut(copy.id) { mutableListOf() } += index
+            parts.forEach { byId.getOrPut(it) { mutableListOf() } += index }
             if (copy.fileId > 0) byFile.getOrPut(copy.fileId) { mutableListOf() } += index
             nameKey?.let { byName.getOrPut(it) { mutableListOf() } += index }
+            setKey?.let { if (it !in bySet) bySet[it] = index }
         }
-        return groups.map { it.first() to it.toList() }
+        // The video with the most parts leads its group; with no parts, the first.
+        return groups.map { same -> (same.maxByOrNull { it.pieces.size } ?: same.first()) to same.toList() }
     }
 
     /**
-     * How many versions a card or a page says a film has: the distinct files among [MediaItem.versions]
-     * (the same file posted twice counts once), the one count every surface shares (HX38). 1 for a
-     * film with no folded copies. [allowed] as for [distinctFiles]; the web player, which has no
-     * kids lock, passes null and so never starts the gate's flows.
+     * How many versions a card or a page says a video has: the rows its list of versions draws
+     * ([VersionChoices.of]), so the two can never differ. The same file posted twice counts once, so
+     * do the parts of one cut video, and posts whose every fact matches. 1 for a video with no
+     * folded copies. [allowed] as for [distinctFiles]; the web player, which has no kids lock,
+     * passes null and so never starts the gate's flows.
      */
     fun versionCount(item: MediaItem, allowed: Set<Long>? = ChatGate.browsing.value): Int =
-        if (item.versions.size < 2) 1 else distinctFiles(item.versions, allowed).size.coerceAtLeast(1)
+        if (item.versions.size < 2) 1 else versionsIn(item.versions, allowed).coerceAtLeast(1)
+
+    /** [versionCount] for [copies] on their own: 0 for none the gate shows. */
+    fun versionsIn(copies: List<MediaItem>, allowed: Set<Long>? = ChatGate.browsing.value): Int =
+        VersionChoices.of(copies, allowed = allowed).rows.size
 
     /** [distinctFiles], one item per file: the one [playing] where it is among a file's posts. */
     fun oneOfEachFile(
@@ -579,8 +596,9 @@ data class VersionChoices(
             }
             val sorted = files
                 .map { (lead, same) ->
-                    val chosen = if (currentId != null) same.firstOrNull { it.id == currentId } ?: lead else lead
-                    chosen to same
+                    // The one playing stands for its file, unless it is only a part of it.
+                    val chosen = if (currentId != null) same.firstOrNull { it.id == currentId && it.pieces.size >= lead.pieces.size } ?: lead else lead
+                    Triple(chosen, same, lead)
                 }
                 .sortedWith { a, b -> EpisodeVersions.byQuality.compare(a.first, b.first) }
 
@@ -588,11 +606,12 @@ data class VersionChoices(
             val datesDiffer = rawDays.distinct().size > 1
 
             val merged = LinkedHashMap<RowKey, VersionRow>()
-            for ((copy, same) in sorted) {
+            for ((copy, same, first) in sorted) {
                 val parsed = readRowFacts(copy)
                 val day = if (datesDiffer && copy.date > 0) copy.date / 86_400 else null
+                // Keyed by the file's first post: which copy is playing never changes the count.
                 val key = RowKey(
-                    chatId = copy.chatId,
+                    chatId = first.chatId,
                     height = parsed.height,
                     videoCodec = parsed.videoCodec,
                     dynamicRange = parsed.dynamicRange,
@@ -600,11 +619,11 @@ data class VersionChoices(
                     languages = parsed.languages,
                     audio = parsed.audio,
                     hasSubtitles = parsed.hasSubtitles,
-                    sizeBytes = copy.sizeBytes.coerceAtLeast(0L),
-                    durationSec = copy.durationSec.coerceAtLeast(0),
-                    postedDay = day,
-                    locality = copy.locality,
-                    canBeSaved = copy.canBeSaved,
+                    sizeBytes = first.sizeBytes.coerceAtLeast(0L),
+                    durationSec = first.durationSec.coerceAtLeast(0),
+                    postedDay = if (datesDiffer && first.date > 0) first.date / 86_400 else null,
+                    locality = first.locality,
+                    canBeSaved = first.canBeSaved,
                 )
                 val existing = merged[key]
                 if (existing == null) {
@@ -625,7 +644,7 @@ data class VersionChoices(
                 } else {
                     val combined = (existing.same + same).distinctBy { it.id }
                     val nextLead = if (currentId != null && combined.any { it.id == currentId }) {
-                        combined.firstOrNull { it.id == currentId } ?: existing.lead
+                        combined.firstOrNull { it.id == currentId && it.pieces.size >= existing.lead.pieces.size } ?: existing.lead
                     } else {
                         existing.lead
                     }
