@@ -222,6 +222,7 @@ fun HeroPill(
     focusRequester: FocusRequester? = null,
     large: Boolean = false,
     compact: Boolean = false,
+    inRow: Boolean = false,
 ) {
     HeroPill(
         label = label,
@@ -231,6 +232,7 @@ fun HeroPill(
         icon = icon,
         compact = compact,
         large = large,
+        inRow = inRow,
         showBusy = true,
     )
 }
@@ -470,6 +472,9 @@ fun Synopsis(
     val pressable = cut || open
     val measurer = rememberTextMeasurer()
     val bodyStyle = androidx.compose.material3.LocalTextStyle.current.merge(style)
+    // A television's page holds the "More" line only under the placeholder (blank text) or words that
+    // are cut, so a story that fits gives its room to the rows.
+    val holdMore = holdLines && (!tvRowHere() || text.isBlank())
     Layout(
         modifier = modifier
             .playIsNextDown(LocalPlayFocus.current)
@@ -521,7 +526,7 @@ fun Synopsis(
             ).hasVisualOverflow
             if (over != cut) cut = over
         }
-        val more = if (cut || open || holdLines) measurables[1].measure(loose) else null
+        val more = if (cut || open || holdMore) measurables[1].measure(loose) else null
         val gap = 2.dp.roundToPx()
         val width = maxOf(body.width, more?.width ?: 0)
         val height = body.height + (more?.let { gap + it.height } ?: 0)
@@ -530,6 +535,13 @@ fun Synopsis(
             more?.placeRelative(0, body.height + gap)
         }
     }
+}
+
+/** The seconds left of a video begun and not finished; 0 where there is nothing to say. */
+internal fun resumeLeftSec(watched: com.tmplayer.data.WatchPoint?, finished: Boolean, durationSec: Int): Long {
+    if (finished || watched == null || watched.positionMs <= 0L) return 0L
+    val totalSec = if (watched.durationMs > 0) watched.durationMs / 1000L else durationSec.toLong()
+    return if (totalSec > 0L) (totalSec - watched.positionMs / 1000L).coerceAtLeast(1L) else 0L
 }
 
 /**
@@ -553,7 +565,7 @@ internal fun ResumeLine(
         durationSec > 0 -> durationSec.toLong()
         else -> 0L
     }
-    val leftSec = if (totalSec > 0L) (totalSec - watched.positionMs / 1000L).coerceAtLeast(1L) else 0L
+    val leftSec = resumeLeftSec(watched, finished, durationSec)
     val fraction = when {
         watched.durationMs > 0 -> (watched.positionMs.toFloat() / watched.durationMs.toFloat()).coerceIn(0f, 1f)
         durationSec > 0 -> (watched.positionMs.toFloat() / (durationSec * 1000f)).coerceIn(0f, 1f)
@@ -749,6 +761,7 @@ internal fun SecondaryRoundIconButton(
     on: Boolean = false,
     caption: String? = null,
     toggles: Boolean? = null,
+    captionStyle: TextStyle? = null,
 ) {
     val tick = rememberToggleTick()
     val interactions = remember { MutableInteractionSource() }
@@ -813,7 +826,7 @@ internal fun SecondaryRoundIconButton(
                 CapFontScale(ROUND_CAPTION_MAX_SCALE) {
                     Text(
                         caption,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = captionStyle ?: MaterialTheme.typography.labelLarge,
                         color = ink,
                         textAlign = TextAlign.Center,
                         maxLines = 2,

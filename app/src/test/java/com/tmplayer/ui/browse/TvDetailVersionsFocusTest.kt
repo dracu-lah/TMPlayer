@@ -170,10 +170,8 @@ class TvDetailVersionsFocusTest {
         // Play starts focused on TV.
         rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
 
-        // Down walks past the actions below Play to the one compact versions row, and Center opens
-        // the versions page; Back closes it and leaves focus on the row, not on Play.
-        press(Key.DirectionDown)
-        assertEquals("detail-action-MarkWatched", focusedTag())
+        // Down leaves the one row for the compact versions row, and Center opens the versions page;
+        // Back closes it and leaves focus on the row, not on Play.
         press(Key.DirectionDown)
         assertEquals(DETAIL_VERSIONS_ROW_TAG, focusedTag())
         press(Key.DirectionCenter)
@@ -218,12 +216,11 @@ class TvDetailVersionsFocusTest {
         rule.waitForIdle()
         rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
 
-        press(Key.DirectionDown)
-        // Down lands on the action under Play's middle; Left reaches Watch later and Right reaches More.
-        assertEquals("detail-action-MarkWatched", focusedTag())
-        press(Key.DirectionLeft)
+        // Right walks the row from Play: Watch later, Watched, More.
+        press(Key.DirectionRight)
         assertEquals("detail-action-AddWatchLater", focusedTag())
         press(Key.DirectionRight)
+        assertEquals("detail-action-MarkWatched", focusedTag())
         press(Key.DirectionRight)
         assertEquals("detail-action-more-overflow", focusedTag())
 
@@ -278,10 +275,7 @@ class TvDetailVersionsFocusTest {
         remoteMode()
         rule.mainClock.advanceTimeBy(400)
         rule.waitForIdle()
-        press(Key.DirectionDown)
-        press(Key.DirectionLeft)
-        press(Key.DirectionRight)
-        press(Key.DirectionRight)
+        repeat(5) { press(Key.DirectionRight) }
         assertEquals("detail-action-more-overflow", focusedTag())
         press(Key.DirectionCenter)
         remoteMode()

@@ -49,7 +49,7 @@ import java.net.URLDecoder
 /**
  * The television's trailer button after the in-app trailer seam (private/TRAILERS-PLAN.md, T1):
  * once a film's extras arrive the button is there beside Play, keeps its name "Watch trailer", is
- * one Down away from Play by remote, and OK on it goes to the platform's player behind
+ * one Right away from Play by remote, and OK on it goes to the platform's player behind
  * [LocalTrailerOpener] with the title's trailer. The phone and desktop pages are held to the same
  * by the desktop's TrailerButtonTest.
  */
@@ -109,7 +109,7 @@ class TvTrailerFocusTest {
     private fun trailerButton() = hasClickAction() and (hasText(L.metadataTrailer) or hasContentDescription(L.metadataTrailer))
 
     @Test
-    fun `the trailer button is one Down from Play, in the action bar and OK sends it to the platform's player`() {
+    fun `the trailer button is one Right from Play in the one row and OK sends it to the platform's player`() {
         FormFactor.override(true)
         Motion.reduced = true
         OnlineMetadata.current = OnlineMetadata(
@@ -144,9 +144,8 @@ class TvTrailerFocusTest {
         rule.waitForIdle()
 
         rule.onNodeWithText("Play").requestFocus()
-        // Down enters the bar under Play at More (its middle); Trailer is the item before it.
-        press(Key.DirectionDown)
-        press(Key.DirectionLeft)
+        // The trailer is next to Play: this page has no download to offer.
+        press(Key.DirectionRight)
         rule.onNode(trailerButton()).assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals("OK reached the platform's player", listOf("YE7VzlLtp-4"), player.opened)

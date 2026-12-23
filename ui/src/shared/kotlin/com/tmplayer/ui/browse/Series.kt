@@ -25,6 +25,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import com.tmplayer.ui.components.toastFloor
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1348,8 +1350,10 @@ fun SeriesPanel(
             rangeAt = range
         }
     }
-    // On a television Down from Play goes straight to the up-next card, scrolled into view first
-    // since a lazy list has not composed it yet; Up from the cards still reaches the seasons.
+    // Down to the up-next card, scrolled into view first since a lazy list has not composed it yet:
+    // from the seasons on a television, whose one row steps down to them, from Play elsewhere.
+    // Up from the cards still reaches the seasons.
+    val rowOnTv = tvRowHere()
     val downToUpNext = if (tv && upNextAt >= 0) {
         Modifier.onPreviewKeyEvent { event ->
             if (event.key != Key.DirectionDown) return@onPreviewKeyEvent false
@@ -1380,6 +1384,7 @@ fun SeriesPanel(
             .focusGroup(),
     ) {
         val wide = maxWidth > maxHeight || maxWidth >= WIDE_PAGE
+        val tvRow = tvRowHere()
         val reallyTv = tv || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
         val portraitCentered = !wide && !reallyTv
         val unmatched = (metaState.settled || expired) && meta == null
@@ -1393,8 +1398,8 @@ fun SeriesPanel(
         }
         val heading: @Composable () -> Unit = {
             val title = meta?.title?.takeIf { it.isNotBlank() } ?: series.title
-            val logoHeight = if (large) TITLE_LOGO_HEIGHT_LARGE else if (tv) TITLE_LOGO_HEIGHT_TV else TITLE_LOGO_HEIGHT
-            val logoWidth = if (large) TITLE_LOGO_WIDTH_LARGE else if (tv) TITLE_LOGO_WIDTH_TV else TITLE_LOGO_WIDTH
+            val logoHeight = if (large) TITLE_LOGO_HEIGHT_LARGE else if (tvRow) TV_LOGO_HEIGHT else if (tv) TITLE_LOGO_HEIGHT_TV else TITLE_LOGO_HEIGHT
+            val logoWidth = if (large) TITLE_LOGO_WIDTH_LARGE else if (tvRow) TITLE_LOGO_WIDTH else if (tv) TITLE_LOGO_WIDTH_TV else TITLE_LOGO_WIDTH
             val align = if (portraitCentered) Alignment.BottomCenter else Alignment.BottomStart
             TitleSlot(logoHeight, hold = holdTitle, alignment = align) {
                 com.tmplayer.ui.online.TitleArt(
@@ -1433,7 +1438,44 @@ fun SeriesPanel(
             }
         }
         val facts: @Composable () -> Unit = {
-            if (portraitCentered) {
+            if (tvRow) {
+                // One line of facts, the chat last so it is what gets cut, then who made it.
+                val targetPoint = watch.pointOf(target)
+                val left = resumeLeftSec(targetPoint, false, target.item.durationSec)
+                val genres = extras?.genres.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.take(2)
+                val cert = com.tmplayer.online.CertificationText.readable(extras?.certification, s.detailRatingAdults, s.detailRatingEveryone)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        Modifier.heightIn(min = 22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val facts = buildList {
+                            meta?.year?.let { add(Fact(it.toString())) }
+                            if (!unmatched) genres.forEach { add(Fact(it)) }
+                            add(Fact(seriesSummary(series, guide)))
+                            if (!unmatched) cert?.takeIf { it.isNotBlank() }?.let { add(Fact(it)) }
+                            seriesProgressLine(progress)?.let { add(Fact(it, accent = true)) }
+                            if (left > 0L) add(Fact(s.browseTimeLeft(s.formatter.duration(left)), accent = true))
+                            chatTitle?.takeIf { it.isNotBlank() }?.let { add(Fact(it)) }
+                        }
+                        Box(Modifier.weight(1f, fill = false)) { FactLine(facts, maxLines = 1) }
+                        HeroBadgeRow(
+                            extras = if (unmatched) null else extras,
+                            provider = meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb,
+                            quality = heights.firstOrNull()?.let(::qualityLabel),
+                            hold = false,
+                            waiting = false,
+                            centered = false,
+                            modifier = Modifier.heightIn(max = tvBadgeHeight()),
+                        )
+                    }
+                    val people = extras?.takeIf { !unmatched }?.let { com.tmplayer.ui.online.metaPeopleLine(it, s) }
+                    if (people != null) {
+                        Text(people, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            } else if (portraitCentered) {
                 SeriesPortraitFacts(
                     series = series,
                     guide = guide,
@@ -1493,10 +1535,11 @@ fun SeriesPanel(
                         text,
                         waiting = !metaState.settled && !expired,
                         hold = holdOverview && !unmatched,
-                        style = if (large) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-                        lines = if (large) LARGE_OVERVIEW_LINES else if (wide) 3 else null,
+                        style = if (large || tvRow) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                        modifier = if (tvRow) Modifier.offset(x = (-6).dp).widthIn(max = TV_STORY_WIDTH) else Modifier,
+                        lines = if (large) LARGE_OVERVIEW_LINES else if (tvRow) 2 else if (wide) 3 else null,
                     )
-                    if (!portraitCentered) {
+                    if (!portraitCentered && !tvRow) {
                         MetaPeopleLine(extras)
                     }
                 }
@@ -1523,7 +1566,7 @@ fun SeriesPanel(
             SeriesPortraitActions(
                 playLabel = playLabel,
                 onPlay = playCurrent,
-                playModifier = Modifier.then(downToUpNext).onPlaced { playPlaced = true }.onFocusChanged { playFocused = it.hasFocus },
+                playModifier = Modifier.then(if (rowOnTv) Modifier else downToUpNext).onPlaced { playPlaced = true }.onFocusChanged { playFocused = it.hasFocus },
                 playFocus = playFocus,
                 targetPoint = targetPoint,
                 targetDurationSec = target.item.durationSec,
@@ -1549,7 +1592,7 @@ fun SeriesPanel(
                 unopenedTrailer = trailers.unopened?.takeIf { it == extras?.trailer },
                 centered = portraitCentered,
                 large = large,
-                modifier = Modifier.padding(pad),
+                modifier = if (tvRow) Modifier else Modifier.padding(pad),
             )
         }
 
@@ -1680,7 +1723,7 @@ fun SeriesPanel(
         ) {
             item(key = "hero") {
                 Column(verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 16.dp)) {
-                    Box(Modifier.fillMaxWidth().heightIn(min = heroHeight).clipToBounds()) {
+                    Box(Modifier.fillMaxWidth().then(if (tvRow) Modifier else Modifier.heightIn(min = heroHeight)).clipToBounds()) {
                         Box(Modifier.matchParentSize()) {
                             PageBackdrop(
                                 source,
@@ -1712,6 +1755,18 @@ fun SeriesPanel(
                             ) {
                                 heading()
                             }
+                        } else if (tvRow) {
+                            Column(Modifier.fillMaxWidth().padding(pad).padding(top = TV_TITLE_TOP).detailTrailing(trailingProgress)) {
+                                Column(Modifier.fillMaxWidth(0.6f)) { heading() }
+                                Spacer(Modifier.height(9.dp))
+                                facts()
+                                if (hasOverview) {
+                                    Spacer(Modifier.height(4.dp))
+                                    overview()
+                                }
+                                Spacer(Modifier.height(if (hasOverview) 8.dp else 16.dp))
+                                actions()
+                            }
                         } else {
                             Row(
                                 Modifier
@@ -1736,7 +1791,7 @@ fun SeriesPanel(
                         }
                         Box(Modifier.align(Alignment.TopEnd)) { trailing() }
                     }
-                    Column(
+                    if (!tvRow) Column(
                         Modifier.detailTrailing(trailingProgress),
                         verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 14.dp),
                     ) {
@@ -1746,7 +1801,7 @@ fun SeriesPanel(
                         actions()
                         if (!wide && hasOverview) Box(Modifier.padding(pad)) { overview() }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    if (!tvRow) Spacer(Modifier.height(4.dp))
                 }
             }
             item(key = "seasons") {
@@ -1757,16 +1812,20 @@ fun SeriesPanel(
                         .detailTrailing(trailingProgress),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (seasonPicker != null) {
-                        seasonPicker(stops, shown.number, guide != null) { season = it }
-                    } else {
-                        SeasonStopTabs(
-                            stops = stops,
-                            selected = shown.number,
-                            onSelect = { season = it },
-                            guide = guide != null,
-                            onMore = if (reallyTv) null else ({ uiState.moreOpen = true }),
-                        )
+                    // The quality chips stand between the tabs and the cards where there are two.
+                    val downFromTabs = rowOnTv && heights.size < 2
+                    Box(if (downFromTabs) downToUpNext else Modifier) {
+                        if (seasonPicker != null) {
+                            seasonPicker(stops, shown.number, guide != null) { season = it }
+                        } else {
+                            SeasonStopTabs(
+                                stops = stops,
+                                selected = shown.number,
+                                onSelect = { season = it },
+                                guide = guide != null,
+                                onMore = if (reallyTv) null else ({ uiState.moreOpen = true }),
+                            )
+                        }
                     }
                     if (!complete) {
                         Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
@@ -1782,7 +1841,9 @@ fun SeriesPanel(
                             onSelectHeight = { pickedHeight = it },
                         )
                     } else {
-                        QualityPicker(heights, selected = height?.takeIf { it in heights }, onSelect = { pickedHeight = it })
+                        Box(if (rowOnTv && heights.size >= 2) downToUpNext else Modifier) {
+                            QualityPicker(heights, selected = height?.takeIf { it in heights }, onSelect = { pickedHeight = it })
+                        }
                     }
                     if (guide != null && shown.episodes.isEmpty()) {
                         val stop = stops.firstOrNull { it.number == shown.number }
@@ -2407,9 +2468,10 @@ private fun SeriesPortraitActions(
     val trailerRow = (trailer != null).takeIf { it }?.let {
         DetailRow(com.tmplayer.data.DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = onOpenTrailer)
     }
-    val oneRow = centered && uprightRowHere()
-    // Only the upright row leads More with anything.
-    if (!oneRow) SideEffect { onMoreLead(emptyList()) }
+    val tvRow = tvRowHere()
+    val oneRow = !tvRow && centered && uprightRowHere()
+    // Only a one row page leads More with anything.
+    if (!oneRow && !tvRow) SideEffect { onMoreLead(emptyList()) }
     val seasonLabel = when (buttons.state) {
         SeasonDownload.State.Fetch, SeasonDownload.State.Nothing -> s.seriesDownloadSeason
         SeasonDownload.State.Coming -> s.downloadsDownloading
@@ -2479,6 +2541,7 @@ private fun SeriesPortraitActions(
                 onClick = onPlay,
                 compact = centered,
                 large = large,
+                inRow = tvRow,
                 modifier = rowModifier.then(playModifier),
                 focusRequester = playFocus,
             )
@@ -2501,7 +2564,7 @@ private fun SeriesPortraitActions(
         } else {
             null
         }
-        if (oneRow) {
+        if (oneRow || tvRow) {
             val watchLater = showActions?.watchLater?.let { on ->
                 DetailRow(
                     if (on) com.tmplayer.data.DetailAction.RemoveWatchLater else com.tmplayer.data.DetailAction.AddWatchLater,
@@ -2522,7 +2585,27 @@ private fun SeriesPortraitActions(
             } else {
                 null
             }
-            PortraitActionRow(
+            if (tvRow) {
+                // Start over first, where an episode is begun.
+                val startOver = onStartOver?.takeIf { hasResumePoint(targetPoint) }?.let {
+                    DetailRow(com.tmplayer.data.DetailAction.StartOver, s.detailStartOver, TmIcons.Refresh, onSelect = it)
+                }
+                TvActionRow(
+                    playLabel = playLabel,
+                    download = download,
+                    // A trailer the extras turned out not to have leaves no gap.
+                    trailer = trailerRow ?: DetailRow(com.tmplayer.data.DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = {}, placeholder = true)
+                        .takeIf { holdTrailer && extrasWaiting },
+                    watchLater = watchLater,
+                    watched = watched,
+                    moreAlways = hasMore || startOver != null,
+                    playFocus = playFocus,
+                    moreFocus = moreFocus,
+                    onDropped = { onMoreLead(listOfNotNull(startOver) + it) },
+                    onMore = onOpenMore,
+                    modifier = Modifier.toastFloor(),
+                ) { play(Modifier) }
+            } else PortraitActionRow(
                 playLabel = playLabel,
                 download = download,
                 watchLater = watchLater,
@@ -2555,7 +2638,8 @@ private fun SeriesPortraitActions(
                 }
             }
         }
-        if (hasResumePoint(targetPoint)) {
+        // A television says the time left on its facts line and keeps Start over in More.
+        if (hasResumePoint(targetPoint) && !tvRow) {
             ResumeLine(
                 watched = targetPoint,
                 finished = false,
@@ -2564,7 +2648,7 @@ private fun SeriesPortraitActions(
                 centered = centered,
             )
         }
-        if (!oneRow) FlatPriorityActionRow(items, align = side)
+        if (!oneRow && !tvRow) FlatPriorityActionRow(items, align = side)
         unopenedTrailer?.let { TrailerQr(it) }
     }
 }
