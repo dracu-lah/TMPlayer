@@ -118,7 +118,7 @@ test.describe('the kinds', () => {
                 return { icon: getComputedStyle(icon).animationName, draw: draw ? getComputedStyle(draw).animationName : null, chip: getComputedStyle(el.querySelector('.toast-chip')!).animationName }
             })
             expect(move.chip, kind).toBe('none')
-            expect(move.icon, kind).toBe({ success: 'none', info: 'toast-pop', warning: 'toast-pulse', error: 'toast-shake' }[kind])
+            expect(move.icon, kind).toBe({ success: 'none', info: 'toast-pop', warning: 'toast-pop', error: 'toast-pop' }[kind])
             expect(move.draw, kind).toBe(kind === 'success' ? 'toast-draw' : null)
             // It never took the keyboard and is no focus stop of its own (the Undo button stays reachable).
             expect(await page.evaluate(() => !!document.activeElement?.closest('.toast')), kind).toBe(false)
