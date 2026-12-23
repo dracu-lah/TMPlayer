@@ -691,7 +691,7 @@ class PlayerControls(
         )
     }
 
-    /** Whether the scrub hint fades: only Off snaps it, and only Full grows it too. */
+    /** Whether the scrub hint and the focus tip fade: only Off snaps them; only Full grows the hint. */
     private fun hintFades(): Boolean = container.shownMotion() != Effects.Off
 
     /** [rate] the finger is scrubbing at, or null once it lifts. */
@@ -772,7 +772,7 @@ class PlayerControls(
         placeTip(anchor)
         // Its width is known after the next layout, for the centring.
         tip.post { if (tipFor === anchor) placeTip(anchor) }
-        if (!hintMoves()) {
+        if (!hintFades()) {
             tip.alpha = 1f
             return
         }
@@ -785,7 +785,7 @@ class PlayerControls(
         tipFor = null
         tip.animate().cancel()
         if (tip.visibility != View.VISIBLE) return
-        if (!hintMoves()) {
+        if (!hintFades()) {
             tip.visibility = View.GONE
             return
         }
