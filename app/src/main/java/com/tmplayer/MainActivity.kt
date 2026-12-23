@@ -132,6 +132,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.CompositionLocalProvider
 import com.tmplayer.ui.components.noteTouchOrigin
 import com.tmplayer.ui.components.tvReachRoot
+import com.tmplayer.ui.browse.ScreenSemantics
+import com.tmplayer.ui.browse.hideUnreadContent
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.rememberReducedMotion
 import com.tmplayer.ui.browse.KeyPresses
@@ -531,6 +533,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         noteRequestedScreen(intent)
+        ScreenSemantics.note(intent)
         LaunchFastPrefs.install(this)
         // The retired mini player switch (T12): an old stored value is dropped, never read.
         lifecycleScope.launch { val _ = runCatching { SettingsStore(this@MainActivity).dropRetiredMiniPlayer() } }
@@ -550,7 +553,9 @@ class MainActivity : FragmentActivity() {
                 ) {
                     // Where each tap lands, for a page it opens to grow out of (see PageMotion).
                     // On a TV, banners and lines with buttons are reached from the screen's edge (HX22).
-                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().noteTouchOrigin().tvReachRoot()) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize().noteTouchOrigin().tvReachRoot().hideUnreadContent(),
+                    ) {
                         // What sits over the gate shows only while the open profile's shell does (HX88).
                         val shellShown = com.tmplayer.ui.lock.profileShellShown(
                             androidx.compose.runtime.remember { com.tmplayer.ui.profiles.AndroidProfiles.flow(this@MainActivity) },
@@ -757,6 +762,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         noteRequestedScreen(intent)
+        ScreenSemantics.note(intent)
         playFromHomeScreen(intent)
     }
 
