@@ -82,6 +82,36 @@ per form factor: `design/ux-system/index.html`.
     `Motion.heavy` never decides it.
   - Not wired into the rows yet.
 
+## Controls: press, state change, toggle (AN-1a, 2026-12-23)
+
+The pattern taken from Material 3, tvOS and Google TV: the press answers on the input frame, a control
+gives way a little and comes back with no bounce, and a change of state is a short fade or a short
+travel, never both a wait and a flourish. The looks stay ours.
+
+What a control may do is one answer, `rememberMotion()` (pure: `Motion.shown(level, systemStill)`):
+the setting, or Off where the system's animations are off, which wins. **Full** moves (press, slide,
+draw), **Subtle** only fades (100 ms), **Off** snaps. All three settle on the same picture. Fades are
+`Motion.fade(shown)`: 100 ms on `Motion.Standard`. Draw or layer phase, no frames at rest, layout
+never moves, a click acts at once.
+
+| Part | Component | Full | Subtle |
+| --- | --- | --- | --- |
+| Button press | `PressButton`, `PressTonalButton`, `PressOutlinedButton` (`TmButton` on touch); TV `TmButton` | sinks to `Motion.ButtonPressScale` 0.98 (100 ms down, `Motion.release()` back) | no sink (the ripple or focus fill stays) |
+| Round icon press | `PressIconButton`, round detail actions (`pressScale`) | `Motion.IconPressScale` 0.92 | no sink |
+| Button busy face | `TmButton` | the two faces cross-fade | same |
+| Fill between states | `Modifier.fadingFill` (detail actions, TV chips, pills, header actions) | fades | same |
+| Icon swap (Play and Resume, Watch later, Watched) | `SwapIcon` | cross-fade with `Motion.IconSwapScale` 0.6 | cross-fade |
+| Favourite star | `StarIcon` | small pop on `release()`, ink fades | ink fades |
+| Chosen glyph | `SelectableIcon` | fill rises, a dip with no bounce | fill fades in |
+| Switch | `TmSwitch` (`Toggles.kt`) | Material's thumb slides, track colour fades | the old cross-fades to the new |
+| TV settings switch | `PillSwitch` | knob slides on `Motion.ThumbSlide`, colours fade | knob fades in at its new end, colours fade |
+| Tick, radio | `TmCheckbox`, `TmTriStateCheckbox`, `TmRadioButton` | Material's tick draws in, dot grows | cross-fade |
+| Chip | `TmFilterChip` | chosen fill fades, press sinks; the phone's sliding pill moves on `Motion.PillSlide` | fill fades, pill fades in place |
+
+Never a bare Material `Switch`, `Checkbox`, `RadioButton` or `FilterChip`: `PressButtonGuardTest` fails
+(the profile screens are not moved over yet). Filmstrips: `design/motion-2026-12-23/`
+(`WRITE_SHOTS=1`, `ToggleMotionTest`). The web's press is still 0.97 (AN-2).
+
 ## Press and entrance (`ui/.../components/Micro.kt`, `PressButtons.kt`)
 
 One system, no second copy (MI5, 2026-12-08: the three unused helpers `pressFeedback`, `enterFade` and
@@ -90,13 +120,13 @@ the `focusScale` modifier were deleted; the television's focus scale is the `foc
 
 | What | Feel | Where |
 | --- | --- | --- |
-| `Modifier.pressScale(interactions, depth)` | sinks to `depth` over `Motion.Fast` 100 ms, comes back on `Micro.release()` (critically damped, no bounce); the ripple stays | pills (filled, tonal, outlined buttons) `Micro.PillPressScale` 0.97, round icon buttons `Micro.PressScale` 0.92. Phone, tablet, desktop; nothing on a TV (`LocalFocusStyle.tv`) and nothing when `rememberMotionAllowed()` is false |
+| `Modifier.pressScale(interactions, depth)` | sinks to `depth` over `Motion.Fast` 100 ms, comes back on `Micro.release()` (critically damped, no bounce); the ripple stays; Full only | pills (filled, tonal, outlined buttons) `Micro.PillPressScale` 0.98, round icon buttons `Micro.PressScale` 0.92. Phone, tablet, desktop; nothing on a TV (`LocalFocusStyle.tv`) and nothing below Full |
 | `PressButton`, `PressTonalButton`, `PressOutlinedButton`, `PressIconButton` | Material's own button with `pressScale` on its interaction source; same parameters as Material's | every native button: `TmButton`, `TmSecondaryButton`, the desktop's dialogs, rows and icon buttons. Use these, never a bare Material `Button`, `OutlinedButton`, `FilledTonalButton` or `IconButton` |
 | `Modifier.riseIn(index, enabled)` | a block fades in and rises 12 dp over 200 ms, 40 ms per index (most 6) | a page's blocks on first composition; nothing with less motion or on a TV |
 | `Modifier.jumpTarget(target)` (`JumpTarget.kt`) | the row a Settings search or an "Also in" link landed on wears a 2 dp accent ring for 1.5 s (`FoundRing`), the last 200 ms fading; with Reduce motion it stays full and goes at once. The web's `.set-found` | phone, tablet, desktop; none on a TV, whose focus ring already marks the row |
 
 Only a graphics layer scales, so a button's layout and every screenshot of it stay as Material draws them.
-The web press (`.btn:active`) is the same 0.97 over 100 ms with no bounce.
+The web press (`.btn:active`) is 0.97 over 100 ms with no bounce.
 
 ## Loading: cache first, skeleton second, words third
 
