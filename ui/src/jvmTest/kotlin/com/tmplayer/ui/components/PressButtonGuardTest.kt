@@ -70,11 +70,13 @@ class PressButtonGuardTest {
     fun noBareMaterialToggleOutsideTheSharedOnes() {
         val bare = Regex("""(?<![A-Za-z0-9_])(Switch|Checkbox|TriStateCheckbox|RadioButton|FilterChip)\(""")
         // The profile screens are another task's (AN-1a leaves them).
-        val skip = setOf("Toggles.kt", "ProfileFlow.kt", "SettingsScreen.kt")
+        val skip = setOf("Toggles.kt", "ProfileFlow.kt")
         val bad = sources().filter { it.name !in skip }.flatMap { f ->
             val text = f.readText()
             if (!text.contains("androidx.compose.material3")) return@flatMap emptyList()
-            text.lineSequence().map { it.trim() }.filter { !it.startsWith("*") && !it.startsWith("//") && bare.containsMatchIn(it) }
+            // The app's Settings has its own private `Switch(`, a drawn one for its rows: only that name is let off there.
+            val own = f.name == "SettingsScreen.kt" && text.contains("private fun Switch(") && !text.contains("import androidx.compose.material3.Switch\n")
+            text.lineSequence().map { it.trim() }.filter { line -> !line.startsWith("*") && !line.startsWith("//") && bare.findAll(line).any { !(own && it.groupValues[1] == "Switch") } }
                 .map { "${f.path}: $it" }.toList()
         }
         assertEquals("use TmSwitch, TmCheckbox, TmRadioButton or TmFilterChip:\n" + bad.joinToString("\n"), emptyList<String>(), bad)

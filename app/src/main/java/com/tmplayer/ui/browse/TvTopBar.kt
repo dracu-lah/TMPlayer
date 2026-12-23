@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.tmplayer.ui.theme.focusRingOnTv
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -325,19 +327,20 @@ internal fun TvTopBar(
                     )
                 },
             ) {
+            val highlight = remember { TabHighlight() }
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Tv.FocusClearance),
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Tv.FocusClearance).tabHighlight(highlight, Tone.focusFill),
                 // The width the account's name used to take goes to the gaps, one gap between every item (user, 2026-11-25).
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BarTab(s.commonSearch, TmIcons.Search, searchOpen, onSearch, Modifier.focusRequester(searchRequester).tvReturnPoint(searchRequester))
-                BarTab(s.browseTabHome, TmIcons.Home, current == TvBarTab.Home && !searchOpen, onHome, Modifier.focusRequester(focusOf(TvBarTab.Home, homeFocus)).tvReturnPoint(focusOf(TvBarTab.Home, homeFocus)))
-                BarTab(s.browseTabChats, TmIcons.Chats, current == TvBarTab.Chats && !searchOpen, onChats, Modifier.focusRequester(focusOf(TvBarTab.Chats, chatsFocus)).tvReturnPoint(focusOf(TvBarTab.Chats, chatsFocus)))
+                BarTab(highlight, s.commonSearch, TmIcons.Search, searchOpen, onSearch, Modifier.focusRequester(searchRequester).tvReturnPoint(searchRequester))
+                BarTab(highlight, s.browseTabHome, TmIcons.Home, current == TvBarTab.Home && !searchOpen, onHome, Modifier.focusRequester(focusOf(TvBarTab.Home, homeFocus)).tvReturnPoint(focusOf(TvBarTab.Home, homeFocus)))
+                BarTab(highlight, s.browseTabChats, TmIcons.Chats, current == TvBarTab.Chats && !searchOpen, onChats, Modifier.focusRequester(focusOf(TvBarTab.Chats, chatsFocus)).tvReturnPoint(focusOf(TvBarTab.Chats, chatsFocus)))
                 // Downloads is a place of its own (R2, PL-16): its name written, after Chats, so Right
                 // from Chats reaches it and it shows how many are running.
                 BarTab(
-                    s.navDownloads, TmIcons.Download, selected = downloadsShown && !searchOpen, onClick = { beforeProfile(); nav.onDownloads() },
+                    highlight, s.navDownloads, TmIcons.Download, selected = downloadsShown && !searchOpen, onClick = { beforeProfile(); nav.onDownloads() },
                     badge = nav.downloadCount,
                     modifier = Modifier.focusRequester(downloadsFocus).tvReturnPoint(downloadsFocus),
                 )
@@ -430,6 +433,8 @@ private val PROFILE_RECT = CLUSTER_ITEM + 8.dp
 /** One of the tabs: its icon and name in a pill, the icon filled while its page is shown. */
 @Composable
 private fun BarTab(
+    /** Draws the focus fill, which glides between the tabs. */
+    highlight: TabHighlight,
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -454,7 +459,6 @@ private fun BarTab(
         Motion.standard(Motion.Fast),
         label = "barTabScale",
     )
-    val fill by animateColorAsState(if (focused) Tone.focusFill else Color.Transparent, Motion.standard(Motion.Fast), label = "barTabFill")
     val ink by animateColorAsState(
         when {
             focused -> Tone.onFocusFill
@@ -468,6 +472,7 @@ private fun BarTab(
     // The focus rect is 48 dp tall (the target size); the 40 dp pill and its ring are drawn centred inside it.
     Box(
         modifier
+            .onFocusChanged { highlight.focus(label, it.isFocused) }
             .height(PROFILE_RECT)
             .clickable(interactionSource = interactions, indication = null, role = Role.Tab, onClick = onClick)
             .semantics {
@@ -486,8 +491,8 @@ private fun BarTab(
                     scaleX = scale
                     scaleY = scale
                 }
+                .onGloballyPositioned { highlight.place(label, it) }
                 .clip(pill)
-                .background(fill)
                 .focusRingOnTv(focused, pill)
                 .padding(horizontal = if (compact && !focused && !selected) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,

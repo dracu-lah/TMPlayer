@@ -1,5 +1,6 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.ui.components.glideJumps
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.type
@@ -1672,7 +1673,7 @@ fun DownloadsScreen(
                     val gutter = com.tmplayer.ui.components.largePaneGutter(maxWidth)
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize().dropStaleArrowRepeats().pageKeys(listState, pageTiles),
+                        modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).dropStaleArrowRepeats().pageKeys(listState, pageTiles),
                         contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + LocalBottomChrome.current),
                         content = pageBody,
                     )
@@ -2663,7 +2664,7 @@ private fun PhoneDownloads(
                     val gutter = com.tmplayer.ui.components.largePaneGutter(maxWidth)
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize().dropStaleArrowRepeats().pageKeys(listState, pageTiles),
+                        modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).dropStaleArrowRepeats().pageKeys(listState, pageTiles),
                         contentPadding = PaddingValues(start = gutter, end = gutter, bottom = bottom),
                         content = body,
                     )
@@ -2897,6 +2898,7 @@ private fun TvDownloads(
                     .fillMaxSize()
                     // The first and last 24 dp melt into the page where there is more that way: no half cut line.
                     .softVerticalEdges(Tone.background, atTop = { listState.canScrollBackward }, atBottom = { listState.canScrollForward })
+                    .glideJumps(horizontal = false)
                     .keepTopInSight(listState).dropStaleArrowRepeats().pageKeys(listState, pageTiles)
                     .focusProperties {
                         onExit = {

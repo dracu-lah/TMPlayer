@@ -1,8 +1,8 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.theme.focusScale
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,11 +80,7 @@ fun ChooseChatsButton(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val still = rememberLessMotion()
-    val scale by animateFloatAsState(
-        targetValue = if (still || !focused) 1f else focusScale,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "chooseChatsScale",
-    )
+    val scale by rememberFocusScale(focused && !still, focusScale, "chooseChatsScale")
     val fill by animateColorAsState(
         when {
             focused -> Tone.focusFill

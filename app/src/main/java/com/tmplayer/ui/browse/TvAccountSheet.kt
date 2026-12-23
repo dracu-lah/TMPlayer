@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.rememberMotion
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -175,6 +177,7 @@ internal fun TvAccountSheet(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val width = tvSheetWidth(maxWidth)
                 val first = remember { FocusRequester() }
+                val slides = rememberMotion() == Effects.Full
                 AnimatedVisibility(
                     visible = shown,
                     enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(SHEET_IN_MS)),
@@ -185,8 +188,17 @@ internal fun TvAccountSheet(
                 AnimatedVisibility(
                     visible = shown,
                     modifier = Modifier.align(Alignment.CenterEnd),
-                    enter = if (reduced) fadeIn(tween(0)) else slideInHorizontally(tween(SHEET_IN_MS)) { it },
-                    exit = if (reduced) fadeOut(tween(0)) else slideOutHorizontally(tween(SHEET_OUT_MS)) { it },
+                    // Full slides; Subtle only fades.
+                    enter = when {
+                        reduced -> fadeIn(tween(0))
+                        slides -> slideInHorizontally(tween(SHEET_IN_MS)) { it }
+                        else -> fadeIn(tween(SHEET_IN_MS))
+                    },
+                    exit = when {
+                        reduced -> fadeOut(tween(0))
+                        slides -> slideOutHorizontally(tween(SHEET_OUT_MS)) { it }
+                        else -> fadeOut(tween(SHEET_OUT_MS))
+                    },
                 ) {
                     SheetPanel(
                         width = width,

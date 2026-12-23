@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.rememberFocusScale
+import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.tvHeaderEdge
 import com.tmplayer.ui.theme.focusScale
@@ -988,7 +990,7 @@ fun MediaGridScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     state = gridState,
-                    modifier = Modifier.fillMaxSize().keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
+                    modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
                     contentPadding = padding,
                     horizontalArrangement = Arrangement.spacedBy(gap),
                     verticalArrangement = Arrangement.spacedBy(gap),
@@ -2572,11 +2574,7 @@ private fun Pill(
     // A remote's answer to a press is the focus moving, so the pill the remote lands on grows a
     // touch, as a card does; nothing sinks, since nothing is under a finger.
     val lessMotion = com.tmplayer.ui.components.rememberLessMotion()
-    val scale by animateFloatAsState(
-        if (focused && !lessMotion) focusScale else 1f,
-        Motion.standard(Motion.Fast),
-        label = "pillScale",
-    )
+    val scale by rememberFocusScale(focused && !lessMotion, focusScale, "pillScale")
 
     // An icon on its own says its name under it while the remote is on it, as the rail's icons do.
     Box {
@@ -2845,10 +2843,10 @@ internal fun VideoTile(
         val ringColor by animateColorAsState(if (focused) accent else Color.Transparent, Motion.standard(Motion.Fast), label = "tileRing")
         ring = Modifier.border(Focus.Ring, ringColor, shape)
     } else {
-        // At once on a television, with no animation behind it: grown over a few frames, every
-        // press drew the row again for each of them, which a TV stick's GPU felt more than
-        // anything else on Home.
-        scale = remember(focusedState, still, grownTo) { { if (!still && focusedState.value) grownTo else 1f } }
+        // A short grow on a television (2026-12-23, the user asked for motion), read in the tile's own
+        // layer alone, so no frame of it composes or lays anything out.
+        val grown = rememberFocusScale(focusedState.value && !still, grownTo, "tvTileScale")
+        scale = remember(grown) { { grown.value } }
         ink = remember(focusedState, text, muted) { androidx.compose.ui.graphics.ColorProducer { if (focusedState.value) text else muted } }
         // Drawn only round the focused tile: a transparent ring was still a rounded stroke drawn
         // on every tile in view.

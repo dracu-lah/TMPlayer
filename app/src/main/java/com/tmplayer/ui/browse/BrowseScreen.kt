@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Glide
+import com.tmplayer.ui.components.arrive
+import com.tmplayer.ui.theme.rememberFocusScale
+import com.tmplayer.ui.components.glideJumps
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.theme.focusScale
@@ -207,6 +211,9 @@ import com.tmplayer.ui.components.PressButton
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
+
+/** The furthest a television tab slides as it arrives. */
+private val TAB_SLIDE = 48.dp
 
 /**
  * What the line under the app bar's title counts.
@@ -1090,7 +1097,9 @@ internal fun BrowseScreen(
         // then jumped back up when the list arrived.
         val homeDrawn = tab.isHome && state is UiState.Loading && homeRows.isNotEmpty()
         val under = if (tab.isHome && state !is UiState.Content && !homeDrawn) LocalUnderStatusBar.current else 0.dp
-        Box(Modifier.fillMaxSize().padding(top = under)) { paneOf(tab) }
+        // On a television a tab arrives from its own side: Home from the start, the others from the end.
+        val arrives = if (touch) Modifier else Modifier.arrive(tab, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs)
+        Box(Modifier.fillMaxSize().padding(top = under).then(arrives)) { paneOf(tab) }
     }
     // Every way to refresh (the pull, the account menu's row, F5 and Ctrl+R, the TV's menu, the screen
     // reader's action) goes through one asked refresh per page (WP-40): a refresh already running is
@@ -1870,7 +1879,7 @@ private fun <T : Any> ContinueSection(
             // kind of list, and a card around each row here made it the one list that was boxed.
             LazyColumn(
                 state = listState,
-                modifier = Modifier.keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
+                modifier = Modifier.glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
                 verticalArrangement = Arrangement.spacedBy(if (isTouch()) 2.dp else 4.dp),
                 contentPadding = padding,
             ) {
@@ -2857,7 +2866,7 @@ internal fun ChatSection(
             twoColumns -> LazyVerticalGrid(
                 columns = GridCells.Fixed(TV_CHAT_COLUMNS),
                 state = rowsState,
-                modifier = Modifier.fillMaxSize().keepTopInSight(rowsState).dropStaleArrowRepeats().pageKeys(rowsState, pageTiles),
+                modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(rowsState).dropStaleArrowRepeats().pageKeys(rowsState, pageTiles),
                 // The television's rows are cards, with room on every side to grow a border.
                 contentPadding = PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom),
                 horizontalArrangement = Arrangement.spacedBy(TV_CHAT_COLUMN_GAP),
@@ -2884,7 +2893,7 @@ internal fun ChatSection(
             }
 
             else -> LazyColumn(
-                Modifier.fillMaxSize().keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
+                Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
                 state = listState,
                 // Rows carry their own side padding on a phone so the ripple reaches both edges, and
                 // they sit against each other with no gap: the list is one surface, not a stack of
@@ -3109,11 +3118,7 @@ internal fun ChatTile(
 @Composable
 private fun Modifier.focusGrow(focused: Boolean, scale: Float): Modifier {
     val still = rememberReducedMotion()
-    val grown by animateFloatAsState(
-        targetValue = if (focused && !still) scale else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "focusGrow",
-    )
+    val grown by rememberFocusScale(focused && !still, scale, "focusGrow")
     return graphicsLayer {
         scaleX = grown
         scaleY = grown

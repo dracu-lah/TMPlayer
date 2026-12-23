@@ -2,6 +2,7 @@
 
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.glideJumps
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.alpha
@@ -830,7 +831,7 @@ private class PickScreen(
                         DeviceForm.Tv -> Modifier.moreBelow(listState, Tone.background, Tone.muted)
                         else -> Modifier
                     },
-                ),
+                ).glideJumps(horizontal = false),
                 state = listState,
                 contentPadding = PaddingValues(top = if (form == DeviceForm.Phone) 16.dp else 0.dp, bottom = 8.dp),
             ) {
