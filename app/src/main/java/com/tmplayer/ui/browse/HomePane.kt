@@ -602,8 +602,14 @@ internal fun HomePane(
                 if (heroLower) listState.layoutInfo.visibleItemsInfo.any { it.key == FEATURED_KEY } else listState.firstVisibleItemIndex == 0
             }
         }
-        // A sheet or a dialog takes the window's focus, which is what stops the pages moving under it.
-        val active = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && windowFocused && carouselOnScreen && shown && opened.series == null
+        // A sheet or a dialog takes the window's focus, which is what stops the pages moving under it;
+        // what is drawn in this window over Home is asked for by name.
+        val active = heroActive(
+            resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+            windowFocused = windowFocused,
+            onScreen = carouselOnScreen && shown,
+            covered = opened.series != null || seeAllRow != null || com.tmplayer.ui.browse.HomeCover.up,
+        )
         // Tiles here may wear the show's or the film's picture (see LocalOnlineArt); a chat's grid keeps frames.
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         val rowStep = with(density) { TV_DOWN_STEP.toPx() }
@@ -1321,6 +1327,10 @@ internal fun HomePane(
         )
     }
 }
+
+/** Whether Home's carousel may turn and fill: in front, in sight and with nothing over it. */
+internal fun heroActive(resumed: Boolean, windowFocused: Boolean, onScreen: Boolean, covered: Boolean): Boolean =
+    resumed && windowFocused && onScreen && !covered
 
 /**
  * A starred chat's row or Recently added: one strip in the row's own order, films, shows and other

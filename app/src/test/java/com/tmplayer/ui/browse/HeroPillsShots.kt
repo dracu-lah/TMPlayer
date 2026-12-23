@@ -1,5 +1,10 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Cover
+import com.tmplayer.ui.components.BackdropArt
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -173,5 +178,27 @@ class HeroPillsShots {
         }
         rule.waitForIdle()
         save(name)
+    }
+
+    /** A real white picture in the hero itself, the marks where the carousel stands them. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `television marks on a white hero picture`() {
+        FormFactor.override(true)
+        val white = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
+        rule.setContent {
+            TMPlayerTheme {
+                val ground = remember { mutableStateOf(Color.Black) }
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    val height = TV_BAR_HEIGHT + tvFeaturedHeight(540.dp)
+                    TvHeroPicture(BackdropArt(picture = white.asImageBitmap()), Cover("Orbit Nine", null, 0), ground, topFade = true, Modifier.fillMaxWidth().height(height))
+                    Box(Modifier.fillMaxWidth().height(height).padding(end = 48.dp, bottom = BUTTONS_FOOT), contentAlignment = Alignment.BottomEnd) {
+                        TvCarouselPager(count = 5, current = 2, progress = { 0.5f })
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        save("tv-1080p-white-picture")
     }
 }

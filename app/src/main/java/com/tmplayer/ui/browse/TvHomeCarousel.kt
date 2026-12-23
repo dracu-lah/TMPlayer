@@ -111,7 +111,7 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  *   Where the carousel is stands at the end of the buttons' line ([TvCarouselPager]).
  * - It moves on by itself every [Motion.HeroAdvanceMs] on every device, also with the remote resting
  *   on Play (where Home opens), but not on Details, not with something over it ([active]) and never
- *   with motion off. No page turns within [KEY_HOLD_MS] of a key or while OK is held, so OK plays
+ *   with motion off or spoken feedback on. No page turns within [KEY_HOLD_MS] of a key or while OK is held, so OK plays
  *   what is on screen. After [IDLE_MS] with no key pressed on Home ([idle]) it stops on the page it
  *   is on, so a television left on Home is not decoding a new picture for hours.
  * - It is [height] tall from the first frame, a stand-in shimmering until the pages arrive, so
@@ -170,7 +170,8 @@ internal fun TvFeaturedCarousel(
         var currentKey by remember { mutableStateOf(picks.first().key) }
         val index = picks.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
         val still = rememberReducedMotion() || Motion.reduced
-        val auto = count > 1 && !still
+        // TalkBack on a television explores by the remote, not by touch: a page turning under it is read out every time.
+        val auto = count > 1 && !still && !rememberSpokenFeedback()
         val turn = rememberHeroTurn(currentKey, still || Motion.lowEnd)
         // The page drawn: the one before until the veil is up, the one the remote is on after.
         val shownIndex = picks.indexOfFirst { it.key == turn.shownKey }.takeIf { it >= 0 } ?: index
@@ -250,6 +251,8 @@ internal fun TvFeaturedCarousel(
         val back = if (rtl) Key.DirectionRight else Key.DirectionLeft
         val forward = if (rtl) Key.DirectionLeft else Key.DirectionRight
 
+        // The page on screen: during a turn's veil the labels are already the next one's.
+        val onScreen = { latest.firstOrNull { it.key == turn.shownKey } ?: pick }
         // The remote's way back in from the rows (Up) or the top bar: onto the button it was on.
         val playRequester = playFocus ?: remember { androidx.compose.ui.focus.FocusRequester() }
         Row(
@@ -268,9 +271,8 @@ internal fun TvFeaturedCarousel(
         ) {
             HeroPill(
                 label = playLabel,
-                // The page on screen: during a turn's veil the label is already the next one's.
                 onClick = {
-                    val item = latest.firstOrNull { it.key == turn.shownKey }?.let { playTarget(it, watch) } ?: playItem
+                    val item = playTarget(onScreen(), watch)
                     onPlay(item, chatTitle(item.chatId))
                 },
                 // See-through until the remote is on it: the one bright fill on Home is the focused one.
@@ -291,7 +293,7 @@ internal fun TvFeaturedCarousel(
             )
             TvDetailsPill(
                 label = s.detailOpenDetails,
-                onClick = { onDetails(pick) },
+                onClick = { onDetails(onScreen()) },
                 modifier = Modifier.focusRequester(detailsFocus)
                     .onFocusChanged { if (it.isFocused) spot.intValue = 1 }
                     .onPreviewKeyEvent { event ->

@@ -54,6 +54,7 @@ class HeroAutoTurnTest {
     val drain = DrainMainLooperRule()
 
     private val played = mutableListOf<String>()
+    private val opened = mutableListOf<String>()
 
     @After
     fun tearDown() {
@@ -90,7 +91,7 @@ class HeroAutoTurnTest {
                         chatTitle = { "Weekend" },
                         active = true,
                         onPlay = { item, _ -> played += item.fileName },
-                        onDetails = {},
+                        onDetails = { opened += it.item.fileName },
                     )
                 }
             }
@@ -132,6 +133,48 @@ class HeroAutoTurnTest {
         open()
         pass(Motion.HeroAdvanceMs * 3)
         assertPage(1)
+    }
+
+    @Test
+    fun `spoken feedback, which a television's TalkBack is without touch exploration, holds the page`() {
+        val manager = rule.activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val shadow = org.robolectric.Shadows.shadowOf(manager)
+        shadow.setEnabled(true)
+        shadow.setTouchExplorationEnabled(false)
+        shadow.setEnabledAccessibilityServiceList(listOf(android.accessibilityservice.AccessibilityServiceInfo()))
+        try {
+            open()
+            pass(Motion.HeroAdvanceMs * 3)
+            assertPage(1)
+        } finally {
+            shadow.setEnabledAccessibilityServiceList(emptyList())
+            shadow.setEnabled(false)
+        }
+    }
+
+    @Test
+    fun `OK on Details under the rising veil opens the page on screen`() {
+        open()
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("Details").requestFocus()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        down(Key.DirectionRight)
+        up(Key.DirectionRight)
+        // The veil is rising: the page before is still the one drawn.
+        rule.mainClock.advanceTimeByFrame()
+        down(Key.DirectionCenter)
+        up(Key.DirectionCenter)
+        pass(16)
+        assertEquals(listOf(picks[0].item.fileName), opened)
+    }
+
+    @Test
+    fun `nothing over Home, in front and in sight, is what turns it`() {
+        assertTrue(heroActive(resumed = true, windowFocused = true, onScreen = true, covered = false))
+        assertTrue(!heroActive(resumed = true, windowFocused = true, onScreen = true, covered = true))
+        assertTrue(!heroActive(resumed = false, windowFocused = true, onScreen = true, covered = false))
+        assertTrue(!HomeCover.up)
     }
 
     @Test

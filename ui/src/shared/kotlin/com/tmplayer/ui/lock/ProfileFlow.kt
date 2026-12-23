@@ -1066,6 +1066,7 @@ fun ProfilesGate(
                     withFrameNanos { }
                     val _ = runCatching { if (!shellFocus.restoreFocusedChild()) shellFocus.requestFocus() }
                 }
+                com.tmplayer.ui.browse.CoversHome(overlayUp)
                 Box(Modifier.fillMaxSize().focusRequester(shellFocus).focusGroup()) {
                     key(list.activeId) { content() }
                 }

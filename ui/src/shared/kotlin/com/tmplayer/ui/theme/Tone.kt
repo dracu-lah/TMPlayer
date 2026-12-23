@@ -23,6 +23,9 @@ private const val SOFT_TEXT_ALPHA = 0.86f
 internal const val TV_REST_OUTLINE_ALPHA = 0.5f
 
 object Tone {
+    /** The 1 dp edge of a television's carousel marks: a middle grey, seen on a white picture and a black one. */
+    val MarkEdge = Color(0xFF808080)
+
 
     /** Behind everything. */
     val background: Color

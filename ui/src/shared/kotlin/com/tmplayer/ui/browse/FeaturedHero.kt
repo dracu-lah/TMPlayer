@@ -204,7 +204,7 @@ fun CarouselDots(
     modifier: Modifier = Modifier,
     onPick: ((Int) -> Unit)? = null,
     focusable: Boolean = true,
-    /** Ten-foot marks for a television, where a 6 dp dot is lost: 8 dp dots, a 28 dp pill, each with a thin light border. */
+    /** Ten-foot marks for a television, where a 6 dp dot is lost: 8 dp dots, a 28 dp pill, each with a thin grey border. */
     large: Boolean = false,
     progress: (() -> Float)? = null,
     offAlpha: Float = if (large) TV_OFF_ALPHA else OFF_ALPHA,
@@ -222,7 +222,7 @@ fun CarouselDots(
     val moving = rememberMotionAllowed()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val track = Tone.text.copy(alpha = offAlpha)
-    val edge = Color.White.copy(alpha = DOT_EDGE_ALPHA)
+    val edge = Tone.MarkEdge
     val half = if (large) TV_DOT_GAP / 2 else DOT_GAP / 2
     // Animation states read only while drawing: a frame of a turn redraws the row and
     // neither recomposes nor lays out anything.
@@ -457,7 +457,6 @@ private val DOT_GAP = 6.dp
 private val TV_DOT_SIZE = 8.dp
 private val TV_DOT_GAP = 8.dp
 private val TV_DOT_EDGE = 1.dp
-private const val DOT_EDGE_ALPHA = 0.35f
 private const val TV_OFF_ALPHA = 0.55f
 
 /** Above and below each mark, so a pointer or a finger has something to hit. */

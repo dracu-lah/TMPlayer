@@ -57,7 +57,7 @@ per form factor: `design/ux-system/index.html`.
   over it, one page, TalkBack, and on a television after 60 s without a key. On a television focus on Play does not stop
   it, focus on Details does, and no page turns within 3 s of a key or while OK is down.
   The marks are dots with the page up a long pill that fills over the dwell (`CarouselDots`; a television's have a thin
-  light border, no rim); the fill holds while paused and is whole where motion is off. It is drawn in the draw phase in its own layer, a pixel a step, at
+  grey border, no rim); the fill holds while paused and is whole where motion is off. It is drawn in the draw phase in its own layer, a pixel a step, at
   most every 33 ms (80 ms on a `Motion.lowEnd` device).
   The phone Home carousel loops continuously in both directions via virtual page cycles on `Motion.HeroTurn`.
   Web: `--parallax`, `--page-enter`, `--page-exit`, `--hero-turn` (a tween standing in for the spring) and `HERO_ADVANCE_MS`.

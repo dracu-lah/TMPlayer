@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.withFrameMillis
@@ -76,5 +80,25 @@ class HeroDwell {
 
         /** The most a stopped dwell holds: a full one would start over instead of turning. */
         const val ALMOST_FULL = 0.999f
+    }
+}
+
+/**
+ * What is drawn over Home in Home's own window (search, the tablet's account card, the profile
+ * panels): a window of its own takes the focus, these do not, and the carousel holds under them.
+ */
+object HomeCover {
+    internal var count by mutableIntStateOf(0)
+    val up: Boolean get() = count > 0
+}
+
+/** Counts its caller as covering Home while [on] and composed. */
+@Composable
+fun CoversHome(on: Boolean) {
+    if (on) {
+        DisposableEffect(Unit) {
+            HomeCover.count++
+            onDispose { HomeCover.count-- }
+        }
     }
 }
