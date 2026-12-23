@@ -18,8 +18,9 @@ export function useStripArrows() {
     return {
         ref: (el: HTMLUListElement) => (strip = el),
         edges,
+        // A strip with nothing to scroll has no arrows.
         Arrows: (props: { when: boolean }) => (
-            <Show when={props.when}>
+            <Show when={props.when && !(atStart() && atEnd())}>
                 <div class="row-arrows">
                     <button class="round-button small" type="button" disabled={atStart()} aria-label={t('home.row_scroll_back')} title={t('home.row_scroll_back')} onClick={() => scroll(-1)}>
                         <Icon icon={ArrowLeft01Icon} size={20} />
