@@ -485,9 +485,15 @@ object PlayerMenu {
         shapeOnBar: Boolean = false,
         decoder: Boolean = false,
     ): List<PhoneMenuEntry> = buildList {
-        // T5: the lines sit in the television's groups (Picture, Sound, Playback, Library, Help), each
+        // The daily lines come first under no header, then (T5) the television's groups (Picture, Sound, Playback, Library, Help), each
         // under a short header in the panel, so about 25 flat rows read as five short lists.
         add(PhoneMenuEntry.LockScreen)
+        // The daily lines, as on the television. Speed is the row's button (a tap swaps the last two
+        // speeds, a long press opens the list), so its line stays only while the row has no room for it.
+        if (!speedOnRow) add(PhoneMenuEntry.Speed)
+        add(PhoneMenuEntry.SleepTimer)
+        if (markWatched) add(PhoneMenuEntry.MarkWatched)
+        if (addToList) add(PhoneMenuEntry.AddToList)
         // Picture
         if (pictureInPicture) add(PhoneMenuEntry.PictureInPicture)
         if (airPlay) add(PhoneMenuEntry.AirPlay)
@@ -504,10 +510,7 @@ object PlayerMenu {
         add(PhoneMenuEntry.NightMode)
         if (passthroughOff) add(PhoneMenuEntry.PassthroughOff)
         add(PhoneMenuEntry.EvenVolume)
-        // Playback. Speed is the row's button (a tap swaps the last two speeds, a long press opens the
-        // list), so its line stays only while the row has no room for the button.
-        if (!speedOnRow) add(PhoneMenuEntry.Speed)
-        add(PhoneMenuEntry.SleepTimer)
+        // Playback
         add(PhoneMenuEntry.AbLoop)
         if (repeatVideo) add(PhoneMenuEntry.RepeatVideo)
         if (chapterList) add(PhoneMenuEntry.Chapters)
@@ -531,8 +534,6 @@ object PlayerMenu {
         if (saveToDownloads) add(PhoneMenuEntry.SaveToDownloads)
         if (openInAnotherApp) add(PhoneMenuEntry.OpenInAnotherApp)
         if (copyLinkAtTime) add(PhoneMenuEntry.CopyLinkAtTime)
-        if (markWatched) add(PhoneMenuEntry.MarkWatched)
-        if (addToList) add(PhoneMenuEntry.AddToList)
         // Help
         if (decoder) add(PhoneMenuEntry.Decoder)
         if (reportStutter) {
@@ -544,20 +545,22 @@ object PlayerMenu {
 
     /** The group a phone line belongs to (T5): the television's groups, so one header text serves both. */
     fun phoneGroupOf(entry: PhoneMenuEntry): PlayerMenuGroup = when (entry) {
-        PhoneMenuEntry.LockScreen -> PlayerMenuGroup.Top
+        PhoneMenuEntry.LockScreen, PhoneMenuEntry.Speed, PhoneMenuEntry.SleepTimer, PhoneMenuEntry.MarkWatched,
+        PhoneMenuEntry.AddToList,
+        -> PlayerMenuGroup.Top
         PhoneMenuEntry.PictureInPicture, PhoneMenuEntry.AirPlay, PhoneMenuEntry.PictureShape, PhoneMenuEntry.ResetZoom,
         PhoneMenuEntry.RotatePicture, PhoneMenuEntry.Stereo, PhoneMenuEntry.Brightness,
         -> PlayerMenuGroup.Picture
         PhoneMenuEntry.PlayerVolume, PhoneMenuEntry.VolumeBoost, PhoneMenuEntry.NightMode,
         PhoneMenuEntry.PassthroughOff, PhoneMenuEntry.EvenVolume,
         -> PlayerMenuGroup.Sound
-        PhoneMenuEntry.Speed, PhoneMenuEntry.SleepTimer, PhoneMenuEntry.AbLoop, PhoneMenuEntry.RepeatVideo,
+        PhoneMenuEntry.AbLoop, PhoneMenuEntry.RepeatVideo,
         PhoneMenuEntry.Chapters, PhoneMenuEntry.NextChapter, PhoneMenuEntry.PreviousChapter, PhoneMenuEntry.NextFrame,
         PhoneMenuEntry.PreviousFrame, PhoneMenuEntry.AddBookmark, PhoneMenuEntry.Bookmarks, PhoneMenuEntry.MarkIntro,
         PhoneMenuEntry.RemoveIntroMark, PhoneMenuEntry.LoadSubtitleFile,
         -> PlayerMenuGroup.Playback
         PhoneMenuEntry.SaveFrame, PhoneMenuEntry.SaveToDownloads, PhoneMenuEntry.OpenInAnotherApp,
-        PhoneMenuEntry.CopyLinkAtTime, PhoneMenuEntry.MarkWatched, PhoneMenuEntry.AddToList,
+        PhoneMenuEntry.CopyLinkAtTime,
         -> PlayerMenuGroup.Library
         PhoneMenuEntry.ReportStutter, PhoneMenuEntry.ReportWrongPicture, PhoneMenuEntry.PlaybackDetails,
         PhoneMenuEntry.Decoder,

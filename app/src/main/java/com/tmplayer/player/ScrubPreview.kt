@@ -159,7 +159,7 @@ internal class ScrubPreviewCard(
         background = ContextCompat.getDrawable(context, R.drawable.bg_player_chip)
         setPadding(px(7f), px(1f), px(7f), px(1f))
         setTextColor(Color.argb(0xE6, 0xFF, 0xFF, 0xFF))
-        textSize = if (isTv) 13f else 11f
+        textSize = if (isTv) 14f else 11f
         maxLines = 1
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = View.GONE

@@ -659,7 +659,7 @@ class PlayerControls(
         setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
         bareShadow()
         setTextColor(Color.WHITE)
-        textSize = 13f
+        textSize = playerSp(FormFactor.isTv(context), 13f)
         maxLines = 1
         visibility = View.GONE
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE

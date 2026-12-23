@@ -297,7 +297,7 @@
                 android:maxLines="1"
                 android:maxWidth="72dp"
                 android:textColor="#F2FFFFFF"
-                android:textSize="12sp"
+                android:textSize="@dimen/player_caption_text"
                 android:visibility="invisible" />
         </LinearLayout>
 
@@ -425,7 +425,7 @@
                 android:maxLines="1"
                 android:maxWidth="72dp"
                 android:textColor="#F2FFFFFF"
-                android:textSize="12sp"
+                android:textSize="@dimen/player_caption_text"
                 android:visibility="invisible" />
         </LinearLayout>
     </LinearLayout>
@@ -558,6 +558,40 @@
                     android:paddingEnd="@dimen/player_row_first_gap"
                     android:paddingBottom="@dimen/player_row_pad_v">
 
+                    <!-- Television only: the previous episode, left of Next. The remote of a Google
+                         TV or a Mi TV has no media-previous key either. Shown only while the chat
+                         has an earlier episode (the first one has none). -->
+                    <ImageButton
+                        android:id="@+id/control_tv_previous_episode"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="4dp"
+                        android:background="@drawable/bg_control_button"
+                        android:contentDescription="Previous episode"
+                        android:nextFocusUp="@id/controls_timebar"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_player_previous"
+                        android:tint="@color/player_control_icon"
+                        android:visibility="gone" />
+
+                    <!-- Television only: the next episode, one press from the row. The remote of a
+                         Google TV or a Mi TV has no media-next key, and the list was seven presses
+                         away. Shown only while the chat has a next episode to play. -->
+                    <ImageButton
+                        android:id="@+id/control_tv_next_episode"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="4dp"
+                        android:background="@drawable/bg_control_button"
+                        android:contentDescription="Next episode"
+                        android:nextFocusUp="@id/controls_timebar"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_player_next"
+                        android:tint="@color/player_control_icon"
+                        android:visibility="gone" />
+
                     <!-- One slot per labelled button: the round button, and under it its word, shown for the first
                          sessions only (PlayerControls.setLabelsShown). The slot is what the row shows and hides. -->
                     <LinearLayout
@@ -592,7 +626,7 @@
                             android:paddingBottom="2dp"
                             android:text="Subtitles"
                             android:textColor="#E6FFFFFF"
-                            android:textSize="11sp"
+                            android:textSize="@dimen/player_label_text"
                             android:visibility="gone" />
                     </LinearLayout>
 
@@ -630,7 +664,7 @@
                             android:paddingBottom="2dp"
                             android:text="Sound"
                             android:textColor="#E6FFFFFF"
-                            android:textSize="11sp"
+                            android:textSize="@dimen/player_label_text"
                             android:visibility="gone" />
                     </LinearLayout>
 
@@ -668,7 +702,7 @@
                             android:paddingBottom="2dp"
                             android:text="Speed"
                             android:textColor="#E6FFFFFF"
-                            android:textSize="11sp"
+                            android:textSize="@dimen/player_label_text"
                             android:visibility="gone" />
                     </LinearLayout>
 
@@ -711,7 +745,7 @@
                             android:paddingBottom="2dp"
                             android:text="Fit"
                             android:textColor="#E6FFFFFF"
-                            android:textSize="11sp"
+                            android:textSize="@dimen/player_label_text"
                             android:visibility="gone" />
                     </LinearLayout>
 
@@ -750,7 +784,7 @@
                             android:paddingBottom="2dp"
                             android:text="Rotate"
                             android:textColor="#E6FFFFFF"
-                            android:textSize="11sp"
+                            android:textSize="@dimen/player_label_text"
                             android:visibility="gone" />
                     </LinearLayout>
 
@@ -788,43 +822,9 @@
                             android:paddingBottom="2dp"
                             android:text="Lock"
                             android:textColor="#E6FFFFFF"
-                            android:textSize="11sp"
+                            android:textSize="@dimen/player_label_text"
                             android:visibility="gone" />
                     </LinearLayout>
-
-                    <!-- Television only: the previous episode, left of Next. The remote of a Google
-                         TV or a Mi TV has no media-previous key either. Shown only while the chat
-                         has an earlier episode (the first one has none). -->
-                    <ImageButton
-                        android:id="@+id/control_tv_previous_episode"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="4dp"
-                        android:background="@drawable/bg_control_button"
-                        android:contentDescription="Previous episode"
-                        android:nextFocusUp="@id/controls_timebar"
-                        android:padding="12dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_player_previous"
-                        android:tint="@color/player_control_icon"
-                        android:visibility="gone" />
-
-                    <!-- Television only: the next episode, one press from the row. The remote of a
-                         Google TV or a Mi TV has no media-next key, and the list was seven presses
-                         away. Shown only while the chat has a next episode to play. -->
-                    <ImageButton
-                        android:id="@+id/control_tv_next_episode"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="4dp"
-                        android:background="@drawable/bg_control_button"
-                        android:contentDescription="Next episode"
-                        android:nextFocusUp="@id/controls_timebar"
-                        android:padding="12dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/ic_player_next"
-                        android:tint="@color/player_control_icon"
-                        android:visibility="gone" />
 
                     <!-- Television only: the row's overflow, last so it is the end of the walk.
                          The phone's is in its top bar. -->

@@ -40,7 +40,7 @@ class SubtitleOfferChip(
 
     private val hint = TextView(context).apply {
         setTextColor(context.getColor(R.color.accent))
-        textSize = 13f
+        textSize = playerSp(tv, 13f)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }

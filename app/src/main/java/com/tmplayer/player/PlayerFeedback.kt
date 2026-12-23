@@ -780,7 +780,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = 12f * density
+            textSize = playerSp(com.tmplayer.data.FormFactor.isTv(context), 12f) * density
             typeface = Typeface.DEFAULT_BOLD
         }
         private val rect = RectF()
@@ -885,7 +885,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         /** How to scrub finer, or the slower rate the finger is at ([FineScrub]). */
         private val rateLine = TextView(context).apply {
             setTextColor(0xB3FFFFFF.toInt())
-            textSize = 12f
+            textSize = playerSp(com.tmplayer.data.FormFactor.isTv(context), 12f)
             gravity = Gravity.CENTER
         }
         private var shownRate = 1f

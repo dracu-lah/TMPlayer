@@ -43,7 +43,7 @@ class UndoSeekChip(
 
     private val hint = TextView(context).apply {
         setTextColor(context.getColor(R.color.accent))
-        textSize = 13f
+        textSize = playerSp(tv, 13f)
         maxLines = 1
         text = L.playerBackToUp
         visibility = if (tv) View.VISIBLE else View.GONE
