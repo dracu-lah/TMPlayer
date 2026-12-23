@@ -182,6 +182,34 @@ class DetailStage3Test {
     }
 
     @Test
+    fun `a television says the time left on the facts line and leads More with Start over`() {
+        var startedOver = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalTvRowOverride provides true) {
+                TmMaterialTheme(dark = true) {
+                    Box(Modifier.size(960.dp, 540.dp)) {
+                        MediaDetailScreen(
+                            item = copy(1, "Harbour.Chronicles.2024.1080p.WEB-DL.mkv"),
+                            chatTitle = "Cinema Vault",
+                            watched = WatchPoint(positionMs = 39 * 60_000L, durationMs = 70 * 60_000L),
+                            finished = false,
+                            rows = fullRows(onStartOver = { startedOver++ }, resumed = true),
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("left", substring = true).assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText(L.detailStartOver).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription(L.commonMore).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(L.detailStartOver).performClick()
+        assertEquals(1, startedOver)
+    }
+
+    @Test
     fun `finished video shows Play again and unknown duration omits resume progress line`() {
         val item = copy(2, "Short.Clip.mp4", durationSec = 0)
         compose.setContent {

@@ -87,6 +87,8 @@ fun HeroPill(
     small: Boolean = false,
     /** The television Home hero's pill: 52 dp high, 148 to 300 wide, a see-through fill at rest. */
     hero: Boolean = false,
+    /** Play in the television detail page's one row: as tall as the pills beside it, as wide as its word. */
+    inRow: Boolean = false,
 ) {
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
@@ -115,9 +117,9 @@ fun HeroPill(
         label = "heroPillInk",
     )
     // Television: the bigger pill for 10 feet, sized in layout so focus never changes it.
-    val tvLarge = tv && !compact
+    val tvLarge = tv && !compact && !inRow
     val widthModifier = when {
-        small -> Modifier
+        small || inRow -> Modifier
         hero -> Modifier.widthIn(min = HERO_HOME_MIN_WIDTH, max = HERO_HOME_MAX_WIDTH)
         stretch -> Modifier.widthIn(max = HERO_PILL_MAX).fillMaxWidth()
         compact -> Modifier.widthIn(min = HERO_COMPACT_MIN, max = HERO_COMPACT_MAX)
@@ -128,12 +130,13 @@ fun HeroPill(
     val minHeight = when {
         small -> Tv.CompactPill
         hero -> HERO_PILL_HEIGHT
-        compact -> HERO_COMPACT_HEIGHT
+        compact || inRow -> HERO_COMPACT_HEIGHT
         tv || large -> HERO_LARGE_HEIGHT
         else -> HERO_PILL_HEIGHT
     }
     val horizontalPad = when {
         small -> 16.dp
+        inRow -> 20.dp
         hero -> HERO_HOME_SIDE_PAD
         compact -> HERO_COMPACT_SIDE_PAD
         tvLarge -> HERO_TV_SIDE_PAD
@@ -159,6 +162,7 @@ fun HeroPill(
         )
     }
     val iconSize = when {
+        inRow -> 22.dp
         compact -> COMPACT_ICON
         hero -> 22.dp
         tvLarge -> HERO_TV_ICON
@@ -166,6 +170,7 @@ fun HeroPill(
         else -> 22.dp
     }
     val textStyle = when {
+        inRow -> MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
         small -> MaterialTheme.typography.labelLarge
         hero -> MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold)
         compact -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
@@ -184,7 +189,7 @@ fun HeroPill(
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)
             .then(clickModifier)
-            .padding(horizontal = horizontalPad, vertical = if (compact || small) 6.dp else 8.dp),
+            .padding(horizontal = horizontalPad, vertical = if (compact || small || inRow) 6.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) COMPACT_ICON_GAP else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
