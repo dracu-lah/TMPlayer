@@ -31,10 +31,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
@@ -44,6 +46,9 @@ import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -224,7 +229,7 @@ internal fun SelectionBar(
                 selection.clear()
                 scope.launch {
                     val title = chatTitle.ifBlank { chosen.firstOrNull()?.let { state.chatTitleOf(it.chatId) }.orEmpty() }
-                    toast(downloadSelected(state.downloads, state.settings, chosen, title, index))
+                    downloadSelected(state.downloads, state.settings, chosen, title, index)?.let { toast(it) }
                 }
             }) { Text(s.browseDownloadSelected) }
         }
@@ -269,7 +274,8 @@ private suspend fun offerLowStorage(
  * Queues every picked video that will fit, over [CacheShelf.planBatch]: one already downloaded or
  * coming down is skipped, one whole in the cache is moved rather than fetched and costs nothing,
  * and the rest are planned against the cache drive's free space with the cached videos nobody
- * picked offered as room. Returns the sentence for the toast.
+ * picked offered as room. Returns the sentence for the toast, or null when the profile that asked
+ * is gone.
  */
 internal suspend fun downloadSelected(
     runner: DownloadRunner,
@@ -277,7 +283,8 @@ internal suspend fun downloadSelected(
     chosen: List<MediaItem>,
     chatTitle: String,
     index: Map<String, ResumeRecord>,
-): String {
+): String? {
+    val owner = Accounts.stamp
     val active = OfflineDownloads.active.value
     val wanted = chosen.filter { item -> item.canBeSaved && item.id !in index && active[item.fileId]?.busy != true }
     if (wanted.isEmpty()) return L.browseAlreadyDownloaded
@@ -291,10 +298,17 @@ internal suspend fun downloadSelected(
     }
     val records = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
     // The plan deletes by these ids, so only proven ones are offered to it.
-    val owners = records.mapNotNull { record ->
-        runCatching { Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes) }
-            .getOrNull()?.let { it to record }
-    }.toMap()
+    // All asked at once: offline each question runs to its time limit, and one after another adds them up.
+    val owners = coroutineScope {
+        records.map { record ->
+            async {
+                runCatching { Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes) }
+                    .getOrNull()?.let { it to record }
+            }
+        }.awaitAll().filterNotNull().toMap()
+    }
+    // The wait can outlast the profile: its videos are neither deleted nor queued for another.
+    if (!OwnedSessions.mayAct(owner)) return null
     val held = owners.map { (id, record) ->
         CacheShelf.Held(id, runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L), record.updatedAt)
     }

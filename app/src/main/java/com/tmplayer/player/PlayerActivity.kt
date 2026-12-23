@@ -12891,11 +12891,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /** Which of the two reloads this video gets, read off the two things that veto the destructive one. */
-    private suspend fun reloadPlan(): Reload.Plan = Reload.plan(
-        fileId = fileId,
+    private suspend fun reloadPlan(target: Int): Reload.Plan = Reload.plan(
+        fileId = target,
         keptForOffline = runCatching { settings.isKeptDownload(chatId, messageId) }
             .getOrDefault(true),
-        queuedForOffline = OfflineDownloads.isDownloading(fileId),
+        queuedForOffline = OfflineDownloads.isDownloading(target),
     )
 
     /**
@@ -12910,6 +12910,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * [Reload.plan]. The player's own fetch is cancelled first, so TDLib is not writing into the
      * file as it is removed, and the entry comes off the downloads list as well as off the disk so
      * nothing resumes into the hole.
+     *
+     * Which file goes is the message's answer ([reloadTarget]), never the id the intent carried.
      */
     private fun reloadFromScratch() {
         if (reloading) return
@@ -12917,18 +12919,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         hideFailureActions()
         statusRetry?.visibility = View.GONE
         lifecycleScope.launch {
-            val plan = runCatching { reloadPlan() }.getOrDefault(Reload.Plan.PlainRetry)
+            val (plan, target) = runCatching {
+                reloadTarget(chatId, messageId, fileId, fileSizeBytes, ::reloadPlan)
+            }.getOrDefault(Reload.Plan.PlainRetry to fileId)
             failurePinned = false
             showStatus(Reload.status(plan))
             if (plan == Reload.Plan.StartOver) {
                 val session = Td.awaitAuthorizedSession()
                 val _ = runCatching {
-                    Td.cancelDownload(fileId)
+                    Td.cancelDownload(target)
                     // Off the downloads list as well as off the disk: an entry left behind is a
                     // TDLib record of a file it no longer has, which Downloads draws as an empty
                     // row.
-                    session.client.removeFileFromDownloads(fileId, deleteFromCache = true)
-                    Td.deleteFile(fileId)
+                    session.client.removeFileFromDownloads(target, deleteFromCache = true)
+                    Td.deleteFile(target)
+                }
+                // The id in hand was another run's: the stream opens on the video's own file.
+                if (target != fileId) {
+                    fileId = target
+                    holdFile(fileId)
+                    val _ = runCatching { boundTheStream(Td.localFileAvailability(fileId)) }
                 }
             }
             reloading = false

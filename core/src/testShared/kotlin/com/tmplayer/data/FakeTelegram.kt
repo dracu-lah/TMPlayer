@@ -10,6 +10,7 @@ import dev.g000sha256.tdl.dto.Message
 import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageSenderUser
 import dev.g000sha256.tdl.dto.RemoteFile
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
@@ -18,6 +19,8 @@ import java.io.File
 import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicLong
 import java.util.function.BiFunction
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 
 /**
  * A signed in TDLib answering from two maps, put where [Td] keeps its client, for the code that
@@ -39,6 +42,26 @@ class FakeTelegram {
 
     /** The file ids TDLib was told to delete; the bytes under each go with it. */
     val deleted = mutableListOf<Int>()
+
+    /** How long a message takes to answer; [onAsk] runs at each question, [mostAsked] is how many were out at once. */
+    var lag = 0L
+    var onAsk: () -> Unit = {}
+    var mostAsked = 0
+        private set
+    private var asked = 0
+
+    private fun late(continuation: Continuation<Any?>, args: Array<Any?>): Any? {
+        val wait: suspend () -> Any? = {
+            synchronized(this) { mostAsked = maxOf(mostAsked, ++asked) }
+            try {
+                delay(lag)
+                message(args[0] as Long, args[1] as Long)
+            } finally {
+                synchronized(this) { asked-- }
+            }
+        }
+        return wait.startCoroutineUninterceptedOrReturn(continuation)
+    }
 
     fun whole(id: Int, file: File) {
         files[id] = Held(file.length(), file)
@@ -69,7 +92,11 @@ class FakeTelegram {
 
     private fun answer(method: String, args: Array<Any?>): Any? = when (method) {
         "getFile" -> file(args[0] as Int)
-        "getMessage" -> message(args[0] as Long, args[1] as Long)
+        "getMessage" -> {
+            onAsk()
+            @Suppress("UNCHECKED_CAST")
+            if (lag > 0) late(args.last() as Continuation<Any?>, args) else message(args[0] as Long, args[1] as Long)
+        }
         "deleteFile" -> {
             val id = args[0] as Int
             deleted += id
