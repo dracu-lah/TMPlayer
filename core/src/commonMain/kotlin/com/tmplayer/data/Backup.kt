@@ -186,6 +186,7 @@ object Backups {
         "home_order" to Kind.TEXT,
         "home_off" to Kind.TEXT,
         "home_channels_order" to Kind.TEXT,
+        "folder_marks" to Kind.TEXT,
         "home_channels_off" to Kind.TEXT,
         "home_channels_name" to Kind.TEXT,
         "language" to Kind.TEXT,

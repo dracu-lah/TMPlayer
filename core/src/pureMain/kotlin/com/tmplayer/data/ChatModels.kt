@@ -113,7 +113,7 @@ data class ChatSummary(
  * "Private", "Bots", "Custom" and the rest), empty when Telegram gave none.
  */
 @androidx.compose.runtime.Immutable
-data class ChatFolderSummary(val id: Int, val title: String, val icon: String = "")
+data class ChatFolderSummary(val id: Int, val title: String, val icon: String = "", val color: Int = -1)
 
 /**
  * Puts a chat list in the order Telegram itself would draw it.

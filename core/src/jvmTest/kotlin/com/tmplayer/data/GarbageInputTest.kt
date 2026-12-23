@@ -192,6 +192,19 @@ class GarbageInputTest {
         "http://169.254.1.1/d.xml", "http://100.64.1.1:8080/d.xml", "HTTP://10.0.0.5/D.XML",
     )
 
+    /** The stored folder icons, and folder names and icons as Telegram may send them. */
+    @Test
+    fun folderMarksNeverThrow() {
+        for (text in texts) {
+            survive("FolderMarks.parse", text) { check(FolderMarks.parse(text).size <= 200) }
+            survive("FolderMarks.of", text) {
+                val folder = ChatFolderSummary(text.length, text, icon = text.take(12), color = text.length)
+                check(FolderMarks.of(listOf(folder), FolderMarks.parse(text)).size == 1)
+            }
+        }
+        assertNoFailures()
+    }
+
     /** The work status line reads a failed call's error text for a flood wait (WorkStatus, WP-91). */
     @Test
     fun workStatusNeverThrows() {

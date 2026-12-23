@@ -236,7 +236,9 @@ object HomeCache {
     // ---- binary format (TMHC v3) --------------------------------------------------------------
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
-    private const val BINARY_VERSION: Byte = 3
+    /** 4 added a folder's colour; 3 is still read, so nobody loses the saved Home. */
+    private const val BINARY_VERSION: Byte = 4
+    private const val OLDEST_VERSION: Byte = 3
     private const val BINARY_HEADER_BYTES = 9 // 4-byte magic + 1-byte version + 4-byte FNV-1a checksum
 
     private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
@@ -405,7 +407,9 @@ object HomeCache {
         return try {
             val reader = BinReader(bytes)
             if (reader.readInt() != BINARY_MAGIC) return null
-            if (reader.readByte() != BINARY_VERSION) return null
+            val version = reader.readByte()
+            if (version !in OLDEST_VERSION..BINARY_VERSION) return null
+            reader.version = version
             val expectedChecksum = reader.readInt()
             val actualChecksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
             if (expectedChecksum != actualChecksum) return null
@@ -699,6 +703,7 @@ object HomeCache {
                         writeInt(folder.id)
                         writeString(folder.title)
                         writeString(folder.icon)
+                        writeInt(folder.color)
                     }
                 }
                 is HomeRow.Listed -> {
@@ -737,6 +742,9 @@ object HomeCache {
 
     private class BinReader(private val bytes: ByteArray) {
         private val buf = ByteBuffer.wrap(bytes)
+
+        /** The frame's version, read from its header. */
+        var version: Byte = BINARY_VERSION
 
         fun hasRemaining(): Boolean = buf.hasRemaining()
 
@@ -1040,7 +1048,7 @@ object HomeCache {
                 if (channels.isEmpty()) null else HomeRow.MyChannels(channels, name)
             }
             ROW_FOLDERS -> {
-                val folders = List(readCount(MAX_LIST_ITEMS)) { ChatFolderSummary(readInt(), readString(), readString()) }
+                val folders = List(readCount(MAX_LIST_ITEMS)) { ChatFolderSummary(readInt(), readString(), readString(), if (version > OLDEST_VERSION) readInt() else -1) }
                 if (folders.isEmpty()) null else HomeRow.Folders(folders)
             }
             else -> throw CorruptBinaryCache

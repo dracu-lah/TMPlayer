@@ -46,6 +46,11 @@ data class HomeLayout(
     val channelsOff: Set<String> = emptySet(),
     /** The viewer's own name for My channels, or null for the app's. */
     val channelsName: String? = null,
+    /**
+     * The icons and colours the viewer gave folders ([FolderMarks]). Here, not on its own, so Home
+     * never paints the app's mark first and the chosen one after.
+     */
+    val folderMarks: Map<Int, FolderMarkChoice> = emptyMap(),
 ) {
     /** Whether the row, carousel or cards named [key] are switched on. */
     fun isOn(key: String): Boolean = when {
@@ -92,6 +97,7 @@ data class HomeLayout(
             channelOrder: String? = null,
             channelsOff: String? = null,
             channelsName: String? = null,
+            folderMarks: String? = null,
         ): HomeLayout = HomeLayout(
             carousel = carousel ?: true,
             continueWatching = continueWatching ?: true,
@@ -103,6 +109,7 @@ data class HomeLayout(
             channelOrder = HomeOrder.parse(channelOrder),
             channelsOff = HomeOrder.parse(channelsOff).toSet(),
             channelsName = rowName(channelsName),
+            folderMarks = FolderMarks.parse(folderMarks),
         )
 
         /**

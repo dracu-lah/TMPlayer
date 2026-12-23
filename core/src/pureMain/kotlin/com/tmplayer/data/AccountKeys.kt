@@ -49,6 +49,7 @@ object AccountKeys {
         "reduce_motion", "heavy_effects", "effects", "device_light", "blur", "high_contrast_focus", "device_card_dismissed", "device_hint_shown", "trickplay",
         "watch_next", "tv_channels", "home_carousel", "home_continue", "home_recent", "home_starred_rows", "home_hide_watched",
         "home_order", "home_off", "home_channels_order", "home_channels_off", "home_channels_name",
+        "folder_marks",
         "crash_reports", "detailed_logs", "crash_ask_done", "min_size_bytes", "max_size_bytes",
         "chat_filter", "chat_sort", "hide_default_groups", "quality_habit", "decode_memory", "title_ledger",
         "feedback_draft", "heavy_ask_skip", "app_pin", "app_pin_failures", "app_pin_wait_left_ms",
