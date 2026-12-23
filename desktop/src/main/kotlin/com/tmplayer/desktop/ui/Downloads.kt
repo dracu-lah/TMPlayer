@@ -768,23 +768,26 @@ internal suspend fun runFreeUp(
                         now == null -> Unit
                         now.stage == OfflineDownloads.Stage.Running || now.stage == OfflineDownloads.Stage.Moving -> skipped++
                         else -> {
-                            dropUnfinished(state, now.fileId)
                             // Counted once its bytes are gone: a part file that is also the
                             // recently played video is kept for that, and frees nothing.
-                            if (runCatching { Td.localDownloadedBytes(now.fileId) }.getOrDefault(0L) > 0) skipped++ else freed += item.bytes
+                            if (dropUnfinished(state, now.fileId)) freed += item.bytes else skipped++
                         }
                     }
                 }
                 com.tmplayer.data.FreeUpReview.Group.Recent -> ticked.forEach { item ->
                     val record = recents.firstOrNull { it.key == item.key } ?: return@forEach
-                    val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
-                    val _ = runCatching { Td.deleteFile(id) }
+                    // Only the proven file is deleted; without proof the record goes and the sweep
+                    // takes the bytes later.
+                    val id = runCatching {
+                        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                    }.getOrNull()
+                    if (id != null) { val _ = runCatching { Td.deleteFile(id) } }
                     // Only forgotten once the bytes have gone: TDLib keeps a file a player has open.
-                    if (runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) > 0) {
+                    if (id != null && runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) > 0) {
                         skipped++
                     } else {
                         val _ = runCatching { state.settings.forgetCachedVideo(record.chatId, record.messageId) }
-                        freed += item.bytes
+                        if (id != null) freed += item.bytes else skipped++
                     }
                 }
                 com.tmplayer.data.FreeUpReview.Group.Downloads -> ticked.forEach { item ->
@@ -841,16 +844,11 @@ internal fun FreeUpReviewHost(
 private fun unfinishedAlso(line: String, row: OfflineDownloads.Progress): String =
     if (row.downloadedBytes > 0) line + "  ·  " + L.downloadsUnfinishedOnDevice(MediaMapper.formatSize(row.downloadedBytes)) else line
 
-/**
- * Stops a download and deletes the part it had fetched, unless the same file is the recently
- * played video, whose bytes those are too.
- */
-private suspend fun dropUnfinished(state: ShellState, fileId: Int) {
+/** Stops a download and deletes the part it had fetched ([OfflineDownloads.deletePart]). */
+private suspend fun dropUnfinished(state: ShellState, fileId: Int): Boolean {
+    val request = OfflineDownloads.active.value[fileId]?.request
     OfflineDownloads.cancel(state.downloads, fileId)
-    val _ = runCatching { Td.cancelDownload(fileId) }
-    val cachedIds = runCatching { state.settings.cachedVideosNow() }.getOrDefault(emptyList())
-        .map { runCatching { Td.currentFileId(it.chatId, it.messageId, it.fileId) }.getOrDefault(it.fileId) }
-    if (fileId !in cachedIds) { val _ = runCatching { Td.deleteFile(fileId) } }
+    return request != null && runCatching { OfflineDownloads.deletePart(state.settings, request) }.getOrDefault(false)
 }
 
 /** How many downloads are coming down right now, for the badge on the side bar and the rail. */

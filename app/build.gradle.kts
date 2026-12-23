@@ -406,6 +406,8 @@ android {
         sourceSets.getByName("debug").res.directories += listOf("src/promo/res", "src/demo/res")
         sourceSets.getByName("test").kotlin.directories += listOf("src/promo/shared", "src/demo/java")
     }
+    // The fake TDLib client, shared with core and desktop tests.
+    sourceSets.getByName("test").kotlin.directories += "../core/src/testShared/kotlin"
     // The large-account model the UI's scale tests use, for the debug-only fake chat source on the
     // picker (`--ez fakechats true`). Debug alone: a release carries none of it.
     sourceSets.getByName("debug").kotlin.directories += "../ui/src/synthetic/kotlin"
@@ -617,6 +619,7 @@ dependencies {
     // startup: auto-init is switched off in the manifest and CrashReports does the rest.
     implementation(libs.sentry.android.core)
 
+    testImplementation(libs.asm)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)

@@ -1,12 +1,19 @@
 package com.tmplayer.data
 
 import com.tmplayer.i18n.L
+import com.tmplayer.platform.Logger
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private const val TAG = "WatchCache"
 
 /** The few TDLib file calls the watch cache needs, behind an interface so the rules can be tested. */
 interface TdFiles {
@@ -15,6 +22,13 @@ interface TdFiles {
     suspend fun localDownloadedBytes(fileId: Int): Long
     suspend fun localPathAnyway(fileId: Int): String?
 
+    /**
+     * The file of a stored row in this run of TDLib, or null while that cannot be shown
+     * ([Td.provenFileId]). The default is for a fake whose ids never move.
+     */
+    suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long): Int? =
+        currentFileId(chatId, messageId, storedFileId)
+
     /** The real thing, through [Td]. */
     object Live : TdFiles {
         override suspend fun currentFileId(chatId: Long, messageId: Long, storedFileId: Int) =
@@ -22,6 +36,8 @@ interface TdFiles {
         override suspend fun deleteFile(fileId: Int) = Td.deleteFile(fileId)
         override suspend fun localDownloadedBytes(fileId: Int) = Td.localDownloadedBytes(fileId)
         override suspend fun localPathAnyway(fileId: Int) = Td.localPathAnyway(fileId)
+        override suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long) =
+            Td.provenFileId(chatId, messageId, storedFileId, sizeBytes)
     }
 }
 
@@ -156,6 +172,9 @@ class WatchCacheRules(
      *
      * A record is only dropped when the bytes actually went. TDLib can refuse a delete, and a
      * record removed for a file still on disk loses track of those bytes for good.
+     *
+     * A record whose file cannot be proven ([resolve]) deletes nothing and is forgotten: its bytes
+     * were due to go anyway, and a later sweep takes them as a stray.
      */
     suspend fun evictAllBut(keepFileId: Int) = evictAllBut(setOf(keepFileId))
 
@@ -167,10 +186,23 @@ class WatchCacheRules(
         if (cached.isEmpty()) return
         val busyNow = busy()
         val playingNow = if (sparePlaying) playing() else emptySet()
-        val keptIds = keptFileIds()
+        if (cached.all { it.fileId in keepFileIds }) return
+        val kept = kept() ?: return
+        val keptIds = kept.fileIds
         for (record in cached) {
+            if (record.fileId in keepFileIds) continue
+            // A paused download that was also played: its part file is the queue's, whatever id
+            // [busy] holds for it.
+            if ((record.chatId to record.messageId) in kept.queued) continue
             val fileId = resolve(record)
-            if (fileId in keepFileIds || record.fileId in keepFileIds) continue
+            if (fileId == null) {
+                if (record.fileId in busyNow || record.fileId in inFlight || record.fileId in playingNow) continue
+                // After the lookup, which suspends.
+                if (!mayAct(ownerNow())) return
+                val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                continue
+            }
+            if (fileId in keepFileIds) continue
             if (fileId in busyNow || fileId in inFlight || fileId in playingNow) continue
             if (forgetIfDownloaded(record)) continue
             // The same file downloaded from another message: the record stays, since it is still
@@ -199,13 +231,15 @@ class WatchCacheRules(
     private suspend fun evictOverCapOwned(capBytes: Long, keepFileIds: Set<Int>): Long {
         val cached = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
         if (cached.isEmpty()) return 0L
-        val spared = (busy() + playing() + inFlight.toSet() + keptFileIds() + keepFileIds).toMutableSet()
+        val kept = kept() ?: return 0L
+        val spared = (busy() + playing() + inFlight.toSet() + kept.fileIds + keepFileIds).toMutableSet()
         val byId = mutableMapOf<Int, ResumeRecord>()
         val held = mutableListOf<CacheShelf.Held>()
         for (record in cached) {
             if (forgetIfDownloaded(record)) continue
-            val fileId = resolve(record)
-            if (record.fileId in keepFileIds) spared += fileId
+            // Unproven: not counted, never chosen, and its record is kept.
+            val fileId = resolve(record) ?: continue
+            if (record.fileId in keepFileIds || (record.chatId to record.messageId) in kept.queued) spared += fileId
             byId[fileId] = record
             held += CacheShelf.Held(fileId, bytesOf(fileId), record.updatedAt)
         }
@@ -274,6 +308,12 @@ class WatchCacheRules(
      * the next one; a sweep guessed costs a video. Nothing written in the last ten minutes counts
      * either, since a file being fetched is touched with every chunk.
      *
+     * The stored queue counts as known beside [busy], since a sweep can run before it was read
+     * back. A record or queued video whose file cannot be proven, or a list that cannot be read,
+     * stops the sweep. So a video whose message was deleted on Telegram holds the sweep off while
+     * anything still names it: a cached record is forgotten by the next video played on the phone
+     * and TV, or by clearing the cache; a download's record or a queued row only by removing it.
+     *
      * @return how many bytes went.
      */
     suspend fun sweep(): Long = withContext(Dispatchers.IO) {
@@ -285,17 +325,26 @@ class WatchCacheRules(
         val capped = (rule() as? CacheRule.UnderCap)?.let { evictOverCap(it.capBytes) } ?: 0L
         // A download with a path is in the Downloads folder, not in TDLib's: TDLib was told to let
         // go of it, so it has no path to give, and asking would make the sweep give up every time.
-        val records = runCatching { settings.downloadHistory.first() }.getOrDefault(emptyList())
-            .filter { it.localPath == null } +
-            runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
-        // Resolved against this session. A saved id that no longer resolves would leave the video
+        // A list that cannot be read is not an empty one: its videos would all look like strays.
+        val history = runCatching { settings.downloadHistory.first() }.getOrNull()
+        val cached = history?.let { runCatching { settings.cachedVideosNow() }.getOrNull() }
+        val queued = cached?.let { runCatching { settings.downloadQueueNow() }.getOrNull() }
+        if (history == null || cached == null || queued == null) return@withContext skipped("a list could not be read", capped)
+        val records = history.filter { it.localPath == null } + cached
+        // Resolved against this session. A saved id that cannot be proven would leave the video
         // it names unaccounted for, and an unaccounted video is what this deletes.
         val known = buildList {
-            for (record in records) add(resolve(record))
+            for (record in records) add(resolve(record) ?: return@withContext skipped("a record's file is not proven", capped))
+            for (request in queued) {
+                add(
+                    proven(request.chatId, request.messageId, request.fileId, request.sizeBytes)
+                        ?: return@withContext skipped("a queued file is not proven", capped),
+                )
+            }
             addAll(busy())
         }.distinct()
         val accounted = known.mapNotNull { runCatching { td.localPathAnyway(it) }.getOrNull() }
-        if (accounted.size != known.size) return@withContext capped
+        if (accounted.size != known.size) return@withContext skipped("a known file has no path", capped)
 
         // Asked last, after the slow resolving above, so a video opened while that ran is spared.
         // Best effort: a path TDLib will not give yet is covered by the age rule below.
@@ -304,12 +353,17 @@ class WatchCacheRules(
         var freed = capped
         // Another profile opened while the records were resolved: its folder and its records are
         // not this sweep's, and nothing is walked or deleted.
-        if (!mayAct(owner)) return@withContext capped
+        if (!mayAct(owner)) return@withContext skipped("another profile opened", capped)
+        var gone = 0
         for (stray in straysIn(folder, (accounted + open).toSet())) {
             if (!mayAct(owner)) break
             if (stray.modifiedAt > settled) continue
-            if (forget(stray, owner)) freed += stray.bytes
+            if (forget(stray, owner)) {
+                freed += stray.bytes
+                gone++
+            }
         }
+        Logger.i(TAG, "Sweep: $gone stray file(s), ${freed - capped} bytes")
         freed
     }
 
@@ -322,10 +376,10 @@ class WatchCacheRules(
     suspend fun clearAll(): Long = withContext(Dispatchers.IO) {
         val owner = stamp()
         if (!mayAct(owner)) return@withContext 0L
-        val kept = runCatching { settings.downloadHistory.first() }.getOrDefault(emptyList())
-        val keptIds = kept.map { it.fileId }.toSet()
+        val kept = kept() ?: return@withContext 0L
+        val keptIds = kept.fileIds
         // On the message too, because one video can hold two file ids.
-        val keptMessages = kept.map { it.chatId to it.messageId }.toSet()
+        val keptMessages = kept.downloaded + kept.queued
         val busyNow = busy()
         val playingNow = if (sparePlaying) playing() else emptySet()
         var freed = 0L
@@ -334,8 +388,14 @@ class WatchCacheRules(
             val fileId = resolve(record)
             // After the lookup, which suspends: never the next profile's file of that id.
             if (!mayAct(owner)) return@withContext freed
-            if (fileId in keptIds || record.fileId in keptIds || fileId in busyNow || fileId in playingNow) continue
+            if (record.fileId in keptIds || record.fileId in busyNow || record.fileId in playingNow) continue
             if ((record.chatId to record.messageId) in keptMessages) continue
+            if (fileId == null) {
+                // As in [evictAllBut]: nothing deleted, the sweep below may take it.
+                if (record.fileId !in inFlight) { val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) } }
+                continue
+            }
+            if (fileId in keptIds || fileId in busyNow || fileId in playingNow) continue
             freed += deleteAndForget(record, fileId)
         }
         // The seek bar's own storyboard frames of the videos played go with them (TP1).
@@ -344,21 +404,56 @@ class WatchCacheRules(
     }
 
     /**
-     * The saved id belongs to the session that wrote it. After a restart it resolves to nothing:
-     * a delete would quietly remove nothing, the zero read after it would pass for "the bytes
-     * went", and the record would be dropped with the gigabytes still on the disk. The message is
-     * the durable identity, so the id is re-asked from it.
+     * The saved id belongs to the session that wrote it. After a restart it can name nothing, a
+     * thumbnail or somebody else's video: a delete or a "this file is known" decided from it hits
+     * the wrong file and leaves the real one with no name. So it counts only when proven, else
+     * null: nothing is deleted on its word.
      */
-    private suspend fun resolve(record: ResumeRecord): Int =
-        runCatching { td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
+    private suspend fun resolve(record: ResumeRecord): Int? =
+        proven(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+
+    private suspend fun proven(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Int? = try {
+        td.provenFileId(chatId, messageId, fileId, sizeBytes)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Logger.w(TAG, "A file could not be checked", failure)
+        null
+    }
+
+    private fun skipped(why: String, freed: Long): Long {
+        Logger.i(TAG, "Sweep skipped: $why")
+        return freed
+    }
+
+    /** What an eviction must leave alone: downloads by file and message, the queue by message. */
+    private class Kept(
+        val fileIds: Set<Int>,
+        val downloaded: Set<Pair<Long, Long>>,
+        val queued: Set<Pair<Long, Long>>,
+    )
 
     /**
-     * By file id as well as by message, because one remote video forwarded into two chats is one
-     * file in TDLib: a record from the chat it was watched in must not spend the copy the viewer
-     * downloaded from the other.
+     * Null when a list cannot be read, and nothing is deleted then.
+     *
+     * Files as well as messages, because one remote video forwarded into two chats is one file in
+     * TDLib: a record from the chat it was watched in must not spend the copy the viewer
+     * downloaded from the other. A download from before the Downloads folder is still TDLib's
+     * file, under the id the message answers with now, so it is asked for beside the stored one.
      */
-    private suspend fun keptFileIds(): Set<Int> =
-        runCatching { settings.downloadHistory.first() }.getOrDefault(emptyList()).map { it.fileId }.toSet()
+    private suspend fun kept(): Kept? {
+        val history = runCatching { settings.downloadHistory.first() }.getOrNull() ?: return null
+        val queued = runCatching { settings.downloadQueueNow() }.getOrNull() ?: return null
+        // All at once: an unanswered question costs its time limit once, not once a row.
+        val proven = coroutineScope {
+            history.filter { it.localPath == null }.map { async { resolve(it) } }.awaitAll()
+        }
+        return Kept(
+            fileIds = history.map { it.fileId }.toSet() + proven.filterNotNull(),
+            downloaded = history.map { it.chatId to it.messageId }.toSet(),
+            queued = queued.map { it.chatId to it.messageId }.toSet(),
+        )
+    }
 
     /**
      * Downloaded since it was cached: it belongs to the viewer now, so the cache lets go of the

@@ -290,11 +290,18 @@ internal suspend fun downloadSelected(
         )
     }
     val records = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
-    val held = records.map { CacheShelf.Held(it.fileId, runCatching { Td.localDownloadedBytes(it.fileId) }.getOrDefault(0L), it.updatedAt) }
+    // The plan deletes by these ids, so only proven ones are offered to it.
+    val owners = records.mapNotNull { record ->
+        runCatching { Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes) }
+            .getOrNull()?.let { it to record }
+    }.toMap()
+    val held = owners.map { (id, record) ->
+        CacheShelf.Held(id, runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L), record.updatedAt)
+    }
     val batch = CacheShelf.planBatch(candidates, held, DesktopPaths.disk().freeBytes)
     for (id in batch.reclaimFileIds) {
         val _ = runCatching { Td.deleteFile(id) }
-        val _ = records.firstOrNull { it.fileId == id }?.let { runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
+        val _ = owners[id]?.let { runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
     }
     val starting = (batch.alreadyHere + batch.fits).sorted().map { wanted[it] }
     starting.forEach { OfflineDownloads.start(runner, it, chatTitle) }

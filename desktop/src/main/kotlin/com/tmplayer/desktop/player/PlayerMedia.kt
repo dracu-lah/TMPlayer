@@ -768,7 +768,9 @@ class TelegramPlayerMedia(
             isComplete = { id -> Td.localFileAvailability(id) == LocalFileAvailability.Complete },
             targetDownloadedBytes = { id -> Td.localDownloadedBytes(id) },
             cachedRecords = { settings.cachedVideosNow() },
-            resolveCachedFileId = { record -> Td.currentFileId(record.chatId, record.messageId, record.fileId) },
+            resolveCachedFileId = { record ->
+                Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            },
             cachedDownloadedBytes = { id -> Td.localDownloadedBytes(id) },
             isKeptDownload = { settings.isKeptDownload(item.chatId, item.messageId) },
             isLowStorageMode = { settings.lowStorageModeNow() },
@@ -811,7 +813,7 @@ class TelegramPlayerMedia(
             isComplete: suspend (Int) -> Boolean,
             targetDownloadedBytes: suspend (Int) -> Long,
             cachedRecords: suspend () -> List<ResumeRecord>,
-            resolveCachedFileId: suspend (ResumeRecord) -> Int,
+            resolveCachedFileId: suspend (ResumeRecord) -> Int?,
             cachedDownloadedBytes: suspend (Int) -> Long,
             isKeptDownload: suspend () -> Boolean,
             isLowStorageMode: suspend () -> Boolean,
@@ -842,11 +844,12 @@ class TelegramPlayerMedia(
                 val records = recordsDeferred.await()
                 val resolved = records.map { record ->
                     async {
-                        val id = runCatching { resolveCachedFileId(record) }.getOrDefault(record.fileId)
+                        // Unproven: its file is not known, so it is not offered for eviction.
+                        val id = runCatching { resolveCachedFileId(record) }.getOrNull() ?: return@async null
                         val bytes = runCatching { cachedDownloadedBytes(id) }.getOrDefault(0L)
                         record to CacheShelf.Held(id, bytes, record.updatedAt)
                     }
-                }.awaitAll()
+                }.awaitAll().filterNotNull()
                 val byId = HashMap<Int, ResumeRecord>(resolved.size)
                 val held = ArrayList<CacheShelf.Held>(resolved.size)
                 for ((record, h) in resolved) {

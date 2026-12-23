@@ -459,7 +459,12 @@ kotlin {
             // framework's copy; a plain JVM has none, so only this target carries it.
             implementation(libs.json)
         }
+        jvmTest {
+            // Shared with the app's and the desktop's tests (their build files add the same folder).
+            kotlin.srcDir("src/testShared/kotlin")
+        }
         jvmTest.dependencies {
+            implementation(libs.asm)
             implementation(libs.junit)
             // Reads back the pure QR encoder's codes (QrCodeTest).
             implementation(libs.zxing.core)

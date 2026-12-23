@@ -88,15 +88,24 @@ class DownloadMigration(
 
         // Which of them can move now: resolved against this session, and whole.
         val ready = mutableListOf<Pair<ResumeRecord, Pair<Int, File>>>()
+        var unproven = 0
         for (record in legacy) {
-            val id = runCatching { files.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
+            // A stored id can name another video's file now: with no proof nothing moves, and the
+            // next launch asks again.
+            val id = runCatching {
+                files.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            }.getOrNull()
+            if (id == null) {
+                unproven++
+                continue
+            }
             if (runCatching { availability(id) }.getOrNull() != LocalFileAvailability.Complete) continue
             val path = runCatching { files.localPathAnyway(id) }.getOrNull() ?: continue
             ready += record to (id to File(path))
         }
         if (!ownerOpen()) return null
         if (ready.isEmpty()) {
-            val _ = runCatching { settings.markDownloadsMigrated() }
+            if (unproven == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
             return null
         }
 
@@ -139,7 +148,7 @@ class DownloadMigration(
             }
             done = before + src.length().coerceAtLeast(0)
         }
-        if (left == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
+        if (left == 0 && unproven == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
         val body = L.downloadsMigrated(moved, dir.toString())
         if (moved > 0) {
             com.tmplayer.desktop.os.ProfileOutside.asOwner(by) { note.complete(NOTIFY_ID, L.downloadsMoved, body, TransferNotifier.OpenTarget.Folder(dir.absolutePath)) }
