@@ -664,6 +664,7 @@ internal fun BrowseScreen(
     // The Chats page's chips: the order, All chats, the viewer's Telegram folders, then TMPlayer's
     // own filters (chatPageChips). A folder chip narrows the chats this page lists to that folder.
     val chatChips: @Composable (BrowseSection) -> Unit = { section ->
+        val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, homeLayout.folderMarks)
         ChipRow(
             insets = insets,
             onFocus = { chipsFocused = it },
@@ -681,7 +682,13 @@ internal fun BrowseScreen(
                 }
                 chatPageChips(folders).forEach { chip ->
                     add(
-                        ChipSpec(chip.key, chip.label, chip.icon, selected = chip.isSelected(section.isChats, chatFilter, chatFolder)) {
+                        ChipSpec(
+                            chip.key,
+                            chip.label,
+                            chip.icon,
+                            selected = chip.isSelected(section.isChats, chatFilter, chatFolder),
+                            mark = (chip as? com.tmplayer.ui.browse.ChatPageChip.Folder)?.let { marks[it.folder.id] },
+                        ) {
                             pickChatChip(chip.choice)
                             onPickTab(BrowseSection.of(BrowseTab.Chats))
                         },
@@ -2386,6 +2393,8 @@ private class ChipSpec(
     val selected: Boolean,
     /** What a screen reader says instead of [label], when the label alone is unclear. */
     val description: String? = null,
+    /** A Telegram folder's mark, drawn in [icon]'s place. */
+    val mark: com.tmplayer.data.FolderMark? = null,
     val onClick: () -> Unit,
 )
 
@@ -2505,7 +2514,7 @@ private fun ChipRowItems(
 
 @Composable
 private fun TouchChip(chip: ChipSpec) {
-    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.onClick)
+    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.mark, chip.onClick)
 }
 
 /**
@@ -2518,6 +2527,7 @@ internal fun TouchFilterChip(
     icon: ImageVector,
     selected: Boolean,
     description: String? = null,
+    mark: com.tmplayer.data.FolderMark? = null,
     onClick: () -> Unit,
 ) {
     // A pick cross-fades the chip into its chosen colours rather than switching them, and the chip
@@ -2547,7 +2557,11 @@ internal fun TouchFilterChip(
         shape = CircleShape,
         leadingIcon = {
             // The chosen chip's glyph fills in with a drop, as the bar's do.
-            com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+            if (mark != null) {
+                com.tmplayer.ui.components.FolderMarkTile(mark, 20.dp)
+            } else {
+                com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+            }
         },
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
             containerColor = Color.Transparent,
@@ -2611,7 +2625,11 @@ private fun TvChip(chip: ChipSpec) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        com.tmplayer.ui.components.SelectableIcon(chip.icon, selected = chip.selected, tint = foreground, size = 22.dp)
+        if (chip.mark != null) {
+            com.tmplayer.ui.components.FolderMarkTile(chip.mark, 24.dp)
+        } else {
+            com.tmplayer.ui.components.SelectableIcon(chip.icon, selected = chip.selected, tint = foreground, size = 22.dp)
+        }
         Text(
             chip.label,
             style = MaterialTheme.typography.bodyLarge,

@@ -149,6 +149,7 @@ private val HOME_OFF = stringPreferencesKey("home_off") // row keys switched off
 private val HOME_CHANNELS_ORDER = stringPreferencesKey("home_channels_order") // chat keys
 private val HOME_CHANNELS_OFF = stringPreferencesKey("home_channels_off") // chat keys
 private val HOME_CHANNELS_NAME = stringPreferencesKey("home_channels_name")
+private val FOLDER_MARKS = stringPreferencesKey("folder_marks") // FolderMarks.encode
 private val CRASH_REPORTS = booleanPreferencesKey("crash_reports")
 private val DETAILED_LOGS = booleanPreferencesKey("detailed_logs")
 
@@ -2578,6 +2579,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             channelOrder = it[HOME_CHANNELS_ORDER],
             channelsOff = it[HOME_CHANNELS_OFF],
             channelsName = it[HOME_CHANNELS_NAME],
+            folderMarks = it[FOLDER_MARKS],
         )
     }
 
@@ -2641,6 +2643,26 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(HOME_CHANNELS_ORDER)
             it.remove(HOME_CHANNELS_OFF)
             it.remove(HOME_CHANNELS_NAME)
+        }
+    }
+
+    /** Change icon: what the viewer chose for one folder. Nothing chosen (Automatic) removes it. */
+    suspend fun setFolderMark(id: Int, choice: FolderMarkChoice) {
+        prefs.edit {
+            val all = LinkedHashMap(FolderMarks.parse(it[FOLDER_MARKS]))
+            // To the end, so the newest choice is never the one past the cap.
+            all.remove(id)
+            if (choice.glyph != null || choice.hue != null) all[id] = choice
+            val text = FolderMarks.encode(all.entries.toList().takeLast(200).associate { e -> e.key to e.value })
+            if (text.isEmpty()) it.remove(FOLDER_MARKS) else it[FOLDER_MARKS] = text
+        }
+    }
+
+    /** Folders deleted in Telegram take their choices: the next new folder gets a freed id. */
+    suspend fun dropFolderMarks(ids: Set<Int>) {
+        prefs.edit {
+            val text = FolderMarks.encode(FolderMarks.parse(it[FOLDER_MARKS]) - ids)
+            if (text.isEmpty()) it.remove(FOLDER_MARKS) else it[FOLDER_MARKS] = text
         }
     }
 

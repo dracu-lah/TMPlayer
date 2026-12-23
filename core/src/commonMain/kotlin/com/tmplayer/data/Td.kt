@@ -267,6 +267,9 @@ object Td {
      */
     private val _folders = MutableStateFlow<List<ChatFolderSummary>>(emptyList())
     val folders: StateFlow<List<ChatFolderSummary>> = _folders.asStateFlow()
+
+    /** Ids of folders that left a received list and whose icon choice is still to be forgotten. */
+    val foldersGone = MutableStateFlow<Set<Int>>(emptySet())
     private val _foldersRead = MutableStateFlow(false)
 
     /** True once Telegram has said which folders there are: until then [folders] is empty, not an answer. */
@@ -750,6 +753,9 @@ object Td {
             val folders = launch {
                 td.chatFoldersUpdates.collect { update ->
                     _mainListPosition.value = update.mainChatListPosition
+                    val kept = update.chatFolders.mapTo(HashSet()) { it.id }
+                    val gone = _folders.value.map { it.id }.filterNot { it in kept }
+                    if (gone.isNotEmpty()) foldersGone.value += gone
                     _folders.value = update.chatFolders.map { folder ->
                         // The name is formatted text because Telegram lets a folder carry custom
                         // emoji. Only the plain characters are kept: the rail draws its own icon,
@@ -865,6 +871,7 @@ object Td {
             speedLimitedAt = 0L
             folders.cancel()
             _folders.value = emptyList()
+            foldersGone.value = emptySet()
             _foldersRead.value = false
             _mainListPosition.value = 0
             cachedMyId = 0L
