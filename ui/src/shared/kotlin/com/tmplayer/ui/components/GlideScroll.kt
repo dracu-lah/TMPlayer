@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -148,7 +149,8 @@ fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.No
         // Read every time, or the layer that first drew the start would never hear the value move.
         val value = progress.value
         val at = if (fresh && seen[0] != key) 0f else value
-        compositingStrategy = CompositingStrategy.ModulateAlpha
+        // A television spares the off-screen buffer; the desktop's renderer drops the fade with it.
+        if (Motion.television) compositingStrategy = CompositingStrategy.ModulateAlpha
         alpha = ARRIVE_ALPHA + (1f - ARRIVE_ALPHA) * at
         if (shown == Effects.Full) {
             translationX = sign * dx.toPx() * (1f - at)
@@ -159,18 +161,26 @@ fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.No
 
 private object Unseen
 
+/** True under a state box that showed its grey tiles first, so what takes their place may fade in. */
+val LocalFromSkeleton = compositionLocalOf { false }
+
+/** The listing that took the place of its grey tiles fades in; one that was there at once does not move. */
+@Composable
+fun Modifier.fromSkeleton(): Modifier = if (Motion.television) this else arrive(Unit, first = LocalFromSkeleton.current)
+
 /** An arriving layer is never wholly clear: what is focused is in sight on the first frame. */
 private const val ARRIVE_ALPHA = 0.35f
 
 /**
  * A card or line joining, leaving or moving in a lazy list or row: the others glide to make room at
- * Full, it only fades at Subtle, and nothing at Off.
+ * Full, it only fades at Subtle, and nothing at Off. A television has it on every card it is put on;
+ * a phone and a desktop only where [few] are on screen (a page's rows, Continue watching), so a
+ * scrolling listing carries nothing more.
  */
 @Composable
-fun LazyItemScope.joinMotion(): Modifier {
+fun LazyItemScope.joinMotion(few: Boolean = false): Modifier {
     val shown = rememberMotion()
-    // The television's: phones and desktops take theirs with AN-2.
-    if (shown == Effects.Off || !Motion.television) return Modifier
+    if (shown == Effects.Off || !(few || Motion.television)) return Modifier
     return Modifier.animateItem(
         fadeInSpec = tween(Motion.FocusInMs),
         placementSpec = if (shown == Effects.Full) tween<IntOffset>(Glide.RowMs, easing = Motion.Standard) else null,
@@ -180,10 +190,9 @@ fun LazyItemScope.joinMotion(): Modifier {
 
 /** [joinMotion] in a grid. */
 @Composable
-fun LazyGridItemScope.joinMotion(): Modifier {
+fun LazyGridItemScope.joinMotion(few: Boolean = false): Modifier {
     val shown = rememberMotion()
-    // The television's: phones and desktops take theirs with AN-2.
-    if (shown == Effects.Off || !Motion.television) return Modifier
+    if (shown == Effects.Off || !(few || Motion.television)) return Modifier
     return Modifier.animateItem(
         fadeInSpec = tween(Motion.FocusInMs),
         placementSpec = if (shown == Effects.Full) tween<IntOffset>(Glide.RowMs, easing = Motion.Standard) else null,

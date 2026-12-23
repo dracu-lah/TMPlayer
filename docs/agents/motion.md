@@ -133,8 +133,26 @@ never moves, a click acts at once.
 | Chip | `TmFilterChip` | chosen fill fades, press sinks; the phone's sliding pill moves on `Motion.PillSlide` | fill fades, pill fades in place |
 
 Never a bare Material `Switch`, `Checkbox`, `RadioButton` or `FilterChip`: `PressButtonGuardTest` fails
-(the profile screens are not moved over yet). Filmstrips: `design/motion-2026-12-23/`
+(every screen is moved over). Filmstrips: `design/motion-2026-12-23/`
 (`WRITE_SHOTS=1`, `ToggleMotionTest`). The web's figures are the same (below, "Web controls").
+
+## Phone, tablet and desktop (AN-2, 2026-12-23)
+
+The same rules: Full moves, Subtle only fades, Off and the system's switch do nothing, a click acts at
+once, layout never moves, no frames at rest, nothing moves on first show or when a row is recycled.
+
+| Move | Recipe | Full | Subtle | Where |
+| --- | --- | --- | --- | --- |
+| Grey tiles give way | `fromSkeleton()` under a state box (`LocalFromSkeleton`) | fades | fades | chat lists and grids; never one that was there at once, never on a TV |
+| Rows and Continue watching join, leave, move | `joinMotion(few = true)` | fades and moves | fades | Home; a long listing carries nothing more |
+| Bar or rail highlight | `Motion.barSlide` | glides, no bounce | at once | phone bar and rail, desktop bar |
+| Progress bar | `rememberEvenProgress` | moves evenly | same | Downloads |
+| Tab change | phone: `AnimatedContent` slide; desktop: `arrive`, no travel | slides (phone) | fades | |
+| Page opens and back | phone: Settings pushes, a chat fades; desktop: a chat rises 12 dp; panels scale from 0.97 | travels | fades | predictive Back unchanged |
+| Notices | `arrive(dy = 12 dp, first = true)` | rises and fades | fades | desktop corner cards |
+
+Menus, sheets and dialogs keep the platform's own short entrance. A desktop has no sideways slides.
+Filmstrips: `design/motion-2026-12-23/phone` and `desktop` (`WRITE_SHOTS=1`, `AppMotionTest`).
 
 ## Press and entrance (`ui/.../components/Micro.kt`, `PressButtons.kt`)
 
