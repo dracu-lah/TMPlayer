@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The television carousel's turn frame by frame: the picture cross-fades and the page's tint glides
  * at Full, and are over in a short fade at Subtle. With WRITE_SHOTS=1 the frames go to
- * `design/motion-2026-12-23/carousel/` as one strip per level.
+ * `design/motion-2026-12-24/carousel/` as one strip per level.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -111,7 +111,7 @@ class CarouselTurnFilmTest {
         frames.forEachIndexed { i, frame ->
             canvas.drawBitmap(Bitmap.createScaledBitmap(frame, width, height, true), 0f, i * (height + 4f), null)
         }
-        val dir = File("../design/motion-2026-12-23/carousel").apply { mkdirs() }
+        val dir = File("../design/motion-2026-12-24/carousel").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { strip.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 

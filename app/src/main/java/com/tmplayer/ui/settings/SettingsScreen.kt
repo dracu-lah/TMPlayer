@@ -35,7 +35,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -226,6 +225,7 @@ import com.tmplayer.ui.i18n.languageRowDetail
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.SettingsHues
 import com.tmplayer.ui.theme.TileHue
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusRing
@@ -4223,7 +4223,7 @@ internal fun StepperRow(
     val focused by interactions.collectIsFocusedAsState()
     val background by animateColorAsState(
         targetValue = if (focused) Tone.focusFill else Tone.surface,
-        animationSpec = tween(140),
+        animationSpec = Motion.enter(Motion.Role.Fade, com.tmplayer.ui.theme.rememberMotion()),
         label = "stepperBackground",
     )
     val onSurface = if (focused) Tone.onFocusFill else Tone.text
@@ -4640,7 +4640,7 @@ private fun FocusRow(
     val focused by interactions.collectIsFocusedAsState()
     val background by animateColorAsState(
         targetValue = if (focused) Tone.focusFill else Tone.surface,
-        animationSpec = tween(140),
+        animationSpec = Motion.enter(Motion.Role.Fade, com.tmplayer.ui.theme.rememberMotion()),
         label = "rowBackground",
     )
 

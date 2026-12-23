@@ -123,16 +123,16 @@ internal fun SettingsTopBar(
 
 /**
  * The fade under the status bar and the bar's buttons once the list has scrolled (UR-14): the page
- * background down to clear, so no row text reads through the buttons. In over [Motion.Normal] on
- * [Motion.Standard], at once when motion is off.
+ * background down to clear, so no row text reads through the buttons. In over [Motion.Short] on
+ * [Motion.Settle], at once when motion is off.
  */
 @Composable
 internal fun SettingsTopScrim(visible: Boolean, modifier: Modifier = Modifier) {
     val allowed = com.tmplayer.ui.theme.rememberMotionAllowed()
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
-        enter = androidx.compose.animation.fadeIn(if (allowed) androidx.compose.animation.core.tween(com.tmplayer.ui.theme.Motion.Normal, easing = com.tmplayer.ui.theme.Motion.Standard) else androidx.compose.animation.core.snap()),
-        exit = androidx.compose.animation.fadeOut(if (allowed) androidx.compose.animation.core.tween(com.tmplayer.ui.theme.Motion.Normal, easing = com.tmplayer.ui.theme.Motion.Standard) else androidx.compose.animation.core.snap()),
+        enter = androidx.compose.animation.fadeIn(com.tmplayer.ui.theme.Motion.settle(if (allowed) com.tmplayer.ui.theme.Motion.Short else 0)),
+        exit = androidx.compose.animation.fadeOut(com.tmplayer.ui.theme.Motion.settle(if (allowed) com.tmplayer.ui.theme.Motion.Short else 0)),
         modifier = modifier,
     ) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
