@@ -1407,7 +1407,6 @@ class HomeViewModel(
             is HomeRow.Chat -> listOf(row.chatId)
             else -> return null
         }
-        HomeRows.seeAll(row, emptyList()) ?: return null
         val key = row.key
         feeds[key]?.let { return it.also { feed -> feed.reshape(row) } }
         val held = _loaded.value.filterKeys { it in chats }

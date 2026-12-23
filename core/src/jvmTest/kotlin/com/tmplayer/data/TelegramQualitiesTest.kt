@@ -149,6 +149,19 @@ class TelegramQualitiesTest {
     }
 
     @Test
+    fun `the page's cover is the largest up to 1920 wide, and only when larger than the card's`() {
+        fun pick(vararg widths: Pair<Int, Int>) = MediaMapper.largeCoverSize(
+            Photo(false, null, widths.mapIndexed { i, (w, h) -> PhotoSize("s$i", file(i + 1, 1), w, h, intArrayOf()) }.toTypedArray()),
+        )?.width
+        assertEquals(1440, pick(320 to 427, 600 to 800, 1440 to 1920, 1923 to 2560))
+        assertEquals(1280, pick(320 to 180, 800 to 450, 1280 to 720, 2560 to 1440))
+        assertNull(pick(1280 to 720))
+        assertNull(pick(320 to 180, 640 to 360))
+        assertNull(pick(0 to 0))
+        assertNull(pick())
+    }
+
+    @Test
     fun `a software heavy upload plays the tallest copy the hardware decodes, H264 first`() {
         val hevc720 = TelegramQuality(21, 1280, 720, "h265", 800_000_000)
         val av1720 = TelegramQuality(22, 1280, 720, "av1", 700_000_000)

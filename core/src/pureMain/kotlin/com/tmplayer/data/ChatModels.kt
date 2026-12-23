@@ -110,10 +110,11 @@ data class ChatSummary(
  * The rules that decide what is in a folder are deliberately not here. TDLib evaluates them and
  * answers what is in each folder, so this carries only what has to be drawn on a chip: the name,
  * and [icon], the name of the folder's icon in Telegram ("Unread", "Channels", "Groups",
- * "Private", "Bots", "Custom" and the rest), empty when Telegram gave none.
+ * "Private", "Bots", "Custom" and the rest), empty when Telegram gave none. [color] is Telegram's
+ * folder colour, 0 to 6, or -1 for none (only a Premium account can set one).
  */
 @androidx.compose.runtime.Immutable
-data class ChatFolderSummary(val id: Int, val title: String, val icon: String = "")
+data class ChatFolderSummary(val id: Int, val title: String, val icon: String = "", val color: Int = -1)
 
 /**
  * Puts a chat list in the order Telegram itself would draw it.

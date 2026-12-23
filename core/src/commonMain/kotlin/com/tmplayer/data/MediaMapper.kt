@@ -102,19 +102,29 @@ object MediaMapper {
             startSec = post.startTimestamp.coerceAtLeast(0),
             storyboard = storyboardOf(post.storyboards.orEmpty().toList()),
             hasCover = cover != null,
+            largeCoverFileId = post.cover?.let(::largeCoverSize)?.photo?.id ?: 0,
         )
     }
 
     /** The size of a cover photo to draw on a card: the largest no wider than a television's card. */
-    internal fun coverSize(photo: dev.g000sha256.tdl.dto.Photo): dev.g000sha256.tdl.dto.PhotoSize? {
+    internal fun coverSize(photo: dev.g000sha256.tdl.dto.Photo): dev.g000sha256.tdl.dto.PhotoSize? = sizeUpTo(photo, COVER_MAX_WIDTH)
+
+    /** The size for a page or a carousel: the largest up to 1920 px wide, null when the card's is that already. */
+    internal fun largeCoverSize(photo: dev.g000sha256.tdl.dto.Photo): dev.g000sha256.tdl.dto.PhotoSize? {
+        val card = coverSize(photo) ?: return null
+        return sizeUpTo(photo, LARGE_COVER_MAX_WIDTH)?.takeIf { card.width > 0 && it.width > card.width && it.photo.id != card.photo.id }
+    }
+
+    private fun sizeUpTo(photo: dev.g000sha256.tdl.dto.Photo, widest: Int): dev.g000sha256.tdl.dto.PhotoSize? {
         // A size that names no file is no picture; one that reports no width is the last pick,
         // since nothing says how big it is.
         val listed = photo.sizes.orEmpty().filter { it.photo.id != 0 }
         val sizes = listed.filter { it.width > 0 }.ifEmpty { listed }
-        return sizes.filter { it.width <= COVER_MAX_WIDTH }.maxByOrNull { it.width } ?: sizes.minByOrNull { it.width }
+        return sizes.filter { it.width <= widest }.maxByOrNull { it.width } ?: sizes.minByOrNull { it.width }
     }
 
     private const val COVER_MAX_WIDTH = 800
+    private const val LARGE_COVER_MAX_WIDTH = 1920
 
     /**
      * Telegram's stable id of a picture's file ([MediaItem.thumbnailKey]), or empty when it has

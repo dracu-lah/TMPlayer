@@ -153,7 +153,7 @@ fun rememberHeroSource(pick: FeaturedPick, chat: String, meta: MetaInfo?): Backd
         if (promo) {
             BackdropSource(null, 0, cover, meta?.wideUrl, poster, gated = item)
         } else {
-            BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, poster, gated = item)
+            BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, poster, gated = item, largeFileId = item.largeCoverFileId)
         }
     }
 }

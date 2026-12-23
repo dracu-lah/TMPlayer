@@ -759,6 +759,7 @@ object Td {
                             id = folder.id,
                             title = folder.name.text.text.trim().ifBlank { L.chatsUntitledFolder(folder.id.toString()) },
                             icon = folder.icon.name,
+                            color = folder.colorId,
                         )
                     }
                     _foldersRead.value = true

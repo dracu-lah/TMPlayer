@@ -1973,12 +1973,12 @@ html[data-motion="reduce"] .card-art img, html[data-motion="reduce"] .continue-i
   html:not([data-motion="full"]) .wide-card:active .wide-card-art { transform: none; }
   @media (hover: hover) { html:not([data-motion="full"]) .wide-card:hover .wide-card-img { transform: none; } }
 }
-/* The same, when Reduce motion is On in Settings (WP-60). */
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) { --press-in: 0ms; --press-out: 0ms; --focus-in: 0ms; --focus-out: 0ms; --highlight-in: 0ms; --highlight-out: 0ms; --small-in: 0ms; --small-out: 0ms; --part-in: 0ms; --part-out: 0ms; --beside-in: 0ms; --beside-out: 0ms; --deeper-in: 0ms; --deeper-out: 0ms; --room-in: 0ms; --room-out: 0ms; --step-in: 0ms; --step-out: 0ms; --let-go-in: 0ms; --let-go-out: 0ms; --fade-in: 0ms; --fade-out: 0ms; --fade-large-in: 0ms; --fade-large-out: 0ms; }
 }
 /* The same, when Reduce motion is On in Settings (WP-60). */
 html[data-motion="reduce"] { --press-in: 0ms; --press-out: 0ms; --focus-in: 0ms; --focus-out: 0ms; --highlight-in: 0ms; --highlight-out: 0ms; --small-in: 0ms; --small-out: 0ms; --part-in: 0ms; --part-out: 0ms; --beside-in: 0ms; --beside-out: 0ms; --deeper-in: 0ms; --deeper-out: 0ms; --room-in: 0ms; --room-out: 0ms; --step-in: 0ms; --step-out: 0ms; --let-go-in: 0ms; --let-go-out: 0ms; --fade-in: 0ms; --fade-out: 0ms; --fade-large-in: 0ms; --fade-large-out: 0ms; }
+/* The same, when Reduce motion is On in Settings (WP-60). */
 html[data-motion="reduce"] { --dur-fast: 0ms; --dur-150: 0ms; --dur-normal: 0ms; --focus-scale: 1; --travel: 0; }
 html[data-motion="reduce"] .skeleton { animation: none; background-image: none; }
 html[data-motion="reduce"] .wide-card:active .wide-card-art { transform: none; }
