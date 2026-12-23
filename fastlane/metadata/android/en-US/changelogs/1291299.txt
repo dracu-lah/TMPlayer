@@ -3,7 +3,8 @@
 - New My channels row, and Edit Home to add, remove and reorder rows
 - Search shows videos from your own chats; online titles are off by default
 - 18+ pictures are covered in Search
-- External players: your choice is honoured
-- Android TV: new Home carousel and a compact Downloads list
-- One video shown as two cards can be joined
+- Your external player choice is honoured
+- Soft animations on every device: Full, Subtle or Off
+- Android TV: new Home carousel, compact Downloads
+- Double cards of one video join by themselves
 - Chats load much faster
