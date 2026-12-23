@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tmplayer.BuildConfig
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.InterfaceChoice
+import com.tmplayer.platform.Logger
 
 // To Compose any enabled accessibility service means "on": after every key it walks the whole screen
 // on the UI thread, even for a key mapper that can read none of it, which made Home late on the
@@ -184,7 +185,10 @@ private class UnreadContentNode(var read: State<Boolean>) :
     override fun onObservedReadsChanged() = look()
 
     fun look() {
+        val before = hidden
         observeReads { hidden = !read.value && !ScreenSemantics.kept }
+        // For a report of a screen reader that finds nothing.
+        if (hidden != before) Logger.i("tm-a11y", "screen content left out of the accessibility tree: $hidden")
         invalidateSemantics()
     }
 }
