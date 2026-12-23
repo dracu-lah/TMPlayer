@@ -52,6 +52,10 @@ class FakeTelegram {
     /** The file ids TDLib was told to delete; the bytes under each go with it. */
     val deleted = mutableListOf<Int>()
 
+    /** Every call by name, and the byte each `downloadFile` asked to begin at. */
+    val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val fetchedFrom: MutableList<Long> = java.util.Collections.synchronizedList(mutableListOf())
+
     /** How long a message takes to answer; [onAsk] runs at each question, [mostAsked] is how many were out at once. */
     var lag = 0L
     var onAsk: () -> Unit = {}
@@ -99,7 +103,11 @@ class FakeTelegram {
     @Suppress("UNCHECKED_CAST")
     private fun flow(name: String) = field(name).get(Td) as MutableStateFlow<Any?>
 
-    private fun answer(method: String, args: Array<Any?>): Any? = when (method) {
+    private fun answer(method: String, args: Array<Any?>): Any? = when (method.also(calls::add)) {
+        "downloadFile" -> {
+            fetchedFrom += args[2] as Long
+            failure(404, "Not Found")
+        }
         "getFile" -> file(args[0] as Int)
         "getMessage" -> {
             onAsk()

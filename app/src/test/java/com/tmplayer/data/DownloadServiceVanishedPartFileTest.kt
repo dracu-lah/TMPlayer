@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -254,5 +256,40 @@ class DownloadServiceVanishedPartFileTest {
         val _ = LegacyDownloads(settings, { dir.resolve("Downloads") }).migrateOnce()
         assertTrue(others.isFile && own.isFile)
         assertEquals("tried again next launch", false, settings.downloadsMigratedNow())
+    }
+
+    @Test
+    fun `a download never begins at byte 0, where TDLib forgets on a pause what it had not checked`() {
+        telegram.files[12] = FakeTelegram.Held(2_000_000, dir.resolve("part").apply { writeBytes(ByteArray(900_000)) })
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.install()
+        start(request(7, 2))
+        await(12)
+        assertTrue(telegram.fetchedFrom.isNotEmpty())
+        assertTrue("began at ${telegram.fetchedFrom}", telegram.fetchedFrom.all { it == DownloadRequest.FETCH_FROM && it > 0 })
+    }
+
+    @Test
+    fun `a row moved to its new file id keeps the figure of what is on the disk`() {
+        telegram.whole(12, thumb())
+        telegram.files[88] = FakeTelegram.Held(2_000_000, dir.resolve("part").apply { writeBytes(ByteArray(900_000)) })
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val seen = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        val watcher = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val _ = watcher.launch { OfflineDownloads.active.collect { rows -> rows[88]?.let { seen += it.downloadedBytes } } }
+        start(request(7, 2))
+        await(88)
+        watcher.cancel()
+        assertEquals(setOf(900_000L), seen.toSet())
+    }
+
+    @Test
+    fun `the network let through again has TDLib reopen its line at once`() {
+        telegram.install()
+        Td.onNetworkUnblocked()
+        val end = System.currentTimeMillis() + 5_000
+        while ("setNetworkType" !in telegram.calls.toList() && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertTrue("setNetworkType" in telegram.calls.toList())
     }
 }

@@ -607,7 +607,8 @@ class DownloadService : Service() {
         }
     }
 
-    private fun enqueue(request: DownloadRequest?) {
+    /** [landed]: what is on the disk of a row that is new only by its file id. */
+    private fun enqueue(request: DownloadRequest?, landed: Long = 0) {
         if (request == null) return
         val known = OfflineDownloads.active.value[request.fileId]
         // Already coming down or already waiting: pressing download twice is not two downloads.
@@ -635,7 +636,7 @@ class DownloadService : Service() {
                 request = request,
                 // What an earlier attempt already put on disk, so a resumed row does not restart
                 // its bar at zero for bytes that are already here.
-                downloadedBytes = known?.downloadedBytes ?: 0,
+                downloadedBytes = known?.downloadedBytes ?: landed,
                 totalBytes = request.sizeBytes,
                 stage = held ?: OfflineDownloads.Stage.Queued,
                 order = position,
@@ -955,7 +956,7 @@ class DownloadService : Service() {
                 client.downloadFile(
                     fileId = request.fileId,
                     priority = DOWNLOAD_PRIORITY,
-                    offset = 0,
+                    offset = DownloadRequest.FETCH_FROM,
                     // Zero means the whole file, which is the entire point of this service.
                     limit = 0,
                     synchronous = true,
@@ -1165,11 +1166,12 @@ class DownloadService : Service() {
             // answer and the bar is drawn against it.
             sizeBytes = TelegramQualities.sizeOf(fresh, id).takeIf { it > 0 } ?: request.sizeBytes,
         )
+        val landed = Td.localDownloadedBytes(id)
         synchronized(lock) { requests.remove(request.fileId) }
         ownRows { OfflineDownloads.forget(request.fileId) }
         lines.remove(request.fileId)
         val _ = runCatching { notifier().cancel(request.fileId.notificationId()) }
-        enqueue(moved)
+        enqueue(moved, landed)
         persistNow()
         return true
     }

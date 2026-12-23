@@ -476,7 +476,7 @@ class DesktopDownloadRunner(
                 session.client.downloadFile(
                     fileId = request.fileId,
                     priority = DOWNLOAD_PRIORITY,
-                    offset = 0,
+                    offset = DownloadRequest.FETCH_FROM,
                     limit = 0,
                     synchronous = true,
                 )
