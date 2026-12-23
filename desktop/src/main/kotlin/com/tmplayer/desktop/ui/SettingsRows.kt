@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tmplayer.ui.components.SettingIconChip
 import com.tmplayer.ui.components.SettingTile
+import com.tmplayer.ui.components.TmSwitch
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
@@ -371,7 +371,7 @@ internal fun Toggle(
     onChange: (Boolean) -> Unit,
 ) {
     Setting(title, detail, modifier = modifier, icon = icon, service = service, onClick = { if (enabled) onChange(!checked) }, toggled = checked) {
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        TmSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

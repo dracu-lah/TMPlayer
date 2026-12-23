@@ -1,8 +1,6 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +23,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import com.tmplayer.ui.components.rememberLessMotion
 import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -94,12 +91,13 @@ internal fun Modifier.chipSlot(selected: Boolean): Modifier {
 @Composable
 internal fun ChipSliderBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val slider = remember { ChipSlider() }
-    val still = rememberLessMotion()
+    // Only Full slides the pill; Subtle fades it in at the new chip, Off puts it there.
+    val motion = com.tmplayer.ui.theme.rememberMotion()
     val x = remember { Animatable(0f) }
     val width = remember { Animatable(0f) }
     val shown = remember { Animatable(0f) }
     var middle by remember { mutableStateOf(0f) }
-    LaunchedEffect(slider, still) {
+    LaunchedEffect(slider, motion) {
         var placed = false
         snapshotFlow { slider.target }.collectLatest { rect ->
             if (rect == null) {
@@ -108,16 +106,17 @@ internal fun ChipSliderBox(modifier: Modifier = Modifier, content: @Composable (
                 return@collectLatest
             }
             middle = rect.center.y
-            if (!placed || still) {
+            if (!placed || motion != com.tmplayer.data.Effects.Full) {
                 // The first chip chosen (or any, with less motion): the pill is simply there.
                 placed = true
+                if (motion == com.tmplayer.data.Effects.Subtle) shown.snapTo(0f)
                 x.snapTo(rect.left)
                 width.snapTo(rect.width)
-                shown.animateTo(1f, Motion.standard(Motion.Fast))
+                shown.animateTo(1f, Motion.fade(motion))
             } else {
                 coroutineScope {
-                    launch { x.animateTo(rect.left, SLIDE) }
-                    launch { width.animateTo(rect.width, SLIDE) }
+                    launch { x.animateTo(rect.left, Motion.PillSlide) }
+                    launch { width.animateTo(rect.width, Motion.PillSlide) }
                     launch { shown.animateTo(1f, Motion.standard(Motion.Fast)) }
                 }
             }
@@ -144,6 +143,3 @@ internal fun ChipSliderBox(modifier: Modifier = Modifier, content: @Composable (
         CompositionLocalProvider(LocalChipSlider provides slider) { content() }
     }
 }
-
-/** A touch of give as the pill arrives, settled quickly. */
-private val SLIDE = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)

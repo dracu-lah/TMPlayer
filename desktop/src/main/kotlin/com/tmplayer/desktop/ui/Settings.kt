@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,6 +92,7 @@ import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.components.JumpTarget
 import com.tmplayer.ui.components.LocalBottomChrome
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.TmCheckbox
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.components.PressIconButton
@@ -898,7 +898,7 @@ private fun KidsChatsDialog(
                             },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = ticked, onCheckedChange = null)
+                            TmCheckbox(checked = ticked, onCheckedChange = null)
                             Text(chat.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
                         }
                     }

@@ -66,6 +66,7 @@ import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.ui.components.fadingFill
 import com.tmplayer.ui.components.IconTip
 import com.tmplayer.ui.components.SwapIcon
 import com.tmplayer.ui.components.TipSide
@@ -512,16 +513,12 @@ internal fun WideIconAction(
         return
     }
     val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
-    val fill by androidx.compose.animation.animateColorAsState(
-        when {
+    val fill = when {
             focused && destructive -> Danger
             focused -> com.tmplayer.ui.theme.focusFillOver(rest)
             hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
             else -> rest
-        },
-        com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-        label = "wideActionFill",
-    )
+        }
     val ink = when {
         focused -> Tone.onFocusFill
         !enabled -> Tone.muted
@@ -545,7 +542,7 @@ internal fun WideIconAction(
                     .size(WIDE_ACTION)
                     .downloadRing(progress)
                     .clip(CircleShape)
-                    .background(fill)
+                    .fadingFill(fill, CircleShape)
                     .border(1.dp, if (focused || on) Color.Transparent else Tone.buttonEdge, CircleShape)
                     .clickable(interactionSource = interactions, indication = if (enabled) LocalIndication.current else null, onClick = if (enabled) onClick else ({}))
                     .semantics {
