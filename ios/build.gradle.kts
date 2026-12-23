@@ -359,7 +359,7 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         // exits, storage access) has iOS versions in src/iosMain with the same names instead.
         listOf(
             "AndroidTransferNotifier", "AndroidUpdates", "AppNotices", "AutoUpdater", "BackgroundChecks",
-            "CrashExits", "CrashReports", "DownloadRelocationService", "DownloadService", "FolderExport",
+            "CrashExits", "CrashReports", "DownloadLocks", "DownloadRelocationService", "DownloadService", "FolderExport",
             "NoticeActions", "SelfInstaller", "TvArt", "TvArtProvider", "TvChannelsPublisher", "UpdatedReceiver",
             "WatchNextPublisher", "AppLocales", "AppNightMode", "LegacyApiCompat", "LauncherShortcuts", "NetworkMonitor", "ProfileNotifications",
             // The update's baseline profile (java.util.zip), read only by SelfInstaller.
