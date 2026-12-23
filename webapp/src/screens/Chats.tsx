@@ -154,7 +154,7 @@ export function Chats() {
                         <Icon icon={ArrowLeft02Icon} size={24} />
                     </A>
                 </Show>
-                <h1 class="page-title" dir="auto">{folder() ? inFolder()?.folder.title : t('nav.chats')}</h1>
+                <h1 class="page-title" dir="auto">{folder() ? inFolder() && splitName(inFolder()!.folder.title).name : t('nav.chats')}</h1>
                 {/* The TV's bar holds its own (tv/index.tsx). */}
                 <div class="list-head-actions">
                     <RefreshButton busy={refresh.busy()} onRefresh={refresh.ask} />
