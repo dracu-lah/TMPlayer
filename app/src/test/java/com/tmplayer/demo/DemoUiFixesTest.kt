@@ -113,7 +113,19 @@ class DemoUiFixesTest {
     }
 
     @Test
-    fun `Start over on a clip's page marks it to start at 0 and then plays, and Resume does not`() {
+    fun `Start over in a television clip page's More marks it to start at 0 and then plays, and Resume does not`() =
+        startOverOnAClip {
+            // The television's one row keeps Start over in More, first there.
+            assertTrue(rule.onAllNodes(hasText(L.detailStartOver)).fetchSemanticsNodes().isEmpty())
+            rule.onNode(hasClickAction() and shows(L.commonMore)).performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitForIdle()
+        }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun `Start over under a phone clip page's Play does the same`() = startOverOnAClip {}
+
+    private fun startOverOnAClip(reach: () -> Unit) {
         assertTrue(runBlocking { DemoSession.enter(ApplicationProvider.getApplicationContext()) })
         val item = DemoLibrary(DemoPictures.reader(rule.activity)).byChat.getValue(DemoClips.CHAT_ID).first { it.messageId == DemoClips.sintel.messageId }
         val restarted = mutableListOf<Long>()
@@ -132,6 +144,7 @@ class DemoUiFixesTest {
         rule.waitForIdle()
         assertEquals(1, played)
         assertTrue("Resume is not a restart", restarted.isEmpty())
+        reach()
         rule.onAllNodes(hasText(L.detailStartOver)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         repeat(20) { Thread.sleep(100); rule.waitForIdle(); rule.mainClock.advanceTimeBy(100) }
         assertEquals(listOf(DemoClips.sintel.messageId), restarted)

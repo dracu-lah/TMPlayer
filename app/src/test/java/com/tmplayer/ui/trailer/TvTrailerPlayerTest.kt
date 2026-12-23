@@ -54,7 +54,7 @@ import org.robolectric.util.ReflectionHelpers
 import java.net.URLDecoder
 
 /**
- * The television's in-app trailer, driven by the remote (TRAILERS-PLAN T3): Down from Play
+ * The television's in-app trailer, driven by the remote (TRAILERS-PLAN T3): Right from Play
  * reaches the trailer button, OK opens Android's player through the seam, its Close has the focus
  * while the trailer loads, the WebView never has it; once the trailer plays OK plays or pauses and
  * Left and Right move ten seconds through the page's bridge, Up brings Close back, and Back closes,
@@ -137,9 +137,8 @@ class TvTrailerPlayerTest {
         rule.waitForIdle()
 
         rule.onNodeWithText("Play").requestFocus()
-        // Down enters the bar under Play at More (its middle); Trailer is the item before it.
-        press(rule.onNode(isRoot()), Key.DirectionDown)
-        press(rule.onNode(isRoot()), Key.DirectionLeft)
+        // The one row: Trailer is next to Play, as this page has no download to offer.
+        press(rule.onNode(isRoot()), Key.DirectionRight)
         rule.onNode(trailerButton()).assertIsFocused()
         assertEquals("nothing loads before the press", null, pages.last)
         // The clock held, so the dialog's window can be put out of touch mode, as the whole
