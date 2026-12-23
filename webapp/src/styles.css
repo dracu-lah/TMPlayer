@@ -1000,6 +1000,8 @@ html[data-motion="reduce"] .loader { animation-duration: 2s; }
 .country-trail { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .dial-chip { color: var(--muted); font-variant-numeric: tabular-nums; }
 .resend-none { margin: 0; text-align: center; }
+/* The number as it will be sent, one quiet line under the fields (left in the column, centred on a computer). */
+.signin p.phone-sent { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; }
 .phone-row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; }
 .dial { position: relative; display: block; }
 .dial span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 1rem; color: var(--muted); pointer-events: none; }
