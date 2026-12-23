@@ -1,4 +1,3 @@
 # M9: bare motion left before MS-1. Only shrinks; delete with the task.
 webapp/src/player/player-tv.css 1
 webapp/src/player/player.css 35
-webapp/src/player/sheets.tsx 1
