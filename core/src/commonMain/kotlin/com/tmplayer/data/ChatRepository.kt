@@ -68,8 +68,8 @@ class ChatRepository(private val td: TdlClient) {
     }
 
     /** Which chats are in which folder ([ChatListLoad.membership]): read behind the list, never ahead of it. */
-    suspend fun folderMembership(): FolderMembership =
-        withContext(Dispatchers.IO) { ChatListLoad.membership(listCalls, FOLDER_LIMIT) }
+    suspend fun folderMembership(only: Set<Int>? = null): FolderMembership =
+        withContext(Dispatchers.IO) { ChatListLoad.membership(listCalls, FOLDER_LIMIT, only) }
 
     /** The TDLib calls [ChatListLoad] reads the list with. */
     private val listCalls = object : ChatListCalls {

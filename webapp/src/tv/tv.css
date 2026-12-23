@@ -257,6 +257,7 @@ html[data-form=tv] .strip.folder-strip { grid-auto-columns: calc(var(--dp) * 128
 html[data-form=tv] .folder-tile { padding: calc(var(--dp) * 8); gap: calc(var(--dp) * 8); color: var(--muted); transition: transform var(--dur-fast) var(--ease); }
 html[data-form=tv] .folder-art { border-radius: calc(var(--dp) * 12); color: var(--fg); font-size: calc(var(--dp) * 45); }
 html[data-form=tv] .folder-art .icon { width: calc(var(--dp) * 45); height: calc(var(--dp) * 45); }
+html[data-form=tv] .channel-art .initial { font-size: calc(var(--dp) * 40); }
 html[data-form=tv] .folder-name { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); min-height: calc(var(--dp) * 36); }
 html[data-form=tv][data-tv-keys] .folder-tile:focus { outline: none; transform: scale(1.08); color: var(--fg); font-weight: 700; }
 

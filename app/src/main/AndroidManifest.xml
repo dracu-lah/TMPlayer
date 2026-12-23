@@ -47,6 +47,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
+      Android 14 and later: a download the viewer asked for runs as a user-initiated data
+      transfer job (DownloadJob). Granted at install, no prompt.
+    -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <!--
       "Keep playing audio with the screen off or in another app", off until the viewer turns it
       on: the sound of the video left playing, from a media notification (PlaybackService).
     -->
@@ -246,6 +251,15 @@
             android:name=".data.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!--
+          Holds DownloadService up from Android 14 (a user-initiated data transfer job, no daily
+          limit). Only the system may bind it.
+        -->
+        <service
+            android:name=".data.DownloadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!--
           Save to folder (FolderExport): copies of downloads into a folder the viewer picked, kept

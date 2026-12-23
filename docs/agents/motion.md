@@ -29,6 +29,9 @@ no bounce. People notice where they are going, not the animation. Working exampl
    where the finger left.
 10. **Draw and layer only:** place, scale, clip, alpha, colour. No layout, no blur, no frames at rest.
     Never a dropped video frame for an animation.
+    A small part that steps while the screen rests (the page pill) keeps its redraw to itself: on Android
+    10 and later `Modifier.boundedRedraw()`, or the whole window is drawn again; on Android 9 and before
+    a ready-made layer that slides inside a window, so a step records nothing.
 11. **Focus is final on the first frame,** in sight and at its place. The move only catches up.
 12. **Never the only sign.** What motion says, a resting picture, a word or a state says too.
 

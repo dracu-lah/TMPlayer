@@ -340,6 +340,8 @@ if (flags.has('oldformats')) {
 
 // `crosscopies`: a fourth copy of the film in Test Copies, posted in Quiet Room, so a search across chats folds copies
 // from two chats into one card (HX38: the page lists the same group the card counts). Made last so no other id moves.
+// `subbed`: one more clip, an MKV with subtitles of its own (embedsubs.spec.ts), made after the rest so no id moves.
+if (flags.has('subbed')) messages.get(clips.id)!.push(msg(clips, 'Subtitled Clip.mkv', { file: 'subbed.mkv', duration: 60 }))
 if (flags.has('crosscopies')) messages.get(quiet.id)!.push(msg(quiet, 'Big.Buck.Bunny.2008.480p.DVDRip.x264.mkv', { file: 'h264-aac.mkv' }))
 
 const dialogs: Peer[] = [me, clips, shows, locked, quiet, copies]
@@ -578,10 +580,10 @@ export class TelegramClient {
             return { _: 'upload.file', bytes: new Uint8Array(await res.arrayBuffer()) }
         }
         if (q._ === 'help.getNearestDc') return { country: 'GB' }
-        // `folders`: three of them; `foldersbad`: an answer no version of Telegram gives.
+        // `folders`: three of them; `onefolder`: the first alone; `foldersbad`: an answer no version of Telegram gives.
         if (q._ === 'messages.getDialogFilters') {
             if (flags.has('foldersbad')) return { _: 'messages.dialogFilters', filters: [null, { _: 'dialogFilter', id: 'x' }] }
-            return { _: 'messages.dialogFilters', filters: flags.has('folders') ? folderFilters() : [] }
+            return { _: 'messages.dialogFilters', filters: flags.has('folders') ? folderFilters() : flags.has('onefolder') ? folderFilters().slice(0, 2) : [] }
         }
         // The account's 18+ choice (LG8): on, and changeable, unless the case says `sensitiveoff`.
         if (q._ === 'account.getContentSettings') return { _: 'account.contentSettings', sensitiveEnabled: !flags.has('sensitiveoff'), sensitiveCanChange: true }

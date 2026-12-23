@@ -41,6 +41,8 @@ export interface Ctl {
     loadSubtitleFile: () => void
     /** Lays a subtitle file over the video and shows it; throws when the file cannot be read. */
     addSubtitle: (file: File, as?: { label: string; language: string }, replacing?: TextTrack | null) => Promise<void>
+    /** The file has subtitles only the apps draw (pictures). */
+    pictureSubs: () => boolean
     frames: () => Frames | null
     /** The frames the player drew of what it showed, for the seek bar's card (ownframes.ts); null on the TV layout or with Preview pictures off. */
     ring: () => FrameRing | null

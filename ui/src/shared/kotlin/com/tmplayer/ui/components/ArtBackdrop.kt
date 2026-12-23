@@ -145,18 +145,21 @@ data class BackdropSource(
      * fetched. A caller that has the video passes it; null draws as given.
      */
     val gated: MediaItem? = null,
+    /** [MediaItem.largeCoverFileId]: the cover drawn over the card's once it is fetched. */
+    val largeFileId: Int = 0,
 ) {
     override fun equals(other: Any?): Boolean =
         other is BackdropSource &&
             other.gated?.id == gated?.id &&
             other.thumbnailFileId == thumbnailFileId &&
+            other.largeFileId == largeFileId &&
             other.cover == cover &&
             other.wideUrl == wideUrl &&
             other.posterUrl == posterUrl &&
             (other.miniThumbnail?.contentEquals(miniThumbnail) ?: (miniThumbnail == null))
 
     override fun hashCode(): Int =
-        ((((thumbnailFileId * 31 + cover.hashCode()) * 31 + wideUrl.hashCode()) * 31 + posterUrl.hashCode()) * 31 + (miniThumbnail?.contentHashCode() ?: 0)) * 31 + gated?.id.hashCode()
+        ((((thumbnailFileId * 31 + cover.hashCode()) * 31 + wideUrl.hashCode()) * 31 + posterUrl.hashCode()) * 31 + (miniThumbnail?.contentHashCode() ?: 0)) * 31 + gated?.id.hashCode() + largeFileId * 961
 }
 
 
@@ -254,6 +257,21 @@ private fun rememberOpenBackdropArt(source: BackdropSource, drawn: Int): Backdro
         // cropped to a hero stood as a hard black band at the top (user, 2026-12-18).
         val full = Thumbnails.full(source.thumbnailFileId) ?: wide
         val fullBars = full?.let { withContext(Dispatchers.Default) { LetterboxTrim.bars(it) } } ?: (0 to 0)
+        if (source.largeFileId != 0) {
+            // The card's picture first, while the large one comes.
+            if (full != null) {
+                val soft = if (full.width >= SHARP_MIN_WIDTH) null else Thumbnails.backdrop(source.thumbnailFileId, source.miniThumbnail)
+                art = BackdropArt(picture = full, field = soft, cropTop = fullBars.first, cropFoot = fullBars.second)
+            }
+            val large = Thumbnails.online(largeCoverKey(source.largeFileId), widest, full = com.tmplayer.ui.theme.Motion.television) {
+                Thumbnails.file(source.largeFileId)?.let { java.io.File(it) }
+            }
+            if (large != null && large.width >= SHARP_MIN_WIDTH) {
+                val (top, foot) = withContext(Dispatchers.Default) { LetterboxTrim.bars(large) }
+                art = BackdropArt(picture = large, cropTop = top, cropFoot = foot)
+                return@LaunchedEffect
+            }
+        }
         // No wide picture and Telegram's own too small to stand: the online poster, sharp.
         if (full == null || full.width < SHARP_MIN_WIDTH) {
             val poster = source.posterUrl?.let { url ->
@@ -354,10 +372,14 @@ private suspend fun notePicture(picture: ImageBitmap) {
     withContext(Dispatchers.Default) { LetterboxTrim.bars(picture) }
 }
 
+/** The memory cache's key for a large cover: a file id means nothing to another client or profile. */
+private fun largeCoverKey(fileId: Int): String = "tdcover:${com.tmplayer.data.Accounts.stamp}:${com.tmplayer.data.FileIdScope.generation}:$fileId"
+
 /** What is already decoded for [source], so a backdrop seen before is there on the first frame. */
 private fun peek(source: BackdropSource, pixels: Int): BackdropArt? {
     source.wideUrl?.let { url -> Thumbnails.peekSharp(url, pixels, backdropDecode(pixels), MetaImageSize::atLeast, full = com.tmplayer.ui.theme.Motion.television)?.let { return LetterboxTrim.known(it).let { (top, foot) -> BackdropArt(picture = it, cropTop = top, cropFoot = foot) } } }
-    val full = Thumbnails.peekFull(source.thumbnailFileId) ?: return null
+    val large = if (source.largeFileId == 0) null else Thumbnails.peekOnline(largeCoverKey(source.largeFileId), pixels, full = com.tmplayer.ui.theme.Motion.television)
+    val full = large ?: Thumbnails.peekFull(source.thumbnailFileId) ?: return null
     return if (full.width >= SHARP_MIN_WIDTH) LetterboxTrim.known(full).let { (top, foot) -> BackdropArt(picture = full, cropTop = top, cropFoot = foot) } else null
 }
 

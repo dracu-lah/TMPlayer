@@ -127,6 +127,11 @@ data class MediaItem(
      */
     val hasCover: Boolean = false,
     /**
+     * The same cover as [thumbnailFileId] at up to 1920 px wide, for a details page or a carousel
+     * that draws it far wider than a card. 0 when there is no larger one.
+     */
+    val largeCoverFileId: Int = 0,
+    /**
      * Telegram's stable id of the picture [thumbnailFileId] names, as the mapper read it. Never read
      * it for drawing or keeping: [thumbnailKey] is the one to use, empty for a protected video.
      */
@@ -432,6 +437,7 @@ data class MediaItem(
             durationSec == other.durationSec &&
             mimeType == other.mimeType &&
             thumbnailFileId == other.thumbnailFileId &&
+            largeCoverFileId == other.largeCoverFileId &&
             pictureKey == other.pictureKey &&
             date == other.date &&
             fileName == other.fileName &&
@@ -468,6 +474,7 @@ data class MediaItem(
         result = 31 * result + durationSec
         result = 31 * result + mimeType.hashCode()
         result = 31 * result + thumbnailFileId
+        result = 31 * result + largeCoverFileId
         result = 31 * result + pictureKey.hashCode()
         result = 31 * result + date
         result = 31 * result + fileName.hashCode()

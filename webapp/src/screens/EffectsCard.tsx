@@ -1,7 +1,7 @@
 import { createSignal, Show } from 'solid-js'
 import { setSetting, settings } from '../store'
 import { t } from '../i18n'
-import { showEffectsCard } from '../ui/effects'
+import { reducing, showEffectsCard } from '../ui/effects'
 import { Icon } from '../ui/Icon'
 import { SparklesIcon } from '@hugeicons/core-free-icons'
 
@@ -15,7 +15,7 @@ const stored = () => {
     }
 }
 
-/** Home's card on a weak device: everything is on, and it may run smoother with the recommended settings. */
+/** Home's card on a weak device: everything is on, and it may run smoother with animations reduced. */
 export function EffectsCard() {
     const [closed, setClosed] = createSignal(stored())
     const close = () => {
@@ -40,8 +40,8 @@ export function EffectsCard() {
                     <p>{t('settings.effects_card_body')}</p>
                 </div>
                 <div class="keep-place-buttons">
-                    <button type="button" class="link" onClick={close}>{t('common.close')}</button>
-                    <button type="button" class="primary" onClick={() => { setSetting('effects', 'subtle'); close() }}>{t('settings.effects_card_use')}</button>
+                    <button type="button" class="link" onClick={close}>{t('settings.effects_card_no')}</button>
+                    <button type="button" class="primary" onClick={() => { setSetting('effects', reducing(true)); close() }}>{t('settings.effects')}</button>
                 </div>
             </section>
         </Show>
