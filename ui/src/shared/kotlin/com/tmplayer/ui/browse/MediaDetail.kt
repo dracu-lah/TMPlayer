@@ -134,7 +134,7 @@ data class DetailRow(
 fun downloadStatusLine(progress: com.tmplayer.data.OfflineDownloads.Progress, s: Messages): String {
     val stage = when (progress.stage) {
         com.tmplayer.data.OfflineDownloads.Stage.Running, com.tmplayer.data.OfflineDownloads.Stage.Moving -> s.gridStageDownloading
-        com.tmplayer.data.OfflineDownloads.Stage.Paused -> s.gridStagePausedLong
+        com.tmplayer.data.OfflineDownloads.Stage.Paused -> if (progress.interrupted) s.downloadsContinuesByItself else s.gridStagePausedLong
         com.tmplayer.data.OfflineDownloads.Stage.Queued -> s.gridStageQueued
         com.tmplayer.data.OfflineDownloads.Stage.Offline, com.tmplayer.data.OfflineDownloads.Stage.Yielding -> s.gridStageWaiting
         com.tmplayer.data.OfflineDownloads.Stage.NoWifi -> s.gridStageNoWifi
@@ -188,6 +188,7 @@ fun detailRow(
             DetailRow(action, s.gridSaveToDownloads, TmIcons.Download, withFree(s.gridSaveToDownloadsDetail), onSelect = onSelect)
         DetailAction.InDownloads -> DetailRow(action, s.gridInDownloads, TmIcons.Download, s.gridInDownloadsDetail, onSelect = onSelect)
         DetailAction.RemoveDownload -> DetailRow(action, s.gridRemoveDownload, TmIcons.Delete, destructive = true, onSelect = onSelect)
+        DetailAction.ResumeDownload -> DetailRow(action, s.commonResume, TmIcons.Download, onSelect = onSelect)
         DetailAction.CancelDownload -> DetailRow(action, s.gridCancelRunning, TmIcons.Close, onSelect = onSelect)
         DetailAction.SelectVideos -> DetailRow(action, s.gridSelectVideos, TmIcons.Checklist, s.gridSelectVideosDetail, onSelect = onSelect)
         DetailAction.Share -> DetailRow(action, s.commonShare, TmIcons.Share, onSelect = onSelect)

@@ -771,6 +771,7 @@
     "chart_of_total": "toplam {total}",
     "choose_to_delete": "Silinecek indirmeleri seç",
     "choose_to_delete_detail": "Artık gerekmeyenleri işaretle",
+    "continues_by_itself": "Kendiliğinden devam eder",
     "delete_all": "Tümünü sil",
     "delete_all_body": "{count, plural, one {# indirmeyi siler ve {size} yer açar. Telegram videoyu tutar, böylece yeniden indirebilirsin.} other {# indirmeyi siler ve {size} yer açar. Telegram videoları tutar, böylece yeniden indirebilirsin.}}",
     "delete_all_title": "Tüm indirmeler silinsin mi?",

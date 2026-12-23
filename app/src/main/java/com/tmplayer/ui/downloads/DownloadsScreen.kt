@@ -2425,7 +2425,7 @@ internal fun ActiveDownloadCard(
                 .takeIf { progress.downloadedBytes > 0 },
         ).joinToString(DOT)
         OfflineDownloads.Stage.Paused -> listOfNotNull(
-            s.downloadsPaused,
+            if (progress.interrupted) s.downloadsContinuesByItself else s.downloadsPaused,
             fraction?.let { s.formatter.percent(it.toDouble()) },
             size,
         ).joinToString(DOT)

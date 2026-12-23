@@ -771,6 +771,7 @@
     "chart_of_total": "{total} में से",
     "choose_to_delete": "हटाने के लिए डाउनलोड चुनें",
     "choose_to_delete_detail": "जिनकी अब ज़रूरत नहीं, उन पर निशान लगाएँ",
+    "continues_by_itself": "अपने आप जारी रहेगा",
     "delete_all": "सब हटाएँ",
     "delete_all_body": "{count, plural, one {# डाउनलोड हटाता है और {size} खाली करता है। Telegram वीडियो रखता है, इसलिए आप इसे फिर डाउनलोड कर सकते हैं।} other {# डाउनलोड हटाता है और {size} खाली करता है। Telegram वीडियो रखता है, इसलिए आप इन्हें फिर डाउनलोड कर सकते हैं।}}",
     "delete_all_title": "हर डाउनलोड हटाएँ?",

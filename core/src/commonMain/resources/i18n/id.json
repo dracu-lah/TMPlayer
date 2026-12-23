@@ -771,6 +771,7 @@
     "chart_of_total": "dari {total}",
     "choose_to_delete": "Pilih unduhan yang akan dihapus",
     "choose_to_delete_detail": "Centang yang sudah tidak kamu perlukan",
+    "continues_by_itself": "Lanjut sendiri",
     "delete_all": "Hapus semua",
     "delete_all_body": "{count, plural, other {Menghapus # unduhan dan mengosongkan {size}. Telegram menyimpan videonya, jadi kamu bisa mengunduhnya lagi.}}",
     "delete_all_title": "Hapus semua unduhan?",

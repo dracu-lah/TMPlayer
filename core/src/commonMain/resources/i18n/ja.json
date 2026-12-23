@@ -771,6 +771,7 @@
     "chart_of_total": "/ {total}",
     "choose_to_delete": "削除するダウンロードを選択",
     "choose_to_delete_detail": "不要になったものにチェックを付けてください",
+    "continues_by_itself": "自動で再開します",
     "delete_all": "すべて削除",
     "delete_all_body": "{count, plural, other {ダウンロード#件を削除して{size}を空けます。動画はTelegramに残るため、もう一度ダウンロードできます。}}",
     "delete_all_title": "すべてのダウンロードを削除しますか?",

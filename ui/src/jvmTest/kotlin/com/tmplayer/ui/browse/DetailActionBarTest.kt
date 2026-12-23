@@ -186,4 +186,16 @@ class DetailActionBarTest {
         visit.see("c")
         assertEquals("c", visit.key)
     }
+
+    @Test
+    fun `Resume of a held download stands beside Play with Cancel next to it, neither in More`() {
+        fun row(action: DetailAction) = DetailRow(action, action.name, TmIcons.Download, onSelect = {})
+        val held = actionBarModel(listOf(row(DetailAction.Play), row(DetailAction.ResumeDownload), row(DetailAction.CancelDownload)), null, null, false)
+        assertEquals(DetailAction.ResumeDownload, held.download?.action)
+        assertEquals(DetailAction.CancelDownload, held.cancel?.action)
+        assertTrue(held.more.isEmpty() && held.bar.isEmpty())
+        val running = actionBarModel(listOf(row(DetailAction.Play), row(DetailAction.CancelDownload)), null, null, false)
+        assertEquals(DetailAction.CancelDownload, running.download?.action)
+        assertEquals(null, running.cancel)
+    }
 }

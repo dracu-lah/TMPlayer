@@ -771,6 +771,7 @@
     "chart_of_total": "{total}-এর মধ্যে",
     "choose_to_delete": "কোন ডাউনলোড ডিলিট করবেন বেছে নিন",
     "choose_to_delete_detail": "যেগুলো আর দরকার নেই সেগুলোতে টিক দিন",
+    "continues_by_itself": "নিজে থেকেই চলতে থাকবে",
     "delete_all": "সব ডিলিট করুন",
     "delete_all_body": "{count, plural, one {#টি ডাউনলোড ডিলিট হবে এবং {size} খালি হবে। Telegram ভিডিওটি রাখে, তাই আবার ডাউনলোড করতে পারবেন।} other {#টি ডাউনলোড ডিলিট হবে এবং {size} খালি হবে। Telegram ভিডিওগুলো রাখে, তাই আবার ডাউনলোড করতে পারবেন।}}",
     "delete_all_title": "সব ডাউনলোড ডিলিট করবেন?",

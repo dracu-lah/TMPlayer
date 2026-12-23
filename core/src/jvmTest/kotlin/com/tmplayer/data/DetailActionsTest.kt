@@ -229,4 +229,12 @@ class DetailActionsTest {
         assertTrue(DetailAction.RemoveDownload in DetailActions.of(phoneGrid.copy(inDownloads = true)))
         assertTrue(DetailAction.CancelDownload in DetailActions.of(phoneGrid.copy(downloading = true, demo = true)))
     }
+
+    @Test
+    fun `a paused download offers Resume beside Cancel, a running one Cancel alone`() {
+        val held = DetailActions.of(phoneGrid.copy(downloading = true, downloadHeld = true))
+        assertEquals(held.indexOf(DetailAction.CancelDownload) - 1, held.indexOf(DetailAction.ResumeDownload))
+        assertFalse(DetailAction.ResumeDownload in DetailActions.of(phoneGrid.copy(downloading = true)))
+        assertFalse(DetailAction.ResumeDownload in DetailActions.of(phoneGrid.copy(downloadHeld = true)))
+    }
 }

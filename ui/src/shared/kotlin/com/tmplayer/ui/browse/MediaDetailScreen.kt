@@ -873,6 +873,7 @@ private fun Actions(
             TvActionRow(
                 playLabel = playLabel,
                 download = model.download,
+                cancel = model.cancel,
                 trailer = trailerShown,
                 watchLater = watchLater,
                 watched = watched,
@@ -906,6 +907,7 @@ private fun Actions(
             PortraitActionRow(
                 playLabel = playLabel,
                 download = model.download,
+                cancel = model.cancel,
                 watchLater = watchLater,
                 watched = watched,
                 moreAlways = model.hasMore || rest.isNotEmpty(),
@@ -943,7 +945,7 @@ private fun Actions(
                     compact = centered,
                     focusRequester = page.firstAction,
                 )
-                model.download?.let { dl ->
+                listOfNotNull(model.download, model.cancel).forEach { dl ->
                     SecondaryRoundIconButton(
                         modifier = Modifier.playIsNextUp(page.firstAction),
                         label = dl.label,
@@ -1035,6 +1037,7 @@ internal val HEADLINE_ACTIONS = setOf(
     DetailAction.Download,
     DetailAction.SaveToDownloads,
     DetailAction.InDownloads,
+    DetailAction.ResumeDownload,
     DetailAction.CancelDownload,
 )
 

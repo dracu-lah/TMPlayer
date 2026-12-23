@@ -34,6 +34,8 @@ import com.tmplayer.ui.icons.TmIcons
 internal class ActionBarModel(
     /** Beside Play, as a round button; null when the page has no download to offer. */
     val download: DetailRow?,
+    /** Cancel, beside [download] while that is a held download's Resume; else null, [download] being it. */
+    val cancel: DetailRow?,
     /** The bar's actions before More. */
     val bar: List<DetailRow>,
     /** The More sheet's lines. */
@@ -55,12 +57,14 @@ internal fun actionBarModel(
 ): ActionBarModel {
     val rest = rows.drop(1)
     val download = rest.firstOrNull { it.action in DOWNLOAD_ACTIONS }
+    val cancel = rest.firstOrNull { it.action == DetailAction.CancelDownload }.takeIf { it !== download }
     val watchLater = rest.firstOrNull { it.action == DetailAction.AddWatchLater || it.action == DetailAction.RemoveWatchLater }
     val watched = rest.firstOrNull { it.action == DetailAction.MarkWatched || it.action == DetailAction.MarkUnwatched }
     val share = rest.firstOrNull { it.action == DetailAction.Share }
 
     val used = HashSet<DetailRow>()
     download?.let(used::add)
+    cancel?.let(used::add)
     // Start over is the resume line's, so neither the bar nor More repeats it.
     rest.firstOrNull { it.action == DetailAction.StartOver }?.let(used::add)
     val candidates = buildList {
@@ -82,13 +86,14 @@ internal fun actionBarModel(
     val bar = if (hasMore) candidates.take(MAX_PRIORITY_ACTIONS - 1) else candidates.take(MAX_PRIORITY_ACTIONS)
     // A candidate trimmed to make room for More goes into More, a held place for the trailer excepted.
     val trimmed = candidates.drop(bar.size).filter { !it.placeholder }
-    return ActionBarModel(download, bar, trimmed + overflow, hasMore)
+    return ActionBarModel(download, cancel, bar, trimmed + overflow, hasMore)
 }
 
 internal val DOWNLOAD_ACTIONS = setOf(
     DetailAction.Download,
     DetailAction.SaveToDownloads,
     DetailAction.InDownloads,
+    DetailAction.ResumeDownload,
     DetailAction.CancelDownload,
 )
 
@@ -131,10 +136,15 @@ internal fun ActionBarModel.items(
     }
 }
 
+/** The key of a Cancel that stands beside Resume: the slot of [DetailAction.Download] is Resume's then. */
+internal const val CANCEL_BESIDE = "cancel-download"
+
 internal fun slotOf(row: DetailRow): Any = when (row.action) {
     DetailAction.MarkWatched, DetailAction.MarkUnwatched -> DetailAction.MarkWatched
     DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> DetailAction.AddWatchLater
-    DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.InDownloads, DetailAction.CancelDownload -> DetailAction.Download
+    DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.InDownloads,
+    DetailAction.ResumeDownload, DetailAction.CancelDownload,
+    -> DetailAction.Download
     DetailAction.Play -> row.label
     else -> row.action
 }
@@ -186,6 +196,7 @@ internal fun PortraitActionRow(
     moreFocus: FocusRequester,
     onDropped: (List<DetailRow>) -> Unit,
     onMore: () -> Unit,
+    cancel: DetailRow? = null,
     play: @Composable (Modifier) -> Unit,
 ) {
     val s = LocalStrings.current
@@ -196,7 +207,7 @@ internal fun PortraitActionRow(
         fun dropped() = listOfNotNull(watchLater.takeIf { later == null }, watched.takeIf { seen == null })
         fun fits(): Boolean {
             val more = moreAlways || dropped().isNotEmpty()
-            val rounds = listOfNotNull(download, later, seen).size + if (more) 1 else 0
+            val rounds = listOfNotNull(download, cancel, later, seen).size + if (more) 1 else 0
             return playNeeds + (HERO_COMPACT_HEIGHT + PORTRAIT_GAP) * rounds <= maxWidth
         }
         if (!fits()) seen = null
@@ -209,14 +220,15 @@ internal fun PortraitActionRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             play(Modifier.weight(1f))
-            listOfNotNull(download, later, seen).forEach { row ->
+            listOfNotNull(download, cancel, later, seen).forEach { row ->
+                val slot = if (row === cancel) CANCEL_BESIDE else slotOf(row)
                 val save = row.action == DetailAction.AddWatchLater || row.action == DetailAction.RemoveWatchLater
-                androidx.compose.runtime.key(slotOf(row)) {
+                androidx.compose.runtime.key(slot) {
                     SecondaryRoundIconButton(
                         label = row.label,
                         icon = if (save && !row.on) TmIcons.Bookmark else row.roundIcon,
                         onClick = row.onSelect,
-                        modifier = Modifier.testTag(PRIORITY_ACTION_TAG_PREFIX + slotOf(row)),
+                        modifier = Modifier.testTag(PRIORITY_ACTION_TAG_PREFIX + slot),
                         detail = row.detail,
                         progress = row.progress,
                         enabled = row.enabled,

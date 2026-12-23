@@ -439,7 +439,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             DetailAction.AddWatchLater, DetailAction.RemoveWatchLater, DetailAction.RemoveFromHistory -> Unit
             // The pane closes and the picker opens over the page, held by the window ([ListPickerHost]).
             DetailAction.AddToList -> pickList?.invoke(com.tmplayer.data.WatchLaterRecord.of(item, title, System.currentTimeMillis()))
-            DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.CancelDownload -> Unit
+            DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.ResumeDownload, DetailAction.CancelDownload -> Unit
             DetailAction.InDownloads -> state.go(Destination.Downloads)
             DetailAction.RemoveDownload -> Unit
             DetailAction.SelectVideos -> request.selectThis?.invoke()

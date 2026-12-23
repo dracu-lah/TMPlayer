@@ -290,7 +290,7 @@ fun WideDetailPanel(
                         large = true,
                     )
                 }
-                bar.download?.let { dl ->
+                listOfNotNull(bar.download, bar.cancel).forEach { dl ->
                     SecondaryRoundIconButton(
                         label = dl.label,
                         icon = dl.roundIcon,
