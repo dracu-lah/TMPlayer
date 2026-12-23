@@ -208,6 +208,8 @@ class DownloadJob : JobService() {
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setEstimatedNetworkBytes(if (bytes > 0) bytes else JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), 0)
                     .setPersisted(true)
+                    // The shortest wait Android allows after it stopped the job, instead of 30 s and doubling.
+                    .setBackoffCriteria(JobInfo.DEFAULT_INITIAL_BACKOFF_MILLIS / 3, JobInfo.BACKOFF_POLICY_LINEAR)
                     .build()
                 context.getSystemService(JobScheduler::class.java).schedule(info) == JobScheduler.RESULT_SUCCESS
             }.onFailure { Log.w(TAG, "the download job was not scheduled", it) }.getOrDefault(false)

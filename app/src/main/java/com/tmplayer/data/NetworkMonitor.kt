@@ -69,9 +69,11 @@ object NetworkMonitor : Connectivity {
                         _metered.value = meteredOf(capabilities)
                     }
 
-                    // Only written down for now (BG-1): whether Android blocks a network it did not take away.
+                    // Android keeps the network from an app in the background with no job running, and
+                    // gives it back with no other word: TDLib would sit out its own wait first.
                     override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
                         android.util.Log.i("NetworkMonitor", "default network blocked: $blocked")
+                        if (!blocked) Td.onNetworkUnblocked()
                     }
 
                     override fun onLost(network: Network) {

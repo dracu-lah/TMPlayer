@@ -1778,7 +1778,7 @@ class DownloadService : Service() {
         @Volatile internal var connectWaitMs = 120_000L
 
         /** Between TDLib saying it is connected and a waiting row going back, so nothing spins. */
-        private const val RELINE_MS = 5_000L
+        private const val RELINE_MS = 1_000L
 
         /** What TDLib says when a newer request for the same file replaced this one. */
         private const val TAKEN_OVER = "Canceled by another downloadFile"

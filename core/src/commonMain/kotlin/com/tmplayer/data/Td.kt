@@ -1688,6 +1688,12 @@ object Td {
         scope.launch { tellNetworkType(td) }
     }
 
+    /** The system lets the app use its network again: with no line, the connections are reopened at once. */
+    fun onNetworkUnblocked() {
+        if (_link.value.isUp) return
+        reopenConnections("the network is let through again")
+    }
+
     /**
      * The app came into view ([visible]) or left it. Coming back with no line, TDLib is told the
      * network again, which reopens its connections at once rather than after the backoff it built

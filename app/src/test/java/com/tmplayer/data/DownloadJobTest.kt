@@ -78,6 +78,8 @@ class DownloadJobTest {
         assertTrue(job!!.isUserInitiated)
         assertTrue(job.isPersisted)
         assertEquals(JobInfo.NETWORK_TYPE_ANY, job.networkType)
+        assertEquals(10_000L, job.initialBackoffMillis)
+        assertEquals(JobInfo.BACKOFF_POLICY_LINEAR, job.backoffPolicy)
         assertEquals(JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), job.estimatedNetworkDownloadBytes)
         // Still in the foreground until the job has it.
         assertFalse(shadowOf(service).isForegroundStopped)
