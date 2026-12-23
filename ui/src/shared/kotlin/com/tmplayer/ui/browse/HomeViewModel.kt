@@ -1169,7 +1169,8 @@ class HomeViewModel(
         val ended = readTo?.done == true
         if (readTo == null) reads.remove(chatId) else reads[chatId] = readTo
         val kept = carryReads(window.let { it + piecesBeyond(it) }, _loaded.value[chatId].orEmpty() + _recent.value.orEmpty())
-        _partial.update { if (ended && kept.size == items.size) it - chatId else it + chatId }
+        // More of the chat left unread: not what the size limits dropped, which holds nothing back.
+        _partial.update { if (ended && window.size == within.size) it - chatId else it + chatId }
         // Unchanged rows are not written again, so nothing recomposes for an answer that is the same.
         _loaded.update { if (it[chatId] == kept) it else it + (chatId to kept) }
         // Adverts on the covers of this chat's row, found off the main thread for the tiles to read.

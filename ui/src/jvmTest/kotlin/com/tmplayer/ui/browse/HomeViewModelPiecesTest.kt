@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.FeedLane
 import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaPage
@@ -81,6 +82,24 @@ class HomeViewModelPiecesTest {
         model.requestRecent()
         advanceUntilIdle()
         assertEquals(first, searches)
+    }
+
+    /** A small clip left out by the size limits is nothing left to read: it must not hold Recently added back. */
+    @Test
+    fun `a chat read to its end is not partial for what the size limits left out`() = runTest(dispatcher) {
+        fun video(id: Long, size: Long) = MediaItem(
+            chatId = CHAT, messageId = id, fileId = id.toInt(), title = "Clip $id", sizeBytes = size, durationSec = 0,
+            mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = id.toInt(), fileName = "Clip.$id.mp4",
+        )
+        val ended = object : HomeSource by source {
+            override suspend fun chatMediaRead(chatId: Long) =
+                listOf(video(2L, 900L * 1024 * 1024), video(1L, 1024L)) to FeedLane(chatId, oldest = 1, done = true)
+        }
+        val model = HomeViewModel(ended, disk = dispatcher)
+        model.request(CHAT)
+        advanceUntilIdle()
+        assertEquals(1, model.loaded.value.getValue(CHAT).size)
+        assertEquals(emptySet<Long>(), model.partial.value)
     }
 
     private companion object {

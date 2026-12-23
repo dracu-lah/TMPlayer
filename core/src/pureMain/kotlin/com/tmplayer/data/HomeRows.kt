@@ -510,8 +510,14 @@ object HomeRows {
                 // The search across chats reaches a starred chat further back than its own row's
                 // fetch, and a starred chat's fetch fills in whatever the search did not reach.
                 val whole = searched.filter { it.chatId in starredIds } + starredIds.flatMap { loaded[it].orEmpty() }
+                // A chat not read to its end ([partial]) may hold videos newer than another chat's old
+                // ones, so nothing older than what was read of it is listed: a season folding to one
+                // tile left room that another chat's old films filled (issue 44). [FeedMerge]'s rule.
+                val line = starredIds.filter { it in partial }.mapNotNull { readBackTo(loaded[it].orEmpty()) }.maxOrNull()
                 // A copy, so the rows below still show these videos in their own chats.
-                val entries = row(whole, HashSet(inContinue), shownCopies, inContinue, perChat = RECENT_PER_CHAT, hidden = watched)
+                fun recentRow(items: List<MediaItem>) = row(items, HashSet(inContinue), shownCopies, inContinue, perChat = RECENT_PER_CHAT, hidden = watched)
+                // All of it where the line leaves nothing to show (Hide watched over a season): never no row.
+                val entries = (if (line == null) emptyList() else recentRow(whole.filter { it.date >= line })).ifEmpty { recentRow(whole) }
                 if (entries.isNotEmpty()) {
                     add(HomeRow.Recent(entries, loaded = true, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow))
                 } else if (recent == null || chatsPending || (if (recentFrom == null) starredIds.any { it !in loaded } else homeOrder.take(CHOSEN_WAIT).any { it !in loaded })) {
@@ -613,6 +619,13 @@ object HomeRows {
         markSeen(entries, seen)
         return entries
     }
+
+    /**
+     * The date of the oldest video read of a chat, or null when nothing is held of it. A cut video's
+     * pieces count only where there is nothing else: older ones are searched for past the read.
+     */
+    private fun readBackTo(items: List<MediaItem>): Int? =
+        (items.filter { it.splitPiece == null }.ifEmpty { items }).minOfOrNull { it.date }
 
     /**
      * [LIMIT] tiles of [entries] (newest first) with at most [perChat] from one chat, then, only
