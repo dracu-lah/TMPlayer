@@ -30,7 +30,7 @@ class DownloadJobTest {
 
     private val context = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val request = DownloadRequest(
-        fileId = 7, title = "v", sizeBytes = 5_000, chatId = 0, messageId = 0, chatTitle = "c",
+        fileId = 7, title = "v", sizeBytes = 0, chatId = 0, messageId = 0, chatTitle = "c",
         durationSec = 60, mimeType = "video/mp4", fileName = "v.mp4",
     )
 
@@ -75,7 +75,7 @@ class DownloadJobTest {
         assertTrue(job!!.isUserInitiated)
         assertTrue(job.isPersisted)
         assertEquals(JobInfo.NETWORK_TYPE_ANY, job.networkType)
-        assertEquals(5_000L, job.estimatedNetworkDownloadBytes)
+        assertEquals(JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), job.estimatedNetworkDownloadBytes)
         // Still in the foreground until the job has it.
         assertFalse(shadowOf(service).isForegroundStopped)
     }
