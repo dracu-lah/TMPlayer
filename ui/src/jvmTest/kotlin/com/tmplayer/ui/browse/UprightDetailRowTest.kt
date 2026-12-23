@@ -94,13 +94,12 @@ class UprightDetailRowTest {
                 CompositionLocalProvider(
                     LocalDensity provides Density(1f, case.scale),
                     LocalFloatingChromeOverride provides true,
-                    LocalStrings provides s,
                     LocalUprightRowOverride provides true,
                 ) {
                     TmMaterialTheme(dark = true) {
-                        // Inside the theme, which sets the direction of the app's own language.
+                        // Inside the theme, which sets the app's own language and direction.
                         val direction = if (case.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                        CompositionLocalProvider(LocalLayoutDirection provides direction) { Box(Modifier.size(case.width.dp, 800.dp)) {
+                        CompositionLocalProvider(LocalStrings provides s, LocalLayoutDirection provides direction) { Box(Modifier.size(case.width.dp, 800.dp)) {
                             if (series) {
                                 SeriesPanel(
                                     series = show,

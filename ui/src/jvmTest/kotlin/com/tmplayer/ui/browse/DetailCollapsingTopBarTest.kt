@@ -18,7 +18,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
@@ -89,8 +88,29 @@ class DetailCollapsingTopBarTest {
         DetailRow(DetailAction.Download, "Download", TmIcons.Download, onSelect = {}),
     )
 
+    private val bookmarks = (1..12).map { n ->
+        com.tmplayer.data.Bookmark(
+            chatId = 11L,
+            messageId = 201L,
+            id = n.toLong(),
+            positionMs = n * 60_000L,
+            note = "Chapter $n harbour sequence",
+        )
+    }
+
+    private val verticalScroller = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
+    /** Taps the cut synopsis where it stands, as a finger does, and checks that it opened. */
+    private fun openSynopsisByTap() {
+        val words = compose.onNodeWithText("Line 0", substring = true)
+        val cut = words.fetchSemanticsNode().size.height
+        words.performClick()
+        compose.waitForIdle()
+        val whole = words.fetchSemanticsNode().size.height
+        assertTrue("a tap opens the synopsis: $cut before, $whole after", whole > cut * 2)
+    }
+
     private fun scrollVerticallyByPx(dy: Float) {
-        val verticalScroller = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         val node = compose.onNode(verticalScroller).fetchSemanticsNode()
         val action = checkNotNull(node.config[SemanticsActions.ScrollBy].action)
         compose.runOnIdle { action(0f, dy) }
@@ -118,6 +138,8 @@ class DetailCollapsingTopBarTest {
                             finished = false,
                             rows = detailRows,
                             onClose = {},
+                            bookmarks = bookmarks,
+                            onOpenBookmark = {},
                             modifier = Modifier.fillMaxSize(),
                             topEndAction = {
                                 PageDiscButton(
@@ -139,9 +161,10 @@ class DetailCollapsingTopBarTest {
         val initialBackBounds = compose.onNodeWithContentDescription(L.commonBack).fetchSemanticsNode().boundsInRoot
         assertTrue("floating Back (${initialBackBounds.top}) sits below 28 dp status bar", initialBackBounds.top >= 28f)
 
-        // The synopsis is clamped to a few lines: opening it (as a viewer does) gives the page its length.
-        compose.onNodeWithText("Line 0", substring = true).performScrollTo().performClick()
-        compose.waitForIdle()
+        openSynopsisByTap()
+        // The words alone are capped, so the bookmarks are what lets the page scroll past its art.
+        val reach = compose.onNode(verticalScroller).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+        assertTrue("the page ($reach) must be able to scroll past its 324 dp art", reach > 324f)
 
         // Scroll past the art: CollapsingTopBar fades in while Back stays at the exact same bounds.
         scrollVerticallyByPx(700f)
@@ -192,6 +215,39 @@ class DetailCollapsingTopBarTest {
         scrollVerticallyByPx(-1_000f)
         compose.waitForIdle()
         compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertDoesNotExist()
+    }
+
+    /** Nothing of the one row (DR-1) lies over the words under it. */
+    @Test
+    fun synopsisOpensByTapUnderTheOneRowOnAPhoneAndADesktop() {
+        var upright by mutableStateOf(true)
+        compose.setContent {
+            androidx.compose.runtime.key(upright) {
+                TmMaterialTheme(dark = true) {
+                    CompositionLocalProvider(
+                        LocalFloatingChromeOverride provides true,
+                        LocalUprightRowOverride provides upright,
+                    ) {
+                        Box(Modifier.size(360.dp, 640.dp)) {
+                            MediaDetailScreen(
+                                item = sampleVideo("Harbour Chronicles"),
+                                chatTitle = "Film Club",
+                                watched = null,
+                                finished = false,
+                                rows = detailRows + DetailRow(DetailAction.Share, "Share", TmIcons.Check, onSelect = {}),
+                                onClose = {},
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        openSynopsisByTap()
+        upright = false
+        compose.waitForIdle()
+        openSynopsisByTap()
     }
 
     @Test
@@ -250,15 +306,6 @@ class DetailCollapsingTopBarTest {
 
     @Test
     fun wideDetailShowsCollapsingTopBarOnceScrolledPastHeroArt() {
-        val bookmarks = (1..12).map { n ->
-            com.tmplayer.data.Bookmark(
-                chatId = 11L,
-                messageId = 201L,
-                id = n.toLong(),
-                positionMs = n * 60_000L,
-                note = "Chapter $n harbour sequence",
-            )
-        }
         compose.setContent {
             TmMaterialTheme(dark = true) {
                 Box(Modifier.size(1000.dp, 500.dp)) {

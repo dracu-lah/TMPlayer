@@ -83,9 +83,13 @@ class OneActionRowTest {
             key(case) {
                 val s = Translator.load(case.lang)
                 val c = case
-                CompositionLocalProvider(LocalDensity provides Density(1f, c.scale), LocalStrings provides s) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, c.scale)) {
                     TmMaterialTheme(dark = true) {
-                        CompositionLocalProvider(LocalLayoutDirection provides if (c.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                        // Inside the theme, which sets the app's own language and direction.
+                        CompositionLocalProvider(
+                            LocalStrings provides s,
+                            LocalLayoutDirection provides if (c.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                        ) {
                             fun row(action: DetailAction, label: String) = DetailRow(action, label, TmIcons.Play, onSelect = {})
                             val label = listOf(s.commonResume, s.browsePlayAgain, s.commonPlay)[c.state]
                             val moreFocus = remember { FocusRequester() }
@@ -215,6 +219,10 @@ class OneActionRowTest {
             "phone-sideways-780-font2.0-de" to Case(780, 2f, "de", spread = false),
             "desktop-700-en" to Case(700, 1f, spread = false, large = true),
             "desktop-520-fr" to Case(520, 1f, "fr", spread = false, large = true),
+            "desktop-1000-de" to Case(1000, 1f, "de", spread = false, large = true),
+            "desktop-1000-ar-rtl" to Case(1000, 1f, "ar", spread = false, large = true),
+            "tablet-768-de" to Case(768, 1f, "de"),
+            "tablet-768-font2.0-ar-rtl" to Case(768, 2f, "ar"),
         )
         for ((name, shot) in shots) {
             case = shot
