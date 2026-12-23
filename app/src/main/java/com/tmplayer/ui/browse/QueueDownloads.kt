@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.AccountStamp
+import com.tmplayer.data.Accounts
+import com.tmplayer.data.OwnedSessions
 import com.tmplayer.ui.components.ToastKind
 import android.app.Activity
 import android.content.Context
@@ -13,6 +16,9 @@ import com.tmplayer.data.KeepNextRunner
 import com.tmplayer.data.KeepNextShow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
@@ -70,24 +76,25 @@ internal suspend fun queueDownloads(
     if (chosen.isEmpty()) return null
     var handedOver = false
     try {
-        return planAndQueue(context, settings, chosen, byPress, chatTitle).also { handedOver = true }
+        return planAndQueue(context, settings, chosen, byPress, chatTitle)?.also { handedOver = true }
     } finally {
         if (!handedOver) QueueingDownloads.release(claimed)
     }
 }
 
-/** [queueDownloads] once the videos are its own to plan. */
+/** [queueDownloads] once the videos are its own to plan. Null: the profile that asked is gone. */
 private suspend fun planAndQueue(
     context: Context,
     settings: SettingsStore,
     chosen: List<MediaItem>,
     byPress: Boolean,
     chatTitle: (MediaItem) -> String,
-): String {
+): String? {
+    val owner = Accounts.stamp
     // Off the main thread for the whole of the decision: it walks every download record with a
     // TDLib round trip each, a statvfs() for the free space and a stat() per ticked video, which on
     // the drawing thread would freeze the listing for its whole length.
-    val (taken, message) = withContext(Dispatchers.Default) {
+    val planned = withContext(Dispatchers.Default) {
         // Already in Downloads: nothing to do. Whole in the cache: straight to the queue, which
         // moves it into Downloads without fetching a byte, so the disk has no say.
         val inDownloads = LocalDownloads.presentIds(settings)
@@ -95,7 +102,8 @@ private suspend fun planAndQueue(
         val (wholeHere, toPlan) = chosen
             .filter { it.id !in inDownloads && !coming.containsKey(it.fileId) }
             .partition { runCatching { Td.isFileCached(it.fileId) }.getOrDefault(false) }
-        val (planTaken, planMessage) = planDownloads(context, settings, toPlan, chatTitle)
+        val (planTaken, planMessage) = planDownloads(context, settings, toPlan, owner, chatTitle)
+            ?: return@withContext null
         val all = wholeHere + planTaken
         all to when {
             all.isEmpty() && toPlan.isEmpty() && chosen.size == 1 -> L.gridAlreadyDownloadedOne
@@ -104,7 +112,8 @@ private suspend fun planAndQueue(
             toPlan.isEmpty() -> L.gridSavingMany(all.size)
             else -> planMessage
         }
-    }
+    } ?: return null
+    val (taken, message) = planned
     // Android 13 counts a download's progress notification as one the viewer has to have agreed
     // to. Asked once, here, at the first download that starts (or at the first finished video, if
     // that came first), with one line on why: this is the one moment the question explains itself.
@@ -192,8 +201,9 @@ private suspend fun planDownloads(
     context: Context,
     settings: SettingsStore,
     chosen: List<MediaItem>,
+    owner: AccountStamp,
     chatTitle: (MediaItem) -> String,
-): Pair<List<MediaItem>, String> {
+): Pair<List<MediaItem>, String>? {
     if (chosen.isEmpty()) return emptyList<MediaItem>() to ""
     return run {
         // Only the watch cache is on offer here. A video left behind by a press of Play
@@ -202,15 +212,22 @@ private suspend fun planDownloads(
         val cachedRecords = runCatching { settings.cachedVideosNow() }
             .getOrDefault(emptyList())
         // Measured and later deleted through the proven file alone: a saved id from an earlier
-        // session can name another video's file. See [WatchCache.evictAllBut].
-        val owned = cachedRecords.mapNotNull { record ->
-            val fileId = runCatching {
-                Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
-            }.getOrNull() ?: return@mapNotNull null
-            val bytes = runCatching { Td.localDownloadedBytes(fileId) }
-                .getOrDefault(0L)
-            if (bytes <= 0) null else CacheShelf.Held(fileId, bytes, record.updatedAt) to record
+        // session can name another video's file. See [WatchCache.evictAllBut]. All asked at once:
+        // offline each question runs to its time limit, and one after another adds them up.
+        val owned = coroutineScope {
+            cachedRecords.map { record ->
+                async {
+                    val fileId = runCatching {
+                        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                    }.getOrNull() ?: return@async null
+                    val bytes = runCatching { Td.localDownloadedBytes(fileId) }
+                        .getOrDefault(0L)
+                    if (bytes <= 0) null else CacheShelf.Held(fileId, bytes, record.updatedAt) to record
+                }
+            }.awaitAll().filterNotNull()
         }
+        // The wait can outlast the profile: its videos are neither deleted nor queued for another.
+        if (!OwnedSessions.mayAct(owner)) return null
         val cached = owned.map { it.first }
         val owners = owned.associate { it.first.fileId to it.second }
         val coming = OfflineDownloads.active.value

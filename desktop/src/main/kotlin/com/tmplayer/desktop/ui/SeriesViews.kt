@@ -326,13 +326,12 @@ internal fun SeriesPage(
                 scope.launch {
                     val active = OfflineDownloads.active.value
                     val chosen = request.copies { it.id in index || active[it.fileId]?.busy == true }
-                    toast(
-                        if (chosen.isEmpty()) {
-                            s.browseAlreadyDownloaded
-                        } else {
-                            downloadSelected(state.downloads, state.settings, chosen, state.chatTitleOf(chosen.first().chatId), index)
-                        },
-                    )
+                    val said = if (chosen.isEmpty()) {
+                        s.browseAlreadyDownloaded
+                    } else {
+                        downloadSelected(state.downloads, state.settings, chosen, state.chatTitleOf(chosen.first().chatId), index)
+                    }
+                    said?.let { toast(it) }
                 }
             },
             onCancelDownload = { item -> OfflineDownloads.cancel(state.downloads, item.fileId) },
