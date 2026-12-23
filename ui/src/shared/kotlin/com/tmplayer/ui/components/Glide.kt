@@ -22,7 +22,7 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.rememberMotion
 
 /**
- * "Jump first, glide after" (docs/agents/motion.md, Television). The list or page takes its final
+ * "Jump first, glide after" (docs/agents/tv-lists.md, Television). The list or page takes its final
  * place in one step, one layout; in the same frame the layer that holds it is put back by the
  * distance it moved, and that translation runs to 0. During the run nothing is composed, measured
  * or laid out: only a layer property changes. A real scroll laid out every frame cost 20 to 130 ms

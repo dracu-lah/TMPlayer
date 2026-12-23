@@ -1,0 +1,17 @@
+# M7: bare motion left before MS-1. Only shrinks; delete with the task.
+app/src/main/java/com/tmplayer/player/BackendEngine.kt 1
+app/src/main/java/com/tmplayer/player/FineTimeBar.kt 2
+app/src/main/java/com/tmplayer/player/PlayPauseIcon.kt 1
+app/src/main/java/com/tmplayer/player/PlayerActivity.kt 7
+app/src/main/java/com/tmplayer/player/PlayerControls.kt 13
+app/src/main/java/com/tmplayer/player/PlayerEpisodes.kt 1
+app/src/main/java/com/tmplayer/player/PlayerFeedback.kt 12
+app/src/main/java/com/tmplayer/player/PlayerLoaderHost.kt 1
+app/src/main/java/com/tmplayer/player/PlayerMorePanel.kt 4
+app/src/main/java/com/tmplayer/player/PlayerSheets.kt 3
+app/src/main/java/com/tmplayer/player/PressSink.kt 2
+app/src/main/java/com/tmplayer/player/ScrubPreview.kt 2
+app/src/main/java/com/tmplayer/player/SubtitleOfferChip.kt 4
+app/src/main/java/com/tmplayer/player/UndoSeekChip.kt 4
+ui/src/shared/kotlin/com/tmplayer/ui/player/CastRemote.kt 4
+ui/src/shared/kotlin/com/tmplayer/ui/player/PlayerLoader.kt 5
