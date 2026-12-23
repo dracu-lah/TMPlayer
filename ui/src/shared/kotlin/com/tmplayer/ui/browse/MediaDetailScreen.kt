@@ -462,7 +462,8 @@ private fun TvHeader(page: DetailPage, holds: Holds, unmatched: Boolean, episode
         Spacer(Modifier.height(9.dp))
         TvFacts(page, holds, unmatched)
         val syn = synopsisOf(page)
-        if (syn != null || (holds.synopsis && !unmatched)) {
+        val story = syn != null || (holds.synopsis && !unmatched)
+        if (story) {
             Spacer(Modifier.height(8.dp))
             SynopsisSlot(
                 syn,
@@ -475,7 +476,8 @@ private fun TvHeader(page: DetailPage, holds: Holds, unmatched: Boolean, episode
             )
         }
         ProtectedNote(page.item, Modifier.padding(top = 8.dp))
-        Spacer(Modifier.height(16.dp))
+        // Two lines of story are 8 dp taller than the design's box for them.
+        Spacer(Modifier.height(if (story) 8.dp else 16.dp))
         Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes))
         if (page.item.versions.size > 1 || page.item.qualities.isNotEmpty()) {
             Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -513,6 +515,7 @@ private fun TvFacts(page: DetailPage, holds: Holds, unmatched: Boolean) {
                 hold = false,
                 waiting = false,
                 centered = false,
+                modifier = Modifier.heightIn(max = tvBadgeHeight()),
             )
         }
         PiecesMissingLine(item)
@@ -863,7 +866,9 @@ private fun Actions(
             // A trailer the extras turned out not to have leaves no gap.
             val trailerShown = trailerRow?.takeIf { !it.placeholder || extrasWaiting }
             // Start over first, where a video is begun; then the page's own Share or Episodes.
-            val lead = listOfNotNull(startOverRow.takeIf { resumeLeftSec(page.watched, page.finished, page.item.durationSec) > 0L }) +
+            // A video of unknown length can be begun too, though no time left is said for it.
+            val begun = !page.finished && (page.watched?.positionMs ?: 0L) > 0L
+            val lead = listOfNotNull(startOverRow.takeIf { begun }) +
                 rest.filter { it.label != s.metadataTrailer }
             TvActionRow(
                 playLabel = playLabel,

@@ -221,6 +221,10 @@ private fun TvActionName(name: String?, style: androidx.compose.ui.text.TextStyl
     }
 }
 
+/** The television facts line's badges at their own height, not the 28 dp a phone's row keeps. */
+@Composable
+internal fun tvBadgeHeight(): Dp = lineHeightOf(MaterialTheme.typography.labelMedium) + 6.dp
+
 /** Between the television row's buttons. */
 internal val TV_ROW_GAP = 12.dp
 

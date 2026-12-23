@@ -472,6 +472,9 @@ fun Synopsis(
     val pressable = cut || open
     val measurer = rememberTextMeasurer()
     val bodyStyle = androidx.compose.material3.LocalTextStyle.current.merge(style)
+    // A television's page holds the "More" line only under the placeholder (blank text) or words that
+    // are cut, so a story that fits gives its room to the rows.
+    val holdMore = holdLines && (!tvRowHere() || text.isBlank())
     Layout(
         modifier = modifier
             .playIsNextDown(LocalPlayFocus.current)
@@ -523,7 +526,7 @@ fun Synopsis(
             ).hasVisualOverflow
             if (over != cut) cut = over
         }
-        val more = if (cut || open || holdLines) measurables[1].measure(loose) else null
+        val more = if (cut || open || holdMore) measurables[1].measure(loose) else null
         val gap = 2.dp.roundToPx()
         val width = maxOf(body.width, more?.width ?: 0)
         val height = body.height + (more?.let { gap + it.height } ?: 0)

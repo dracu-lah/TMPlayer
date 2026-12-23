@@ -1350,11 +1350,11 @@ fun SeriesPanel(
             rangeAt = range
         }
     }
-    // On a television Down from Play goes straight to the up-next card, scrolled into view first
-    // since a lazy list has not composed it yet; Up from the cards still reaches the seasons.
-    // The television's one row steps down to the seasons; a keyboard's page goes to the up-next card.
+    // Down to the up-next card, scrolled into view first since a lazy list has not composed it yet:
+    // from the seasons on a television, whose one row steps down to them, from Play elsewhere.
+    // Up from the cards still reaches the seasons.
     val rowOnTv = tvRowHere()
-    val downToUpNext = if (tv && !rowOnTv && upNextAt >= 0) {
+    val downToUpNext = if (tv && upNextAt >= 0) {
         Modifier.onPreviewKeyEvent { event ->
             if (event.key != Key.DirectionDown) return@onPreviewKeyEvent false
             if (event.type == KeyEventType.KeyDown) {
@@ -1439,32 +1439,41 @@ fun SeriesPanel(
         }
         val facts: @Composable () -> Unit = {
             if (tvRow) {
-                // One line: year, what is in the chats, progress, the time left, the chat, then the rating.
+                // One line of facts, the chat last so it is what gets cut, then who made it.
                 val targetPoint = watch.pointOf(target)
                 val left = resumeLeftSec(targetPoint, false, target.item.durationSec)
-                Row(
-                    Modifier.heightIn(min = 22.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FactLine(
-                        listOfNotNull(
-                            meta?.year?.let { Fact(it.toString()) },
-                            Fact(seriesSummary(series, guide)),
-                            seriesProgressLine(progress)?.let { Fact(it, accent = true) },
-                            left.takeIf { it > 0L }?.let { Fact(s.browseTimeLeft(s.formatter.duration(it)), accent = true) },
-                            chatTitle?.takeIf { it.isNotBlank() }?.let { Fact(it) },
-                        ),
-                        maxLines = 1,
-                    )
-                    HeroBadgeRow(
-                        extras = if (unmatched) null else extras,
-                        provider = meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb,
-                        quality = heights.firstOrNull()?.let(::qualityLabel),
-                        hold = false,
-                        waiting = false,
-                        centered = false,
-                    )
+                val genres = extras?.genres.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.take(2)
+                val cert = com.tmplayer.online.CertificationText.readable(extras?.certification, s.detailRatingAdults, s.detailRatingEveryone)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        Modifier.heightIn(min = 22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val facts = buildList {
+                            meta?.year?.let { add(Fact(it.toString())) }
+                            if (!unmatched) genres.forEach { add(Fact(it)) }
+                            add(Fact(seriesSummary(series, guide)))
+                            if (!unmatched) cert?.takeIf { it.isNotBlank() }?.let { add(Fact(it)) }
+                            seriesProgressLine(progress)?.let { add(Fact(it, accent = true)) }
+                            if (left > 0L) add(Fact(s.browseTimeLeft(s.formatter.duration(left)), accent = true))
+                            chatTitle?.takeIf { it.isNotBlank() }?.let { add(Fact(it)) }
+                        }
+                        Box(Modifier.weight(1f, fill = false)) { FactLine(facts, maxLines = 1) }
+                        HeroBadgeRow(
+                            extras = if (unmatched) null else extras,
+                            provider = meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb,
+                            quality = heights.firstOrNull()?.let(::qualityLabel),
+                            hold = false,
+                            waiting = false,
+                            centered = false,
+                            modifier = Modifier.heightIn(max = tvBadgeHeight()),
+                        )
+                    }
+                    val people = extras?.takeIf { !unmatched }?.let { com.tmplayer.ui.online.metaPeopleLine(it, s) }
+                    if (people != null) {
+                        Text(people, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             } else if (portraitCentered) {
                 SeriesPortraitFacts(
@@ -1557,7 +1566,7 @@ fun SeriesPanel(
             SeriesPortraitActions(
                 playLabel = playLabel,
                 onPlay = playCurrent,
-                playModifier = Modifier.then(downToUpNext).onPlaced { playPlaced = true }.onFocusChanged { playFocused = it.hasFocus },
+                playModifier = Modifier.then(if (rowOnTv) Modifier else downToUpNext).onPlaced { playPlaced = true }.onFocusChanged { playFocused = it.hasFocus },
                 playFocus = playFocus,
                 targetPoint = targetPoint,
                 targetDurationSec = target.item.durationSec,
@@ -1752,10 +1761,10 @@ fun SeriesPanel(
                                 Spacer(Modifier.height(9.dp))
                                 facts()
                                 if (hasOverview) {
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(4.dp))
                                     overview()
                                 }
-                                Spacer(Modifier.height(16.dp))
+                                Spacer(Modifier.height(if (hasOverview) 8.dp else 16.dp))
                                 actions()
                             }
                         } else {
@@ -1803,16 +1812,20 @@ fun SeriesPanel(
                         .detailTrailing(trailingProgress),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (seasonPicker != null) {
-                        seasonPicker(stops, shown.number, guide != null) { season = it }
-                    } else {
-                        SeasonStopTabs(
-                            stops = stops,
-                            selected = shown.number,
-                            onSelect = { season = it },
-                            guide = guide != null,
-                            onMore = if (reallyTv) null else ({ uiState.moreOpen = true }),
-                        )
+                    // The quality chips stand between the tabs and the cards where there are two.
+                    val downFromTabs = rowOnTv && heights.size < 2
+                    Box(if (downFromTabs) downToUpNext else Modifier) {
+                        if (seasonPicker != null) {
+                            seasonPicker(stops, shown.number, guide != null) { season = it }
+                        } else {
+                            SeasonStopTabs(
+                                stops = stops,
+                                selected = shown.number,
+                                onSelect = { season = it },
+                                guide = guide != null,
+                                onMore = if (reallyTv) null else ({ uiState.moreOpen = true }),
+                            )
+                        }
                     }
                     if (!complete) {
                         Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
@@ -1828,7 +1841,9 @@ fun SeriesPanel(
                             onSelectHeight = { pickedHeight = it },
                         )
                     } else {
-                        QualityPicker(heights, selected = height?.takeIf { it in heights }, onSelect = { pickedHeight = it })
+                        Box(if (rowOnTv && heights.size >= 2) downToUpNext else Modifier) {
+                            QualityPicker(heights, selected = height?.takeIf { it in heights }, onSelect = { pickedHeight = it })
+                        }
                     }
                     if (guide != null && shown.episodes.isEmpty()) {
                         val stop = stops.firstOrNull { it.number == shown.number }

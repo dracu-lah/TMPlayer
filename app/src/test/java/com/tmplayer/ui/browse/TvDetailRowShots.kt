@@ -26,8 +26,6 @@ import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.i18n.Translator
-import com.tmplayer.online.HttpResponse
-import com.tmplayer.online.HttpTransport
 import com.tmplayer.online.MetadataCache
 import com.tmplayer.online.MetadataStore
 import com.tmplayer.online.OnlineMetadata
@@ -48,7 +46,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.net.URLDecoder
 
 /** Pictures of the television's one row (DR-1), video and series, for review: `-Pshots=true`. */
 @RunWith(RobolectricTestRunner::class)
@@ -81,6 +78,8 @@ class TvDetailRowShots {
         val language: String = "en",
         val rtl: Boolean = false,
         val begun: Boolean = false,
+        /** The download line's action, null for a chat that does not allow saving. */
+        val download: DetailAction? = DetailAction.Download,
         /** The button given the remote before the picture, by its key. */
         val focus: Any? = null,
     )
@@ -90,29 +89,6 @@ class TvDetailRowShots {
         durationSec = 5_400, mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = 1_790_000_000,
         fileName = name, width = 1920, height = 1080,
     )
-
-    private var trailerKnown = true
-
-    private val canned = HttpTransport { request ->
-        val url = URLDecoder.decode(request.url, "UTF-8")
-        val videos = if (trailerKnown) {
-            """[{"site":"YouTube","key":"YE7VzlLtp-4","type":"Trailer","official":true,"iso_639_1":"en","published_at":"2008-05-20"}]"""
-        } else {
-            "[]"
-        }
-        val story = "A rabbit's quiet morning is broken by three rodents, and the meadow is not the same after he answers them."
-        val rest = """"genres":[{"name":"Animation"},{"name":"Comedy"}],"vote_average":6.5,"vote_count":200,"credits":{"cast":[],"crew":[]},"videos":{"results":$videos},"recommendations":{"results":[]},"similar":{"results":[]}"""
-        val body = when {
-            "search/movie" in url && "Meadow" in url ->
-                """{"results":[{"id":1,"title":"Meadow Morning","original_title":"Meadow Morning","release_date":"2008-04-10","overview":"$story","poster_path":null,"backdrop_path":null}]}"""
-            "/movie/1?" in url -> """{"id":1,"overview":"$story","runtime":90,$rest,"release_dates":{"results":[]}}"""
-            "search/tv" in url && "Harbour" in url ->
-                """{"results":[{"id":2,"name":"Harbour Notes","original_name":"Harbour Notes","first_air_date":"2020-01-01","overview":"$story","poster_path":null,"backdrop_path":null}]}"""
-            "/tv/2?" in url -> """{"id":2,"overview":"$story","number_of_seasons":1,$rest,"content_ratings":{"results":[]},"seasons":[]}"""
-            else -> return@HttpTransport HttpResponse(404, body = "{}".toByteArray())
-        }
-        HttpResponse(200, body = body.toByteArray())
-    }
 
     private var case by mutableStateOf<Case?>(null)
 
@@ -148,14 +124,13 @@ class TvDetailRowShots {
                                     fun row(action: DetailAction, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector) =
                                         DetailRow(action, label, icon, onSelect = {})
                                     MediaDetailScreen(
-                                        video("Meadow.Morning.2008.1080p.mkv"), "Film Club", half.takeIf { c.begun }, false,
+                                        video("Meadow.Morning.2008.1080p.mkv").copy(canBeSaved = c.download != null), "Film Club", half.takeIf { c.begun }, false,
                                         listOf(
                                             row(DetailAction.Play, if (c.begun) s.commonResume else s.commonPlay, TmIcons.Play),
-                                            row(DetailAction.Download, s.gridDownload, TmIcons.Download),
-                                            row(DetailAction.AddWatchLater, s.detailWatchLaterAdd, TmIcons.Clock),
+                                                                                        row(DetailAction.AddWatchLater, s.detailWatchLaterAdd, TmIcons.Clock),
                                             row(DetailAction.MarkWatched, s.gridMarkWatched, TmIcons.Check),
                                             row(DetailAction.AddToList, s.listsAddTo, TmIcons.List),
-                                        ),
+                                        ) + listOfNotNull(c.download?.let { tvDownloadRow(it, s) }),
                                         onClose = {},
                                     )
                                 }
@@ -176,13 +151,12 @@ class TvDetailRowShots {
         )
         val out = File("../design/tv-detail-row-2026-12-23").apply { mkdirs() }
         cases.forEach { c ->
-            trailerKnown = c.trailer
-            OnlineMetadata.current = OnlineMetadata(
+                        OnlineMetadata.current = OnlineMetadata(
                 buildKey = "test-key",
                 store = MetadataStore(dir.newFile()),
                 cache = MetadataCache(dir.newFolder()),
                 appVersion = "test",
-                http = canned,
+                http = tvDetailTmdb(c.trailer),
             )
             case = c
             rule.waitForIdle()
@@ -216,6 +190,10 @@ class TvDetailRowShots {
         Case("series-no-trailer", series = true, trailer = false),
         Case("series-begun-de", series = true, language = "de", begun = true),
         Case("series-ar", series = true, language = "ar", rtl = true),
+        Case("video-ml", language = "ml"),
+        Case("video-downloading", download = DetailAction.CancelDownload),
+        Case("video-downloaded-offline", download = DetailAction.InDownloads),
+        Case("video-protected", download = null),
     )
 
     @Test

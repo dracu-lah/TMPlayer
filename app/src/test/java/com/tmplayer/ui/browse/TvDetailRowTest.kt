@@ -14,6 +14,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -58,6 +59,9 @@ class TvDetailRowTest {
     /** A state write left on the looper must not silence Compose for the next test (HX92). */
     @get:Rule
     val drain = DrainMainLooperRule()
+
+    @get:Rule
+    val dir = org.junit.rules.TemporaryFolder()
 
     @After
     fun tearDown() {
@@ -225,6 +229,87 @@ class TvDetailRowTest {
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
         assertEquals(order.last(), focusedTag())
+    }
+
+    @Test
+    fun `downloading, downloaded offline, protected and Malayalam all keep one row inside the margins`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        var state by mutableStateOf<Pair<DetailAction?, String>>(DetailAction.CancelDownload to "en")
+        rule.setContent {
+            TMPlayerTheme {
+                val s = com.tmplayer.i18n.Translator.load(state.second)
+                CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None, com.tmplayer.ui.i18n.LocalStrings provides s) {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        val rows = listOf(
+                            row(DetailAction.Play, s.commonPlay),
+                            row(DetailAction.MarkWatched, s.gridMarkWatched),
+                            row(DetailAction.AddWatchLater, s.detailWatchLaterAdd),
+                            row(DetailAction.AddToList, s.listsAddTo),
+                        ) + listOfNotNull(state.first?.let { tvDownloadRow(it, s) })
+                        MediaDetailScreen(clip.copy(canBeSaved = state.first != null), "Clips", null, false, rows, onClose = {})
+                    }
+                }
+            }
+        }
+        enterRemoteMode()
+        val density = rule.activity.resources.displayMetrics.density
+        listOf(
+            DetailAction.CancelDownload to "en",
+            DetailAction.InDownloads to "en",
+            null to "en",
+            DetailAction.Download to "ml",
+        ).forEach { next ->
+            state = next
+            rule.mainClock.advanceTimeBy(500)
+            rule.waitForIdle()
+            val tags = if (next.first == null) order.drop(1) else order
+            val all = listOf(bounds(PLAY_PILL_TAG)) + tags.map(::bounds)
+            all.forEach {
+                assertEquals("$next", all[0].top, it.top, 1f)
+                assertEquals("$next", 48f * density, it.height, 1f)
+            }
+            assertTrue("$next", all.last().right <= (960 - 48) * density + 1f)
+            if (next.first == null) rule.onNodeWithTag(order[0]).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `the actions and the versions stand where the design puts them`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val before = com.tmplayer.online.OnlineMetadata.current
+        try {
+            com.tmplayer.online.OnlineMetadata.current = com.tmplayer.online.OnlineMetadata(
+                buildKey = "test-key",
+                store = com.tmplayer.online.MetadataStore(dir.newFile()),
+                cache = com.tmplayer.online.MetadataCache(dir.newFolder()),
+                appVersion = "test",
+                http = tvDetailTmdb(trailerKnown = true),
+            )
+            val item = clip.copy(title = "Meadow.Morning.2008.1080p.mkv", fileName = "Meadow.Morning.2008.1080p.mkv", durationSec = 5_400)
+            val copies = listOf(item, item.copy(messageId = 501, fileId = 501, height = 720, width = 1280, sizeBytes = 40L * 1024 * 1024, fileName = "Meadow.Morning.2008.720p.mkv", title = "Meadow.Morning.2008.720p.mkv"))
+            rule.setContent {
+                TMPlayerTheme {
+                    CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None) {
+                        Box(Modifier.fillMaxSize().background(Tone.background)) {
+                            MediaDetailScreen(item.copy(versions = copies), "Clips", null, false, rows(), onClose = {}, onPickCopy = {})
+                        }
+                    }
+                }
+            }
+            enterRemoteMode()
+            val trailer = PRIORITY_ACTION_TAG_PREFIX + "trailer"
+            rule.waitUntil(20_000) { rule.onAllNodesWithTag(trailer).fetchSemanticsNodes().isNotEmpty() }
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            val density = rule.activity.resources.displayMetrics.density
+            val actions = bounds(PLAY_PILL_TAG)
+            assertEquals("actions", 198f, actions.top / density, 6f)
+            assertEquals("versions", 262f, bounds(DETAIL_VERSIONS_ROW_TAG).top / density, 8f)
+        } finally {
+            com.tmplayer.online.OnlineMetadata.current = before
+        }
     }
 
     private fun enterRemoteMode() {
