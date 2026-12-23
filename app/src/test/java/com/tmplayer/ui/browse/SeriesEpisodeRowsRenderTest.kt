@@ -368,8 +368,11 @@ class SeriesEpisodeRowsRenderTest {
     fun `the remote reaches the last season tab and every episode of a long season, halves apart`() {
         val activity = open(bergretter())
         focusPlay(activity)
+        // The one row of actions steps down to the seasons (DR-1), and they to the episodes.
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
-        seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the up-next episode: $it", it.contains("Episode 1")) }
+        seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the seasons: $it", it.startsWith("Season 1@") || it.startsWith("Season 1/")) }
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        seriesTvScrollHere(activity).let { assertTrue("Down again lands on the first episode: $it", it.contains("Episode 1")) }
         press(activity, KeyEvent.KEYCODE_DPAD_UP)
         seriesTvScrollHere(activity).let { assertTrue("Up from the episodes lands on the season shown: $it", it.startsWith("Season 1@") || it.startsWith("Season 1/")) }
         repeat(17) { press(activity, KeyEvent.KEYCODE_DPAD_RIGHT) }

@@ -6,6 +6,9 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.getOrNull
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -38,9 +42,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * WP-14: every hold-only video action is one OK away on the television's details page: the round
- * Download beside Play, the bar under it (Watch later, Watched, Trailer or Share, More) and the
- * rest in the More dialog. The check is that the remote reaches each and that OK runs its action.
+ * DR-1: the television's details page keeps Play, Download, Trailer, Watch later, Watched and More
+ * on one row; the rest is in the More dialog. The check is that the remote walks it, stays put
+ * through a change of state and that OK runs each action.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -127,65 +131,100 @@ class TvDetailRowTest {
         rule.waitForIdle()
     }
 
+    private fun rows(download: String = "Download", on: Boolean = false) = listOf(
+        row(DetailAction.Play, "Play"),
+        DetailRow(DetailAction.MarkWatched, "Watched", com.tmplayer.ui.icons.TmIcons.Check, onSelect = { ran += DetailAction.MarkWatched },
+            stateIcon = com.tmplayer.ui.icons.TmIcons.Check.takeIf { on }),
+        row(DetailAction.AddWatchLater, "Later"),
+        row(DetailAction.AddToList, "List"),
+        row(DetailAction.Download, download),
+    )
+
+    private val order = listOf("Download", "AddWatchLater", "MarkWatched", "more-overflow")
+        .map { name ->
+            PRIORITY_ACTION_TAG_PREFIX + when (name) {
+                "Download" -> DetailAction.Download.toString()
+                "AddWatchLater" -> DetailAction.AddWatchLater.toString()
+                "MarkWatched" -> DetailAction.MarkWatched.toString()
+                else -> name
+            }
+        }
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
     @Test
-    fun `Right from Play reaches Download, Down reaches the bar, and More reaches Add to a list, OK running each`() {
+    fun `the whole row is walked with Left and Right, stops at its ends and OK runs each`() {
         FormFactor.override(true)
         Motion.reduced = true
-        val rows = listOf(
-            row(DetailAction.Play, "Play"),
-            row(DetailAction.MarkWatched, "Watched"),
-            row(DetailAction.AddToList, "List"),
-            row(DetailAction.Download, "Download"),
-        )
+        var shown by mutableStateOf(rows())
         rule.setContent {
             TMPlayerTheme {
                 CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None) {
                     Box(Modifier.fillMaxSize().background(Tone.background)) {
-                        MediaDetailScreen(clip, "Clips", null, false, rows, onClose = {})
+                        MediaDetailScreen(clip, "Clips", null, false, shown, onClose = {})
                     }
                 }
             }
         }
-        val viewRoot = rule.activity.window.decorView.parent
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
-            viewRoot, "ensureTouchMode",
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
-        )
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
-            viewRoot, "windowFocusChanged",
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
-        )
-        rule.waitForIdle()
-        // The page holds its first frame up to 200 ms for the caches (rememberFirstPaint): past it the actions are there.
+        enterRemoteMode()
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
 
-        rule.onNode(named("Play")).requestFocus()
-        rule.onNode(named("Play")).assertIsFocused()
-        // Right from Play reaches the round Download beside it (and stays in the row, never the top bar).
+        // One row: Play and every button on one top and one height, evenly spaced, inside the margins.
+        val all = listOf(bounds(PLAY_PILL_TAG)) + order.map(::bounds)
+        all.forEach {
+            assertEquals(all[0].top, it.top, 1f)
+            assertEquals(all[0].height, it.height, 1f)
+        }
+        all.zipWithNext { a, b -> assertEquals(all[1].left - all[0].right, b.left - a.right, 1f) }
+        val density = rule.activity.resources.displayMetrics.density
+        assertTrue(all.last().right <= (960 - 48) * density + 1f)
+        assertEquals(48f * density, all[0].height, 1f)
+
+        rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
+        press(Key.DirectionLeft)
+        rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
+        order.forEach { tag ->
+            press(Key.DirectionRight)
+            assertEquals(tag, focusedTag())
+        }
         press(Key.DirectionRight)
-        assertEquals("Download", focusedDescription())
+        assertEquals(order.last(), focusedTag())
+        order.reversed().drop(1).forEach { tag ->
+            press(Key.DirectionLeft)
+            assertEquals(tag, focusedTag())
+        }
+        // Download: OK runs it, and a change of its state keeps the remote on it.
         press(Key.DirectionCenter)
         assertEquals(DetailAction.Download, ran.last())
-        press(Key.DirectionLeft)
-        rule.onNode(named("Play")).assertIsFocused()
-        // Down reaches the bar under Play: Watched in the middle, More at its end.
-        press(Key.DirectionDown)
-        // Which of the two the search picks first depends on the label widths (a runner's fonts
-        // differ), so Down must land in the bar and Left from More must reach Watched.
-        assertTrue(focusedTag().orEmpty().startsWith(PRIORITY_ACTION_TAG_PREFIX))
-        if (focusedTag() == PRIORITY_ACTION_TAG_PREFIX + "more-overflow") press(Key.DirectionLeft)
-        assertEquals(PRIORITY_ACTION_TAG_PREFIX + "MarkWatched", focusedTag())
-        press(Key.DirectionCenter)
-        assertEquals(DetailAction.MarkWatched, ran.last())
+        shown = rows(download = "Cancel", on = true)
+        rule.waitForIdle()
+        assertEquals(order[0], focusedTag())
+        // Up and Down leave the row, and coming back lands on the button left.
         press(Key.DirectionRight)
-        assertEquals(PRIORITY_ACTION_TAG_PREFIX + "more-overflow", focusedTag())
-        // OK opens More on its first line (Add to list), and OK there runs it.
-        press(Key.DirectionCenter)
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        assertEquals(order[1], focusedTag())
+        // OK held: the key's repeats press nothing under the sheet More opens.
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertEquals(order.last(), focusedTag())
+        ran.clear()
+        rule.onAllNodes(isRoot())[0].performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(2_000)
+            keyUp(Key.DirectionCenter)
+        }
+        rule.waitForIdle()
         remoteMode()
+        assertEquals(emptyList<DetailAction>(), ran)
+        // More opens on its first line, which OK runs; the remote comes back to More.
         pressInNewestWindow(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(DetailAction.AddToList, ran.last())
-        assertEquals(listOf(DetailAction.Download, DetailAction.MarkWatched, DetailAction.AddToList), ran.toList())
+        remoteMode()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        assertEquals(order.last(), focusedTag())
     }
 
     private fun enterRemoteMode() {
@@ -199,35 +238,6 @@ class TvDetailRowTest {
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
         )
         rule.waitForIdle()
-    }
-
-    @Test
-    fun `Right from the round Download stays on it and never jumps down to the bar`() {
-        FormFactor.override(true)
-        Motion.reduced = true
-        val rows = listOf(
-            row(DetailAction.Play, "Play"),
-            row(DetailAction.MarkWatched, "Watched"),
-            row(DetailAction.AddToList, "List"),
-            row(DetailAction.Download, "Download"),
-        )
-        rule.setContent {
-            TMPlayerTheme {
-                CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None) {
-                    Box(Modifier.fillMaxSize().background(Tone.background)) {
-                        MediaDetailScreen(clip, "Clips", null, false, rows, onClose = {})
-                    }
-                }
-            }
-        }
-        enterRemoteMode()
-        rule.mainClock.advanceTimeBy(500)
-        rule.waitForIdle()
-        rule.onNode(named("Play")).requestFocus()
-        press(Key.DirectionRight)
-        assertEquals("Download", focusedDescription())
-        press(Key.DirectionRight)
-        assertEquals("Download", focusedDescription())
     }
 
     @Test

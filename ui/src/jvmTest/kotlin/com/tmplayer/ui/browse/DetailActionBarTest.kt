@@ -129,6 +129,31 @@ class DetailActionBarTest {
     }
 
     @Test
+    fun `a television keeps every button on Play's row and sends Share to More`() {
+        Motion.reduced = true
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalTvRowOverride provides true) {
+                TmMaterialTheme(dark = true) {
+                    Box(Modifier.size(960.dp, 540.dp)) {
+                        MediaDetailScreen(item = item, chatTitle = "Archive", watched = null, finished = false, rows = rows(), onClose = {}, onOpenItem = {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val play = compose.onNodeWithTag(PLAY_PILL_TAG).fetchSemanticsNode().boundsInRoot
+        listOf(DetailAction.Download, DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow").forEach {
+            val bounds = compose.onNodeWithTag(PRIORITY_ACTION_TAG_PREFIX + it).fetchSemanticsNode().boundsInRoot
+            assertEquals("$it", play.top, bounds.top, 1f)
+            assertEquals("$it", play.height, bounds.height, 1f)
+        }
+        compose.onNodeWithText(L.detailRoundWatchLater).assertIsDisplayed()
+        compose.onNodeWithTag("${PRIORITY_ACTION_TAG_PREFIX}more-overflow").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(L.commonShare).assertIsDisplayed()
+    }
+
+    @Test
     fun `a missing fact leaves no orphan separator dot`() {
         val variants = mapOf(
             "gaps" to listOf(Fact(""), Fact("2024"), Fact("  "), Fact("1h 52m"), Fact("")),
