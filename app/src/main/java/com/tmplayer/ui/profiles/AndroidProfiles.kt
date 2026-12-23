@@ -17,7 +17,7 @@ import com.tmplayer.ui.lock.ProfileFlow
 import com.tmplayer.ui.lock.ProfilePlatform
 import com.tmplayer.ui.settings.forgetProfile
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -71,7 +71,7 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
         val pausing = downloading()
         BeforeSwitch.runAll(onWaiting = { what -> onWaiting(if (pausing && downloading()) what + com.tmplayer.i18n.L.profilesWaitingDownloads else what) })
         withTimeoutOrNull(PAUSE_WAIT_MS) {
-            while (downloading()) delay(50)
+            OfflineDownloads.active.first { rows -> rows.values.none { it.busy } }
         }
         // The rows stopped, but the service's write of that may still be to come, and after the
         // switch it is dropped: written here, while the old profile's store is the open one.

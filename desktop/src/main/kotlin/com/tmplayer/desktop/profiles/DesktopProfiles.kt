@@ -31,11 +31,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -111,7 +111,7 @@ internal class DesktopProfilePlatform(
         val pausing = downloading()
         BeforeSwitch.runAll(onWaiting = { what -> onWaiting(if (pausing && downloading()) what + L.profilesWaitingDownloads else what) })
         withTimeoutOrNull(PAUSE_WAIT_MS) {
-            while (downloading()) delay(50)
+            OfflineDownloads.active.first { rows -> rows.values.none { it.busy } }
         }
         // A finished download on its way into the Downloads folder: let it land as this profile's.
         withTimeoutOrNull(MOVE_WAIT_MS) { runCatching { settleMoves() } }
