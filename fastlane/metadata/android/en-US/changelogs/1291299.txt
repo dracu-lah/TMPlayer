@@ -5,5 +5,5 @@
 - 18+ pictures are covered in Search
 - External players: your choice is honoured
 - Android TV: new Home carousel and a compact Downloads list
-- The same video in two chats shows as one card
+- One video shown as two cards can be joined
 - Chats load much faster
