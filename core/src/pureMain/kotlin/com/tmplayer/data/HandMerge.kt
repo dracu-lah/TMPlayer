@@ -1,0 +1,83 @@
+package com.tmplayer.data
+
+/**
+ * "Same video as..." and its undo: which cards a video can be joined with, and what joining and
+ * splitting write. A correction like any other ([VideoCorrection.same]), so it is kept per account,
+ * backed up and synced with them.
+ */
+object HandMerge {
+
+    /** Whether "Same video as..." is offered for [item]: a video that is no episode and no extra. */
+    fun offered(item: MediaItem): Boolean {
+        val name = SeriesShelf.episodeOf(item)
+        return item.extra == null && name.extra == null && !name.isSeries
+    }
+
+    /** What to search a chat for: the longest word of [item]'s title, else the title. */
+    fun query(item: MediaItem): String {
+        val title = SeriesShelf.episodeOf(item).title.ifBlank { item.title }
+        return title.split(' ').filter { it.length >= MIN_WORD }.maxByOrNull { it.length } ?: title
+    }
+
+    /** [candidates] from a search of the item's chat, [PAGES] pages at most; [page] answers one page for a query. */
+    suspend fun find(item: MediaItem, page: suspend (query: String, cursors: MediaCursors) -> MediaPage?): List<MediaItem> {
+        val query = query(item)
+        val found = ArrayList<MediaItem>()
+        var cursors = MediaCursors()
+        for (read in 0 until PAGES) {
+            val next = page(query, cursors) ?: break
+            found += next.items
+            if (next.endReached || next.cursors.allDone || next.cursors == cursors) break
+            cursors = next.cursors
+        }
+        return candidates(item, found)
+    }
+
+    /** The cards among [found] with a name like [item]'s, its own files left out. */
+    fun candidates(item: MediaItem, found: List<MediaItem>): List<MediaItem> {
+        val own = VideoCorrections.filesOf(item).mapTo(HashSet()) { it.id }
+        val words = wordsOf(item)
+        if (words.isEmpty()) return emptyList()
+        return SeriesShelf.foldFilmCopies(found.distinctBy { it.id }).filter { other ->
+            if (!offered(other) || other.sensitive != item.sensitive) return@filter false
+            if (VideoCorrections.filesOf(other).any { it.id in own }) return@filter false
+            val theirs = wordsOf(other)
+            theirs.isNotEmpty() && (
+                words.joinToString("") == theirs.joinToString("") ||
+                    words.zip(theirs).all { (a, b) -> a == b } ||
+                    words.any { it.length >= MIN_WORD && it in theirs }
+                )
+        }.take(MOST)
+    }
+
+    /** Joins [other]'s card into [item]'s: every file of both gets one token. */
+    suspend fun join(item: MediaItem, other: MediaItem, correct: suspend (List<MediaItem>, (VideoCorrection) -> VideoCorrection) -> Unit) {
+        val files = VideoCorrections.filesOf(item) + VideoCorrections.filesOf(other)
+        val held = VideoCorrections.current
+        val token = files.firstNotNullOfOrNull { held[it.id]?.same } ?: item.id
+        correct(files) { it.copy(same = token, separate = false) }
+    }
+
+    /**
+     * "Not the same video" on [item]'s card. A card joined by hand is put back as it was; where the
+     * names alone would still hold it together, or it never was joined, [item] is set apart.
+     */
+    suspend fun split(item: MediaItem, correct: suspend (List<MediaItem>, (VideoCorrection) -> VideoCorrection) -> Unit) {
+        val files = VideoCorrections.filesOf(item)
+        val held = VideoCorrections.current
+        if (files.any { held[it.id]?.same != null }) {
+            correct(files) { it.copy(same = null) }
+            val plain = files.mapNotNull { file -> held[file.id]?.let { file.id to it.copy(same = null) } }.toMap()
+            val alone = files.map { it.copy(versions = emptyList(), parts = emptyList()).keptReads(it) }
+            if (SameVideo.group(alone, held + plain).size > 1) return
+        }
+        correct(listOf(item)) { it.copy(separate = true) }
+    }
+
+    private fun wordsOf(item: MediaItem): List<String> =
+        SeriesShelf.foldAccents(SeriesShelf.episodeOf(item).titleKey).split(' ').filter { it.isNotEmpty() }
+
+    private const val MIN_WORD = 4
+    private const val MOST = 30
+    private const val PAGES = 3
+}

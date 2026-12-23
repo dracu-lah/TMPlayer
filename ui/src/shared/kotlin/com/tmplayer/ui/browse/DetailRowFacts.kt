@@ -189,7 +189,7 @@ data class DetailRowFacts(
             val fraction = watched?.takeIf { !finished }?.fraction?.let(::cleanFraction) ?: 0f
             return DetailRowFacts(
                 title = cleanTitle(title, item.fileName, untitled),
-                year = cleanYear(meta?.year ?: item.parsedName.year),
+                year = cleanYear(meta?.year ?: item.titleYear ?: item.parsedName.year),
                 score = rating?.takeIf { pair != null },
                 scoreSpoken = pair?.second,
                 certification = extras?.certification?.trim()?.take(8)?.takeIf { it.isNotEmpty() },

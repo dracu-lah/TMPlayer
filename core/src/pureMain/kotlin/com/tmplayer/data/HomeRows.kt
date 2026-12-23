@@ -702,7 +702,7 @@ object HomeRows {
         // change between two reads (they load a moment after start), and a second read that
         // named another key made `latest.getValue(key)` throw (Sentry TMPLAYER-ANDROID-50, "Key
         // episode:... is missing in the map", and the other two getValue crashes of issue 29).
-        val keys = records.map { foldKeyOf(it) }
+        val keys = foldKeys(records)
         val latest = HashMap<String, ResumeRecord>()
         records.forEachIndexed { index, record ->
             val key = keys[index] ?: return@forEachIndexed
@@ -794,7 +794,8 @@ object HomeRows {
      */
     fun foldWatched(records: List<WatchedRecord>): List<WatchedRecord> {
         val seen = HashSet<String>()
-        return records.filter { record -> watchedKeyOf(record)?.let(seen::add) ?: true }
+        val keys = watchedKeys(records)
+        return records.filterIndexed { index, _ -> keys[index]?.let(seen::add) ?: true }
     }
 
     /**
@@ -803,9 +804,23 @@ object HomeRows {
      */
     fun watchedItem(record: WatchedRecord, records: List<WatchedRecord>): MediaItem {
         val item = record.toMediaItem()
-        val key = watchedKeyOf(record) ?: return item
-        val copies = records.filter { it.key == record.key || watchedKeyOf(it) == key }.map { it.toMediaItem() }
+        val all = if (records.any { it.key == record.key }) records else records + record
+        val keys = watchedKeys(all)
+        val key = keys[all.indexOfFirst { it.key == record.key }] ?: return item
+        val copies = all.filterIndexed { index, it -> it.key == record.key || keys[index] == key }.map { it.toMediaItem() }
         return if (copies.size > 1) item.copy(versions = copies) else item
+    }
+
+    /** [watchedKeyOf] each record, years one apart and hand joins folded ([TitleMerge]). */
+    private fun watchedKeys(records: List<WatchedRecord>): List<String?> =
+        merged(records.map { TitleMerge.Claim(it.toMediaItem(), watchedKeyOf(it)) })
+
+    private fun foldKeys(records: List<ResumeRecord>): List<String?> =
+        merged(records.map { TitleMerge.Claim(it.toMediaItem(), foldKeyOf(it)) })
+
+    private fun merged(claims: List<TitleMerge.Claim>): List<String?> {
+        val merged = TitleMerge.merge(claims)
+        return claims.map { merged.key(it) }
     }
 
     private fun watchedKeyOf(record: WatchedRecord): String? =
@@ -816,8 +831,10 @@ object HomeRows {
      * card [foldCopies] made must remove, or the copy behind it takes its place at once.
      */
     fun copiesOf(record: ResumeRecord, records: List<ResumeRecord>): List<ResumeRecord> {
-        val key = foldKeyOf(record) ?: return listOf(record)
-        return (listOf(record) + records.filter { foldKeyOf(it) == key }).distinctBy { it.chatId to it.messageId }
+        val all = listOf(record) + records
+        val keys = foldKeys(all)
+        val key = keys.firstOrNull() ?: return listOf(record)
+        return all.filterIndexed { index, _ -> index == 0 || keys[index] == key }.distinctBy { it.chatId to it.messageId }
     }
 
     /**

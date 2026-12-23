@@ -579,7 +579,7 @@ private fun TitleBlock(page: DetailPage, holds: Holds, centered: Boolean) {
 private fun FactsBlock(page: DetailPage, holds: Holds, centered: Boolean) {
     val s = LocalStrings.current
     val unmatched = (page.metaState.settled || holds.expired) && page.meta == null
-    val parsedYear = remember(page.item) { page.item.parsedName.year }
+    val parsedYear = remember(page.item) { page.item.titleYear ?: page.item.parsedName.year }
     val matchYear = page.meta?.year.takeIf { parsedYear == null }
     if (centered) {
         val rawFacts = remember(page.item) { MediaFacts.of(page.item) }

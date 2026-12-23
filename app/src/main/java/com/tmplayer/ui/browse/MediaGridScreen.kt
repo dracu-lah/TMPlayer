@@ -3397,7 +3397,7 @@ private fun MetaLine(
     val tiny = tinyCovers()
     val facts = remember(item, watched, finished, poster, s, tiny) {
         val copies = com.tmplayer.data.VideoCopies.versionCount(item)
-        val year = if (poster) item.parsedName.year else null
+        val year = if (poster) item.titleYear ?: item.parsedName.year else null
         val duration = s.formatter.duration(item.durationSec.toLong())
         // A tile standing for several copies says how many rather than one copy's size.
         val size = if (com.tmplayer.data.VideoCopies.versionCount(item) > 1) s.detailVersions(com.tmplayer.data.VideoCopies.versionCount(item)) else com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(item.sizeBytes))

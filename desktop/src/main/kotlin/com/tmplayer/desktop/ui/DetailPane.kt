@@ -318,6 +318,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             canCorrect = true,
             canReportTitle = com.tmplayer.data.TitleReports.canReport(item),
             grouped = item.versions.size > 1,
+            joinable = com.tmplayer.data.HandMerge.offered(item),
             separated = correction?.separate == true,
             matched = matched,
             wrongMatch = correction?.wrongMatch == true,
@@ -338,6 +339,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
     // "Fix this video" is asked over the pane, which stays open under it (the keyboard is back on
     // its button when it closes).
     var fixing by remember(item.id) { mutableStateOf(false) }
+    var joining by remember(item.id) { mutableStateOf(false) }
     // The comments' videos open over the pane, which stays until they close.
     var commentsOpen by remember(item.id) { mutableStateOf(false) }
 
@@ -351,6 +353,10 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
         }
         if (action == DetailAction.FixVideo) {
             fixing = true
+            return
+        }
+        if (action == DetailAction.SameVideoAs) {
+            joining = true
             return
         }
         if (action == DetailAction.CommentVideos) {
@@ -458,10 +464,13 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 }
             }
             DetailAction.OpenChat -> chat?.let(state::openChat)
-            DetailAction.SplitCopy, DetailAction.JoinCopies -> {
-                val apart = action == DetailAction.SplitCopy
-                outlives.launch { val _ = runCatching { state.settings.correct(listOf(item)) { it.copy(separate = apart) } } }
+            DetailAction.SplitCopy -> outlives.launch {
+                val _ = runCatching { com.tmplayer.data.HandMerge.split(item, state.settings::correct) }
             }
+            DetailAction.JoinCopies -> outlives.launch {
+                val _ = runCatching { state.settings.correct(listOf(item)) { it.copy(separate = false) } }
+            }
+            DetailAction.SameVideoAs -> Unit
             // The desktop never sets canReport: reporting is the Android app's (CP35 DM14).
             DetailAction.FixVideo, DetailAction.CommentVideos, DetailAction.Report -> Unit
             DetailAction.ExportCopy -> outlives.launch {
@@ -582,6 +591,18 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             // closes (or stays, should the video be refused).
             onPlay = { video -> com.tmplayer.ui.browse.LinkRequests.play(video) },
             onDismiss = { commentsOpen = false },
+        )
+    }
+
+    if (joining) {
+        SameVideoDialog(
+            item,
+            onPick = { card ->
+                joining = false
+                outlives.launch { val _ = runCatching { com.tmplayer.data.HandMerge.join(item, card, state.settings::correct) } }
+                close()
+            },
+            onDismiss = { joining = false },
         )
     }
 

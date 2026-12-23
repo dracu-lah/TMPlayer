@@ -95,12 +95,21 @@ object SameTitle {
      * show's, so it is only read for a show's tile or a file that is no episode.
      */
     fun onlineKey(item: MediaItem): String? {
-        val online = OnlineMetadata.current ?: return null
-        val query = VideoCorrections.queryOf(item) ?: return null
-        val found = runCatching { online.peek(query) }.getOrNull() as? MetaResult.Found ?: return null
-        val info = found.info
+        val info = found(item) ?: return null
         val kind = if (info.kind == MetaKind.Show) "show" else "film"
         return "${info.provider.name.lowercase()}:$kind:${info.id}"
+    }
+
+    /** [item]'s film match and its year, when already in memory: what [TitleMerge] weighs. */
+    fun matchOf(item: MediaItem): TitleMatch? {
+        val info = found(item)?.takeIf { it.kind != MetaKind.Show } ?: return null
+        return TitleMatch("${info.provider.name}:${info.id}", info.year)
+    }
+
+    private fun found(item: MediaItem): com.tmplayer.online.MetaInfo? {
+        val online = OnlineMetadata.current ?: return null
+        val query = VideoCorrections.queryOf(item) ?: return null
+        return (runCatching { online.peek(query) }.getOrNull() as? MetaResult.Found)?.info
     }
 
     /** Every key [entry] is known by: its online match, its film name and year, its show's name. */
@@ -136,10 +145,14 @@ object SameTitle {
      */
     fun dedupe(entries: List<ShelfEntry>, online: (MediaItem) -> String? = ::onlineKey): List<ShelfEntry> {
         if (entries.size < 2) return entries
+        // One year apart is one film here too ([TitleMerge]), as on a chat's own page.
+        val files = entries.mapNotNull { (it as? ShelfEntry.File)?.item?.takeIf { item -> item.extra == null } }
+        val merged = TitleMerge.merge(files.map { TitleMerge.Claim(it, filmKey(it)) })
         val out = ArrayList<ShelfEntry?>(entries.size)
         val at = HashMap<String, Int>()
         for (entry in entries) {
-            val keys = keysOf(entry, online)
+            val own = (entry as? ShelfEntry.File)?.item
+            val keys = keysOf(entry, online) + listOfNotNull(own?.let { merged.keys[it.id] })
             // A spelling twin ("film~") is a film in another spelling: it folds only into a file of about the same length.
             val index = keys.firstNotNullOfOrNull { key ->
                 at[key]?.takeIf { held ->
@@ -160,7 +173,7 @@ object SameTitle {
             }
             keys.forEach { val _ = at.getOrPut(it) { index } }
         }
-        return out.filterNotNull()
+        return out.filterNotNull().map { if (it is ShelfEntry.File) ShelfEntry.File(merged.dated(it.item)) else it }
     }
 
     /** Two tiles of one film as one: every copy, the best leading ([GlobalSearch.copyOrder]). */

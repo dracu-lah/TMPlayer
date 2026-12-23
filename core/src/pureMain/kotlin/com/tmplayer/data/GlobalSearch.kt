@@ -475,7 +475,11 @@ object GlobalSearch {
         // what the file names alone do not tie together.
         val byOnline = HashMap<String, Building>()
         val byFilm = HashMap<String, Building>()
-        fun bucketOf(item: MediaItem, extra: Boolean) = identity.bucket(item)?.let { (if (extra) "x|" else "v|") + it }
+        val every = building.flatMap { it.copies } + placing
+        val merged = TitleMerge.merge(every.map { TitleMerge.Claim(it, identity.bucket(it)) })
+        val films = TitleMerge.merge(every.map { TitleMerge.Claim(it, SameTitle.filmKey(it)) })
+        fun filmOf(item: MediaItem) = films.keys[item.id] ?: SameTitle.filmKey(item)
+        fun bucketOf(item: MediaItem, extra: Boolean) = (merged.keys[item.id] ?: identity.bucket(item))?.let { (if (extra) "x|" else "v|") + it }
         fun note(group: Building, item: MediaItem) {
             if (group.extra) return
             // A show's card is where its match leads, ahead of a lone file matched to it.
@@ -483,7 +487,7 @@ object GlobalSearch {
             if (online != null) {
                 if (group.show != null) byOnline[online] = group else { val _ = byOnline.getOrPut(online) { group } }
             }
-            val film = if (group.show == null) SameTitle.filmKey(item) else null
+            val film = if (group.show == null) filmOf(item) else null
             if (film != null) { val _ = byFilm.getOrPut(film) { group } }
         }
         building.filter { it.show == null }.forEach { group -> bucketOf(group.copies.first(), group.extra)?.let { buckets.getOrPut(it) { mutableListOf() } += group } }
@@ -514,7 +518,7 @@ object GlobalSearch {
             if (!extra) {
                 val owner = showFor(item)
                     ?: identity.onlineKey(item)?.let { byOnline[it] }
-                    ?: SameTitle.filmKey(item)?.let { byFilm[it] }?.takeIf { group -> group.copies.any { SameTitle.sameLength(it, item) } }
+                    ?: filmOf(item)?.let { byFilm[it] }?.takeIf { group -> group.copies.any { SameTitle.sameLength(it, item) } }
                 if (owner != null) {
                     owner.copies += item
                     note(owner, item)
@@ -549,7 +553,7 @@ object GlobalSearch {
 
         val built = building.map { group ->
             val old = group.old
-            if (old != null && !group.changed && group.copies.size == old.copies.size) old else ResultGroup(group.key, identity.copyOrder(group.copies), group.show, group.extra)
+            if (old != null && !group.changed && group.copies.size == old.copies.size) old else ResultGroup(group.key, identity.copyOrder(group.copies).map(films::dated), group.show, group.extra)
         }
         val kept = built.filterIndexed { index, _ -> building[index].old != null }
         val appended = built.filterIndexed { index, _ -> building[index].old == null }

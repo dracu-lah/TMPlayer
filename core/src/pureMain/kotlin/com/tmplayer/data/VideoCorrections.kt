@@ -35,8 +35,13 @@ data class VideoCorrection(
      * chose it, so on another device it falls back to the online poster or the thumbnail.
      */
     val ownPoster: Boolean = false,
+    /**
+     * "Same video as...": files holding one token are one video, whatever their names say. The token
+     * is the [MediaItem.id] of the file it started from. An older app skips the line.
+     */
+    val same: String? = null,
 ) {
-    val isEmpty: Boolean get() = !separate && !wrongMatch && title.isNullOrBlank() && pick == null && !ownPoster
+    val isEmpty: Boolean get() = !separate && !wrongMatch && title.isNullOrBlank() && pick == null && !ownPoster && same == null
 
     /** The viewer's pick of a poster. Picking one lifts a "Wrong match", which it answers. */
     fun withPick(chosen: PosterPick?): VideoCorrection = copy(pick = chosen, wrongMatch = if (chosen != null) false else wrongMatch)
@@ -57,6 +62,7 @@ data class VideoCorrection(
         if (wrongMatch) add(WRONG)
         pick?.let { add("$TMDB${if (it.show) SHOW else FILM}:${it.tmdbId}") }
         if (ownPoster) add(OWN_POSTER)
+        same?.let { add("$SAME$it") }
         title?.trim()?.takeIf { it.isNotEmpty() }?.let { add("$TITLE${it.replace('\n', ' ')}") }
     }.joinToString("\n")
 
@@ -66,6 +72,8 @@ data class VideoCorrection(
         private const val OWN_POSTER = "poster=own"
         private const val TITLE = "title="
         private const val TMDB = "tmdb="
+        private const val SAME = "same="
+        private val TOKEN = Regex("""-?\d{1,20}:-?\d{1,20}""")
         private const val FILM = "film"
         private const val SHOW = "show"
         private val PICK = Regex("""tmdb=(film|show):(\d{1,9})""")
@@ -77,6 +85,7 @@ data class VideoCorrection(
                 separate = SEPARATE in lines,
                 wrongMatch = WRONG in lines,
                 ownPoster = lines.any { it.trim() == OWN_POSTER },
+                same = lines.firstOrNull { it.startsWith(SAME) }?.removePrefix(SAME)?.trim()?.takeIf { TOKEN.matches(it) },
                 title = lines.firstOrNull { it.startsWith(TITLE) }?.removePrefix(TITLE)?.trim()?.ifEmpty { null },
                 // Anything but `tmdb=film:<id>` or `tmdb=show:<id>` is no pick, and the rest still reads.
                 pick = lines.firstNotNullOfOrNull { line ->

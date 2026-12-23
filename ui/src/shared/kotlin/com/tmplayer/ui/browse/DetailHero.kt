@@ -1322,6 +1322,7 @@ internal fun roundLabel(row: DetailRow, s: Messages): String = when (row.action)
     DetailAction.OpenChat -> s.detailRoundChat
     DetailAction.SplitCopy -> s.detailRoundSplit
     DetailAction.JoinCopies -> s.detailRoundJoin
+    DetailAction.SameVideoAs -> s.detailRoundSame
     DetailAction.FixVideo -> s.fixRound
     // Play rows beside the pill are the extras, told apart by their wording.
     else -> roundLabel(row.label, s)
