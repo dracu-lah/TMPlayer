@@ -451,13 +451,6 @@ private fun decodeFilters(raw: String): SavedSearchFilters? {
     }.getOrNull()
 }
 
-internal fun searchChatTypeOf(filter: ChatFilter): SearchChatType = when (filter) {
-    ChatFilter.Channels -> SearchChatType.Channels
-    ChatFilter.Groups -> SearchChatType.Groups
-    ChatFilter.People -> SearchChatType.People
-    ChatFilter.All, ChatFilter.Unread, ChatFilter.Archived -> SearchChatType.All
-}
-
 /** Which page of the Home and Chats pager [section] is: 0 for Home, 1 for Chats or a folder, null for neither. */
 internal fun swipePage(section: BrowseSection): Int? = when {
     section.isHome -> HOME_PAGE

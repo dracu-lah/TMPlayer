@@ -9,7 +9,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -55,29 +54,14 @@ object Micro {
     /** How far a wide pill (Play, Resume) sinks: less, since a wide thing moves further at its ends. */
     const val PillPressScale = Motion.ButtonPressScale
 
-    /** How far the star grows as it fills, before it settles back. */
-    const val PopScale = 1.25f
-
-    /** How far the star shrinks as it empties. */
-    const val UnpopScale = 0.85f
-
     /** [Motion.release], the spring a pressed button comes back up on. */
     fun <T> release() = Motion.release<T>()
 
     /** The scale for a press, [pressed] or not, under [reduced] or not. */
     fun pressTarget(pressed: Boolean, reduced: Boolean, depth: Float = PressScale): Float = if (pressed && !reduced) depth else 1f
 
-    /** Between one block of a page rising in and the next, so they arrive in reading order. */
-    const val StaggerMs = 40
-
-    /** The most blocks that wait their turn: anything later arrives with the last of them. */
-    const val StaggerMax = 6
-
-    /** How far a block rises as it fades in. */
+    /** How far a title page's words rise behind its art. */
     val Rise = 12.dp
-
-    /** How long [index] waits before rising in. */
-    fun staggerDelay(index: Int): Long = (index.coerceIn(0, StaggerMax) * StaggerMs).toLong()
 
     /**
      * The viewer's "Vibrate on tap" (TouchPrefs.haptics), set by the app from the stored choice.
@@ -109,35 +93,6 @@ fun rememberStepTick(): () -> Unit {
 }
 
 /**
- * A block of a page arriving: it fades in as it rises [Micro.Rise] into place, [index] steps of
- * [Micro.StaggerMs] after the first, so a page opening reads top to bottom (title, facts, Play,
- * the buttons) rather than landing at once. Once per composition, so a block that stays does not
- * rise again; nothing at all with less motion asked for, or where [enabled] is false (a television,
- * where focus is already on its way to the first button).
- */
-@Composable
-fun Modifier.riseIn(index: Int = 0, enabled: Boolean = true): Modifier {
-    val tv = !isTouch() || LocalFocusStyle.current.tv || Motion.television
-    val still = !rememberMotionAllowed() || tv || LocalSlideUpScope.current != null || !enabled
-    val progress = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(still) {
-        if (still) {
-            progress.snapTo(1f)
-            return@LaunchedEffect
-        }
-        delay(Micro.staggerDelay(index))
-        progress.animateTo(1f, tween(Motion.Normal, easing = Motion.Standard))
-    }
-    if (still) return this
-    val rise = with(LocalDensity.current) { Micro.Rise.toPx() }
-    return graphicsLayer {
-        val p = progress.value
-        alpha = p
-        translationY = (1f - p) * rise
-    }
-}
-
-/**
  * Hoists the standalone desktop [detailTrailing] progress outside a `LazyColumn` so items that
  * scroll off screen and come back do not replay their entrance. Null inside a [SlideUpPage] or
  * when motion is off.
@@ -150,7 +105,7 @@ fun rememberDetailTrailingProgress(): androidx.compose.runtime.State<Float>? {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(Motion.ArtLeadMs.toLong())
-        progress.animateTo(1f, tween(Motion.Normal, easing = Motion.Standard))
+        progress.animateTo(1f, Motion.enter(Motion.Role.Part, Effects.Full))
     }
     return progress.asState()
 }
@@ -159,7 +114,7 @@ fun rememberDetailTrailingProgress(): androidx.compose.runtime.State<Float>? {
  * Lags a title page's foreground text and actions behind its art by [Motion.ArtLeadMs] on entry:
  * inside a [SlideUpPage] ([LocalSlideUpScope]) it reads the sheet's own trailing offset with zero
  * recomposition; on a standalone desktop panel it waits [Motion.ArtLeadMs] and rises [Micro.Rise]
- * once over [Motion.Normal]. Still on a television or where motion is not allowed.
+ * once on [Motion.Role.Part]. Still on a television or where motion is not allowed.
  */
 @Composable
 fun Modifier.detailTrailing(hoistedProgress: androidx.compose.runtime.State<Float>? = null): Modifier {
@@ -175,7 +130,7 @@ fun Modifier.detailTrailing(hoistedProgress: androidx.compose.runtime.State<Floa
         val progress = remember { Animatable(0f) }
         LaunchedEffect(Unit) {
             delay(Motion.ArtLeadMs.toLong())
-            progress.animateTo(1f, tween(Motion.Normal, easing = Motion.Standard))
+            progress.animateTo(1f, Motion.enter(Motion.Role.Part, Effects.Full))
         }
         progress.asState()
     }
@@ -193,7 +148,7 @@ fun rememberLessMotion(): Boolean = rememberReducedMotion() || Motion.reduced
 
 /**
  * How large a pressed control stands now, as a factor of its own size: [depth] while [interactions]
- * holds a press, else 1. Down over [Motion.Fast], back on [Micro.release], and a press and release in
+ * holds a press, else 1. Down and back on [Motion.Role.Press], and a press and release in
  * one frame still goes all the way down and comes back. On a television the depth is [Motion.PressScale]
  * for everything, and it also comes back after [TV_HELD_MS], since a held OK may open a menu that keeps
  * the key up. Only [Effects.Full] sinks: at Subtle and Off it is always 1 (the ripple or the focus fill
@@ -215,13 +170,13 @@ fun rememberPressSink(interactions: InteractionSource, depth: Float = Micro.Pres
         var after: Job? = null
         suspend fun comeBack() {
             down?.join()
-            scale.animateTo(1f, Micro.release())
+            scale.animateTo(1f, Motion.leave(Motion.Role.Press, Effects.Full, tv))
         }
         interactions.interactions.collect { interaction ->
             when (interaction) {
                 is PressInteraction.Press -> {
                     after?.cancel()
-                    down = launch { scale.animateTo(to, tween(Motion.Fast, easing = Motion.Standard)) }
+                    down = launch { scale.animateTo(to, Motion.enter(Motion.Role.Press, Effects.Full, tv)) }
                     if (tv) {
                         after = launch {
                             down?.join()
@@ -248,13 +203,15 @@ private const val TV_HELD_MS = 600L
  * [depth] ([Micro.PressScale] for a round icon button, [Micro.PillPressScale] for a pill) and comes
  * back without a bounce ([rememberPressSink]). A television takes [Motion.PressScale] whatever the
  * depth (1.29.12), from the focused size. Only a scale in the graphics layer, so nothing reflows. Put it
- * before the clip, fill and ring it is to carry with it. Nothing below [Effects.Full].
+ * before the clip, fill and ring it is to carry with it. Nothing sinks below [Effects.Full]; the part
+ * still says where it stood ([origin]).
  */
 @Composable
 fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.PressScale): Modifier {
     val sink = rememberPressSink(interactions, depth)
-    if (rememberMotion() != Effects.Full) return this
-    return graphicsLayer {
+    val placed = origin(interactions)
+    if (rememberMotion() != Effects.Full) return placed
+    return placed.graphicsLayer {
         scaleX = sink.value
         scaleY = sink.value
     }
@@ -272,16 +229,16 @@ fun Modifier.tvPressScale(interactions: InteractionSource): Modifier =
 @Composable
 fun SwapIcon(icon: ImageVector, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
     val motion = rememberMotion()
-    val ink by animateColorAsState(tint, Motion.fade(motion), label = "swapIconTint")
+    val ink by animateColorAsState(tint, Motion.enter(Motion.Role.Fade, motion), label = "swapIconTint")
     AnimatedContent(
         targetState = icon,
         modifier = modifier,
         transitionSpec = {
-            val into = fadeIn(Motion.fade(motion))
-            val out = fadeOut(Motion.fade(motion))
+            val into = fadeIn(Motion.enter(Motion.Role.Small, motion))
+            val out = fadeOut(Motion.leave(Motion.Role.Small, motion))
             if (motion == Effects.Full) {
-                (into + scaleIn(Motion.standard(Motion.Normal), initialScale = Motion.IconSwapScale)) togetherWith
-                    (out + scaleOut(Motion.standard(Motion.Fast), targetScale = Motion.IconSwapScale))
+                (into + scaleIn(Motion.enter(Motion.Role.Small, motion), initialScale = Motion.IconSwapScale)) togetherWith
+                    (out + scaleOut(Motion.leave(Motion.Role.Small, motion), targetScale = Motion.IconSwapScale))
             } else {
                 into togetherWith out
             }
@@ -293,9 +250,8 @@ fun SwapIcon(icon: ImageVector, tint: Color, size: Dp = 24.dp, modifier: Modifie
 }
 
 /**
- * The favourite star: filling, it pops up to [Micro.PopScale] and settles on a spring as its
- * colour turns to [on]; emptying, it dips to [Micro.UnpopScale] and back as it fades to [off].
- * The first draw does not pop: only a change does.
+ * The favourite star: a change grows the new shape in place from [Motion.IconSwapScale], with no
+ * pop past its size, as its colour turns to [on] or back to [off]. The first draw does not move.
  */
 @Composable
 fun StarIcon(
@@ -316,11 +272,10 @@ fun StarIcon(
             return@LaunchedEffect
         }
         if (motion != Effects.Full) return@LaunchedEffect
-        scale.snapTo(1f)
-        scale.animateTo(if (starred) Micro.PopScale else Micro.UnpopScale, tween(Motion.Fast / 2 + 30))
-        scale.animateTo(1f, Micro.release())
+        scale.snapTo(Motion.IconSwapScale)
+        scale.animateTo(1f, Motion.enter(Motion.Role.Small, motion))
     }
-    val ink by animateColorAsState(if (starred) on else off, Motion.fade(motion), label = "starTint")
+    val ink by animateColorAsState(if (starred) on else off, Motion.enter(Motion.Role.Fade, motion), label = "starTint")
     Icon(
         if (starred) filled else outline,
         contentDescription = null,

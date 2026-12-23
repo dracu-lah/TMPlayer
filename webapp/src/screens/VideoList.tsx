@@ -1,7 +1,7 @@
 import { trackCardParallax } from '../ui/cardParallax'
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show, untrack, useContext } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
-import { PlayCircleIcon, PlayIcon, StarIcon } from '@hugeicons/core-free-icons'
+import { MoreVerticalIcon, PlayCircleIcon, PlayIcon, StarIcon } from '@hugeicons/core-free-icons'
 import { Icon } from '../ui/Icon'
 import { resumes, settings, watchedTick } from '../store'
 import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
@@ -218,6 +218,9 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
             <Show when={props.onPlay}>
                 {/* Shown by the stylesheet only on a desktop's hover; a span, since the card is a link already. */}
                 <span class="card-hover" aria-hidden="true">
+                    <span class="card-more" title={t('common.more_options')} onClick={(e) => (e.preventDefault(), e.stopPropagation(), e.currentTarget.closest('a')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))}>
+                        <Icon icon={MoreVerticalIcon} size={20} />
+                    </span>
                     <span class="card-play" title={t('common.play')} onClick={(e) => props.onPlay!(e)}>
                         <Icon icon={PlayIcon} size={24} />
                     </span>

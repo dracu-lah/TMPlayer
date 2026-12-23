@@ -8,6 +8,8 @@ import com.tmplayer.ui.components.SettingTileGlyph
 import com.tmplayer.ui.components.SettingTileGlyphTv
 import com.tmplayer.ui.components.SettingTileSize
 import com.tmplayer.ui.components.SettingTileSizeTv
+import com.tmplayer.ui.components.folderRestColors
+import com.tmplayer.ui.components.tile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,5 +101,17 @@ class TileHuesContrastTest {
         assertEquals(20.dp, SettingTileGlyph)
         assertEquals(24.dp, SettingTileGlyphTv)
         assertEquals(0.38f, SETTING_TILE_DISABLED_ALPHA, 0f)
+    }
+
+    @Test
+    fun `a folder tile's white glyph reads at rest and lit`() {
+        for (hue in com.tmplayer.data.FolderHue.entries) {
+            val fill = hue.tile.fill
+            for (rest in folderRestColors(fill)) {
+                val got = contrastRatio(Color.White, rest)
+                assertTrue("${hue.name} at rest: $got", got >= 7.4f)
+            }
+            assertTrue("${hue.name} lit", contrastRatio(Color.White, fill) >= 4.5f)
+        }
     }
 }

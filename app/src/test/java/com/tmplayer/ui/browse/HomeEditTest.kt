@@ -32,6 +32,7 @@ import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.test.onNodeWithContentDescription
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -151,6 +152,21 @@ class HomeEditTest {
         rule.waitUntil { off().isEmpty() }
         assertEquals(emptySet<String>(), off())
     }
+
+    @Test
+    fun `a folder's menu changes its icon, and Automatic takes the choice off`() {
+        val folders = listOf(com.tmplayer.data.ChatFolderSummary(2, "Work"), com.tmplayer.data.ChatFolderSummary(3, "Study"))
+        show(tv = true, rows = listOf(HomeRow.Folders(folders)))
+        rule.runOnIdle { edit[0]!!.openFolder("folders", "Folders", folders.first(), folders) }
+        rule.onNodeWithText("Change icon").performClick()
+        rule.onNodeWithContentDescription("Cat", useUnmergedTree = false).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Music").performClick()
+        rule.waitUntil { marks()[2]?.glyph == com.tmplayer.data.FolderGlyph.MUSIC }
+        rule.onNodeWithText("Automatic").performClick()
+        rule.waitUntil { marks().isEmpty() }
+    }
+
+    private fun marks() = runBlocking { settings.homeLayout.first().folderMarks }
 
     @Test
     fun `a television's hold menu takes the row off, with Undo`() {

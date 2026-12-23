@@ -2,6 +2,7 @@
 
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.of
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.glideJumps
@@ -239,6 +240,8 @@ fun AddChatsScreen(
     confirmLeave: Boolean = false,
     onContinue: (() -> Unit)? = null,
     onAdded: (Int) -> Unit = {},
+    /** The viewer's Change icon choices, for the folders' marks on the television's rail. */
+    folderMarks: Map<Int, com.tmplayer.data.FolderMarkChoice> = emptyMap(),
 ) {
     // Split in three so that no method grows past what the release build's ProGuard can write stack
     // map frames for (HX1, as SeriesPanel was): PickUi is what the screen remembers, PickList the
@@ -284,6 +287,8 @@ fun AddChatsScreen(
         scope = scope, nowShownState = nowShownState, nowPlaceState = nowPlaceState,
         nowFolderReadState = nowFolderReadState, rtl = rtl, doneReady = doneReady, showHint = showHint,
         showEscape = showEscape, tick = rememberToggleTick(), typedState = typedState, searchingState = searchingState,
+        folderChoices = folderMarks,
+        marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { chipFolders(folders) }, folderMarks),
     )
 
     LaunchedEffect(Unit) { if (typedState.value != state.query) model.type(typedState.value) }
@@ -542,6 +547,8 @@ private class PickScreen(
     val tick: (Boolean) -> Unit,
     val typedState: MutableState<String>,
     val searchingState: MutableState<Boolean>,
+    val folderChoices: Map<Int, com.tmplayer.data.FolderMarkChoice>,
+    val marks: Map<Int, com.tmplayer.data.FolderMark>,
 ) {
     val tv = form == DeviceForm.Tv
     val compact = form != DeviceForm.Phone
@@ -1387,7 +1394,7 @@ private class PickScreen(
                 val n = folderCounts[folder.id] ?: 0
                 RailEntry(
                     label = folderLabel(folder, s),
-                    icon = folderIcon(folder.icon),
+                    mark = marks.of(folder, folderChoices),
                     detail = if (read == FolderRead.Loaded && n > 0) s.formatter.number(n) else null,
                     chosen = folderId == folder.id,
                     dim = allOn || (read == FolderRead.Loaded && n == 0),
@@ -1528,7 +1535,8 @@ private fun itemRow(item: ChatPicking.Item): ChatPicking.Row = when (item) {
 @Composable
 private fun RailEntry(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    mark: com.tmplayer.data.FolderMark? = null,
     detail: String?,
     chosen: Boolean,
     dim: Boolean,
@@ -1556,7 +1564,11 @@ private fun RailEntry(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        if (mark != null) {
+            com.tmplayer.ui.components.FolderMarkTile(mark, 24.dp)
+        } else if (icon != null) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        }
         Text(
             label,
             style = MaterialTheme.typography.titleMedium,
@@ -2053,6 +2065,7 @@ fun AddChatsFed(
     val starred by remember(settings) { settings.favorites }.collectAsState(initial = emptySet())
     val chats = remember(everything, kids) { KidsLock.chats(everything, kids) }
     val folders by Td.folders.collectAsState()
+    val layout by remember(settings) { settings.homeLayout }.collectAsState(initial = com.tmplayer.data.HomeLayout())
     val folderStatus by chatsViewModel.folderStatus.collectAsState()
     // The folders' members are read now, with the picker open, and not before (HX29); folders that
     // arrive after it opened are read when they do.
@@ -2082,6 +2095,7 @@ fun AddChatsFed(
         onLeave = onLeave,
         confirmLeave = confirmLeave,
         onAdded = onAdded,
+        folderMarks = layout.folderMarks,
         // Nothing to tick in a required choice: go on for this visit, nothing written (ON-4).
         onContinue = if (required) ChatsGate::waive else null,
     )

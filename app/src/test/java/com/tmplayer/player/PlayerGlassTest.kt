@@ -311,7 +311,7 @@ class PlayerGlassTest {
         // The row coming back: the bare one stays over the disc until the row has faded in.
         feedback.controlsShown(true)
         assertEquals(View.VISIBLE, bare.visibility)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PlayerControls.FADE_IN_MS))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(com.tmplayer.ui.theme.Motion.Role.Part.inMs.toLong()))
         assertEquals(View.GONE, bare.visibility)
     }
 

@@ -1,10 +1,8 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +47,7 @@ import kotlin.math.sin
  *
  * Motion (motion.md): the slices sweep in once, when the ring first has figures, 300 ms each on
  * the decelerate curve and 30 ms apart; a later change moves the slice angles 300 ms on the
- * standard curve and never sweeps again; a tick fades a slice in [Motion.Fast]. Nothing bounces.
+ * standard curve and never sweeps again; a tick fades a slice ([Motion.Role.Fade]). Nothing bounces.
  * Where motion is not allowed (Reduce motion, system animations off, a low-end device, the
  * television) the ring is simply there and every change lands at once.
  */
@@ -92,14 +90,14 @@ internal fun StorageRing(
             from = target
             heading = target
             entered = true
-            if (allowed) clock.animateTo(total.toFloat(), tween(total, easing = LinearEasing)) else clock.snapTo(total.toFloat())
+            if (allowed) clock.animateTo(total.toFloat(), Motion.Loops.own(total)) else clock.snapTo(total.toFloat())
             return@LaunchedEffect
         }
         from = lerpSlices(from, heading, morph.value)
         heading = target
         if (allowed) {
             morph.snapTo(0f)
-            morph.animateTo(1f, tween(Motion.Slow, easing = Motion.Standard))
+            morph.animateTo(1f, Motion.enter(Motion.Role.Part, Effects.Full))
         } else {
             morph.snapTo(1f)
         }
@@ -108,7 +106,7 @@ internal fun StorageRing(
     val alphas = Part.entries.associateWith {
         animateFloatAsState(
             if (it in dim) DIMMED else 1f,
-            if (allowed) tween(Motion.Fast, easing = Motion.Standard) else snap(),
+            Motion.enter(Motion.Role.Fade, if (allowed) Effects.Full else Effects.Off),
             label = "slice",
         )
     }
@@ -129,7 +127,7 @@ internal fun StorageRing(
         val ms = if (entered) clock.value else 0f
         val gap = style.gap.toPx()
         val corner = style.corner.toPx()
-        val progress = target.indices.map { i -> Motion.Decelerate.transform(((ms - STAGGER_MS * i) / SWEEP_MS).coerceIn(0f, 1f)) }
+        val progress = target.indices.map { i -> Motion.Loops.ArtIn.transform(((ms - STAGGER_MS * i) / SWEEP_MS).coerceIn(0f, 1f)) }
         // The track is under the sweep and fades out as the last slice lands, so the ring is never
         // a blank space, not even on the first frame.
         val rest = 1f - (progress.minOrNull() ?: 1f)
@@ -262,7 +260,7 @@ private fun DrawScope.drawSegment(
 }
 
 /** How long one slice takes to sweep in, and how long after the one before it the next starts. */
-private const val SWEEP_MS = Motion.Slow
+private const val SWEEP_MS = Motion.Long
 private const val STAGGER_MS = 30
 
 /** How much of the small ring's width is hole. */

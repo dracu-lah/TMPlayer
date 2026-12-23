@@ -1,14 +1,15 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.rememberMotion
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +61,7 @@ enum class TipSide { Above, Below, End }
  * androidMain and jvmMain) picks the trigger; this is the words, in the floating look, with the
  * key that does the same beside them where there is one.
  *
- * It fades in over [Motion.Fast], and appears at once under reduced motion.
+ * It fades in ([Motion.Role.Fade]), and appears at once under reduced motion.
  */
 @Composable
 fun TipBubble(label: String, shortcut: String? = null, modifier: Modifier = Modifier) {
@@ -82,7 +83,7 @@ fun TipBubble(label: String, shortcut: String? = null, modifier: Modifier = Modi
 }
 
 /**
- * A tooltip's fade as it arrives: from clear to solid over [Motion.Fast], or solid at once under
+ * A tooltip's fade as it arrives: from clear to solid ([Motion.Role.Fade]), or solid at once under
  * reduced motion. For a tooltip whose host shows and hides it without an animation of its own.
  */
 @Composable
@@ -90,7 +91,7 @@ fun Modifier.tipFadeIn(): Modifier {
     val still = rememberLessMotion()
     val alpha = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(still) {
-        if (still) alpha.snapTo(1f) else alpha.animateTo(1f, tween(Motion.Fast, easing = Motion.Standard))
+        if (still) alpha.snapTo(1f) else alpha.animateTo(1f, Motion.enter(Motion.Role.Fade, Effects.Full))
     }
     return graphicsLayer { this.alpha = alpha.value }
 }
@@ -98,8 +99,8 @@ fun Modifier.tipFadeIn(): Modifier {
 /**
  * The television's tooltip: [label] (and [badge], a count or a version, where there is one) in a
  * pill beside the control the remote is on, on the [side] given. It never takes focus, so the
- * remote stays where it was, and it fades in (sliding a little from the control, so the eye
- * follows it there) and fades out. Reduced motion keeps the fade and drops the slide.
+ * remote stays where it was, and it grows out of that side as it fades in, so the eye
+ * follows it there, and goes back the same way. Subtle keeps only the fade.
  *
  * Place it inside the box of the control it names: the popup is anchored to its parent.
  */
@@ -114,17 +115,20 @@ fun FocusTip(visible: Boolean, label: String, badge: String? = null, side: TipSi
         popupPositionProvider = remember(gap, rtl, side) { FocusTipPosition(side, gap, rtl) },
         properties = PopupProperties(focusable = false),
     ) {
-        val still = rememberLessMotion()
-        val slide = when {
-            still -> EnterTransition.None
-            side == TipSide.End -> slideInHorizontally(Motion.standard(Motion.Fast)) { if (rtl) it / 4 else -it / 4 }
-            side == TipSide.Below -> slideInVertically(Motion.standard(Motion.Fast)) { -it / 4 }
-            else -> slideInVertically(Motion.standard(Motion.Fast)) { it / 4 }
+        val motion = rememberMotion()
+        // Grows from the edge that faces its control.
+        val edge = when (side) {
+            TipSide.End -> TransformOrigin(if (rtl) 1f else 0f, 0.5f)
+            TipSide.Below -> TransformOrigin(0.5f, 0f)
+            else -> TransformOrigin(0.5f, 1f)
         }
+        val moves = motion == Effects.Full
+        val fadeIn = fadeIn(Motion.enter(Motion.Role.Small, motion))
+        val fadeOut = fadeOut(Motion.leave(Motion.Role.Small, motion))
         AnimatedVisibility(
             visibleState = shown,
-            enter = fadeIn(tween(if (still) 0 else Motion.Fast)) + slide,
-            exit = fadeOut(tween(if (still) 0 else Motion.Fast)),
+            enter = if (moves) fadeIn + scaleIn(Motion.enter(Motion.Role.Small, motion), initialScale = Motion.SmallFrom, transformOrigin = edge) else fadeIn,
+            exit = if (moves) fadeOut + scaleOut(Motion.leave(Motion.Role.Small, motion), targetScale = Motion.SmallFrom, transformOrigin = edge) else fadeOut,
         ) {
             Row(
                 Modifier

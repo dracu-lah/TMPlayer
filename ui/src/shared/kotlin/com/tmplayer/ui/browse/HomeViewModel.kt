@@ -109,6 +109,9 @@ interface HomeSource {
      */
     suspend fun recentMediaSettled(): List<MediaItem> = recentMedia()
 
+    /** The one search across the account every folder row starts from ([com.tmplayer.data.FolderFeed.window]). */
+    suspend fun folderWindow(): com.tmplayer.data.FolderFeed.Window = com.tmplayer.data.FolderFeed.Window(emptyList(), null)
+
     /** The video behind a Continue watching record, for its picture; null when Telegram has no answer. */
     suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem?
 
@@ -233,6 +236,8 @@ object TdHomeSource : HomeSource {
     override suspend fun recentMedia(): List<MediaItem> = repository().recentMedia()
 
     override suspend fun recentMediaSettled(): List<MediaItem> = repository().recentMedia(settled = true)
+
+    override suspend fun folderWindow(): com.tmplayer.data.FolderFeed.Window = repository().folderWindow()
 
     override suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem? =
         repository().mediaItem(chatId, messageId)
@@ -445,6 +450,7 @@ class HomeViewModel(
             maxBytes = currentMaxBytes.takeIf { sizeLimitsRead },
         )
         if (rows.isEmpty()) return
+        rows.forEach { row -> if (row is HomeRow.FolderVideos) folderFeed.seed(row.folderId, row.videos()) }
         lastRows = rows
         _builtRows.value = rows
         if (rows.any { it.hasContent() }) rowsSettled = true
@@ -507,6 +513,58 @@ class HomeViewModel(
 
     /** The newest videos across every chat, or null until they arrive. */
     val recent: StateFlow<List<MediaItem>?> = _recent.asStateFlow()
+
+    internal val folderFeed = HomeFolderFeed(
+        scope = viewModelScope,
+        clock = clock,
+        window = { source.folderWindow() },
+        page = { chatId -> source.chatMediaFrom(chatId, MediaCursors()) },
+        held = { chatId -> reads[chatId]?.let { lane -> _loaded.value[chatId]?.let { it to lane } } },
+        keep = { withinLimits(it) },
+    )
+
+    /** The members each added folder's row may show, as the rows were last built from them. */
+    internal var folderChats: Map<Int, List<Long>> = emptyMap()
+        set(value) {
+            if (field == value) return
+            val changed = value.filter { (id, members) -> field[id] != members && id in folderAsked }.keys
+            field = value
+            changed.forEach { requestFolder(it, fresh = true) }
+        }
+
+    /** Folder rows that came on screen: read, and read again by a refresh or a change of members. */
+    private val folderAsked = HashSet<Int>()
+    private val folderDwell = HashMap<Int, Job>()
+
+    /** A folder's row came on screen: read once it has stayed [ROW_DWELL_MS], as a chat's row is. */
+    fun folderShown(folderId: Int) {
+        if (folderDwell[folderId]?.isActive == true) return
+        folderDwell[folderId] = viewModelScope.launch {
+            delay(ROW_DWELL_MS)
+            folderDwell.remove(folderId)
+            folderAsked += folderId
+            requestFolder(folderId)
+        }
+    }
+
+    fun folderGone(folderId: Int) {
+        folderDwell.remove(folderId)?.cancel()
+    }
+
+    private fun requestFolder(folderId: Int, fresh: Boolean = false) = fetches.ask("$FOLDER_KEY$folderId", fresh = fresh) {
+        val members = folderChats[folderId]
+        // During a flood wait nothing is asked: the row keeps what it has until the next refresh.
+        if (members.isNullOrEmpty() || Td.floodWaitRemainingSeconds() > 0) return@ask HomeFetches.Outcome.Done
+        try {
+            folderFeed.read(folderId, members)
+            HomeFetches.Outcome.Done
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            Td.noteFailure(failure.message)
+            HomeFetches.Outcome.of(failure)
+        }
+    }
 
     private val _art = MutableStateFlow<Map<String, MediaItem>>(emptyMap())
 
@@ -761,6 +819,7 @@ class HomeViewModel(
         val chats = failed.mapNotNull { key -> if (key.startsWith(CHAT_KEY)) key.removePrefix(CHAT_KEY).toLongOrNull() else null }
         if (chats.any { it !in _loaded.value }) _loaded.update { now -> now + chats.filter { it !in now }.associateWith { emptyList() } }
         if (RECENT_KEY in failed && _recent.value == null) _recent.value = emptyList()
+        failed.forEach { key -> if (key.startsWith(FOLDER_KEY)) key.removePrefix(FOLDER_KEY).toIntOrNull()?.let(folderFeed::giveUp) }
     }
 
     /** Returns once no video is playing ([busy]) and Home is on screen ([shown]), checking every [BUSY_RECHECK_MS]. */
@@ -955,6 +1014,8 @@ class HomeViewModel(
             fetchRow(chatId, fresh = true)
         }
         fetchRecent(fresh = true)
+        folderFeed.refresh()
+        folderAsked.forEach { requestFolder(it, fresh = true) }
         fetches.retryFailed()
         if (!fetches.busy.value) _refreshing.value = false
     }
@@ -1314,6 +1375,9 @@ class HomeViewModel(
         fetches.clear()
         _loaded.value = emptyMap()
         _partial.value = emptySet()
+        folderFeed.clear()
+        folderChats = emptyMap()
+        folderAsked.clear()
         _recent.value = null
         _art.value = emptyMap()
         _own.value = emptyList()
@@ -1405,6 +1469,7 @@ class HomeViewModel(
         val chats = when (row) {
             is HomeRow.Recent -> row.chatIds
             is HomeRow.Chat -> listOf(row.chatId)
+            is HomeRow.FolderVideos -> row.chatIds
             else -> return null
         }
         val key = row.key
@@ -1481,6 +1546,7 @@ class HomeViewModel(
 
         private const val CHAT_KEY = "chat:"
         private const val RECENT_KEY = "recent"
+        private const val FOLDER_KEY = "folder:"
 
         /**
          * Home's status from its parts, pure for the tests (WP-93). [failed] are the fetch keys
@@ -1668,6 +1734,8 @@ fun rememberHomeRows(
     lists: List<com.tmplayer.data.VisibleList> = emptyList(),
     /** Where the rows are worked out: Home's own thread ([homeBuild]); a test passes one that holds each build. */
     buildOn: kotlin.coroutines.CoroutineContext = homeBuild,
+    /** Asks for the folders' members, when an added folder's were never read. */
+    onNeedFolders: () -> Unit = {},
 ): List<HomeRow> {
     // The chats the viewer added (HX27): with a choice made, Recently added reads them one by one
     // ([HomeLayout.chosenChats]) rather than Telegram's newest across the whole account, which a
@@ -1750,11 +1818,43 @@ fun rememberHomeRows(
             chipFolders(liveFolders)
         }
     }
+    // The added folders' members, through the same gate as every row: added to TMPlayer (or
+    // starred), allowed by the kids lock, and not marked 18+ unless those show.
+    val book by com.tmplayer.data.FolderBooks.book.collectAsState()
+    val addedFolders = layout?.folders.orEmpty()
+    val folderChats = remember(addedFolders, book, chats, added, kidsAllowed, marked, favourites) {
+        if (addedFolders.isEmpty()) {
+            emptyMap()
+        } else {
+            val byId = chats.associateBy { it.id }
+            addedFolders.associateWith { id ->
+                book.members(id).orEmpty().filter { member ->
+                    val chat = byId[member]
+                    chat != null && homeFolderAllows(chat, added, favourites, kidsAllowed, marked)
+                }
+            }
+        }
+    }
+    val wantMembers = addedFolders.any { it in folders.map { folder -> folder.id } && book.members(it) == null }
+    LaunchedEffect(wantMembers) { if (wantMembers) onNeedFolders() }
+    LaunchedEffect(model, addedFolders, book, added) {
+        // Members further down than the chat list has come: read one by one, from what TDLib knows.
+        val missing = addedFolders.flatMap { book.members(it).orEmpty() }.filter { added?.contains(it) == true }
+        if (missing.isNotEmpty()) model.learnChats(missing.take(HomeLayout.CHOSEN_MAX))
+    }
+    val folderReads by model.folderFeed.reads.collectAsState()
+    // A television is weak: it reads fewer chats for its folder rows.
+    val weak = !com.tmplayer.ui.components.isTouch()
     SideEffect {
+        model.folderFeed.rowCap = if (weak) HomeFolderFeed.TV_ROW_CHATS else HomeFolderFeed.ROW_CHATS
+        model.folderFeed.visitCap = if (weak) HomeFolderFeed.TV_VISIT_CHATS else HomeFolderFeed.VISIT_CHATS
+    }
+    SideEffect {
+        model.folderChats = folderChats
         model.channels = channels
         HomeChannelOrder.ids = channels.map { it.id }
     }
-    val rows by produceState(model.lastRows, channels, folders, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks) {
+    val rows by produceState(model.lastRows, folderChats, folderReads, channels, folders, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1816,7 +1916,7 @@ fun rememberHomeRows(
             // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
             val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
             val recentIn = if (stalled) recent ?: emptyList() else recent
-            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, marks, channels)
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, marks, channels, folderChats, folderReads)
             if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs) && !homeMemo.heroDeferred) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
             // Whether the rows come from last session's saved Home rather than this run's answers:
@@ -1829,7 +1929,11 @@ fun rememberHomeRows(
             var emptied = false
             val built = withContext(buildOn) { atScreenPriority(first) {
                 // One set for the build and the merge, with what the videos read here add to it.
-                fun read() = sequence { loaded.values.forEach { yieldAll(it) }; yieldAll(recent.orEmpty()) }
+                fun read() = sequence {
+                    loaded.values.forEach { yieldAll(it) }
+                    yieldAll(recent.orEmpty())
+                    folderReads.values.forEach { yieldAll(it.videos) }
+                }
                 if (hideWatched) hidden = com.tmplayer.data.HideWatched.of(marks, continueWatching).learning(read())
                 began = System.nanoTime()
                 HomeBuildLog.started(first, fromSaved, loaded, recent)
@@ -1838,6 +1942,7 @@ fun rememberHomeRows(
                     recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
                     lists = lists, hidden = hidden, upNext = upNext, channels = channels, folders = folders,
+                    folderVideos = HomeRows.folderRows(layout, folders, folderChats, folderReads, hidden),
                 )
                 val rows = HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
                 emptied = rows.isEmpty() && read().any { hidden.hides(it) }
@@ -2279,6 +2384,22 @@ internal object HomeLiveMerge {
                 }
                 // Every folder has its chip on Chats whatever the lock allows; the lock holds inside it.
                 is HomeRow.Folders -> row
+                is HomeRow.FolderVideos -> {
+                    val entries = row.entries.mapNotNull { filterEntry(it, ::chatItemOk) }
+                    val more = row.more.filter(::chatItemOk)
+                    val chatIds = row.chatIds.filter { kidsOk(it) && com.tmplayer.data.AddedChats.shows(addedChats, it) }
+                    when {
+                        chatIds.isEmpty() || (row.loaded && entries.isEmpty()) -> {
+                            anyChanged = true
+                            null
+                        }
+                        entries == row.entries && more == row.more && chatIds == row.chatIds -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(entries = entries, more = more, chatIds = chatIds)
+                        }
+                    }
+                }
                 is HomeRow.NewEpisodes -> {
                     val eps = row.episodes.filter { chatItemOk(it.item) }
                     when {
@@ -2562,3 +2683,22 @@ enum class HomeLoad {
     /** True once an empty page means "nothing to show" rather than "not here yet". */
     val ready: Boolean get() = this != Loading
 }
+
+/** Whether [chat] may give videos to a folder's row on Home: the gate every other row has. */
+internal fun homeFolderAllows(
+    chat: ChatSummary,
+    added: Set<Long>?,
+    favourites: Set<Long>,
+    kidsAllowed: Set<Long>?,
+    showSensitive: Boolean,
+): Boolean = (com.tmplayer.data.AddedChats.shows(added, chat.id) || chat.id in favourites) &&
+    com.tmplayer.data.KidsLock.allows(kidsAllowed, chat.id) &&
+    chat.sensitiveKnown && (!chat.isSensitive || (showSensitive && kidsAllowed == null))
+
+/** Every video a folder row holds, a show's episodes and copies one by one. */
+private fun HomeRow.FolderVideos.videos(): List<MediaItem> = entries.flatMap { entry ->
+    when (entry) {
+        is com.tmplayer.data.ShelfEntry.File -> listOf(entry.item)
+        is com.tmplayer.data.ShelfEntry.Show -> entry.series.episodes.flatMap { it.copies }
+    }
+} + more

@@ -56,7 +56,7 @@ export function Icon(props: { icon: IconData; size?: number; selected?: boolean;
     const fill = () => FILLS.get(props.icon)
     let svg!: SVGSVGElement
     // A glyph that changes in place (Watch later, Watched, play and pause) fades into the new one; the first draw does not.
-    createEffect(on(() => props.icon, () => arrive(svg, { scale: '.6' }, 150), { defer: true }))
+    createEffect(on(() => props.icon, () => arrive(svg, { scale: '.6' }, 'small-in'), { defer: true }))
     return (
         <svg
             ref={svg}

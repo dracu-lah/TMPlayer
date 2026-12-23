@@ -15,6 +15,7 @@ fun homeRowTitle(row: HomeRow, s: Messages): String = when (row) {
     is HomeRow.Folders -> s.homeRowFolders
     is HomeRow.NewEpisodes -> s.homeRowNewEpisodes
     is HomeRow.Chat -> row.title
+    is HomeRow.FolderVideos -> row.title
     is HomeRow.Recent -> if (row.starredOnly) s.homeRowRecent else s.homeRowRecentAll
 }
 
@@ -23,5 +24,6 @@ val HomeRow.isLoaded: Boolean
     get() = when (this) {
         is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> true
         is HomeRow.Chat -> loaded
+        is HomeRow.FolderVideos -> loaded
         is HomeRow.Recent -> loaded
     }

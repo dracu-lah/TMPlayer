@@ -51,8 +51,8 @@ async function measure(page: Page) {
 }
 
 const CASES = [
-    { name: 'Full', effects: 'full', reduce: false, sink: '0.98', thumb: '0.2s', dialog: '0.2s' },
-    { name: 'Subtle', effects: 'subtle', reduce: false, sink: '1', thumb: '0.1s', dialog: '0.1s' },
+    { name: 'Full', effects: 'full', reduce: false, sink: '0.98', thumb: '0.16s', dialog: '0.22s' },
+    { name: 'Subtle', effects: 'subtle', reduce: false, sink: '1', thumb: '0.1s', dialog: '0.16s' },
     { name: 'Off', effects: 'off', reduce: false, sink: '1', thumb: '0s', dialog: '0s' },
     { name: 'reduced motion over Full', effects: 'full', reduce: true, sink: '1', thumb: '0s', dialog: '0s' },
 ] as const
@@ -114,9 +114,10 @@ test('the filmstrip', async ({ page, context }) => {
 const closing = (dialog: Locator) =>
     dialog.evaluate(async (el) => {
         const read = () => {
-            const box = el.getBoundingClientRect()
+            // The box before the scale a closing Part takes on.
+            const box = { x: (el as HTMLElement).offsetLeft, y: (el as HTMLElement).offsetTop, width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight }
             const s = getComputedStyle(el)
-            return { shown: s.display, direction: s.flexDirection, gap: s.rowGap, position: s.position, text: el.textContent, width: Math.round(box.width), height: Math.round(box.height), x: Math.round(box.x), y: box.y }
+            return { shown: s.display, direction: s.flexDirection, gap: s.rowGap, position: s.position, text: el.textContent, width: Math.round(box.width), height: Math.round(box.height), x: box.x, y: box.y }
         }
         await Promise.all(el.getAnimations().map((a) => a.finished))
         const open = read()
@@ -136,7 +137,7 @@ function holds({ open, faded }: Awaited<ReturnType<typeof closing>>) {
         const { y, ...rest } = now
         const { y: was, ...before } = open
         expect(rest).toEqual(before)
-        // It drops by the 8 px it rose, no further.
+        // It leaves from where it stands.
         expect(Math.abs(y - was)).toBeLessThanOrEqual(9)
     }
 }

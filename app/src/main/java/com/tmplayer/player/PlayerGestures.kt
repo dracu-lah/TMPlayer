@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.Window
 import kotlin.math.roundToInt
@@ -70,6 +71,12 @@ class PlayerGestures(
      */
     private val offFit: () -> Boolean = { false },
     private val onResetZoom: () -> Unit = {},
+    /** Whether a swipe down from the middle may shrink the picture into the small window. */
+    private val pullAllowed: () -> Boolean = { false },
+    /** That swipe under way, in pixels below where the finger went down. */
+    private val onPull: (Float) -> Unit = {},
+    /** It ended: the pull, the finger's speed in pixels a second, and whether the touch was taken away. */
+    private val onPullEnd: (Float, Float, Boolean) -> Unit = { _, _, _ -> },
     /** Where the video is now and how long it is, for the drag that scrubs. */
     private val positionMs: () -> Long = { 0L },
     private val durationMs: () -> Long = { 0L },
@@ -224,6 +231,7 @@ class PlayerGestures(
 
     private var viewWidth = 0
     private var viewHeight = 0
+    private var velocity: VelocityTracker? = null
 
     private val detector = GestureDetector(
         context,
@@ -323,6 +331,10 @@ class PlayerGestures(
 
                 // Measured from where the finger went down rather than summed step by step, so a
                 // drag that wanders and comes back lands where it started.
+                if (dragKind == DRAG_PULL) {
+                    onPull(event.y - from.y)
+                    return true
+                }
                 if (dragKind == DRAG_SEEK) {
                     val tracker = fine ?: FineScrub.Tracker(from.x).also { fine = it }
                     tracker.move(event.x, (event.y - from.y) / density)
@@ -434,7 +446,13 @@ class PlayerGestures(
             if (finished) onChrome = false
             return false
         }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            velocity?.recycle()
+            velocity = VelocityTracker.obtain()
+        }
+        velocity?.addMovement(event)
         if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            endPull(event, cancelled = true)
             twoFingers = true
             undoLevelDrag()
         }
@@ -442,6 +460,7 @@ class PlayerGestures(
         pinch.onTouchEvent(event)
         detector.onTouchEvent(event)
         if (finished) {
+            endPull(event, cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL)
             if (dragKind == DRAG_SEEK) onScrubEnd()
             if (dragKind == DRAG_SEEK && seekTarget >= 0) onSeekTo(seekTarget)
             if (dragKind == DRAG_BRIGHTNESS && finalBrightness >= 0f) onBrightnessSettled(finalBrightness)
@@ -457,6 +476,14 @@ class PlayerGestures(
             endZoom()
         }
         return false
+    }
+
+    private fun endPull(event: MotionEvent, cancelled: Boolean) {
+        if (dragKind != DRAG_PULL) return
+        val tracker = velocity
+        tracker?.computeCurrentVelocity(1000)
+        onPullEnd(event.y - downY, tracker?.yVelocity ?: 0f, cancelled)
+        dragKind = DRAG_NONE
     }
 
     /**
@@ -508,6 +535,7 @@ class PlayerGestures(
      * hold ran on at double speed under "Watch again", and the next tap committed a stale scrub.
      */
     fun cancel() {
+        if (dragKind == DRAG_PULL) onPullEnd(0f, 0f, true)
         if (dragKind == DRAG_SEEK) onScrubEnd()
         endHold()
         seekTarget = -1L
@@ -593,7 +621,11 @@ class PlayerGestures(
                 levelEdges.reset()
                 onVolumeBegin(VolumeSwipe.spotAt(dragFrom, boostAllowed()).level)
             }
-            TapZone.Centre -> return false
+            // Down only, and not from the top edge, where the same movement opens the shade.
+            TapZone.Centre -> {
+                if (event.y <= start.y || start.y < TOP_GUARD_DP * density || !pullAllowed()) return false
+                dragKind = DRAG_PULL
+            }
         }
         onDragBegin()
         return true
@@ -697,6 +729,8 @@ class PlayerGestures(
         private const val DRAG_VOLUME = 2
         private const val DRAG_SEEK = 3
         private const val DRAG_PAN = 4
+        private const val DRAG_PULL = 5
+        private const val TOP_GUARD_DP = 48
 
         /**
          * Which side of the picture a figure belongs on: each gesture's indicator comes up where

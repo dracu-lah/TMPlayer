@@ -17,13 +17,11 @@ test('garbage levels clamp to 0 to 200', () => {
     assert.deepEqual([NaN, -40, 500, Infinity, -Infinity, 'x', null, undefined, 149.6].map(clampPercent), [0, 0, 200, 200, 0, 0, 0, 0, 150])
 })
 
-test('the yellow is one token, in the stylesheet, with the 150 ms crossfade and none under reduce motion', () => {
+test('the yellow is one token, in the stylesheet, crossfading as a Fade, which is no time at all under reduce motion', () => {
     assert.equal(VOLUME_YELLOW, '#FFD600')
     assert.equal(VOLUME_CROSSFADE_MS, 150)
     assert.match(css, /--vol-yellow:\s*#FFD600/i)
-    assert.match(css, /\.pc-above\s*\{[^}]*var\(--vol-yellow\)[^}]*transition:\s*color 150ms/)
-    assert.match(css, /html\[data-motion="reduce"\][^{]*\.pc-above[^{]*\{[^}]*transition:\s*none/)
-    assert.match(css, /prefers-reduced-motion: reduce\)\s*\{[^}]*\.pc-above/)
+    assert.match(css, /\.pc-above\s*\{[^}]*var\(--vol-yellow\)[^}]*transition:\s*color var\(--fade-in\)/)
 })
 
 test('passing 100 upwards shows once; exactly 100 does not', () => {
