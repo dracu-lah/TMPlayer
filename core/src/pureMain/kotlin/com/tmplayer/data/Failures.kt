@@ -66,6 +66,13 @@ object Failures {
             raw.contains("API_ID_INVALID") || raw.contains("API_ID_PUBLISHED_FLOOD") ->
                 L.apiidRefused
 
+            // Too many tries is not a wrong number: said so, or people retype a right one.
+            raw.contains("PHONE_NUMBER_FLOOD") ->
+                L.errorsPhoneFlood
+
+            raw.contains("PHONE_NUMBER_BANNED") ->
+                L.errorsPhoneBanned
+
             raw.contains("CHANNEL_PRIVATE") ->
                 L.errorsChannelPrivate
 

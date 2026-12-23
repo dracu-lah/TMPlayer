@@ -352,7 +352,10 @@ private fun PhonePane(
     var number by rememberSaveable { mutableStateOf(initial?.let(::keepInternational) ?: "+") }
     var picking by rememberSaveable { mutableStateOf(false) }
     val submission = rememberSubmission(state, error)
+    // What goes out, which differs from the field only when a calling code was typed twice.
+    val sent = PhoneRules.sent(number, countries)
     val (country, pattern) = rememberInternational(number, countries)
+    val sentPattern = rememberInternational(sent, countries).second
 
     // The country is filled in for the viewer: the one Telegram guesses from the address it sees,
     // else the device's own. The field stays closed until then, so the remote's keyboard never
@@ -370,8 +373,7 @@ private fun PhonePane(
             countries = countries,
             selected = country,
             onPick = { picked ->
-                val national = PhoneCountries.splitInternational(number, countries)?.second.orEmpty()
-                number = "+${picked.dialCode}$national"
+                number = PhoneRules.picked(number, picked.dialCode, countries)
                 picking = false
             },
             onDismiss = { picking = false },
@@ -395,11 +397,15 @@ private fun PhonePane(
         masked = false,
         transformation = InternationalGrouping(countries, pattern),
         error = error,
+        // The field is the number as sent, so the line only appears when the two differ.
+        below = {
+            if (sent != number) NumberSentLine(SignInWords.numberSent(sent, countries, sentPattern))
+        },
         submitLabel = s.loginSendCode,
         busyLabel = s.loginSendingCode,
         busy = submission.busy,
-        canSubmit = country != null && number.count { it.isDigit() } >= PhoneRules.MIN_DIGITS,
-        onSubmit = { submission.start { onSubmit(number) } },
+        canSubmit = country != null && sent.count { it.isDigit() } >= PhoneRules.MIN_DIGITS,
+        onSubmit = { submission.start { onSubmit(sent) } },
         // On a television the other way in is one press away, and it is the quicker one, so the
         // secondary button says where it goes rather than only that it goes back.
         backLabel = if (onBack == null) s.loginUseQr else s.commonBack,
@@ -444,6 +450,7 @@ private fun TouchPhonePane(
     var picking by rememberSaveable { mutableStateOf(false) }
     val country = rememberEntryCountry(entry, countries)
     val pattern = rememberPhonePattern(entry.dial, entry.national)
+    val sentPattern = rememberPhonePattern(entry.dial, entry.sentNational)
     val field = remember { FocusRequester() }
     val dialField = remember { FocusRequester() }
     val submission = rememberSubmission(state, error)
@@ -561,6 +568,10 @@ private fun TouchPhonePane(
             }
         }
 
+        if (country != null && entry.sentNational.isNotEmpty()) {
+            NumberSentLine(SignInWords.numberSent(entry.full, countries, sentPattern))
+        }
+
         if (error != null) {
             PaneError(error)
         }
@@ -585,6 +596,16 @@ private fun TouchPhonePane(
     // The keyboard is up either way on this pane, so it may as well be pointed at the field the
     // user came here to fill, the moment it opens.
     LaunchedEffect(detecting) { if (!detecting) { val _ = runCatching { field.requestFocus() } } }
+}
+
+/** The quiet line under the number fields: exactly the digits Telegram is about to be sent. */
+@Composable
+private fun NumberSentLine(number: String) {
+    Text(
+        SignInWords.sentLine(number),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /**
