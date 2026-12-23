@@ -6,6 +6,7 @@ import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AddedMode
+import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatListCalls
@@ -28,6 +29,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -142,6 +145,9 @@ class ChatListBehaviourTest {
 
         override val generation = 1L
         override fun isCurrent() = !signedOut
+        /** The folder list as Telegram sends it; null before the first. */
+        val listed = MutableStateFlow<List<ChatFolderSummary>?>(null)
+        override val folderLists get() = listed.filterNotNull()
         override suspend fun me() = Account(name = "Ada", username = "ada", miniThumbnail = null, photoFileId = 0)
         override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int, only: Set<Long>?): ChatSync =
             ChatListLoad.cached(calls, limit, known, archiveLimit, only = only)
@@ -192,6 +198,25 @@ class ChatListBehaviourTest {
 
     private fun eventually(what: () -> Boolean) = runBlocking {
         withTimeout(10_000) { while (!what()) delay(10) }
+    }
+
+    @Test
+    fun `a deleted folder is not followed any more, the last one too, and the picks stay`() {
+        val account = FakeAccount(3)
+        fun named(name: String) = ChatFolderSummary(5, name, "Custom", -1)
+        runBlocking {
+            store.setAddedChoice(
+                AddedChoice(AddedMode.Picked, listOf(AddedChat(1, "Chat 1")), listOf(com.tmplayer.data.AddedFolder(5, "Woodwork", account = 7))),
+            )
+        }
+        model(account, store)
+        fun stored() = runBlocking { store.addedChats.first() }
+        account.listed.value = listOf(named("Woodwork"))
+        account.listed.value = listOf(named("Carving"))
+        eventually { stored().folders.singleOrNull()?.name == "Carving" }
+        account.listed.value = emptyList()
+        eventually { stored().folders.isEmpty() }
+        assertEquals(listOf(1L), stored().chats.map { it.id })
     }
 
     @Test

@@ -3464,7 +3464,7 @@ private fun EmptyTab(
                 message,
                 icon = icon,
                 actionLabel = s.browseAddFolder,
-                onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it, chats) } },
+                onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it) } },
                 secondLabel = s.pickerChooseChats,
                 onSecondAction = { AddChatsRequest.ask() },
             )

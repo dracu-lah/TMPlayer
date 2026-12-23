@@ -17,7 +17,12 @@ data class BookFolder(val info: ChatFolderSummary, val members: List<Long>? = nu
  * book.
  */
 @androidx.compose.runtime.Immutable
-data class FolderBook(val folders: List<BookFolder> = emptyList()) {
+data class FolderBook(
+    val folders: List<BookFolder> = emptyList(),
+    /** The Telegram user id of the account the members were read on; 0 while not known. */
+    val account: Long = 0L,
+) {
+
 
     fun folder(id: Int): BookFolder? = folders.firstOrNull { it.id == id }
 
@@ -35,12 +40,19 @@ data class FolderBook(val folders: List<BookFolder> = emptyList()) {
      */
     fun withInfo(infos: List<ChatFolderSummary>): FolderBook {
         val known = folders.associateBy { it.id }
-        return capped(infos.map { BookFolder(it, known[it.id]?.members) })
+        return capped(infos.map { BookFolder(it, known[it.id]?.members) }).copy(account = account)
     }
 
     /** [members] as just read. A folder absent from the map (a failed read) keeps what it had. */
     fun withMembers(members: Map<Int, List<Long>>): FolderBook =
-        capped(folders.map { folder -> members[folder.id]?.let { folder.copy(members = it) } ?: folder })
+        capped(folders.map { folder -> members[folder.id]?.let { folder.copy(members = it) } ?: folder }).copy(account = account)
+
+    /** This book as [id]'s: another account's members are dropped. 0, not known, changes nothing. */
+    fun ownedBy(id: Long): FolderBook = when {
+        id == 0L || id == account -> this
+        account == 0L -> copy(account = id)
+        else -> FolderBook(folders.map { it.copy(members = null) }, id)
+    }
 
     companion object {
         /** Telegram allows 30 folders with Premium; limits are the server's, so this is only a guard. */

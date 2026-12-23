@@ -1,14 +1,16 @@
 package com.tmplayer.data
 
 /**
- * A Telegram folder added whole: its chats, and the ones Telegram's folder gains later, are added,
- * [leftOut] excepted. The chats it held when it was added are also written as ticks, so an older
- * build, and a start where the members were never read, show them all the same.
+ * A Telegram folder added whole: its chats, and the ones Telegram's folder gains later, are shown,
+ * [leftOut] excepted. It stands beside the viewer's own picks and never writes one: switching the
+ * folder on or off leaves the picks as they were.
  *
- * [name] is kept to tell the folder from another one that later gets the same id
- * ([AddedFolders.members]). The kids lock never follows a folder: its list is its own.
+ * [account] (the Telegram user id) and [name] tie it to the folder it was added from: an id can
+ * come back for another folder, and a backup can be restored on another account. Where either
+ * differs, or the account is not known, nothing is followed. The kids lock never follows a folder:
+ * its list is its own.
  */
-data class AddedFolder(val id: Int, val name: String, val leftOut: Set<Long> = emptySet())
+data class AddedFolder(val id: Int, val name: String, val leftOut: Set<Long> = emptySet(), val account: Long = 0L)
 
 /** The stored text of the followed folders, and what each lets through. */
 object AddedFolders {
@@ -17,38 +19,49 @@ object AddedFolders {
     private const val MAX = FolderBook.MAX_FOLDERS
     private val BREAKS = Regex("[\\t\\r\\n]+")
 
-    /** A line per folder: id, the chats left out, the name. Lines that do not parse are skipped. */
+    /** A line per folder: id, account, the chats left out, the name. Lines that do not parse are skipped. */
     fun decode(raw: String?): List<AddedFolder> = raw.orEmpty().lineSequence().mapNotNull { line ->
-        val parts = line.split('\t', limit = 3)
-        if (parts.size < 3) return@mapNotNull null
+        val parts = line.split('\t', limit = 4)
+        if (parts.size < 4) return@mapNotNull null
         val id = parts[0].toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
-        val leftOut = parts[1].splitToSequence(',').mapNotNull { it.toLongOrNull() }.take(FolderBook.MAX_MEMBERS).toSet()
-        AddedFolder(id, parts[2], leftOut)
+        val account = parts[1].toLongOrNull() ?: return@mapNotNull null
+        val leftOut = parts[2].splitToSequence(',').mapNotNull { it.toLongOrNull() }.take(FolderBook.MAX_MEMBERS).toSet()
+        AddedFolder(id, parts[3], leftOut, account)
     }.distinctBy { it.id }.take(MAX).toList()
 
     fun encode(folders: List<AddedFolder>): String = folders.distinctBy { it.id }.take(MAX).joinToString("\n") {
-        "${it.id}\t${it.leftOut.take(FolderBook.MAX_MEMBERS).joinToString(",")}\t${it.name.replace(BREAKS, " ").trim()}"
+        "${it.id}\t${it.account}\t${it.leftOut.take(FolderBook.MAX_MEMBERS).joinToString(",")}\t${plain(it.name)}"
     }
+
+    private fun plain(name: String) = name.replace(BREAKS, " ").trim()
 
     /**
-     * The chats [folder] adds by itself, as [book] knows them: empty when it was never read or is
-     * gone, and also when its id now stands for another folder, which is one with another name and
-     * not one chat of [ticked] or of those left out.
+     * The chats [folder] shows by itself, as [book] knows them: none while it was never read, is
+     * gone, or the book is not known to be the same account's and the folder the same one.
      */
-    fun members(folder: AddedFolder, book: FolderBook, ticked: Set<Long>): List<Long> {
-        val now = book.folder(folder.id) ?: return emptyList()
-        val members = now.members ?: return emptyList()
-        if (another(folder, now, ticked)) return emptyList()
-        return members.filter { it !in folder.leftOut }
+    fun members(folder: AddedFolder, book: FolderBook): List<Long> {
+        if (folder.account == 0L || folder.account != book.account || renamed(folder, book)) return emptyList()
+        return book.members(folder.id).orEmpty().filter { it !in folder.leftOut }
     }
 
-    /** Whether [folder]'s id now belongs to a different folder than the one added. */
-    fun another(folder: AddedFolder, now: BookFolder, ticked: Set<Long>): Boolean {
-        val members = now.members ?: return false
-        return now.info.title.trim() != folder.name.trim() && members.none { it in ticked || it in folder.leftOut }
-    }
+    /** Whether [book] is known to belong to another account than the one [folder] was added on. */
+    fun foreign(folder: AddedFolder, book: FolderBook): Boolean = book.account != 0L && folder.account != book.account
 
-    /** [folders] with [chatId] left out of each, for a chat the viewer removed. */
+    /** Whether [folder]'s id now carries another name: another folder, for all that can be told. */
+    fun renamed(folder: AddedFolder, book: FolderBook): Boolean =
+        book.folder(folder.id)?.let { plain(it.info.title) != plain(folder.name) } == true
+
+    /**
+     * [folders] once Telegram listed [there]: a folder it no longer has is not followed any more,
+     * and one seen being renamed ([renamed], id to its old and new name) keeps being followed.
+     */
+    fun listed(folders: List<AddedFolder>, there: Set<Int>, renamed: Map<Int, Pair<String, String>>): List<AddedFolder> =
+        folders.filter { it.id in there }.map { folder ->
+            val names = renamed[folder.id]
+            if (names != null && plain(names.first) == plain(folder.name)) folder.copy(name = plain(names.second)) else folder
+        }
+
+    /** [folders] with [chatIds] left out of each, for a chat the viewer removed. */
     fun leavingOut(folders: List<AddedFolder>, chatIds: Set<Long>): List<AddedFolder> =
         folders.map { it.copy(leftOut = it.leftOut + chatIds) }
 

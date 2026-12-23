@@ -189,16 +189,24 @@ object AddedChats {
         if (ticked == null || answer.folders.isEmpty()) return ticked
         val all = LinkedHashSet(ticked)
         for (folder in answer.folders) {
-            val now = book.folder(folder.id)
-            if (now != null && AddedFolders.another(folder, now, ticked)) {
-                held.remove(folder.id)
-                continue
-            }
+            // Another account's: nothing of it stays, held or not.
+            if (AddedFolders.foreign(folder, book)) held.remove(folder.id)
             val seen = held.getOrPut(folder.id) { LinkedHashSet() }
-            seen += AddedFolders.members(folder, book, ticked)
+            seen += AddedFolders.members(folder, book)
             seen.forEach { if (it !in folder.leftOut) all += it }
         }
         return all
+    }
+
+    /**
+     * [answer]'s own picks and, with a folder added whole, what the gate shows beside them (those
+     * with no name). For a list of the chats chosen; the gate itself is [ids].
+     */
+    fun withFolders(answer: AddedChoice): List<AddedChat> {
+        val shown = idState.value
+        if (answer.folders.isEmpty() || answer.mode != AddedMode.Picked || shown == null) return answer.chats
+        val own = answer.chats.mapTo(HashSet()) { it.id }
+        return answer.chats + shown.filter { it !in own }.map { AddedChat(it, "") }
     }
 
     /** Whether [choice] is the open profile's stored answer. Always true where no store is followed. */

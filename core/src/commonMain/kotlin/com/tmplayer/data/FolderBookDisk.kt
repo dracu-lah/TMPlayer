@@ -22,6 +22,7 @@ object FolderBookDisk {
 
     fun encode(book: FolderBook): String = JSONObject()
         .put("v", VERSION)
+        .put("account", book.account)
         .put(
             "folders",
             JSONArray(
@@ -43,7 +44,7 @@ object FolderBookDisk {
         val list = if (root.optInt("v") == VERSION) root.optJSONArray("folders") else null
         list?.let {
             val folders = (0 until minOf(it.length(), FolderBook.MAX_FOLDERS)).mapNotNull { at -> folderOf(it.optJSONObject(at)) }
-            FolderBook.capped(folders)
+            FolderBook.capped(folders).copy(account = root.optLong("account", 0L))
         }
     } catch (error: Exception) {
         null

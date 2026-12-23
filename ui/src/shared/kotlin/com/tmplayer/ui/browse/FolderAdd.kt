@@ -4,11 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedFolder
 import com.tmplayer.data.ChatGate
-import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.platform.Background
@@ -36,10 +34,8 @@ fun rememberFolderNoneAdded(folderId: Int?): FolderNoneAdded? {
     return FolderNoneAdded(folder.id, folder.info.title, members)
 }
 
-/** "Add folder": the whole folder, its chats ticked with the names [chats] has for them. */
-fun addWholeFolder(settings: SettingsStore, folder: FolderNoneAdded, chats: List<ChatSummary>) {
-    val titles = chats.associate { it.id to it.title }
-    Background.scope.launch {
-        settings.addFolder(AddedFolder(folder.id, folder.name), folder.members.map { AddedChat(it, titles[it].orEmpty()) })
-    }
+/** "Add folder": the whole folder, beside the viewer's own picks. */
+fun addWholeFolder(settings: SettingsStore, folder: FolderNoneAdded) {
+    val account = FolderBooks.book.value.account
+    Background.scope.launch { settings.addFolder(AddedFolder(folder.id, folder.name, account = account)) }
 }

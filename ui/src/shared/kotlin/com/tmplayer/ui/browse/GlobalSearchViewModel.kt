@@ -475,11 +475,10 @@ class GlobalSearchViewModel(
     /** The chosen chats, as part of a kept answer's key: another set of chats is another answer. */
     private fun addedScope(): String = pickedIds(choice.value)?.let { ":added=${it.sorted().hashCode()}" }.orEmpty()
 
-    /** [answer]'s ticked chats and, with a folder added whole, what the gate lets in beside them. */
-    private fun pickedIds(answer: com.tmplayer.data.AddedChoice): Set<Long>? {
-        val ticked = answer.ids ?: return null
-        return if (answer.folders.isEmpty()) ticked else ticked + com.tmplayer.data.AddedChats.ids.value.orEmpty()
-    }
+    /** The chats searched under [answer], folders added whole included; null: every chat. */
+    private fun pickedIds(answer: com.tmplayer.data.AddedChoice): Set<Long>? =
+        if (answer.mode != com.tmplayer.data.AddedMode.Picked) null
+        else com.tmplayer.data.AddedChats.withFolders(answer).mapTo(LinkedHashSet()) { it.id }
 
     /** A first page, kept as the start of a fresh answer for [query]. */
     private fun keepFirst(query: SearchQuery, filters: SearchFilters, page: AllChatsPage) {
@@ -697,10 +696,7 @@ class GlobalSearchViewModel(
         val allowed = activeGate()
         val rank = HashMap<Long, Int>()
         chatList.forEachIndexed { index, chat -> val _ = rank.putIfAbsent(chat.id, index) }
-        val ticked = choice.value.chats
-        val byFolder = if (choice.value.folders.isEmpty()) emptyList()
-        else com.tmplayer.data.AddedChats.ids.value.orEmpty().map { AddedChat(it, "") }
-        return (ticked + byFolder).asSequence()
+        return com.tmplayer.data.AddedChats.withFolders(choice.value).asSequence()
             .filter { KidsLock.allows(allowed, it.id) }
             .distinctBy { it.id }
             .sortedWith(compareBy<AddedChat>({ rank[it.id] ?: Int.MAX_VALUE }, { it.title.lowercase() }))

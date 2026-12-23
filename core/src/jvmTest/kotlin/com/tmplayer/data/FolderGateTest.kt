@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,20 +16,52 @@ import org.junit.Test
 class FolderGateTest {
 
     private val dir = Files.createTempDirectory("folder-gate").toFile()
-    private val followed = AddedFolder(5, "Woodwork")
+    private val followed = AddedFolder(5, "Woodwork", account = ME)
     private val picked = AddedChoice(AddedMode.Picked, listOf(AddedChat(1, "a"), AddedChat(2, "b")), listOf(followed))
 
     @After
     fun clear() {
-        AddedChats.set(AddedChoice())
+        AddedChats.unfollowForTest()
+        AddedChats.unreadForTest()
         ChatGate.set(null)
         FolderBooks.clear()
         FolderBooks.file = null
         dir.deleteRecursively()
     }
 
-    private fun book(members: List<Long>?, title: String = "Woodwork", id: Int = 5) =
-        FolderBook(listOf(BookFolder(ChatFolderSummary(id, title, "Custom", -1), members)))
+    private fun book(members: List<Long>?, title: String = "Woodwork", id: Int = 5, account: Long = ME) =
+        FolderBook(listOf(BookFolder(ChatFolderSummary(id, title, "Custom", -1), members)), account)
+
+    /** The app's own wiring: a store and the folder book on disk, followed by the gate. */
+    private fun followed(choice: AddedChoice = picked, folders: FolderBook? = null): SettingsStore {
+        FolderBooks.file = File(dir, "folder-book")
+        folders?.let { write(it) }
+        val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+        runBlocking { settings.setAddedChoice(choice) }
+        AddedChats.unfollowForTest()
+        AddedChats.unreadForTest()
+        AddedChats.follow(settings)
+        return settings
+    }
+
+    private fun write(folders: FolderBook) {
+        FolderBooks.update(Accounts.stamp) { folders }
+    }
+
+    private fun gate(expected: Set<Long>) = runBlocking {
+        // The store and the book answer on other threads.
+        val seen = withTimeoutOrNull(5_000) { AddedChats.ids.first { it == expected } }
+        assertEquals(expected, seen ?: AddedChats.ids.value)
+    }
+
+    /** What Home, Chats, Search, the widget, the TV launcher's rows and the new video checks ask. */
+    private fun surfaces(expected: Set<Long>) = runBlocking {
+        assertEquals("Home and Chats", expected, ChatGate.browsingNow())
+        assertEquals("Home's first frame", expected, ChatGate.browsingWhenRead())
+        assertEquals("Search and the library", expected, ChatGate.awaitBrowsing())
+        assertEquals("widget, TV rows, new video checks", expected, ChatGate.readBrowsing()?.chats)
+        assertEquals("Search's chats", expected, AddedChats.withFolders(AddedChats.choice.value).map { it.id }.filter { KidsLock.allows(ChatGate.allowed.value, it) }.toSet())
+    }
 
     private fun show(folders: FolderBook, choice: AddedChoice = picked): Set<Long>? {
         AddedChats.set(choice, folders)
@@ -54,6 +87,21 @@ class FolderGateTest {
     }
 
     @Test
+    fun `without its account a folder is not followed`() {
+        assertEquals(setOf(1L, 2L), show(book(listOf(3), account = 0)))
+        assertEquals(setOf(1L, 2L), show(book(listOf(3), account = ME + 1)))
+        assertEquals(setOf(1L, 2L), show(book(listOf(3)), picked.copy(folders = listOf(followed.copy(account = 0)))))
+    }
+
+    @Test
+    fun `another account in the book takes what was held, and its members are not kept`() {
+        assertEquals(setOf(1L, 2L, 3L), show(book(listOf(3))))
+        val theirs = book(listOf(3)).ownedBy(ME + 1)
+        assertNull(theirs.members(5))
+        assertEquals(setOf(1L, 2L), show(theirs))
+    }
+
+    @Test
     fun `a folder read half way, or gone, takes nothing away during use`() {
         assertEquals(setOf(1L, 2L, 3L, 4L), show(book(listOf(1, 2, 3, 4))))
         assertEquals(setOf(1L, 2L, 3L, 4L), show(book(listOf(3))))
@@ -70,11 +118,16 @@ class FolderGateTest {
     }
 
     @Test
-    fun `an id that now stands for another folder adds nothing`() {
-        show(book(listOf(2, 3)))
-        assertEquals(setOf(1L, 2L), show(book(listOf(8, 9), title = "Gossip")))
-        // A rename keeps the chats, so it is followed still.
-        assertEquals(setOf(1L, 2L, 8L), show(book(listOf(2, 8), title = "Carving")))
+    fun `an id that now carries another name adds nothing, one shared chat or not`() {
+        assertEquals(setOf(1L, 2L), show(book(listOf(2, 8, 9), title = "Gossip")))
+    }
+
+    @Test
+    fun `a rename seen happening keeps the folder followed`() {
+        val kept = AddedFolders.listed(listOf(followed), setOf(5), mapOf(5 to ("Woodwork" to "Carving")))
+        assertEquals("Carving", kept.single().name)
+        assertEquals("Woodwork", AddedFolders.listed(listOf(followed), setOf(5), mapOf(5 to ("Other" to "Carving"))).single().name)
+        assertTrue(AddedFolders.listed(listOf(followed), emptySet(), emptyMap()).isEmpty())
     }
 
     @Test
@@ -84,21 +137,47 @@ class FolderGateTest {
     }
 
     @Test
-    fun `the kids lock never follows a folder`() = runBlocking {
+    fun `the kids lock never follows a folder, on any surface`() {
         ChatGate.set(setOf(1L))
-        show(book(listOf(1, 2, 3)))
-        assertEquals(setOf(1L), ChatGate.browsingNow())
-        show(book(listOf(1, 2, 3, 4)))
-        // Every question a surface asks: Home, Chats, Search, the widget, the TV rows, the new video checks.
-        assertEquals(setOf(1L), ChatGate.browsingNow())
-        assertEquals(setOf(1L), ChatGate.awaitBrowsing())
-        assertEquals(setOf(1L), ChatGate.browsingWhenRead())
-        assertEquals(setOf(1L), ChatGate.readBrowsing()?.chats)
+        followed(folders = book(listOf(1, 2, 3)))
+        gate(setOf(1L, 2L, 3L))
+        surfaces(setOf(1L))
+        write(book(listOf(1, 2, 3, 4)))
+        gate(setOf(1L, 2L, 3L, 4L))
+        surfaces(setOf(1L))
         assertEquals(setOf(1L), ChatGate.allowed.value)
-        assertFalse(KidsLock.allows(ChatGate.awaitReady(), 4))
+        assertFalse(KidsLock.allows(runBlocking { ChatGate.awaitReady() }, 4))
         // A lock with nothing chosen stays shut.
         ChatGate.set(emptySet())
         assertEquals(emptySet<Long>(), ChatGate.browsingNow())
+    }
+
+    @Test
+    fun `every surface shows the picks and the folder, and loses only the folder when it is deleted`() {
+        val settings = followed(folders = book(listOf(3, 4)))
+        gate(setOf(1L, 2L, 3L, 4L))
+        surfaces(setOf(1L, 2L, 3L, 4L))
+        // The only folder is deleted in Telegram.
+        write(book(listOf(3, 4)).withInfo(emptyList()))
+        runBlocking { settings.listedFolders(emptySet()) }
+        gate(setOf(1L, 2L))
+        surfaces(setOf(1L, 2L))
+        assertEquals(emptyList<AddedFolder>(), runBlocking { settings.addedChats.first() }.folders)
+        // Its id comes back for another folder of the same name: not followed.
+        write(book(listOf(9)))
+        gate(setOf(1L, 2L))
+    }
+
+    @Test
+    fun `a sign out and a profile switch keep the picks and show nothing of the old folder`() {
+        followed(folders = book(listOf(3)))
+        gate(setOf(1L, 2L, 3L))
+        AddedChats.close()
+        FolderBooks.clear()
+        assertFalse(3L in AddedChats.ids.value.orEmpty())
+        // The next account in this profile reads the same folder id and name.
+        write(book(listOf(8), account = ME + 1))
+        gate(setOf(1L, 2L))
     }
 
     @Test
@@ -139,11 +218,11 @@ class FolderGateTest {
         assertEquals(setOf(2L), settings.addedChats.first().folders.single().leftOut)
         settings.addChat(2, "b")
         assertEquals(emptySet<Long>(), settings.addedChats.first().folders.single().leftOut)
-        settings.addFolder(AddedFolder(7, "Lectures"), listOf(AddedChat(9, "i")))
-        assertEquals(listOf(1L, 2L, 9L), settings.addedChats.first().chats.map { it.id }.sorted())
-        settings.dropAddedFolders(setOf(5, 7))
+        settings.addFolder(AddedFolder(7, "Lectures", account = ME))
+        assertEquals(listOf(1L, 2L), settings.addedChats.first().chats.map { it.id }.sorted())
+        settings.listedFolders(emptySet())
         assertEquals(emptyList<AddedFolder>(), settings.addedChats.first().folders)
-        assertEquals(listOf(1L, 2L, 9L), settings.addedChats.first().chats.map { it.id }.sorted())
+        assertEquals(listOf(1L, 2L), settings.addedChats.first().chats.map { it.id }.sorted())
     }
 
     @Test
@@ -161,13 +240,13 @@ class FolderGateTest {
     fun `garbage in the stored value is skipped`() {
         val random = java.util.Random(7)
         assertEquals(emptyList<AddedFolder>(), AddedFolders.decode(null))
-        assertEquals(emptyList<AddedFolder>(), AddedFolders.decode("x\n\t\t\n-1\t\tn\n0\t1\tn\n5\t1"))
+        assertEquals(emptyList<AddedFolder>(), AddedFolders.decode("x\n\t\t\t\n-1\t7\t\tn\n0\t7\t1\tn\n5\tme\t1\tn\n5\t7\t1"))
         repeat(500) {
             val bytes = ByteArray(random.nextInt(200)).also(random::nextBytes)
             AddedFolders.decode(String(bytes))
         }
-        val back = AddedFolders.decode("5\t3,x,,4\tWood\twork\n5\t\tagain")
-        assertEquals(listOf(AddedFolder(5, "Wood\twork", setOf(3L, 4L))), back)
+        val back = AddedFolders.decode("5\t7\t3,x,,4\tWood\twork\n5\t7\t\tagain")
+        assertEquals(listOf(AddedFolder(5, "Wood\twork", setOf(3L, 4L), account = 7)), back)
         val kept = listOf(followed.copy(leftOut = setOf(-100L, 2L)), AddedFolder(9, "two\nlines"))
         assertEquals(listOf(kept[0], AddedFolder(9, "two lines")), AddedFolders.decode(AddedFolders.encode(kept)))
     }
@@ -183,11 +262,16 @@ class FolderGateTest {
     @Test
     fun `no code outside the gate reads the ticks to decide what shows`() {
         val root = generateSequence(File(".").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
-        val direct = Regex("""(AddedChats\.choice|choice)(\.value)?\.ids\b""")
-        val own = setOf("AddedChats.kt", "GlobalSearchViewModel.kt")
+        val direct = Regex("""(AddedChats\.choice|choice|answer)(\.value)?\??\.(ids|chats)\b""")
+        // The gate itself, the two stores, and the picker, which writes the picks.
+        val own = setOf("AddedChats.kt", "SettingsStore.kt", "SettingsBook.kt", "AddChatsViewModel.kt", "AddChatsScreen.kt")
         val found = listOf("core", "ui", "app", "desktop").flatMap { File(root, "$it/src").walk().toList() }
             .filter { it.extension == "kt" && it.name !in own && !it.path.contains("Test") }
             .filter { direct.containsMatchIn(it.readText()) }
         assertEquals(emptyList<File>(), found)
+    }
+
+    private companion object {
+        const val ME = 7L
     }
 }

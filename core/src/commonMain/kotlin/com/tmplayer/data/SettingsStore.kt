@@ -1162,23 +1162,22 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
-     * Adds [folder] whole, from the empty folder page: its chats of now are ticked beside it. Only
-     * a picked choice changes, as [addChat].
+     * Adds [folder] whole, from the empty folder page, beside the picks, which stay as they are.
+     * Only a picked choice changes, as [addChat].
      */
-    suspend fun addFolder(folder: AddedFolder, members: List<AddedChat>) {
+    suspend fun addFolder(folder: AddedFolder) {
         prefs.edit { prefs ->
             if (AddedChats.modeOf(prefs[ADDED_CHATS_MODE]) != AddedMode.Picked) return@edit
-            val chats = members.fold(AddedChats.decode(prefs[ADDED_CHATS]), AddedChats::with)
-            prefs[ADDED_CHATS] = AddedChats.encode(chats)
             writeFolders(prefs, AddedFolders.decode(prefs[ADDED_FOLDERS]).filter { it.id != folder.id } + folder.copy(leftOut = emptySet()))
         }
     }
 
-    /** Stops following folders Telegram no longer has; the chats ticked stay. */
-    suspend fun dropAddedFolders(ids: Set<Int>) {
+    /** The followed folders once Telegram listed its folders ([AddedFolders.listed]); the picks stay. */
+    suspend fun listedFolders(there: Set<Int>, renamed: Map<Int, Pair<String, String>> = emptyMap()) {
         prefs.edit { prefs ->
             val now = AddedFolders.decode(prefs[ADDED_FOLDERS])
-            if (now.any { it.id in ids }) writeFolders(prefs, now.filter { it.id !in ids })
+            val next = AddedFolders.listed(now, there, renamed)
+            if (next != now) writeFolders(prefs, next)
         }
     }
 

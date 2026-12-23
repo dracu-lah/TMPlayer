@@ -785,10 +785,12 @@ class ChatListViewModel(
             publish()
             return
         }
+        val owner = session.myId()
+        if (!session.isCurrent()) return
         foldersGaveUp = false
         membership = found
         remembered = null
-        keepFolders(found)
+        keepFolders(found, owner)
         folderReads.markRead(asked)
         val current = chats
         if (current != null) {
@@ -813,34 +815,45 @@ class ChatListViewModel(
         val next = known.replacedBy(found)
         if (next == known) return
         if (membership != null) membership = next else remembered = next
-        keepFolders(found)
+        keepFolders(found, session.myId())
         chats = chats?.let(::foldered)
         publish()
     }
 
     /** Writes [found]'s members, and the folders as they are now, into the folder book. */
-    private fun keepFolders(found: com.tmplayer.data.FolderMembership) {
+    private fun keepFolders(found: com.tmplayer.data.FolderMembership, owner: Long) {
         val stamp = Accounts.stamp
         val infos = source.folderSummaries()
         viewModelScope.launch(bookWrites) {
             FolderBooks.update(stamp) { book ->
-                (if (infos.isEmpty()) book else book.withInfo(infos)).withMembers(found.members)
+                (if (infos.isEmpty()) book else book.withInfo(infos)).ownedBy(owner).withMembers(found.members)
             }
         }
     }
 
-    /** Follows renames, reorders, new and deleted folders into the book, members read or not. */
+    /** The folders' names as last listed, to see a rename happen. */
+    private var listedNames: Map<Int, String>? = null
+
+    /**
+     * Follows renames, reorders, new and deleted folders into the book, members read or not, and
+     * into the folders added whole. A list here is one Telegram really sent, so an empty one means
+     * there are none.
+     */
     private fun followFolderList() {
         viewModelScope.launch {
             source.folderLists.collect { infos ->
                 val stamp = Accounts.stamp
+                val before = listedNames
+                val names = infos.associate { it.id to it.title }
+                listedNames = names
+                val renamed = before.orEmpty().mapNotNull { (id, old) ->
+                    names[id]?.takeIf { it != old }?.let { id to (old to it) }
+                }.toMap()
                 viewModelScope.launch(bookWrites) {
-                    // A folder the book had and Telegram no longer lists was deleted: it is no
-                    // longer followed, so a later folder with its id starts from nothing.
-                    val there = infos.mapTo(HashSet()) { it.id }
-                    val gone = if (infos.isEmpty()) emptySet() else FolderBooks.load().folders.map { it.id }.filterTo(HashSet()) { it !in there }
                     FolderBooks.update(stamp) { it.withInfo(infos) }
-                    if (gone.isNotEmpty() && stamp.isCurrent) settings?.dropAddedFolders(gone)
+                    // A deleted folder is no longer followed, so a later one with its id starts
+                    // from nothing. Asked of the stored follows: the book may have dropped it first.
+                    if (stamp.isCurrent) settings?.listedFolders(names.keys, renamed)
                 }
             }
         }
@@ -1091,6 +1104,7 @@ class ChatListViewModel(
         dirtyFolders.clear()
         foldersGaveUp = false
         folderReads.reset()
+        listedNames = null
         _folderStatus.value = FolderStatus()
         pendingNewChats.clear()
         account = null
