@@ -134,6 +134,11 @@ accessibility and touch exploration listeners, the enabled services setting, res
 and nothing is composed again. Phones, tablets, dialogs and the player are untouched. A debug or
 preview build keeps the tree for `uiautomator dump` with `--ez semantics true`.
 
+**The end of Home** (`calmVertical` in `HomePane.kt`): a line under the last row (the favourites hint,
+the keep my place card, Edit Home) moves nothing while it is in sight whole, else by as little as
+shows it, never past the bar. Down where the list's last line is whole in sight is consumed: under it
+is only the room that lets the last row come up to the bar. A step under 1 px is no step (`StepList`).
+
 ## Television recipes (AN-1b, 2026-12-23)
 
 One each, in `Motion.kt`, `GlideScroll.kt` and `TabHighlight.kt`. Full: all. Subtle: short fades and

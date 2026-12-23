@@ -637,6 +637,8 @@ internal fun HomePane(
         val rowKeys by androidx.compose.runtime.rememberUpdatedState(remember(listed) { listed.mapTo(HashSet()) { it.key } })
         // Without the carousel the bar stands above the list rather than over it.
         val rowLine by androidx.compose.runtime.rememberUpdatedState(if (headerOnArt) barPx else 0f)
+        val lastRow by androidx.compose.runtime.rememberUpdatedState(listed.lastOrNull()?.key)
+        val focusRoom = with(density) { Tv.FocusClearance.toPx() }
         val calm = remember(barPx, listState) {
             calmVertical(barPx) { offset, size, container ->
                 val info = listState.layoutInfo
@@ -649,8 +651,19 @@ internal fun HomePane(
                     // rule took the whole page up by about a third of the screen every time the
                     // remote reached Play, banner half gone.
                     if (row.key == FEATURED_KEY) return@calmVertical minOf(top, 0f)
-                    // The hint under the rows is already in sight: the row above it stays put.
-                    if (row.key == "favourites-hint" && offset + size <= container) return@calmVertical 0f
+                    // A line under the last row (the hint, the keep my place card, Edit Home): in sight
+                    // whole, nothing moves; else by as little as shows it, never past the bar. The band's
+                    // rule threw the page up into the empty room under the list, a sliver of the last row
+                    // left over it (Mi TV, 2026-12-23).
+                    val last = info.visibleItemsInfo.firstOrNull { it.key == lastRow }
+                    if (last != null && row.index > last.index) {
+                        val foot = top + row.size
+                        return@calmVertical when {
+                            top < rowLine -> top - rowLine
+                            foot <= container -> 0f
+                            else -> minOf(foot - container + focusRoom, top - rowLine)
+                        }
+                    }
                     if (row.key !in rowKeys) return@calmVertical null
                     return@calmVertical top - rowLine
                 }
@@ -729,6 +742,15 @@ internal fun HomePane(
                                 if (event.key != Key.DirectionDown) return@onPreviewKeyEvent false
                                 if (focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) return@onPreviewKeyEvent true
                                 if (!listState.canScrollForward) return@onPreviewKeyEvent false
+                                // The last line is in sight whole: under it is only the room the last row
+                                // comes up by, and there is nothing to show by moving into it.
+                                val page = listState.layoutInfo
+                                val foot = page.visibleItemsInfo.lastOrNull()
+                                if (foot != null && foot.index == page.totalItemsCount - 1 &&
+                                    foot.offset - page.viewportStartOffset + foot.size <= page.viewportSize.height
+                                ) {
+                                    return@onPreviewKeyEvent true
+                                }
                                 // From the last row there is nothing to move into: the list shows what
                                 // is left under it (the favourites hint) but keeps the row whole, so the
                                 // next Left or Right does not have to bring it back.

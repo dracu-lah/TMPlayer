@@ -1,0 +1,181 @@
+package com.tmplayer.ui.browse
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.browse.rememberKeepPlaceCardState
+import com.tmplayer.data.FormFactor
+import com.tmplayer.data.HomeRow
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.OfflineHome
+import com.tmplayer.data.ResumeRecord
+import com.tmplayer.data.ShelfEntry
+import com.tmplayer.i18n.L
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.TMPlayerTheme
+import com.tmplayer.ui.theme.Tone
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The end of Home on a television (1.29.12): the lines under the last row are shown by as little
+ * movement as shows them whole, and Down on the last of them moves nothing into the empty room.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+class HomeEndTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    @After
+    fun tearDown() {
+        HomeFocusMemory.forget()
+        FormFactor.override(false)
+        Motion.reduced = false
+    }
+
+    private fun shelf(n: Int) = ShelfEntry.File(
+        MediaItem(
+            chatId = -5L, messageId = n.toLong(), fileId = n, title = "Clip $n", sizeBytes = 1_000_000_000, durationSec = 5_000,
+            mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 1_000, fileName = "Clip $n.mp4",
+        ),
+    )
+
+    private val rows = listOf(
+        // A downloaded video, so the offline banner has something to lead with.
+        HomeRow.Chat(-5L, "Clips", (1..6).map(::shelf), loaded = true),
+        HomeRow.Chat(-6L, "More", (11..16).map(::shelf), loaded = true),
+        HomeRow.Chat(-7L, "Last", (21..26).map(::shelf), loaded = true),
+    )
+
+    private val record = ResumeRecord(
+        chatId = -1L, messageId = 900, fileId = 900, title = "Harbour Notes", chatTitle = "Films",
+        sizeBytes = 900_000_000, durationSec = 6_000, positionMs = 600_000, durationMs = 6_000_000, updatedAt = 3,
+    )
+
+    private fun show(hint: Boolean = false, card: Boolean = false) {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val settings = com.tmplayer.data.SettingsStore(rule.activity.applicationContext)
+        if (!card) kotlinx.coroutines.runBlocking { settings.setKeepPlaceCardSeen() }
+        val root = rule.activity.window.decorView.parent
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            root, "ensureTouchMode",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            root, "windowFocusChanged",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+        )
+        // The carousel's hero is a downloaded video (offline Home), which needs no online metadata.
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalOfflineHome provides OfflineHome(true, downloads = listOf(record))) {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    OfflineHomeScope(rows) { shown ->
+                    HomePane(
+                        rows = shown,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        art = emptyMap(),
+                        chatTitle = { "Films" },
+                        start = 48.dp, end = 48.dp, bottom = 0.dp,
+                        onRowShown = {}, onArtWanted = {}, onResume = {}, onPlay = { _, _ -> },
+                        onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
+                        carouselOn = true,
+                        tvHeader = { _ -> androidx.compose.material3.Text("Page heading") },
+                        noFavourites = hint,
+                        keepPlace = if (card) rememberKeepPlaceCardState(settings, eligible = true, say = {}) else null,
+                    )
+                    }
+                }
+            }
+            }
+        }
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+    }
+
+    private fun press(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+    }
+
+    private fun focused(text: String): Boolean =
+        rule.onAllNodes(isFocused() and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun headingTop(): Float = (rule.onAllNodes(hasText("Last")).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y ?: Float.NaN)
+
+    private fun edit() = rule.onNodeWithText(L.homeEdit).fetchSemanticsNode().boundsInRoot
+
+    private fun end(hint: Boolean = false, card: Boolean = false) {
+        show(hint, card)
+        var downs = 0
+        while (!focused("Clip 21") && downs++ < 8) press(Key.DirectionDown)
+        assertTrue("on the last row", focused("Clip 21"))
+        val onRow = headingTop()
+        downs = 0
+        while (!focused(L.homeEdit) && downs++ < 6) press(Key.DirectionDown)
+        assertTrue("on Edit Home", focused(L.homeEdit))
+        val window = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val button = edit()
+        assertTrue("Edit Home is whole, got $button in $window", button.bottom <= window.bottom && button.height > 0f)
+        val moved = onRow - headingTop()
+        // Either nothing moved, or just far enough: the button then stands at the window's foot.
+        assertTrue(
+            "the page moved $moved, leaving the button at $button in $window",
+            // A row taller than the window has left it: then the button stands at the foot.
+            moved == 0f || ((moved.isNaN() || moved > 0f) && window.bottom - button.bottom <= 64f),
+        )
+        if (!hint && !card) assertEquals("the last row stays where it was", onRow, headingTop(), 1f)
+        val settled = headingTop() to edit()
+        repeat(2) { press(Key.DirectionDown) }
+        assertEquals("Down on Edit Home moves nothing", settled, headingTop() to edit())
+        assertTrue(focused(L.homeEdit))
+        downs = 0
+        while (!focused("Clip 2") && downs++ < 6) press(Key.DirectionUp)
+        assertTrue("Up returns to the last row", focused("Clip 2"))
+    }
+
+    @Test
+    fun `Down to Edit Home leaves the last row where it was`() = end()
+
+    @Test
+    fun `the same with the favourites hint`() = end(hint = true)
+
+    @Test
+    fun `the same with the keep my place card`() = end(card = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h240dp-land-television-night-xhdpi")
+    fun `the same with rows taller than the window`() = end(card = true, hint = true)
+}
