@@ -52,21 +52,26 @@ export function ActionRow(props: {
         setStep(s)
         while (s < BARE && row.scrollWidth > row.clientWidth + 1) setStep(++s)
     }
+    // Measured a frame later, outside Solid's batch: inside an effect a step does not reach the page before
+    // the next measure, and a resize observer may not change the row's own size inside its call.
+    let frame = 0
+    const soon = () => {
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(fit)
+    }
     onMount(() => {
-        let width = -1
-        let frame = 0
-        // Measured a frame later: a step changes the row's own size, which the observer may not do inside its call.
+        let measured = ''
         const watch = new ResizeObserver(() => {
-            if (row.clientWidth === width) return
-            width = row.clientWidth
-            cancelAnimationFrame(frame)
-            frame = requestAnimationFrame(fit)
+            const room = `${row.clientWidth} ${getComputedStyle(row).fontSize}`
+            if (room === measured) return
+            measured = room
+            soon()
         })
         watch.observe(row)
         onCleanup(() => (cancelAnimationFrame(frame), watch.disconnect()))
-        void document.fonts?.ready.then(fit)
+        void document.fonts?.ready.then(soon)
     })
-    createEffect(on(() => [props.play, !!props.download, !!props.trailer, !!props.trailerComing], fit, { defer: true }))
+    createEffect(on(() => [props.play, !!props.download, !!props.trailer, !!props.trailerComing], soon, { defer: true }))
     const dropped = () => [...(step() >= NO_LATER ? [props.watchLater] : []), ...(step() >= NO_WATCHED ? [props.watched] : [])]
     const lines = () => [...dropped(), ...props.more]
     const round = (a: RowAction) => <Round icon={a.icon} label={a.label} on={a.on} onClick={a.onClick} href={a.href} popup={a.popup} />
