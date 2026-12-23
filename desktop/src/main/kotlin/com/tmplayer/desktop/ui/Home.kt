@@ -498,7 +498,7 @@ internal fun HomeRowsView(
                             chatTitle = { titles[it].orEmpty() },
                             onPlay = { state.openPlayer(it, startFromBeginning = false) },
                             onDetails = { pick ->
-                                val show = pick.series
+                                val show = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
                                 if (show != null) {
                                     openSeries = show
                                 } else {

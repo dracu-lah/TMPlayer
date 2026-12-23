@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.online.KnownMedia
 import com.tmplayer.online.MetaInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -270,6 +271,33 @@ object HomeFeatured {
         }
         return out
     }
+
+    /**
+     * The series page [pick] opens, or null when it is no show's and its own page is the one. A
+     * lone episode (one from Continue watching) always gets one, whether or not Home's [rows] still
+     * hold it (sleepy_wolf, 1.29.11): the row's show with that episode, else the row's show of its
+     * name in its chat joined with it, else what [known] videos make of it, else a show of this one
+     * episode, which the series page fills from the chat.
+     */
+    fun showOf(pick: FeaturedPick, rows: List<HomeRow>, known: () -> Collection<MediaItem> = KnownMedia::all): Series? {
+        pick.series?.let { return it }
+        val item = pick.item
+        heldShows(rows).firstOrNull { show -> show.episodes.any { e -> e.copies.any { it.id == item.id } } }?.let { return it }
+        val alone = SeriesShelf.seriesOfOne(item) ?: return null
+        val held = heldShows(rows).firstOrNull { it.key == alone.key && it.cover.chatId == item.chatId }
+        return SeriesFill.merge(held ?: EpisodeGuide.seriesOf(item, known()) ?: alone, listOf(item))
+    }
+
+    private fun heldShows(rows: List<HomeRow>): Sequence<Series> = rows.asSequence()
+        .flatMap { row ->
+            when (row) {
+                is HomeRow.Recent -> row.entries.asSequence()
+                is HomeRow.Chat -> row.entries.asSequence()
+                else -> emptySequence()
+            }
+        }
+        .filterIsInstance<ShelfEntry.Show>()
+        .map { it.series }
 
     /**
      * Whether [item] has a picture of its own from Telegram: a thumbnail to fetch, or at least the
