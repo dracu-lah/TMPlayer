@@ -56,6 +56,8 @@ data class MediaItem(
      */
     val width: Int = 0,
     val height: Int = 0,
+    /** The year of the title where its copies name different ones ([TitleMerge]); never stored. */
+    val titleYear: Int? = null,
     /**
      * Every copy of this one film in the chat, this one among them, newest first, when the chat
      * posted it more than once (a 720p and a 1080p): see [SeriesShelf.arrange]. Empty for a file

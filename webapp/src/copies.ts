@@ -6,7 +6,7 @@
 import { createEffect, createRoot, createSignal } from 'solid-js'
 import { api } from './tg/rpc'
 import { form } from './form'
-import { apartIds, chooseCopy, chosenCopies, copyHabit, setApart, setCopyHabit, setTitle, titleOf, titles } from './store'
+import { apartIds, chooseCopy, chosenCopies, copyHabit, setApart, setCopyHabit, setTitle, syncedFixes, titleOf, titles } from './store'
 import { deviceMoved, slowKinds, type CopyContext, type CopyDevice, type PictureKind } from './tg/copyFit'
 import type { VideoItem } from './tg/types'
 
@@ -36,7 +36,7 @@ const deviceOf = (): CopyDevice => (form() === 'tv' ? 'tv' : form() === 'phone' 
 /** What the worker is told now. */
 export function copyContextNow(): CopyContext {
     const named = [...titles()].map(([id, title]) => ({ id, title })).sort((a, b) => (a.id < b.id ? -1 : 1))
-    return { device: deviceOf(), slow: browserSlow(), apart: [...apartIds()], chosen: [...chosenCopies()], habit: copyHabit(), titles: named }
+    return { device: deviceOf(), slow: browserSlow(), apart: [...apartIds()], chosen: [...chosenCopies()], habit: copyHabit(), titles: named, fixed: [...syncedFixes()].map(([id, lines]) => ({ id, lines })) }
 }
 
 let sent: Promise<void> = Promise.resolve()

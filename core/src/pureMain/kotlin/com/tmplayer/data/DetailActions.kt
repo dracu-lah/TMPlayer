@@ -63,6 +63,8 @@ enum class DetailAction {
 
     /** Undoes [SplitCopy]. */
     JoinCopies,
+    /** "Same video as...": join this card with another of a like name ([HandMerge]). */
+    SameVideoAs,
 
     /**
      * "Fix this video" (2026-12-05): one sheet for the name, the match (automatic, a TMDB title the
@@ -119,6 +121,10 @@ data class DetailContext(
     val grouped: Boolean = false,
     /** The viewer set this file apart already. */
     val separated: Boolean = false,
+    /** The viewer kept this card's years apart ([VideoCorrection.unmerged]). */
+    val unmerged: Boolean = false,
+    /** "Same video as..." makes sense for it ([HandMerge.offered]). */
+    val joinable: Boolean = false,
     /** A provider's poster and words are shown for it. */
     val matched: Boolean = false,
     /** The viewer turned the provider's match down already. */
@@ -196,10 +202,10 @@ object DetailActions {
         if (context.canRemoveFromHistory && (resuming || context.inContinue)) add(DetailAction.RemoveFromHistory)
         // Last, being repairs rather than things to do with the video. Each one has its undo.
         if (context.canCorrect) {
-            when {
-                context.separated -> add(DetailAction.JoinCopies)
-                context.grouped -> add(DetailAction.SplitCopy)
-            }
+            if (context.separated || context.unmerged) add(DetailAction.JoinCopies)
+            // Years kept apart can still leave copies of one year together, to be split further.
+            if (context.grouped && !context.separated) add(DetailAction.SplitCopy)
+            if (context.joinable && !context.demo) add(DetailAction.SameVideoAs)
             // Wrong or missing posters are the common complaint, so it is there even when lookups
             // found nothing: the sheet says plainly when they are off.
             // The demo's clips have no online match, and no title to correct.

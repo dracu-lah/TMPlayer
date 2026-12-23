@@ -424,7 +424,7 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
     const correctionsAll = [...groupBy([...a.corrections, ...b.corrections], correctionKey)]
         .flatMap(([key, all]) => {
             const kept = all.filter((c) => c.at >= removedAt('correction', key))
-            return kept.length ? [newest(kept, (c) => c.at, (c) => c.text)] : []
+            return kept.length ? [newest(kept, (c) => c.at, (c) => c.text.length, (c) => c.text)] : []
         })
         .sort((x, y) => y.at - x.at || (correctionKey(x) < correctionKey(y) ? -1 : 1))
     const corrections = correctionsAll.slice(0, MAX_CORRECTIONS)
