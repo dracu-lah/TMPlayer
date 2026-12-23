@@ -111,6 +111,15 @@ sealed interface HomeRow {
     }
 
     /**
+     * The viewer's Telegram folders as tiles that open Chats on that folder, the ones the Chats
+     * page shows as chips, in Telegram's order.
+     */
+    data class Folders(val folders: List<ChatFolderSummary>) : HomeRow {
+        override val key: String get() = HomeOrder.FOLDERS
+        override val total: Int get() = folders.size
+    }
+
+    /**
      * Home's chats' newest videos in one line, newest first, whichever chat they came from.
      *
      * @param starredOnly true when every chat it draws from is starred, which is what its heading
@@ -268,6 +277,9 @@ object HomeRows {
     /** Channels My channels holds at most: a row nobody scrolls past, and an editor that stays light. */
     const val CHANNELS_MAX = 100
 
+    /** The folders it takes for a Folders row: with one, its chip on Chats says it already. */
+    const val FOLDERS_MIN = 2
+
     /**
      * The channels My channels can show: the channels among [chats] that were added ([added], null
      * while every chat is), not archived and let through the kids lock ([allowed]). An 18+ channel is
@@ -346,6 +358,8 @@ object HomeRows {
         upNext: List<ResumeRecord> = emptyList(),
         /** [myChannels]' answer; empty is no row. */
         channels: List<ChatSummary> = emptyList(),
+        /** The folders the Chats page shows as chips; the row stands from [FOLDERS_MIN]. */
+        folders: List<ChatFolderSummary> = emptyList(),
     ): List<HomeRow> {
         val rows = buildDefault(
             if (upNext.isEmpty()) continueWatching else continueWatching + upNext, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
@@ -356,6 +370,16 @@ object HomeRows {
             // After Recently added, or where it would be: under Continue watching, else first.
             val after = maxOf(rows.indexOfFirst { it is HomeRow.Recent }, rows.indexOfFirst { it is HomeRow.Continue })
             rows.add(after + 1, HomeRow.MyChannels(mine, layout.channelsName))
+        }
+        val own = folders.distinctBy { it.id }
+        if (own.size >= FOLDERS_MIN) {
+            // Under My channels, or where that would be.
+            val after = maxOf(
+                rows.indexOfFirst { it is HomeRow.MyChannels },
+                rows.indexOfFirst { it is HomeRow.Recent },
+                rows.indexOfFirst { it is HomeRow.Continue },
+            )
+            rows.add(after + 1, HomeRow.Folders(own))
         }
         rows.addAll(listRows(lists))
         // Carousel, Continue watching and Recently added have switches the build reads above.
@@ -871,7 +895,7 @@ object HomeRows {
             is HomeRow.WatchLater -> row.copy(records = row.records.filterNot { gone(it.chatId, it.messageId) })
             is HomeRow.Listed -> row.copy(records = row.records.filterNot { !it.isShow && gone(it.chatId, it.messageId) })
             is HomeRow.NewEpisodes -> row.copy(episodes = row.episodes.filter { HomeFeatured.hasArt(it.item) })
-            is HomeRow.MyChannels -> return row
+            is HomeRow.MyChannels, is HomeRow.Folders -> return row
             is HomeRow.Chat -> if (!row.loaded) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             // The line saying no chosen chat is there stands as it is.
             is HomeRow.Recent -> if (!row.loaded || row.noneChosen) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
@@ -883,7 +907,7 @@ object HomeRows {
             is HomeRow.NewEpisodes -> kept.episodes.isEmpty()
             is HomeRow.Chat -> kept.entries.isEmpty()
             is HomeRow.Recent -> kept.entries.isEmpty()
-            is HomeRow.MyChannels -> false
+            is HomeRow.MyChannels, is HomeRow.Folders -> false
         }
         return if (empty) null else kept
     }

@@ -770,6 +770,7 @@ class GarbageInputTest {
                 MediaText.overviewOf(text, text, text)
                 MediaText.overviewOf("a.".repeat(1000) + text, "Show.S01E01.mkv", "Show")
             }
+            survive("FolderNames.split", text) { FolderNames.split(text) }
             survive("HomeOrder.parse", text) {
                 val order = HomeOrder.parse(text)
                 HomeOrder.arrange(listOf("continue", "recent", "chat-1"), order)

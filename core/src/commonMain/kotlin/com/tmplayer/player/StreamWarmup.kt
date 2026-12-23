@@ -464,7 +464,7 @@ object StreamWarmup {
                 is HomeRow.Recent -> if (row.loaded) row.entries.forEach(::addEntry)
                 is HomeRow.Chat -> if (row.loaded) row.entries.forEach(::addEntry)
                 is HomeRow.NewEpisodes -> row.episodes.forEach { out.add(it.item) }
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
             }
         }
         return out
