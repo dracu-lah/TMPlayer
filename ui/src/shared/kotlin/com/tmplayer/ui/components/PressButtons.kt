@@ -22,7 +22,7 @@ import com.tmplayer.ui.theme.Tone
 
 /*
  * The native buttons with the one press feel (MI5, owner 2026-12-08): Material's own filled, tonal
- * and outlined button sink to [Micro.PillPressScale] (0.97) over 100 ms and a round icon button to
+ * and outlined button sink to [Micro.PillPressScale] (0.98) over 100 ms and a round icon button to
  * [Micro.PressScale] (0.92), with no bounce and the ripple kept. The scale is [pressScale], so it is
  * off on a television and where motion is not allowed, and it is a graphics layer only: the button's
  * layout, and so every screenshot of it, is the same as Material's.
