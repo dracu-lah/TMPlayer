@@ -1,6 +1,6 @@
 import { createEffect, createResource, createSignal, on, onCleanup, Show } from 'solid-js'
 import { A, useSearchParams } from '@solidjs/router'
-import { PinIcon, Search01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft02Icon, PinIcon, Search01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { t } from '../i18n'
@@ -36,14 +36,26 @@ export const chatName = (c: { title: string; self: boolean }) => (c.self ? t('ch
  * the names. Each row has its star.
  */
 export function Chats() {
-    const [params, setParams] = useSearchParams<{ q?: string }>()
+    const [params, setParams] = useSearchParams<{ q?: string; folder?: string }>()
     const [partial, setPartial] = createSignal<ChatItem[]>([])
     const [chats, { refetch }] = createResource(() => call('chats', [false], { onEvent: (e) => void setPartial((e as ChatsEvent).chats) }))
     onBackOnline(() => chats.error && refetch())
+    // Home's Folders row narrows the list to one folder (`?folder=`); one Telegram no longer has leaves the whole list.
+    const folder = () => Number(params.folder) || 0
+    const [held, { refetch: refetchHeld }] = createResource(
+        () => folder() || false,
+        async (id) => {
+            const found = await call('folderChats', [id])
+            if (!found) setParams({ folder: undefined }, { replace: true })
+            return found
+        },
+    )
+    onBackOnline(() => held.error && refetchHeld())
+    const inFolder = () => (folder() && !held.error ? held.latest : undefined)
     // Refresh (WP-40): the button, a pull on a phone and coming back after 5 minutes hidden are one asked reload; the list on
     // screen stays while it runs (a resource keeps its last value), so the scroll stays.
     const refresh = useAskedRefresh(async () => {
-        await refetch()
+        await Promise.all([refetch(), folder() ? refetchHeld() : undefined])
         if (chats.error) throw chats.error
     })
     // Chats browses the viewer's own choice (HX27): a chat left out of it never shows here, though
@@ -59,6 +71,7 @@ export function Chats() {
     }
     const [archived] = createResource(archiveWanted, () => call('archivedChats', []) as Promise<ChatItem[]>)
     const list = () => {
+        if (folder()) return (inFolder()?.chats ?? []).filter((c) => addedShows(c.id))
         const extra = archived.error ? [] : (archived() ?? []).filter((c) => addedShows(c.id))
         return extra.length ? [...main(), ...extra] : main()
     }
@@ -100,11 +113,16 @@ export function Chats() {
         field?.focus()
     }
     // The first read of the list is a status line too (LS-27), merged with the asked refresh's: one region, Failed first.
-    const loadingStatus = (): WorkStatus => (chats.loading && !list().length ? { kind: 'loading', what: t('browse.loading_chats') } : idle)
+    const loadingStatus = (): WorkStatus => ((folder() ? held.loading : chats.loading) && !list().length ? { kind: 'loading', what: t('browse.loading_chats') } : idle)
     return (
         <>
             <div class="list-head">
-                <h1 class="page-title">{t('nav.chats')}</h1>
+                <Show when={folder()}>
+                    <A class="icon-button folder-back" href="/chats" aria-label={t('nav.chats')} title={t('nav.chats')}>
+                        <Icon icon={ArrowLeft02Icon} size={24} />
+                    </A>
+                </Show>
+                <h1 class="page-title" dir="auto">{folder() ? inFolder()?.folder.title : t('nav.chats')}</h1>
                 {/* The TV's bar holds its own (tv/index.tsx). */}
                 <div class="list-head-actions">
                     <RefreshButton busy={refresh.busy()} onRefresh={refresh.ask} />
@@ -129,7 +147,16 @@ export function Chats() {
                 </div>
             </Show>
             {/* Every chat removed from the picked set: a choice to make, not Telegram still sending the list. */}
-            <Show when={!chats.loading && !chats.error && !list().length}>
+            <Show when={held.error}>
+                <div class="notice error-notice">
+                    <p class="error" role="alert">{errorText(held.error)}</p>
+                    <button class="link" type="button" disabled={held.loading} onClick={() => !held.loading && void refetchHeld()}>{t('common.try_again')}</button>
+                </div>
+            </Show>
+            <Show when={folder() && !held.loading && !held.error && !list().length}>
+                <p class="muted">{t('browse.no_chats')}</p>
+            </Show>
+            <Show when={!folder() && !chats.loading && !chats.error && !list().length}>
                 <Show when={addedGate()?.size === 0 && chats()?.length} fallback={<p class="muted">{t('browse.no_chats')}</p>}>
                     <div class="notice home-none-chosen">
                         <p>{t('browse.no_chats_added')}</p>
