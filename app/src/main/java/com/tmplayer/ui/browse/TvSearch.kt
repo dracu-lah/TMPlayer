@@ -96,6 +96,7 @@ import com.tmplayer.ui.components.keepTopInSight
 import com.tmplayer.ui.components.pageKeys
 import com.tmplayer.ui.components.pageTile
 import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.softVerticalEdges
 import com.tmplayer.ui.components.rememberVoiceSearch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -345,8 +346,10 @@ internal fun TvSearchScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
                         .pageKeys(grid, pageTiles)
                         .testTag("search-results")
-                        // Melts into the page while more follows, never a hard line through a card.
-                        .bottomFade({ grid.canScrollForward }, CARD_CLEARANCE, Tone.background),
+                        // Melts into the page while more follows, never a hard line through a card, and at
+                        // the top once scrolled. The focused item stands [CARD_CLEARANCE] in: never faded.
+                        .bottomFade({ grid.canScrollForward }, CARD_CLEARANCE, Tone.background)
+                        .softVerticalEdges(Tone.background, CARD_CLEARANCE, atTop = { grid.canScrollBackward }),
                     // Under the top bar, which names the page and carries the clock, the field leads.
                     contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),

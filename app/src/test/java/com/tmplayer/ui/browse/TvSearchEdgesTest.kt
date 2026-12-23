@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -220,12 +221,15 @@ class TvSearchEdgesTest {
     }
 
     /** The last line of the results' list, as the page's colour is off it. */
-    private fun footOff(): Float {
+    private fun footOff(): Float = lineOff(foot = true)
+
+    /** The first or last line of the results' list, as the page's colour is off it. */
+    private fun lineOff(foot: Boolean): Float {
         val pixels = rule.onNodeWithTag("search-results").captureToImage().toPixelMap()
         val ground = pageColour
         var worst = 0f
         for (x in 0 until pixels.width) {
-            val at = pixels[x, pixels.height - 1]
+            val at = pixels[x, if (foot) pixels.height - 1 else 0]
             worst = maxOf(worst, abs(at.red - ground.red), abs(at.green - ground.green), abs(at.blue - ground.blue))
         }
         return worst
@@ -237,6 +241,24 @@ class TvSearchEdgesTest {
         open("harbour", resultsState())
         save("search-edges-foot.png")
         assertTrue("the foot is cut hard, off the page's colour by ${footOff()}", footOff() < 0.04f)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun theTopFadesOnceScrolled_andTheFocusedItemStandsUnderTheFade() {
+        open("harbour", resultsState())
+        // Far enough that something is cut by the list's top edge.
+        rule.onNodeWithTag("search-results").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 150f) }
+        rule.waitForIdle()
+        save("search-edges-top.png")
+        assertTrue("the top is cut hard, off the page's colour by ${lineOff(foot = false)}", lineOff(foot = false) < 0.04f)
+        focus(card(1))
+        save("search-edges-top-focus.png")
+        assertDrawnWhole("the focused card")
+        val list = rule.onNodeWithTag("search-results").fetchSemanticsNode().boundsInRoot
+        val clear = drawnAndShown().first.top - list.top
+        val fade = with(rule.density) { 16.dp.toPx() }
+        assertTrue("the focused card is $clear px under the list's top, the fade is $fade", clear >= fade - 0.5f)
     }
 }
 
