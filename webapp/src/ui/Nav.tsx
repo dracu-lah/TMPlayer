@@ -181,7 +181,8 @@ function YouMenu(props: { anchor: HTMLElement; sheet: boolean; onClose: () => vo
         if (props.leaving) return void (dialog.open && dialog.close())
         if (dialog.open) return
         // Opened again while it was going down: it comes back from where it is.
-        dialog.getAnimations().forEach((a) => a.cancel())
+        // Only the thrown slide (letGo): cancelling the stylesheet's transitions too would jump.
+        dialog.getAnimations().forEach((a) => 'transitionProperty' in a || a.cancel())
         dialog.style.transform = dialog.style.translate = ''
         dialog.showModal()
     })

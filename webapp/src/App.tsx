@@ -263,7 +263,7 @@ function Shell(props: ParentProps) {
             () => location.pathname,
             (to, from) => {
                 if (firstRoute) return void (firstRoute = false)
-                if (!playing()) queueMicrotask(() => enterPage(from ?? '', to))
+                if (!playing()) requestAnimationFrame(() => enterPage(from ?? '', to))
                 // The TV's remote walk is tv/focus.ts; the player has its own keys; a locked profile shows the picker.
                 if (form() === 'tv' || playing() || locked() || picker()) return
                 settleFocus()

@@ -15,13 +15,13 @@ function parts(page: Element): Element[] {
 }
 
 /** The card last pressed: its window bounds, read on the press down. */
-let origin: { rect: DOMRect; radius: string; at: number } | null = null
+let origin: { el: Element; rect: DOMRect; radius: string; at: number } | null = null
 
 function remember(e: Event) {
     if (e instanceof KeyboardEvent && e.key !== 'Enter') return
     const card = e.target instanceof Element ? e.target.closest('a.card, a.wide-card') : null
     const art = card?.querySelector('.card-art, .continue-art, .wide-card-art') ?? card
-    origin = art ? { rect: art.getBoundingClientRect(), radius: getComputedStyle(art).borderRadius || '12px', at: performance.now() } : null
+    origin = card && art ? { el: card, rect: art.getBoundingClientRect(), radius: getComputedStyle(art).borderRadius || '12px', at: performance.now() } : null
 }
 
 if (typeof document !== 'undefined') {
@@ -36,10 +36,13 @@ export function enterPage(from: string, to: string) {
     const page = document.querySelector('main.page')
     if (!page || reducedMotion()) return
     const card = origin && performance.now() - origin.at < FRESH_MS && to.startsWith('/video/') ? origin : null
+    // The address changes before the new page is drawn: wait, for as long as the press is fresh, until the pressed card is gone.
+    if (card && (page.contains(card.el) || !parts(page).length)) return void requestAnimationFrame(() => enterPage(from, to))
     origin = null
     const still = subtleMotion() || document.documentElement.dataset.form === 'tv'
     if (card && !still) {
-        for (const el of parts(page)) {
+        // The page itself where it may be: what it draws a moment later (a skeleton giving way) is inside the window too.
+        for (const el of page.querySelector(PINNED) ? parts(page) : [page]) {
             const box = el.getBoundingClientRect()
             const { rect } = card
             const window_ = `inset(${rect.top - box.top}px ${box.right - rect.right}px ${box.bottom - rect.bottom}px ${rect.left - box.left}px round ${card.radius})`

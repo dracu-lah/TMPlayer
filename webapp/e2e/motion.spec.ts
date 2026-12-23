@@ -52,7 +52,7 @@ async function measure(page: Page) {
 
 const CASES = [
     { name: 'Full', effects: 'full', reduce: false, sink: '0.98', thumb: '0.16s', dialog: '0.22s' },
-    { name: 'Subtle', effects: 'subtle', reduce: false, sink: '1', thumb: '0.1s', dialog: '0.1s' },
+    { name: 'Subtle', effects: 'subtle', reduce: false, sink: '1', thumb: '0.1s', dialog: '0.16s' },
     { name: 'Off', effects: 'off', reduce: false, sink: '1', thumb: '0s', dialog: '0s' },
     { name: 'reduced motion over Full', effects: 'full', reduce: true, sink: '1', thumb: '0s', dialog: '0s' },
 ] as const
