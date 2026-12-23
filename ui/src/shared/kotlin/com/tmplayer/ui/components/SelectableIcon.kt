@@ -46,8 +46,8 @@ import kotlin.math.sin
  * fill back to the outline, quicker than it came.
  *
  * The filled glyph is [TmIcons.selectedOf] the outline; an icon with no twin keeps its outline and
- * only takes the colour. The first draw does not animate, only a change does. Subtle only fades
- * the fill and Off lands at once ([rememberMotion]). Mirrored icons stay mirrored, since
+ * only takes the colour. The first draw does not animate, only a change does. Off lands at once
+ * ([rememberMotion]). Mirrored icons stay mirrored, since
  * both glyphs are drawn through their own painters in this layout's direction.
  *
  * @param tint the outline's colour, which the caller animates as it already did.
@@ -76,20 +76,6 @@ fun SelectableIcon(
     LaunchedEffect(selected, motion) {
         if (first[0]) {
             first[0] = false
-            return@LaunchedEffect
-        }
-        if (motion == Effects.Subtle && selected && body != null) {
-            // Subtle: the fill fades in whole, nothing dips or rises.
-            scale.snapTo(1f)
-            level.snapTo(1f)
-            shown.animateTo(1f, Motion.fade(motion))
-            return@LaunchedEffect
-        }
-        if (motion == Effects.Subtle && !selected && body != null) {
-            // And fades out the same way.
-            scale.snapTo(1f)
-            shown.animateTo(0f, Motion.fade(motion))
-            level.snapTo(0f)
             return@LaunchedEffect
         }
         if (motion != Effects.Full || body == null) {

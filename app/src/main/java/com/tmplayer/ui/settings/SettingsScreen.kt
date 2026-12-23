@@ -216,7 +216,6 @@ import com.tmplayer.ui.onboarding.SetupChoicesList
 import com.tmplayer.ui.onboarding.SetupPlace
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.theme.effectsDetail
-import com.tmplayer.ui.theme.effectsName
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.components.PressButton
@@ -1600,20 +1599,16 @@ fun SettingsScreen(
                         }
                     }
 
-                    // How much moves and is drawn: one row for motion, effects and glass. The same stepper on
-                    // both devices, Left and Right, OK takes the next one.
-                    item(key = "effects") {
-                        val levels = com.tmplayer.data.Effects.entries
+                    // How much moves and is drawn: one switch for motion, effects and glass.
+                    switchItem(key = "effects") {
                         val still = com.tmplayer.ui.theme.rememberReducedMotion()
-                        StepperRow(
+                        val on = effects != com.tmplayer.data.Effects.Off
+                        ToggleRow(
                             title = s.settingsEffects,
                             subtitle = s.effectsDetail(effects, still),
-                            value = s.effectsName(effects),
                             icon = TmIcons.Frames,
-                            canDecrease = effects.ordinal > 0,
-                            canIncrease = effects.ordinal < levels.lastIndex,
-                            onStep = { direction -> levels.getOrNull(effects.ordinal + direction)?.let { next -> scope.launch { settings.setEffects(next) } } },
-                            onWrap = { scope.launch { settings.setEffects(levels.first()) } },
+                            checked = on,
+                            onToggle = { scope.launch { settings.setEffects(if (on) com.tmplayer.data.Effects.Off else com.tmplayer.data.Effects.Full) } },
                         )
                     }
                     // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).

@@ -194,7 +194,7 @@ fun rememberLessMotion(): Boolean = rememberReducedMotion() || Motion.reduced
  * scale in the graphics layer, so nothing reflows. Nothing happens on a television (the focus
  * ring and scale say where the remote is, and a press that shrinks the focused tile reads as the
  * focus jumping) or where motion is not allowed ([rememberMotionAllowed]: Reduce motion, the
- * system's animations off) or only fades (Subtle). The clickable's ripple stays.
+ * system's animations off). The clickable's ripple stays.
  */
 @Composable
 fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.PressScale): Modifier {
@@ -214,7 +214,7 @@ fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.Pr
 
 /**
  * An icon that changes in place: the old one shrinks and fades as the new one grows in, for a
- * toggle such as rows or tiles. Its colour cross-fades too. Subtle only fades; Off snaps.
+ * toggle such as rows or tiles. Its colour cross-fades too. Off snaps.
  */
 @Composable
 fun SwapIcon(icon: ImageVector, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {

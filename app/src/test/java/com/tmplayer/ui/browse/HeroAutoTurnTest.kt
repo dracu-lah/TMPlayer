@@ -115,9 +115,9 @@ class HeroAutoTurnTest {
     private fun up(key: Key) = rule.onNode(isRoot()).performKeyInput { keyUp(key) }
 
     @Test
-    fun `a weak stick with heavy effects off turns after seven seconds, the remote still on Play`() {
+    fun `a weak stick turns after seven seconds, the remote still on Play`() {
         Motion.lowEnd = true
-        Motion.level = com.tmplayer.data.Effects.Subtle
+        Motion.level = com.tmplayer.data.Effects.Full
         Motion.lowEnd = true
         open()
         pass(Motion.HeroAdvanceMs - 500)

@@ -76,24 +76,24 @@ class DesktopEffectsTest {
     }
 
     @Test
-    fun `one row picks Full, Subtle or Off and the glass and effects follow, with no question asked`() = runComposeUiTest {
+    fun `one switch turns motion, glass and effects off and on again, with no question asked`() = runComposeUiTest {
         Motion.lowEnd = true
         SystemDefaults.followEffects(scope, settings)
         setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
         waitForIdle()
-        assertTrue("Full by default on a slow computer too", Frost.on && Motion.heavy)
-        onNode(hasText(L.settingsEffectsSubtle)).performScrollTo()
+        assertTrue("on by default on a slow computer too", Frost.on && Motion.heavy)
+        onNode(hasText(L.settingsEffects)).performScrollTo()
         File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("row-desktop.png").writeBytes(
             Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
         )
 
-        onNode(hasText(L.settingsEffectsSubtle)).performScrollTo().performClick()
-        waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Subtle }
+        onNode(hasText(L.settingsEffects)).performClick()
+        waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Off }
         assertFalse(Frost.on)
         assertFalse(Motion.heavy)
-        assertEquals(Effects.Subtle, runBlocking { settings.effectsChoice.first() })
+        assertEquals(Effects.Off, runBlocking { settings.effectsChoice.first() })
 
-        onNode(hasText(L.settingsEffectsFull)).performScrollTo().performClick()
+        onNode(hasText(L.settingsEffects)).performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Full }
         assertTrue(Frost.on && Motion.heavy)
     }
@@ -102,10 +102,10 @@ class DesktopEffectsTest {
     fun `the weak device card is drawn for the desktop`() = runComposeUiTest {
         setContent {
             TmMaterialTheme(dark = true) {
-                Surface { com.tmplayer.ui.browse.EffectsCard(onUse = {}, onClose = {}, start = 48.dp, end = 48.dp) }
+                Surface { com.tmplayer.ui.browse.EffectsCard(onOff = {}, onKeep = {}, start = 48.dp, end = 48.dp) }
             }
         }
-        onNode(hasText(L.settingsEffectsCardUse)).assertExists()
+        onNode(hasText(L.settingsEffectsCardOff)).assertExists()
         File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("card-desktop.png").writeBytes(
             Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
         )

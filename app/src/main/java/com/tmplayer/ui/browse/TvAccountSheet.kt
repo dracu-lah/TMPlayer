@@ -189,7 +189,7 @@ internal fun TvAccountSheet(
                 AnimatedVisibility(
                     visible = shown,
                     modifier = Modifier.align(Alignment.CenterEnd),
-                    // Full slides; Subtle only fades.
+                    // Slides with animations on; Off stands.
                     enter = when {
                         reduced -> fadeIn(tween(0))
                         slides -> slideInHorizontally(tween(SHEET_IN_MS)) { it }

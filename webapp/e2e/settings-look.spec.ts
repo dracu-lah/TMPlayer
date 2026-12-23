@@ -1,4 +1,4 @@
-// WP-60: Animations and effects (Full, Subtle, Off; the system's animations off wins), High contrast
+// WP-60: Animations and effects (one switch; the system's animations off wins), High contrast
 // (Automatic follows the system, On and Off are the viewer's word), forced colours, the field edge token, and the Subtitles and audio page with the player's look.
 import { expect, test, type Page } from '@playwright/test'
 
@@ -9,25 +9,19 @@ async function choose(page: Page, group: RegExp | string, word: string) {
     await page.getByRole('radiogroup', { name: group }).locator('label', { hasText: new RegExp(`^${word}$`) }).click()
 }
 
-test('Animations and effects: Off and Subtle mark the page, Full leaves it to the system, whose stillness wins', async ({ page }) => {
-    const effects = 'Animations and effects'
+test('Animations and effects: off marks the page, on leaves it to the system, whose stillness wins', async ({ page }) => {
     const mark = () => page.evaluate(() => document.documentElement.dataset.motion ?? '')
-    const chosen = page.getByRole('radiogroup', { name: effects }).locator('label.on')
+    const row = page.getByRole('switch', { name: /^Animations and effects/ })
     await page.goto('/settings/appearance')
-    await expect(page.getByRole('radiogroup', { name: effects })).toBeVisible()
-    await expect(chosen).toHaveText('Full')
+    await expect(row).toBeChecked()
     expect(await mark()).toBe('')
     expect(await navTransition(page)).not.toBe('0s')
 
-    await choose(page, effects, 'Off')
+    await row.click()
     await expect.poll(mark).toBe('reduce')
     expect(await navTransition(page)).toBe('0s')
 
-    await choose(page, effects, 'Subtle')
-    await expect.poll(mark).toBe('subtle')
-    expect(await navTransition(page)).not.toBe('0s')
-
-    await choose(page, effects, 'Full')
+    await row.click()
     await expect.poll(mark).toBe('')
     expect(await navTransition(page)).not.toBe('0s')
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -35,9 +29,9 @@ test('Animations and effects: Off and Subtle mark the page, Full leaves it to th
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await expect.poll(() => navTransition(page)).not.toBe('0s')
     // The choice is kept over a reload.
-    await choose(page, effects, 'Off')
+    await row.click()
     await page.reload()
-    await expect(chosen).toHaveText('Off')
+    await expect(row).not.toBeChecked()
     await expect.poll(mark).toBe('reduce')
 })
 

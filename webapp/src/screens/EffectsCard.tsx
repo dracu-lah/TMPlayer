@@ -15,7 +15,7 @@ const stored = () => {
     }
 }
 
-/** Home's card on a weak device: everything is on, and it may run smoother with the recommended settings. */
+/** Home's card on a weak device: everything is on, and it may run smoother with them off. */
 export function EffectsCard() {
     const [closed, setClosed] = createSignal(stored())
     const close = () => {
@@ -40,8 +40,8 @@ export function EffectsCard() {
                     <p>{t('settings.effects_card_body')}</p>
                 </div>
                 <div class="keep-place-buttons">
-                    <button type="button" class="link" onClick={close}>{t('common.close')}</button>
-                    <button type="button" class="primary" onClick={() => { setSetting('effects', 'subtle'); close() }}>{t('settings.effects_card_use')}</button>
+                    <button type="button" class="link" onClick={close}>{t('settings.effects_card_keep')}</button>
+                    <button type="button" class="primary" onClick={() => { setSetting('effects', 'off'); close() }}>{t('settings.effects_card_off')}</button>
                 </div>
             </section>
         </Show>

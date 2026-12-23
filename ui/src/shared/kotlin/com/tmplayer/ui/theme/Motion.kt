@@ -101,8 +101,8 @@ object Motion {
 
     /**
      * What a small control may do: the setting, or [Effects.Off] where the system's animations are
-     * off, which wins. [Effects.Full] moves things (press, slide, draw), [Effects.Subtle] only
-     * fades them, [Effects.Off] snaps.
+     * off, which wins. [Effects.Full] moves and fades things (press, slide,
+     * draw), [Effects.Off] snaps.
      */
     fun shown(level: Effects, systemStill: Boolean): Effects = if (systemStill) Effects.Off else level
 
@@ -195,18 +195,10 @@ object Motion {
 
     /**
      * The one answer for the costly effects: the slide between tabs, the picture fade-in and the
-     * moving shimmer. [Effects.Subtle] leaves them out on a [lowEnd] device. The hero turns by
-     * itself unless [reduced]. The system's animations off are asked where each one is drawn
-     * ([rememberMotionAllowed]).
+     * moving shimmer, on unless the setting is Off. The system's animations off are asked where each
+     * one is drawn ([rememberMotionAllowed]).
      */
-    val heavy: Boolean get() = heavyAllowed(level, lowEnd)
-
-    /** [heavy], pure, so a test holds every combination. */
-    fun heavyAllowed(level: Effects, lowEnd: Boolean): Boolean = when (level) {
-        Effects.Full -> true
-        Effects.Subtle -> !lowEnd
-        Effects.Off -> false
-    }
+    val heavy: Boolean get() = level == Effects.Full
 
     /**
      * The one answer to "may this move?": on unless the setting is Off or the system's animations

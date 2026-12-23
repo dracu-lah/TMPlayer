@@ -168,7 +168,7 @@ internal fun FeaturedCarousel(
         val upSource = rememberHeroSource(up, chatTitle(up.item.chatId), rememberFeaturedMetaState(up).value)
         val tint = rememberHeroPageTint(upSource, com.tmplayer.ui.components.edgeDrawnWidth)
         val motion = rememberHeroTurnMotion()
-        // A turn that cuts (Subtle, or a weak device) fades the new page in instead of sliding.
+        // A turn that cuts fades the new page in instead of sliding.
         val arriving = remember { Animatable(1f) }
 
         val still = rememberReducedMotion() || Motion.reduced
