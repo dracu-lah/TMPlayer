@@ -1003,13 +1003,34 @@ internal fun BrowseScreen(
                             }
                             // The top bar names the page; the search line carries its buttons.
                             Spacer(Modifier.height(4.dp))
-                            SearchRow(query = query, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
+                            SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
                             Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
                         }
                         // Up from the top of the list reaches the chips, and Up again the search.
                         if (tab.onChatsPage) chatChips(tab)
 
-                        if (visible.isEmpty()) {
+                        // The Chats page's words find videos too, under the chats (CH-1). A phone's
+                        // Chats search is the search page itself.
+                        val videos = if (!touch && tab.onChatsPage) {
+                            tvChatsVideoRows(
+                                query = query,
+                                filter = chatFilter,
+                                source = videoSearch,
+                                onSearched = onSearched,
+                                chats = data.chats,
+                                watch = homeWatch,
+                                pageOpen = details.top != null || held != null,
+                                onOpenMedia = openMedia,
+                                onPlayMedia = onPlayMedia,
+                                onOpenChat = onOpenChat,
+                                onMessage = onMessage,
+                                onDownloadSeason = downloadFromSearch,
+                            )
+                        } else {
+                            emptyList()
+                        }
+
+                        if (visible.isEmpty() && videos.isEmpty()) {
                             EmptyTab(
                                 tab,
                                 query,
@@ -1029,6 +1050,7 @@ internal fun BrowseScreen(
                             }
                             ChatSection(
                                 chats = visible,
+                                foot = videos,
                                 favorites = favorites,
                                 sort = chatSort,
                                 // Telegram's own list is ordered by recency: when the list below
@@ -2257,6 +2279,8 @@ internal fun HeaderAction(
 @Composable
 private fun SearchRow(
     query: String,
+    /** What the field says it searches: chats, or on the Chats page chats and videos (CH-1). */
+    placeholder: String,
     insets: BrowseInsets,
     onQuery: (String) -> Unit,
     /** The page's own buttons at the end of the line, where the bar has taken the heading's place. */
@@ -2281,7 +2305,7 @@ private fun SearchRow(
         TvSearchField(
             value = query,
             onValueChange = onQuery,
-            placeholder = s.browseSearchChats,
+            placeholder = placeholder,
             modifier = Modifier.weight(1f).focusRequester(searchField),
             editRequests = keyboardRequests,
         )
@@ -2768,6 +2792,8 @@ internal fun ChatSection(
     onStar: (ChatSummary) -> Unit = {},
     onStarDone: () -> Unit = {},
     listState: LazyListState = com.tmplayer.ui.components.rememberAheadListState(column = true),
+    /** Full width lines under the last chat: the videos of the Chats search (CH-1). */
+    foot: List<FootRow> = emptyList(),
 ) {
     val s = LocalStrings.current
     val rowsAreFullBleed = isTouch()
@@ -2948,6 +2974,7 @@ internal fun ChatSection(
                             MoreChatsFoot(paging, onMoreChats)
                         }
                     }
+                    gridItems(foot, key = { it.key }, span = { GridItemSpan(maxLineSpan) }, contentType = { "foot" }) { it.content() }
                 }
             }
 
@@ -2995,6 +3022,7 @@ internal fun ChatSection(
                             MoreChatsFoot(paging, onMoreChats, Modifier.padding(horizontal = if (rowsAreFullBleed) insets.start else 0.dp))
                         }
                     }
+                    items(foot, key = { it.key }, contentType = { "foot" }) { it.content() }
                 }
             }
 
@@ -3072,7 +3100,7 @@ internal object ChatListReturn {
 }
 
 /** Columns of chat rows on a television, and the gap between them. */
-private const val TV_CHAT_COLUMNS = 2
+internal const val TV_CHAT_COLUMNS = 2
 private val TV_CHAT_COLUMN_GAP = 20.dp
 
 /** How many frames after coming back from a chat its card is held against other claims. */

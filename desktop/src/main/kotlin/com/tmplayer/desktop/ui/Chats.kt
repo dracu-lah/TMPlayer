@@ -153,6 +153,8 @@ fun ChatsPage(
             if (waiting > 0) toast(s.chatsRefreshWait(waiting))
         }
     }
+    // A show found under the Chats search, its page over the list.
+    var openSeries by remember { mutableStateOf<com.tmplayer.data.Series?>(null) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         // The chat list keeps itself live on its own (HX44): titles, photos, order, unread counts,
@@ -175,7 +177,8 @@ fun ChatsPage(
                 SearchField(
                     query = query,
                     onQuery = { query = it },
-                    placeholder = s.chatsSearch,
+                    // On the Chats page the words find videos too (CH-1); Favourites lists chats alone.
+                    placeholder = if (favouritesOnly) s.chatsSearch else s.searchAllChats,
                     focus = state.searchFocus,
                     modifier = Modifier.widthIn(min = 160.dp, max = 280.dp),
                     onDown = { nav.focus(0) },
@@ -217,7 +220,8 @@ fun ChatsPage(
             val filter = state.chatFilter
             val sort = state.chatSort
             val visible = com.tmplayer.ui.browse.rememberFilteredChats(data.chatsFor(section), section, favourites, query, filter, sort, chatFolder)
-            if (visible.isEmpty()) {
+            val videos = if (favouritesOnly) emptyList() else desktopChatsVideoRows(state, query, filter, data.chats) { openSeries = it }
+            if (visible.isEmpty() && videos.isEmpty()) {
                 val folderRead = chatFolder?.let { folderStatus.read(it) }
                 val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead)
                 EmptyNote(
@@ -261,6 +265,7 @@ fun ChatsPage(
                     nav.focus(visible.indexOfFirst { it.id == back })
                 }
                 ChatList(
+                    foot = videos,
                     chats = visible,
                     favourites = favourites,
                     listState = listState,
@@ -297,6 +302,7 @@ fun ChatsPage(
             }
         }
     }
+    openSeries?.let { series -> SeriesPage(state, series, rememberSeriesWatch(state), onClose = { openSeries = null }) }
     com.tmplayer.ui.components.AskedRefreshLine(
         status = asked.status,
         onRetry = refreshChats,
@@ -421,6 +427,8 @@ internal fun ChatList(
     /** The wide window's grid, and the surface the keyboard follows between it and the list. */
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
     surface: SwitchingSurface = remember(listState, gridState) { SwitchingSurface(ListSurface(listState), GridSurface(gridState, { 0 }, { Int.MAX_VALUE })) },
+    /** Full width lines under the last chat: the videos of the Chats search (CH-1). */
+    foot: List<com.tmplayer.ui.browse.FootRow> = emptyList(),
 ) {
     val more = paging.more && !paging.loading && paging.failure == null
     // A narrow window keeps the rows. A wide one has room for two or more columns of cards, so the
@@ -465,6 +473,7 @@ internal fun ChatList(
                 if (paging.loading || paging.failure != null) {
                     item(key = "more-chats", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "more-chats") { footer() }
                 }
+                foot.forEach { row -> item(key = row.key, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "foot") { row.content() } }
             }
             ScrollToTop(gridState)
             FastScroller(gridState, label = label) {
@@ -502,6 +511,7 @@ internal fun ChatList(
                 if (paging.loading || paging.failure != null) {
                     item(key = "more-chats", contentType = "more-chats") { footer() }
                 }
+                foot.forEach { row -> item(key = row.key, contentType = "foot") { row.content() } }
             }
             ScrollToTop(listState)
             // The hold to scroll handle on a long list (the letter in its bubble when listed by name),
@@ -658,7 +668,7 @@ private fun ChatRowMenu(
 }
 
 /** How far a chat row's avatar sits in from the row's own edge. */
-private val ChatRowInset = 12.dp
+internal val ChatRowInset = 12.dp
 
 /** The narrowest a chat card gets in the wide layout, and the gap between cards. */
 private val ChatCardMin = 340.dp

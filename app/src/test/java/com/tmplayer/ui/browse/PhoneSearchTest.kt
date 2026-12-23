@@ -242,6 +242,21 @@ class PhoneSearchTest {
     }
 
     @Test
+    fun `opened from Chats the field says it searches chats and videos, and the videos stand by themselves`() {
+        val groups = listOf(ResultGroup("g", listOf(video(1, "Night.Train.2019.mkv"))))
+        open("", found = GlobalSearchState(chatsFirst = true, endReached = true, groups = groups))
+        rule.onNodeWithText(com.tmplayer.i18n.L.searchAllChats).assertExists()
+        shot("phone-chats-search-field.png")
+    }
+
+    @Test
+    fun `opened from Chats with words, the videos are there with no chat found`() {
+        val groups = listOf(ResultGroup("g", listOf(video(1, "Night.Train.2019.mkv"))))
+        open("night train", found = GlobalSearchState(chatsFirst = true, endReached = true, groups = groups))
+        shot("phone-chats-search.png")
+    }
+
+    @Test
     fun `words that find nothing still say so`() {
         open("zebra")
         rule.onNodeWithText("No video in your chats matches “zebra”").assertIsDisplayed()

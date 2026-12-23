@@ -52,14 +52,15 @@ class BoundedRedrawTest {
             )
         }
         rule.waitForIdle()
-        drawnOn = null
-        draws = 0
     }
 
-    /** The page drawn again on [canvas], as a new frame would. */
-    private fun drawOn(canvas: android.graphics.Canvas) = rule.runOnUiThread {
+    /** The page drawn again on [canvas], as a new frame would: how often, and on what. The window's own next frame does not count. */
+    private fun drawOn(canvas: android.graphics.Canvas): Pair<Int, android.graphics.Canvas?> = rule.runOnUiThread {
+        drawnOn = null
+        draws = 0
         view.invalidate()
         view.draw(canvas)
+        draws to drawnOn
     }
 
     @Test
@@ -67,10 +68,9 @@ class BoundedRedrawTest {
         show()
         val window = RenderNode("window").apply { setPosition(0, 0, view.width, view.height) }
         val canvas = window.beginRecording()
-        drawOn(canvas)
+        val (times, inside) = drawOn(canvas)
         window.endRecording()
-        val inside = drawnOn
-        assertEquals(1, draws)
+        assertEquals(1, times)
         assertTrue("$inside", inside is RecordingCanvas)
         assertNotSame(canvas, inside)
         assertEquals(48, inside!!.width)
@@ -81,8 +81,8 @@ class BoundedRedrawTest {
     fun `on a bitmap it is drawn as usual`() {
         show()
         val canvas = android.graphics.Canvas(Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888))
-        drawOn(canvas)
-        assertEquals(1, draws)
-        assertTrue("$drawnOn", drawnOn !is RecordingCanvas)
+        val (times, on) = drawOn(canvas)
+        assertEquals(1, times)
+        assertTrue("$on", on !is RecordingCanvas)
     }
 }

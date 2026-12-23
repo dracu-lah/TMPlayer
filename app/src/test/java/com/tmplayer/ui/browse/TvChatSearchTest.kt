@@ -1,6 +1,18 @@
 package com.tmplayer.ui.browse
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import com.tmplayer.data.AllChatsCursor
+import com.tmplayer.data.AllChatsPage
+import com.tmplayer.data.MediaItem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -69,12 +81,23 @@ class TvChatSearchTest {
         Motion.reduced = false
     }
 
-    private fun open() {
+    private val video = MediaItem(
+        chatId = -1, messageId = 1, fileId = 1, title = "Night.Train.2019.1080p.mkv", sizeBytes = 900_000_000,
+        durationSec = 5_400, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 1,
+        fileName = "Night.Train.2019.1080p.mkv",
+    )
+
+    /** What was asked of Telegram. */
+    private val asked = mutableListOf<String>()
+
+    private fun open(found: List<MediaItem> = emptyList()) {
         runBlocking { settings().setChatFilter(ChatFilter.All.name) }
         FormFactor.override(true)
         Motion.reduced = true
         rule.setContent {
             TMPlayerTheme {
+                // The app's own ground, so the pictures read as the television does.
+                Box(Modifier.fillMaxSize().background(com.tmplayer.ui.theme.Tone.background)) {
                 BrowseScreen(
                     state = UiState.Content(BrowseData(chats)),
                     favorites = emptySet(),
@@ -85,7 +108,12 @@ class TvChatSearchTest {
                     onOpenSettings = {},
                     tvNav = nav,
                     picked = BrowseSection.of(BrowseTab.Chats),
+                    videoSearch = VideoSearchSource { query, _, _ ->
+                        asked += query
+                        AllChatsPage(found, AllChatsCursor(videoDone = true, documentDone = true))
+                    },
                 )
+                }
             }
         }
         val viewRoot = rule.activity.window.decorView.parent
@@ -104,6 +132,14 @@ class TvChatSearchTest {
         repeat(4) { Thread.sleep(30); rule.waitForIdle() }
     }
 
+    /** Past the pause after the last letter, when Telegram is asked, and its answer drawn. */
+    private fun pause() {
+        repeat(6) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            settle()
+        }
+    }
+
     private fun type(text: String) {
         for (letter in text) {
             rule.onNode(hasSetTextAction()).performTextInput(letter.toString())
@@ -114,9 +150,10 @@ class TvChatSearchTest {
     @Test
     fun `typing past the last match keeps the field and every letter`() {
         open()
-        rule.onNodeWithText(L.browseSearchChats).performClick()
+        rule.onNodeWithText(L.searchAllChats).performClick()
         settle()
         type("filmxyz")
+        pause()
         rule.onNodeWithText(L.searchAllChats).assertExists()
         rule.onNode(hasSetTextAction()).assertIsFocused()
         rule.onNode(hasSetTextAction()).assertTextContains("filmxyz")
@@ -125,13 +162,50 @@ class TvChatSearchTest {
     @Test
     fun `the empty page's button is reached by pressing down from the field`() {
         open()
-        rule.onNodeWithText(L.browseSearchChats).performClick()
+        rule.onNodeWithText(L.searchAllChats).performClick()
         settle()
         type("xyz")
+        pause()
         repeat(2) {
             rule.onAllNodes(isRoot())[0].performKeyInput { pressKey(Key.DirectionDown) }
             settle()
         }
         rule.onNodeWithText(L.searchAllChats).assertIsFocused()
+    }
+
+    private fun videos() = rule.onAllNodes(hasTestTag(TV_CHATS_VIDEO_TAG)).fetchSemanticsNodes()
+
+    private fun save(name: String) {
+        val file = java.io.File("../build/device-test/review/$name").absoluteFile
+        file.parentFile?.mkdirs()
+        val bitmap = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun `with no chat found the videos stand there by themselves`() {
+        open(listOf(video))
+        rule.onNodeWithText(L.searchAllChats).performClick()
+        settle()
+        type("n")
+        pause()
+        assertTrue("one letter asks nothing", asked.isEmpty() && videos().isEmpty())
+        type("ight train")
+        pause()
+        assertEquals("one card", 1, videos().size)
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        save("tv-chats-search-videos.png")
+    }
+
+    @Test
+    fun `chats come first, then the videos`() {
+        open(listOf(video.copy(title = "Film.Night.2019.mkv", fileName = "Film.Night.2019.mkv")))
+        rule.onNodeWithText(L.searchAllChats).performClick()
+        settle()
+        type("film")
+        pause()
+        val chat = rule.onNodeWithText("Film Club").fetchSemanticsNode().boundsInRoot
+        assertTrue("the video is under the chat", videos().single().boundsInRoot.top >= chat.bottom)
+        save("tv-chats-search-both.png")
     }
 }
