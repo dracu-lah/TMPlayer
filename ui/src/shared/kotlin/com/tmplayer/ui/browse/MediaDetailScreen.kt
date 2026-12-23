@@ -806,9 +806,8 @@ private fun ProtectedNote(item: MediaItem, modifier: Modifier = Modifier) {
 }
 
 /**
- * Play (or Resume, with no time inside) and its actions. A phone held upright: one row
- * ([PortraitActionRow]) with the resume line under it. Elsewhere: the round Download beside Play, then the bar of at most four actions (Watch later, Watched, Trailer or
- * Share, More) from the start edge. Everything else is a line of the More sheet.
+ * Play (or Resume, with no time inside) and its actions in one row: [TvActionRow] on a television,
+ * [OneActionRow] elsewhere, with the resume line under it. Everything else is a line of the More sheet.
  */
 @Composable
 private fun Actions(
@@ -840,7 +839,8 @@ private fun Actions(
     } else {
         null
     }
-    val model = actionBarModel(page.rows, episodesRow, trailerRow, unmatched)
+    // A trailer the extras turned out not to have leaves no gap.
+    val model = actionBarModel(page.rows, episodesRow, trailerRow?.takeIf { !it.placeholder || extrasWaiting }, unmatched)
     val fileDetails: @Composable () -> Unit = {
         DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
     }
@@ -851,46 +851,69 @@ private fun Actions(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val tvRow = primary != null && tvRowHere()
-        val oneRow = centered && primary != null && !tvRow && uprightRowHere()
+        val spread = centered && !tvRow && uprightRowHere()
         var moreOpen by remember { mutableStateOf(false) }
         val moreFocus = remember { FocusRequester() }
         // Not state: it is only read as the sheet opens.
         val dropped = remember { arrayListOf<DetailRow>() }
-        // The upright row has no room for the bar's trailer, Share or Episodes: they lead More.
-        val watchLater = model.bar.firstOrNull { slotOf(it) == DetailAction.AddWatchLater }
-        val watched = model.bar.firstOrNull { slotOf(it) == DetailAction.MarkWatched }
-        val rest = model.bar.filter { it !== watchLater && it !== watched }
-        if (tvRow && primary != null) {
+        // What the sheet starts with, before the buttons that left the row.
+        var lead = emptyList<DetailRow>()
+        if (primary != null) {
             MoreFocusReturn(moreOpen, moreFocus)
             val playLabel = detailPrimaryLabel(primary, page.watched, page.finished, s)
-            // A trailer the extras turned out not to have leaves no gap.
-            val trailerShown = trailerRow?.takeIf { !it.placeholder || extrasWaiting }
-            // Start over first, where a video is begun; then the page's own Share or Episodes.
-            // A video of unknown length can be begun too, though no time left is said for it.
-            val begun = !page.finished && (page.watched?.positionMs ?: 0L) > 0L
-            val lead = listOfNotNull(startOverRow.takeIf { begun }) +
-                rest.filter { it.label != s.metadataTrailer }
-            TvActionRow(
-                playLabel = playLabel,
-                download = model.download,
-                trailer = trailerShown,
-                watchLater = watchLater,
-                watched = watched,
-                moreAlways = model.hasMore || lead.isNotEmpty(),
-                playFocus = page.firstAction,
-                moreFocus = moreFocus,
-                onDropped = { gone -> dropped.clear(); dropped.addAll(gone) },
-                onMore = { moreOpen = true },
-                // Under a remote the toast stands above the row, not over the button just pressed.
-                modifier = Modifier.toastFloor(),
-            ) {
-                HeroPill(
-                    label = playLabel,
-                    icon = primary.icon,
-                    onClick = primary.onSelect,
-                    inRow = true,
-                    focusRequester = page.firstAction,
-                )
+            if (tvRow) {
+                // Start over first, where a video is begun.
+                // A video of unknown length can be begun too, though no time left is said for it.
+                val begun = !page.finished && (page.watched?.positionMs ?: 0L) > 0L
+                lead = listOfNotNull(startOverRow.takeIf { begun })
+                TvActionRow(
+                    playLabel = playLabel,
+                    download = model.download,
+                    trailer = model.trailer,
+                    watchLater = model.watchLater,
+                    watched = model.watched,
+                    moreAlways = model.hasMore || lead.isNotEmpty(),
+                    playFocus = page.firstAction,
+                    moreFocus = moreFocus,
+                    onDropped = { gone -> dropped.clear(); dropped.addAll(gone) },
+                    onMore = { moreOpen = true },
+                    // Under a remote the toast stands above the row, not over the button just pressed.
+                    modifier = Modifier.toastFloor(),
+                ) {
+                    HeroPill(
+                        label = playLabel,
+                        icon = primary.icon,
+                        onClick = primary.onSelect,
+                        inRow = true,
+                        focusRequester = page.firstAction,
+                    )
+                }
+            } else {
+                OneActionRow(
+                    playLabel = playLabel,
+                    playShort = if (primary.action == DetailAction.Resume) s.commonResume else s.commonPlay,
+                    download = model.download,
+                    trailer = model.trailer,
+                    watchLater = model.watchLater,
+                    watched = model.watched,
+                    moreAlways = model.hasMore,
+                    moreFocus = moreFocus,
+                    onDropped = { gone -> dropped.clear(); dropped.addAll(gone) },
+                    onMore = { moreOpen = true },
+                    spread = spread,
+                    align = side,
+                    modifier = if (isTouch()) Modifier else Modifier.playRowEdge().toastFloor(),
+                    downloadModifier = Modifier.playIsNextUp(page.firstAction),
+                ) { playModifier, label ->
+                    HeroPill(
+                        label = label,
+                        icon = primary.icon,
+                        onClick = primary.onSelect,
+                        modifier = playModifier.then(if (label.isEmpty()) Modifier.semantics { contentDescription = playLabel } else Modifier),
+                        compact = true,
+                        focusRequester = page.firstAction,
+                    )
+                }
             }
             if (moreOpen) {
                 DetailMoreSheet(
@@ -899,62 +922,6 @@ private fun Actions(
                     onDismiss = { moreOpen = false },
                     fileDetails = fileDetails,
                 )
-            }
-        } else if (oneRow) {
-            MoreFocusReturn(moreOpen, moreFocus)
-            val playLabel = detailPrimaryLabel(primary, page.watched, page.finished, s)
-            PortraitActionRow(
-                playLabel = playLabel,
-                download = model.download,
-                watchLater = watchLater,
-                watched = watched,
-                moreAlways = model.hasMore || rest.isNotEmpty(),
-                moreFocus = moreFocus,
-                onDropped = { gone -> dropped.clear(); dropped.addAll(gone) },
-                onMore = { moreOpen = true },
-            ) { playModifier ->
-                HeroPill(
-                    label = playLabel,
-                    icon = primary.icon,
-                    onClick = primary.onSelect,
-                    modifier = playModifier,
-                    compact = true,
-                    focusRequester = page.firstAction,
-                )
-            }
-            if (moreOpen) {
-                DetailMoreSheet(
-                    title = heading,
-                    rows = dropped + rest.filter { !it.placeholder } + model.more,
-                    onDismiss = { moreOpen = false },
-                    fileDetails = fileDetails,
-                )
-            }
-        } else if (primary != null) {
-            Row(
-                Modifier.fillMaxWidth().playRowEdge(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, side),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HeroPill(
-                    label = detailPrimaryLabel(primary, page.watched, page.finished, s),
-                    icon = primary.icon,
-                    onClick = primary.onSelect,
-                    compact = centered,
-                    focusRequester = page.firstAction,
-                )
-                model.download?.let { dl ->
-                    SecondaryRoundIconButton(
-                        modifier = Modifier.playIsNextUp(page.firstAction),
-                        label = dl.label,
-                        icon = dl.roundIcon,
-                        onClick = dl.onSelect,
-                        detail = dl.detail,
-                        progress = dl.progress,
-                        enabled = dl.enabled,
-                        on = dl.on,
-                    )
-                }
             }
         }
         if (centered) {
@@ -965,18 +932,6 @@ private fun Actions(
                 onStartOver = startOverRow?.onSelect,
                 centered = true,
             )
-        }
-        // Under a remote the toast stands above the bar, not over the button the viewer just pressed.
-        if (!oneRow && !tvRow) {
-            Box(if (isTouch()) Modifier else Modifier.toastFloor()) {
-                DetailActionBar(
-                    model = model,
-                    title = heading,
-                    extrasWaiting = extrasWaiting,
-                    align = side,
-                    fileDetails = fileDetails,
-                )
-            }
         }
         page.rows.firstNotNullOfOrNull { it.status }?.let { line ->
             Text(

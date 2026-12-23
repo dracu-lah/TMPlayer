@@ -220,7 +220,6 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                 {t('detail.episodes')}
             </h2>
             <div class="detail-rounds show-actions">
-                <Round icon={Tick02Icon} label={t('series.mark_title')} on={choices().length > 0 && choices().every((c) => !c.watched)} onClick={() => marks.showModal()} disabled={!seenReady()} />
                 <Round
                     icon={Clock01Icon}
                     label={showLater() ? t('detail.watch_later_remove') : t('detail.watch_later_add')}
@@ -231,6 +230,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                         setSaid(on ? t('detail.watch_later_added', { title: props.info.title }) : t('detail.watch_later_removed', { title: props.info.title }))
                     }}
                 />
+                <Round icon={Tick02Icon} label={t('series.mark_title')} on={choices().length > 0 && choices().every((c) => !c.watched)} onClick={() => marks.showModal()} disabled={!seenReady()} />
                 {/* The whole show in one of the viewer's named lists (HX43). */}
                 <Round icon={LeftToRightListBulletIcon} label={t('lists.add_to')} onClick={() => openListPicker(props.current, props.info.title)} />
                 {/* The honest full list is the default; this is the way back to only the viewer's own (T9). */}

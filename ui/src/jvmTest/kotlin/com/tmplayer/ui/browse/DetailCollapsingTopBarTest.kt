@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
@@ -139,7 +140,7 @@ class DetailCollapsingTopBarTest {
         assertTrue("floating Back (${initialBackBounds.top}) sits below 28 dp status bar", initialBackBounds.top >= 28f)
 
         // The synopsis is clamped to a few lines: opening it (as a viewer does) gives the page its length.
-        compose.onNodeWithText("Line 0", substring = true).performClick()
+        compose.onNodeWithText("Line 0", substring = true).performScrollTo().performClick()
         compose.waitForIdle()
 
         // Scroll past the art: CollapsingTopBar fades in while Back stays at the exact same bounds.

@@ -153,7 +153,12 @@ class UprightDetailRowTest {
         }
         assertEquals("$what left margin", 16f, all.first().left, 1f)
         assertEquals("$what right margin", case.width - 16f, all.last().right, 1f)
-        all.zipWithNext().forEach { (a, b) -> assertEquals("$what gap", 8f, b.left - a.right, 1f) }
+        // 8 dp, closing to 4 before anything leaves the row (DR-1).
+        val gaps = all.zipWithNext().map { (a, b) -> b.left - a.right }
+        gaps.forEach {
+            assertEquals("$what equal gaps $gaps", gaps.first(), it, 1f)
+            assertTrue("$what gap $gaps", it in 3f..9f)
+        }
         val layouts = mutableListOf<TextLayoutResult>()
         val words = compose.onAllNodes(
             androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag(PLAY_PILL_TAG)) and

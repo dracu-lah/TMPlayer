@@ -114,7 +114,7 @@ class DetailTwoColumnTest {
 
     @Test
     fun `Play and the round actions are reachable by keyboard in one and two columns`() {
-        // The round Download beside Play is named by its description; the bar under Play by its tags.
+        // Download is named by its description; the rest of Play's row by their tags.
         val prefix = com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX
         val actions = linkedMapOf(
             "Download" to hasContentDescription("Download"),
@@ -135,18 +135,14 @@ class DetailTwoColumnTest {
                 }
                 assertEquals("Tab reaches every action at $width", actions.keys, seen)
                 // The shell turns an arrow into a move of focus in that direction (ShellState.onKey):
-                // Right from Play reaches the round Download beside it, and Down reaches the bar.
+                // Right from Play walks the one row, Download first and More last.
                 onNodeWithTag(PLAY_PILL_TAG).requestFocus()
-                runOnUiThread { focusManager.moveFocus(FocusDirection.Right) }
-                waitForIdle()
-                assertTrue("Right from Play reaches Download at $width", onAllNodes(actions.getValue("Download") and isFocused()).fetchSemanticsNodes().isNotEmpty())
-                onNodeWithTag(PLAY_PILL_TAG).requestFocus()
-                runOnUiThread { focusManager.moveFocus(FocusDirection.Down) }
-                waitForIdle()
-                assertTrue(
-                    "Down from Play reaches the bar at $width",
-                    actions.filterKeys { it != "Download" }.values.any { onAllNodes(it and isFocused()).fetchSemanticsNodes().isNotEmpty() },
-                )
+                for ((label, matcher) in actions) {
+                    runOnUiThread { focusManager.moveFocus(FocusDirection.Right) }
+                    waitForIdle()
+                    val held = onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.toString() }
+                    assertTrue("Right walks to $label at $width: $held", onAllNodes(matcher and isFocused()).fetchSemanticsNodes().isNotEmpty())
+                }
             }
         }
     }

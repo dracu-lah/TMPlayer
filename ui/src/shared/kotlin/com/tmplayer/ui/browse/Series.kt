@@ -2483,87 +2483,24 @@ private fun SeriesPortraitActions(
     val moreFocus = remember { FocusRequester() }
     MoreFocusReturn(moreOpen, moreFocus)
     val side = if (centered) Alignment.CenterHorizontally else Alignment.Start
-    val trailerRow = (trailer != null).takeIf { it }?.let {
+    val trailerRow = trailer?.let {
         DetailRow(com.tmplayer.data.DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = onOpenTrailer)
     }
+    // A trailer the extras turned out not to have leaves no gap.
+    val trailerShown = trailerRow ?: DetailRow(com.tmplayer.data.DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = {}, placeholder = true)
+        .takeIf { holdTrailer && extrasWaiting }
     val tvRow = tvRowHere()
-    val oneRow = !tvRow && centered && uprightRowHere()
-    // Only a one row page leads More with anything.
-    if (!oneRow && !tvRow) SideEffect { onMoreLead(emptyList()) }
+    val spread = !tvRow && centered && uprightRowHere()
     val seasonLabel = when (buttons.state) {
         SeasonDownload.State.Fetch, SeasonDownload.State.Nothing -> s.seriesDownloadSeason
         SeasonDownload.State.Coming -> s.downloadsDownloading
         SeasonDownload.State.Done -> s.downloadsDownloaded
-    }
-    val items = buildList {
-        if (trailer != null || holdTrailer) {
-            add(
-                PriorityActionItem(
-                    key = "series-trailer",
-                    label = s.metadataTrailer,
-                    short = s.detailRoundTrailer,
-                    icon = TrailerIcon,
-                    onClick = onOpenTrailer,
-                    ghost = trailer == null,
-                    waiting = trailer == null && extrasWaiting,
-                ),
-            )
-        }
-        showActions?.watchLater?.let { on ->
-            add(
-                PriorityActionItem(
-                    key = "series-watch-later",
-                    label = if (on) s.detailWatchLaterRemove else s.detailWatchLaterAdd,
-                    short = if (on) s.detailRoundRemove else s.detailRoundWatchLater,
-                    icon = if (on) TmIcons.Clock else TmIcons.Bookmark,
-                    onClick = { showActions.onWatchLater(!on) },
-                    toggles = !on,
-                    on = on,
-                ),
-            )
-        }
-        if (showActions?.onMark != null) {
-            add(
-                PriorityActionItem(
-                    key = "series-watched",
-                    label = if (allWatched) s.gridMarkUnwatched else s.gridMarkWatched,
-                    short = if (allWatched) s.detailRoundUnwatched else s.detailRoundWatched,
-                    icon = TmIcons.Check,
-                    onClick = { marking.value = true },
-                    on = allWatched,
-                ),
-            )
-        }
-        if (hasMore) {
-            add(
-                PriorityActionItem(
-                    key = "more-overflow",
-                    label = s.commonMore,
-                    short = s.commonMore,
-                    icon = TmIcons.MoreVert,
-                    onClick = onOpenMore,
-                    focusRequester = moreFocus,
-                ),
-            )
-        }
     }
     Column(
         modifier.fillMaxWidth(),
         horizontalAlignment = side,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val play: @Composable (Modifier) -> Unit = { rowModifier ->
-            HeroPill(
-                label = playLabel,
-                icon = TmIcons.Play,
-                onClick = onPlay,
-                compact = centered,
-                large = large,
-                inRow = tvRow,
-                modifier = rowModifier.then(playModifier),
-                focusRequester = playFocus,
-            )
-        }
         val dlProgress = when (buttons.state) {
             SeasonDownload.State.Fetch -> if (buttons.asked) 0f else null
             SeasonDownload.State.Coming -> buttons.progress
@@ -2582,78 +2519,81 @@ private fun SeriesPortraitActions(
         } else {
             null
         }
-        if (oneRow || tvRow) {
-            val watchLater = showActions?.watchLater?.let { on ->
-                DetailRow(
-                    if (on) com.tmplayer.data.DetailAction.RemoveWatchLater else com.tmplayer.data.DetailAction.AddWatchLater,
-                    if (on) s.detailWatchLaterRemove else s.detailWatchLaterAdd,
-                    TmIcons.Bookmark,
-                    onSelect = { showActions.onWatchLater(!on) },
-                    stateIcon = TmIcons.Clock.takeIf { on },
-                )
-            }
-            val watched = if (showActions?.onMark != null) {
-                DetailRow(
-                    if (allWatched) com.tmplayer.data.DetailAction.MarkUnwatched else com.tmplayer.data.DetailAction.MarkWatched,
-                    if (allWatched) s.gridMarkUnwatched else s.gridMarkWatched,
-                    TmIcons.Check,
-                    onSelect = { marking.value = true },
-                    stateIcon = TmIcons.Check.takeIf { allWatched },
-                )
-            } else {
-                null
-            }
-            if (tvRow) {
-                // Start over first, where an episode is begun.
-                val startOver = onStartOver?.takeIf { hasResumePoint(targetPoint) }?.let {
-                    DetailRow(com.tmplayer.data.DetailAction.StartOver, s.detailStartOver, TmIcons.Refresh, onSelect = it)
-                }
-                TvActionRow(
-                    playLabel = playLabel,
-                    download = download,
-                    // A trailer the extras turned out not to have leaves no gap.
-                    trailer = trailerRow ?: DetailRow(com.tmplayer.data.DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = {}, placeholder = true)
-                        .takeIf { holdTrailer && extrasWaiting },
-                    watchLater = watchLater,
-                    watched = watched,
-                    moreAlways = hasMore || startOver != null,
-                    playFocus = playFocus,
-                    moreFocus = moreFocus,
-                    onDropped = { onMoreLead(listOfNotNull(startOver) + it) },
-                    onMore = onOpenMore,
-                    modifier = Modifier.toastFloor(),
-                ) { play(Modifier) }
-            } else PortraitActionRow(
-                playLabel = playLabel,
-                download = download,
-                watchLater = watchLater,
-                watched = watched,
-                // A trailer's line counts from the first frame, so More does not arrive late.
-                moreAlways = hasMore || trailer != null || holdTrailer,
-                moreFocus = moreFocus,
-                onDropped = { onMoreLead(it + listOfNotNull(trailerRow)) },
-                onMore = onOpenMore,
-                play = play,
+        val watchLater = showActions?.watchLater?.let { on ->
+            DetailRow(
+                if (on) com.tmplayer.data.DetailAction.RemoveWatchLater else com.tmplayer.data.DetailAction.AddWatchLater,
+                if (on) s.detailWatchLaterRemove else s.detailWatchLaterAdd,
+                TmIcons.Bookmark,
+                onSelect = { showActions.onWatchLater(!on) },
+                stateIcon = TmIcons.Clock.takeIf { on },
+            )
+        }
+        val watched = if (showActions?.onMark != null) {
+            DetailRow(
+                if (allWatched) com.tmplayer.data.DetailAction.MarkUnwatched else com.tmplayer.data.DetailAction.MarkWatched,
+                if (allWatched) s.gridMarkUnwatched else s.gridMarkWatched,
+                TmIcons.Check,
+                onSelect = { marking.value = true },
+                stateIcon = TmIcons.Check.takeIf { allWatched },
             )
         } else {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, side),
-                verticalAlignment = Alignment.CenterVertically,
+            null
+        }
+        if (tvRow) {
+            // Start over first, where an episode is begun.
+            val startOver = onStartOver?.takeIf { hasResumePoint(targetPoint) }?.let {
+                DetailRow(com.tmplayer.data.DetailAction.StartOver, s.detailStartOver, TmIcons.Refresh, onSelect = it)
+            }
+            TvActionRow(
+                playLabel = playLabel,
+                download = download,
+                trailer = trailerShown,
+                watchLater = watchLater,
+                watched = watched,
+                moreAlways = hasMore || startOver != null,
+                playFocus = playFocus,
+                moreFocus = moreFocus,
+                onDropped = { onMoreLead(listOfNotNull(startOver) + it) },
+                onMore = onOpenMore,
+                modifier = Modifier.toastFloor(),
             ) {
-                play(Modifier)
-                download?.let { dl ->
-                    SecondaryRoundIconButton(
-                        label = dl.label,
-                        icon = TmIcons.Download,
-                        onClick = if (dl.enabled) dl.onSelect else ({}),
-                        progress = dl.progress,
-                        enabled = dl.enabled,
-                        on = dl.on,
-                        caption = dl.label,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
+                HeroPill(
+                    label = playLabel,
+                    icon = TmIcons.Play,
+                    onClick = onPlay,
+                    inRow = true,
+                    modifier = playModifier,
+                    focusRequester = playFocus,
+                )
+            }
+        } else {
+            OneActionRow(
+                playLabel = playLabel,
+                playShort = if (hasResumePoint(targetPoint)) s.commonResume else s.commonPlay,
+                download = download,
+                trailer = trailerShown,
+                watchLater = watchLater,
+                watched = watched,
+                moreAlways = hasMore,
+                moreFocus = moreFocus,
+                onDropped = onMoreLead,
+                onMore = onOpenMore,
+                spread = spread,
+                align = side,
+                height = if (large) HERO_LARGE_HEIGHT else HERO_COMPACT_HEIGHT,
+                modifier = if (com.tmplayer.ui.components.isTouch()) Modifier else Modifier.playRowEdge().toastFloor(),
+            ) { rowModifier, label ->
+                HeroPill(
+                    label = label,
+                    icon = TmIcons.Play,
+                    onClick = onPlay,
+                    compact = !large,
+                    large = large,
+                    modifier = rowModifier
+                        .then(playModifier)
+                        .then(if (label.isEmpty()) Modifier.semantics { contentDescription = playLabel } else Modifier),
+                    focusRequester = playFocus,
+                )
             }
         }
         // A television says the time left on its facts line and keeps Start over in More.
@@ -2666,7 +2606,6 @@ private fun SeriesPortraitActions(
                 centered = centered,
             )
         }
-        if (!oneRow && !tvRow) FlatPriorityActionRow(items, align = side)
         unopenedTrailer?.let { TrailerQr(it) }
     }
 }
