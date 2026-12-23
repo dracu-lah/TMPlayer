@@ -14,12 +14,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.tmplayer.data.ChatRepository
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.HandMerge
 import com.tmplayer.data.MediaItem
-import com.tmplayer.data.Td
+import com.tmplayer.ui.browse.sameVideoCards
 import com.tmplayer.ui.browse.sameVideoRow
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.i18n.LocalStrings
@@ -30,11 +31,9 @@ import com.tmplayer.ui.theme.Tone
 internal fun SameVideoDialog(item: MediaItem, onPick: (MediaItem) -> Unit, onDismiss: () -> Unit) {
     val s = LocalStrings.current
     // Null while the chat is being searched.
+    val owner = remember { Accounts.stamp }
     val cards by produceState<List<MediaItem>?>(initialValue = null, item.id) {
-        value = runCatching {
-            val repository = ChatRepository(Td.awaitAuthorizedSession().client)
-            HandMerge.find(item) { query, cursors -> repository.mediaPage(item.chatId, cursors, query = query) }
-        }.getOrDefault(emptyList())
+        value = runCatching { sameVideoCards(item, owner) }.getOrDefault(emptyList())
     }
     TmAlertDialog(
         onDismissRequest = onDismiss,
