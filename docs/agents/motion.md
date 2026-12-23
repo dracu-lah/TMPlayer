@@ -86,6 +86,8 @@ per form factor: `design/ux-system/index.html`.
   **Android 9 and before:** a `graphicsLayer` is a View there, and recording one again costs a second
   frame. So the pill's fill is a whole pill slid inside a pill-shaped window: a step changes one
   layer's place and records nothing. Do the same for anything that steps while the screen is at rest.
+  **Android 10 and later:** a Compose layer that moves has the whole window drawn again, so such a small
+  part also takes `Modifier.boundedRedraw()`, which keeps the redraw to its own bounds (PC-1).
 
   The phone Home carousel loops continuously in both directions via virtual page cycles on `Motion.HeroTurn`.
   Web: `--parallax`, `--page-enter`, `--page-exit`, `--hero-turn` (a tween standing in for the spring) and `HERO_ADVANCE_MS`.
