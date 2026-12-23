@@ -48,8 +48,8 @@ export function Menu(props: { anchor: DOMRect | null; root: HTMLElement; below?:
     )
 }
 
-/** When a panel page last went, so the next one knows whether it opens or follows it. */
-let panelGone = 0
+/** Set for the moment in which one panel page is replaced by the next: that one follows, it does not open. */
+let replacing = false
 
 /**
  * More options as the desktop app has it (HX16): a panel docked to the player's end edge (the
@@ -62,8 +62,11 @@ export function Panel(props: { title: string; page: string; onClose: () => void;
     let el!: HTMLDivElement
     let body!: HTMLDivElement
     // A page of the panel replaces the one before in the same moment: only an opening slides in.
-    const opening = performance.now() - panelGone > 50
-    onCleanup(() => (panelGone = performance.now()))
+    const opening = !replacing
+    onCleanup(() => {
+        replacing = true
+        queueMicrotask(() => (replacing = false))
+    })
     createEffect(
         on(
             () => props.page,

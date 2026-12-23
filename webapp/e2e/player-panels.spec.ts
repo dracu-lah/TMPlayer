@@ -1,6 +1,7 @@
 // The player's panels, sheets and menus turn round halfway (MS-1 M9, apple-design's interrupt-ui): closed at
 // 30 and 70 % of the way in and opened again at 30 and 70 % of the way out, the same element goes on from where
 // it is. Lengths are slowed tenfold so a jump cannot hide between two frames. PANELS_TABLE=<file> writes the table.
+// Every wait is on what the page shows or on its animations, never on a length of time.
 import { expect, test, type Page } from '@playwright/test'
 import { appendFileSync } from 'node:fs'
 import { noSizeFloor } from './helpers'
@@ -14,6 +15,9 @@ async function play(page: Page, touch: boolean) {
     await page.locator('.card', { hasText: 'Harbour Notes' }).first().click()
     await page.getByRole('button', { name: 'Play', exact: true }).first().click()
     await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2)
+    // The clip is four seconds long: looped, or the player goes on to the next episode in the middle of a case and the
+    // whole player, panel included, is drawn anew.
+    await page.locator('video').evaluate((v: HTMLVideoElement) => void (v.loop = true))
     if (touch) await page.locator('.pc-picture').tap()
     else await page.locator('.pc').hover()
     await expect(page.locator('.pc.shown')).toBeVisible()
@@ -23,10 +27,9 @@ async function play(page: Page, touch: boolean) {
 /** Toggles at `share` of the move under way and reads what the eye sees on the frames either side. */
 function turned(page: Page, opener: string, panel: string, share: number, opening: boolean) {
     return page.evaluate(
-        async ({ opener, panel, share, opening, SLOW }) => {
+        async ({ opener, panel, share, opening }) => {
             const q = (s: string) => document.querySelector<HTMLElement>(s)
             const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
-            const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
             const open = () => q(opener)!.click()
             const close = () => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
             const seen = () => {
@@ -37,17 +40,23 @@ function turned(page: Page, opener: string, panel: string, share: number, openin
                 const px = (v: string, size: number) => (v.endsWith('%') ? (parseFloat(v) / 100) * size : parseFloat(v))
                 return { x: px(x!, el.offsetWidth), y: px(y, el.offsetHeight), scale: s.scale === 'none' ? 1 : parseFloat(s.scale), opacity: Number(s.opacity) }
             }
-            const whole = () => Math.max(...document.getAnimations().filter((a) => a instanceof CSSTransition && (a.effect as KeyframeEffect).target === q(panel)).map((a) => Number(a.effect!.getTiming().duration)), 0)
+            const moves = () => document.getAnimations().filter((a) => a instanceof CSSTransition && (a.effect as KeyframeEffect).target === q(panel))
+            const whole = () => Math.max(...moves().map((a) => Number(a.effect!.getTiming().duration)), 0)
+            const rest = () => Promise.allSettled(moves().map((a) => a.finished))
+            /** Frames until the move under way is `ms` in. */
+            const reach = async (ms: number) => {
+                while (moves().some((a) => a.playState === 'running' && Number(a.currentTime) < ms)) await frame()
+            }
             open()
             await frame()
             const inMs = whole()
             if (!opening) {
-                await sleep(inMs + 100)
+                await rest()
                 close()
                 await frame()
             }
             const ms = whole()
-            await sleep(ms * share)
+            await reach(ms * share)
             const el = q(panel)!
             el.dataset.seen = '1'
             const before = seen()!
@@ -60,12 +69,12 @@ function turned(page: Page, opener: string, panel: string, share: number, openin
             const jump = (k: 'x' | 'y' | 'scale' | 'opacity', full: number) => (after[0] ? Math.abs(after[0][k] - before[k]) / full : 1)
             const size = Math.max(el.offsetWidth, el.offsetHeight)
             const worst = Math.max(jump('x', size), jump('y', size), jump('opacity', 1), jump('scale', 0.1))
-            // Settle for the next run.
+            // Gone before the next run: closed, and off the page once its way out is over.
             if (!opening) close()
-            await sleep(300 * SLOW)
+            while (q(panel)) await frame()
             return { ms, kept, leaving, worst, before, after: after[0] }
         },
-        { opener, panel, share, opening, SLOW },
+        { opener, panel, share, opening },
     )
 }
 
@@ -81,8 +90,7 @@ for (const c of CASES) {
     test.describe(c.name, () => {
         test.use({ viewport: { width: c.size[0], height: c.size[1] }, hasTouch: c.touch, isMobile: c.touch })
 
-        // OPEN (M9): from fully open, a later run finds the panel already gone on closing; not yet explained.
-        test.fixme('turns round at 30 and 70 %, in and out, without a jump', async ({ page }) => {
+        test('turns round at 30 and 70 %, in and out, without a jump', async ({ page }) => {
             test.setTimeout(120_000)
             await play(page, c.touch)
             for (const opening of [true, false]) {
@@ -98,35 +106,104 @@ for (const c of CASES) {
             }
             await expect(page.locator(c.panel)).toHaveCount(0)
         })
+
+        test('leaving from fully open, it stays for its way out, takes no input and then goes, even when the way changes', async ({ page }) => {
+            await play(page, c.touch)
+            const panel = page.locator(c.panel)
+            await page.locator(c.opener).click()
+            await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0)
+            const r = await page.evaluate(async (selector) => {
+                const frames = async (n: number) => {
+                    for (let i = 0; i < n; i++) await new Promise((done) => requestAnimationFrame(done))
+                }
+                const el = document.querySelector<HTMLElement>(selector)!
+                ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+                await frames(2)
+                const button = el.querySelector('button')!
+                button.focus()
+                const box = el.getBoundingClientRect()
+                const hit = document.elementFromPoint(Math.min(box.right, innerWidth) - 4, box.top + box.height / 2)
+                const takes = button === document.activeElement || el.contains(hit)
+                // The way out is replaced halfway: the transition under way is cancelled for another.
+                const first = el.getAnimations().map((a) => a.finished.then(() => 'finished', () => 'cancelled'))
+                el.style.setProperty('translate', '37px 37px', 'important')
+                el.style.setProperty('opacity', '0.5', 'important')
+                el.style.setProperty('scale', '0.9', 'important')
+                await frames(3)
+                return { takes, first: await Promise.all(first), there: el.isConnected }
+            }, c.panel)
+            expect(r.takes, 'no focus and no press while it leaves').toBe(false)
+            expect(r.first, 'the first way out was cancelled').toContain('cancelled')
+            expect(r.there, 'still on its way out').toBe(true)
+            await expect(panel).toHaveCount(0)
+        })
+
+        test.describe('with reduced motion', () => {
+            test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
+            test('goes at once when it has no way out to run, and opens again', async ({ page }) => {
+                await play(page, c.touch)
+                const panel = page.locator(c.panel)
+                for (let i = 0; i < 3; i++) {
+                    await page.locator(c.opener).dispatchEvent('click')
+                    await expect(panel).toBeVisible()
+                    await page.keyboard.press('Escape')
+                    await expect(panel).toHaveCount(0)
+                }
+            })
+        })
     })
 }
+
+test('a page of the panel replaces the one before where it is; opened again at once, the panel slides in', async ({ page }) => {
+    await play(page, false)
+    const panel = page.locator('.pc-panel')
+    await page.locator('[data-shot="more"]').click()
+    await panel.getByText('Playback options').click()
+    await expect(panel).toHaveAttribute('aria-label', 'Playback options')
+    await expect(panel).not.toHaveClass(/opening/)
+    // Gone and opened again in two frames: still an opening.
+    const moves = await page.evaluate(async () => {
+        const frame = () => new Promise((done) => requestAnimationFrame(done))
+        document.querySelector<HTMLElement>('.pc-panel .pc-sheet-close')!.click()
+        while (document.querySelector('.pc-panel')) await frame()
+        document.querySelector<HTMLElement>('[data-shot="more"]')!.click()
+        await frame()
+        return document.querySelector('.pc-panel')!.getAnimations().length
+    })
+    expect(moves).toBeGreaterThan(0)
+})
 
 test.describe('under a finger', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-    // OPEN (M9): after a short pull the sheet rests about 20 px low in this run.
-    test.fixme('the episode sheet follows, comes back from a short pull and goes with a long one', async ({ page }) => {
+    test('the episode sheet follows, comes back from a short pull and goes with a long one', async ({ page }) => {
         await play(page, true)
         await page.locator('[data-shot="episodes"]').click()
         const sheet = page.locator('.pc-sheet.pc-episodes')
         await expect(sheet).toBeVisible()
-        await page.waitForTimeout(220 * SLOW + 200)
+        const still = () => expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0)
+        await still()
+        const place = await sheet.boundingBox()
         const head = (await page.locator('.pc-episodes .pc-sheet-head').boundingBox())!
         const cdp = await page.context().newCDPSession(page)
         const x = head.x + 40
         const y = head.y + 20
-        const touch = (type: string, at?: number) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: at === undefined ? [] : [{ x, y: at }] })
+        // Each event has its own time, in seconds, so the finger's speed does not hang on how fast they are sent.
+        let now = Date.now() / 1000
+        const touch = (type: string, at?: number, after = 0.02) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: at === undefined ? [] : [{ x, y: at }], timestamp: (now += after) })
         // How far the sheet is pulled from where it rests.
         const pulled = () => sheet.evaluate((el) => Math.round(parseFloat(getComputedStyle(el).translate.split(' ')[1] ?? '0') || 0))
         expect(await pulled()).toBe(0)
         await touch('touchStart', y)
         for (let i = 1; i <= 8; i++) await touch('touchMove', y + i * 10)
         expect(await pulled(), 'one to one after the slop').toBeGreaterThanOrEqual(60)
-        await page.waitForTimeout(200)
-        await touch('touchMove', y + 80)
+        // Held still before it is let go: a short pull with no speed left.
+        await touch('touchMove', y + 80, 0.5)
         await touch('touchEnd')
-        await expect.poll(pulled).toBe(0)
-        await expect(sheet).toBeVisible()
+        await still()
+        expect(await pulled()).toBe(0)
+        expect(await sheet.boundingBox(), 'exactly back in its place').toEqual(place)
         await touch('touchStart', y)
         for (let i = 1; i <= 8; i++) await touch('touchMove', y + i * 70)
         await touch('touchEnd')

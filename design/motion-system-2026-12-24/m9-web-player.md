@@ -13,8 +13,11 @@
 | Episodes bottom sheet | Escape at 30 % in | same element: yes; next frame moved 0.0 % | 220 ms (slowed 10x) |
 | More sheet (phone) | Escape at 30 % in | same element: yes; next frame moved 0.9 % | 220 ms (slowed 10x) |
 
-Not measured: closing from fully open and opening again, at 70 % (all panels), at 30 % too for the speed menu,
-the episodes bottom sheet and the phone's More sheet. The test found the panel already gone. Open.
+The first run could not measure closing from fully open: the panel was "already gone", and a short pull
+seemed to leave the episode sheet 20 px low. Both came from the test: the clip is 4 s long, so the player
+went on to the next episode and drew itself anew, mid pull in the second case. The test now loops the clip,
+and every case in the table runs, in `webapp/e2e/player-panels.spec.ts`. The pulled sheet comes back to the
+same box. Fixed beside it: a way out replaced by another one removed the panel early (`leaving.tsx`), and a
+panel opened within 50 ms of closing did not slide in (`sheets.tsx`).
 
-Open: after a short finger pull the episode sheet rested about 20 px low (expected 0).
 Not tried: a real finger, a real phone, a television, dropped frames.
