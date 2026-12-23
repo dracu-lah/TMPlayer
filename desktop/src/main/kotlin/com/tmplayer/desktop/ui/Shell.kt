@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.arrive
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import com.tmplayer.ui.browse.HistoryTab
@@ -598,11 +599,15 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             // and its place under it. A chat brings its own bar, which takes the floating one's place.
             NavFrame(state, update, account, Modifier.fillMaxSize(), barShown = state.openChat == null) {
                 val open = state.openChat
-                when {
-                    // One page per chat (WP-94): the scroll, the shelf and the focus of the chat left never show under the next one's header.
-                    open != null -> androidx.compose.runtime.key(open.id) { MediaGridPage(state, open) }
-                    else -> pages.SaveableStateProvider(state.pageDestination.name) {
-                        shownPage(state.pageDestination)
+                // Another page fades in; a chat opened from it also rises a little. No sideways travel on a wide window.
+                val arriving = Modifier.fillMaxSize().arrive(open?.id ?: state.pageDestination, dy = if (open != null) 12.dp else 0.dp)
+                Box(arriving) {
+                    when {
+                        // One page per chat (WP-94): the scroll, the shelf and the focus of the chat left never show under the next one's header.
+                        open != null -> androidx.compose.runtime.key(open.id) { MediaGridPage(state, open) }
+                        else -> pages.SaveableStateProvider(state.pageDestination.name) {
+                            shownPage(state.pageDestination)
+                        }
                     }
                 }
             }

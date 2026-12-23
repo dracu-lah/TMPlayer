@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import com.tmplayer.ui.components.TmCheckbox
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.icons.TmIcons
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1479,7 +1479,7 @@ fun ProfileFlowScreen(flow: ProfileFlow, list: AccountList, signInStep: Boolean)
                             .toggleable(value = deleteDownloads, role = Role.Checkbox, onValueChange = { deleteDownloads = it }),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = deleteDownloads, onCheckedChange = null)
+                        TmCheckbox(checked = deleteDownloads, onCheckedChange = null)
                         Text(L.signoutDeleteDownloads, style = MaterialTheme.typography.bodyMedium, color = Tone.text, modifier = Modifier.padding(start = 8.dp))
                     }
                 },

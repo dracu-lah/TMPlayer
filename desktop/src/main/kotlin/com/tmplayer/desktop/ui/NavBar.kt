@@ -7,7 +7,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -106,6 +105,7 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.floatingBorder
@@ -284,7 +284,7 @@ private fun NavBar(
                 val index = current?.ordinal
                 val x by animateDpAsState(
                     targetValue = (cell.width + NAV_GAP) * (index ?: 0),
-                    animationSpec = if (reduced || resized) snap() else spring(dampingRatio = 0.8f, stiffness = 500f),
+                    animationSpec = if (resized) snap() else Motion.barSlide(rememberMotion()),
                     label = "navHighlight",
                 )
                 val shown by animateFloatAsState(

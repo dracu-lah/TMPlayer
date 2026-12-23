@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.fromSkeleton
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.SideEffect
@@ -424,7 +425,7 @@ internal fun ChatList(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(ChatCardMin),
                 state = gridState,
-                modifier = Modifier.fillMaxSize().padding(end = 12.dp).navKeys(nav) { count }.remembersRemoteItem(),
+                modifier = Modifier.fillMaxSize().fromSkeleton().padding(end = 12.dp).navKeys(nav) { count }.remembersRemoteItem(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = pageMargin(),
                     end = pageMargin(),
@@ -458,7 +459,7 @@ internal fun ChatList(
             com.tmplayer.ui.components.LoadMoreAhead(listState, more, onLoadMore = onMoreChats)
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().padding(end = 12.dp).navKeys(nav) { count }.remembersRemoteItem(),
+                modifier = Modifier.fillMaxSize().fromSkeleton().padding(end = 12.dp).navKeys(nav) { count }.remembersRemoteItem(),
                 // The row's own 12 dp inset plus this is the page margin, so the avatars line up with
                 // the heading and the chips above them. The rows sit 2 dp apart, so a hovered row and
                 // the focused one beside it never run into one block.
