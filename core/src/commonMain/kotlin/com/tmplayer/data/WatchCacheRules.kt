@@ -4,6 +4,9 @@ import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -183,9 +186,14 @@ class WatchCacheRules(
         if (cached.isEmpty()) return
         val busyNow = busy()
         val playingNow = if (sparePlaying) playing() else emptySet()
-        val keptIds = keptFileIds() ?: return
+        if (cached.all { it.fileId in keepFileIds }) return
+        val kept = kept() ?: return
+        val keptIds = kept.fileIds
         for (record in cached) {
             if (record.fileId in keepFileIds) continue
+            // A paused download that was also played: its part file is the queue's, whatever id
+            // [busy] holds for it.
+            if ((record.chatId to record.messageId) in kept.queued) continue
             val fileId = resolve(record)
             if (fileId == null) {
                 if (record.fileId in busyNow || record.fileId in inFlight || record.fileId in playingNow) continue
@@ -223,15 +231,15 @@ class WatchCacheRules(
     private suspend fun evictOverCapOwned(capBytes: Long, keepFileIds: Set<Int>): Long {
         val cached = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
         if (cached.isEmpty()) return 0L
-        val keptIds = keptFileIds() ?: return 0L
-        val spared = (busy() + playing() + inFlight.toSet() + keptIds + keepFileIds).toMutableSet()
+        val kept = kept() ?: return 0L
+        val spared = (busy() + playing() + inFlight.toSet() + kept.fileIds + keepFileIds).toMutableSet()
         val byId = mutableMapOf<Int, ResumeRecord>()
         val held = mutableListOf<CacheShelf.Held>()
         for (record in cached) {
             if (forgetIfDownloaded(record)) continue
             // Unproven: not counted, never chosen, and its record is kept.
             val fileId = resolve(record) ?: continue
-            if (record.fileId in keepFileIds) spared += fileId
+            if (record.fileId in keepFileIds || (record.chatId to record.messageId) in kept.queued) spared += fileId
             byId[fileId] = record
             held += CacheShelf.Held(fileId, bytesOf(fileId), record.updatedAt)
         }
@@ -302,9 +310,9 @@ class WatchCacheRules(
      *
      * The stored queue counts as known beside [busy], since a sweep can run before it was read
      * back. A record or queued video whose file cannot be proven, or a list that cannot be read,
-     * stops the sweep. So a video whose message was deleted on Telegram holds the sweep off until
-     * its record goes: on the phone and TV the next video played forgets it, on the desktop only
-     * clearing the cache does.
+     * stops the sweep. So a video whose message was deleted on Telegram holds the sweep off while
+     * anything still names it: a cached record is forgotten by the next video played on the phone
+     * and TV, or by clearing the cache; a download's record or a queued row only by removing it.
      *
      * @return how many bytes went.
      */
@@ -368,10 +376,10 @@ class WatchCacheRules(
     suspend fun clearAll(): Long = withContext(Dispatchers.IO) {
         val owner = stamp()
         if (!mayAct(owner)) return@withContext 0L
-        val kept = runCatching { settings.downloadHistory.first() }.getOrNull() ?: return@withContext 0L
-        val keptIds = kept.map { it.fileId }.toSet()
+        val kept = kept() ?: return@withContext 0L
+        val keptIds = kept.fileIds
         // On the message too, because one video can hold two file ids.
-        val keptMessages = kept.map { it.chatId to it.messageId }.toSet()
+        val keptMessages = kept.downloaded + kept.queued
         val busyNow = busy()
         val playingNow = if (sparePlaying) playing() else emptySet()
         var freed = 0L
@@ -418,13 +426,34 @@ class WatchCacheRules(
         return freed
     }
 
+    /** What an eviction must leave alone: downloads by file and message, the queue by message. */
+    private class Kept(
+        val fileIds: Set<Int>,
+        val downloaded: Set<Pair<Long, Long>>,
+        val queued: Set<Pair<Long, Long>>,
+    )
+
     /**
-     * By file id as well as by message, because one remote video forwarded into two chats is one
-     * file in TDLib: a record from the chat it was watched in must not spend the copy the viewer
-     * downloaded from the other.
+     * Null when a list cannot be read, and nothing is deleted then.
+     *
+     * Files as well as messages, because one remote video forwarded into two chats is one file in
+     * TDLib: a record from the chat it was watched in must not spend the copy the viewer
+     * downloaded from the other. A download from before the Downloads folder is still TDLib's
+     * file, under the id the message answers with now, so it is asked for beside the stored one.
      */
-    private suspend fun keptFileIds(): Set<Int>? =
-        runCatching { settings.downloadHistory.first() }.getOrNull()?.map { it.fileId }?.toSet()
+    private suspend fun kept(): Kept? {
+        val history = runCatching { settings.downloadHistory.first() }.getOrNull() ?: return null
+        val queued = runCatching { settings.downloadQueueNow() }.getOrNull() ?: return null
+        // All at once: an unanswered question costs its time limit once, not once a row.
+        val proven = coroutineScope {
+            history.filter { it.localPath == null }.map { async { resolve(it) } }.awaitAll()
+        }
+        return Kept(
+            fileIds = history.map { it.fileId }.toSet() + proven.filterNotNull(),
+            downloaded = history.map { it.chatId to it.messageId }.toSet(),
+            queued = queued.map { it.chatId to it.messageId }.toSet(),
+        )
+    }
 
     /**
      * Downloaded since it was cached: it belongs to the viewer now, so the cache lets go of the

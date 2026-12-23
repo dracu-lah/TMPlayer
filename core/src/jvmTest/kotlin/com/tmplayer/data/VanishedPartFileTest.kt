@@ -291,4 +291,52 @@ class VanishedPartFileTest {
         telegram.install()
         assertNull("another client", Td.provenFileId(7, 1, 11, piece))
     }
+
+    /** A paused download that was also played: queued and cached, under an id that is stale now. */
+    private suspend fun pausedAndPlayed(): File {
+        remember(12, 2L)
+        settings.saveDownloadQueue(listOf(DownloadRequest.from(item(12, 2L), "Chat")), database = "db")
+        return file("temp/120", 900_000)
+    }
+
+    @Test
+    fun `playing another video keeps the part file of a paused download`() = runBlocking {
+        val part = pausedAndPlayed()
+        val run = Run(mapOf(88 to part, 90 to file("temp/90", 10)), mapOf(2L to 88, 3L to 90))
+        for (rule in listOf(CacheRule.OneVideo, CacheRule.UnderCap(1))) {
+            rules(run, busy = setOf(12), rule = rule).claim(item(90, 3L), "Chat")
+            assertTrue("$rule", part.exists())
+            assertTrue("$rule", 2L in cached())
+        }
+        val _ = rules(run, busy = setOf(12)).clearAll()
+        assertTrue("clear", part.exists())
+    }
+
+    @Test
+    fun `a queue that cannot be read stops a claim and a clear from deleting`() = runBlocking {
+        remember(5, 1L)
+        val old = file("videos/old.mkv", 2_000).apply { setLastModified(System.currentTimeMillis()) }
+        val _ = store.updateData { it.toMutablePreferences().apply { set(intPreferencesKey("download_queue"), 1) } }
+        val run = Run(mapOf(5 to old, 90 to file("temp/90", 10)), mapOf(1L to 5, 3L to 90))
+        rules(run).claim(item(90, 3L), "Chat")
+        assertEquals(0L, rules(run, rule = CacheRule.UnderCap(1)).evictOverCap(1))
+        val _ = rules(run).clearAll()
+        assertTrue(old.exists())
+    }
+
+    @Test
+    fun `the file of an old download keeps its bytes when another chat's copy of it was played`() = runBlocking {
+        // Downloaded before the Downloads folder from message 1, watched in the chat it was
+        // forwarded to as message 3: one file, and the download's row still holds last run's id.
+        settings.noteDownload(item(5, 1L), "Chat")
+        remember(9, 3L)
+        val shared = file("videos/shared.mkv", 2_000)
+        val run = Run(mapOf(9 to shared, 90 to file("temp/90", 10)), mapOf(1L to 9, 3L to 9, 4L to 90))
+        for (rule in listOf(CacheRule.OneVideo, CacheRule.UnderCap(1))) {
+            rules(run, rule = rule).claim(item(90, 4L), "Chat")
+            assertTrue("$rule", shared.exists())
+        }
+        val _ = rules(run).clearAll()
+        assertTrue("clear", shared.exists())
+    }
 }
