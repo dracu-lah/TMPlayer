@@ -3580,7 +3580,7 @@
     "haptics": "Vibrate on taps",
     "haptics_detail": "A light tick on switches, choices, the PIN pad, star, Watched and Watch later, and the player's taps and jumps",
     "heavy_effects": "Heavy effects",
-    "heavy_effects_detail": "The big picture turns by itself, tabs slide, pictures fade in and loading rows shimmer",
+    "heavy_effects_detail": "Tabs slide, pictures fade in and loading rows shimmer",
     "heavy_effects_reduced": "Off while Reduce motion is on",
     "help": "Help",
     "hidden_chat_one": "Left out of Chats, Home and search",

@@ -3580,7 +3580,7 @@
     "haptics": "탭할 때 진동",
     "haptics_detail": "스위치, 선택, PIN 패드, 별표, 시청함, 나중에 볼 영상, 플레이어의 탭과 건너뛰기에 가벼운 진동을 줘요",
     "heavy_effects": "무거운 효과",
-    "heavy_effects_detail": "큰 이미지가 저절로 넘어가고, 탭이 미끄러지고, 그림이 서서히 나타나며, 불러오는 줄이 반짝입니다",
+    "heavy_effects_detail": "탭이 미끄러지고, 그림이 서서히 나타나며, 불러오는 줄이 반짝입니다",
     "heavy_effects_reduced": "움직임 줄이기가 켜져 있는 동안 꺼짐",
     "help": "도움말",
     "hidden_chat_one": "채팅, 홈, 검색에서 빠짐",

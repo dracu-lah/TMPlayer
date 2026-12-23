@@ -3580,7 +3580,7 @@
     "haptics": "點按時震動",
     "haptics_detail": "在開關、選項、PIN 鍵盤、星號、「已觀看」、「稍後觀看」，以及播放器的點按和跳轉時，輕輕震動一下",
     "heavy_effects": "高負載效果",
-    "heavy_effects_detail": "大圖自動輪換，分頁滑動，圖片淡入，載入中的列閃動",
+    "heavy_effects_detail": "分頁滑動，圖片淡入，載入中的列閃動",
     "heavy_effects_reduced": "開啟「減少動態效果」時關閉",
     "help": "說明",
     "hidden_chat_one": "不會出現在聊天、首頁和搜尋中",
