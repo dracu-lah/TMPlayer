@@ -151,6 +151,13 @@ class PlayerControls(
         root.findViewById<View>(R.id.control_lock) to root.findViewById(R.id.label_lock),
     )
 
+    private var scrubAtEnd = false
+
+    private fun atBarEnd(position: Long): Boolean {
+        val length = player()?.duration ?: return false
+        return length > 0 && (position <= 0L || position >= length)
+    }
+
     /** The viewer's haptics setting (Settings, Playback gestures); the activity sets it with the other touch settings. */
     var haptics = true
 
@@ -413,7 +420,10 @@ class PlayerControls(
             if (isTv || onQuickSpeed?.invoke() != true) onPickSpeed()
         }
         if (!isTv) {
+            // The view's own long press buzz is dropped on some phones, so the app's one plays instead.
+            speedButton.isHapticFeedbackEnabled = false
             speedButton.setOnLongClickListener {
+                onGesture(container, Haptic.LongPress)
                 onPickSpeed()
                 poke()
                 true
@@ -428,7 +438,9 @@ class PlayerControls(
         wire(topShapeButton) { onCycleShape() }
         if (!isTv) {
             for (button in listOf(shapeButton, topShapeButton)) {
+                button.isHapticFeedbackEnabled = false
                 button.setOnLongClickListener {
+                    onGesture(container, Haptic.LongPress)
                     onShapes()
                     poke()
                     true
@@ -494,6 +506,7 @@ class PlayerControls(
                 scrubStartPositionMs = player()?.currentPosition ?: C.TIME_UNSET
                 liveScrubUsed = false
                 if (!isTv) onGesture(timeBar, Haptic.GestureStart)
+                scrubAtEnd = atBarEnd(position)
                 container.removeCallbacks(hide)
                 renderClock(position)
                 preview(position)
@@ -501,6 +514,10 @@ class PlayerControls(
             }
 
             override fun onScrubMove(bar: TimeBar, position: Long) {
+                // One tick as the finger meets either end of the bar.
+                val atEnd = atBarEnd(position)
+                if (!isTv && atEnd && !scrubAtEnd) onGesture(timeBar, Haptic.Tick)
+                scrubAtEnd = atEnd
                 renderClock(position)
                 preview(position)
                 updateLiveScrub(position)
