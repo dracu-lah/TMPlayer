@@ -3,14 +3,13 @@ package com.tmplayer.data
 import kotlin.concurrent.Volatile
 
 /**
- * "Animations and effects", the one setting for how much the app moves and draws: [Full] (the
- * default on every device, glass included where it can be drawn), [Subtle] (small motion, no glass,
- * no costly effects on a weak device) and [Off] (nothing moves, no glass). It replaced the rows
- * Reduce motion, Heavy effects, Frosted glass and Lighter pictures (1.29.12).
+ * "Animations and effects", the one switch for how much the app moves and draws: [Full], shown as On
+ * (the default on every device, glass included where it can be drawn), and [Off] (nothing moves, no
+ * glass). It replaced the rows Reduce motion, Heavy effects, Frosted glass and Lighter pictures
+ * (1.29.12). A "subtle" stored by a test build reads as [Full].
  */
 enum class Effects(val stored: String) {
     Full("full"),
-    Subtle("subtle"),
     Off("off"),
     ;
 
