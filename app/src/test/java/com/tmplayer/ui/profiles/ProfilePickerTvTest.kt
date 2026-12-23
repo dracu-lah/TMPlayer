@@ -1,5 +1,7 @@
 package com.tmplayer.ui.profiles
 
+import androidx.compose.ui.test.onNodeWithTag
+import com.tmplayer.ui.lock.SOFT_ENTRY_TAG
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.ui.input.key.Key
@@ -187,7 +189,7 @@ class ProfilePickerTvTest {
         show(flow)
         tile("Asha").assertIsFocused()
         // Add account at the limit: the notice says so.
-        flow.add()
+        flow.addConfirmed()
         rule.waitUntil(15_000) { flow.notice != null }
         rule.waitForIdle()
         rule.onNodeWithText(L.commonOk).assertIsFocused()
@@ -199,6 +201,36 @@ class ProfilePickerTvTest {
         // Once the row takes presses again (what the failed Add paused is resumed first).
         rule.waitUntil(5_000) { runCatching { tile("Asha").assertIsFocused() }.isSuccess }
         tile("Asha").assertIsFocused()
+    }
+
+    @Test
+    fun `Cancel and Back on Add account's page put the remote back on the Add tile`() {
+        val k = ProfileKit("Asha", "Ben").also { kit = it }
+        show(k.flow())
+        press(tile("Asha"), Key.DirectionDown)
+        press(rule.onNodeWithText(L.profilesAdd), Key.DirectionCenter)
+        press(rule.onNodeWithText(L.mainSafeContinue), Key.DirectionDown)
+        press(rule.onNodeWithText(L.commonCancel), Key.DirectionCenter)
+        rule.waitUntil(5_000) { runCatching { rule.onNodeWithText(L.profilesAdd).assertIsFocused() }.isSuccess }
+        press(rule.onNodeWithText(L.profilesAdd), Key.DirectionCenter)
+        rule.onNodeWithText(L.mainSafeContinue).assertIsFocused()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(5_000) { runCatching { rule.onNodeWithText(L.profilesAdd).assertIsFocused() }.isSuccess }
+    }
+
+    @Test
+    fun `a profile opened from the picker fades in, the one that was open does not`() {
+        val k = ProfileKit("Asha", "Ben").also { kit = it }
+        val flow = k.flow()
+        show(flow)
+        press(tile("Asha"), Key.DirectionCenter)
+        rule.waitUntil(15_000) { runCatching { rule.onNodeWithText(HOME).assertExists() }.isSuccess }
+        rule.onNodeWithTag(SOFT_ENTRY_TAG).assertDoesNotExist()
+        rule.runOnIdle { flow.ask() }
+        rule.waitForIdle()
+        press(tile("Asha"), Key.DirectionRight)
+        press(tile("Ben"), Key.DirectionCenter)
+        rule.waitUntil(15_000) { runCatching { rule.onNodeWithTag(SOFT_ENTRY_TAG).assertExists() }.isSuccess }
     }
 
     @Test

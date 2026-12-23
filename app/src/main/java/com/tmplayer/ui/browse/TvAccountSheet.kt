@@ -312,7 +312,7 @@ internal fun SheetPanel(
                         SheetRow("sync", TmIcons.Warning, syncNote, null, onSyncNote, ink = Tone.caution, labelLines = 2)
                     }
                     if (onSwitchOrAdd != null) {
-                        SheetRow("switch", TmIcons.Person, if (several) s.profilesSwitchOrAdd else s.profilesAdd, null, onSwitchOrAdd)
+                        SheetRow("switch", if (several) TmIcons.Person else TmIcons.PersonAdd, if (several) s.profilesSwitchOrAdd else s.profilesAdd, null, onSwitchOrAdd)
                     }
                     if (onRefresh != null) SheetRow("refresh", TmIcons.Refresh, s.commonRefresh, null, onRefresh)
                     if (updateVersion != null) {
