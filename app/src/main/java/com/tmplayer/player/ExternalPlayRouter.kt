@@ -522,6 +522,8 @@ object ExternalPlayRouter {
             ExternalPlay.Outcome.Nothing -> null
         }
         val item = record.item
+        // When this viewing began, by the wall clock: a removal made while the other app played stands.
+        val sessionAt = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - record.at)
         scope.launch(AccountOwner(record.owner)) {
             val _ = runCatching {
                 // Written with the place, so a video first played outside still shows in Continue watching.
@@ -541,14 +543,14 @@ object ExternalPlayRouter {
                         WatchedStore(context).markWatched(watched, copies = item.versions)
                         // At the end there is no place to keep: this forgets it, with its copies'.
                         if (outcome.durationMs > 0) {
-                            settings.saveResumePosition(item.chatId, item.messageId, outcome.durationMs, outcome.durationMs, description, owner = record.owner)
+                            settings.saveResumePosition(item.chatId, item.messageId, outcome.durationMs, outcome.durationMs, description, owner = record.owner, sessionAt = sessionAt)
                         } else {
                             // No length to save an end with (a video sent as a file): forgotten outright.
                             settings.clearResumePosition(item.chatId, item.messageId, item, owner = record.owner, copies = item.versions)
                         }
                     }
                     is ExternalPlay.Outcome.Place ->
-                        settings.saveResumePosition(item.chatId, item.messageId, outcome.positionMs, outcome.durationMs, description, owner = record.owner)
+                        settings.saveResumePosition(item.chatId, item.messageId, outcome.positionMs, outcome.durationMs, description, owner = record.owner, sessionAt = sessionAt)
                     ExternalPlay.Outcome.Nothing -> Unit
                 }
             }.onFailure { Log.w(TAG, "Could not keep the answer", it) }

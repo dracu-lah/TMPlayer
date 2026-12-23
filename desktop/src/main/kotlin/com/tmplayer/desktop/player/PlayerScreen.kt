@@ -837,7 +837,11 @@ private class PlayerSession(
         if (!hasMessage(it)) return
         // The end of what is here is not the end of a video missing a piece.
         if (!manual && m.incomplete) return
-        if (!manual) finishedHere.getOrPut(SettingsStore.progressKey(it.chatId, it.messageId)) { com.tmplayer.data.FinishedHere() }.note(engine.state.value.positionMs)
+        if (!manual) {
+            val here = finishedHere.getOrPut(SettingsStore.progressKey(it.chatId, it.messageId)) { com.tmplayer.data.FinishedHere(System::currentTimeMillis) }
+            here.note(engine.state.value.positionMs)
+            here.spend()
+        }
         val known = it.durationSec.takeIf { d -> d > 0 } ?: (durationMs / 1000).toInt().coerceAtLeast(0)
         val record = WatchedRecord.of(it.copy(durationSec = known), m.chatTitle, System.currentTimeMillis(), manual)
         val versions = if (::copies.isInitialized) copies else emptyList()
@@ -871,7 +875,7 @@ private class PlayerSession(
             ResumeRules.finished(position, length, credits, s.ended, movingOn)
         }
         if (done && watchedHere.add(key)) recordWatched(m, duration, manual = false)
-        val here = finishedHere.getOrPut(key) { com.tmplayer.data.FinishedHere() }
+        val here = finishedHere.getOrPut(key) { com.tmplayer.data.FinishedHere(System::currentTimeMillis) }
         if (done) here.note(position)
         val forget = here.holds(position) || watched || key in markedHere
         // The upload's file and size, whichever of Telegram's copies plays (CP80).
@@ -890,6 +894,7 @@ private class PlayerSession(
         )
         // Taken in the order the saves were asked for, so a late tick never undoes a close's save.
         val at = System.currentTimeMillis()
+        val session = here.sessionFor(forget)
         playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val flushed = runCatching {
                 when {
@@ -898,9 +903,9 @@ private class PlayerSession(
                         true
                     }
                     heartbeat && !leaving ->
-                        settings.heartbeatResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner, nowMs = at)
+                        settings.heartbeatResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
                     else -> {
-                        settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner, nowMs = at)
+                        settings.saveResumePosition(it.chatId, it.messageId, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
                         true
                     }
                 }
@@ -1358,6 +1363,7 @@ private class PlayerSession(
         resumedFrom = null
         // A short watch from here leaves a saved place alone, so starting over forgets it.
         playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { settings.clearResumePosition(current.item.chatId, current.item.messageId, owner = accountOwner) } }
+        finishedHere[SettingsStore.progressKey(current.item.chatId, current.item.messageId)]?.spend()
         showFlash(Flash.Kind.Text, L.playerFromStart)
     }
 
