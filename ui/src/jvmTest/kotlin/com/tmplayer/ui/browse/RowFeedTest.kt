@@ -115,6 +115,17 @@ class RowFeedTest {
     }
 
     @Test
+    fun `no file name is read on the thread that opens the page`() = runTest(dispatcher) {
+        // Two copies of one video as tiles of their own: shaping the row would read their names and fold them.
+        val copies = (1L..2L).map { video(1, it, 100 - it.toInt()).copy(title = "Harbour Notes 2019", fileName = "Harbour.Notes.2019.mp4", sizeBytes = it * 700L * 1024 * 1024) }
+        val row = HomeRow.Recent(copies.map { ShelfEntry.File(it) }, loaded = true, chatIds = listOf(1))
+        val feed = RowFeed(this, emptyList(), copies, row, ::read, keep = { it }, work = dispatcher)
+        assertEquals(row.entries, feed.state.value.entries)
+        advanceUntilIdle()
+        assertEquals(1, feed.state.value.entries.size)
+    }
+
+    @Test
     fun `one request at a time, however often the end is reached`() = runTest(dispatcher) {
         val feed = feed()
         advanceUntilIdle()

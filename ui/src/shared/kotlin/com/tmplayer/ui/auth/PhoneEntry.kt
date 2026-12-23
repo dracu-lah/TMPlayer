@@ -53,8 +53,11 @@ class PhoneEntry(dial: String = "", national: String = "", chosenIso: String? = 
     var touched by mutableStateOf(touched)
         private set
 
+    /** The national number as it is sent: [national] is what the field holds, see [PhoneRules.sent]. */
+    val sentNational: String get() = PhoneRules.sentNational(national, dial)
+
     /** The number Telegram is sent. */
-    val full: String get() = "+$dial$national"
+    val full: String get() = "+$dial$sentNational"
 
     /** The dial code field changed. A whole number pasted into it is taken apart instead. */
     fun typeDial(raw: String, countries: List<Country>) {
@@ -98,7 +101,7 @@ class PhoneEntry(dial: String = "", national: String = "", chosenIso: String? = 
     }
 
     /** Long enough to send, as Telegram counts it: seven digits with the code, and a known code. */
-    fun ready(country: Country?): Boolean = country != null && (dial + national).length >= PhoneRules.MIN_DIGITS
+    fun ready(country: Country?): Boolean = country != null && (dial + sentNational).length >= PhoneRules.MIN_DIGITS
 
     companion object {
         val Saver = listSaver<PhoneEntry, Any?>(
@@ -132,6 +135,51 @@ object PhoneRules {
     )
 
     /**
+     * What a whole national number looks like, for the codes where one typed twice can be told
+     * apart from a real number: a national number never gets longer than this shape, so the code
+     * followed by a whole one is the code repeated. Italy and Germany are absent on purpose: their
+     * lengths vary too much and real numbers there begin with the code's own digits.
+     */
+    private val WHOLE: Map<String, Regex> = mapOf(
+        "1" to "[2-9][0-9]{9}", "7" to "[3-9][0-9]{9}", "20" to "1[0-9]{9}", "44" to "[1-9][0-9]{9}",
+        "55" to "[1-9]{2}[0-9]{8,9}", "91" to "[1-9][0-9]{9}", "92" to "3[0-9]{9}", "98" to "9[0-9]{9}",
+        "380" to "[1-9][0-9]{8}", "880" to "1[0-9]{9}", "966" to "5[0-9]{8}", "971" to "5[0-9]{8}",
+    ).mapValues { Regex(it.value) }
+
+    /** Russia and Kazakhstan dial 8 at home where others dial 0: 8 and then a whole number. */
+    private val TRUNK_EIGHT = Regex("8[3-9][0-9]{9}")
+
+    /**
+     * The national digits to send for [dial]: the calling code typed or autofilled again without
+     * its "+" dropped when a whole number follows it, the trunk prefix dropped, capped at E.164's
+     * length. The field keeps what was typed, and the form shows this beside it.
+     */
+    fun sentNational(national: String, dial: String): String {
+        var rest = national(national, dial)
+        if (rest.startsWith(dial) && WHOLE[dial]?.let { it.matches(national(rest.drop(dial.length), dial)) } == true) {
+            rest = national(rest.drop(dial.length), dial)
+        }
+        if (dial == "7" && TRUNK_EIGHT.matches(rest)) rest = rest.drop(1)
+        return rest.take((MAX_DIGITS - dial.length).coerceAtLeast(0))
+    }
+
+    /** The television's one field as it is sent: [sentNational] applied to what it holds. */
+    fun sent(number: String, countries: List<Country>): String {
+        val (d, n) = PhoneCountries.splitInternational(number, countries) ?: return number
+        return "+" + d + sentNational(n, d)
+    }
+
+    /**
+     * The television's field after a country is picked from the list: its code, then the number
+     * already there. A whole number typed with no known code in front is kept, not thrown away.
+     */
+    fun picked(number: String, dial: String, countries: List<Country>): String {
+        val held = PhoneCountries.splitInternational(number, countries)?.second
+            ?: digits(number).takeIf { it.length >= MIN_DIGITS }.orEmpty()
+        return "+" + dial + national(held, dial)
+    }
+
+    /**
      * The digits of [raw] in ASCII, everything else dropped. Arabic-Indic, Persian and any other
      * script's digits are numbers too, and Telegram wants them as 0 to 9.
      */
@@ -147,19 +195,26 @@ object PhoneRules {
      * "00" in front, after any spaces or brackets. Null otherwise, or when no known code fits.
      */
     fun splitInternational(raw: String, countries: List<Country>): Pair<String, String>? {
-        val start = raw.indexOfFirst { it == '+' || it.digitToIntOrNull() != null }
+        val start = raw.indexOfFirst { it in PLUS || it.digitToIntOrNull() != null }
         if (start < 0) return null
         val lead = raw.substring(start)
-        val plus = lead.startsWith('+')
+        val plus = lead[0] in PLUS
         val all = digits(lead)
         val written = if (plus) "+$all" else all
         return PhoneCountries.splitInternational(written, countries)
     }
 
-    /** National digits for [dial]: the trunk 0 dropped where it is one, capped at E.164's length. */
+    /** The plus, and the full width one an East Asian keyboard types. */
+    private const val PLUS = "+\uFF0B"
+
+    /**
+     * National digits for [dial]: the trunk 0 dropped where it is one, capped at E.164's length.
+     * Digits that begin with the code itself keep room for both, until [sentNational] decides.
+     */
     fun national(digits: String, dial: String): String {
         val trimmed = if (dial !in KEEPS_ZERO) digits.trimStart('0') else digits
-        return trimmed.take((MAX_DIGITS - dial.length).coerceAtLeast(0))
+        val cap = if (trimmed.startsWith(dial)) MAX_DIGITS else (MAX_DIGITS - dial.length).coerceAtLeast(0)
+        return trimmed.take(cap)
     }
 
     /** The countries a code reaches. */
@@ -199,9 +254,9 @@ object PhoneRules {
 @Composable
 fun rememberEntryCountry(entry: PhoneEntry, countries: List<Country>): Country? {
     val shared = PhoneRules.candidates(countries, entry.dial).size > 1
-    val areaIso by produceState<String?>(null, shared, entry.dial, entry.national.take(AREA_DIGITS)) {
-        value = if (shared && entry.national.length >= 1) {
-            runCatching { com.tmplayer.data.Td.phoneCountry(entry.dial + entry.national) }.getOrNull()
+    val areaIso by produceState<String?>(null, shared, entry.dial, entry.sentNational.take(AREA_DIGITS)) {
+        value = if (shared && entry.sentNational.isNotEmpty()) {
+            runCatching { com.tmplayer.data.Td.phoneCountry(entry.dial + entry.sentNational) }.getOrNull()
         } else {
             null
         }

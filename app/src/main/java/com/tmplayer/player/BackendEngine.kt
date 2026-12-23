@@ -1,6 +1,7 @@
 package com.tmplayer.player
 
 import android.graphics.Color
+import android.net.Uri
 import android.os.Looper
 import android.view.SurfaceView
 import androidx.annotation.OptIn
@@ -21,6 +22,7 @@ import androidx.media3.ui.PlayerView
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.tmplayer.data.PlayerEngine
+import java.io.File
 
 /**
  * A native engine as an [Engine]: libVLC (PR2), and since T9 libmpv and the system's MediaPlayer,
@@ -193,7 +195,18 @@ class BackendEngine(
 
     override fun addSubtitleFile(uri: String) {
         if (released || uri.isBlank()) return
-        val _ = runCatching { backend.addSubtitle(uri) }
+        val _ = runCatching { backend.addSubtitle(rightToLeftMarked(uri)) }
+    }
+
+    /** The folders of the marked subtitle copies handed to the backend; they go with the engine. */
+    private val subtitleCopies = mutableSetOf<File>()
+
+    /** [uri], or a copy's when it is a file with right to left lines to embed ([SubtitleDirection]). */
+    private fun rightToLeftMarked(uri: String): String {
+        val parsed = Uri.parse(uri)
+        val source = parsed.path?.takeIf { parsed.scheme == "file" }?.let(::File) ?: return uri
+        val given = SubtitleDirection.forPlayer(source) { File(source.parentFile, "rtl").also { subtitleCopies += it } }
+        return if (given == source) uri else Uri.fromFile(given).toString()
     }
 
     override var speed: Float
@@ -254,6 +267,7 @@ class BackendEngine(
         state = Player.STATE_IDLE
         active(false)
         val _ = runCatching { onRelease() }
+        subtitleCopies.forEach { val _ = runCatching { it.deleteRecursively() } }
         changed()
     }
 

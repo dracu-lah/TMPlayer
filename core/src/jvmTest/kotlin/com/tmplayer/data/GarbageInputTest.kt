@@ -395,6 +395,8 @@ class GarbageInputTest {
                 com.tmplayer.player.CueDirection.mark(text)
                 com.tmplayer.player.CueDirection.mark(text, markup = true)
                 com.tmplayer.player.CueDirection.embeddings(text)
+                com.tmplayer.player.SubtitleDirection.embed(text)
+                com.tmplayer.player.SubtitleDirection.embed("00:00:01,000 --> 00:00:02,000\n$text")
             }
             // One video's own look (WP-29 "This video only"): any text reads as a look or as nothing.
             survive("SubtitleStyle.decode", text) {
