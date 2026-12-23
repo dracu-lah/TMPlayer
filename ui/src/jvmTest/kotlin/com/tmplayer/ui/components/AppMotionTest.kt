@@ -81,7 +81,7 @@ class AppMotionTest {
             val even by rememberEvenProgress(fraction)
             LinearProgressIndicator(progress = { even }, modifier = Modifier.fillMaxWidth())
             if (listed) {
-                CompositionLocalProvider(LocalFromSkeleton provides fromSkeleton) {
+                CompositionLocalProvider(LocalFromSkeleton provides booleanArrayOf(fromSkeleton)) {
                     Column(Modifier.fromSkeleton(), verticalArrangement = Arrangement.spacedBy(12.dp)) { repeat(4) { Row() } }
                 }
             }

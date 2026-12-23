@@ -102,7 +102,7 @@ fun <T> StateBox(
     val waited = remember { booleanArrayOf(false) }
     if (state is UiState.Loading) waited[0] = true
     when (state) {
-        is UiState.Content -> CompositionLocalProvider(LocalFromSkeleton provides waited[0]) { content(state.value) }
+        is UiState.Content -> CompositionLocalProvider(LocalFromSkeleton provides waited) { content(state.value) }
         is UiState.Loading -> if (skeleton != null) {
             // From a second on, one line says what loads, a third of the way down (below the first
             // row); the skeleton itself says it to a screen reader (LocalSkeletonLabel).

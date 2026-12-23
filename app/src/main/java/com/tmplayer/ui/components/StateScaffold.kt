@@ -116,7 +116,7 @@ fun <T> StateScaffold(
             onAction = state.action?.let { action -> onAction?.let { { it(action) } } },
             takeFocus = takeFocus,
         )
-        is UiState.Content -> CompositionLocalProvider(LocalFromSkeleton provides waited[0]) { content(state.value) }
+        is UiState.Content -> CompositionLocalProvider(LocalFromSkeleton provides waited) { content(state.value) }
     }
 }
 

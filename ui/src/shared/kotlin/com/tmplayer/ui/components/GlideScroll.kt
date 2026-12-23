@@ -162,11 +162,18 @@ fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.No
 private object Unseen
 
 /** True under a state box that showed its grey tiles first, so what takes their place may fade in. */
-val LocalFromSkeleton = compositionLocalOf { false }
+val LocalFromSkeleton = compositionLocalOf<BooleanArray?> { null }
 
 /** The listing that took the place of its grey tiles fades in; one that was there at once does not move. */
 @Composable
-fun Modifier.fromSkeleton(): Modifier = if (Motion.television) this else arrive(Unit, first = LocalFromSkeleton.current)
+fun Modifier.fromSkeleton(): Modifier {
+    val waited = LocalFromSkeleton.current
+    if (Motion.television || waited == null) return this
+    val first = remember { waited[0] }
+    // Spent: the same listing put back later (grid for list, a filter cleared) is simply there.
+    LaunchedEffect(Unit) { waited[0] = false }
+    return arrive(Unit, first = first)
+}
 
 /** An arriving layer is never wholly clear: what is focused is in sight on the first frame. */
 private const val ARRIVE_ALPHA = 0.35f
