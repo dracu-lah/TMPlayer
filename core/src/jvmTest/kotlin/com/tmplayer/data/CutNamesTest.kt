@@ -112,6 +112,77 @@ class CutNamesTest {
         assertEquals(layout(items).toString(), 3, layout(items).size)
     }
 
+    private val stem = "Harbour Lights of the Northern Coast and the Hidden Lantern"
+    private fun release(year: Int, chat: Long = 7, quality: String = "1080p") = video("$stem ($year) $quality BluRay.mkv", chat = chat)
+
+    /** The cards of [items] in every order, as sets of years ("cut" for the name with none). */
+    private fun cardsInEveryOrder(vararg items: MediaItem): List<String> {
+        fun orders(rest: List<MediaItem>): List<List<MediaItem>> =
+            if (rest.size < 2) listOf(rest) else rest.flatMap { head -> orders(rest - head).map { listOf(head) + it } }
+        return orders(items.toList()).map { order ->
+            SeriesShelf.arrange(order, emptyMap()).map { entry ->
+                (entry as ShelfEntry.File).item.let { card -> card.versions.ifEmpty { listOf(card) } }
+                    .map { parsed(it.fileName).year?.toString() ?: "cut" }.sorted().joinToString("+")
+            }.sorted().joinToString()
+        }.distinct()
+    }
+
+    @Test
+    fun `a cut name of three titles joins none of them, in any order`() {
+        val cut = video(full.take(64))
+        assertEquals(listOf("2017, 2018, 2019, cut"), cardsInEveryOrder(release(2017), release(2018), release(2019), cut))
+        assertEquals(listOf("2018, 2019, cut"), cardsInEveryOrder(release(2018), release(2019), cut))
+        assertEquals(listOf("2019, cut"), cardsInEveryOrder(release(2019, chat = 8), cut))
+        // Full names of two chats are still one card a year apart, and a cut name elsewhere stays out of it.
+        assertEquals(listOf("2018+2019, cut"), cardsInEveryOrder(release(2018), release(2019, chat = 8), video(full.take(64), chat = 9)))
+        // It does not ride along with a short yearless copy that does join.
+        val short = video("$stem 720p.mkv", chat = 8)
+        assertEquals(listOf("2019+cut, cut"), cardsInEveryOrder(release(2019), short, video(full.take(64), chat = 9)))
+    }
+
+    @Test
+    fun `a cut name with an online match joins only the video of its match`() {
+        val old = release(2018)
+        val new = release(2019)
+        val cut = video(full.take(64))
+        fun cards(vararg matches: Pair<MediaItem, String>): Int {
+            val by = matches.associate { it.first.id to TitleMatch(it.second, null) }
+            return listOf(listOf(old, new, cut), listOf(cut, new, old)).map { order ->
+                val claims = order.map { TitleMerge.Claim(it, SeriesShelf.candidateKey(it, emptyMap())) }
+                val merged = TitleMerge.merge(claims, emptyMap()) { by[it.id] }
+                claims.map { merged.key(it) }.toSet().size
+            }.distinct().single()
+        }
+        // Two titles online: the cut goes to its own, or to neither.
+        assertEquals(2, cards(old to "a", new to "b", cut to "b"))
+        assertEquals(3, cards(old to "a", new to "b"))
+        assertEquals(3, cards(old to "a", new to "b", cut to "c"))
+        // One title online: the years join by themselves, and the cut only with the same match.
+        assertEquals(1, cards(old to "a", new to "a", cut to "a"))
+        assertEquals(2, cards(old to "a", new to "a"))
+        // A match on the cut alone never joins the two years.
+        assertEquals(3, cards(cut to "a"))
+        // A matched cut takes no other yearless copy with it.
+        val bare = video("$stem 720p.mkv", chat = 8)
+        val by = mapOf(old.id to TitleMatch("a", null), new.id to TitleMatch("b", null), cut.id to TitleMatch("b", null))
+        val claims = listOf(old, new, cut, bare).map { TitleMerge.Claim(it, SeriesShelf.candidateKey(it, emptyMap())) }
+        val merged = TitleMerge.merge(claims, emptyMap()) { by[it.id] }
+        assertEquals(3, claims.map { merged.key(it) }.toSet().size)
+    }
+
+    @Test
+    fun `a cut name beside episodes joins no episode and no film`() {
+        val episodes = listOf(video("$stem S01E01 1080p.mkv"), video("$stem S01E02 1080p.mkv"))
+        val cut = video(full.take(64))
+        for (items in listOf(episodes + cut, listOf(cut) + episodes.reversed())) {
+            val shelf = SeriesShelf.arrange(items, emptyMap())
+            assertEquals(layout(items).toString(), 2, shelf.size)
+            assertEquals(3, SameVideo.group(items, emptyMap()).size)
+        }
+        // Nor does it join the film of the name while the chat has a show of it.
+        assertEquals(3, SeriesShelf.arrange(episodes + release(2019, chat = 8) + cut, emptyMap()).size)
+    }
+
     @Test
     fun `a short name that begins another film is not folded into it`() {
         val items = listOf(video("Fast Five (2011) 1080p.mkv"), video("Fast Five 2 (2013) 1080p.mkv"), video("Fast.mkv"))

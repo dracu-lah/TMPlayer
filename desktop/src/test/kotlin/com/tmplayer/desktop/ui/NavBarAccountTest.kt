@@ -56,7 +56,7 @@ import java.nio.file.Files
  * profile's letter or photo while Telegram has not answered, the glyph only with no name), the
  * first name under it, "Account, <name>" for a screen reader, and the menu's head and rows (Add
  * account or Switch profile, Settings, the lists, Sign out), walked with Tab, Enter, Down and Esc.
- * With an app PIN set and Settings shut, Add account asks the PIN first.
+ * Add account says what it does first (Continue); with an app PIN set it then asks the PIN.
  *
  * Left to the device: NVDA on the Windows VM reading the popover.
  */
@@ -290,6 +290,15 @@ class NavBarAccountTest {
     private fun ComposeUiTest.pads(): Int = listOf(L.lockEnterPin, L.lockEnterForSignOut, L.lockEnterForSettings)
         .sumOf { onAllNodes(hasText(it), useUnmergedTree = true).fetchSemanticsNodes().size }
 
+    /** Add account's own page: nothing is asked and nothing made until its Continue. */
+    private fun ComposeUiTest.continueAdd(kit: DesktopProfileKit) {
+        waitUntil(timeoutMillis = 5_000) { exists(L.profilesAddOwn) }
+        assertEquals("no PIN before Continue", 0, pads())
+        assertEquals("nothing made before Continue", 1, kit.book.list.value.profiles.size)
+        row(L.mainSafeContinue).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+    }
+
     @Test
     fun `with an app PIN set and Settings shut, Add account asks the PIN exactly once and then adds`() = runComposeUiTest {
         runBlocking { settings.setPin("1234") }
@@ -299,6 +308,7 @@ class NavBarAccountTest {
         waitForIdle()
         row(L.profilesAdd).performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
+        continueAdd(kit)
         waitUntil(timeoutMillis = 5_000) { pads() > 0 }
         assertEquals("one PIN pad, not two", 1, pads())
         for (d in "1234") row(d.toString()).performSemanticsAction(SemanticsActions.OnClick)
@@ -309,13 +319,14 @@ class NavBarAccountTest {
     }
 
     @Test
-    fun `with no app PIN, Add account adds at once`() = runComposeUiTest {
+    fun `with no app PIN, Add account adds on Continue`() = runComposeUiTest {
         val kit = profiles("Asha Rao")
         window()
         cell(L.navAccountNamed("Asha Rao")).performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
         row(L.profilesAdd).performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
+        continueAdd(kit)
         waitUntil(timeoutMillis = 15_000) { kit.book.list.value.profiles.size == 2 }
         assertEquals(0, pads())
     }
