@@ -181,8 +181,6 @@ private class LoaderSizes(
     }
 }
 
-private const val EXIT_MS = 420
-
 /** White, but quiet: the spinner is the only thing on the screen and should not shout. */
 private const val SPINNER_ALPHA = 0.6f
 
