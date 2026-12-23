@@ -65,6 +65,7 @@ import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.PlayPolicy
+import com.tmplayer.data.MediaText
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.VersionChoices
 import com.tmplayer.i18n.Messages
@@ -153,6 +154,13 @@ data class CopyCardModel(
     val spoken: String,
     /** The card's full facts, for the more button. */
     val details: CopyDetails,
+    /**
+     * The name as written in Telegram, on one safe line: the file name, else the caption's first
+     * line; null when neither says anything. A television's card shows it.
+     */
+    val telegramName: String? = null,
+    /** [chat] before what every card shares was left off: a television's card always names it. */
+    val chatName: String? = null,
 )
 
 /** One version's full facts: a label and its words, in the order a details sheet lists them. */
@@ -244,8 +252,21 @@ fun copyCardModel(
         chat,
         quietLength,
     ).joinToString(", ")
-    return CopyCardModel(head, size, chat?.takeIf { it.isNotBlank() }, quietLength, chips, spoken, details)
+    val place = chat?.takeIf { it.isNotBlank() }
+    return CopyCardModel(head, size, place, quietLength, chips, spoken, details, telegramName(copy), place)
 }
+
+/** [CopyCardModel.telegramName]: a cut video's parts are read by the name they share. */
+private fun telegramName(copy: MediaItem): String? {
+    val file = if (copy.isJoined) SplitPieces.baseOf(copy.fileName) else copy.fileName
+    return MediaText.oneLine(file, NAME_CHARS)
+        ?: copy.caption.take(NAME_CHARS * 8).lineSequence().firstNotNullOfOrNull { MediaText.oneLine(it, NAME_CHARS) }
+}
+
+private const val NAME_CHARS = 200
+
+/** The details show a name whole; past this it is no name. */
+private const val DETAILS_NAME_CHARS = 1024
 
 /**
  * Every fact of [row]'s copy for the details sheet, nothing left out for being shared: the file's
@@ -269,7 +290,7 @@ fun copyDetails(row: VersionChoices.VersionRow, chat: String?, s: Messages, loca
     fact(s.detailRoundChat, chat)
     fact(s.detailPosted, copy.date.takeIf { it > 0 }?.let { s.formatter.date(it * 1000L) })
     return CopyDetails(
-        fileName = copy.fileName.ifBlank { copy.title },
+        fileName = MediaText.oneLine(copy.fileName, DETAILS_NAME_CHARS) ?: MediaText.oneLine(copy.title, DETAILS_NAME_CHARS).orEmpty(),
         caption = copy.caption.trim().takeIf { it.isNotEmpty() },
         facts = facts,
     )
@@ -446,7 +467,8 @@ fun CopyCard(
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .semantics {
                     this.selected = selected
-                    contentDescription = s.seriesCopy(model.spoken)
+                    val name = model.telegramName.takeIf { tv }
+                    contentDescription = s.seriesCopy(listOfNotNull(model.spoken, name).joinToString(", "))
                 }
                 .clickable(
                     interactionSource = interactions,
@@ -480,8 +502,22 @@ fun CopyCard(
                         )
                     }
                 }
-                val place = listOfNotNull(model.chat, model.length).joinToString("  ·  ")
-                if (place.isNotEmpty() || model.chips.isNotEmpty()) {
+                if (tv && model.telegramName != null) {
+                    Text(
+                        model.telegramName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = quiet,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().testTag(COPY_NAME_TAG),
+                    )
+                }
+                // A television names the chat on every card, the same in one place or not.
+                val chat = if (tv) MediaText.oneLine(brief?.title, NAME_CHARS) else model.chat
+                val place = listOfNotNull(chat, model.length).joinToString("  ·  ")
+                // The parts are said beside the size already.
+                val chips = if (tv && model.size != null) model.chips.filter { it.kind != CopyChipKind.Parts } else model.chips
+                if (place.isNotEmpty() || chips.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -494,10 +530,11 @@ fun CopyCard(
                                 color = quiet,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = if (tv) 280.dp else 200.dp),
+                                // A television's card is the width of the screen: nothing to cap, at any font size.
+                                modifier = if (tv) Modifier else Modifier.widthIn(max = 200.dp),
                             )
                         }
-                        model.chips.forEach { chip -> CopyChip(chip, tv, ink = if (focused) Tone.onFocusFill else null) }
+                        chips.forEach { chip -> CopyChip(chip, tv, ink = if (focused) Tone.onFocusFill else null) }
                     }
                 }
             }
@@ -539,6 +576,9 @@ private fun CopyMoreButton(onClick: () -> Unit, tv: Boolean) {
         Icon(TmIcons.MoreHoriz, contentDescription = null, tint = if (focused) Tone.onFocusFill else Tone.muted, modifier = Modifier.size(22.dp))
     }
 }
+
+/** The test tag of a television card's line with the name written in Telegram. */
+const val COPY_NAME_TAG = "copy-name"
 
 /** The test tag of a card's three dots. */
 const val COPY_MORE_TAG = "copy-more"

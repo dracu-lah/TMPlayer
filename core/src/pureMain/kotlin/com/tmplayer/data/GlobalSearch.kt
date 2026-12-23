@@ -232,11 +232,11 @@ data class ResultGroup(
     val lead: MediaItem get() = copies.first()
 
     /**
-     * How many files the copies are, the same file posted twice counted once, as the video's page
-     * counts its versions ([VideoCopies.distinctFiles]): the card said "4 copies" over a page of
-     * "3 versions" when one file had been forwarded to a second chat.
+     * How many versions the copies are, as the video's page counts them ([VideoCopies.versionCount]):
+     * the card said "4 copies" over a page of "3 versions" when one file had been forwarded to a
+     * second chat. A show's episodes are counted by their files.
      */
-    val fileCount: Int get() = VideoCopies.distinctFiles(copies).size
+    val fileCount: Int get() = if (isShow) VideoCopies.distinctFiles(copies).size else VideoCopies.versionsIn(copies)
 
     /** The chats the copies are in, the lead's first, each once. */
     val chatIds: List<Long> get() = copies.map { it.chatId }.distinct()

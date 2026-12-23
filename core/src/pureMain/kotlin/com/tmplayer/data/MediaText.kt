@@ -10,6 +10,33 @@ import com.tmplayer.i18n.L
  */
 object MediaText {
 
+    /**
+     * Text from outside as one safe line: line breaks and runs of space as one, control characters,
+     * zero width marks and the characters that turn the reading direction around dropped, cut to
+     * [max] at a whole character. Null when nothing is left.
+     */
+    fun oneLine(raw: String?, max: Int): String? {
+        if (raw.isNullOrEmpty()) return null
+        val out = StringBuilder()
+        var space = false
+        for (c in raw.take(max * 4)) {
+            when {
+                c.isWhitespace() -> space = out.isNotEmpty()
+                c.isISOControl() || c in '\u200B'..'\u200F' || c in '\u202A'..'\u202E' ||
+                    c in '\u2060'..'\u2069' || c == '\u061C' || c == '\uFEFF' -> Unit
+                else -> {
+                    if (space) out.append(' ')
+                    space = false
+                    out.append(c)
+                }
+            }
+            if (out.length > max) break
+        }
+        var end = minOf(out.length, max)
+        if (end > 0 && out[end - 1].isHighSurrogate()) end--
+        return out.substring(0, end).trimEnd().ifEmpty { null }
+    }
+
     /** Container formats Media3 can demux, plus the ones NextLib's decoders cover. */
     val VIDEO_EXTENSIONS = setOf(
         "mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "m2ts", "mts",

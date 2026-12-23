@@ -43,7 +43,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.tmplayer.data.ChatBrief
 import com.tmplayer.data.ChatGate
+import com.tmplayer.data.ChatKind
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -246,7 +248,8 @@ internal fun Versions(
     CompactVersionsRow(
         line = compactLine,
         onClick = { open = true },
-        modifier = Modifier.widthIn(max = 640.dp).focusRequester(rowFocus),
+        // On a television the row runs from one safe edge to the other.
+        modifier = (if (tvRowHere()) Modifier else Modifier.widthIn(max = 640.dp)).focusRequester(rowFocus),
     )
     if (open) {
         CopiesOverlay(item, choices, chatTitle, tv, onClose = { open = false }, list = list)
@@ -397,7 +400,9 @@ private fun CopiesOverlay(
     }
     if (tv) {
         val cover = rememberCover(item)
-        val wide = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)?.wideUrl
+        // The detail page's own match and logo, from its caches: nothing is asked for here.
+        val meta = com.tmplayer.ui.online.rememberMetaState(item, showOnly = true)
+        val wide = meta.value?.wideUrl
         val art = rememberArtItem(item)
         val source = remember(item.id, art, cover, wide) {
             com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide, gated = art)
@@ -405,6 +410,7 @@ private fun CopiesOverlay(
         TvCopiesPage(
             source = source,
             title = SeriesShelf.tileTitle(item),
+            meta = meta,
             subtitle = subtitle,
             onClose = onClose,
             list = { focus -> list(false, focus) },
@@ -512,9 +518,10 @@ fun VersionsPicker(
  * under the list and Back closes it too.
  */
 @Composable
-private fun TvCopiesPage(
+internal fun TvCopiesPage(
     source: com.tmplayer.ui.components.BackdropSource,
     title: String,
+    meta: com.tmplayer.ui.online.MetaState<com.tmplayer.online.MetaInfo>,
     subtitle: String,
     onClose: () -> Unit,
     list: @Composable (androidx.compose.ui.focus.FocusRequester) -> Unit,
@@ -527,7 +534,7 @@ private fun TvCopiesPage(
         // The picture and the title stay put and the copies scroll lazily under them, so the remote
         // walking down a long list never loses what the list is of.
         Column(Modifier.fillMaxSize().background(com.tmplayer.ui.theme.FloatingTone.sheet)) {
-            CopiesHeader(source = source, title = title, subtitle = subtitle, tv = true)
+            CopiesHeader(source = source, title = title, meta = meta, subtitle = subtitle)
             Box(
                 Modifier
                     .weight(1f)
@@ -560,11 +567,11 @@ private fun TvCopiesPage(
 private fun CopiesHeader(
     source: com.tmplayer.ui.components.BackdropSource,
     title: String,
+    meta: com.tmplayer.ui.online.MetaState<com.tmplayer.online.MetaInfo>,
     subtitle: String,
-    tv: Boolean = false,
 ) {
     val sheetColour = com.tmplayer.ui.theme.FloatingTone.sheet
-    Box(Modifier.fillMaxWidth().height(if (tv) COPIES_HEADER_TV else COPIES_HEADER).clipToBounds()) {
+    Box(Modifier.fillMaxWidth().height(COPIES_HEADER_TV).clipToBounds()) {
         com.tmplayer.ui.components.ArtBackdrop(source, Modifier.matchParentSize())
         Box(
             Modifier
@@ -577,21 +584,35 @@ private fun CopiesHeader(
                     ),
                 ),
         )
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = if (tv) com.tmplayer.ui.theme.Tv.SafeH else 20.dp, vertical = 12.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = Tone.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = com.tmplayer.ui.theme.Tv.SafeH, vertical = 12.dp)) {
+            // The title's logo where the detail page has one, else (none, or it will not load) the name in type.
+            com.tmplayer.ui.online.TitleArt(
+                meta.value,
+                maxWidth = TITLE_LOGO_WIDTH,
+                maxHeight = TV_LOGO_HEIGHT,
+                settled = meta.settled,
+                name = title,
+                modifier = Modifier.testTag(COPIES_TITLE_TAG).semantics {
+                    heading()
+                    contentDescription = title
+                },
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Tone.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
 
-private val COPIES_HEADER = 220.dp
+const val COPIES_TITLE_TAG = "copies-title"
+
 private val COPIES_HEADER_TV = 190.dp
 
 /** "7 versions  ·  Film Club", or "7 versions  ·  in 3 chats". */
@@ -707,7 +728,7 @@ fun CopyCardList(
     val touch = !tv
     val groups = remember(rows, s) { groupCopyRows(rows, s) }
     // The pictures of the chats the list did not read, fetched as the cards open.
-    val cardChats = remember(rows, models) { rows.filter { models[it.lead.id]?.chat != null }.map { it.lead.chatId } }
+    val cardChats = remember(rows, models, tv) { rows.filter { tv || models[it.lead.id]?.chat != null }.map { it.lead.chatId } }
     LaunchedEffect(cardChats) {
         ChatBriefs.fetch(cardChats) { id ->
             ChatRepository(Td.awaitAuthorizedSession().client).summary(id)
@@ -716,7 +737,8 @@ fun CopyCardList(
     var detailsOf by remember(playingId) { mutableStateOf<CopyDetails?>(null) }
     detailsOf?.let { details -> CopyDetailsSheet(details, onClose = { detailsOf = null }, tv = tv) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= WIDE_LIST) 2 else 1
+        // A television's cards run the width of the screen, one a line.
+        val columns = if (maxWidth >= WIDE_LIST && !tv) 2 else 1
         val entries = remember(groups, columns) { copyListEntries(groups, columns) }
         val chosenIndex = remember(entries, playingId) {
             entries.indexOfFirst { e -> e is CopyEntry.Line && e.rows.any { r -> r.same.any { it.id == playingId } } }.coerceAtLeast(0)
@@ -735,7 +757,9 @@ fun CopyCardList(
                         is CopyEntry.Header -> CopyGroupHeader(entry.group.label, entry.group.key, entry.group.rows.size)
                         is CopyEntry.Line -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp)) {
                             Row(
-                                Modifier.fillMaxWidth().height(IntrinsicSize.Min).riseIn(index, enabled = touch && index < 8),
+                                // Only two side by side need one height; a lone card takes its own, wrapped chips and all.
+                                Modifier.fillMaxWidth().then(if (columns > 1) Modifier.height(IntrinsicSize.Min) else Modifier)
+                                    .riseIn(index, enabled = touch && index < 8),
                                 horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
                             ) {
                                 entry.rows.forEach { row ->
@@ -744,10 +768,15 @@ fun CopyCardList(
                                     val model = models[row.lead.id] ?: return@forEach
                                     CopyCard(
                                         model = model,
-                                        brief = model.chat?.let { ChatBriefs.of(copy.chatId, it) },
+                                        // A television's card always has its picture: the chat's, else its letter.
+                                        brief = if (tv) {
+                                            ChatBriefs.of(copy.chatId, model.chatName) ?: ChatBrief(copy.chatId, "", ChatKind.Group)
+                                        } else {
+                                            model.chat?.let { ChatBriefs.of(copy.chatId, it) }
+                                        },
                                         selected = selected(row),
                                         onClick = { onChoose(row) },
-                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                        modifier = Modifier.weight(1f).then(if (columns > 1) Modifier.fillMaxHeight() else Modifier),
                                         focusRequester = focusRequester?.takeIf { focusOn(row) },
                                         tv = tv,
                                         tag = if (here) COPY_PLAYING_TAG else COPY_CARD_TAG,

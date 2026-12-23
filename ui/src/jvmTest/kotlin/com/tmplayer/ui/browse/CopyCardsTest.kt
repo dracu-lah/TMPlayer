@@ -10,6 +10,7 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,6 +25,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.VersionChoices
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.TmMaterialTheme
@@ -181,11 +183,11 @@ class CopyCardsTest {
     }
 
     @Test
-    fun `a wide list puts two cards side by side and the remote crosses between them`() {
+    fun `a wide list off the television puts two cards side by side and the arrows cross between them`() {
         val a = copy("Film.2020.1080p.WEB-DL.mkv", size = 2_000_000_000)
         val b = copy("Film.2020.1080p.BluRay.mkv", size = 3_000_000_000)
         val focus = FocusRequester()
-        show(a, listOf(a, b), tv = true, width = 1000, chosen = focus)
+        show(a, listOf(a, b), tv = false, width = 1000, chosen = focus)
         compose.runOnIdle { focus.requestFocus() }
         compose.waitForIdle()
         compose.onNodeWithTag(COPY_PLAYING_TAG).assertIsFocused()
@@ -242,5 +244,52 @@ class CopyCardsTest {
         compose.waitForIdle()
         compose.onNodeWithText("Caption here").assertExists()
         compose.onNodeWithTag(COPY_DETAILS_TAG).assertExists()
+    }
+
+    @Test
+    fun `a television puts one card a line across the whole width`() {
+        val a = copy("Film.2020.1080p.WEB-DL.mkv", size = 2_000_000_000)
+        val b = copy("Film.2020.1080p.BluRay.mkv", size = 3_000_000_000)
+        show(a, listOf(a, b), tv = true, width = 1000)
+        val playing = compose.onNodeWithTag(COPY_PLAYING_TAG).getUnclippedBoundsInRoot()
+        val other = compose.onNodeWithTag(COPY_CARD_TAG).getUnclippedBoundsInRoot()
+        assertTrue(other.bottom <= playing.top)
+        // The card's own stop, then the three dots and their end room, make the 1000 dp.
+        assertEquals(1000f - 52f, (playing.right - playing.left).value, 6f)
+    }
+
+    @Test
+    fun `a card holds the name as written in Telegram, else the caption's first line, else none`() {
+        fun model(c: MediaItem): CopyCardModel {
+            val row = VersionChoices.of(listOf(c), allowed = null).rows.single()
+            return copyCardModel(row, listOf(c), datesDiffer = false, chat = "Film Club", started = false, watched = false, s = s)
+        }
+        assertEquals("Film 2020.mkv", model(copy("Film\n2020\u202E.mkv")).telegramName)
+        assertEquals("The first line", model(copy("", caption = "\n \u200F\nThe first line\nThe second")).telegramName)
+        assertNull(model(copy("\u202E", caption = " \n ")).telegramName)
+        assertTrue(model(copy("y".repeat(5000))).telegramName!!.length <= 200)
+        val parts = SplitPieces.joined(listOf(copy("Film.2020.mkv.001"), copy("Film.2020.mkv.002")))
+        assertEquals("Film.2020.mkv", model(parts).telegramName)
+    }
+
+    @Test
+    fun `a television's cards each name their chat and name the file, and one chat with no picture wears its letter`() {
+        ChatBriefs.remember(emptyList())
+        val a = copy("Film.2020.1080p.WEB-DL.mkv", size = 2_000_000_000)
+        val b = copy("Film.2020.720p.mkv", size = 1_000_000_000)
+        show(a, listOf(a, b), tv = true, width = 800)
+        // The same chat for both: a phone leaves it off, a television names it on each.
+        compose.onAllNodesWithText("Film Club", substring = true, useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodesWithText("F", useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodesWithTag(COPY_NAME_TAG, useUnmergedTree = true).assertCountEquals(2)
+        compose.onNodeWithText("Film.2020.720p.mkv", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `a card with no name has no empty line, and a phone's card shows none`() {
+        val a = copy("Film.2020.1080p.WEB-DL.mkv", size = 2_000_000_000)
+        val b = copy("Film.2020.720p.mkv", size = 1_000_000_000)
+        show(a, listOf(a, b), tv = false, width = 400)
+        compose.onAllNodesWithTag(COPY_NAME_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 }

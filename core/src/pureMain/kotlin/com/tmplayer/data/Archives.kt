@@ -118,6 +118,19 @@ object Archives {
         return badge(item.fileName)
     }
 
+    /**
+     * [badge] for a poster card. A television's poster does not say how many parts a whole video
+     * came in (the versions card and the version say it); what stops it playing, a missing part or
+     * an archive, is still said.
+     */
+    fun tileBadge(item: MediaItem, television: Boolean): String? {
+        if (television) {
+            if (item.parts.size > 1) return null
+            if (item.pieces.isNotEmpty() && SplitPieces.report(item.pieces).complete) return null
+        }
+        return badge(item)
+    }
+
     /** The word for a kind of archive. */
     fun label(kind: ArchiveKind): String = if (kind == ArchiveKind.Other) L.gridBadgeArchive else kind.label
 
