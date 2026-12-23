@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -243,20 +244,10 @@ fun CarouselDots(
                 marks.forEachIndexed { page, mark ->
                     val w = dot + grow * mark.share.value
                     val left = if (rtl) this.size.width - x - gap - w else x + gap
-                    if (page == current && progress != null) {
-                        drawRoundRect(track, Offset(left, top), Size(w, dot.toFloat()), corner)
-                        val filled = w * dotFill(progress(), moving)
-                        if (filled > 0f) {
-                            // Cut off where the time is, so a short fill keeps the pill's own round end.
-                            val from = if (rtl) left + w - filled else left
-                            clipRect(left = from, right = from + filled) {
-                                drawRoundRect(mark.ink.value, Offset(left, top), Size(w, dot.toFloat()), corner)
-                            }
-                        }
-                    } else {
-                        drawRoundRect(mark.ink.value, Offset(left, top), Size(w, dot.toFloat()), corner)
-                    }
-                    if (large) {
+                    // Under a filling pill only the track: the fill is a layer of its own ([Dot]).
+                    val ink = if (page == current && progress != null) track else mark.ink.value
+                    drawRoundRect(ink, Offset(left, top), Size(w, dot.toFloat()), corner)
+                    if (large && !(page == current && progress != null)) {
                         // Inside the mark, so it takes no room and still reads on a bright picture.
                         val line = TV_DOT_EDGE.toPx()
                         drawRoundRect(edge, Offset(left + line / 2, top + line / 2), Size(w - line, dot - line), CornerRadius((dot - line) / 2f), style = Stroke(line))
@@ -278,6 +269,8 @@ fun CarouselDots(
                 width = if (on) pill else size,
                 height = size,
                 fill = progress?.takeIf { on }?.let { p -> { dotFill(p(), moving) } },
+                ink = { mark.ink.value },
+                edge = if (large) edge else null,
                 side = half,
             )
         }
@@ -391,6 +384,9 @@ private fun Dot(
     height: Dp,
     /** The share of this mark filled right now; only the page up's, while the dwell runs. */
     fill: (() -> Float)?,
+    ink: () -> Color,
+    /** The thin border of a television's mark, over the fill; null for none. */
+    edge: Color?,
     side: Dp,
 ) {
     Box(
@@ -414,17 +410,51 @@ private fun Dot(
             .padding(horizontal = side, vertical = TARGET_PAD),
         contentAlignment = Alignment.Center,
     ) {
+        if (fill == null) {
+            Spacer(Modifier.width(width).height(height))
+        } else {
+            PillFill(width, height, fill, ink, edge)
+        }
+    }
+}
+
+/**
+ * The page up's fill: a pill-shaped window with a whole pill inside it, slid in from the start as
+ * the time passes. A step changes one layer's place and records nothing again, so it redraws
+ * neither the marks nor the page round them (on Android 9 a layer recorded again costs a second
+ * frame), and the leading end of a short fill keeps the pill's round shape.
+ */
+@Composable
+private fun PillFill(width: Dp, height: Dp, fill: () -> Float, ink: () -> Color, edge: Color?) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(
+        Modifier
+            .width(width)
+            .height(height)
+            .testTag(DOT_FILL_TAG)
+            .semantics { this[DotFillFraction] = fill }
+            .then(
+                if (edge == null) {
+                    Modifier
+                } else {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        // Inside the mark, so it takes no room and still reads on a bright picture.
+                        val line = TV_DOT_EDGE.toPx()
+                        drawRoundRect(edge, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius((size.height - line) / 2f), style = Stroke(line))
+                    }
+                },
+            )
+            .graphicsLayer {
+                shape = CircleShape
+                clip = true
+            },
+    ) {
         Spacer(
             Modifier
-                .width(width)
-                .height(height)
-                .then(
-                    if (fill == null) {
-                        Modifier
-                    } else {
-                        Modifier.testTag(DOT_FILL_TAG).semantics { this[DotFillFraction] = fill }
-                    },
-                ),
+                .fillMaxSize()
+                .graphicsLayer { translationX = (if (rtl) 1f else -1f) * (1f - fill()) * size.width }
+                .drawBehind { drawRoundRect(ink(), cornerRadius = CornerRadius(size.height / 2f)) },
         )
     }
 }
