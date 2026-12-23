@@ -962,7 +962,9 @@ class DownloadService : Service() {
             return false
         }
         // The file the row was of: a lighter copy stays that copy.
-        val id = TelegramQualities.storedFileOf(fresh, request.fileId, request.sizeBytes)
+        // Not proven (a copy of unknown size): the row stays on its id, to be refused with any part
+        // file kept. After a restart 0 bytes under that id does not say the row had none.
+        val id = TelegramQualities.storedFileOf(fresh, request.fileId, request.sizeBytes) ?: return false
         if (id <= 0 || id == request.fileId) return false
         Log.i(TAG, "Re-sourced ${request.title}: file ${request.fileId} is now $id")
         val moved = request.copy(

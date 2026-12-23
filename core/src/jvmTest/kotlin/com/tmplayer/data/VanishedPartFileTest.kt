@@ -205,8 +205,60 @@ class VanishedPartFileTest {
         assertEquals("unknown size", 100, TelegramQualities.storedFileOf(upload, 7, 0))
         assertEquals("the copy is gone", 100, TelegramQualities.storedFileOf(upload, 7, 450))
         val unsized = upload.copy(qualities = listOf(TelegramQuality(101, 854, 480, "h264", 0)))
-        assertEquals("a copy of unknown size, recorded with the upload's", 101, TelegramQualities.storedFileOf(unsized, 101, 1_000))
+        assertNull("an id a copy of unknown size has now", TelegramQualities.storedFileOf(unsized, 101, 1_000))
+        assertNull("an id the message does not list", TelegramQualities.storedFileOf(unsized, 7, 1_000))
         assertEquals("the upload still", 100, TelegramQualities.storedFileOf(unsized, 100, 1_000))
+    }
+
+    /** The launch sweep over [message] as listed now, with a part file under each of [files]. */
+    private suspend fun sweptOver(message: MediaItem, files: Map<Int, File>) {
+        val run = object : TdFiles by Run(files, emptyMap()) {
+            override suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long) =
+                TelegramQualities.storedFileOf(message, storedFileId, sizeBytes)
+        }
+        val _ = rules(run).sweep()
+    }
+
+    @Test
+    fun `the sweep keeps a lighter copy of unknown size whose id changed`() = runBlocking {
+        // Played as file 101 last run; the copy is 201 now and the message gives no size for it.
+        val old = TelegramQuality(101, 854, 480, "h264", 0)
+        settings.rememberCachedVideo(TelegramQualities.withQuality(item(100, 1L), old), "Chat")
+        val part = file("temp/201", 100_000)
+        val now = item(100, 1L).copy(qualities = listOf(old.copy(fileId = 201)))
+        sweptOver(now, mapOf(201 to part, 100 to file("temp/100", 1_000)))
+        assertTrue(part.exists())
+    }
+
+    @Test
+    fun `the sweep keeps the upload whose old id names a copy of unknown size now`() = runBlocking {
+        remember(100, 1L)
+        val part = file("temp/300", 100_000)
+        val now = item(300, 1L).copy(qualities = listOf(TelegramQuality(100, 854, 480, "h264", 0)))
+        sweptOver(now, mapOf(300 to part, 100 to file("temp/100b", 1_000)))
+        assertTrue(part.exists())
+    }
+
+    @Test
+    fun `a copy of unknown size is recorded with its own size once TDLib knows it`() = runBlocking {
+        telegram.files[101] = FakeTelegram.Held(300_000, null)
+        telegram.install()
+        val copy = TelegramQuality(101, 854, 480, "h264", 0)
+        settings.rememberCachedVideo(TelegramQualities.withQuality(item(100, 1L), copy).let {
+            it.copy(qualities = listOf(copy))
+        }, "Chat")
+        assertEquals(300_000L, settings.cachedVideosNow().single().sizeBytes)
+    }
+
+    @Test
+    fun `a copy the message gives no size for is proven by the size TDLib learned`() = runBlocking {
+        telegram.files[101] = FakeTelegram.Held(300_000, null)
+        telegram.messages[1L] = 100 to 2_000_000L
+        telegram.copies[1L] = listOf(101 to 0L)
+        telegram.install()
+        // 7 is the copy's id of an earlier run: only its size says which file the row was of.
+        assertEquals(101, Td.provenFileId(7, 1, 7, 300_000))
+        assertNull("a size nothing has", Td.provenFileId(7, 1, 7, 299_999))
     }
 
     @Test
