@@ -182,7 +182,7 @@ internal fun TvFeaturedCarousel(
         val restIndex = picks.indexOfFirst { it.key == turn.loadKey }.coerceAtLeast(0)
         com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex)
         // The page the carousel turns to next by itself, its picture decoded ahead.
-        val pictures = remember(picks) { HeroPictures() }
+        val pictures = rememberHeroPictures(picks)
         val keysOfPages = remember(picks) { picks.map { it.key } }
         if (count > 1) {
             PrefetchNextHeroLogo(picks[(restIndex + 1) % count])
@@ -486,7 +486,9 @@ internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
             turn.hurrying = false
         } else {
             turn.loadKey = key
-            if (motion.wordsLagMs > 0) turn.words.animateTo(0f, tween(motion.wordsLagMs, easing = Motion.Accelerate))
+            // The new words are composed once the picture's fade is over: composing them beside it
+            // drops the fade's frames on a stick.
+            if (motion.moves) turn.words.animateTo(0f, tween(motion.pictureMs, easing = Motion.Accelerate))
             if (motion.wordsMs > 0) {
                 turn.words.snapTo(0f)
                 swap()

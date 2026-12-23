@@ -3,7 +3,12 @@ package com.tmplayer.ui.browse
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.test.junit4.createComposeRule
 import com.tmplayer.data.Effects
+import com.tmplayer.ui.components.BackdropArt
+import com.tmplayer.ui.components.BackdropSource
+import com.tmplayer.ui.components.Cover
+import org.junit.Rule
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmSchemes
 import org.junit.Assert.assertEquals
@@ -58,7 +63,7 @@ class CarouselTurnTest {
     @Test
     fun fullSubtleAndOff() {
         val full = HeroTurnMotion.of(Effects.Full)
-        assertEquals(HeroTurnMotion(Motion.Slow, 50, Motion.Normal, 400), full)
+        assertEquals(HeroTurnMotion(Motion.Normal, 50, Motion.Normal, 400), full)
         val subtle = HeroTurnMotion.of(Effects.Subtle)
         assertEquals(0, subtle.wordsLagMs)
         // The tint changes with the short fade.
@@ -91,6 +96,48 @@ class CarouselTurnTest {
         assertTrue(HeroTints.has(one))
         assertFalse(HeroTints.has(two))
         assertEquals(Color.Red, HeroTints.of(one))
+    }
+
+    @Test
+    fun theColoursKeptHoldNoPictureAlive() {
+        var picture: ImageBitmap? = ImageBitmap(64, 64)
+        val seen = java.lang.ref.WeakReference(picture)
+        HeroTints.keep(picture!!, Color.Red)
+        @Suppress("UNUSED_VALUE")
+        run { picture = null }
+        repeat(50) {
+            if (seen.get() == null) return
+            System.gc()
+            Thread.sleep(10)
+        }
+        assertNull(seen.get())
+    }
+
+    @Test
+    fun aCoveredPictureCountsAsReady() {
+        // Covered art is the softened preview alone: a picture to fetch, and none that will come.
+        val source = BackdropSource(null, 7, Cover("x", null, 0))
+        assertTrue(heroPictureReady(source, BackdropArt(), covered = true))
+        assertFalse(heroPictureReady(source, BackdropArt(), covered = false))
+        assertFalse(heroPictureReady(source, null, covered = true))
+    }
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun aFailedPageIsTriedAgain() {
+        lateinit var pictures: HeroPictures
+        compose.setContent { pictures = rememberHeroPictures(keys) }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            pictures.failed("b")
+        }
+        compose.waitForIdle()
+        assertEquals("c", pictures.next(keys, "a"))
+        compose.mainClock.advanceTimeBy(HERO_RETRY_MS + 1_000)
+        compose.waitForIdle()
+        assertEquals("b", pictures.next(keys, "a"))
     }
 
     private fun contrast(a: Color, b: Color): Float {

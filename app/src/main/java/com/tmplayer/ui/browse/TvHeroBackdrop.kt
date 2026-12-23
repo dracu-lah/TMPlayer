@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.animation.core.Animatable
@@ -139,44 +140,63 @@ internal fun TvHeroPicture(
     val glow = remember(cover) { CoverArt.Pairs[cover.pair.mod(CoverArt.Pairs.size)].first }
     // The blurred stand-in is not drawn: the page colour waits for the picture itself.
     val incoming = art?.takeIf { it.picture != null || it.field == null }?.let { HeroFrame(it, glow) }
+    val motion = rememberHeroTurnMotion()
+    val plain = motion.pictureMs == 0
+    fun colourOf(frame: HeroFrame, now: Boolean): Color? = frame.art.picture?.let { if (now) HeroTints.readNow(it) else HeroTints.of(it) } ?: frame.glow.takeIf { frame.art.picture == null }
+    // A plain change waits for nothing: the picture and its tint are final on its first frame.
+    val at = incoming?.takeIf { plain }
     // The picture up, and the one it is cross-fading from. A page whose picture is still on the way
     // keeps the last one up for a moment rather than going blank.
-    var front by remember { mutableStateOf(incoming) }
-    var back by remember { mutableStateOf<HeroFrame?>(null) }
-    val motion = rememberHeroTurnMotion()
+    val here = incoming?.takeIf { it.art.picture == null || HeroTints.has(it.art.picture!!) }
+    var held by remember { mutableStateOf(here) }
+    var under by remember { mutableStateOf<HeroFrame?>(null) }
+    var to by remember(background) { mutableStateOf(heroGround(held?.let { colourOf(it, false) }, background)) }
+    var from by remember(background) { mutableStateOf(to) }
     // A picture that was here at once is drawn at once; one that arrives later fades in.
-    val fade = remember { Animatable(if (incoming != null) 1f else 0f) }
-    LaunchedEffect(incoming?.art, incoming?.glow, clear) {
+    val fade = remember { Animatable(if (here != null) 1f else 0f) }
+    // Keyed on the picture, not the art: the same picture comes again with its bars found, and
+    // that must not end the fade.
+    LaunchedEffect(incoming?.art?.picture, incoming?.glow, incoming == null, clear, plain, background) {
         if (incoming == null) {
             if (!clear) delay(HERO_KEEP_MS)
-            front = null
-            back = null
+            held = null
+            under = null
+            // A covered picture leaves no tint behind it.
+            if (clear) {
+                to = background
+                from = background
+            }
             return@LaunchedEffect
         }
-        val up = front
-        front = incoming
-        // The same picture again (its bars found, the same cover): nothing to fade.
-        if (up != null && up.art.picture === incoming.art.picture && up.glow == incoming.glow) {
-            if (fade.value < 1f) fade.snapTo(1f)
-            back = null
-            return@LaunchedEffect
-        }
-        back = up
-        if (motion.pictureMs > 0) {
-            fade.snapTo(0f)
-            fade.animateTo(1f, tween(motion.pictureMs, easing = Motion.Standard))
-        } else {
+        // Read before anything moves, so the picture and its tint change in one draw.
+        val colour = incoming.art.picture?.let { HeroTints.read(it) } ?: incoming.glow.takeIf { incoming.art.picture == null }
+        val up = held
+        val ground = heroGround(colour, background)
+        from = lerp(from, to, fade.value.coerceIn(0f, 1f))
+        to = ground
+        held = incoming
+        under = up?.takeIf { it.art.picture !== incoming.art.picture || it.glow != incoming.glow }
+        if (plain) {
             fade.snapTo(1f)
+        } else {
+            // From nothing, or from another picture; the same one again only moves its tint.
+            if (up == null || under != null || from != to) fade.snapTo(if (up != null && under == null) 1f else 0f)
+            fade.animateTo(1f, tween(motion.pictureMs, easing = Motion.Standard))
         }
-        back = null
+        under = null
+        from = to
     }
-    val shownFront = if (clear) null else front ?: incoming
-    val picture = shownFront?.art?.picture
-    val tint = if (shownFront != null && picture == null) glow else rememberHeroTint(picture)
-    val page = heroGround(tint, background)
-    LaunchedEffect(page) { ground.value = page }
-    // Read in the draw block only: a frame of the glide or the fade composes nothing.
-    val gliding = rememberGlidingTint(page, motion.tintMs)
+    // The held picture again (its bars found) is drawn as it now is.
+    val front = when {
+        clear -> null
+        at != null -> at
+        incoming != null && held?.art?.picture === incoming.art.picture && held?.glow == incoming.glow -> incoming
+        else -> held
+    }
+    val back = under.takeIf { !plain && !clear }
+    val plainGround = if (clear) background else at?.let { heroGround(colourOf(it, true), background) }
+    val target = plainGround ?: to
+    LaunchedEffect(target) { ground.value = target }
 
     Spacer(
         // A layer of its own: a frame of the fade or the glide records this picture and nothing round it.
@@ -194,11 +214,21 @@ internal fun TvHeroPicture(
             var upright: Brush? = null
             var uprightOf: HeroFrame? = null
             onDrawBehind {
-                val ground = gliding.value
+                val alpha = fade.value
+                // The tint goes with the picture, in the same draw.
+                val ground = plainGround ?: lerp(from, to, alpha.coerceIn(0f, 1f))
                 val tinted = ColorFilter.tint(ground, BlendMode.SrcIn)
-                val frame = if (clear) null else front ?: incoming
+                val frame = front
                 val shape = frame?.art?.shapeIn()
-                drawRect(ground, size = Size(width, boxH))
+                // Not under a picture that covers its box whole: only the strip beside it is the
+                // page's colour alone, and a stick pays for every pixel painted twice.
+                val below = if (frame != null && (plain || alpha >= 1f)) frame else back
+                val covered = below?.art?.picture != null && below.art.shapeIn() == HeroShape.Wide
+                if (covered) {
+                    drawRect(ground, Offset(if (rtl) boxW - 1f else 0f, 0f), Size(width - boxW + 1f, boxH))
+                } else {
+                    drawRect(ground, size = Size(width, boxH))
+                }
                 fun uprightWidth(art: BackdropArt) = boxH * (art.picture?.width ?: 0) / art.pictureHeight.coerceAtLeast(1)
                 fun DrawScope.picture(of: HeroFrame, alpha: Float) {
                     val drawn = of.art.picture
@@ -223,7 +253,7 @@ internal fun TvHeroPicture(
                     }
                 }
                 if (frame != null) {
-                    val alpha = fade.value
+                    val alpha = if (plain) 1f else alpha
                     if (alpha < 1f) back?.let { picture(it, 1f) }
                     picture(frame, alpha)
                 }

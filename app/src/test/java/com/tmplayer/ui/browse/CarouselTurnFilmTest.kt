@@ -27,6 +27,7 @@ import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,14 +69,7 @@ class CarouselTurnFilmTest {
     private fun turn(level: Effects, times: List<Long>): List<Bitmap> {
         FormFactor.override(true)
         Motion.level = level
-        rule.setContent {
-            TmMaterialTheme(dark = true) {
-                val ground = remember { mutableStateOf(androidx.compose.ui.graphics.Color.Black) }
-                Box(Modifier.fillMaxSize().background(Tone.background)) {
-                    TvHeroPicture(art, Cover("Orbit Nine", null, 0), ground, topFade = true, Modifier.fillMaxSize())
-                }
-            }
-        }
+        show()
         // The colour is read off the main thread.
         rule.waitForIdle()
         Thread.sleep(300)
@@ -96,6 +90,15 @@ class CarouselTurnFilmTest {
             rule.mainClock.advanceTimeBy(time - at)
             at = time
             rule.onRoot().captureToImage().asAndroidBitmap()
+        }
+    }
+
+    private fun show() = rule.setContent {
+        TmMaterialTheme(dark = true) {
+            val ground = remember { mutableStateOf(androidx.compose.ui.graphics.Color.Black) }
+            Box(Modifier.fillMaxSize().background(Tone.background)) {
+                TvHeroPicture(art, Cover("Orbit Nine", null, 0), ground, topFade = true, Modifier.fillMaxSize())
+            }
         }
     }
 
@@ -120,8 +123,8 @@ class CarouselTurnFilmTest {
 
     @Test
     fun `full cross-fades the picture and glides the tint`() {
-        val frames = turn(Effects.Full, listOf(16L, 100, 200, 320, 480))
-        write("tv-full-16-100-200-320-480ms", frames)
+        val frames = turn(Effects.Full, listOf(16L, 60, 120, 320, 480))
+        write("tv-full-16-60-120-320-480ms", frames)
         assertNotEquals(frames[1].picture(), frames[4].picture())
         assertNotEquals(frames[1].tint(), frames[2].tint())
         assertNotEquals(frames[2].tint(), frames[4].tint())
@@ -134,6 +137,61 @@ class CarouselTurnFilmTest {
         assertNotEquals(frames[0].picture(), frames[1].picture())
         assertEquals(frames[1].picture(), frames[2].picture())
         assertEquals(frames[1].tint(), frames[2].tint())
+    }
+
+    @Test
+    fun `the same picture arriving again leaves the fade running`() {
+        val frames = turn(Effects.Full, listOf(80L))
+        // The bars scan hands the same bitmap over in a new art.
+        rule.runOnUiThread {
+            art = BackdropArt(picture = art.picture, cropTop = 2, cropFoot = 2)
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        val after = rule.onRoot().captureToImage().asAndroidBitmap()
+        rule.mainClock.advanceTimeBy(1_000)
+        val done = rule.onRoot().captureToImage().asAndroidBitmap()
+        // Still a mix: the red of the picture before shows through the blue.
+        val red = { frame: Bitmap -> android.graphics.Color.red(frame.picture()) }
+        assertTrue("mid ${red(frames[0])} done ${red(done)}", red(frames[0]) > red(done) + 16)
+        assertTrue("after ${red(after)} done ${red(done)}", red(after) > red(done) + 16)
+    }
+
+    @Test
+    fun `off is final on the first frame, prepared or not`() {
+        FormFactor.override(true)
+        Motion.level = Effects.Off
+        show()
+        rule.waitForIdle()
+        Thread.sleep(300)
+        rule.mainClock.advanceTimeBy(1_000)
+        val red = rule.onRoot().captureToImage().asAndroidBitmap().tint()
+        rule.mainClock.autoAdvance = false
+        // A read off the main thread never comes back: only a read on the spot can tint the first frame.
+        val never = java.util.concurrent.CountDownLatch(1)
+        val read = heroColourReader
+        heroColourReader = {
+            if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) never.await()
+            read(it)
+        }
+        // Never seen before, as after Left or Right: its colour has not been read.
+        rule.runOnUiThread {
+            art = picture(BLUE)
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val first = rule.onRoot().captureToImage().asAndroidBitmap()
+        Thread.sleep(300)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        rule.mainClock.advanceTimeBy(1_000)
+        val last = rule.onRoot().captureToImage().asAndroidBitmap()
+        heroColourReader = read
+        never.countDown()
+        write("tv-off-first-and-last", listOf(first, last))
+        assertNotEquals("tinted by the new picture", red, first.tint())
+        assertEquals(last.picture(), first.picture())
+        assertEquals(last.tint(), first.tint())
     }
 
     private companion object {

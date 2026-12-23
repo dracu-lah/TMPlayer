@@ -69,17 +69,18 @@ per form factor: `design/ux-system/index.html`.
 
   | Level | Picture | Words | Tint |
   | --- | --- | --- | --- |
-  | Full | cross-fade `Motion.Slow` | 50 ms behind, fade in `Motion.Normal` | glides `Motion.HeroTintMs` |
+  | Full | cross-fade `Motion.Normal` | 50 ms behind, fade in `Motion.Normal` | TV: with the fade, same draw; else glides `Motion.HeroTintMs` |
   | Subtle | fade `Motion.Fast` | with it | with the fade |
   | Off, system animations off | plain change | plain change | plain change |
 
-  The television cross-fades the picture and brings the words after it. Phone and tablet keep the
+  The television cross-fades the picture and brings the words after it, composed once the fade is over. Phone and tablet keep the
   sliding pager at Full (the finger moves it) and cut with a short fade at Subtle and on a weak
   device; the desktop cross-fades its one picture. The tint is the picture's mean colour, read off
   the main thread from the small decoded picture and kept for it (`rememberHeroTint`), mixed into
   the page's colour no further than the words allow (`heroGround`, 4.5:1), one flat gradient, no blur.
   The next page's picture is decoded ahead (`PrepareHeroPicture`); one that has not come within
-  `HERO_PICTURE_WAIT_MS` (5 s, from 1 s after the turn so the fetch and decode miss the
+  a covered (18+) page counts as ready, a failed one is tried again after `HERO_RETRY_MS` (30 s). At Off the
+  colour is read on the spot, so picture and tint are final on the first frame. The wait is `HERO_PICTURE_WAIT_MS` (5 s, from 1 s after the turn so the fetch and decode miss the
   animation) is passed over, and a turn waits for the one it goes to.
   **Android 9 and before:** a `graphicsLayer` is a View there, and recording one again costs a second
   frame. So the pill's fill is a whole pill slid inside a pill-shaped window: a step changes one

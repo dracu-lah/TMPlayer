@@ -21,7 +21,9 @@ import androidx.compose.ui.graphics.luminance
 import com.tmplayer.data.Effects
 import com.tmplayer.data.FeaturedPick
 import com.tmplayer.online.MetaInfo
+import com.tmplayer.ui.components.BackdropArt
 import com.tmplayer.ui.components.BackdropSource
+import com.tmplayer.ui.components.SensitiveGate
 import com.tmplayer.ui.components.pictureColour
 import com.tmplayer.ui.components.rememberBackdropArt
 import com.tmplayer.ui.components.rememberCover
@@ -55,7 +57,7 @@ data class HeroTurnMotion(
     companion object {
         /** Full all of it, Subtle one short fade with the tint in it, Off a plain change. */
         fun of(shown: Effects): HeroTurnMotion = when (shown) {
-            Effects.Full -> HeroTurnMotion(Motion.Slow, Motion.ArtLeadMs, Motion.Normal, Motion.HeroTintMs)
+            Effects.Full -> HeroTurnMotion(Motion.Normal, Motion.ArtLeadMs, Motion.Normal, Motion.HeroTintMs)
             Effects.Subtle -> HeroTurnMotion(Motion.Fast, 0, Motion.Fast, Motion.Fast)
             Effects.Off -> HeroTurnMotion(0, 0, 0, 0)
         }
@@ -88,45 +90,54 @@ fun heroGround(tint: Color?, ground: Color): Color {
     return ground
 }
 
-/** Each picture's colour, read once. The most recent [MAX_TINTS] are kept, by the picture itself. */
-internal object HeroTints {
-    private const val MAX_TINTS = 24
-    private val known = ArrayList<Pair<ImageBitmap, Color?>>()
+/** How a picture's colour is read. Only a test sets it, to decide when the answer comes. */
+var heroColourReader: (ImageBitmap) -> Color? = ::pictureColour
 
-    fun has(picture: ImageBitmap): Boolean = synchronized(known) { known.any { it.first === picture } }
+/** Each picture's colour, read once and kept for as long as the picture itself lives: never the picture. */
+object HeroTints {
+    private val known = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ImageBitmap, Color>())
 
-    fun of(picture: ImageBitmap): Color? = synchronized(known) { known.firstOrNull { it.first === picture }?.second }
+    fun has(picture: ImageBitmap): Boolean = known.containsKey(picture)
 
-    fun keep(picture: ImageBitmap, colour: Color?) = synchronized(known) {
-        known.removeAll { it.first === picture }
-        known.add(picture to colour)
-        if (known.size > MAX_TINTS) known.removeAt(0)
-        Unit
+    /** [picture]'s colour if it has been read; null before that, and for one that cannot be read. */
+    fun of(picture: ImageBitmap): Color? = known[picture]?.takeIf { it != Color.Unspecified }
+
+    fun keep(picture: ImageBitmap, colour: Color?) {
+        known[picture] = colour ?: Color.Unspecified
     }
+
+    /** Reads it on this thread: only for a plain change, which may not wait for another one. */
+    fun readNow(picture: ImageBitmap): Color? {
+        if (!has(picture)) keep(picture, runCatching { heroColourReader(picture) }.getOrNull())
+        return of(picture)
+    }
+
+    suspend fun read(picture: ImageBitmap): Color? =
+        if (has(picture)) of(picture) else withContext(Dispatchers.Default) { readNow(picture) }
 }
 
 /**
- * [picture]'s colour, read off the main thread and kept for it. While a new picture is being read
- * the colour before stays, so the page never drops to no tint between two pages.
+ * [picture]'s colour, read off the main thread. While a new picture is being read the colour before
+ * stays, so the page never drops to no tint between two pages. [now] reads it at once instead, for
+ * a change that is plain. A [hidden] picture gives no colour at all.
  */
 @Composable
-fun rememberHeroTint(picture: ImageBitmap?): Color? {
-    var tint by remember { mutableStateOf(picture?.let { HeroTints.of(it) }) }
+fun rememberHeroTint(picture: ImageBitmap?, now: Boolean = false, hidden: Boolean = false): Color? {
+    var tint by remember { mutableStateOf<Color?>(null) }
+    if (hidden) return null
+    val at = picture?.let { if (now) HeroTints.readNow(it) else HeroTints.of(it) }
     LaunchedEffect(picture) {
-        if (picture == null) return@LaunchedEffect
-        if (!HeroTints.has(picture)) {
-            val read = withContext(Dispatchers.Default) { runCatching { pictureColour(picture) }.getOrNull() }
-            HeroTints.keep(picture, read)
-        }
-        tint = HeroTints.of(picture)
+        if (picture != null) tint = HeroTints.read(picture)
     }
-    return picture?.let { HeroTints.of(it) } ?: tint
+    return if (picture != null && HeroTints.has(picture)) at ?: HeroTints.of(picture) else tint
 }
 
 /** [target] reached over [ms] (0 at once). The value is for the draw phase: reading it composes nothing. */
 @Composable
 fun rememberGlidingTint(target: Color, ms: Int): State<Color> =
     animateColorAsState(target, if (ms <= 0) snap() else tween(ms, easing = Motion.Standard), label = "heroTint")
+
+private fun isCovered(source: BackdropSource): Boolean = source.gated?.let { SensitiveGate.hidden(it) } == true
 
 /** What a page's picture is drawn from: the same answer on every device and for the page to come. */
 @Composable
@@ -161,6 +172,13 @@ const val HERO_PICTURE_WAIT_MS = 5_000L
 class HeroPictures {
     private val state = mutableStateMapOf<String, Boolean>()
 
+    val hasFailed: Boolean get() = state.containsValue(false)
+
+    /** Gives every failed page its turn again: its picture is asked for anew. */
+    fun retry() {
+        state.keys.filter { state[it] == false }.forEach { state.remove(it) }
+    }
+
     /** The picture of [key] is in, or there is none to fetch for it. */
     fun ready(key: String) {
         state[key] = true
@@ -180,6 +198,27 @@ class HeroPictures {
         return if (step == 0) null else keys[(at + step) % keys.size]
     }
 }
+
+/** How long a page whose picture failed is passed over before it is tried again. */
+const val HERO_RETRY_MS = 30_000L
+
+/** The [HeroPictures] of one set of pages; a failed one is tried again after [HERO_RETRY_MS]. */
+@Composable
+fun rememberHeroPictures(pages: Any): HeroPictures {
+    val pictures = remember(pages) { HeroPictures() }
+    val failed = pictures.hasFailed
+    LaunchedEffect(pictures, failed) {
+        if (failed) {
+            delay(HERO_RETRY_MS)
+            pictures.retry()
+        }
+    }
+    return pictures
+}
+
+/** A covered (18+) picture is never fetched, so there is nothing to wait for: the page stands as it is. */
+fun heroPictureReady(source: BackdropSource, art: BackdropArt?, covered: Boolean): Boolean =
+    art != null && (art.picture != null || covered || (source.wideUrl == null && source.posterUrl == null && source.thumbnailFileId == 0))
 
 /** How many pages on from [current] the next turn goes: the first that has not [failed], else 0. */
 fun turnStep(count: Int, current: Int, failed: (Int) -> Boolean): Int =
@@ -201,10 +240,10 @@ fun PrepareHeroPicture(pick: FeaturedPick, chat: String, meta: MetaInfo?, drawn:
 private fun PreparedPicture(pick: FeaturedPick, chat: String, meta: MetaInfo?, drawn: Int, pictures: HeroPictures) {
     val source = rememberHeroSource(pick, chat, meta)
     val art = rememberBackdropArt(source, drawn)
-    val nothingToFetch = source.wideUrl == null && source.posterUrl == null && source.thumbnailFileId == 0
-    val ready = art != null && (art.picture != null || nothingToFetch)
+    val covered = isCovered(source)
+    val ready = heroPictureReady(source, art, covered)
     // The colour is read now too, so the tint starts with the picture.
-    rememberHeroTint(art?.picture)
+    rememberHeroTint(art?.picture, hidden = covered)
     LaunchedEffect(pick.key, ready, pictures) { if (ready) pictures.ready(pick.key) }
     LaunchedEffect(pick.key, pictures) {
         delay(HERO_PICTURE_WAIT_MS)
@@ -220,7 +259,9 @@ private fun PreparedPicture(pick: FeaturedPick, chat: String, meta: MetaInfo?, d
 fun rememberHeroPageTint(source: BackdropSource?, drawn: Int): State<Color> {
     val art = source?.let { rememberBackdropArt(it, drawn) }
     val ground = Tone.background
-    return rememberGlidingTint(heroGround(rememberHeroTint(art?.picture), ground), rememberHeroTurnMotion().tintMs)
+    val ms = rememberHeroTurnMotion().tintMs
+    val tint = rememberHeroTint(art?.picture, now = ms == 0, hidden = source != null && isCovered(source))
+    return rememberGlidingTint(heroGround(tint, ground), ms)
 }
 
 /** [tint] at the top going into [ground] at the foot, as one flat gradient, behind the content. It shows where the picture fades out. */

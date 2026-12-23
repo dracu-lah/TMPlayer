@@ -162,7 +162,7 @@ internal fun FeaturedCarousel(
         // Every page's title logo looked up, fetched and decoded ahead, from the page up on, so a
         // turn shows the next page's logo at once.
         com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, currentActual)
-        val pictures = remember(picks) { HeroPictures() }
+        val pictures = rememberHeroPictures(picks)
         val keysOfPages = remember(picks) { picks.map { it.key } }
         val up = picks[currentActual.coerceIn(0, count - 1)]
         val upSource = rememberHeroSource(up, chatTitle(up.item.chatId), rememberFeaturedMetaState(up).value)

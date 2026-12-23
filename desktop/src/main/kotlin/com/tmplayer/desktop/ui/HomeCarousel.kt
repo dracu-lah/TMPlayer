@@ -7,7 +7,7 @@ import com.tmplayer.ui.browse.rememberHeroSource
 import com.tmplayer.ui.browse.rememberHeroPageTint
 import com.tmplayer.ui.browse.heroTintGround
 import com.tmplayer.ui.browse.PrepareHeroPicture
-import com.tmplayer.ui.browse.HeroPictures
+import com.tmplayer.ui.browse.rememberHeroPictures
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusDrawn
 import com.tmplayer.ui.theme.focusRingColor
@@ -190,7 +190,7 @@ internal fun FeaturedCarousel(
 
         val still = rememberReducedMotion() || Motion.reduced
         val motion = rememberHeroTurnMotion()
-        val pictures = remember(picks) { HeroPictures() }
+        val pictures = rememberHeroPictures(picks)
         val keysOfPages = remember(picks) { picks.map { it.key } }
         val hover = remember { MutableInteractionSource() }
         val hovered by hover.collectIsHoveredAsState()
