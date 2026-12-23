@@ -82,6 +82,23 @@ class CarouselDotsTest {
     }
 
     @Test
+    fun aTelevisionsMarksHaveNoBorder() {
+        compose.setContent { CarouselDots(count = 3, current = 1, modifier = Modifier.testTag("row"), large = true, progress = { 1f }) }
+        compose.waitForIdle()
+        val pixels = compose.onNodeWithTag("row", useUnmergedTree = true).captureToImage().toPixelMap()
+        // 4 + 8 + 4, then 4 + 28 + 4, then 4 + 8 + 4; a mark is 8 high in the middle of the row.
+        val unit = pixels.width / 68f
+        val top = (pixels.height - (8 * unit).toInt()) / 2
+        for (dp in listOf(8f, 34f, 60f)) {
+            val x = (dp * unit).toInt()
+            val ink = pixels[x, pixels.height / 2]
+            val edge = pixels[x, top]
+            assertEquals("red at $dp", ink.red, edge.red, 0.1f)
+            assertEquals("alpha at $dp", ink.alpha, edge.alpha, 0.1f)
+        }
+    }
+
+    @Test
     fun aWeakDeviceStepsAtMostADozenTimesASecond() {
         assertEquals(80L, heroDwellStepMs(400, weak = true))
         assertEquals(33L, heroDwellStepMs(400))

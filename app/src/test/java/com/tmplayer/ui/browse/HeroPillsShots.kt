@@ -66,7 +66,7 @@ class HeroPillsShots {
         RuntimeEnvironment.setFontScale(1f)
     }
 
-    /** The picture under the marks: the border has to carry them on the bright one. */
+    /** The picture under the marks, which must read on the bright one. */
     private var colours = 0xFF2E5EAA.toInt() to 0xFFF28C28.toInt()
 
     private fun picture(): ByteArray {
@@ -162,7 +162,7 @@ class HeroPillsShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-night-mdpi")
     fun `television 540p marks on a bright picture`() = marks("tv-540p-bright")
 
-    /** The television's marks alone over bright picture colours, the border's worst case. */
+    /** The television's marks alone over bright picture colours, their worst case. */
     private fun marks(name: String) {
         FormFactor.override(true)
         rule.setContent {
