@@ -21,8 +21,11 @@ data class TitleMatch(val id: String, val year: Int?)
  */
 internal object TitleMerge {
 
-    /** A file and the "title|year" key it would group by (a suffix after the year is kept); null for none. */
-    class Claim(val item: MediaItem, val key: String?)
+    /**
+     * A file and the "title|year" key it would group by (a suffix after the year is kept); null for
+     * none. [title] is the name as it is spelt, for a key that runs words together (spelling twins).
+     */
+    class Claim(val item: MediaItem, val key: String?, val title: String? = null)
 
     /** What [merge] changes: the new key by item id, and the year to show where a file names another. */
     class Merged(val keys: Map<String, String>, val years: Map<String, Int>) {
@@ -62,26 +65,39 @@ internal object TitleMerge {
         keys: HashMap<String, String>,
         years: HashMap<String, Int>,
     ) {
-        // By title first, so no file is ever compared with every other one.
+        // By title first, so no file is ever compared with every other one; and only the titles whose
+        // files name different years are looked at further.
+        val firstYear = HashMap<String, Int>(claims.size * 2)
+        val mixed = HashSet<String>()
+        val titles = arrayOfNulls<String>(claims.size)
+        claims.forEachIndexed { index, claim ->
+            val key = claim.key ?: return@forEachIndexed
+            if (key.startsWith(EPISODE) || key.startsWith("date:")) return@forEachIndexed
+            val first = key.indexOf('|')
+            if (first < 0) return@forEachIndexed
+            val title = claim.title ?: key.substring(0, first)
+            titles[index] = title
+            val year = yearIn(key, first) ?: NO_YEAR
+            if (firstYear.getOrPut(title) { year } != year) mixed += title
+        }
+        if (mixed.isEmpty()) return
         val byTitle = HashMap<String, MutableList<Filed>>()
         val shows = HashSet<String>()
-        for (claim in claims) {
-            val key = claim.key ?: continue
+        claims.forEachIndexed { index, claim ->
+            val key = claim.key ?: return@forEachIndexed
             if (key.startsWith(EPISODE)) {
                 shows += key.substring(EPISODE.length).substringBefore('|')
-                continue
+                return@forEachIndexed
             }
-            if (key.startsWith("date:")) continue
+            val title = titles[index]?.takeIf { it in mixed } ?: return@forEachIndexed
             val first = key.indexOf('|')
-            if (first < 0) continue
             val second = key.indexOf('|', first + 1).let { if (it < 0) key.length else it }
-            val title = key.substring(0, first)
-            val suffix = key.substring(second)
-            val year = key.substring(first + 1, second).toIntOrNull()
-            byTitle.getOrPut(title) { ArrayList(2) } += Filed(claim, title, year, suffix)
+            byTitle.getOrPut(title) { ArrayList(4) } += Filed(claim, key.substring(0, first), yearIn(key, first), key.substring(second))
         }
-        for ((title, all) in byTitle) {
-            val files = if (all.size < 2) continue else all.filter { !it.claim.item.sensitive }
+        val moved = HashMap<String, String>()
+        for (all in byTitle.values) {
+            // A numbered part keeps its own year: "Part 1" and "Part 2" a year apart must not become one cut.
+            val files = all.filter { !it.claim.item.sensitive && SeriesShelf.episodeOf(it.claim.item, corrections).part == null }
             val first = files.firstOrNull() ?: continue
             if (files.all { it.year == first.year }) continue
             val matches = HashMap<String, TitleMatch?>(files.size * 2)
@@ -135,16 +151,29 @@ internal object TitleMerge {
                     ?: ids(video.files).firstNotNullOfOrNull { it.year }
                     ?: counts.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key }).firstOrNull()?.key
                     ?: continue
+                // The dated files' own spelling of the title, which their other copies are keyed by.
+                val title = video.files.first { it.year != null }.title
                 for (filed in video.files) {
                     val id = filed.claim.item.id
                     keys[id] = "$title|$year${filed.suffix}"
                     if (filed.year != year) years[id] = year
                 }
+                // Copies keyed with a rewritten file (a cut name, another spelling) go with it.
+                video.files.forEach { filed -> filed.claim.key?.let { old -> keys[filed.claim.item.id]?.let { moved[old] = it } } }
                 // Every file of a merged video says one year, whichever of them leads the card.
                 video.files.forEach { years[it.claim.item.id] = year }
             }
         }
+        if (moved.isEmpty()) return
+        for (claim in claims) {
+            val to = moved[claim.key] ?: continue
+            if (claim.item.sensitive || claim.item.id in keys) continue
+            val _ = keys.getOrPut(claim.item.id) { to }
+        }
     }
+
+    private fun yearIn(key: String, bar: Int): Int? =
+        key.substring(bar + 1, key.indexOf('|', bar + 1).let { if (it < 0) key.length else it }).toIntOrNull()
 
     /** The title as it is spelt: a key may run its words together (spelling twins). */
     private fun spelt(filed: Filed, corrections: Map<String, VideoCorrection>): String =
@@ -173,5 +202,6 @@ internal object TitleMerge {
     }
 
     private const val EPISODE = "episode:"
+    private const val NO_YEAR = -1
     private const val HAND = "same:"
 }

@@ -494,7 +494,8 @@ object SeriesShelf {
             keyOf = { candidateKey(it, corrections, names[indexOf.getValue(it.id)], spelling = true) },
         )
         val claims = loose.map { index ->
-            TitleMerge.Claim(items[index], cutSiblings[items[index].id] ?: candidateKey(items[index], corrections, names[index], spelling = true))
+            val key = cutSiblings[items[index].id] ?: candidateKey(items[index], corrections, names[index], spelling = true)
+            TitleMerge.Claim(items[index], key, foldAccents(names[index].titleKey))
         }
         // A year-less file never joins a film of a name the chat also has a show of.
         val showClaims = items.indices.filter { showOf[it] != null }.map { TitleMerge.Claim(items[it], "episode:${foldAccents(names[it].titleKey)}|") }
@@ -507,9 +508,10 @@ object SeriesShelf {
                 val dated = members.any { names[it].year != null } || key.startsWith("episode:") || key.startsWith("date:")
                 SameVideo.videosOf(members.map { items[it] to names[it] }, dated, durationOf, corrections).forEachIndexed { n, video ->
                     if (video.members.size < 2) return@forEachIndexed
+                    val lead = merged.dated(video.lead)
                     video.members.forEach { member ->
                         group[member.id] = "$key#$n"
-                        shown[member.id] = merged.dated(video.lead)
+                        shown[member.id] = lead
                     }
                 }
             }
