@@ -213,6 +213,7 @@ object Backups {
         "reduce_motion" to Kind.BOOL,
         "blur" to Kind.BOOL,
         "heavy_effects" to Kind.BOOL,
+        "effects" to Kind.TEXT,
         "show_sensitive" to Kind.BOOL,
         "remember_brightness" to Kind.BOOL,
         "remember_searches" to Kind.BOOL,

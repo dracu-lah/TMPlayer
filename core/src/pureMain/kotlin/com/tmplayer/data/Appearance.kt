@@ -197,4 +197,6 @@ data class AppearanceSnapshot(
     val highContrast: Boolean?,
     val blur: Boolean? = null,
     val heavyEffects: Boolean? = null,
+    val effects: String? = null,
+    val reduceMotion: Boolean? = null,
 )

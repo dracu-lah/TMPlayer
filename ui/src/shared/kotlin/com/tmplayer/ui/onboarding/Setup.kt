@@ -24,9 +24,6 @@ enum class SetupStep {
     /** Playing videos: keep a big video whole, or save space by keeping only a window of it. */
     Storage,
 
-    /** Full pictures and motion, or Lighter pictures, Reduce motion and no thumbnails while seeking. */
-    Performance,
-
     /** On a phone only: Save mobile data and downloads that wait for Wi-Fi, or no limits. */
     MobileData,
 
@@ -47,8 +44,6 @@ enum class SetupChoice(val step: SetupStep) {
     PostersOff(SetupStep.Posters),
     KeepWhilePlaying(SetupStep.Storage),
     LowStorage(SetupStep.Storage),
-    FullQuality(SetupStep.Performance),
-    Lighter(SetupStep.Performance),
     SaveData(SetupStep.MobileData),
     NoLimits(SetupStep.MobileData),
     ApplyRecommended(SetupStep.Device),
@@ -68,14 +63,13 @@ enum class SetupChoice(val step: SetupStep) {
      * theirs, since a frame of the app says nothing about what is kept or fetched.
      */
     val screenshot: Boolean
-        get() = step == SetupStep.Posters || step == SetupStep.Performance
+        get() = step == SetupStep.Posters
 }
 
 /** The settings Settings' Setup choices reads and writes, as they are now. */
 data class SetupValues(
     val posters: Boolean,
     val lowStorage: Boolean,
-    val lighter: Boolean = false,
     val saveData: Boolean = false,
 ) {
     /**
@@ -94,7 +88,6 @@ data class SetupValues(
     fun current(step: SetupStep): SetupChoice = when (step) {
         SetupStep.Posters -> if (posters) SetupChoice.PostersOn else SetupChoice.PostersOff
         SetupStep.Storage -> if (lowStorage) SetupChoice.LowStorage else SetupChoice.KeepWhilePlaying
-        SetupStep.Performance -> if (lighter) SetupChoice.Lighter else SetupChoice.FullQuality
         // A remote starts on the suggestion here, the settings being off until somebody chooses.
         SetupStep.MobileData -> SetupChoice.SaveData
         // Apply is what the step is for; Not now is the press that changes nothing.
@@ -106,33 +99,27 @@ object Setup {
 
     /**
      * The steps Settings' Setup choices lists for this build and this device. Posters only where
-     * the build looks them up at all; Storage wherever the streaming mode exists; Performance on
-     * every device; Mobile data only on a phone, the one device that is ever on a metered
-     * connection for long.
+     * the build looks them up at all; Storage wherever the streaming mode exists; Mobile data only
+     * on a phone, the one device that is ever on a metered connection for long.
      *
      * A device short of memory or storage, with settings still to recommend, gets the Device step
-     * in Storage's place, since Low storage mode is among them when storage is short. When those
-     * settings include the lighter ones ([devicePerformance]), it takes Performance's place too,
-     * so nothing is listed twice.
+     * in Storage's place, since Low storage mode is among them when storage is short.
      */
     fun steps(
         posters: Boolean,
         storage: Boolean = STORAGE_STEP,
         device: Boolean = false,
-        devicePerformance: Boolean = device,
         phone: Boolean = false,
     ): List<SetupStep> =
         buildList {
             if (posters) add(SetupStep.Posters)
             if (device) add(SetupStep.Device) else if (storage) add(SetupStep.Storage)
-            if (!(device && devicePerformance)) add(SetupStep.Performance)
             if (phone) add(SetupStep.MobileData)
         }
 
     /**
      * The steps for a device of [form]. [recommendations] are what this device is recommended and
-     * still has off (CP68): any at all bring the Device step. The desktop is only ever offered
-     * Low storage mode there, so its Performance step stays.
+     * still has off (CP68): any at all bring the Device step.
      */
     fun stepsFor(
         form: DeviceForm,
@@ -141,7 +128,6 @@ object Setup {
     ): List<SetupStep> = steps(
         posters = posters,
         device = recommendations.isNotEmpty(),
-        devicePerformance = form != DeviceForm.Desktop && recommendations.any { it != Recommendation.LowStorageMode },
         phone = form == DeviceForm.Phone,
     )
 
@@ -185,17 +171,6 @@ suspend fun SetupChoice.applyTo(
         SetupChoice.PostersOff -> posters?.invoke(false)
         SetupChoice.KeepWhilePlaying -> settings.setLowStorageMode(false)
         SetupChoice.LowStorage -> settings.setLowStorageMode(true)
-        // The three rows the Device step offers a slow device (CP68), together.
-        SetupChoice.FullQuality -> {
-            settings.setLighterPictures(false)
-            settings.setReduceMotion(false)
-            settings.setTrickplay(true)
-        }
-        SetupChoice.Lighter -> {
-            settings.setLighterPictures(true)
-            settings.setReduceMotion(true)
-            settings.setTrickplay(false)
-        }
         // Save mobile data alone, the row its Also in link opens. Wi-Fi only stays as it was: it
         // also stops a video that is not downloaded from playing on mobile data at all, which is
         // more than an answer about saving data should switch on.
@@ -218,7 +193,6 @@ data class ChoiceCopy(val title: String, val detail: String)
 fun Strings.setupCopy(step: SetupStep): SetupCopy = when (step) {
     SetupStep.Posters -> SetupCopy(setupPostersTitle, setupPostersBody)
     SetupStep.Storage -> SetupCopy(setupStorageTitle, setupStreamBody)
-    SetupStep.Performance -> SetupCopy(setupPerformanceTitle, setupPerformanceBody)
     SetupStep.MobileData -> SetupCopy(setupMobileTitle, setupMobileBody)
     // The screen says which: memory, storage or both (fitHeadline).
     SetupStep.Device -> SetupCopy(deviceShortMemory, deviceQuestion)
@@ -229,8 +203,6 @@ fun Strings.choiceCopy(choice: SetupChoice): ChoiceCopy = when (choice) {
     SetupChoice.PostersOff -> ChoiceCopy(setupPostersOff, setupPostersOffDetail)
     SetupChoice.KeepWhilePlaying -> ChoiceCopy(settingsStreamKeep, settingsStreamKeepDetail)
     SetupChoice.LowStorage -> ChoiceCopy(settingsStreamSave, settingsStreamSaveDetail)
-    SetupChoice.FullQuality -> ChoiceCopy(setupPerformanceFull, setupPerformanceFullDetail)
-    SetupChoice.Lighter -> ChoiceCopy(setupPerformanceLighter, setupPerformanceLighterDetail)
     SetupChoice.SaveData -> ChoiceCopy(setupMobileSave, setupMobileSaveDetail)
     SetupChoice.NoLimits -> ChoiceCopy(setupMobileNoLimits, setupMobileNoLimitsDetail)
     SetupChoice.ApplyRecommended -> ChoiceCopy(deviceApply, deviceQuestion)
