@@ -19,7 +19,8 @@
 }
 .drow-art { flex: 0 0 72px; width: 72px; }
 .drow .drow-body .card-art { border-radius: var(--r-s, 8px); transform: none; }
-.drow .drow-body:hover .card-art, .drow .drow-body:focus-visible .card-art, .drow .drow-body:active .card-art { transform: none; }
+.drow .drow-body:focus-visible .card-art, .drow .drow-body:active .card-art { transform: none; }
+@media (hover: hover) { .drow .drow-body:hover .card-art { transform: none; } }
 .drow-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; justify-content: flex-start; }
 .drow-title {
   font-size: 1rem; line-height: 1.375rem; color: var(--fg); overflow: hidden; overflow-wrap: anywhere;
@@ -48,7 +49,7 @@
 .drow-play::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--accent); z-index: -1; }
 .drow-play { isolation: isolate; }
 .drow-play .icon path { fill: currentColor; }
-.drow-play:active::before { transform: scale(.92); }
+.drow-play:active::before { scale: var(--sink-icon); }
 
 @media (min-width: 840px) {
   .drow-art { flex-basis: 96px; width: 96px; }
@@ -72,7 +73,7 @@ html[data-form=tv] .drow-story { font-size: calc(var(--dp) * 14); line-height: c
 html[data-form=tv] .drow-chip { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); padding: 0 calc(var(--dp) * 6); }
 html[data-form=tv] .drow-play { width: calc(var(--dp) * 48); height: calc(var(--dp) * 48); margin-inline-end: calc(var(--dp) * 8); }
 html[data-form=tv] .drow-play::before { inset: calc(var(--dp) * 4); }
-html[data-form=tv] .drow:hover { background: var(--surface); }
+@media (hover: hover) { html[data-form=tv] .drow:hover { background: var(--surface); } }
 html[data-form=tv][data-tv-keys] .drow-body:focus, html[data-form=tv][data-tv-keys] .drow-play:focus { outline: none; }
 html[data-form=tv][data-tv-keys] .drow:focus-within { border-color: var(--accent); outline: calc(var(--dp) * 2) solid var(--accent); outline-offset: calc(var(--dp) * 2); }
 html[data-form=tv][data-tv-keys] .drow-play:focus::before { box-shadow: 0 0 0 calc(var(--dp) * 3) var(--focus-fill); }

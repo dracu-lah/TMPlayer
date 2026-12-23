@@ -113,7 +113,7 @@ never moves, a click acts at once.
 
 Never a bare Material `Switch`, `Checkbox`, `RadioButton` or `FilterChip`: `PressButtonGuardTest` fails
 (the profile screens are not moved over yet). Filmstrips: `design/motion-2026-12-23/`
-(`WRITE_SHOTS=1`, `ToggleMotionTest`). The web's press is still 0.97 (AN-2).
+(`WRITE_SHOTS=1`, `ToggleMotionTest`). The web's figures are the same (below, "Web controls").
 
 ## Press and entrance (`ui/.../components/Micro.kt`, `PressButtons.kt`)
 
@@ -129,7 +129,7 @@ the `focusScale` modifier were deleted; the television's focus scale is the `foc
 | `Modifier.jumpTarget(target)` (`JumpTarget.kt`) | the row a Settings search or an "Also in" link landed on wears a 2 dp accent ring for 1.5 s (`FoundRing`), the last 200 ms fading; with Reduce motion it stays full and goes at once. The web's `.set-found` | phone, tablet, desktop; none on a TV, whose focus ring already marks the row |
 
 Only a graphics layer scales, so a button's layout and every screenshot of it stay as Material draws them.
-The web press (`.btn:active`) is 0.97 over 100 ms with no bounce.
+The web press is below ("Web controls").
 
 ## Loading: cache first, skeleton second, words third
 
@@ -179,6 +179,23 @@ curve. The home carousel has no arrow buttons on any form (HX65). Logical proper
 (`margin-inline`, `padding-block`, `inset-inline-start`) so RTL mirrors. The site (tmplayer.org) has its own layer
 (below). The native toast fades (`ToastLayout.EnterMs` / `ExitMs`, 150 / 100 ms) match the web's
 `--dur-150` / `--dur-fast`: one set of durations, change them together.
+
+### Web controls (AN-2, 2026-12-23)
+
+One recipe per part, the block at the end of `styles.css`; a screen adds nothing of its own. `--travel` (1 at Full, 0 at
+Subtle, Off and under the system's reduced motion, which wins) turns every slide, rise and sink into a plain fade; the
+duration tokens are 0 at Off. Only transform, `scale`, `translate`, opacity and colours move.
+
+| Part | Full | Subtle |
+| --- | --- | --- |
+| Pills, chips, tiles / round icon buttons | press `--sink` 0.98 / `--sink-icon` 0.92, fills fade (no sink on a TV) | fills fade |
+| Switch, tick, radio | thumb slides by `transform`, the tick and the dot grow in | they fade |
+| Icon swap, a page opening | `arrive()` (`ui/motion.ts`, `ui/pageEnter.ts`): fade with a small scale or slide; never on first paint | fade |
+| Dialogs, sheets | `@starting-style` and `allow-discrete`: rise or slide up, leave faster; a closing one takes no click. Without `allow-discrete` they close at once. The lock cover and profile picker never fade | fade |
+| Menus, in-page sheets | `menu-rise` | fade |
+
+A `:hover` rule sits inside `@media (hover: hover)`, so a tap leaves nothing lit. Filmstrip:
+`design/motion-2026-12-23/web.png` (`WRITE_SHOTS=1`, `webapp/e2e/motion.spec.ts`).
 
 ## Site (`site/src/styles/styles.css`, 2026-12-10)
 

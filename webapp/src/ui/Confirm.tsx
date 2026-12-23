@@ -35,21 +35,25 @@ interface Pending {
     options: ConfirmOptions
     answer: Promise<boolean>
     settle: (yes: boolean) => void
+    /** Answered and fading out: a new question may take its place. */
+    answered?: boolean
 }
 
 const [pending, setPending] = createSignal<Pending | null>(null)
+/** As long as a closing dialog's fade, --dur-fast. */
+const LEAVE_MS = 100
 const [working, setWorking] = createSignal(false)
 let drawn = false
 
 /** True while a question is on screen (a page's own keys step aside for it). */
-export const confirmOpen = () => pending() !== null
+export const confirmOpen = () => pending() !== null && !pending()!.answered
 
 /** Asks; resolves true when the viewer confirmed (and `run` has ended), false for anything else. */
 export function askConfirm(options: ConfirmOptions): Promise<boolean> {
     // One question at a time: a second ask is a "no" (it must never run on the first one's yes).
     // While a profile is locked (HX88) only the picker's own questions are asked: anything else is a "no", queued nowhere.
     if (locked() && !options.whileLocked) return Promise.resolve(false)
-    return onlyOne(pending() !== null, () => {
+    return onlyOne(pending() !== null && !pending()!.answered, () => {
         if (!drawn) {
             drawn = true
             render(() => <ConfirmDialog />, document.body)
@@ -104,8 +108,11 @@ function Question(props: { p: Pending }) {
     const finish = () => {
         if (done) return
         done = true
-        setPending(null)
+        // The answer goes out at once; the closed dialog stays in the page only while it fades (styles.css).
+        props.p.answered = true
+        dialog.setAttribute('aria-hidden', 'true')
         props.p.settle(yes)
+        setTimeout(() => pending() === props.p && setPending(null), LEAVE_MS)
     }
     return (
         <dialog

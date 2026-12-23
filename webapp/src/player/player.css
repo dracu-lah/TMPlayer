@@ -66,16 +66,16 @@
 .pc-btn {
   width: 48px; height: 48px; flex: none; display: grid; place-items: center; padding: 0; margin: 0;
   border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; position: relative;
-  transition: background-color 150ms var(--ease), transform 150ms var(--ease); -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms var(--ease), transform 150ms var(--ease), scale var(--dur-fast) var(--ease); -webkit-tap-highlight-color: transparent;
 }
 .pc[data-variant="desktop"] .pc-btn { width: 40px; height: 40px; }
-.pc-btn:hover { background-color: color-mix(in srgb, #fff var(--hover-pct), transparent); }
-.pc[data-variant="phone"] .pc-btn:hover { background-color: transparent; }
-.pc-btn:active { transform: scale(.92); background-color: color-mix(in srgb, #fff var(--press-pct), transparent); }
+@media (hover: hover) { .pc-btn:hover { background-color: color-mix(in srgb, #fff var(--hover-pct), transparent); } }
+@media (hover: hover) { .pc[data-variant="phone"] .pc-btn:hover { background-color: transparent; } }
+.pc-btn:active { scale: var(--sink-icon); background-color: color-mix(in srgb, #fff var(--press-pct), transparent); }
 .pc-btn:focus-visible, .pc-chip-button:focus-visible, .pc-total:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 /* button.tonal (styles.css) is a text pill with side padding: out of a round icon button it pushes the glyph off centre. */
 .pc-btn.tonal { background-color: var(--tonal-button); padding: 0; min-height: 0; }
-.pc-btn.tonal:hover { background-color: rgba(60, 60, 66, .75); }
+@media (hover: hover) { .pc-btn.tonal:hover { background-color: rgba(60, 60, 66, .75); } }
 .pc[data-variant="desktop"] .pc-btn.step { width: 56px; height: 56px; }
 
 /* Tooltips under a pointer, after half a second (OverlayButton's Tip). */
@@ -136,7 +136,7 @@
 /* Under a finger the time reads 18 px tall: the press area grows upward to 44 px, clear of the seek bar below. */
 .pc[data-variant="phone"] .pc-total { position: relative; }
 .pc[data-variant="phone"] .pc-total::after { content: ""; position: absolute; inset: -26px -8px 0 -8px; }
-.pc[data-variant="desktop"] .pc-total:hover { background: color-mix(in srgb, #fff var(--hover-pct), transparent); }
+@media (hover: hover) { .pc[data-variant="desktop"] .pc-total:hover { background: color-mix(in srgb, #fff var(--hover-pct), transparent); } }
 
 /* The bar: 4 px, the played run and the thumb in the accent; 48 px to touch on a phone, 28 on the desktop. */
 .pc-bar { position: relative; height: 48px; display: flex; align-items: center; cursor: pointer; touch-action: none; outline: none; direction: ltr; }
@@ -188,9 +188,9 @@
   border: 0; border-radius: 999px; background: rgba(0, 0, 0, .50); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
   color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; cursor: pointer; white-space: nowrap;
 }
-.pc-chip-button:active { transform: scale(.96); }
+.pc-chip-button:active { scale: var(--sink); }
 .pc[data-variant="desktop"] .pc-chip-button { height: 44px; font-size: 0.875rem; }
-.pc[data-variant="desktop"] .pc-chip-button:hover { background: rgba(40, 40, 44, .70); }
+@media (hover: hover) { .pc[data-variant="desktop"] .pc-chip-button:hover { background: rgba(40, 40, 44, .70); } }
 .pc-speed-text { width: auto !important; min-width: 48px; height: 40px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 0.875rem; font-weight: 500; }
 .pc-btn.shape .icon { transition: transform var(--dur-normal) var(--ease); }
 
@@ -200,7 +200,8 @@
   width: 0; opacity: 0; margin: 0; transition: width 150ms var(--ease), opacity 150ms var(--ease), margin 150ms var(--ease);
   -webkit-appearance: none; appearance: none; background: transparent; height: 40px; cursor: pointer;
 }
-.pc-volume:hover input, .pc-volume:focus-within input { width: 110px; opacity: 1; margin: 0 4px 0 12px; }
+.pc-volume:focus-within input { width: 110px; opacity: 1; margin: 0 4px 0 12px; }
+@media (hover: hover) { .pc-volume:hover input { width: 110px; opacity: 1; margin: 0 4px 0 12px; } }
 .pc-volume input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #fff var(--v), rgba(255,255,255,.33) var(--v)); }
 .pc-volume input::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.33); }
 .pc-volume input::-moz-range-progress { height: 4px; border-radius: 2px; background: #fff; }
@@ -288,7 +289,7 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
 .pc-offer button, .pc-next button {
   min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: #2aabee; font: inherit; font-size: 0.9375rem; font-weight: 500; cursor: pointer;
 }
-.pc-offer button:hover, .pc-next button:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-offer button:hover, .pc-next button:hover { background: rgba(255,255,255,.08); } }
 .pc-next {
   position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: calc(110px + env(safe-area-inset-bottom)); z-index: 2;
   padding: 14px 12px 12px 18px; border-radius: 22px; background: var(--chip); max-width: 300px;
@@ -307,15 +308,15 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
 .pc-menu {
   position: absolute; z-index: 4; min-width: 240px; max-width: min(420px, calc(100% - 16px)); max-height: calc(100% - 24px); overflow-y: auto;
   padding: 8px 0; border-radius: 4px; background: var(--menu); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.45);
-  animation: menu-in 150ms var(--ease);
+  animation: menu-rise var(--dur-normal) var(--ease-decelerate);
 }
-@keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
 .pc-menu hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
 .pc-entry {
   width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; background: none;
   color: var(--fg); font: inherit; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; text-align: start; cursor: pointer;
 }
-.pc-entry:hover, .pc-entry:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-entry:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-entry:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-entry:disabled { opacity: .38; cursor: default; }
 .pc-entry-lead { width: 18px; height: 18px; flex: none; display: grid; place-items: center; }
 .pc-entry-text { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -329,7 +330,7 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
   box-shadow: 0 0 24px rgba(0,0,0,.4); --panel-from: 100%;
 }
 .pc-panel:dir(rtl) { --panel-from: -100%; }
-.pc-panel.opening { animation: panel-in 150ms var(--ease); }
+.pc-panel.opening { animation: panel-in var(--dur-150) var(--ease-decelerate); }
 @keyframes panel-in { from { transform: translateX(var(--panel-from)); } }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .pc-panel.opening { animation: none; }
@@ -344,7 +345,8 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
   flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; margin-inline-start: -8px; padding: 0 8px;
   border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: start; cursor: pointer;
 }
-.pc-panel-back:hover, .pc-panel-back:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-panel-back:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-panel-back:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-panel-back svg { flex: none; }
 .pc-panel-back:dir(rtl) svg { transform: scaleX(-1); }
 .pc-panel-body { flex: 1; overflow-y: auto; padding: 4px 0 12px; overscroll-behavior: contain; }
@@ -365,17 +367,17 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
 .pc-sheet-head h2 { margin: 0; font-size: 1.5rem; line-height: 2rem; font-weight: 400; }
 .pc-sheet-head p { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
 .pc-sheet-close { width: 48px; height: 48px; border: 0; border-radius: 50%; background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; flex: none; }
-.pc-sheet-close:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-sheet-close:hover { background: rgba(255,255,255,.08); } }
 .pc-sheet-body { flex: 1; overflow-y: auto; padding: 8px 0 16px; overscroll-behavior: contain; }
 .pc-choice {
   width: 100%; min-height: 56px; display: flex; align-items: center; gap: 16px; padding: 2px 24px; border: 0; background: none;
   color: var(--fg); font: inherit; font-size: 1rem; line-height: 1.5rem; text-align: start; cursor: pointer; border-radius: 12px;
 }
-.pc-choice:hover, .pc-choice:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-choice:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-choice:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-choice:disabled { opacity: .5; cursor: default; }
 .pc-radio { width: 20px; height: 20px; margin: 2px; flex: none; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; }
 .pc-choice[aria-checked="true"] .pc-radio { border-color: var(--accent); }
-.pc-choice[aria-checked="true"] .pc-radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .pc-choice-icon { width: 24px; height: 24px; display: grid; place-items: center; color: var(--muted); flex: none; }
 /* A menu line or a picker row with a quieter line under its words (MSone's row in the subtitle menu). */
 .pc-entry-two { display: flex; flex-direction: column; -webkit-line-clamp: unset; padding: 6px 0; }
@@ -422,7 +424,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
   display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px;
   background: rgba(255,255,255,.03); color: var(--fg); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: start; cursor: pointer;
 }
-.pc-step-line:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-step-line:hover { background: rgba(255,255,255,.08); } }
 .pc-seasons { display: flex; gap: 8px; overflow-x: auto; flex: none; scrollbar-width: none; }
 .pc-season {
   display: flex; flex-direction: column; align-items: flex-start; padding: 8px 14px; border: 1px solid transparent; border-radius: 12px;
@@ -436,7 +438,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
   width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border: 2px solid transparent;
   border-radius: 12px; background: rgba(255,255,255,.05); color: var(--fg); font: inherit; text-align: start; cursor: pointer;
 }
-.pc-episode:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-episode:hover { background: rgba(255,255,255,.08); } }
 .pc-episode.playing { border-color: var(--accent); background: var(--accent-container); cursor: default; }
 .pc-episode .episode-still { width: 40%; max-width: 200px; min-width: 104px; }
 .pc-episode-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -453,7 +455,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-details p { margin: 4px 8px 0 0; color: rgba(255,255,255,.85); overflow-wrap: anywhere; }
 .pc-details-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 8px 0 0; }
 .pc-details-btn { min-height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
-.pc-details-btn:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-details-btn:hover { background: rgba(255,255,255,.08); } }
 .pc-details-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .pc-details .pc-details-hint { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
 .pc-details .pc-details-note:empty { display: none; }
@@ -534,11 +536,12 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-bookmarks { list-style: none; margin: 0; padding: 0; }
 .pc-bookmarks li { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 0; }
 .pc-bookmark { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: baseline; gap: 16px; padding: 8px 24px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 1rem; line-height: 1.5rem; text-align: start; cursor: pointer; border-radius: 12px; }
-.pc-bookmark:hover, .pc-bookmark:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-bookmark:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-bookmark:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-bookmark strong { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 500; }
 .pc-bookmark span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .pc-round.small { width: 44px; height: 44px; background: none; flex: none; }
-.pc-round.small:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-round.small:hover { background: rgba(255,255,255,.08); } }
 .pc-note-edit { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 8px 24px; }
 .pc-note-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; color: var(--muted); }
 .pc-note-edit input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--fg); font: inherit; font-size: 1rem; }
@@ -586,14 +589,16 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
   width: 100%; min-height: 56px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 24px;
   border: 0; border-radius: 12px; background: none; color: var(--fg); font: inherit; text-align: start; cursor: pointer;
 }
-.pc-msone-pick:hover, .pc-msone-pick:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-msone-pick:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-msone-pick:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-msone-pick:active { transform: scale(.99); }
 .pc-msone-name { font-size: 1rem; line-height: 1.5rem; overflow-wrap: anywhere; }
 .pc-msone-facts { font-size: 0.8125rem; line-height: 1.125rem; color: var(--accent); }
 .pc-msone-loading { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
 .pc-msone-links { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 24px; font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
 .pc-msone-links a { color: var(--accent); text-decoration: none; border-radius: 4px; }
-.pc-msone-links a:hover, .pc-msone-links a:focus-visible { text-decoration: underline; outline: none; }
+.pc-msone-links a:focus-visible { text-decoration: underline; outline: none; }
+@media (hover: hover) { .pc-msone-links a:hover { text-decoration: underline; outline: none; } }
 
 /* The opening loader (loader.tsx), the apps' PlayerLoader: picture, scrims, words at the foot. */
 .pc-loader { position: absolute; inset: 0; z-index: 5; overflow: hidden; color: #fff; background: linear-gradient(135deg, #23272a, #0c0e10 55%, #08090a); animation: pc-card-in 300ms var(--ease-decelerate); }
@@ -613,7 +618,8 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
   width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer;
   -webkit-tap-highlight-color: transparent; transition: background-color 150ms var(--ease), transform 150ms var(--ease);
 }
-.pc-loader-back:hover, .pc-loader-back:focus-visible { background: color-mix(in srgb, #fff var(--hover-pct), transparent); outline: none; }
+.pc-loader-back:focus-visible { background: color-mix(in srgb, #fff var(--hover-pct), transparent); outline: none; }
+@media (hover: hover) { .pc-loader-back:hover { background: color-mix(in srgb, #fff var(--hover-pct), transparent); outline: none; } }
 .pc-loader-back:active { transform: scale(.92); }
 .pc-loader-words {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; font-size: clamp(14px, 3.2vh, 24px);

@@ -26,7 +26,7 @@
 
 .sponsor-ways { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 4px; text-align: start; }
 .sponsor-way { display: flex; flex-direction: column; gap: 2px; min-height: 56px; padding: 10px 16px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); color: var(--fg); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
-.sponsor-way:hover { background: var(--surface-high); }
+@media (hover: hover) { .sponsor-way:hover { background: var(--surface-high); } }
 .sponsor-way-title { font-size: 0.9375rem; font-weight: 500; }
 .sponsor-way-detail { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); overflow-wrap: anywhere; }
 
