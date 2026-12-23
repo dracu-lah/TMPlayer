@@ -910,18 +910,19 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                     </button>
                 )}
             </Leaving>
-            <Leaving when={backTo() !== null && !c.blocked()}>
-                {() => (
+            {/* A leaving card draws from the value it came with: the signal behind it is gone by then. */}
+            <Leaving when={c.blocked() ? null : backTo()}>
+                {(to) => (
                 <button type="button" class="pc-corner back" tabIndex={tv() ? -1 : 0} onClick={takeBack}>
-                    <span>{t('player.back_to', { time: clock(backTo()!) })}</span>
+                    <span>{t('player.back_to', { time: clock(to()) })}</span>
                     <Show when={tv() && !visible()}><small>{t('player.back_to_up')}</small></Show>
                 </button>
                 )}
             </Leaving>
-            <Leaving when={skipNow() && !c.blocked() && !(nextUp() && !nextHidden() && info()?.next)}>
-                {() => (
+            <Leaving when={!c.blocked() && !(nextUp() && !nextHidden() && info()?.next) && skipNow()}>
+                {(skip) => (
                 <button type="button" class="pc-corner skip" tabIndex={tv() ? -1 : 0} onClick={skipIt}>
-                    <span>{skipLabel(skipNow()!)}</span>
+                    <span>{skipLabel(skip())}</span>
                     <Show when={tv() && !visible()}><small>{t('player.skip_ok_hint')}</small></Show>
                 </button>
                 )}
@@ -962,10 +963,10 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 )}
             </Leaving>
 
-            <Leaving when={offer() && !c.blocked() && c.resumedAt() !== null}>
-                {() => (
+            <Leaving when={offer() && !c.blocked() ? c.resumedAt() : null}>
+                {(at) => (
                 <div class="pc-offer" role="status">
-                    <span>{t('player.resuming_from', { time: clock(c.resumedAt()!) })}</span>
+                    <span>{t('player.resuming_from', { time: clock(at()) })}</span>
                     <button type="button" onClick={() => (c.startOver(), setOffer(false))}>{t('player.start_over')}</button>
                 </div>
                 )}
