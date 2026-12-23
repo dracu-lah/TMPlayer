@@ -296,7 +296,7 @@ class MpvPlaybackEngineTest {
     }
 
     @Test
-    fun fallbackFontsWarmAsyncAndAppRunExportsAppCdsOptionsSafely() {
+    fun fallbackFontsWarmAsyncAndAppRunSetsNoJvmOptions() {
         assumeFalse("needs /bin/sh", System.getProperty("os.name").startsWith("Windows"))
         // Starts background font discovery off EDT without throwing.
         warmFallbackFonts()
@@ -330,14 +330,8 @@ class MpvPlaybackEngineTest {
                 .start()
             val output = process.inputStream.readBytes().decodeToString()
             assertEquals("AppRun failed: $output", 0, process.waitFor())
-            val expectedCacheDir = File(homeWithSpace, ".cache/TMPlayer")
-            assertTrue("AppRun should create user cache dir", expectedCacheDir.isDirectory)
-            assertTrue("missing IgnoreUnrecognizedVMOptions in: $output", "-XX:+IgnoreUnrecognizedVMOptions" in output)
-            assertTrue("missing AutoCreateSharedArchive in: $output", "-XX:+AutoCreateSharedArchive" in output)
-            assertTrue(
-                "missing quoted SharedArchiveFile in: $output",
-                "\"-XX:SharedArchiveFile=${expectedCacheDir.absolutePath}/tmplayer-appcds.jsa\"" in output,
-            )
+            // No archive of the app's classes: the mount path changes on every start, so it never loads.
+            assertTrue("AppRun must not set JVM options: $output", output.isEmpty())
         } finally {
             tempRoot.deleteRecursively()
         }
