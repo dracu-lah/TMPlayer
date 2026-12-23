@@ -1,5 +1,11 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.SupportRegion
+import com.tmplayer.ui.about.SupportDialog
+import com.tmplayer.ui.about.SupportActions
+import com.tmplayer.i18n.Translator
+import com.tmplayer.i18n.L
+import androidx.compose.ui.test.hasText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -85,4 +91,34 @@ class PromptButtonsDesktopTest {
 
     @Test
     fun `twice the font`() = check("desktop-font2", "Abbrechen", "Zeile entfernen", 2f)
+
+    @Test
+    fun `the support pair is one height when one label takes two lines`() = runComposeUiTest {
+        Translator.use("de")
+        try {
+            setContent {
+                TmMaterialTheme(dark = true) {
+                    val base = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(base.density, 1.3f)) {
+                        Box(Modifier.size(360.dp, 1200.dp)) {
+                            SupportDialog(
+                                order = SupportRegion.order("US", null),
+                                title = L.supportPlaceCard,
+                                text = L.supportPlaceCard,
+                                actions = SupportActions(openLink = { true }, copy = { true }, openUpiApp = null),
+                                onClose = {},
+                            )
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            val (sponsor, star) = listOf(L.supportSponsorGithub, L.supportStarGithub)
+                .map { onNode(hasText(it) and hasClickAction()).fetchSemanticsNode() }
+            assertEquals("one top", sponsor.positionInRoot.y, star.positionInRoot.y, 1f)
+            assertEquals("one height", sponsor.size.height.toFloat(), star.size.height.toFloat(), 1f)
+        } finally {
+            Translator.use("en")
+        }
+    }
 }
