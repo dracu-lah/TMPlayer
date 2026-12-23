@@ -27,6 +27,7 @@ import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.haptic
+import com.tmplayer.ui.theme.Motion
 
 /**
  * The transport overlay in player_controls.xml, given its behaviour.
@@ -684,7 +685,7 @@ class PlayerControls(
                 hint.visibility = View.GONE
                 return
             }
-            hint.animate().alpha(0f).setDuration(HINT_FADE_MS).withEndAction { hint.visibility = View.GONE }.start()
+            hint.moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { hint.visibility = View.GONE }.start()
             return
         }
         val slowed = FineScrub.hint(rate)
@@ -702,7 +703,7 @@ class PlayerControls(
         if (!wasShown) hint.alpha = 0f
         hint.scaleX = if (wasShown) 0.9f else 1f
         hint.scaleY = hint.scaleX
-        hint.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(HINT_FADE_MS).start()
+        hint.moveTo(Motion.Role.Small, entering = true).alpha(1f).scaleX(1f).scaleY(1f).start()
         // Its width is known after the next layout, for the centring.
         hint.post { placeScrubHint() }
     }
@@ -757,7 +758,7 @@ class PlayerControls(
             return
         }
         if (!wasShown) tip.alpha = 0f
-        tip.animate().alpha(1f).setDuration(HINT_FADE_MS).start()
+        tip.moveTo(Motion.Role.Small, entering = true).alpha(1f).start()
     }
 
     private fun hideTip() {
@@ -769,7 +770,7 @@ class PlayerControls(
             tip.visibility = View.GONE
             return
         }
-        tip.animate().alpha(0f).setDuration(HINT_FADE_MS).withEndAction { if (tipFor == null) tip.visibility = View.GONE }.start()
+        tip.moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { if (tipFor == null) tip.visibility = View.GONE }.start()
     }
 
     /** Centred over [anchor], kept inside the frame. */
@@ -1417,8 +1418,7 @@ class PlayerControls(
             button.animate().cancel()
             button.scaleX = SHAPE_POP
             button.scaleY = SHAPE_POP
-            button.animate().scaleX(1f).scaleY(1f).setDuration(SHAPE_POP_MS)
-                .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+            button.moveTo(Motion.Role.Small, entering = true).scaleX(1f).scaleY(1f).start()
         }
     }
 
@@ -1446,10 +1446,11 @@ class PlayerControls(
             lastRowButton = null
             // Cancels a fade out still running, and the GONE at its end with it.
             container.animate().cancel()
+            val gone = container.visibility != View.VISIBLE
             container.visibility = View.VISIBLE
-            container.animate().alpha(1f).setDuration(FADE_IN_MS).start()
+            container.moveTo(Motion.Role.Part, entering = true).alpha(1f).start()
             glass.start()
-            slideEdges(showing = true)
+            slideEdges(showing = true, fromRest = gone)
             onVisibility(true)
             renderPlayPause()
             renderProgress()
@@ -1620,7 +1621,7 @@ class PlayerControls(
         // A row put away (by Back) with the reader on one of its parts may send no focus cleared
         // from a gone view: without this every later show would stay up for good (PB-11).
         readerFocusInRow = false
-        container.animate().alpha(0f).setDuration(FADE_MS)
+        container.moveTo(Motion.Role.Part, entering = false).alpha(0f)
             .withEndAction { if (!shown) container.visibility = View.GONE }
             .start()
         slideEdges(showing = false)
@@ -1635,12 +1636,9 @@ class PlayerControls(
      * less their own translation. A television (the remote is already on the bar), Reduce motion
      * and the system's animations off keep the plain fade.
      */
-    private fun slideEdges(showing: Boolean) {
-        if (isTv || com.tmplayer.ui.theme.Motion.reduced || !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)) return
+    private fun slideEdges(showing: Boolean, fromRest: Boolean = false) {
+        if (isTv || !container.fullMotion()) return
         val travel = SLIDE_DP * container.resources.displayMetrics.density
-        // Motion.Standard's curve, as the Compose screens ease.
-        val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-        val duration = if (showing) FADE_IN_MS else FADE_MS
         val edges = buildList {
             add(topBar to -travel)
             val row = cluster as? android.view.ViewGroup
@@ -1648,8 +1646,9 @@ class PlayerControls(
         }
         for ((view, from) in edges) {
             view.animate().cancel()
-            if (showing) view.translationY = from
-            view.animate().translationY(if (showing) 0f else from).setDuration(duration).setInterpolator(ease).start()
+            // Turned round halfway, the edge goes on from where it is.
+            if (showing && fromRest) view.translationY = from
+            view.moveTo(Motion.Role.Part, entering = showing).translationY(if (showing) 0f else from).start()
         }
     }
 
@@ -1972,11 +1971,7 @@ class PlayerControls(
         /** When, after a press that stays on the row, the remote is checked to still be on its button. */
         val HOLD_FOCUS_CHECKS_MS = longArrayOf(0L, 150L, 400L, 900L)
 
-        /** Nuvio's figure, and Netflix's: long enough to read as calm, short enough to feel live. */
-        const val FADE_MS = 200L
 
-        /** The row arrives a touch slower than it leaves, so it settles in rather than pops. */
-        const val FADE_IN_MS = 250L
 
         /** How far the top bar and the row at the foot travel as they fade in and out, in dp. */
         const val SLIDE_DP = 10f
@@ -1993,7 +1988,6 @@ class PlayerControls(
         /** How long after a resume the player's own answers to it still count as the resume. */
         const val RESUME_ECHO_MS = 500L
 
-        private const val HINT_FADE_MS = 160L
 
         /** Twice a second: faster than the eye needs on a scrub bar this size. */
         const val TICK_MS = 500L
@@ -2050,7 +2044,6 @@ class PlayerControls(
 
         /** Where the picture shape glyph starts its pop from, and how long the pop takes. */
         const val SHAPE_POP = 0.82f
-        const val SHAPE_POP_MS = 220L
 
         /** About as much of a chapter's name as fits beside the times on a phone held upright. */
         const val CHAPTER_CHARS = 34

@@ -3,7 +3,6 @@ package com.tmplayer.player
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -18,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.components.CloseButton
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.keepScrollInSheet
@@ -157,7 +157,7 @@ class PlayerEpisodes(
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val slide = remember { Animatable(if (still) 0f else 1f) }
         LaunchedEffect(Unit) {
-            if (slide.value > 0f) slide.animateTo(0f, tween(SLIDE_MS, easing = Motion.Standard))
+            if (slide.value > 0f) slide.animateTo(0f, Motion.enter(Motion.Role.Part, Effects.Full))
         }
         val width = (maxWidth * PANEL_SHARE).coerceIn(PANEL_MIN, PANEL_MAX).coerceAtMost(maxWidth * 0.92f)
         val shape = RoundedCornerShape(topStart = Corner.ExtraLarge, bottomStart = Corner.ExtraLarge)
@@ -217,7 +217,6 @@ class PlayerEpisodes(
         const val PANEL_SHARE = 0.32f
         val PANEL_MIN = 340.dp
         val PANEL_MAX = 480.dp
-        const val SLIDE_MS = 200
 
         /** The phone sheet's height, as a share of the screen. */
         const val SHEET_HEIGHT = 0.82f

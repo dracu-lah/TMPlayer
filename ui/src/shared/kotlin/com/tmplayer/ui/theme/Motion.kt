@@ -84,6 +84,10 @@ object Motion {
     object Loops {
         const val ShimmerSweepMs = 1_600
         const val ShimmerPulseMs = 1_200
+        const val ProgressStepMs = 400
+
+        /** An even pace over [ms]: a progress figure catching up, a picture's slow drift. */
+        fun <T> steady(ms: Int): FiniteAnimationSpec<T> = tween(ms, easing = LinearEasing)
     }
 
     /** The stiffness of the critically damped spring that takes [ms] to arrive. */

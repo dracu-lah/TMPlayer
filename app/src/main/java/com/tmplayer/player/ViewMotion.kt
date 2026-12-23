@@ -1,7 +1,9 @@
 package com.tmplayer.player
 
+import android.animation.ValueAnimator
 import android.view.View
 import android.view.ViewPropertyAnimator
+import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -20,7 +22,7 @@ import kotlinx.coroutines.launch
 private val Settle = PathInterpolator(0.24f, 0.18f, 0.16f, 0.95f)
 
 /** What this view may do: the setting, or nothing where the system's animations are off. */
-private fun View.shownMotion(): Effects = Motion.shown(Motion.level, !systemAnimatorsEnabled(context))
+fun View.shownMotion(): Effects = Motion.shown(Motion.level, !systemAnimatorsEnabled(context))
 
 /**
  * This view's animator set to [role], from where the view is now: name the targets and `start()`.
@@ -31,6 +33,22 @@ fun View.moveTo(role: Motion.Role, entering: Boolean, shown: Effects = shownMoti
         .setStartDelay(0)
         .setDuration(Motion.length(role, shown, entering).toLong())
         .setInterpolator(Settle)
+
+/** Whether this view may travel, grow or sink, rather than only fade. */
+fun View.fullMotion(): Boolean = shownMotion() == Effects.Full
+
+/** An animator of a figure drawn by hand, on [role]'s length and the one curve. */
+fun <T : ValueAnimator> T.on(view: View, role: Motion.Role, entering: Boolean = true): T {
+    duration = Motion.length(role, view.shownMotion(), entering).toLong()
+    interpolator = Settle
+    return this
+}
+
+/** What shows time or work, not a change ([Motion.Loops]): linear. */
+fun <T : ValueAnimator> T.linear(): T {
+    interpolator = LinearInterpolator()
+    return this
+}
 
 /**
  * After a finger: [set] is fed from [from] to [to], starting at the finger's [velocity] (the same

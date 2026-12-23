@@ -57,8 +57,8 @@ class SubtitleOfferChip(
             setOnClickListener { onAction() }
             setOnTouchListener { v, event ->
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> if (moving()) v.animate().scaleX(PRESSED).scaleY(PRESSED).setDuration(PRESS_MS).start()
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(PRESS_MS).start()
+                    MotionEvent.ACTION_DOWN -> if (moving()) v.moveTo(Motion.Role.Press, entering = true).scaleX(PRESSED).scaleY(PRESSED).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.moveTo(Motion.Role.Press, entering = false).scaleX(1f).scaleY(1f).start()
                 }
                 false
             }
@@ -99,7 +99,7 @@ class SubtitleOfferChip(
         if (moving()) {
             view.alpha = 0f
             view.translationX = -px(SLIDE_DP).toFloat() * if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
-            view.animate().alpha(1f).translationX(0f).setDuration(IN_MS).start()
+            view.moveTo(Motion.Role.Small, entering = true).alpha(1f).translationX(0f).start()
         } else {
             view.alpha = 1f
             view.translationX = 0f
@@ -113,7 +113,7 @@ class SubtitleOfferChip(
             view.visibility = View.GONE
             return
         }
-        view.animate().alpha(0f).setDuration(OUT_MS)
+        view.moveTo(Motion.Role.Small, entering = false).alpha(0f)
             .withEndAction {
                 view.visibility = View.GONE
                 view.alpha = 1f
@@ -132,9 +132,6 @@ class SubtitleOfferChip(
     companion object {
         const val SHOW_MS = 15_000L
         private const val SLIDE_DP = 24
-        private const val IN_MS = 220L
-        private const val OUT_MS = 160L
-        private const val PRESS_MS = 90L
         private const val PRESSED = 0.94f
 
         /** Room for the "Back to" chip under it. */

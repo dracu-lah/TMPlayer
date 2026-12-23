@@ -490,17 +490,18 @@ private fun fineDetail(): String {
 @Composable
 private fun SpeedFigure(speed: Float, modifier: Modifier = Modifier) {
     val still = com.tmplayer.ui.components.rememberLessMotion()
+    val level = com.tmplayer.ui.theme.rememberMotion()
     androidx.compose.animation.AnimatedContent(
         targetState = speed,
         modifier = modifier,
         transitionSpec = {
             val up = targetState > initialState
-            val fadeIn = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(com.tmplayer.ui.theme.Motion.Fast))
-            val fadeOut = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(com.tmplayer.ui.theme.Motion.Fast))
+            val fadeIn = androidx.compose.animation.fadeIn(com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.Fade, level))
+            val fadeOut = androidx.compose.animation.fadeOut(com.tmplayer.ui.theme.Motion.leave(com.tmplayer.ui.theme.Motion.Role.Fade, level))
             if (still) {
                 fadeIn togetherWith fadeOut
             } else {
-                val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(com.tmplayer.ui.theme.Motion.Fast)
+                val spec = com.tmplayer.ui.theme.Motion.enter<androidx.compose.ui.unit.IntOffset>(com.tmplayer.ui.theme.Motion.Role.Small, level)
                 (androidx.compose.animation.slideInVertically(spec) { h -> if (up) h / 2 else -h / 2 } + fadeIn) togetherWith
                     (androidx.compose.animation.slideOutVertically(spec) { h -> if (up) -h / 2 else h / 2 } + fadeOut)
             }

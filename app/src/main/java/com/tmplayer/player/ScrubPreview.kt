@@ -13,12 +13,12 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.tmplayer.R
+import com.tmplayer.ui.theme.Motion
 
 /**
  * When the scrub card waits, gives up and starts over. Plain numbers, so they are tested without
@@ -385,7 +385,7 @@ internal class ScrubPreviewCard(
         frame.animate().cancel()
         if (fresh && !lessMotion()) {
             frame.alpha = 0f
-            frame.animate().alpha(target).setDuration(FADE_MS).withEndAction { afterFrameIn() }.start()
+            frame.moveTo(Motion.Role.Small, entering = true).alpha(target).withEndAction { afterFrameIn() }.start()
         } else {
             frame.alpha = target
             afterFrameIn()
@@ -402,7 +402,6 @@ internal class ScrubPreviewCard(
     private companion object {
         const val PHONE_WIDTH_DP = 176f
         const val TV_WIDTH_DP = 256f
-        const val FADE_MS = 160L
 
         fun blend(color: Int, amount: Float): Int = Color.rgb(
             (Color.red(color) * amount).toInt(),
@@ -426,10 +425,9 @@ internal class ShimmerDrawable(private val corner: Float) : Drawable() {
 
     fun start() {
         if (animator?.isRunning == true) return
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        animator = ValueAnimator.ofFloat(0f, 1f).linear().apply {
             duration = SWEEP_MS
             repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
             addUpdateListener {
                 progress = it.animatedValue as Float
                 invalidateSelf()

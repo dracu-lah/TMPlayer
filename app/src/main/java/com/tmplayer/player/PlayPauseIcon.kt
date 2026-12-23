@@ -8,7 +8,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import androidx.core.graphics.PathParser
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.systemAnimatorsEnabled
@@ -62,9 +61,7 @@ class PlayPauseIcon @JvmOverloads constructor(
             invalidate()
             return
         }
-        animator = ValueAnimator.ofFloat(progress, target).apply {
-            duration = SWAP_MS
-            interpolator = DecelerateInterpolator()
+        animator = ValueAnimator.ofFloat(progress, target).on(this, Motion.Role.Small).apply {
             addUpdateListener {
                 progress = it.animatedValue as Float
                 invalidate()
@@ -99,7 +96,6 @@ class PlayPauseIcon @JvmOverloads constructor(
     }
 
     private companion object {
-        const val SWAP_MS = 200L
         const val VIEWPORT = 24f
         const val STROKE = 1.5f
         const val MIN_SCALE = 0.6f

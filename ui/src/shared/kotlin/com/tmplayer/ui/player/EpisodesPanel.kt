@@ -57,6 +57,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.snapshotFlow
 import com.tmplayer.data.SeriesEpisode
+import com.tmplayer.ui.theme.rememberMotion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.graphics.Color
@@ -486,12 +487,12 @@ private fun SwitchLine(label: String, on: Boolean, onToggle: () -> Unit) {
         val still = com.tmplayer.ui.components.rememberLessMotion()
         val knobX by animateDpAsState(
             if (on) KNOB_ON else KNOB_OFF,
-            if (still) snap() else Motion.standard(Motion.Fast),
+            if (still) snap() else Motion.enter(Motion.Role.Small, rememberMotion()),
             label = "knob",
         )
         val track by animateColorAsState(
             if (on) Tone.accent else Tone.muted.copy(alpha = 0.45f),
-            if (still) snap() else Motion.standard(Motion.Fast),
+            if (still) snap() else Motion.enter(Motion.Role.Small, rememberMotion()),
             label = "track",
         )
         Box(
