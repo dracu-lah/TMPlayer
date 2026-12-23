@@ -102,11 +102,9 @@ class AccessibilityDesktopTest {
     fun `the choices survive a restart and unchosen reads as follow the system`() {
         val file = Files.createTempDirectory("tm-a11y").resolve("desktop.properties").toFile()
         assertNull(DesktopPrefs(file).now.highContrast)
-        assertNull(DesktopPrefs(file).now.reduceMotion)
-        DesktopPrefs(file).update { it.copy(highContrast = false, reduceMotion = true, hugeSize = true) }
+        DesktopPrefs(file).update { it.copy(highContrast = false, hugeSize = true) }
         val again = DesktopPrefs(file).now
         assertEquals(false, again.highContrast)
-        assertEquals(true, again.reduceMotion)
         assertTrue(again.hugeSize)
         DesktopPrefs(file).update { it.copy(highContrast = null) }
         assertNull(DesktopPrefs(file).now.highContrast)

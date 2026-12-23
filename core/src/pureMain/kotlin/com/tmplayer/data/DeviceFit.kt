@@ -41,20 +41,12 @@ enum class Recommendation {
 
     /** Thumbnails while seeking off: no second decoder running beside the video. */
     NoSeekThumbnails,
-
-    /** Lighter pictures on: a smaller picture memory, posters decoded smaller, no blur behind art. */
-    LighterPictures,
-
-    /** Reduce motion on: pictures and panels appear at once, the loading shimmer stands still. */
-    ReduceMotion,
 }
 
 /** The settings [Recommendation]s are about, as they are now. */
 data class LightSettings(
     val lowStorageMode: Boolean,
     val seekThumbnails: Boolean,
-    val lighterPictures: Boolean,
-    val reduceMotion: Boolean,
 )
 
 object DeviceFitRules {
@@ -90,51 +82,16 @@ object DeviceFitRules {
      * What is worth changing on a device that [fit] describes, given the settings [now]: only
      * what is still off. [seekThumbnailsShown] is false where the setting does nothing anyway
      * (the device is below [Trickplay]'s own memory line, or has no such setting, the desktop),
-     * so the list never offers a change nobody would notice. [pictures] is false where the app
-     * has no Lighter pictures or Reduce motion rows (the desktop).
+     * so the list never offers a change nobody would notice.
      */
     fun recommendations(
         fit: DeviceFit,
         now: LightSettings,
         seekThumbnailsShown: Boolean,
-        pictures: Boolean = true,
     ): List<Recommendation> = buildList {
         if (fit.shortOfStorage && !now.lowStorageMode) add(Recommendation.LowStorageMode)
-        if (fit.shortOfMemory) {
-            if (seekThumbnailsShown && now.seekThumbnails) add(Recommendation.NoSeekThumbnails)
-            if (pictures && !now.lighterPictures) add(Recommendation.LighterPictures)
-            if (pictures && !now.reduceMotion) add(Recommendation.ReduceMotion)
-        }
+        if (fit.shortOfMemory && seekThumbnailsShown && now.seekThumbnails) add(Recommendation.NoSeekThumbnails)
     }
-}
-
-/** What a settings row says about a heavy effect the device has a say in. */
-enum class SpeedNote {
-    /** The row's ordinary words. */
-    None,
-
-    /** The device has the effect off for speed, and the viewer has not turned it on. */
-    DeviceHolds,
-
-    /** The viewer turned it on where the device had it off for speed. */
-    ChoseAgainst,
-}
-
-/**
- * The rule every such switch follows. A heavy effect is the frosted bar, motion or full size
- * pictures; [held] says this device has it off for speed, [choice] is what the viewer stored (null
- * while never touched) and [drawn] is whether the effect is on now. Only turning it on where it is
- * held asks first.
- */
-object SpeedRules {
-    fun note(held: Boolean, choice: Boolean?, drawn: Boolean): SpeedNote = when {
-        !held -> SpeedNote.None
-        !drawn -> SpeedNote.DeviceHolds
-        choice != null -> SpeedNote.ChoseAgainst
-        else -> SpeedNote.None
-    }
-
-    fun asks(held: Boolean, turningOn: Boolean): Boolean = held && turningOn
 }
 
 /**

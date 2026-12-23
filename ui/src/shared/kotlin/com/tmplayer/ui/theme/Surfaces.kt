@@ -74,12 +74,6 @@ object Frost {
     const val FILL_ALPHA = 0.86f
 
     /**
-     * The viewer's Frosted bar switch (Settings, Appearance), set by the app from its settings; null
-     * while never touched, which is [deviceDefault].
-     */
-    var wanted: Boolean? by mutableStateOf(null)
-
-    /**
      * High contrast is on, the app's own switch or the system's high contrast text, set by the app.
      * A page showing through the glass takes contrast from the words on it, so then there is none.
      * (Android has no Reduce transparency setting to follow; iOS draws no blur at all.)
@@ -87,50 +81,15 @@ object Frost {
     var highContrast: Boolean by mutableStateOf(false)
 
     /**
-     * Whether a blur is drawn at all: the viewer's choice, else the device's; the platform can draw
-     * one (Android 12 and later, the desktop), high contrast is off, and it is not a television,
-     * where a blur over a moving page costs frames a stick does not have.
+     * Whether a blur is drawn at all: "Animations and effects" at Full, the platform can draw one
+     * (Android 12 and later, the desktop), high contrast is off, and it is not a television, where a
+     * blur over a moving page costs frames a stick does not have.
      */
     val allowed: Boolean
         get() = on && supported && !highContrast && !Motion.television
 
-    /** Where the Frosted bar switch stands: the viewer's choice, else [deviceDefault]. */
-    val on: Boolean get() = wanted ?: deviceDefault
-
-    /**
-     * Whether an untouched switch may be on. The Android app turns this off: phones and tablets
-     * start without the blur, since the fast displays among them are not measured yet (user,
-     * 2026-12-22). The desktop keeps it.
-     */
-    @Volatile
-    var startsOn: Boolean = true
-
-    /** Whether this device draws the live blur smoothly; where not, turning it on asks first. */
-    val canCope: Boolean get() = deviceCapable && !Motion.lowEnd
-
-    /** What an untouched switch stands at. */
-    val deviceDefault: Boolean get() = startsOn && canCope
-
-    /**
-     * Whether this phone can re-blur the page behind the bar every frame, set by the app from
-     * [capableOfBlur] at start. A live blur on a 60 Hz mid-range GPU cost frames on every scroll
-     * and tab switch (measured on a Poco M2 Pro, 2026-12-21), so those phones get the flat surface.
-     */
-    @Volatile
-    var deviceCapable: Boolean = true
-
-    /** Media Performance Class from which a phone is taken to draw the live blur smoothly. */
-    const val MIN_PERFORMANCE_CLASS = 12
-
-    /** The refresh rate (Hz) over which a display counts as a fast one. */
-    const val FAST_DISPLAY_HZ = 60.5f
-
-    /**
-     * The tier rule: blur only on a phone that is not low-RAM, whose display can go faster than
-     * 60 Hz, and that declares Media Performance Class 12 or more ([performanceClass] 0 is none).
-     */
-    fun capableOfBlur(peakRefreshHz: Float, performanceClass: Int, lowRam: Boolean): Boolean =
-        !lowRam && peakRefreshHz > FAST_DISPLAY_HZ && performanceClass >= MIN_PERFORMANCE_CLASS
+    /** The setting asks for glass. */
+    val on: Boolean get() = Motion.level == com.tmplayer.data.Effects.Full
 
     /** Whether this platform can draw the blur at all: Android 12 and later, the desktop. */
     val supported: Boolean get() = blurSupported

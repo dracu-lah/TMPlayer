@@ -32,8 +32,6 @@ fun setupImageName(choice: SetupChoice, dark: Boolean): String? {
     val shot = when (choice) {
         SetupChoice.PostersOn -> "posters-on"
         SetupChoice.PostersOff -> "posters-off"
-        SetupChoice.FullQuality -> "performance-full"
-        SetupChoice.Lighter -> "performance-lighter"
         SetupChoice.KeepWhilePlaying, SetupChoice.LowStorage, SetupChoice.SaveData, SetupChoice.NoLimits,
         SetupChoice.ApplyRecommended, SetupChoice.NotNow -> return null
     }

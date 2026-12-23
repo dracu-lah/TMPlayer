@@ -460,40 +460,6 @@ class PromoShots {
     }
 
     /**
-     * The raw shots of the setup's Performance step (CP69): Home with the films posted under their
-     * posters, so the wide Continue watching tile shows one whole over a blurred fill, and the same
-     * Home with Lighter pictures, which drops the blur.
-     */
-    @Test
-    fun setupPerformance() {
-        val posterLibrary = PromoCatalog.Library(pictures, posterThumbnails = true)
-        val rows = com.tmplayer.data.HomeRows.build(
-            continueWatching = posterLibrary.continueWatching,
-            favourites = com.tmplayer.data.HomeRows.favouriteChats(chats, posterLibrary.favourites),
-            loaded = posterLibrary.byChat.filterKeys { it in posterLibrary.favourites },
-            recent = posterLibrary.all,
-            watchLater = posterLibrary.watchLater,
-            fresh = posterLibrary.newEpisodes,
-        )
-        for (lighter in listOf(false, true)) {
-            com.tmplayer.data.Thumbnails.light = lighter
-            com.tmplayer.ui.theme.Motion.reduced = lighter
-            try {
-                both(if (lighter) "setup-raw-performance-lighter" else "setup-raw-performance-full", before = ::seedWatching) {
-                    withSidebar {
-                        com.tmplayer.desktop.ui.HomeRowsView(
-                            shell, rows, chats, posterLibrary.art, onRowShown = {}, onArtWanted = {}, onRefresh = {},
-                        )
-                    }
-                }
-            } finally {
-                com.tmplayer.data.Thumbnails.light = false
-                com.tmplayer.ui.theme.Motion.reduced = false
-            }
-        }
-    }
-
-    /**
      * The quick tour's Downloads page (CP69): four demo videos kept in a Downloads folder of sparse
      * files, each its full size on paper and nothing on the disk. The header names a demo
      * account's folder rather than the temporary one, which would put this machine's paths in a

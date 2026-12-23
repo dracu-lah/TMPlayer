@@ -26,8 +26,6 @@ class DeviceFitUiTest {
             assertEquals("three different reasons in ${language.tag}", 3, headlines.toSet().size)
             if (language.tag != Languages.ENGLISH) {
                 assertNotEquals(language.tag, en.deviceQuestion, s.deviceQuestion)
-                assertNotEquals(language.tag, en.settingsLighterPicturesOn, s.settingsLighterPicturesOn)
-                assertNotEquals(language.tag, en.settingsReduceMotionOn, s.settingsReduceMotionOn)
             }
         }
     }
@@ -37,14 +35,11 @@ class DeviceFitUiTest {
         val s = Translator.english()
         assertEquals(s.settingsStreamRecommended, s.recommendationCopy(Recommendation.LowStorageMode).title)
         assertEquals(s.settingsTrickplay, s.recommendationCopy(Recommendation.NoSeekThumbnails).title)
-        assertEquals(s.settingsLighterPictures, s.recommendationCopy(Recommendation.LighterPictures).title)
-        assertEquals(s.settingsReduceMotion, s.recommendationCopy(Recommendation.ReduceMotion).title)
     }
 
     @Test
     fun `after a struggle the desktop is offered storage only, and only when short of it`() {
-        val defaults = LightSettings(lowStorageMode = false, seekThumbnails = true, lighterPictures = false, reduceMotion = false)
-        // The desktop has no picture rows (hasPictureSettings), so a stutter there offers nothing new.
+        val defaults = LightSettings(lowStorageMode = false, seekThumbnails = true)
         assertEquals(emptyList<Recommendation>(), recommendationsAfterStruggle(DeviceFit.Fine, defaults, seekThumbnailsShown = false))
         assertEquals(
             listOf(Recommendation.LowStorageMode),

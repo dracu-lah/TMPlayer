@@ -248,19 +248,16 @@ class PromoCaptureActivity : ComponentActivity() {
                 val store = SettingsStore(applicationContext)
                 store.setLowStorageMode(false)
                 store.setTrickplay(true)
-                store.setLighterPictures(false)
-                store.setReduceMotion(false)
+                store.setEffects(com.tmplayer.data.Effects.Full)
             }
         }
-        // `--ez lighter true` is the setup's "Lighter" answer (CP69): Lighter pictures and Reduce
-        // motion on, thumbnails while seeking off; `--ez lighter false` is "Full quality". Set here
+        // `--ez lighter true` is the setup's "Lighter" answer (CP69): "Animations and effects" at Off and, thumbnails while seeking off; `--ez lighter false` is "Full quality". Set here
         // and on the picture cache at once, so the first frame is already drawn the chosen way.
         if (intent.hasExtra("lighter")) {
             val lighter = intent.getBooleanExtra("lighter", false)
             runBlocking {
                 val store = SettingsStore(applicationContext)
-                store.setLighterPictures(lighter)
-                store.setReduceMotion(lighter)
+                store.setEffects(if (lighter) com.tmplayer.data.Effects.Off else com.tmplayer.data.Effects.Full)
                 store.setTrickplay(!lighter)
             }
             com.tmplayer.data.Thumbnails.light = lighter

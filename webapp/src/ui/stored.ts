@@ -44,8 +44,10 @@ const SETTINGS = {
     homeHideWatched: z.boolean(),
     // The apps' remember_searches: recent searches are kept to pick again (on by default).
     rememberSearches: z.boolean(),
-    // Reduce motion and High contrast: Automatic follows the system, On and Off are the viewer's word.
+    // "Animations and effects" (ui/effects.ts); '' until chosen. reduceMotion is its older form, read only.
+    effects: z.enum(['', 'full', 'subtle', 'off']),
     reduceMotion: z.enum(['auto', 'on', 'off']),
+    // High contrast: Automatic follows the system, On and Off are the viewer's word.
     contrast: z.enum(['auto', 'on', 'off']),
     // The apps' group_episode_versions: one row per episode with a versions chip (on by default).
     groupVersions: z.boolean(),

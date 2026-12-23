@@ -2128,3 +2128,9 @@ html[data-motion="reduce"] .wide-card:hover .wide-card-img, html[data-motion="re
   border-radius: 999px;
   background: var(--progress-on-art);
 }
+
+/* "Animations and effects" at Subtle: nothing grows, glides or sweeps, and what fades does it quickly. */
+html[data-motion="subtle"] { --dur-normal: var(--dur-fast); --dur-250: var(--dur-fast); --dur-slow: var(--dur-fast); --focus-scale: 1; }
+html[data-motion="subtle"] .card:hover .card-art, html[data-motion="subtle"] .card:focus-visible .card-art, html[data-motion="subtle"] .card:active .card-art, html[data-motion="subtle"] .continue-card:hover .continue-art, html[data-motion="subtle"] .continue-card:focus-visible .continue-art, html[data-motion="subtle"] .continue-card:active .continue-art, html[data-motion="subtle"] .continue-art .continue-img, html[data-motion="subtle"] .wide-card:hover .wide-card-img, html[data-motion="subtle"] .wide-card:active .wide-card-art { transform: none; }
+html[data-motion="subtle"] button.primary:active, html[data-motion="subtle"] a.button.primary:active, html[data-motion="subtle"] .danger-button:active, html[data-motion="subtle"] .nav-cell:active, html[data-motion="subtle"] .round-button:active, html[data-motion="subtle"] .card-play:active, html[data-motion="subtle"] .search-clear:active .search-clear-disc, html[data-motion="subtle"] .detail-close:active, html[data-motion="subtle"] .drow-play:active::before { transform: none; }
+html[data-motion="subtle"] .skeleton, html[data-motion="subtle"] .search-skeleton i, html[data-motion="subtle"] .strip.waiting .card-art, html[data-motion="subtle"] .strip.waiting .continue-art { animation: none; background-image: none; }

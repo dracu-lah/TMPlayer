@@ -22,7 +22,7 @@ class SetupChoicesTest {
         val cases = listOf(
             emptyList(),
             listOf(Recommendation.LowStorageMode),
-            listOf(Recommendation.LowStorageMode, Recommendation.LighterPictures, Recommendation.ReduceMotion),
+            listOf(Recommendation.LowStorageMode, Recommendation.NoSeekThumbnails),
         )
         for (recommendations in cases) {
             for (posters in listOf(true, false)) {
@@ -30,16 +30,14 @@ class SetupChoicesTest {
                 val phone = Setup.steps(
                     posters,
                     device = recommendations.isNotEmpty(),
-                    devicePerformance = recommendations.any { it != Recommendation.LowStorageMode },
                     phone = true,
                 )
                 val tv = Setup.steps(
                     posters,
                     device = recommendations.isNotEmpty(),
-                    devicePerformance = recommendations.any { it != Recommendation.LowStorageMode },
                     phone = false,
                 )
-                val desktop = Setup.steps(posters, device = recommendations.isNotEmpty(), devicePerformance = false)
+                val desktop = Setup.steps(posters, device = recommendations.isNotEmpty())
                 assertEquals(phone, Setup.stepsFor(DeviceForm.Phone, posters, recommendations))
                 assertEquals(tv, Setup.stepsFor(DeviceForm.Tv, posters, recommendations))
                 assertEquals(desktop, Setup.stepsFor(DeviceForm.Desktop, posters, recommendations))
@@ -50,7 +48,7 @@ class SetupChoicesTest {
         assertFalse(SetupStep.MobileData in Setup.stepsFor(DeviceForm.Tv, true, emptyList()))
         assertFalse(SetupStep.MobileData in Setup.stepsFor(DeviceForm.Desktop, true, emptyList()))
         assertFalse(SetupStep.Device in Setup.stepsFor(DeviceForm.Phone, true, emptyList()))
-        assertTrue(SetupStep.Device in Setup.stepsFor(DeviceForm.Tv, true, listOf(Recommendation.ReduceMotion)))
+        assertTrue(SetupStep.Device in Setup.stepsFor(DeviceForm.Tv, true, listOf(Recommendation.NoSeekThumbnails)))
     }
 
     @Test
@@ -64,10 +62,6 @@ class SetupChoicesTest {
             val now = values(settings, posters)
             assertEquals(choice.name, choice, now.chosen(choice.step))
         }
-        SetupChoice.Lighter.applyTo(settings, posters = null)
-        assertTrue(settings.lighterPictures.first())
-        assertTrue(settings.reduceMotion.first())
-        assertFalse(settings.trickplay.first())
         SetupChoice.SaveData.applyTo(settings, posters = null)
         assertTrue(settings.saveMobileData.first())
         // Wi-Fi only is left as it was: it would stop streaming on mobile data altogether.
@@ -87,46 +81,25 @@ class SetupChoicesTest {
         assertFalse(settings.lowStorageMode.first())
         SetupChoice.ApplyRecommended.applyTo(settings, posters = null, recommendations = Recommendation.entries)
         assertTrue(settings.lowStorageMode.first())
-        assertTrue(settings.lighterPictures.first())
-        assertTrue(settings.reduceMotion.first())
         assertFalse(settings.trickplay.first())
         assertEquals(null, values(settings, true).chosen(SetupStep.Device))
     }
 
     @Test
-    fun `the device picks Lighter or Full silently, once, and Settings can still undo each row`() = runBlocking {
-        // A short device: what the rules recommend is turned on in one write, nothing is asked.
+    fun `a short device has its recommendations applied once, and its motion is left alone`() = runBlocking {
         val short = store()
         short.armSetup()
         val fit = com.tmplayer.data.DeviceFit(shortOfMemory = true, shortOfStorage = false)
         val wanted = com.tmplayer.data.DeviceFitRules.recommendations(fit, short.lightSettings.first(), seekThumbnailsShown = true)
         short.applyRecommendations(wanted)
-        assertTrue(short.lighterPictures.first())
-        assertTrue(short.reduceMotion.first())
         assertFalse(short.trickplay.first())
-        // Applied once, nothing is left to apply, so a second pass writes nothing.
+        assertEquals(com.tmplayer.data.Effects.Full, short.effects.first())
         assertTrue(com.tmplayer.data.DeviceFitRules.recommendations(fit, short.lightSettings.first(), seekThumbnailsShown = true).isEmpty())
-        // Undone in its own row.
-        SetupChoice.FullQuality.applyTo(short, posters = null)
-        assertFalse(short.lighterPictures.first())
-
-        // A fine device has nothing to turn on: Full stays.
-        val fine = store()
-        fine.armSetup()
-        val none = com.tmplayer.data.DeviceFitRules.recommendations(com.tmplayer.data.DeviceFit.Fine, fine.lightSettings.first(), seekThumbnailsShown = true)
-        assertTrue(none.isEmpty())
-        fine.applyRecommendations(none)
-        assertFalse(fine.lighterPictures.first())
-        assertFalse(fine.reduceMotion.first())
-        assertTrue(fine.trickplay.first())
-        // The streaming mode (Stream) is on for a fresh install either way.
-        assertTrue(fine.lowStorageModeNow())
     }
 
     private suspend fun values(settings: SettingsStore, posters: Boolean) = SetupValues(
         posters = posters,
         lowStorage = settings.lowStorageMode.first(),
-        lighter = settings.lighterPictures.first(),
         saveData = settings.saveMobileData.first(),
     )
 

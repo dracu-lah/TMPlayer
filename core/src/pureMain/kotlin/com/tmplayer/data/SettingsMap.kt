@@ -323,13 +323,8 @@ object SettingsMap {
         row("interface_size", a, "interface.size", PTD, listOf("interface.size_detail"), keywords = true)
         // How large posters are on a television (user, 2026-12-06): Home, a chat's grid and a video's page.
         row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
-        row("lighter_pictures", a, "settings.lighter_pictures", PT, onOff("settings.lighter_pictures"))
-        row("reduce_motion", a, "settings.reduce_motion", PTD, onOff("settings.reduce_motion"))
-        // Always on the desktop; on a phone and a television on a low-end device, or where a stored
-        // off came along in a backup.
-        row("heavy_effects", a, "settings.heavy_effects", PTD, listOf("settings.heavy_effects_detail"), SettingsNeed.State)
-        // The phone's floating bar as glass (user, 2026-12-12); a television has no such bar.
-        row("blur", a, "settings.blur", PD, listOf("settings.blur_detail", "settings.frosted_glass_detail"), desktopTitle = "settings.frosted_glass")
+        // How much moves and is drawn ([Effects]): one row for motion, effects and glass.
+        row("effects", a, "settings.effects", PTD, listOf("settings.effects_full_detail", "settings.effects_subtle_detail", "settings.effects_off_detail"), keywords = true)
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
         row("start_fullscreen", a, "settings.start_fullscreen", D, onOff("settings.start_fullscreen"))
         row("compact_nav", a, "settings.compact_nav", D)

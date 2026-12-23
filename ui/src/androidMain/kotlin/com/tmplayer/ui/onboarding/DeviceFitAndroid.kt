@@ -53,8 +53,6 @@ fun rememberSeekThumbnailsShown(): Boolean {
     return remember(context) { com.tmplayer.data.Trickplay.ANDROID_PICTURES_SHOWN && DeviceQuirks.trickplayMemory(context) }
 }
 
-/** The phone and the television have the Lighter pictures and Reduce motion rows. */
-val hasPictureSettings: Boolean = true
 
 /**
  * Whether the appearance step offers Use the wallpaper's colours: Android 12 and later have a

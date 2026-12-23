@@ -35,8 +35,7 @@ security, About and help, Redo setup choices.
 | Language | `settings.language` | `languageRowDetail` | `language` | P T |
 | Layout | `interface.layout` | `layoutRowDetail` | FormFactor's own file | P T |
 | Interface size | `interface.size` | `interface.size_detail` | `ui_scale` | P T |
-| Lighter pictures | `settings.lighter_pictures` | `_on/_off` | `lighter_pictures` | P T |
-| Reduce motion | `settings.reduce_motion` | `_on/_off` | `reduce_motion` | P T |
+| Animations and effects | `settings.effects` | `_full/_subtle/_off_detail`, `_system` | `effects` | P T D, web |
 | Back to the defaults / Undo | `settings.appearance_defaults`, `settings.appearance_undo` | `_detail`, `_done` | the rows above | P T |
 | Wallpaper colours | `settings.wallpaper_colours` | `_on/_off` | `dynamic_colour` | P, Android 12+ |
 
@@ -187,7 +186,7 @@ bounds a stream on a metered line for whoever set it; the setup choices' Mobile 
 
 ### Redo setup choices (`settings.redo_setup_choices`)
 
-The setup's answers (Posters, Storage, Performance, Mobile data, Device, Crash reports), each with
+The setup's answers (Posters, Storage, Mobile data, Device, Crash reports), each with
 "Also in" pointing at Library, Storage or Appearance. This is the "one row plus a link" pattern
 already; it stays.
 
@@ -199,7 +198,7 @@ gestures, no Launcher, and Notifications kept. The differences from the phone, r
 - Appearance: segments where the phone has steppers; adds Start in full screen
   (`DesktopSettings.startFullscreen`), Compact side bar (`compact_nav`) and Use the system title
   bar (`DesktopSettings.systemTitleBar`, only where the app draws its own window buttons). No
-  Lighter pictures, Reduce motion or Wallpaper colours.
+  Wallpaper colours.
 - Playback: Autoplay, Open a video's page first, Download the whole video first, Downmix
   (`DesktopSettings.downmix`, not `downmix_stereo`), Even out volume, Preferred audio language,
   Software decoding (`DesktopSettings.softwareDecoding`, the desktop's Decoder), Hide controls
@@ -406,7 +405,7 @@ DataStore name as before, so a backup from before U20 restores into the same row
 ## Links into Settings (U20, step 3)
 
 `SettingsLink` (core) lists every way in from outside: Home's "Open settings" card, Setup choices'
-"Also in" (Posters, Storage, Performance, Mobile data), and the help lines that name a place
+"Also in" (Posters, Storage, Mobile data), and the help lines that name a place
 ("Change it any time in Settings, Playback", "Sign in under Settings, Online subtitles", "Choose
 them in Settings, App lock", "Turn them back on in Settings, Posters and details", the size note,
 not enough space, Wi-Fi only, Save name check, the crash question). `SettingsMapTest` checks each
@@ -460,3 +459,10 @@ New keys to translate: `settings.group_about_summary`, `settings.group_playback_
 `settings.search_clear`, `settings.search_none`, `settings.sound`,
 `tour.settings_playback_page`, `tour.settings_privacy_page`, `tour.settings_storage_page`,
 `tour.settings_storage_page_tv`.
+
+## Animations and effects (1.29.12)
+
+One row replaced Reduce motion, Heavy effects, Frosted glass and Lighter pictures, on every platform.
+Old choices carry over once: only a Reduce motion pressed on becomes Off, all else is Full. The old
+keys are still written and read, for backups and 1.29.11. Picture size is automatic (smaller on a
+device short of memory unless Full was chosen by hand).

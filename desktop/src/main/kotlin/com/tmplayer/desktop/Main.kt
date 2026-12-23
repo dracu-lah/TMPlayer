@@ -231,8 +231,8 @@ fun main(args: Array<String>) {
         Background.scope.launch {
             settings.language.collect { saved -> Translator.select(saved, listOf(Locale.getDefault().toLanguageTag())) }
         }
-        // Lighter pictures and Reduce motion (CP68) have no rows on a computer, but a backup made
-        // on a phone can carry them, and they mean the same here.
+        // The picture size is automatic here too: a computer is short of memory only by an older
+        // choice a backup carried.
         // Pictures are decoded at full size here and the carousel's can be a 4K screen wide (33 MB
         // decoded), past the phone's cap: a sixth of the heap, between 64 and 256 MB.
         com.tmplayer.data.Thumbnails.budget(
@@ -252,12 +252,9 @@ fun main(args: Array<String>) {
                 com.tmplayer.player.StreamWarmup.allowed = { true }
             }
         }
-        // The viewer's choice, else the shared flag, else the OS's Animation effects (WP-50).
-        Background.scope.launch {
-            com.tmplayer.desktop.ui.SystemDefaults.reduceMotion(settings, DesktopServices.prefs).collect { com.tmplayer.ui.theme.Motion.reduced = it }
-        }
-        // Settings, Appearance: Frosted glass and Heavy effects, applied as they are pressed.
+        // Animations and effects; the system's animations off wins (WP-50).
         com.tmplayer.desktop.ui.SystemDefaults.followEffects(Background.scope, settings)
+        Background.scope.launch { com.tmplayer.ui.theme.followEffectsNotice(settings) }
         // `-Dtmplayer.lowend=true`: the low-end verdict, short of storage, for checking the card and the step.
         if (System.getProperty("tmplayer.lowend") == "true") {
             com.tmplayer.data.DeviceFitOverride.forced = com.tmplayer.data.DeviceFit(shortOfMemory = false, shortOfStorage = true)

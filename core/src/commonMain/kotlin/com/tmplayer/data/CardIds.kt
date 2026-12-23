@@ -9,6 +9,9 @@ object CardIds {
     /** Home's "TMPlayer is moving to org.tmplayer" card (GitHub build, phone). */
     const val MIGRATION = "migration"
 
+    /** Home's "animations and effects are all on" card, on a weak device. */
+    const val EFFECTS_WEAK = "effects_weak"
+
     /** Home's "star a chat" card under the rows. */
     const val FAVOURITES_HINT = "favourites_hint"
 

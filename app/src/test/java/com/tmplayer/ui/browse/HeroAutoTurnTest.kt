@@ -62,7 +62,8 @@ class HeroAutoTurnTest {
         FormFactor.override(false)
         Motion.reduced = false
         Motion.lowEnd = false
-        Motion.heavyChoice = null
+        Motion.level = com.tmplayer.data.Effects.Full
+        Motion.lowEnd = false
     }
 
     private val picks: List<FeaturedPick> = HomeFeatured.pick(
@@ -116,7 +117,8 @@ class HeroAutoTurnTest {
     @Test
     fun `a weak stick with heavy effects off turns after seven seconds, the remote still on Play`() {
         Motion.lowEnd = true
-        Motion.heavyChoice = false
+        Motion.level = com.tmplayer.data.Effects.Subtle
+        Motion.lowEnd = true
         open()
         pass(Motion.HeroAdvanceMs - 500)
         assertPage(1)

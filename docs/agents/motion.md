@@ -23,17 +23,22 @@ per form factor: `design/ux-system/index.html`.
   them equal to the desktop's `MaterialTheme.motionScheme`. Revisit when Android moves to material3
   1.5 (needs minSdk 24). We do not use `MaterialExpressiveTheme` or the expressive scheme.
 - **One switch: may it move?** `rememberMotionAllowed()` (pure form `Motion.allowed`) is false when
-  any of these is true: the viewer's Reduce motion (`Motion.reduced`), the system's animations off
+  any of these is true: "Animations and effects" at Off (`Motion.reduced`), the system's animations off
   (`rememberReducedMotion()`: Android's animator duration scale or accessibility switch, GNOME,
   macOS, Windows). A weak GPU (`Motion.lowEnd`, set from `LowEndProbe` in `App`) does not turn motion
   off: it only drops heavy effects (blur, large zooms, second downloads). When false:
   no shimmer sweep, no scale, no slide, fades land at once. A garbage animator scale (negative, NaN,
   infinite) reads as off (`Motion.scaleAllowsMotion`).
-- **Heavy effects.** `Motion.heavy` is the one answer for the costly ones: the slide between tabs, the
-  picture fade-in and the moving shimmer. The hero turns by itself either way (below). A `Motion.lowEnd` device
-  starts without them until the viewer turns "Heavy effects" on (with the speed warning); Reduce
-  motion stops them everywhere. The desktop counts a software renderer as low-end (`RenderCheck`) and
-  has the same switch beside "Frosted glass". Focus, scrolling, page and menu motion never read it.
+- **One setting.** "Animations and effects" (`Effects`, `Motion.level`): Full (the default on every
+  device, weak ones too), Subtle, Off. `Motion.heavy` is the one answer for the costly effects (the
+  slide between tabs, the picture fade-in, the moving shimmer): on at Full, on at Subtle except on a
+  `Motion.lowEnd` device, never at Off. Glass (`Frost.allowed`) is Full only, never on a television.
+  The hero turns by itself unless Off. A weak device at Full gets one card on Home offering Subtle
+  (`EffectsNotice`). The system's animations off wins. Focus, scrolling, page and menu motion never
+  read `heavy`.
+  On the web Subtle is `html[data-motion="subtle"]`: no scaling on hover, focus or press, no card
+  parallax, no smooth scroll, no shimmer, fades of `--dur-fast`; the hero still turns (a cross-fade).
+  The web draws no blur.
 - **Input first.** Motion starts on the input frame: open first, fill later.
 - **Pages and the hero** (springs hold no overshoot, every one snaps where motion is not allowed):
 

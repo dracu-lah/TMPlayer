@@ -116,7 +116,8 @@ class FeaturedCarouselDotsTest {
     @Test
     fun `a weak phone with heavy effects off turns after seven seconds`() {
         Motion.lowEnd = true
-        Motion.heavyChoice = false
+        Motion.level = com.tmplayer.data.Effects.Subtle
+        Motion.lowEnd = true
         var shown by mutableStateOf(true)
         rule.mainClock.autoAdvance = false
         try {
@@ -141,7 +142,8 @@ class FeaturedCarouselDotsTest {
             assertTrue(up(2))
         } finally {
             Motion.lowEnd = false
-            Motion.heavyChoice = null
+            Motion.level = com.tmplayer.data.Effects.Full
+        Motion.lowEnd = false
             shown = false
             rule.mainClock.advanceTimeByFrame()
             rule.mainClock.autoAdvance = true
