@@ -1,9 +1,10 @@
-import { effectsOf, type Effects } from '../../ui/effects'
+import { effectsOf, reducing } from '../../ui/effects'
+import { SparklesIcon } from '@hugeicons/core-free-icons'
 import { addedIds, addedMode, settings, setSetting, type Theme } from '../../store'
 import { rowDomId } from '../SettingsFind'
 import { t } from '../../i18n'
 import { clearLayout, layout, savedLayout, setLayout, tabletClass, type Layout } from '../../form'
-import { Choices } from '../../ui/SettingsParts'
+import { Choices, ToggleRow } from '../../ui/SettingsParts'
 
 const THEMES: Theme[] = ['system', 'dark', 'light', 'black']
 const LAYOUTS: Layout[] = ['desktop', 'tv']
@@ -51,7 +52,7 @@ const words = (): { value: Word; label: string }[] => [
 ]
 
 /**
- * "Animations and effects" (Full, Subtle, Off; the system's animations off wins, and the line says so)
+ * "Reduce animations" (one switch; the system's animations off wins, and the line says so)
  * and High contrast (Automatic follows the system's prefers-contrast, On and Off win over it).
  */
 export function LookChoices() {
@@ -59,18 +60,9 @@ export function LookChoices() {
     const level = () => effectsOf(settings())
     const detail = () =>
         systemStill() ? t('settings.effects_system') : level() === 'full' ? t('settings.effects_full_detail') : level() === 'subtle' ? t('settings.effects_subtle_detail') : t('settings.effects_off_detail')
-    const levels = (): { value: Effects; label: string }[] => [
-        { value: 'full', label: t('settings.effects_full') },
-        { value: 'subtle', label: t('settings.effects_subtle') },
-        { value: 'off', label: t('common.off') },
-    ]
     return (
         <>
-            <div class="set-block" id={rowDomId('effects')}>
-                <h3 class="set-block-title" id="motion-label">{t('settings.effects')}</h3>
-                <p class="muted small">{detail()}</p>
-                <Choices label="motion-label" name="motion" options={levels()} value={level()} onPick={(v) => setSetting('effects', v)} />
-            </div>
+            <ToggleRow id="effects" icon={SparklesIcon} title={t('settings.effects')} subtitle={detail()} on={level() !== 'full'} onChange={(on) => setSetting('effects', reducing(on))} />
             <div class="set-block" id={rowDomId('high_contrast')}>
                 <h3 class="set-block-title" id="contrast-label">{t('settings.high_contrast')}</h3>
                 <p class="muted small">{t('settings.high_contrast_detail')}</p>
