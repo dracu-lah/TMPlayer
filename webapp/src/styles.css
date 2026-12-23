@@ -1391,6 +1391,8 @@ html[data-motion="reduce"] .pop-menu { animation: none; }
 .channel-art .initial { font-size: 2rem; }
 .chats-videos { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .chats-videos .row-title { margin: 0; }
+/* Inside the page's gutter already: the palette's own side padding would set the chips in from the heading. */
+.chats-videos .palette-chips { padding-inline: 0; }
 .order-toggle { flex: none; min-width: 56px; min-height: 44px; }
 .folder-name { font-size: .875rem; line-height: 1.25rem; min-height: 2.5rem; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .list-head .folder-back { flex: none; margin: 0 -4px 4px -8px; }
