@@ -187,6 +187,9 @@ object Td {
      */
     private val foreground = MutableStateFlow(true)
 
+    /** Whether the app is on screen, for a log line. */
+    val inView: Boolean get() = foreground.value
+
     /** Bumped each time the app comes back into view, so the [unreachable] count starts afresh. */
     private val foregroundEpoch = MutableStateFlow(0)
 

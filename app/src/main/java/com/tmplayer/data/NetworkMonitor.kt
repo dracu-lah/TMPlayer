@@ -69,6 +69,11 @@ object NetworkMonitor : Connectivity {
                         _metered.value = meteredOf(capabilities)
                     }
 
+                    // Only written down for now (BG-1): whether Android blocks a network it did not take away.
+                    override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+                        android.util.Log.i("NetworkMonitor", "default network blocked: $blocked")
+                    }
+
                     override fun onLost(network: Network) {
                         publish(NetworkFacts(known = true, hasNetwork = false, internet = false))
                         _metered.value = false

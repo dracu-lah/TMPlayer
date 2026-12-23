@@ -17,6 +17,7 @@ import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
 import com.tmplayer.player.StreamStats
 import com.tmplayer.player.TdByteWindow
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -141,10 +142,19 @@ class DownloadService : Service() {
     @Volatile
     private var stopping = false
 
+    /** Held while bytes move ([DownloadAwake]), worked out in [keepAwake]. */
+    private lateinit var locks: DownloadLocks
+
+    /** When each fetching row last grew, or started, on the clock that counts through sleep. */
+    private val lastByte = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+
+    private var loggedAtMs = 0L
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        locks = DownloadLocks(this)
         channel()
         startPersisting()
         // A service restarted into an app process that still holds a queue (the activity was
@@ -182,7 +192,7 @@ class DownloadService : Service() {
         }
     }
 
-    private fun stopForSwitch() {
+    internal fun stopForSwitch() {
         val jobs = synchronized(lock) {
             val all = running.values.toList() + heldMoves.values.toList()
             running.clear()
@@ -193,6 +203,7 @@ class DownloadService : Service() {
             all
         }
         jobs.forEach { it.cancel() }
+        locks.release()
         lines.clear()
         Log.i(TAG, "A profile switch: ${jobs.size} download(s) of the last profile stopped")
         refresh()
@@ -216,7 +227,7 @@ class DownloadService : Service() {
     }
 
     /** Stops the named downloads where they are, keeping the bytes, and says why on their rows. */
-    private fun holdForPlayback(ids: List<Int>) {
+    internal fun holdForPlayback(ids: List<Int>) {
         val jobs = ArrayList<Job>()
         val held = ArrayList<Int>()
         synchronized(lock) {
@@ -348,6 +359,7 @@ class DownloadService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "The system's time for this foreground service is up, stopping (type $fgsType)")
         stopping = true
+        locks.release()
         val _ = runCatching { stopForegroundRemoving() }
         val _ = runCatching { notifier().cancel(SUMMARY_ID) }
         stopSelf()
@@ -356,6 +368,7 @@ class DownloadService : Service() {
     override fun onDestroy() {
         // Nothing draws the summary from here on, whichever thread is part way through something.
         stopping = true
+        locks.release()
         val _ = runCatching { notifier().cancel(SUMMARY_ID) }
         // Whatever was moving has stopped moving, and the rows have to say so: a service torn down
         // by the system leaving rows reading "downloading" is the one lie this screen can tell.
@@ -478,7 +491,7 @@ class DownloadService : Service() {
      * queue being reshuffled by an event that had nothing to do with the viewer. A row the viewer
      * paused is left alone: they said not now, and a connection changing does not unsay it.
      */
-    private fun hold(reason: OfflineDownloads.Stage) {
+    internal fun hold(reason: OfflineDownloads.Stage) {
         val moving = OfflineDownloads.ordered
             .filter {
                 it.stage == OfflineDownloads.Stage.Running ||
@@ -583,7 +596,9 @@ class DownloadService : Service() {
                 continue
             }
             if (next == null) break
+            lastByte[next] = SystemClock.elapsedRealtime()
             OfflineDownloads.stage(next, OfflineDownloads.Stage.Running)
+            refresh()
         }
         stopWhenIdle()
     }
@@ -591,6 +606,7 @@ class DownloadService : Service() {
     /** One fetch has ended, whatever the reason. The next one starts and the shade is redrawn. */
     private fun done(fileId: Int) {
         synchronized(lock) { running.remove(fileId) }
+        lastByte.remove(fileId)
         // Drawn before the queue is pumped, not after. Pumping is what discovers there is nothing
         // left and takes the notification down, and anything drawn after that would be putting it
         // back with no service behind it.
@@ -681,10 +697,16 @@ class DownloadService : Service() {
         // pausing or cancelling the fetch takes the ticker with it rather than leaving it running
         // against a download that has stopped.
         val ticker = launch {
+            var seen = landedAlready
             while (isActive) {
                 delay(PROGRESS_INTERVAL_MS)
                 val done = Td.localDownloadedBytes(request.fileId)
+                if (done > seen) {
+                    seen = done
+                    lastByte[request.fileId] = SystemClock.elapsedRealtime()
+                }
                 ownRows { OfflineDownloads.sample(request.fileId, done) }
+                logProgress(done)
                 refresh()
             }
         }
@@ -1008,6 +1030,7 @@ class DownloadService : Service() {
         // viewer wants to find later. Only the ongoing one holding the service up goes, and it is
         // marked as gone before it is taken down so that nothing arriving late puts it back.
         stopping = true
+        locks.release()
         stopForegroundRemoving()
         // Asked for by hand as well. STOP_FOREGROUND_REMOVE only takes down a notification this
         // service is actually in the foreground with, and an earlier refresh may have replaced it
@@ -1064,7 +1087,36 @@ class DownloadService : Service() {
         persist()
     }
 
+    /**
+     * Takes or gives back the locks for what the rows are doing now. The one place that does:
+     * every path that changes a row, and the progress ticker, end in [refresh].
+     */
+    private fun keepAwake() {
+        val now = SystemClock.elapsedRealtime()
+        locks.update(now) {
+            !stopping && DownloadAwake.hold(
+                OfflineDownloads.ordered.map {
+                    DownloadAwake.Row(
+                        running = it.stage == OfflineDownloads.Stage.Running,
+                        copying = it.stage == OfflineDownloads.Stage.Moving && !it.heldByPlayer,
+                        lastByteAtMs = lastByte[it.fileId] ?: (now - DownloadAwake.GRACE_MS),
+                    )
+                },
+                now,
+            )
+        }
+    }
+
+    /** A line a minute for a report: how much, and what the phone was doing. No names. */
+    private fun logProgress(bytes: Long) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - loggedAtMs < LOG_INTERVAL_MS) return
+        loggedAtMs = now
+        Log.i(TAG, "downloading: ${bytes / 1_000_000} MB, line up ${Td.connected.value}, in view ${Td.inView}, lock held ${locks.held}")
+    }
+
     private fun refresh() {
+        val _ = runCatching { keepAwake() }
         // Nothing draws the summary again once it has been taken down. The per-video notifications
         // are a different matter: "downloaded" and "did not finish" are posted as the queue empties
         // and are meant to outlive the service.
@@ -1410,6 +1462,7 @@ class DownloadService : Service() {
         private const val DOWNLOAD_PRIORITY = 32
 
         private const val PROGRESS_INTERVAL_MS = 1_000L
+        private const val LOG_INTERVAL_MS = 60_000L
 
         /**
          * How long a download waits for TDLib to find a line to Telegram before saying it cannot.
