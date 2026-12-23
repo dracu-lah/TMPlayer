@@ -674,6 +674,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
 
+    /** The phone's swipe down from the middle into the small window; see [PlayerPull]. */
+    private val pull = PlayerPull(
+        view = { touchSurface },
+        onReached = { findViewById<View>(R.id.player_root)?.haptic(com.tmplayer.ui.components.Haptic.Tick, touchPrefs.haptics) },
+        enter = { runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false) },
+    )
+
     private var fileId = 0
 
     /**
@@ -4249,6 +4256,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onPan = ::panZoom,
                 offFit = { zoom.changed },
                 onResetZoom = { resetZoom() },
+                pullAllowed = { hasPictureInPicture() },
+                onPull = pull::drag,
+                onPullEnd = pull::release,
                 positionMs = { playing?.currentPosition ?: 0L },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: 0L },
                 onSeekTo = { at -> if (!refuseSeek()) playing?.seekTo(at) },
@@ -10138,6 +10148,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // At thumbnail size there is room for the picture and nothing else. The system draws its
         // own play and pause over the window, fed by the media session (Android 8 to 10: [PipActions]).
         if (isInPictureInPictureMode) {
+            pull.reset()
             cancelHolds()
             morePanel?.closeNow()
             controls?.hideNow()

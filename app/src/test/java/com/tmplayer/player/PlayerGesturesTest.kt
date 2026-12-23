@@ -36,6 +36,9 @@ class PlayerGesturesTest {
     private var dragBegins = 0
     private var scrubs = 0
     private var edges = 0 to 0
+    private var pullAllowed = false
+    private val pulls = mutableListOf<Float>()
+    private val pullEnds = mutableListOf<Pair<Float, Boolean>>()
     private lateinit var gestures: PlayerGestures
     private var clock = 0L
     private var downTime = 0L
@@ -56,6 +59,9 @@ class PlayerGesturesTest {
             onTogglePlay = { toggles++ },
             systemEdges = { edges },
             onDragBegin = { dragBegins++ },
+            pullAllowed = { pullAllowed },
+            onPull = { pulls += it },
+            onPullEnd = { pull, _, cancelled -> pullEnds += pull to cancelled },
         )
         clock = SystemClock.uptimeMillis()
     }
@@ -110,6 +116,25 @@ class PlayerGesturesTest {
         assertTrue(levels.isEmpty())
         dragUp(x = width * 0.70f)
         assertTrue(levels.any { !it.first })
+    }
+
+    @Test
+    fun aSwipeDownFromTheMiddlePullsThePicture() {
+        pullAllowed = true
+        dragUp(x = width * 0.5f, fromY = 300f, toY = 900f)
+        assertTrue(pulls.isNotEmpty())
+        assertEquals(listOf(600f to false), pullEnds)
+        assertTrue(levels.isEmpty())
+    }
+
+    @Test
+    fun noPullUpwardsFromASideOrFromTheTopEdge() {
+        pullAllowed = true
+        dragUp(x = width * 0.5f)
+        dragUp(x = width * 0.15f, fromY = 300f, toY = 900f)
+        dragUp(x = width * 0.5f, fromY = 10f, toY = 700f)
+        assertTrue(pulls.isEmpty())
+        assertTrue(pullEnds.isEmpty())
     }
 
     @Test
