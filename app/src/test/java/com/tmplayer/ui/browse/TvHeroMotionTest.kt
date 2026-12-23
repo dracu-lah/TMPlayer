@@ -120,10 +120,10 @@ class TvHeroMotionTest {
     }
 
     @Test
-    fun `a turn taken back under the rising veil leaves nothing veiled`() {
+    fun `a turn taken back before the words changed leaves nothing faded`() {
         var key by androidx.compose.runtime.mutableStateOf("a")
         lateinit var turn: HeroTurn
-        rule.setContent { turn = rememberHeroTurn(key, cut = false) }
+        rule.setContent { turn = rememberHeroTurn(key, HeroTurnMotion.of(com.tmplayer.data.Effects.Full)) }
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread {
@@ -131,19 +131,40 @@ class TvHeroMotionTest {
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         }
         var frames = 0
-        while (turn.veil.value == 0f && frames++ < 20) {
+        while (turn.words.value == 1f && frames++ < 20) {
             rule.mainClock.advanceTimeByFrame()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         }
-        assertTrue("veil ${turn.veil.value}", turn.veil.value > 0f && turn.shownKey == "a")
+        // The picture has started, the words have not changed yet.
+        assertEquals("a" to "b", turn.shownKey to turn.pictureKey)
         rule.runOnUiThread {
             key = "a"
             androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         }
         rule.mainClock.advanceTimeBy(500)
-        assertEquals(0f, turn.veil.value, 0f)
+        assertEquals(1f, turn.words.value, 0f)
         assertEquals("a" to "a", turn.shownKey to turn.loadKey)
+        assertEquals("a", turn.pictureKey)
         assertTrue(!turn.hurrying)
+    }
+
+    @Test
+    fun `off changes plainly, full brings the words after the picture`() {
+        var key by androidx.compose.runtime.mutableStateOf("a")
+        var motion by androidx.compose.runtime.mutableStateOf(HeroTurnMotion.of(com.tmplayer.data.Effects.Off))
+        lateinit var turn: HeroTurn
+        rule.setContent { turn = rememberHeroTurn(key, motion) }
+        rule.waitForIdle()
+        key = "b"
+        rule.waitForIdle()
+        assertEquals("b" to "b", turn.shownKey to turn.pictureKey)
+        assertEquals(1f, turn.words.value, 0f)
+        motion = HeroTurnMotion.of(com.tmplayer.data.Effects.Full)
+        rule.mainClock.advanceTimeBy(2_000)
+        key = "c"
+        rule.waitForIdle()
+        assertEquals("c" to "c", turn.shownKey to turn.pictureKey)
+        assertEquals(1f, turn.words.value, 0f)
     }
 
     @Test

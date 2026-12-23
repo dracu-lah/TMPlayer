@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,14 +44,11 @@ import com.tmplayer.ui.components.Cover
 import com.tmplayer.ui.components.CoverArt
 import com.tmplayer.ui.components.SensitiveBackdropChip
 import com.tmplayer.ui.components.SensitiveGate
-import com.tmplayer.ui.components.pictureColour
 import com.tmplayer.ui.components.rememberBackdropArt
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
+import kotlinx.coroutines.delay
 import com.tmplayer.ui.theme.Tone
-import com.tmplayer.ui.theme.rememberReducedMotion
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /*
@@ -65,6 +61,13 @@ import kotlin.math.roundToInt
 private val PICTURE_WIDTH = 816.dp
 private const val PICTURE_SHARE = 0.85f
 
+/** The width the hero's picture is decoded for, in pixels, on a window [windowPx] wide. */
+@Composable
+internal fun tvHeroPictureWidth(windowPx: Int): Int {
+    val max = with(LocalDensity.current) { PICTURE_WIDTH.roundToPx() }
+    return if (windowPx > 0) minOf(max, (windowPx * PICTURE_SHARE).roundToInt()) else max
+}
+
 /** A picture this narrow or narrower (a Telegram thumbnail) is never stretched: it stands framed. */
 internal const val HERO_FRAMED_MAX = 480
 
@@ -74,33 +77,11 @@ private val FRAME_TOP = 90.dp
 private val FRAME_END = 48.dp
 private val TOP_FADE_HEIGHT = 160.dp
 
-private const val TINT_SHARE = 0.20f
-private const val DARK_GROUND = 0.018f
-private const val LIGHT_GROUND = 0.80f
-
 private val ACROSS = floatArrayOf(0f, 1f, .10f, .98f, .28f, .93f, .42f, .80f, .52f, .60f, .64f, .34f, .78f, .12f, .92f, .04f, 1f, .04f)
 private val FOOT = floatArrayOf(0f, 0f, .24f, .18f, .48f, .55f, .72f, .88f, 1f, 1f)
 private val TOP = floatArrayOf(0f, .80f, .40f, .66f, .62f, .34f, .82f, .10f, 1f, 0f)
 private val UPRIGHT = floatArrayOf(0f, 1f, .12f, .88f, .36f, .40f, .62f, .08f, 1f, .04f)
 private val FOOT_START = 0.5f
-
-/**
- * The page's colour behind a picture of mean colour [tint]: 20 per cent of it mixed into the
- * theme's [ground], the mix lowered until the page stays dark (or, in a light theme, light) enough
- * for its words.
- */
-internal fun heroGround(tint: Color?, ground: Color): Color {
-    if (tint == null) return ground
-    val light = ground.luminance() > 0.5f
-    var share = TINT_SHARE
-    while (share > 0f) {
-        val mixed = tint.copy(alpha = share).compositeOver(ground)
-        val l = mixed.luminance()
-        if (if (light) l >= LIGHT_GROUND else l <= maxOf(DARK_GROUND, ground.luminance())) return mixed
-        share -= 0.01f
-    }
-    return ground
-}
 
 private fun stops(color: Color, table: FloatArray): Array<Pair<Float, Color>> =
     Array(table.size / 2) { table[it * 2] to color.copy(alpha = table[it * 2 + 1]) }
@@ -126,15 +107,14 @@ internal fun TvHeroBackdrop(
 ) {
     val hidden = source.gated?.takeIf { SensitiveGate.hidden(it) }
     var widthPx by remember { mutableIntStateOf(0) }
-    val max = with(LocalDensity.current) { PICTURE_WIDTH.roundToPx() }
-    val boxPx = if (widthPx > 0) minOf(max, (widthPx * PICTURE_SHARE).roundToInt()) else max
+    val boxPx = tvHeroPictureWidth(widthPx)
     // A hidden 18+ video's picture is not asked for at all: the page colour and the label stand.
     val art: BackdropArt? = if (load && hidden == null) rememberBackdropArt(source, boxPx) else null
     com.tmplayer.ui.components.edgeDrawnWidth = boxPx
     val pictured by rememberUpdatedState(onPictured)
     LaunchedEffect(art != null || hidden != null) { if (art != null || hidden != null) pictured() }
     Box(modifier.onSizeChanged { widthPx = it.width }) {
-        TvHeroPicture(art, cover, ground, topFade, Modifier.fillMaxSize())
+        TvHeroPicture(art, cover, ground, topFade, Modifier.fillMaxSize(), clear = hidden != null)
         if (hidden != null) SensitiveBackdropChip(hidden, Modifier.align(Alignment.TopEnd).padding(top = FRAME_TOP, end = FRAME_END))
     }
 }
@@ -147,32 +127,53 @@ internal fun TvHeroPicture(
     ground: MutableState<Color>,
     topFade: Boolean,
     modifier: Modifier = Modifier,
+    /** Drop the picture up at once: the page now is one whose picture is hidden. */
+    clear: Boolean = false,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val background = Tone.background
-    // The blurred stand-in is not drawn: the page colour waits for the picture itself.
-    val picture = art?.picture
     // No picture of any kind: the generated cover's own colour, as a soft glow.
     val glow = remember(cover) { CoverArt.Pairs[cover.pair.mod(CoverArt.Pairs.size)].first }
-    val empty = art != null && art.picture == null && art.field == null
-    var tint by remember(cover) { mutableStateOf<Color?>(null) }
-    LaunchedEffect(picture, empty) {
-        tint = when {
-            picture != null -> withContext(Dispatchers.Default) { runCatching { pictureColour(picture) }.getOrNull() }
-            empty -> glow
-            else -> tint
+    // The blurred stand-in is not drawn: the page colour waits for the picture itself.
+    val incoming = art?.takeIf { it.picture != null || it.field == null }?.let { HeroFrame(it, glow) }
+    // The picture up, and the one it is cross-fading from. A page whose picture is still on the way
+    // keeps the last one up for a moment rather than going blank.
+    var front by remember { mutableStateOf(incoming) }
+    var back by remember { mutableStateOf<HeroFrame?>(null) }
+    val motion = rememberHeroTurnMotion()
+    // A picture that was here at once is drawn at once; one that arrives later fades in.
+    val fade = remember { Animatable(if (incoming != null) 1f else 0f) }
+    LaunchedEffect(incoming?.art, incoming?.glow, clear) {
+        if (incoming == null) {
+            if (!clear) delay(HERO_KEEP_MS)
+            front = null
+            back = null
+            return@LaunchedEffect
         }
+        val up = front
+        front = incoming
+        // The same picture again (its bars found, the same cover): nothing to fade.
+        if (up != null && up.art.picture === incoming.art.picture && up.glow == incoming.glow) {
+            if (fade.value < 1f) fade.snapTo(1f)
+            back = null
+            return@LaunchedEffect
+        }
+        back = up
+        if (motion.pictureMs > 0) {
+            fade.snapTo(0f)
+            fade.animateTo(1f, tween(motion.pictureMs, easing = Motion.Standard))
+        } else {
+            fade.snapTo(1f)
+        }
+        back = null
     }
+    val shownFront = if (clear) null else front ?: incoming
+    val picture = shownFront?.art?.picture
+    val tint = if (shownFront != null && picture == null) glow else rememberHeroTint(picture)
     val page = heroGround(tint, background)
     LaunchedEffect(page) { ground.value = page }
-
-    // A picture that was here at once is drawn at once; one that arrives later fades in.
-    val still = rememberReducedMotion() || !Motion.heavy
-    val shown = remember(cover) { Animatable(if (picture != null) 1f else 0f) }
-    LaunchedEffect(picture != null, still) {
-        if (picture == null) return@LaunchedEffect
-        if (still) shown.snapTo(1f) else shown.animateTo(1f, tween(Motion.Normal))
-    }
+    // Read in the draw block only: a frame of the glide or the fade composes nothing.
+    val gliding = rememberGlidingTint(page, motion.tintMs)
 
     Spacer(
         modifier.drawWithCache {
@@ -180,47 +181,91 @@ internal fun TvHeroPicture(
             val boxW = minOf(PICTURE_WIDTH.toPx(), width * PICTURE_SHARE)
             val boxH = boxW * 9f / 16f
             val boxLeft = if (rtl) 0f else width - boxW
-            val framed = picture != null && picture.width <= HERO_FRAMED_MAX
-            val upright = picture != null && !framed && art.pictureHeight > picture.width
-            // The across fade begins a pixel before the picture, so no seam shows.
-            val acrossLeft = boxLeft - if (rtl) 0f else 1f
-            val across = if (empty || (picture != null && !framed && !upright)) {
-                startFade(page, ACROSS, acrossLeft, acrossLeft + boxW + 1f, rtl)
-            } else {
-                null
-            }
             val foot = Brush.verticalGradient(*stops(background, FOOT), startY = boxH * FOOT_START, endY = boxH)
-            val top = Brush.verticalGradient(*stops(page, TOP), startY = 0f, endY = TOP_FADE_HEIGHT.toPx())
+            // The gradients in the page's colour, made again only when that colour moves.
+            var colour = Color.Unspecified
+            var across: Brush? = null
+            var top: Brush? = null
+            var upright: Brush? = null
+            var uprightOf: HeroFrame? = null
             onDrawBehind {
-                drawRect(page, size = Size(width, boxH))
-                val alpha = shown.value
-                when {
-                    picture != null && framed -> drawFramed(picture, art, alpha, rtl)
-                    picture != null && upright -> {
-                        val w = boxH * picture.width / art.pictureHeight.coerceAtLeast(1)
-                        val left = if (rtl) 0f else width - w
-                        drawCrop(picture, art, left, 0f, w, boxH, alpha)
-                        drawRect(startFade(page, UPRIGHT, left, left + w, rtl), Offset(left, 0f), Size(w, boxH))
-                    }
-                    picture != null -> drawCrop(picture, art, boxLeft, 0f, boxW, boxH, alpha)
-                    empty -> drawRect(
-                        Brush.radialGradient(
-                            0f to glow.copy(alpha = 0.95f).compositeOver(background),
-                            0.7f to glow.copy(alpha = 0.25f).compositeOver(background),
-                            center = Offset(boxLeft + boxW * if (rtl) 0.26f else 0.74f, boxH * 0.4f),
-                            radius = boxW * 0.75f,
-                        ),
-                        Offset(boxLeft, 0f),
-                        Size(boxW, boxH),
-                    )
+                val ground = gliding.value
+                val frame = if (clear) null else front ?: incoming
+                val shape = frame?.art?.shapeIn()
+                if (ground != colour) {
+                    colour = ground
+                    // The across fade begins a pixel before the picture, so no seam shows.
+                    val left = boxLeft - if (rtl) 0f else 1f
+                    across = startFade(ground, ACROSS, left, left + boxW + 1f, rtl)
+                    top = Brush.verticalGradient(*stops(ground, TOP), startY = 0f, endY = TOP_FADE_HEIGHT.toPx())
+                    uprightOf = null
                 }
-                across?.let { drawRect(it, Offset(acrossLeft, 0f), Size(boxW + 1f, boxH)) }
+                drawRect(ground, size = Size(width, boxH))
+                fun uprightWidth(art: BackdropArt) = boxH * (art.picture?.width ?: 0) / art.pictureHeight.coerceAtLeast(1)
+                fun DrawScope.picture(of: HeroFrame, alpha: Float) {
+                    val drawn = of.art.picture
+                    when {
+                        drawn == null -> drawRect(
+                            Brush.radialGradient(
+                                0f to of.glow.copy(alpha = 0.95f).compositeOver(background),
+                                0.7f to of.glow.copy(alpha = 0.25f).compositeOver(background),
+                                center = Offset(boxLeft + boxW * if (rtl) 0.26f else 0.74f, boxH * 0.4f),
+                                radius = boxW * 0.75f,
+                            ),
+                            Offset(boxLeft, 0f),
+                            Size(boxW, boxH),
+                            alpha = alpha,
+                        )
+                        of.art.shapeIn() == HeroShape.Framed -> drawFramed(drawn, of.art, alpha, rtl)
+                        of.art.shapeIn() == HeroShape.Upright -> {
+                            val w = uprightWidth(of.art)
+                            drawCrop(drawn, of.art, if (rtl) 0f else width - w, 0f, w, boxH, alpha)
+                        }
+                        else -> drawCrop(drawn, of.art, boxLeft, 0f, boxW, boxH, alpha)
+                    }
+                }
+                if (frame != null) {
+                    val alpha = fade.value
+                    if (alpha < 1f) back?.let { picture(it, 1f) }
+                    picture(frame, alpha)
+                }
+                when (shape) {
+                    HeroShape.Wide -> across?.let { drawRect(it, Offset(boxLeft - if (rtl) 0f else 1f, 0f), Size(boxW + 1f, boxH)) }
+                    HeroShape.Upright -> {
+                        val w = uprightWidth(frame.art)
+                        val left = if (rtl) 0f else width - w
+                        if (uprightOf !== frame) {
+                            uprightOf = frame
+                            upright = startFade(ground, UPRIGHT, left, left + w, rtl)
+                        }
+                        upright?.let { drawRect(it, Offset(left, 0f), Size(w, boxH)) }
+                    }
+                    else -> Unit
+                }
                 drawRect(foot, Offset(0f, boxH * FOOT_START), Size(width, boxH * (1f - FOOT_START)))
-                if (topFade) drawRect(top, size = Size(width, TOP_FADE_HEIGHT.toPx()))
+                if (topFade) top?.let { drawRect(it, size = Size(width, TOP_FADE_HEIGHT.toPx())) }
             }
         },
     )
 }
+
+/** One picture of the hero, with the glow that stands for it where the video has none. */
+private class HeroFrame(val art: BackdropArt, val glow: Color)
+
+/** How a picture stands in the hero: small and framed, upright at the end, or across the box (the glow too). */
+private enum class HeroShape { Framed, Upright, Wide }
+
+private fun BackdropArt.shapeIn(): HeroShape {
+    val drawn = picture ?: return HeroShape.Wide
+    return when {
+        drawn.width <= HERO_FRAMED_MAX -> HeroShape.Framed
+        pictureHeight > drawn.width -> HeroShape.Upright
+        else -> HeroShape.Wide
+    }
+}
+
+/** How long the last picture stays up while the next page's is still on the way. */
+internal const val HERO_KEEP_MS = 1_000L
 
 /** [picture] covering the box, its black bars left out, cropped from the foot and evenly at the sides. */
 private fun DrawScope.drawCrop(picture: ImageBitmap, art: BackdropArt, left: Float, top: Float, width: Float, height: Float, alpha: Float) {

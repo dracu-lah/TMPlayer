@@ -5,7 +5,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.derivedStateOf
@@ -79,9 +79,7 @@ import androidx.compose.runtime.withFrameMillis
 import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SeriesShelf
-import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.SkeletonBox
-import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -100,8 +98,9 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  * up behind its [header], with its name and Play and Details at the start, the phone's order.
  *
  * Made for a remote and a 1 GB stick rather than a finger:
- * - One page is composed at a time: no pager, so only one picture is fetched and held. A turn
- *   raises a veil of the page's colour over it, swaps, and lowers it ([HeroTurn]).
+ * - One page is composed at a time: no pager. A turn cross-fades the picture, brings the words in
+ *   after it and glides the page's tint ([HeroTurn]); only the next page's picture is held ahead,
+ *   and a page whose picture does not come is passed over ([HeroPictures]).
  * - Play and Details stay put while the pages change under them, so the remote never loses its
  *   place. Left on Play goes back a page, Right on Details goes on a page (both round the ends),
  *   Right on Play and Left on Details move between the two buttons; OK on Play plays; Down goes
@@ -172,16 +171,27 @@ internal fun TvFeaturedCarousel(
         val still = rememberReducedMotion() || Motion.reduced
         // TalkBack on a television explores by the remote, not by touch: a page turning under it is read out every time.
         val auto = count > 1 && !still && !rememberSpokenFeedback()
-        val turn = rememberHeroTurn(currentKey, still || Motion.lowEnd)
+        val turn = rememberHeroTurn(currentKey, rememberHeroTurnMotion())
         // The page drawn: the one before until the veil is up, the one the remote is on after.
         val shownIndex = picks.indexOfFirst { it.key == turn.shownKey }.takeIf { it >= 0 } ?: index
         val pick = picks[index]
         val shown = picks[shownIndex]
+        val pictured = picks.firstOrNull { it.key == turn.pictureKey } ?: shown
         // Every page's title logo looked up, fetched and decoded ahead, from the page up on, so a
         // turn shows the next page's logo at once. It rests with the picture while a key is held.
         val restIndex = picks.indexOfFirst { it.key == turn.loadKey }.coerceAtLeast(0)
         com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex)
-        if (count > 1) PrefetchNextHeroLogo(picks[(restIndex + 1) % count])
+        // The page the carousel turns to next by itself, its picture decoded ahead.
+        val pictures = remember(picks) { HeroPictures() }
+        val keysOfPages = remember(picks) { picks.map { it.key } }
+        if (count > 1) {
+            PrefetchNextHeroLogo(picks[(restIndex + 1) % count])
+            val next = pictures.next(keysOfPages, currentKey)
+            val nextPick = picks.firstOrNull { it.key == next }
+            if (auto && !turn.hurrying && nextPick != null) {
+                key(next) { PrepareNextHeroPicture(nextPick, chatTitle, pictures) }
+            }
+        }
         // Worked out from the page the remote is on at the press, not the one last composed, so no
         // press of a held key is lost.
         val go: (Int) -> Unit = { way ->
@@ -209,20 +219,21 @@ internal fun TvFeaturedCarousel(
             idle = idle,
             keys = keys,
             progress = progress,
-            onTurn = {
+            nextReady = {
                 // The page after the one up now, found in the pages as they are now: they may have
-                // refilled while this page stood.
-                val now = latest
-                if (now.isNotEmpty()) {
-                    val at = now.indexOfFirst { it.key == currentKey }
-                    turn.way = 1
-                    currentKey = now[(at + 1).mod(now.size)].key
-                }
+                // refilled while this page stood. Null until its picture is in.
+                val now = latest.map { it.key }
+                pictures.next(now, currentKey)?.takeIf { pictures.isReady(it) }
+            },
+            onTurn = { next ->
+                turn.way = 1
+                currentKey = next
             },
         )
 
         TvHeroPage(
             pick = shown,
+            pictured = pictured,
             turn = turn,
             chatTitle = chatTitle,
             watch = watch,
@@ -365,7 +376,8 @@ private fun CarouselTurns(
     idle: HomeIdle?,
     keys: HomeIdle,
     progress: MutableFloatState,
-    onTurn: () -> Unit,
+    nextReady: () -> String?,
+    onTurn: (String) -> Unit,
 ) {
     val paused = focusedDetails.value || !active
     // Changes only when the pages stop for want of a key and when the next key comes.
@@ -389,6 +401,7 @@ private fun CarouselTurns(
     val stepMs = rememberHeroDwellStepMs(large = true)
     val progressKey = remember { arrayOfNulls<String>(1) }
     val turn by rememberUpdatedState(onTurn)
+    val ready by rememberUpdatedState(nextReady)
     LaunchedEffect(pageKey, paused, auto, count, resting, stepMs) {
         // A new page starts its time from empty; a pause keeps it where it stopped.
         if (progressKey[0] != pageKey || progress.floatValue >= 1f) {
@@ -408,23 +421,26 @@ private fun CarouselTurns(
             idle.rest()
             return@LaunchedEffect
         }
-        snapshotFlow { keys.hot || keys.okHeld }.first { !it }
-        turn()
+        // Held while a key is fresh or down, and until the next page's picture is in.
+        turn(snapshotFlow { if (keys.hot || keys.okHeld) null else ready() }.filterNotNull().first())
     }
 }
 
 /**
- * A turn from the page drawn to the page the remote is on: a veil of the page's colour comes up over
- * the picture, picture and words are swapped under it, and it goes again. A key within
- * [HERO_HURRY_MS] of the last, a weak stick or reduced motion cut instead, and a hurried turn loads
- * no picture until the key has rested [HERO_REST_MS].
+ * A turn from the page drawn to the page the remote is on: the picture starts cross-fading at once
+ * ([pictureKey]), the words follow [HeroTurnMotion.wordsLagMs] later ([shownKey]) and fade in. A
+ * key within [HERO_HURRY_MS] of the last cuts instead, and a hurried turn loads no picture until
+ * the key has rested [HERO_REST_MS].
  */
 @androidx.compose.runtime.Stable
 internal class HeroTurn(key: String) {
-    /** The page drawn. */
+    /** The page whose words and buttons are up. */
     var shownKey by mutableStateOf(key)
 
-    /** The page whose picture and logo are loaded: [shownKey] once a held key has rested. */
+    /** The page whose picture is up or cross-fading in: a little ahead of [shownKey]. */
+    var pictureKey by mutableStateOf(key)
+
+    /** The page whose picture and logo are loaded: [pictureKey] once a held key has rested. */
     var loadKey by mutableStateOf(key)
 
     /** How many pages have been drawn: a new visit every time one is. */
@@ -433,8 +449,8 @@ internal class HeroTurn(key: String) {
     /** A key is held or hurried: nothing is loaded until it rests. */
     var hurrying by mutableStateOf(false)
 
-    /** The veil over the picture, 0 to 1. */
-    val veil = Animatable(0f)
+    /** The words' alpha, 0 to 1. */
+    val words = Animatable(1f)
 
     /** The side the page turns from: 1 the end, -1 the start. */
     var way = 1
@@ -442,14 +458,15 @@ internal class HeroTurn(key: String) {
 }
 
 @Composable
-internal fun rememberHeroTurn(key: String, cut: Boolean): HeroTurn {
+internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
     val turn = remember { HeroTurn(key) }
-    LaunchedEffect(key, cut) {
-        // Also a turn taken back before the veil was up: nothing is left veiled or waiting.
+    LaunchedEffect(key, motion) {
+        // Also a turn taken back before the words were swapped: nothing is left faded or waiting.
         if (key == turn.shownKey) {
-            turn.veil.snapTo(0f)
+            turn.pictureKey = key
             turn.loadKey = key
             turn.hurrying = false
+            turn.words.snapTo(1f)
             return@LaunchedEffect
         }
         val now = withFrameMillis { it }
@@ -460,21 +477,24 @@ internal fun rememberHeroTurn(key: String, cut: Boolean): HeroTurn {
             turn.visit++
         }
         turn.hurrying = hurried
+        turn.pictureKey = key
         if (hurried) {
-            turn.veil.snapTo(0f)
+            turn.words.snapTo(1f)
             swap()
             delay(HERO_REST_MS)
             turn.loadKey = key
             turn.hurrying = false
-        } else if (cut) {
-            turn.veil.snapTo(0f)
-            swap()
-            turn.loadKey = key
         } else {
-            turn.veil.animateTo(1f, tween(VEIL_IN_MS, easing = LinearEasing))
-            swap()
             turn.loadKey = key
-            turn.veil.animateTo(0f, tween(Motion.Normal, easing = Motion.Decelerate))
+            if (motion.wordsLagMs > 0) turn.words.animateTo(0f, tween(motion.wordsLagMs, easing = Motion.Accelerate))
+            if (motion.wordsMs > 0) {
+                turn.words.snapTo(0f)
+                swap()
+                turn.words.animateTo(1f, tween(motion.wordsMs, easing = Motion.Decelerate))
+            } else {
+                turn.words.snapTo(1f)
+                swap()
+            }
         }
     }
     return turn
@@ -486,10 +506,21 @@ private fun PrefetchNextHeroLogo(next: FeaturedPick) {
     com.tmplayer.ui.online.PrefetchHeroLogo(rememberFeaturedMetaState(next).value)
 }
 
-/** The page drawn: its picture, the veil over it, and its words. */
+/** The next page's picture, decoded and its colour read, before the turn. */
+@Composable
+private fun PrepareNextHeroPicture(next: FeaturedPick, chatTitle: (Long) -> String, pictures: HeroPictures) {
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    val drawn = tvHeroPictureWidth(window)
+    PrepareHeroPicture(next, chatTitle(next.item.chatId), rememberFeaturedMetaState(next).value, drawn, pictures)
+}
+
+/** The page drawn: its picture and its words. */
 @Composable
 private fun TvHeroPage(
+    /** The page whose words are up. */
     pick: FeaturedPick,
+    /** The page whose picture is up: [pick], or the one about to be. */
+    pictured: FeaturedPick,
     turn: HeroTurn,
     chatTitle: (Long) -> String,
     watch: SeriesWatch,
@@ -506,17 +537,12 @@ private fun TvHeroPage(
     // A show's backdrop rather than one episode's still: the page stands for the whole show.
     // Keyed: kept across pages, the answer of the page before stood for one frame, and its logo stayed.
     val metaState = key(pick.key) { rememberFeaturedMetaState(pick) }
-    val load = !turn.hurrying && turn.loadKey == turn.shownKey
+    val load = !turn.hurrying && turn.loadKey == turn.pictureKey
     val meta = metaState.value
-    val cover = rememberCover(item, chat)
-    // An uploader's advert on the cover is not the hero's picture: the generated cover stands in, and a provider's art still wins.
-    val promo = com.tmplayer.ui.components.rememberIsPromoCover(item.miniThumbnail, item.thumbnailFileId, item.thumbnailKey)
-    // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
-    val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
-    val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover, promo) {
-        if (promo) BackdropSource(null, 0, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item) else BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item)
-    }
-    LaunchedEffect(load, pick.key) { if (load) onPictureAsked(pick.key) }
+    val pictureMeta = if (pictured.key == pick.key) meta else key(pictured.key) { rememberFeaturedMetaState(pictured) }.value
+    val source = rememberHeroSource(pictured, chatTitle(pictured.item.chatId), pictureMeta)
+    val cover = source.cover
+    LaunchedEffect(load, pictured.key) { if (load) onPictureAsked(pictured.key) }
     val title = remember(pick) { series?.title?.ifBlank { null } ?: pick.loneEpisode?.title ?: SeriesShelf.tileTitle(item) }
     val described = remember(pick, chat, s) { featuredFacts(pick, title, chat, s) }
     val ground = Tone.background
@@ -524,12 +550,6 @@ private fun TvHeroPage(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(modifier.semantics { contentDescription = listOf(title, described).filter { it.isNotBlank() }.joinToString(". ") }) {
         TvHeroBackdrop(source, cover, load, pageGround, barred, Modifier.fillMaxSize(), onPictured = HomeFirstPaint::markReady)
-        Spacer(
-            Modifier.fillMaxSize().drawBehind {
-                val veil = turn.veil.value
-                if (veil > 0f) drawRect(pageGround.value.copy(alpha = veil), size = Size(size.width, size.width * PICTURE_FOOT_SHARE))
-            },
-        )
         val leftSec = remember(pick, watch) { watch.leftSec(pick) }
         val progress = remember(pick, watch) {
             val point = if (series != null) {
@@ -549,11 +569,11 @@ private fun TvHeroPage(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val veil = turn.veil.value
-                        alpha = 1f - veil
+                        val shown = turn.words.value
+                        alpha = shown
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                         // In from the side turned to; going out it only fades.
-                        translationX = if (turn.shownKey == pick.key) turn.way * (if (rtl) -1f else 1f) * WORDS_SHIFT.toPx() * veil else 0f
+                        translationX = if (turn.shownKey == turn.pictureKey) turn.way * (if (rtl) -1f else 1f) * WORDS_SHIFT.toPx() * (1f - shown) else 0f
                     },
             )
         }
@@ -750,5 +770,4 @@ private val NOTICE_TOP = 12.dp
 /** A key this soon after the last is a key held or hurried: the page cuts and loads once it rests. */
 internal const val HERO_HURRY_MS = 350L
 internal const val HERO_REST_MS = 150L
-private const val VEIL_IN_MS = 90
 private val WORDS_SHIFT = 12.dp
