@@ -98,14 +98,25 @@ object TelegramQualities {
      * Which file of [fresh], a message just read, a stored row of [storedFileId] and [sizeBytes] is
      * of. The size is asked first, since an old id can be another copy's number now: the upload or
      * the copy of that size, the stored id if it is among them. With no copy of that size (or the
-     * size unknown) the stored id if the message has it, else the upload. A copy the message gives
-     * no size for was recorded with the upload's ([withQuality]), so under its own id it is kept.
+     * size unknown) the stored id if the message has it, else the upload.
+     *
+     * Null is "not proven", and it comes only of a copy the message gives no size for: such a copy
+     * may have been recorded with the upload's size ([withQuality]), so neither a size nor an id
+     * can tell it from the upload. That is when the stored id is not listed, or is that copy's
+     * now, or the size fits nothing listed.
      */
-    fun storedFileOf(fresh: MediaItem, storedFileId: Int, sizeBytes: Long): Int {
+    fun storedFileOf(fresh: MediaItem, storedFileId: Int, sizeBytes: Long): Int? {
         val held = listOf(fresh.fileId to fresh.sizeBytes) + fresh.qualities.map { it.fileId to it.sizeBytes }
-        val unsized = fresh.qualities.any { it.fileId == storedFileId && it.sizeBytes <= 0 }
-        if (unsized && sizeBytes == fresh.sizeBytes) return storedFileId
         val ofSize = held.filter { sizeBytes > 0 && it.second == sizeBytes }
+        val unsized = fresh.qualities.filter { it.sizeBytes <= 0 }
+        if (unsized.isNotEmpty() && (
+                held.none { it.first == storedFileId } ||
+                    unsized.any { it.fileId == storedFileId } ||
+                    (sizeBytes > 0 && ofSize.isEmpty())
+                )
+        ) {
+            return null
+        }
         return (ofSize.ifEmpty { held }.firstOrNull { it.first == storedFileId } ?: ofSize.firstOrNull())?.first
             ?: fresh.fileId
     }
