@@ -154,7 +154,7 @@ object LibraryIndex {
                     cut = truncated
                     entries.values.toList()
                 }
-                val result = LibraryFilter.run(held, query, allowed, cut)
+                val result = LibraryFilter.run(renamed(held, VideoCorrections.current), query, allowed, cut)
                 if (gatesRead(whose) && allowed == gate() && at == epoch()) return@withContext result
             }
             LibraryResult.NONE
@@ -172,6 +172,7 @@ object LibraryIndex {
             AddedChats.ids,
             AddedChats.loaded,
             AddedChats.readFor,
+            VideoCorrections.state,
         ) { it.toList() }.mapLatest { query(query) }.distinctUntilChanged()
 
     /**
@@ -182,6 +183,25 @@ object LibraryIndex {
     private fun gatesRead(whose: AccountStamp): Boolean =
         whose == ProfileTurn.now && ChatGate.loaded.value && AddedChats.loaded.value &&
             ChatGate.readFor.value == whose && AddedChats.readFor.value == whose
+
+    /**
+     * [held] filed under the title the viewer gave ([VideoCorrection.title]), as a chat's shelf
+     * reads it. Laid over each answer and never stored, so undoing a rename goes back to the name.
+     */
+    private fun renamed(held: List<LibraryEntry>, corrections: Map<String, VideoCorrection>): List<LibraryEntry> =
+        if (corrections.isEmpty()) held
+        else held.map { entry -> corrections[entry.id]?.title?.let { entry.filedAs(MediaName.parse(it)) } ?: entry }
+
+    private fun LibraryEntry.filedAs(name: ParsedName): LibraryEntry {
+        val number = name.episode
+        val show = if (number == null) "" else SeriesShelf.foldAccents(name.titleKey).take(SHOW_KEY_MAX)
+        return copy(
+            showKey = show,
+            season = if (show.isEmpty()) 0 else name.season ?: 1,
+            episode = if (show.isEmpty()) 0 else number ?: 0,
+            year = name.year ?: 0,
+        )
+    }
 
     private fun gate(): Set<Long>? = AddedChats.gate(ChatGate.allowed.value, AddedChats.ids.value)
 
@@ -271,21 +291,18 @@ object LibraryIndex {
     }
 
     private fun entryOf(item: MediaItem): LibraryEntry {
-        val name = item.parsedName
-        val episode = name.episode
-        val show = if (episode == null) "" else SeriesShelf.foldAccents(name.titleKey).take(SHOW_KEY_MAX)
         return LibraryEntry(
             chatId = item.chatId,
             messageId = item.messageId,
-            showKey = show,
-            season = if (show.isEmpty()) 0 else name.season ?: 1,
-            episode = if (show.isEmpty()) 0 else episode ?: 0,
+            showKey = "",
+            season = 0,
+            episode = 0,
             lengthSec = item.durationSec.coerceAtLeast(0),
             date = item.date,
-            year = name.year ?: 0,
+            year = 0,
             languages = item.traits.languages,
             sensitive = item.sensitive,
-        )
+        ).filedAs(item.parsedName)
     }
 }
 
