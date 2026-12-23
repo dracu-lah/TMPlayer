@@ -1,8 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +31,7 @@ import kotlinx.coroutines.withContext
  * - Saturated colours are clamped to [ART_TINT_MAX_CHROMA] and mode-appropriate lightness bounds
  *   (deep in dark themes, toward light in light themes).
  * - Off in Pure black (`black` stays pure black).
- * - Animates over [Motion.Normal], snapping when motion is off, and computed at most once per
+ * - Animates over [Motion.Role.FadeLarge], snapping when motion is off, and computed at most once per
  *   page on a television so low-end sticks never run per-frame work.
  */
 const val ART_TINT_BLEND = 0.08f
@@ -158,7 +157,7 @@ fun averageArtBitmap(bitmap: ImageBitmap?): Color? {
 
 /**
  * Composable page tint for [art] (preferring [BackdropArt.field], the 32 px field [ArtBackdrop]
- * already decoded, then [BackdropArt.picture]), animated over [Motion.Normal] and snapping when
+ * already decoded, then [BackdropArt.picture]), animated over [Motion.Role.FadeLarge] and snapping when
  * motion is off. On TV, computed once per [pageKey] and never updated again on that page.
  */
 @Composable
@@ -191,7 +190,7 @@ fun rememberArtTint(
     val target = remember(sampled, background, dark, pureBlack) {
         artTint(sampled, background, dark = dark, pureBlack = pureBlack)
     }
-    val spec = if (motionAllowed && !tv) tween<Color>(Motion.Normal, easing = Motion.Standard) else snap()
+    val spec = Motion.enter<Color>(Motion.Role.FadeLarge, if (motionAllowed && !tv) Effects.Full else Effects.Off)
     val animated by animateColorAsState(targetValue = target, animationSpec = spec, label = "artTint")
     return animated
 }

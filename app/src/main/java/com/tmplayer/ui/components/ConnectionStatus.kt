@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,8 +51,8 @@ fun ConnectionStatus(notice: ConnectionNotice, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         visible = notice == ConnectionNotice.Reconnecting || notice == ConnectionNotice.Connecting,
         modifier = modifier,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(Motion.enter(Motion.Role.Fade, rememberMotion())),
+        exit = fadeOut(Motion.leave(Motion.Role.Fade, rememberMotion())),
     ) {
         val touch = isTouch()
         // A phone already has a shape for "something happened and you cannot act on it": the
@@ -112,7 +114,8 @@ fun StartingStatus(modifier: Modifier = Modifier) {
         delay(STARTING_SHOWN_AFTER_MS)
         shown = true
     }
-    AnimatedVisibility(visible = shown && title != null, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(visible = shown && title != null, modifier = modifier,
+        enter = fadeIn(Motion.enter(Motion.Role.Fade, rememberMotion())), exit = fadeOut(Motion.leave(Motion.Role.Fade, rememberMotion()))) {
         val touch = isTouch()
         val container = if (touch) SnackbarDefaults.color else Tone.surfaceHigh.copy(alpha = 0.96f)
         val onContainer = if (touch) SnackbarDefaults.contentColor else Tone.text

@@ -1,11 +1,9 @@
 package com.tmplayer.ui.browse
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,7 +66,7 @@ fun HomeUpdatingLine(label: String, modifier: Modifier = Modifier) {
         rememberInfiniteTransition(label = "home updating").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(durationMillis = SWEEP_MS, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(com.tmplayer.ui.theme.Motion.Loops.own(SWEEP_MS), RepeatMode.Restart),
             label = "sweep",
         )
     }

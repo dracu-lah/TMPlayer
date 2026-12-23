@@ -1,7 +1,7 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -78,7 +78,7 @@ fun Modifier.jumpTarget(target: JumpTarget?): Modifier = if (target == null) {
             if (target.flashes == 0) return@LaunchedEffect
             glow.snapTo(FLASH_ALPHA)
             delay(FLASH_HOLD_MS)
-            glow.animateTo(0f, tween(FLASH_FADE_MS))
+            glow.animateTo(0f, Motion.Loops.own(FLASH_FADE_MS, FastOutSlowInEasing))
         }
         // The found-row ring (MI6): the web's `.set-found`. Phone, tablet and desktop only: a remote
         // already has its focus ring on the row, which `arrive` gave it.
@@ -90,7 +90,7 @@ fun Modifier.jumpTarget(target: JumpTarget?): Modifier = if (target == null) {
             ring.snapTo(1f)
             if (motion) {
                 delay(FoundRing.HOLD_MS - FoundRing.FADE_MS)
-                ring.animateTo(0f, tween(FoundRing.FADE_MS, easing = Motion.Standard))
+                ring.animateTo(0f, Motion.Loops.own(FoundRing.FADE_MS, Motion.Settle))
             } else {
                 // Reduce motion: the ring stands for the same time and is gone at once.
                 delay(FoundRing.HOLD_MS)

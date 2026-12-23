@@ -1,9 +1,12 @@
 package com.tmplayer.ui.auth
 
+import androidx.compose.animation.EnterTransition
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -103,11 +106,12 @@ private class ScanMemo {
 @Composable
 fun QrScannedVeil(scanned: Boolean, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
+    val motion = rememberMotion()
     AnimatedVisibility(
         scanned,
         modifier = modifier,
-        enter = fadeIn(tween(VEIL_MS)),
-        exit = fadeOut(tween(VEIL_MS)),
+        enter = fadeIn(Motion.enter(Motion.Role.Small, motion)),
+        exit = fadeOut(Motion.leave(Motion.Role.Small, motion)),
     ) {
         Box(
             Modifier
@@ -119,7 +123,7 @@ fun QrScannedVeil(scanned: Boolean, modifier: Modifier = Modifier) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     Modifier
-                        .animateEnterExit(enter = scaleIn(tween(VEIL_MS), initialScale = 0.6f))
+                        .animateEnterExit(enter = if (motion == Effects.Full) scaleIn(Motion.enter(Motion.Role.Small, motion), initialScale = Motion.IconSwapScale) else EnterTransition.None)
                         .size(56.dp)
                         .background(SCANNED_GREEN, CircleShape),
                     contentAlignment = Alignment.Center,
@@ -185,7 +189,7 @@ fun QrLifeCue(life: QrLife, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val bar by androidx.compose.animation.core.animateFloatAsState(
         life.remaining,
-        animationSpec = tween(QR_TICK_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing),
+        animationSpec = Motion.Loops.own(QR_TICK_MS.toInt()),
         label = "qrLife",
     )
     val soon = life.phase == QrPhase.ExpiringSoon || life.phase == QrPhase.Renewing
@@ -230,7 +234,8 @@ private const val QR_TICK_MS = 500L
 @Composable
 fun QrExpiredVeil(expired: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
-    AnimatedVisibility(expired, modifier = modifier, enter = fadeIn(tween(VEIL_MS)), exit = fadeOut(tween(VEIL_MS))) {
+    val motion = rememberMotion()
+    AnimatedVisibility(expired, modifier = modifier, enter = fadeIn(Motion.enter(Motion.Role.Small, motion)), exit = fadeOut(Motion.leave(Motion.Role.Small, motion))) {
         val focus = remember { androidx.compose.ui.focus.FocusRequester() }
         Box(
             Modifier
@@ -307,5 +312,4 @@ private const val REFRESH_SPIN_MS = 4_000L
 /** Long enough to read "Scanned", short enough not to hold up the sign in. */
 const val SCANNED_HOLD_MS = 1_400L
 
-private const val VEIL_MS = 220
 private val SCANNED_GREEN = Color(0xFF1E9E5A)

@@ -1,14 +1,13 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.StartOffsetType
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -145,8 +144,9 @@ fun BrandLoaderHandOff(
     val held = remember { arrayOf(label) }
     if (label != null) held[0] = label
     val alpha = remember { Animatable(if (showing) 1f else 0f) }
+    val motion = rememberMotion()
     LaunchedEffect(showing) {
-        if (showing) alpha.snapTo(1f) else alpha.animateTo(0f, tween(EXIT_MS, easing = Motion.Standard))
+        if (showing) alpha.snapTo(1f) else alpha.animateTo(0f, Motion.leave(Motion.Role.FadeLarge, motion))
     }
     val shown = held[0] ?: return
     if (!showing && alpha.value == 0f) return

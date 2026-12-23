@@ -62,7 +62,7 @@ private fun <T> StateSwap(state: T, motion: Effects, modifier: Modifier, content
         Box(modifier) { content(state) }
     } else {
         // A newly composed control shows its state settled, so nothing inside it travels.
-        Crossfade(state, modifier, Motion.fade(motion), label = "stateSwap") { content(it) }
+        Crossfade(state, modifier, Motion.enter(Motion.Role.Fade, motion), label = "stateSwap") { content(it) }
     }
 }
 
@@ -95,7 +95,7 @@ fun TmSwitch(
         disabledUncheckedTrackColor = Color.Transparent,
         disabledUncheckedBorderColor = Color.Transparent,
     )
-    val on = animateFloatAsState(if (checked) 1f else 0f, Motion.fade(motion), label = "switchOn")
+    val on = animateFloatAsState(if (checked) 1f else 0f, Motion.enter(Motion.Role.Fade, motion), label = "switchOn")
     val track = Modifier.drawWithCache {
         // Made with the size, not on every draw of the fade.
         val line = SWITCH_LINE.toPx()
@@ -226,7 +226,7 @@ fun TmFilterChip(
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val fill = animateColorAsState(
         if (selected) selectedFill else selectedFill.copy(alpha = 0f),
-        Motion.fade(rememberMotion()),
+        Motion.enter(Motion.Role.Fade, rememberMotion()),
         label = "chipFill",
     )
     // The label's line grows a chip past 32 dp at a large font, and the fill with it.
@@ -258,7 +258,7 @@ fun TmFilterChip(
 /** A fill behind a button's face that fades between its states, read in the draw phase only. */
 @Composable
 fun Modifier.fadingFill(color: Color, shape: Shape): Modifier {
-    val shown = animateColorAsState(color, Motion.fade(rememberMotion()), label = "fadingFill")
+    val shown = animateColorAsState(color, Motion.enter(Motion.Role.Fade, rememberMotion()), label = "fadingFill")
     return drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         onDrawBehind { drawOutline(outline, shown.value) }
@@ -280,9 +280,9 @@ fun PillSwitch(
     knobSize: Dp = 26.dp,
 ) {
     val motion = rememberMotion()
-    val at = animateFloatAsState(if (checked) 1f else 0f, if (motion == Effects.Full) Motion.ThumbSlide else snap(), label = "knobAt")
-    val trackColor = animateColorAsState(track, Motion.fade(motion), label = "switchTrack")
-    val knobColor = animateColorAsState(knob, Motion.fade(motion), label = "switchKnob")
+    val at = animateFloatAsState(if (checked) 1f else 0f, if (motion == Effects.Full) Motion.caught(Motion.Role.Small, motion, entering = true) else snap(), label = "knobAt")
+    val trackColor = animateColorAsState(track, Motion.enter(Motion.Role.Fade, motion), label = "switchTrack")
+    val knobColor = animateColorAsState(knob, Motion.enter(Motion.Role.Fade, motion), label = "switchKnob")
     // Subtle: the knob is at its new end at once and fades in there.
     val shown = remember { androidx.compose.animation.core.Animatable(1f) }
     val first = remember { booleanArrayOf(true) }
@@ -291,7 +291,7 @@ fun PillSwitch(
             first[0] = false
         } else if (motion == Effects.Subtle) {
             shown.snapTo(0f)
-            shown.animateTo(1f, Motion.fade(motion))
+            shown.animateTo(1f, Motion.enter(Motion.Role.Fade, motion))
         }
     }
     Spacer(

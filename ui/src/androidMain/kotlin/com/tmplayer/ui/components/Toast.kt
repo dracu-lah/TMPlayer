@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.components.ToastKind
 import android.content.Context
 import android.os.Handler
@@ -199,6 +200,7 @@ fun BoxScope.TopMessageHost(
     // registered once at start-up it would sit under every handler a screen adds later.
     if (!touch && shown != null && !suppressed) com.tmplayer.ui.nav.BackHandler(enabled = true) { shown = null }
     val still = rememberLessMotion()
+    val motion = rememberMotion()
     // The next waiting message comes once the card before it has left the screen, so the remote
     // is already back where it was.
     var cardUp by remember { mutableStateOf(false) }
@@ -210,8 +212,8 @@ fun BoxScope.TopMessageHost(
         AnimatedVisibility(
             visible = shown != null && !suppressed,
             modifier = Modifier.tvNoticePlacement(TvNoticeStack.Priority.Toast),
-            enter = ToastMotion.enterFromTop(still),
-            exit = ToastMotion.exit(),
+            enter = ToastMotion.enterFromTop(motion),
+            exit = ToastMotion.exit(motion, fromTop = true),
         ) {
             DisposableEffect(Unit) {
                 cardUp = true
@@ -237,8 +239,8 @@ fun BoxScope.TopMessageHost(
     AnimatedVisibility(
         visible = shown != null && !suppressed,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom),
-        enter = ToastMotion.enter(still),
-        exit = ToastMotion.exit(),
+        enter = ToastMotion.enter(motion),
+        exit = ToastMotion.exit(motion),
     ) {
         val message = last
         val action = message.action

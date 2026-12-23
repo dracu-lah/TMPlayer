@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
@@ -199,7 +200,7 @@ fun WorkStatus.failureOnly(): WorkStatus =
  * "Up to date" is a compact status badge, not a bar: the Success look of the toast family (a tinted
  * wash, a 1 dp border, a small tick that draws itself, still under less motion), as wide as its
  * words and at most [ToastLayout.BadgeMax], one line, shown [WorkLadder.UPDATED_FOR_MS] and gone
- * with a 120 ms fade. Updating is as wide as its words too; only a failure, which carries buttons,
+ * with a short fade. Updating is as wide as its words too; only a failure, which carries buttons,
  * takes the room the page gives it.
  */
 @Composable
@@ -212,12 +213,13 @@ fun AskedRefreshLine(
     val shown = rememberWorkStatusTimer(status, asked = true)
     val badge = status is WorkStatus.Updated
     val still = rememberLessMotion()
-    // Kept composed while it fades, so the badge leaves with the 120 ms fade rather than blinking out.
+    val motion = rememberMotion()
+    // Kept composed while it fades, so the badge leaves with its fade rather than blinking out.
     AnimatedVisibility(
         visible = badge && shown.visible,
         modifier = modifier,
-        enter = ToastMotion.enter(still),
-        exit = ToastMotion.exit(),
+        enter = ToastMotion.enter(motion),
+        exit = ToastMotion.exit(motion),
     ) {
         UpToDateBadge(animateIcon = !still)
     }
