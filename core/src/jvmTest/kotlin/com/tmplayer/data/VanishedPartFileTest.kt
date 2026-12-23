@@ -204,6 +204,9 @@ class VanishedPartFileTest {
         assertEquals("an old id that is another copy's now", 101, TelegramQualities.storedFileOf(upload, 100, 300))
         assertEquals("unknown size", 100, TelegramQualities.storedFileOf(upload, 7, 0))
         assertEquals("the copy is gone", 100, TelegramQualities.storedFileOf(upload, 7, 450))
+        val unsized = upload.copy(qualities = listOf(TelegramQuality(101, 854, 480, "h264", 0)))
+        assertEquals("a copy of unknown size, recorded with the upload's", 101, TelegramQualities.storedFileOf(unsized, 101, 1_000))
+        assertEquals("the upload still", 100, TelegramQualities.storedFileOf(unsized, 100, 1_000))
     }
 
     @Test
@@ -233,6 +236,25 @@ class VanishedPartFileTest {
             val row = OfflineDownloads.active.value[12]
             assertEquals("recorded $recorded", OfflineDownloads.Stage.Paused, row?.stage)
             assertEquals("recorded $recorded", 0L, row?.downloadedBytes)
+        }
+    }
+
+    @Test
+    fun `the launch sweep keeps the part file of a half watched lighter copy`() = runBlocking {
+        for (known in listOf(true, false)) {
+            val copy = TelegramQuality(101, 854, 480, "h264", if (known) 300_000 else 0)
+            val message = item(100, 1L).copy(qualities = listOf(copy))
+            settings.rememberCachedVideo(TelegramQualities.withQuality(message, copy), "Chat")
+            val part = file("temp/copy$known", 100_000)
+            // The upload was started too, so TDLib has a path for it and the sweep runs.
+            val files = Run(mapOf(101 to part, 100 to file("temp/upload$known", 1_000)), emptyMap())
+            // The proof over what the message lists now: the copy under 101, the upload under 100.
+            val run = object : TdFiles by files {
+                override suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long) =
+                    TelegramQualities.storedFileOf(message, storedFileId, sizeBytes)
+            }
+            val _ = rules(run).sweep()
+            assertTrue("size known $known", part.exists())
         }
     }
 

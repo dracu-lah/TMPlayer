@@ -98,10 +98,13 @@ object TelegramQualities {
      * Which file of [fresh], a message just read, a stored row of [storedFileId] and [sizeBytes] is
      * of. The size is asked first, since an old id can be another copy's number now: the upload or
      * the copy of that size, the stored id if it is among them. With no copy of that size (or the
-     * size unknown) the stored id if the message has it, else the upload.
+     * size unknown) the stored id if the message has it, else the upload. A copy the message gives
+     * no size for was recorded with the upload's ([withQuality]), so under its own id it is kept.
      */
     fun storedFileOf(fresh: MediaItem, storedFileId: Int, sizeBytes: Long): Int {
         val held = listOf(fresh.fileId to fresh.sizeBytes) + fresh.qualities.map { it.fileId to it.sizeBytes }
+        val unsized = fresh.qualities.any { it.fileId == storedFileId && it.sizeBytes <= 0 }
+        if (unsized && sizeBytes == fresh.sizeBytes) return storedFileId
         val ofSize = held.filter { sizeBytes > 0 && it.second == sizeBytes }
         return (ofSize.ifEmpty { held }.firstOrNull { it.first == storedFileId } ?: ofSize.firstOrNull())?.first
             ?: fresh.fileId
