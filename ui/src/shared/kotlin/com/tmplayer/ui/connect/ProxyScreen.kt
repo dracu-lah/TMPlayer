@@ -1,5 +1,7 @@
 package com.tmplayer.ui.connect
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -151,7 +153,7 @@ fun ProxyScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     }
     Box(modifier.fillMaxSize().background(Tone.background).then(outer), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState()).animateContentSize(),
+            Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState()).animateContentSize(Motion.enter(Motion.Role.Room, rememberMotion())),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             QuietButton(s.commonBack, icon = true, onClick = onClose)

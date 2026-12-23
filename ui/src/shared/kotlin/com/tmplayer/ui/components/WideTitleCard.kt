@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.rememberFocusScale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -170,7 +172,7 @@ fun WideTitleCard(
     val outerScale by rememberFocusScale(tv && focused && motionAllowed, focusScale, "wideCardFocusScale")
     val artHoverScale by animateFloatAsState(
         targetValue = if (desktop && hovered && motionAllowed) CardSize.WideHoverScale else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = Motion.enter(Motion.Role.Focus, if (motionAllowed) rememberMotion() else Effects.Off),
         label = "wideCardArtHover",
     )
 

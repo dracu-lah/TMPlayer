@@ -375,7 +375,7 @@ fun MetaPicture(
     // Already decoded when the tile was composed: shown sharp at once, no fade.
     val reveal = remember(url) { Animatable(if (bitmap != null) 1f else 0f) }
     // No fades on a television, where speed comes before looks.
-    val still = com.tmplayer.ui.theme.Motion.television || com.tmplayer.ui.theme.rememberReducedMotion() || !com.tmplayer.ui.theme.Motion.heavy
+    val still = com.tmplayer.ui.theme.Motion.television || com.tmplayer.ui.theme.rememberMotion() == com.tmplayer.data.Effects.Off
     LaunchedEffect(url, wanted) {
         val have = bitmap
         // Against the width it would be decoded at: on a television (or under Lighter pictures)
@@ -421,12 +421,12 @@ fun MetaPicture(
     val tinyIn = remember(url) { Animatable(if (tiny != null) 1f else 0f) }
     LaunchedEffect(tiny != null) {
         if (tiny == null || tinyIn.value >= 1f) return@LaunchedEffect
-        if (still) tinyIn.snapTo(1f) else tinyIn.animateTo(1f, androidx.compose.animation.core.tween(TINY_FADE_MS))
+        if (still) tinyIn.snapTo(1f) else tinyIn.animateTo(1f, com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.FadeLarge, com.tmplayer.data.Effects.Full))
     }
     val shown = bitmap
     LaunchedEffect(shown != null) {
         if (shown == null || reveal.value >= 1f) return@LaunchedEffect
-        if (still) reveal.snapTo(1f) else reveal.animateTo(1f, androidx.compose.animation.core.tween(REVEAL_MS))
+        if (still) reveal.snapTo(1f) else reveal.animateTo(1f, com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.FadeLarge, com.tmplayer.data.Effects.Full))
     }
     // The animations are read where they are drawn, so a fade redraws the poster rather than
     // composing it again every frame; only its end is read here, once.
@@ -507,10 +507,7 @@ private val TINY_BLUR = 12.dp
 private const val TINY_PICTURE_WIDTH = 160
 
 /** How long the small copy takes to fade in over the video's own picture. */
-private const val TINY_FADE_MS = 220
 
-/** How long the sharp copy takes to come into focus over the small one. */
-private const val REVEAL_MS = 380
 
 /** The first few pictures' timings, for a device pass to read in the log; past that they would only be noise. */
 private object PicturePerf {
@@ -716,7 +713,7 @@ fun TitleArt(
     val slotModifier = modifier.then(
         if (reserveBox) Modifier.fillMaxWidth().heightIn(min = maxHeight).neverShrink(bottom = isBottom, key = name) else Modifier,
     )
-    androidx.compose.animation.Crossfade(targetState = step, animationSpec = com.tmplayer.ui.theme.Motion.standard(), modifier = slotModifier, label = "titleArt") { picture ->
+    androidx.compose.animation.Crossfade(targetState = step, animationSpec = com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.FadeLarge, com.tmplayer.ui.theme.rememberMotion()), modifier = slotModifier, label = "titleArt") { picture ->
         when (picture) {
             is RenderedLogo -> LogoImage(picture.bitmap, tint, maxWidth, maxHeight, alignment, minHeight = minBoxHeight, scan = picture.scan)
             TitleStep.Name -> nameSlot()

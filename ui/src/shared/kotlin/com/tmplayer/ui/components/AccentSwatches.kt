@@ -1,5 +1,8 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.animation.core.snap
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.animateFloatAsState
 import com.tmplayer.ui.theme.focusStrokeWidth
 import androidx.compose.foundation.Canvas
@@ -109,16 +112,17 @@ private fun Swatch(accent: Accent, chosen: Boolean, enabled: Boolean, size: Dp, 
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val less = rememberLessMotion()
+    val motion = rememberMotion()
+    val less = motion == Effects.Off
     val scale by animateFloatAsState(
         when {
             less -> 1f
-            pressed -> 0.92f
+            pressed && motion == Effects.Full -> 0.92f
             focused -> 1.15f
             hovered -> 1.08f
             else -> 1f
         },
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = if (motion == Effects.Full) Motion.enter(if (pressed) Motion.Role.Press else Motion.Role.Focus, motion) else snap(),
         label = "swatchScale",
     )
     val ring = when {

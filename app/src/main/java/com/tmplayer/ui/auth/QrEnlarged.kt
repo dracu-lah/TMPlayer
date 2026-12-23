@@ -1,9 +1,13 @@
 package com.tmplayer.ui.auth
 
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -44,7 +48,6 @@ import androidx.tv.material3.Text
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Motion
-import com.tmplayer.ui.theme.rememberMotionAllowed
 
 /** The enlarged code is always on white, the way the plate is: contrast is what scans across a room. */
 private val GROUND = Color.White
@@ -67,9 +70,8 @@ private const val MARGIN_DP = 24
  * brightness: the window's override ends with the window, so closing, backgrounding the app and
  * a dismissed dialog all hand brightness back to the system on their own.
  *
- * Opens from the plate's centre, scale 0.9 to 1 with a fade over [Motion.Normal] on
- * [Motion.Decelerate], and leaves with a fade on [Motion.Accelerate]; with motion not allowed only
- * the fade is left, and it lands at once.
+ * Opens as a dialog does ([Motion.Role.Part]): from [Motion.DialogFrom] in the middle with a fade,
+ * and leaves the same way; below Full only the fade is left, and at Off it lands at once.
  */
 @Composable
 fun QrEnlarged(
@@ -80,7 +82,7 @@ fun QrEnlarged(
     onClose: () -> Unit,
 ) {
     val s = LocalStrings.current
-    val allowed = rememberMotionAllowed()
+    val motion = rememberMotion()
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     val closeNow by rememberUpdatedState(onClose)
     // The close the viewer asked for: the fade runs, then the host drops the dialog.
@@ -114,9 +116,10 @@ fun QrEnlarged(
         }
         AnimatedVisibility(
             visibleState = visible,
-            enter = fadeIn(tween(if (allowed) Motion.Normal else 0, easing = Motion.Decelerate)) +
-                if (allowed) scaleIn(tween(Motion.Normal, easing = Motion.Decelerate), initialScale = 0.9f) else androidx.compose.animation.EnterTransition.None,
-            exit = fadeOut(tween(if (allowed) Motion.Normal else 0, easing = Motion.Accelerate)),
+            enter = fadeIn(Motion.enter(Motion.Role.Part, motion)) +
+                if (motion == Effects.Full) scaleIn(Motion.enter(Motion.Role.Part, motion), initialScale = Motion.DialogFrom) else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Part, motion)) +
+                if (motion == Effects.Full) scaleOut(Motion.leave(Motion.Role.Part, motion), targetScale = Motion.DialogFrom) else ExitTransition.None,
         ) {
             Box(
                 Modifier

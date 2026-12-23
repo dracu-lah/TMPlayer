@@ -81,7 +81,6 @@ import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.moreBelow
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberCover
-import com.tmplayer.ui.components.riseIn
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -772,8 +771,7 @@ fun CopyCardList(
                             is CopyEntry.Line -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp)) {
                                 Row(
                                     // Only two side by side need one height; a lone card takes its own, wrapped chips and all.
-                                    Modifier.fillMaxWidth().then(if (columns > 1) Modifier.height(IntrinsicSize.Min) else Modifier)
-                                        .riseIn(index, enabled = touch && index < 8),
+                                    Modifier.fillMaxWidth().then(if (columns > 1) Modifier.height(IntrinsicSize.Min) else Modifier),
                                     horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
                                 ) {
                                     entry.rows.forEach { row ->
@@ -1072,7 +1070,6 @@ fun TelegramQualityLine(item: MediaItem) {
         )
         AnimatedVisibility(open) {
             Column {
-                var row = 0
                 val touch = isTouch()
                 CopyOption(
                     copy = item,
@@ -1081,7 +1078,6 @@ fun TelegramQualityLine(item: MediaItem) {
                     facts = item.sizeBytes.takeIf { it > 0 }?.let { s.formatter.size(it) }.orEmpty(),
                     chosen = playing == null,
                     onClick = { pick(0) },
-                    modifier = Modifier.riseIn(row++, enabled = touch),
                 )
                 qualities.forEach { q ->
                     CopyOption(
@@ -1094,7 +1090,6 @@ fun TelegramQualityLine(item: MediaItem) {
                         ).joinToString("  ·  "),
                         chosen = playing == q,
                         onClick = { pick(q.height) },
-                        modifier = Modifier.riseIn(row++, enabled = touch),
                         name = s.detailTelegramQuality(com.tmplayer.data.TelegramQualities.label(q.height)),
                     )
                 }
