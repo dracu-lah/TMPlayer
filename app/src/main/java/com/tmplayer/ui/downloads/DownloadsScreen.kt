@@ -1,5 +1,6 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.glideJumps
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
@@ -1671,12 +1672,14 @@ fun DownloadsScreen(
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     // The cards stand in a centred column on a tablet or an open foldable (U17).
                     val gutter = com.tmplayer.ui.components.largePaneGutter(maxWidth)
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).dropStaleArrowRepeats().pageKeys(listState, pageTiles),
-                        contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + LocalBottomChrome.current),
-                        content = pageBody,
-                    )
+                    StepList(listState) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).dropStaleArrowRepeats().pageKeys(listState, pageTiles),
+                            contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + LocalBottomChrome.current),
+                            content = pageBody,
+                        )
+                    }
                     ScrollToTop(listState)
                     FastScroller(listState)
                 }
@@ -2663,12 +2666,14 @@ private fun PhoneDownloads(
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     // The cards stand in a centred column on a tablet or an open foldable (U17).
                     val gutter = com.tmplayer.ui.components.largePaneGutter(maxWidth)
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).dropStaleArrowRepeats().pageKeys(listState, pageTiles),
-                        contentPadding = PaddingValues(start = gutter, end = gutter, bottom = bottom),
-                        content = body,
-                    )
+                    StepList(listState) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).dropStaleArrowRepeats().pageKeys(listState, pageTiles),
+                            contentPadding = PaddingValues(start = gutter, end = gutter, bottom = bottom),
+                            content = body,
+                        )
+                    }
                     ScrollToTop(listState)
                     FastScroller(listState)
                 }
@@ -2893,25 +2898,27 @@ private fun TvDownloads(
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    // The first and last 24 dp melt into the page where there is more that way: no half cut line.
-                    .softVerticalEdges(Tone.background, atTop = { listState.canScrollBackward }, atBottom = { listState.canScrollForward })
-                    .glideJumps(horizontal = false)
-                    .keepTopInSight(listState).dropStaleArrowRepeats().pageKeys(listState, pageTiles)
-                    .focusProperties {
-                        onExit = {
-                            if (requestedFocusDirection == FocusDirection.Up && !picking && runCatching { lineFocus.requestFocus() }.getOrDefault(false)) cancelFocusChange()
+            StepList(listState) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // The first and last 24 dp melt into the page where there is more that way: no half cut line.
+                        .softVerticalEdges(Tone.background, atTop = { listState.canScrollBackward }, atBottom = { listState.canScrollForward })
+                        .glideJumps(horizontal = false)
+                        .keepTopInSight(listState).dropStaleArrowRepeats().pageKeys(listState, pageTiles)
+                        .focusProperties {
+                            onExit = {
+                                if (requestedFocusDirection == FocusDirection.Up && !picking && runCatching { lineFocus.requestFocus() }.getOrDefault(false)) cancelFocusChange()
+                            }
                         }
-                    }
-                    .focusGroup(),
-                // The same edges as the storage line.
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = Tv.SafeV),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                content = body,
-            )
+                        .focusGroup(),
+                    // The same edges as the storage line.
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = Tv.SafeV),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    content = body,
+                )
+            }
             ScrollToTop(listState)
         }
     }

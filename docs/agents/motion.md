@@ -10,7 +10,8 @@ per form factor: `design/ux-system/index.html`.
 
 - **Subtle and short.** Three durations: `Motion.Fast` 100 ms (a press, a focus), `Motion.Normal`
   200 ms (an item entering, a panel), `Motion.Slow` 300 ms (a page, a hero). Nothing is longer:
-  `Motion.standard()` and `Motion.duration()` hold every tween to `Motion.MaxMs` (300).
+  `Motion.standard()` and `Motion.duration()` hold every tween to `Motion.MaxMs` (300). The one
+  exception is the carousel's tint, `Motion.HeroTintMs` (400): a colour wash that moves nothing.
 - **Curves.** `Motion.Standard` (Material's standard easing) for most things, `Motion.Decelerate` for
   arriving, `Motion.Accelerate` for leaving. Springs are Material 3's standard motion scheme, no
   bounce: in a composition `Motion.spatial()` / `Motion.effects()` (snap when motion is off),
@@ -62,8 +63,30 @@ per form factor: `design/ux-system/index.html`.
   over it, one page, TalkBack, and on a television after 60 s without a key. On a television focus on Play does not stop
   it, focus on Details does, and no page turns within 3 s of a key or while OK is down.
   The marks are dots with the page up a long pill that fills over the dwell (`CarouselDots`; a television's have a thin
-  grey border, no rim); the fill holds while paused and is whole where motion is off. It is drawn in the draw phase in its own layer, a pixel a step, at
+  grey border, no rim); the fill holds while paused and is whole where motion is off. Its fill is its own layer, moved a pixel a step, at
   most every 33 ms (80 ms on a `Motion.lowEnd` device).
+  **A turn** (`CarouselTurn.kt`, shared; figures `HeroTurnMotion.of`):
+
+  | Level | Picture | Words | Tint |
+  | --- | --- | --- | --- |
+  | Full | cross-fade `Motion.Normal` | TV: after the picture's fade; else 50 ms behind. Fade in `Motion.Normal` | TV: with the fade, same draw; else glides `Motion.HeroTintMs` |
+  | Subtle | fade `Motion.Fast` | with it | with the fade |
+  | Off, system animations off | plain change | plain change | plain change |
+
+  The television cross-fades the picture and brings the words after it, composed once the fade is over. Phone and tablet keep the
+  sliding pager at Full (the finger moves it) and cut with a short fade at Subtle and on a weak
+  device; the desktop cross-fades its one picture. The tint is the picture's mean colour, read off
+  the main thread from the small decoded picture and kept for it (`rememberHeroTint`), mixed into
+  the page's colour no further than the words allow (`heroGround`, 4.5:1), one flat gradient, no blur.
+  The next page's picture is decoded ahead (`PrepareHeroPicture`), from 1 s after the turn so the
+  fetch and decode miss the animation, and a turn waits for the page it goes to. A page whose picture
+  has not come within `HERO_PICTURE_WAIT_MS` (5 s) is passed over and tried again after
+  `HERO_RETRY_MS` (30 s). A covered (18+) page counts as ready and gives no tint. At Off the colour is
+  read on the spot, so picture and tint are final on the first frame.
+  **Android 9 and before:** a `graphicsLayer` is a View there, and recording one again costs a second
+  frame. So the pill's fill is a whole pill slid inside a pill-shaped window: a step changes one
+  layer's place and records nothing. Do the same for anything that steps while the screen is at rest.
+
   The phone Home carousel loops continuously in both directions via virtual page cycles on `Motion.HeroTurn`.
   Web: `--parallax`, `--page-enter`, `--page-exit`, `--hero-turn` (a tween standing in for the spring) and `HERO_ADVANCE_MS`.
 - **Television.** Minimal: focus scale and ring, page fades only when allowed, a flat colour pulse for
@@ -79,14 +102,24 @@ per form factor: `design/ux-system/index.html`.
   - One glide per layer. A new press adds its distance, held to one card (`Glide.RowMax` 138 dp;
     `Glide.PageMax` 48 dp down a page). A held key glides on every other step at most and rests within
     160 ms of the release. A long frame goes on from the time left.
-  - `GlideGate`, one per screen visit: two frames over 50 ms end a glide, three such glides running
-    make every later step a cut.
+  - `GlideGate`, one per screen visit (`GlideVisit`: a tab, a page; else the outermost `StepList`):
+    two frames over 50 ms end a glide, three such glides running make every later step a cut.
   - Reduce motion and the system's animations off make every step a cut. It is not a heavy effect:
     `Motion.heavy` never decides it.
   - Never wired by hand: `Modifier.glideJumps(horizontal)` (`GlideScroll.kt`) goes on the scrolling
     component, hears each jump through nested scroll, and is nothing unless the device is a television
     at Full with the system's animations on. A slow glide is noted in the performance log
     (`glide cut on slow frames`, then `glide off for this visit`), so it is never off unseen.
+
+## Television: a list steps in one frame (`StepList.kt`)
+
+A `BringIntoViewSpec`'s `snap()` is dropped by `LazyColumn`, `LazyRow` and the lazy grids: they wrap
+the spec for sticky headers and pass on the distance alone (foundation 1.12,
+`LazyLayoutBringIntoViewSpec`), so the list sprang, laid out on every frame. Every lazy list a
+television shows stands in `StepList(state) { ... }` (`StepList { state -> }`, `StepGrid` where it has
+no state of its own), inside `EdgeStep` or its screen's rule: it takes the step itself with `scrollBy`
+and leaves the list's own scroll nothing to do. A list with a sticky header says its height
+(`stuck = { state.stuckSize(key) }`), or it springs again. A plain scrolling `Column` or `Row` needs none.
 
 ## Television recipes (AN-1b, 2026-12-23)
 
@@ -97,9 +130,9 @@ first frame, no key is consumed, draw and layer phase only, no frames at rest.
 | Move | Recipe | Full | Subtle | Where |
 | --- | --- | --- | --- | --- |
 | Focus growth 1.04 | `rememberFocusScale`, `Motion.focus`: 120 ms in, 80 out | grows | grows | cards, grid tiles, chips, See all, Choose chats, detail discs |
-| Row step | `glideJumps(true)`, `overhang(rememberGlideRoom())`, the same room added to padding and `EdgeStep`: 160 ms, one card at most | slides | cut | Home rows |
+| Row step | `StepList`, `glideJumps(true)`, `overhang(rememberGlideRoom())`, the same room added to padding and `EdgeStep`: 160 ms, one card at most | slides | cut | Home rows, season chips, More like this, Cast |
 | Page or list step | `glideJumps(false)`: 180 ms, 48 dp at most, clipped to the list | slides | cut | Home, Chats, grids, Search, Downloads, Settings, series, Choose chats |
-| Card joins, leaves, moves | `joinMotion()` in lazy items: fade 120 in, 80 out, place 160 ms | fades and moves | fades | Home rows and tiles |
+| Shelf line joins, leaves, moves | `joinMotion()` on the line: fade 120 in, 80 out, place 160 ms. Never on cards: a layer each, at rest too | fades and moves | fades | Home shelf lines |
 | Tab change | `arrive(tab, dx = 48 dp)`: 180 ms from the tab's side, mirrored right to left | slides and fades | fades | the browser's pages |
 | Tab fill | `TabHighlight`: covers the new tab at once, the old end draws in over 120 ms | glides | at once | the top bar |
 | Page opens | `SlideUpPage` rises 24 dp; `arrive(page, dy = 24 dp)` in Settings, 180 ms | rises and fades | fades | detail, series, Settings pages |
@@ -143,8 +176,8 @@ once, layout never moves, no frames at rest, nothing moves on first show or when
 
 | Move | Recipe | Full | Subtle | Where |
 | --- | --- | --- | --- | --- |
-| Grey tiles give way | `fromSkeleton()` under a state box (`LocalFromSkeleton`) | fades | fades | chat lists and grids; never one that was there at once, never on a TV |
-| Rows and Continue watching join, leave, move | `joinMotion(few = true)` | fades and moves | fades | Home; a long listing carries nothing more |
+| Grey tiles give way | `fromSkeleton()` under a state box (`LocalFromSkeleton`) | fades | fades | chat lists and grids, once; never one that was there at once, never on a TV |
+| A whole Home row joins, leaves, moves | `joinMotion(few = true)` on the line | fades and moves | fades | Home; cards jump into place: a layer each, at rest too |
 | Bar or rail highlight | `Motion.barSlide` | glides, no bounce | at once | phone bar and rail, desktop bar |
 | Progress bar | `rememberEvenProgress` | moves evenly | same | Downloads |
 | Tab change | phone: `AnimatedContent` slide; desktop: `arrive`, no travel | slides (phone) | fades | |

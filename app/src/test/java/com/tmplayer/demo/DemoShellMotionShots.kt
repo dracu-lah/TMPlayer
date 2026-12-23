@@ -197,6 +197,8 @@ class DemoShellMotionShots {
             }
         }
         settle()
+        // To the rail, then down a category: the page on the right changes.
+        walk(listOf(Key.DirectionLeft))
         film("7-settings") { press(Key.DirectionDown) }
     }
 }

@@ -211,38 +211,40 @@ fun FreeUpReviewPanel(
             Spacer(Modifier.size(12.dp))
             // The groups and their items scroll between the heading and the buttons, which stay on
             // screen however short the window (a phone on its side) and however long the list.
-            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                if (lowStorage != null) {
-                    item(key = "low") { LowStorageLine(lowStorage, pad, if (landOnLow) first else null) }
-                }
-                if (nothing) {
-                    item(key = "nothing") {
-                        Text(
-                            s.downloadsReviewNothing,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Tone.text,
-                            modifier = Modifier.padding(horizontal = pad, vertical = 12.dp),
-                        )
+            StepList { stepState ->
+                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = stepState) {
+                    if (lowStorage != null) {
+                        item(key = "low") { LowStorageLine(lowStorage, pad, if (landOnLow) first else null) }
                     }
-                }
-                shown.forEachIndexed { index, section ->
-                    item(key = "g-" + section.group.name) {
-                        GroupLine(
-                            section = section,
-                            tick = FreeUpReview.tick(picks, section),
-                            ticked = FreeUpReview.bytes(picks, section),
-                            pad = pad,
-                            focus = if (!landOnLow && index == firstGroup) first else null,
-                            onToggle = { picks = FreeUpReview.toggleGroup(picks, section) },
-                        )
+                    if (nothing) {
+                        item(key = "nothing") {
+                            Text(
+                                s.downloadsReviewNothing,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Tone.text,
+                                modifier = Modifier.padding(horizontal = pad, vertical = 12.dp),
+                            )
+                        }
                     }
-                    items(section.items, key = { "i-" + section.group.name + "-" + it.key }) { item ->
-                        ItemLine(
-                            item = item,
-                            checked = FreeUpReview.id(section.group, item.key) in picks.ids,
-                            pad = pad,
-                            onToggle = { picks = FreeUpReview.toggleItem(picks, section, item.key) },
-                        )
+                    shown.forEachIndexed { index, section ->
+                        item(key = "g-" + section.group.name) {
+                            GroupLine(
+                                section = section,
+                                tick = FreeUpReview.tick(picks, section),
+                                ticked = FreeUpReview.bytes(picks, section),
+                                pad = pad,
+                                focus = if (!landOnLow && index == firstGroup) first else null,
+                                onToggle = { picks = FreeUpReview.toggleGroup(picks, section) },
+                            )
+                        }
+                        items(section.items, key = { "i-" + section.group.name + "-" + it.key }) { item ->
+                            ItemLine(
+                                item = item,
+                                checked = FreeUpReview.id(section.group, item.key) in picks.ids,
+                                pad = pad,
+                                onToggle = { picks = FreeUpReview.toggleItem(picks, section, item.key) },
+                            )
+                        }
                     }
                 }
             }

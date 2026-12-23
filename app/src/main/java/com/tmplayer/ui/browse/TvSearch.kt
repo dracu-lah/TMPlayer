@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.theme.focusScale
@@ -332,256 +333,60 @@ internal fun TvSearchScreen(
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp)) {
         WholeCardInView(grid) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(COLUMNS),
-                state = grid,
-                modifier = Modifier.weight(1f).fillMaxWidth().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
-                    .pageKeys(grid, pageTiles)
-                    .testTag("search-results"),
-                // Under the top bar, which names the page and carries the clock, the field leads.
-                contentPadding = PaddingValues(end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                item(span = full, key = "field") {
-                    Row(
-                        // The row reaches as far as it did over the old grid, past the results' margin.
-                        Modifier.bleedEnd(Tv.SafeH - Tv.FocusClearance).testTag("search-field-row"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        if (voice != null) MicOrb(onClick = voice, modifier = Modifier.focusRequester(micFocus))
-                        TvSearchField(
-                            value = text,
-                            onValueChange = onText,
-                            placeholder = placeholder,
-                            modifier = Modifier.weight(1f).focusRequester(fieldFocus),
-                            onSubmit = { onSubmit(text) },
-                            editRequests = keyboardRequests,
-                            onEditingChange = { systemKeyboardUp = it },
-                        )
-                        if (text.isNotEmpty()) {
-                            com.tmplayer.ui.components.IconTip(s.browseClearSearch) {
-                                com.tmplayer.ui.components.ClearButton(s.browseClearSearch, target = 56.dp, disc = 40.dp, onClick = clear)
-                            }
-                        }
-                        offer?.let { found -> TvPill(found.label, TmIcons.Send) { LinkRequests.ask(found.link) } }
-                    }
-                }
-
-                // Recent searches, else suggestions, before typing; the filters after.
-                if (text.isBlank() && pills.isNotEmpty()) {
-                    item(span = full, key = "pills") {
-                        Column(Modifier.bleedEnd(Tv.SafeH)) {
-                            Text(
-                                if (recentSearches.isNotEmpty()) s.browseRecentSearches else s.searchSuggestions,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Tone.muted,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH)) {
-                                items(pills, key = { it }) { pill ->
-                                    TvPill(pill, if (recentSearches.isNotEmpty()) TmIcons.History else TmIcons.Search, plain = true) {
-                                        onText(pill)
-                                        onSubmit(pill)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                // Names the viewer already has that answer the words (SRCH): local, instant, one
-                // row under the field, OK searches it. Never focused by itself as they change.
-                if (text.isNotBlank() && state.suggestions.isNotEmpty()) {
-                    item(span = full, key = "suggestions") {
-                        LazyRow(
-                            Modifier.bleedEnd(Tv.SafeH).semantics { contentDescription = s.searchSuggested },
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(end = Tv.SafeH),
-                        ) {
-                            items(state.suggestions, key = { it }) { name ->
-                                TvPill(name, TmIcons.Search, plain = true, modifier = Modifier.testTag("search-suggestion")) {
-                                    onText(name)
-                                    onSubmit(name)
-                                }
-                            }
-                        }
-                    }
-                }
-                if (text.isNotBlank() && showFilters) {
-                    val sheetCount = state.filters.sheetCount(state.sort)
-                    item(span = full, key = "filters") {
-                        LazyRow(
-                            Modifier.bleedEnd(Tv.SafeH),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(end = Tv.SafeH),
-                        ) {
-                            // Clear filters first while one is on (SRCH): remembered on this TV, so
-                            // never a filter hiding results without a pill that says so.
-                            if (!state.filters.isDefault || state.sort != SearchSort.BestMatch) {
-                                item(key = "clear") {
-                                    TvPill(s.searchClearFilters, TmIcons.Close, modifier = Modifier.testTag("search-clear-filters")) {
-                                        onFilters(SearchFilters())
-                                        if (state.sort != SearchSort.BestMatch) onSort(SearchSort.BestMatch)
-                                    }
-                                }
-                            }
-                            // Top kind tabs: All, Shows, Films, Videos, Chats (T3.51).
-                            items(SearchKind.entries, key = { "kind-${it.name}" }) { kind ->
-                                TvPill(kind.label, null, chosen = state.filters.kind == kind, modifier = Modifier.testTag("search-kind-${kind.name}")) {
-                                    onFilters(state.filters.copy(kind = kind))
-                                }
-                            }
-                            // Rest in Filters with an active-filter count badge (T3.51).
-                            item(key = "filters-toggle") {
-                                TvPill(
-                                    label = if (sheetCount > 0) s.searchFiltersCount(sheetCount) else s.searchFilters,
-                                    icon = TmIcons.FilterHorizontal,
-                                    chosen = filtersExpanded || sheetCount > 0,
-                                    modifier = Modifier.testTag("search-filters-button"),
-                                ) { filtersExpanded = !filtersExpanded }
-                            }
-                        }
-                    }
-                    if (filtersExpanded) {
-                        item(span = full, key = "filters-sheet") {
-                            LazyRow(
-                                Modifier.bleedEnd(Tv.SafeH),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(end = Tv.SafeH),
-                            ) {
-                                items(SearchChatType.entries, key = { it.name }) { type ->
-                                    TvPill(type.label, null, chosen = state.filters.chatType == type) { onFilters(state.filters.copy(chatType = type)) }
-                                }
-                                item(key = "quality") {
-                                    TvPill(state.filters.quality.label, TmIcons.FilterHorizontal, chosen = state.filters.quality != SearchQuality.Any) {
-                                        val next = SearchQuality.entries[(state.filters.quality.ordinal + 1) % SearchQuality.entries.size]
-                                        onFilters(state.filters.copy(quality = next))
-                                    }
-                                }
-                                item(key = "sort") {
-                                    TvPill(state.sort.label, TmIcons.Sort, chosen = state.sort != SearchSort.BestMatch) {
-                                        onSort(SearchSort.entries[(state.sort.ordinal + 1) % SearchSort.entries.size])
-                                    }
-                                }
-                                item(key = "small") {
-                                    TvPill(s.searchFilterHideSmall, null, chosen = state.filters.hideSmall) { onFilters(state.filters.copy(hideSmall = !state.filters.hideSmall)) }
-                                }
-                                item(key = "archived") {
-                                    TvPill(s.searchFilterIncludeArchived, TmIcons.Archive, chosen = state.filters.includeArchived) {
-                                        onFilters(state.filters.copy(includeArchived = !state.filters.includeArchived))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Said under the filters across the full column width so matching chat cards below
-                // never push the note down into the details strip's clip edge (T2.7).
-                if (text.isNotBlank() && state.everyChatNote) {
-                    item(span = full, key = "every-chat-note") {
-                        Text(
-                            s.searchEveryChatNote,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Tone.muted,
-                            modifier = Modifier
-                                .bleedEnd(Tv.SafeH - Tv.FocusClearance)
-                                .fillMaxWidth()
-                                .testTag("search-every-chat-note"),
-                        )
-                    }
-                }
-
-                if (chatMatches.isNotEmpty()) {
-                    item(span = full, key = "chats") {
-                        LazyRow(
-                            Modifier.bleedEnd(Tv.SafeH),
+            StepList(grid) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(COLUMNS),
+                    state = grid,
+                    modifier = Modifier.weight(1f).fillMaxWidth().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
+                        .pageKeys(grid, pageTiles)
+                        .testTag("search-results"),
+                    // Under the top bar, which names the page and carries the clock, the field leads.
+                    contentPadding = PaddingValues(end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    item(span = full, key = "field") {
+                        Row(
+                            // The row reaches as far as it did over the old grid, past the results' margin.
+                            Modifier.bleedEnd(Tv.SafeH - Tv.FocusClearance).testTag("search-field-row"),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            contentPadding = PaddingValues(end = Tv.SafeH),
                         ) {
-                            items(chatMatches, key = { it.id }) { chat -> ChatCard(chat, reduced) { onOpenChat(chat) } }
-                        }
-                    }
-                }
-
-                // Topics found by their names (U14): one row of pills under the chats, each
-                // "Chat > Topic"; Left and Right walk it, OK opens the chat on that topic.
-                if (text.isNotBlank() && (state.topics.isNotEmpty() || state.topicsError != null)) {
-                    item(span = full, key = "topics") {
-                        Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(s.searchTopicsHeading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
-                            state.topicsError?.let { failed ->
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(s.searchTopicsFailed(failed), style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
-                                    TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetryTopics)
-                                    com.tmplayer.ui.settings.SendLogsButton()
-                                }
-                            }
-                            if (state.topics.isNotEmpty()) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH)) {
-                                    items(state.topics, key = { it.key }) { hit ->
-                                        TvPill(
-                                            if (hit.topic.hasVideos) topicHitLabel(hit, s) else "${topicHitLabel(hit, s)}, ${s.searchTopicNoVideos}",
-                                            if (hit.topic.isClosed) TmIcons.Lock else if (hit.topic.isPinned) TmIcons.Pin else TmIcons.ChatsMany,
-                                            plain = !hit.topic.hasVideos,
-                                        ) { onOpenTopic(hit) }
-                                    }
-                                }
-                            }
-                            if (state.topicsPartial && !state.topicsSearching) {
-                                Text(s.searchTopicsPartial(com.tmplayer.data.TopicSearch.CHATS_PER_SEARCH), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-                            }
-                        }
-                    }
-                }
-
-                // Any film or show the words name (HX41): one row of pills, each a title and what
-                // the viewer has of it. OK on one with copies opens its best card; on one not in the
-                // chats, Where to watch, whose panel also holds the search of the other chats.
-                val titleHits = state.titleHits
-                val retryRow = state.titleLookup == TitleLookup.Unavailable || (titleRetrying && state.titleLookup == TitleLookup.Looking)
-                if (text.isNotBlank() && (titleHits.isNotEmpty() || retryRow)) {
-                    item(span = full, key = "titles") {
-                        Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                if (titleHits.isEmpty()) s.searchTitlesHeading else titlesHeading(titleHits.size),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Tone.muted,
-                                modifier = Modifier.semantics { heading() },
+                            if (voice != null) MicOrb(onClick = voice, modifier = Modifier.focusRequester(micFocus))
+                            TvSearchField(
+                                value = text,
+                                onValueChange = onText,
+                                placeholder = placeholder,
+                                modifier = Modifier.weight(1f).focusRequester(fieldFocus),
+                                onSubmit = { onSubmit(text) },
+                                editRequests = keyboardRequests,
+                                onEditingChange = { systemKeyboardUp = it },
                             )
-                            if (retryRow) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(s.searchTitlesUnavailable, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
-                                    TvPill(
-                                        s.searchTitlesRetry,
-                                        TmIcons.Refresh,
-                                        modifier = Modifier.focusRequester(titleRetryFocus).testTag("titles-retry"),
-                                    ) {
-                                        if (!titleRetrying) {
-                                            titleRetrying = true
-                                            onRetryTitles()
-                                        }
-                                    }
+                            if (text.isNotEmpty()) {
+                                com.tmplayer.ui.components.IconTip(s.browseClearSearch) {
+                                    com.tmplayer.ui.components.ClearButton(s.browseClearSearch, target = 56.dp, disc = 40.dp, onClick = clear)
                                 }
                             }
-                            if (titleHits.isNotEmpty()) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH)) {
-                                    items(titleHits, key = { it.title.onlineKey }) { hit ->
-                                        val key = hit.title.onlineKey
-                                        val focus = titleFocus.getOrPut(key) { FocusRequester() }
-                                        TvPill(
-                                            "${titleName(hit.title)}, ${titleHitStatus(hit)}",
-                                            if (hit.notInChats) TmIcons.SearchRemove else TmIcons.Play,
-                                            plain = hit.notInChats,
-                                            modifier = Modifier.focusRequester(focus).testTag("title-$key"),
-                                        ) {
-                                            val best = hit.best
-                                            if (best != null) {
-                                                onOpenGroup(best)
-                                            } else {
-                                                watchFrom = key
-                                                onWhereToWatch(hit.title)
+                            offer?.let { found -> TvPill(found.label, TmIcons.Send) { LinkRequests.ask(found.link) } }
+                        }
+                    }
+
+                    // Recent searches, else suggestions, before typing; the filters after.
+                    if (text.isBlank() && pills.isNotEmpty()) {
+                        item(span = full, key = "pills") {
+                            Column(Modifier.bleedEnd(Tv.SafeH)) {
+                                Text(
+                                    if (recentSearches.isNotEmpty()) s.browseRecentSearches else s.searchSuggestions,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Tone.muted,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                StepList { stepState ->
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH), state = stepState) {
+                                        items(pills, key = { it }) { pill ->
+                                            TvPill(pill, if (recentSearches.isNotEmpty()) TmIcons.History else TmIcons.Search, plain = true) {
+                                                onText(pill)
+                                                onSubmit(pill)
                                             }
                                         }
                                     }
@@ -589,178 +394,394 @@ internal fun TvSearchScreen(
                             }
                         }
                     }
-                }
-
-                searchStatus(state)?.let { status ->
-                    item(span = full, key = "status") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // Chats streamed one by one: a thin still bar over the posters already
-                            // listed (no spinner, nothing that sweeps on a stick), never focusable,
-                            // so the remote stays where it is while cards come in.
-                            val fraction = searchProgressFraction(state)
-                            if (fraction != null && shown.isNotEmpty()) {
-                                androidx.compose.material3.LinearProgressIndicator(
-                                    progress = { fraction },
-                                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                                    drawStopIndicator = {},
-                                )
-                            }
-                            Row(
-                                Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(rememberThrottled(status, immediate = !state.busy) ?: status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                                if (searchRetryable(state)) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
+                    // Names the viewer already has that answer the words (SRCH): local, instant, one
+                    // row under the field, OK searches it. Never focused by itself as they change.
+                    if (text.isNotBlank() && state.suggestions.isNotEmpty()) {
+                        item(span = full, key = "suggestions") {
+                            StepList { stepState ->
+                                LazyRow(
+                                    Modifier.bleedEnd(Tv.SafeH).semantics { contentDescription = s.searchSuggested },
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    contentPadding = PaddingValues(end = Tv.SafeH),
+                                    state = stepState,
+                                ) {
+                                    items(state.suggestions, key = { it }) { name ->
+                                        TvPill(name, TmIcons.Search, plain = true, modifier = Modifier.testTag("search-suggestion")) {
+                                            onText(name)
+                                            onSubmit(name)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                }
+                    if (text.isNotBlank() && showFilters) {
+                        val sheetCount = state.filters.sheetCount(state.sort)
+                        item(span = full, key = "filters") {
+                            StepList { stepState ->
+                                LazyRow(
+                                    Modifier.bleedEnd(Tv.SafeH),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    contentPadding = PaddingValues(end = Tv.SafeH),
+                                    state = stepState,
+                                ) {
+                                    // Clear filters first while one is on (SRCH): remembered on this TV, so
+                                    // never a filter hiding results without a pill that says so.
+                                    if (!state.filters.isDefault || state.sort != SearchSort.BestMatch) {
+                                        item(key = "clear") {
+                                            TvPill(s.searchClearFilters, TmIcons.Close, modifier = Modifier.testTag("search-clear-filters")) {
+                                                onFilters(SearchFilters())
+                                                if (state.sort != SearchSort.BestMatch) onSort(SearchSort.BestMatch)
+                                            }
+                                        }
+                                    }
+                                    // Top kind tabs: All, Shows, Films, Videos, Chats (T3.51).
+                                    items(SearchKind.entries, key = { "kind-${it.name}" }) { kind ->
+                                        TvPill(kind.label, null, chosen = state.filters.kind == kind, modifier = Modifier.testTag("search-kind-${kind.name}")) {
+                                            onFilters(state.filters.copy(kind = kind))
+                                        }
+                                    }
+                                    // Rest in Filters with an active-filter count badge (T3.51).
+                                    item(key = "filters-toggle") {
+                                        TvPill(
+                                            label = if (sheetCount > 0) s.searchFiltersCount(sheetCount) else s.searchFilters,
+                                            icon = TmIcons.FilterHorizontal,
+                                            chosen = filtersExpanded || sheetCount > 0,
+                                            modifier = Modifier.testTag("search-filters-button"),
+                                        ) { filtersExpanded = !filtersExpanded }
+                                    }
+                                }
+                            }
+                        }
+                        if (filtersExpanded) {
+                            item(span = full, key = "filters-sheet") {
+                                StepList { stepState ->
+                                    LazyRow(
+                                        Modifier.bleedEnd(Tv.SafeH),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        contentPadding = PaddingValues(end = Tv.SafeH),
+                                        state = stepState,
+                                    ) {
+                                        items(SearchChatType.entries, key = { it.name }) { type ->
+                                            TvPill(type.label, null, chosen = state.filters.chatType == type) { onFilters(state.filters.copy(chatType = type)) }
+                                        }
+                                        item(key = "quality") {
+                                            TvPill(state.filters.quality.label, TmIcons.FilterHorizontal, chosen = state.filters.quality != SearchQuality.Any) {
+                                                val next = SearchQuality.entries[(state.filters.quality.ordinal + 1) % SearchQuality.entries.size]
+                                                onFilters(state.filters.copy(quality = next))
+                                            }
+                                        }
+                                        item(key = "sort") {
+                                            TvPill(state.sort.label, TmIcons.Sort, chosen = state.sort != SearchSort.BestMatch) {
+                                                onSort(SearchSort.entries[(state.sort.ordinal + 1) % SearchSort.entries.size])
+                                            }
+                                        }
+                                        item(key = "small") {
+                                            TvPill(s.searchFilterHideSmall, null, chosen = state.filters.hideSmall) { onFilters(state.filters.copy(hideSmall = !state.filters.hideSmall)) }
+                                        }
+                                        item(key = "archived") {
+                                            TvPill(s.searchFilterIncludeArchived, TmIcons.Archive, chosen = state.filters.includeArchived) {
+                                                onFilters(state.filters.copy(includeArchived = !state.filters.includeArchived))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
-                // The count line, the way to the chats that were not added, and Add more chats when
-                // nothing was added (HX62): one row over the posters that wraps at large font.
-                if (text.isNotBlank()) {
-                    val count = searchCountLine(state)
-                    if (count != null || state.everyChatNote) {
-                        item(span = full, key = "count") {
-                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                            androidx.compose.foundation.layout.FlowRow(
+                    // Said under the filters across the full column width so matching chat cards below
+                    // never push the note down into the details strip's clip edge (T2.7).
+                    if (text.isNotBlank() && state.everyChatNote) {
+                        item(span = full, key = "every-chat-note") {
+                            Text(
+                                s.searchEveryChatNote,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Tone.muted,
                                 modifier = Modifier
                                     .bleedEnd(Tv.SafeH - Tv.FocusClearance)
                                     .fillMaxWidth()
-                                    .testTag("search-count-row"),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                // The pill leads the row, over the first poster, so Up from the posters lands on it.
-                                if (state.canSearchOthers) {
-                                    TvPill(s.searchOtherChats, TmIcons.Search, modifier = Modifier.testTag("search-other-chats"), onClick = onSearchOthers)
+                                    .testTag("search-every-chat-note"),
+                            )
+                        }
+                    }
+
+                    if (chatMatches.isNotEmpty()) {
+                        item(span = full, key = "chats") {
+                            StepList { stepState ->
+                                LazyRow(
+                                    Modifier.bleedEnd(Tv.SafeH),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    contentPadding = PaddingValues(end = Tv.SafeH),
+                                    state = stepState,
+                                ) {
+                                    items(chatMatches, key = { it.id }) { chat -> ChatCard(chat, reduced) { onOpenChat(chat) } }
                                 }
-                                if (state.everyChatNote) {
-                                    TvPill(s.pickerAddMore, TmIcons.PersonAdd, onClick = onAddChats)
+                            }
+                        }
+                    }
+
+                    // Topics found by their names (U14): one row of pills under the chats, each
+                    // "Chat > Topic"; Left and Right walk it, OK opens the chat on that topic.
+                    if (text.isNotBlank() && (state.topics.isNotEmpty() || state.topicsError != null)) {
+                        item(span = full, key = "topics") {
+                            Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(s.searchTopicsHeading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+                                state.topicsError?.let { failed ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Text(s.searchTopicsFailed(failed), style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
+                                        TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetryTopics)
+                                        com.tmplayer.ui.settings.SendLogsButton()
+                                    }
                                 }
-                                if (count != null) {
-                                    Text(
-                                        rememberThrottled(count, immediate = !state.busy) ?: count,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = Tone.muted,
-                                        modifier = Modifier.testTag("search-count").semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                                if (state.topics.isNotEmpty()) {
+                                    StepList { stepState ->
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH), state = stepState) {
+                                            items(state.topics, key = { it.key }) { hit ->
+                                                TvPill(
+                                                    if (hit.topic.hasVideos) topicHitLabel(hit, s) else "${topicHitLabel(hit, s)}, ${s.searchTopicNoVideos}",
+                                                    if (hit.topic.isClosed) TmIcons.Lock else if (hit.topic.isPinned) TmIcons.Pin else TmIcons.ChatsMany,
+                                                    plain = !hit.topic.hasVideos,
+                                                ) { onOpenTopic(hit) }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (state.topicsPartial && !state.topicsSearching) {
+                                    Text(s.searchTopicsPartial(com.tmplayer.data.TopicSearch.CHATS_PER_SEARCH), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                                }
+                            }
+                        }
+                    }
+
+                    // Any film or show the words name (HX41): one row of pills, each a title and what
+                    // the viewer has of it. OK on one with copies opens its best card; on one not in the
+                    // chats, Where to watch, whose panel also holds the search of the other chats.
+                    val titleHits = state.titleHits
+                    val retryRow = state.titleLookup == TitleLookup.Unavailable || (titleRetrying && state.titleLookup == TitleLookup.Looking)
+                    if (text.isNotBlank() && (titleHits.isNotEmpty() || retryRow)) {
+                        item(span = full, key = "titles") {
+                            Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    if (titleHits.isEmpty()) s.searchTitlesHeading else titlesHeading(titleHits.size),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Tone.muted,
+                                    modifier = Modifier.semantics { heading() },
+                                )
+                                if (retryRow) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Text(s.searchTitlesUnavailable, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
+                                        TvPill(
+                                            s.searchTitlesRetry,
+                                            TmIcons.Refresh,
+                                            modifier = Modifier.focusRequester(titleRetryFocus).testTag("titles-retry"),
+                                        ) {
+                                            if (!titleRetrying) {
+                                                titleRetrying = true
+                                                onRetryTitles()
+                                            }
+                                        }
+                                    }
+                                }
+                                if (titleHits.isNotEmpty()) {
+                                    StepList { stepState ->
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH), state = stepState) {
+                                            items(titleHits, key = { it.title.onlineKey }) { hit ->
+                                                val key = hit.title.onlineKey
+                                                val focus = titleFocus.getOrPut(key) { FocusRequester() }
+                                                TvPill(
+                                                    "${titleName(hit.title)}, ${titleHitStatus(hit)}",
+                                                    if (hit.notInChats) TmIcons.SearchRemove else TmIcons.Play,
+                                                    plain = hit.notInChats,
+                                                    modifier = Modifier.focusRequester(focus).testTag("title-$key"),
+                                                ) {
+                                                    val best = hit.best
+                                                    if (best != null) {
+                                                        onOpenGroup(best)
+                                                    } else {
+                                                        watchFrom = key
+                                                        onWhereToWatch(hit.title)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    searchStatus(state)?.let { status ->
+                        item(span = full, key = "status") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // Chats streamed one by one: a thin still bar over the posters already
+                                // listed (no spinner, nothing that sweeps on a stick), never focusable,
+                                // so the remote stays where it is while cards come in.
+                                val fraction = searchProgressFraction(state)
+                                if (fraction != null && shown.isNotEmpty()) {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { fraction },
+                                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                                        drawStopIndicator = {},
+                                    )
+                                }
+                                Row(
+                                    Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(rememberThrottled(status, immediate = !state.busy) ?: status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                    if (searchRetryable(state)) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
+                                }
+                            }
+                        }
+                    }
+
+                    // The count line, the way to the chats that were not added, and Add more chats when
+                    // nothing was added (HX62): one row over the posters that wraps at large font.
+                    if (text.isNotBlank()) {
+                        val count = searchCountLine(state)
+                        if (count != null || state.everyChatNote) {
+                            item(span = full, key = "count") {
+                                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                                androidx.compose.foundation.layout.FlowRow(
+                                    modifier = Modifier
+                                        .bleedEnd(Tv.SafeH - Tv.FocusClearance)
+                                        .fillMaxWidth()
+                                        .testTag("search-count-row"),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    // The pill leads the row, over the first poster, so Up from the posters lands on it.
+                                    if (state.canSearchOthers) {
+                                        TvPill(s.searchOtherChats, TmIcons.Search, modifier = Modifier.testTag("search-other-chats"), onClick = onSearchOthers)
+                                    }
+                                    if (state.everyChatNote) {
+                                        TvPill(s.pickerAddMore, TmIcons.PersonAdd, onClick = onAddChats)
+                                    }
+                                    if (count != null) {
+                                        Text(
+                                            rememberThrottled(count, immediate = !state.busy) ?: count,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = Tone.muted,
+                                            modifier = Modifier.testTag("search-count").semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    when {
+                        text.isBlank() -> {
+                            tvBrowseRow("browse-recent", s.homeRowRecent, "search-browse-recent", browse.recentlyAdded, { "ra-${it.id}" }) { media ->
+                                BrowseRecentCard(media, TV_BROWSE_CARD_WIDTH, progress(media) ?: 0f, onOpenGroup)
+                            }
+                            tvBrowseRow("browse-shows", s.gridFilterShows, "search-browse-shows", browse.shows, { "bs-${it.key}" }) { group ->
+                                BrowseGroupCard(group, s.gridFilterShows, TV_BROWSE_CARD_WIDTH, onOpenGroup)
+                            }
+                            tvBrowseRow("browse-films", s.searchFilmsHeading, "search-browse-films", browse.films, { "bf-${it.key}" }) { group ->
+                                BrowseGroupCard(group, s.searchFilmsHeading, TV_BROWSE_CARD_WIDTH, onOpenGroup, copies = group.fileCount)
+                            }
+                        }
+                        state.tooShort -> Unit
+                        state.filters.kind == SearchKind.Chats -> {
+                            if (GlobalSearch.hasOtherKindResults(state.groups, state.filters, state.query, chatMatches.size)) {
+                                item(span = full, key = "other-kinds") {
+                                    TvOtherKinds { onFilters(state.filters.copy(kind = SearchKind.All)) }
+                                }
+                            }
+                        }
+                        // While later chats are still read after the first ones found nothing too: a
+                        // row of placeholders, never an empty page with only "Still searching".
+                        shown.isEmpty() && (state.searching || state.stillSearching) -> {
+                            items(COLUMNS, key = { "skeleton$it" }) { SearchResultSkeleton(posterWidth = 140.dp) }
+                            if (state.progress == null) {
+                                item(span = full, key = "slow") {
+                                    SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(top = 4.dp))
+                                }
+                            }
+                        }
+                        state.nothingFound -> item(span = full, key = "empty") {
+                            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val hidden = state.hiddenBy
+                                val otherKinds = GlobalSearch.hasOtherKindResults(state.groups, state.filters, state.query, chatMatches.size)
+                                if (otherKinds) {
+                                    TvOtherKinds { onFilters(state.filters.copy(kind = SearchKind.All)) }
+                                }
+                                if (hidden.isNotEmpty()) {
+                                    hidden.forEach { Text(it.message(state), style = MaterialTheme.typography.titleMedium, color = Tone.text) }
+                                    TvPill(s.searchClearFilters, TmIcons.Close) { onFilters(SearchFilters()) }
+                                } else {
+                                    // A pasted post link is answered by "Open this post"; its words tidy away to nothing, so no "Nothing found for ''" beside it.
+                                    val linkOnly = GlobalSearch.isLinkOnly(text)
+                                    if (!linkOnly) Text(state.nothingFoundTitle(s, otherKinds), style = MaterialTheme.typography.titleMedium, color = Tone.text)
+                                    if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                    // Nothing in the chats the viewer chose: the way to choose more (HX62).
+                                    if (state.noneAddedNote) Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                    // One main way on, tinted, and the others plain text beside it (Raju pass 2, 4.7):
+                                    // the order is unchanged, so the remote still walks them down in it.
+                                    if (state.canSearchOthers) {
+                                        TvPill(s.searchOtherChats, TmIcons.Search, chosen = true, modifier = Modifier.testTag("search-other-chats"), onClick = onSearchOthers)
+                                    }
+                                    // With All chats on every chat counts: nothing to add, so no way to offer.
+                                    if (state.canAddChats) {
+                                        TvPill(s.pickerAddMore, TmIcons.PersonAdd, chosen = !state.canSearchOthers, plain = state.canSearchOthers, onClick = onAddChats)
+                                    }
+                                    AllChatsSearch.fallbackQuery(state.query.server)?.let { word ->
+                                        TvPill(s.searchSearchFor(word), TmIcons.Search, plain = true) { onText(word); onSubmit(word) }
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            sections.best?.let { best ->
+                                item(span = full, key = "best-${best.key}") {
+                                    TopResultCard(
+                                        group = best,
+                                        chats = briefs,
+                                        progress = progress,
+                                        onClick = { onOpenGroup(best) },
+                                        onPlay = { onPlayGroup(best) },
+                                        modifier = Modifier.onFocusChanged { if (it.hasFocus) focusedGroup = best },
+                                        // One grid row tall beside the keyboard, so the count and the
+                                        // titles over it stay in the list (T3.49 on TV).
+                                        sideBySide = true,
+                                        // Back from its page lands on it, as on a poster (PL-7).
+                                        artModifier = Modifier.pageTile(pageTiles, best.key).returnTile(tileReturn, best.key),
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-
-                when {
-                    text.isBlank() -> {
-                        tvBrowseRow("browse-recent", s.homeRowRecent, "search-browse-recent", browse.recentlyAdded, { "ra-${it.id}" }) { media ->
-                            BrowseRecentCard(media, TV_BROWSE_CARD_WIDTH, progress(media) ?: 0f, onOpenGroup)
-                        }
-                        tvBrowseRow("browse-shows", s.gridFilterShows, "search-browse-shows", browse.shows, { "bs-${it.key}" }) { group ->
-                            BrowseGroupCard(group, s.gridFilterShows, TV_BROWSE_CARD_WIDTH, onOpenGroup)
-                        }
-                        tvBrowseRow("browse-films", s.searchFilmsHeading, "search-browse-films", browse.films, { "bf-${it.key}" }) { group ->
-                            BrowseGroupCard(group, s.searchFilmsHeading, TV_BROWSE_CARD_WIDTH, onOpenGroup, copies = group.fileCount)
-                        }
-                    }
-                    state.tooShort -> Unit
-                    state.filters.kind == SearchKind.Chats -> {
-                        if (GlobalSearch.hasOtherKindResults(state.groups, state.filters, state.query, chatMatches.size)) {
-                            item(span = full, key = "other-kinds") {
-                                TvOtherKinds { onFilters(state.filters.copy(kind = SearchKind.All)) }
-                            }
-                        }
-                    }
-                    // While later chats are still read after the first ones found nothing too: a
-                    // row of placeholders, never an empty page with only "Still searching".
-                    shown.isEmpty() && (state.searching || state.stillSearching) -> {
-                        items(COLUMNS, key = { "skeleton$it" }) { SearchResultSkeleton(posterWidth = 140.dp) }
-                        if (state.progress == null) {
-                            item(span = full, key = "slow") {
-                                SlowAnswerNotice(key = state.query, onRetry = onRetry, modifier = Modifier.padding(top = 4.dp))
-                            }
-                        }
-                    }
-                    state.nothingFound -> item(span = full, key = "empty") {
-                        Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            val hidden = state.hiddenBy
-                            val otherKinds = GlobalSearch.hasOtherKindResults(state.groups, state.filters, state.query, chatMatches.size)
-                            if (otherKinds) {
-                                TvOtherKinds { onFilters(state.filters.copy(kind = SearchKind.All)) }
-                            }
-                            if (hidden.isNotEmpty()) {
-                                hidden.forEach { Text(it.message(state), style = MaterialTheme.typography.titleMedium, color = Tone.text) }
-                                TvPill(s.searchClearFilters, TmIcons.Close) { onFilters(SearchFilters()) }
-                            } else {
-                                // A pasted post link is answered by "Open this post"; its words tidy away to nothing, so no "Nothing found for ''" beside it.
-                                val linkOnly = GlobalSearch.isLinkOnly(text)
-                                if (!linkOnly) Text(state.nothingFoundTitle(s, otherKinds), style = MaterialTheme.typography.titleMedium, color = Tone.text)
-                                if (!linkOnly) Text(s.searchNoneDetail, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                                // Nothing in the chats the viewer chose: the way to choose more (HX62).
-                                if (state.noneAddedNote) Text(s.searchNoneAdded, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                                // One main way on, tinted, and the others plain text beside it (Raju pass 2, 4.7):
-                                // the order is unchanged, so the remote still walks them down in it.
-                                if (state.canSearchOthers) {
-                                    TvPill(s.searchOtherChats, TmIcons.Search, chosen = true, modifier = Modifier.testTag("search-other-chats"), onClick = onSearchOthers)
-                                }
-                                // With All chats on every chat counts: nothing to add, so no way to offer.
-                                if (state.canAddChats) {
-                                    TvPill(s.pickerAddMore, TmIcons.PersonAdd, chosen = !state.canSearchOthers, plain = state.canSearchOthers, onClick = onAddChats)
-                                }
-                                AllChatsSearch.fallbackQuery(state.query.server)?.let { word ->
-                                    TvPill(s.searchSearchFor(word), TmIcons.Search, plain = true) { onText(word); onSubmit(word) }
-                                }
-                            }
-                        }
-                    }
-                    else -> {
-                        sections.best?.let { best ->
-                            item(span = full, key = "best-${best.key}") {
-                                TopResultCard(
-                                    group = best,
+                            items(sections.rest, key = { it.key }) { group ->
+                                PosterCard(
+                                    group = group,
                                     chats = briefs,
-                                    progress = progress,
-                                    onClick = { onOpenGroup(best) },
-                                    onPlay = { onPlayGroup(best) },
-                                    modifier = Modifier.onFocusChanged { if (it.hasFocus) focusedGroup = best },
-                                    // One grid row tall beside the keyboard, so the count and the
-                                    // titles over it stay in the list (T3.49 on TV).
-                                    sideBySide = true,
-                                    // Back from its page lands on it, as on a poster (PL-7).
-                                    artModifier = Modifier.pageTile(pageTiles, best.key).returnTile(tileReturn, best.key),
+                                    fraction = group.copies.firstNotNullOfOrNull { progress(it) },
+                                    reduced = reduced,
+                                    tileReturn = tileReturn,
+                                    pageTiles = pageTiles,
+                                    onFocused = {
+                                        focusedGroup = group
+                                        // The next page well before the last row.
+                                        if (sections.rest.indexOf(group) >= sections.rest.size - COLUMNS * 2) onLoadMore()
+                                    },
+                                    onClick = { onOpenGroup(group) },
+                                    onHold = { if (!group.isShow) onPlayGroup(group) },
                                 )
                             }
-                        }
-                        items(sections.rest, key = { it.key }) { group ->
-                            PosterCard(
-                                group = group,
-                                chats = briefs,
-                                fraction = group.copies.firstNotNullOfOrNull { progress(it) },
-                                reduced = reduced,
-                                tileReturn = tileReturn,
-                                pageTiles = pageTiles,
-                                onFocused = {
-                                    focusedGroup = group
-                                    // The next page well before the last row.
-                                    if (sections.rest.indexOf(group) >= sections.rest.size - COLUMNS * 2) onLoadMore()
-                                },
-                                onClick = { onOpenGroup(group) },
-                                onHold = { if (!group.isShow) onPlayGroup(group) },
-                            )
-                        }
-                        if (state.loadingMore) {
-                            item(span = full, key = "more") {
-                                Text(s.gridLoadingMore, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                            if (state.loadingMore) {
+                                item(span = full, key = "more") {
+                                    Text(s.gridLoadingMore, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                }
                             }
-                        }
-                        // The last page failed: said under the grid, with Try again for the remote.
-                        if (state.moreFailed && !state.loadingMore) {
-                            item(span = full, key = "more-failed") {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(s.gridMoreFailed, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                                    TvPill(s.commonTryAgain, TmIcons.Refresh, onClick = onRetryMore)
+                            // The last page failed: said under the grid, with Try again for the remote.
+                            if (state.moreFailed && !state.loadingMore) {
+                                item(span = full, key = "more-failed") {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Text(s.gridMoreFailed, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                                        TvPill(s.commonTryAgain, TmIcons.Refresh, onClick = onRetryMore)
+                                    }
                                 }
                             }
                         }
@@ -828,12 +849,15 @@ private fun <T> LazyGridScope.tvBrowseRow(
     item(span = { GridItemSpan(maxLineSpan) }, key = key) {
         Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(heading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
-            LazyRow(
-                Modifier.testTag(tag),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(end = Tv.SafeH),
-            ) {
-                items(entries, key = entryKey) { card(it) }
+            StepList { stepState ->
+                LazyRow(
+                    Modifier.testTag(tag),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(end = Tv.SafeH),
+                    state = stepState,
+                ) {
+                    items(entries, key = entryKey) { card(it) }
+                }
             }
         }
     }

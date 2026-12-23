@@ -1,5 +1,6 @@
 package com.tmplayer.ui.player
 
+import com.tmplayer.ui.components.StepList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -348,12 +349,15 @@ private fun EndRow(
         val tileWidth = if (isTouch()) 168.dp else 232.dp
         // One tile per id: a repeat in the list would crash the keyed row.
         val tiles = remember(items) { items.distinctBy { it.id } }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = side, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            itemsIndexed(tiles, key = { _, item -> item.id }) { index, item ->
-                EndTile(item, tileWidth, caption?.invoke(item), if (index == 0) entry else null, onClick = { onPlay(item) })
+        StepList { stepState ->
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = side, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                state = stepState,
+            ) {
+                itemsIndexed(tiles, key = { _, item -> item.id }) { index, item ->
+                    EndTile(item, tileWidth, caption?.invoke(item), if (index == 0) entry else null, onClick = { onPlay(item) })
+                }
             }
         }
     }

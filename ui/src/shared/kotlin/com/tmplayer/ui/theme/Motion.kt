@@ -134,6 +134,12 @@ object Motion {
     /** How far the art layer travels against the page on a hero turn; the words move 1:1. */
     const val Parallax = 0.4f
 
+    /**
+     * The Home carousel's tint gliding from one picture's colour to the next: the one motion over
+     * [MaxMs], a colour wash that moves nothing and is meant to be slow.
+     */
+    const val HeroTintMs = 400
+
     /** How long the words trail the art on a page's entry. */
     const val ArtLeadMs = 50
 

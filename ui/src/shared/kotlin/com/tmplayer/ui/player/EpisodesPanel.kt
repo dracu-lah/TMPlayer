@@ -1,5 +1,7 @@
 package com.tmplayer.ui.player
 
+import com.tmplayer.ui.components.StepList
+import com.tmplayer.ui.components.stuckSize
 import com.tmplayer.ui.theme.focusRingOnTv
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
@@ -207,7 +209,7 @@ fun EpisodesPanel(
             val rows: LazyListScope.() -> Unit = {
                 if (series.seasons.size > 1) {
                     // The chips stay at the top while the episodes scroll under them.
-                    stickyHeader(key = "seasons") {
+                    stickyHeader(key = SEASONS_KEY) {
                         Box(Modifier.fillMaxWidth().background(surface)) {
                             SeasonTabs(
                                 series.seasons,
@@ -265,30 +267,34 @@ fun EpisodesPanel(
                     ) {
                         Choices(state, actions)
                     }
-                    LazyColumn(
-                        state = list,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(end = contentPadding, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        content = rows,
-                    )
+                    StepList(list, stuck = { list.stuckSize(SEASONS_KEY) }) {
+                        LazyColumn(
+                            state = list,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(end = contentPadding, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            content = rows,
+                        )
+                    }
                 }
             } else {
                 // Narrow, the steps stay put at the top, side by side, and the choices follow the
                 // episodes: on a phone held upright the list is what the screen is for.
                 Steps(state, actions, sideBySide = true, modifier = Modifier.padding(pad).padding(bottom = 8.dp))
-                LazyColumn(
-                    state = list,
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    rows()
-                    item(key = "choices") {
-                        Column(
-                            Modifier.padding(pad).padding(top = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) { Choices(state, actions, withSteps = false) }
+                StepList(list, stuck = { list.stuckSize(SEASONS_KEY) }) {
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        rows()
+                        item(key = "choices") {
+                            Column(
+                                Modifier.padding(pad).padding(top = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) { Choices(state, actions, withSteps = false) }
+                        }
                     }
                 }
             }
@@ -521,6 +527,9 @@ const val AUTOPLAY_KNOB_TAG = "episodes-autoplay-knob"
 
 private val KNOB_OFF: Dp = 3.dp
 private val KNOB_ON: Dp = 19.dp
+
+/** The season chips' key in the list, which stay at its head. */
+private const val SEASONS_KEY = "seasons"
 
 /** From this width the choices take a column of their own beside the episodes. */
 private val WIDE_FROM: Dp = 640.dp

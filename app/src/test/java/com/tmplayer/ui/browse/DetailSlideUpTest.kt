@@ -30,6 +30,7 @@ import com.tmplayer.ui.components.SLIDE_UP_PAGE_TAG
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -406,7 +407,8 @@ class DetailSlideUpTest {
         }
 
         val tvFirstFrameTop = rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
-        assertEquals(0f, tvFirstFrameTop, 0.5f)
+        // At Full a television's page rises the last 24 dp on its layer; it never slides up the screen.
+        assertTrue("rises a little: $tvFirstFrameTop", tvFirstFrameTop >= 0f && tvFirstFrameTop <= with(rule.density) { 24.dp.toPx() })
 
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()

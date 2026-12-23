@@ -571,7 +571,7 @@ internal fun HomeRowsView(
                             when (row) {
                                 is HomeRow.Continue -> Strip(side) {
                                     items(row.records, key = { "r-${it.chatId}_${it.messageId}" }) { record ->
-                                        Box(joinMotion(few = true).width(sizes.wide)) { ContinueCell(state, record, art, titles, onArtWanted) }
+                                        Box(Modifier.width(sizes.wide)) { ContinueCell(state, record, art, titles, onArtWanted) }
                                     }
                                 }
                                 // The card a chat's grid draws, so the pane offers Remove from Watch later.

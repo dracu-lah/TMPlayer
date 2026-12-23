@@ -1,5 +1,6 @@
 package com.tmplayer.ui.onboarding
 
+import com.tmplayer.ui.components.StepList
 import androidx.compose.ui.graphics.takeOrElse
 import com.tmplayer.ui.components.LocalChoiceGround
 import com.tmplayer.ui.theme.Tone
@@ -57,22 +58,24 @@ internal fun TvLanguages(
     // The focused language stands above the fade that says more follow.
     val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
     EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade) {
-        LazyColumn(
-            modifier.moreBelow(list, ground, Tone.muted),
-            state = list,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = PaddingValues(vertical = Tv.FocusClearance),
-        ) {
-            itemsIndexed(choices, key = { _, it -> it.tag }) { at, choice ->
-                val selected = saved.equals(choice.tag, ignoreCase = true)
-                TvChoiceRow(
-                    title = choice.name ?: s.onboardingLanguageSystem,
-                    trailing = if (choice.name == null) system else null,
-                    selected = selected,
-                    modifier = if (at == chosenAt && focusSelected != null) Modifier.focusRequester(focusSelected) else Modifier,
-                ) {
-                    scope.launch { settings.setLanguage(choice.tag) }
-                    onPicked()
+        StepList(list) {
+            LazyColumn(
+                modifier.moreBelow(list, ground, Tone.muted),
+                state = list,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = Tv.FocusClearance),
+            ) {
+                itemsIndexed(choices, key = { _, it -> it.tag }) { at, choice ->
+                    val selected = saved.equals(choice.tag, ignoreCase = true)
+                    TvChoiceRow(
+                        title = choice.name ?: s.onboardingLanguageSystem,
+                        trailing = if (choice.name == null) system else null,
+                        selected = selected,
+                        modifier = if (at == chosenAt && focusSelected != null) Modifier.focusRequester(focusSelected) else Modifier,
+                    ) {
+                        scope.launch { settings.setLanguage(choice.tag) }
+                        onPicked()
+                    }
                 }
             }
         }
