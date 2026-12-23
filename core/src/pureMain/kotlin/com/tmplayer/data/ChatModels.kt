@@ -63,6 +63,11 @@ data class ChatSummary(
     val isOwned: Boolean = false,
     /** A channel Telegram marks 18+: My channels leaves it out unless 18+ pictures are shown. */
     val isSensitive: Boolean = false,
+    /**
+     * False for a row remembered from before [isSensitive] was kept ([ChatSnapshot]), until
+     * Telegram has been asked about it again: My channels leaves it out meanwhile.
+     */
+    val sensitiveKnown: Boolean = true,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -78,6 +83,7 @@ data class ChatSummary(
             folderIds == other.folderIds &&
             isOwned == other.isOwned &&
             isSensitive == other.isSensitive &&
+            sensitiveKnown == other.sensitiveKnown &&
             miniThumbnail.contentEquals(other.miniThumbnail)
     }
 

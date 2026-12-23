@@ -283,7 +283,7 @@ object HomeRows {
         showSensitive: Boolean = false,
     ): List<ChatSummary> = chats.asSequence()
         .filter { it.kind == ChatKind.Channel && !it.isArchived }
-        .filter { !it.isSensitive || (showSensitive && allowed == null) }
+        .filter { it.sensitiveKnown && (!it.isSensitive || (showSensitive && allowed == null)) }
         .filter { AddedChats.shows(added, it.id) && KidsLock.allows(allowed, it.id) }
         .distinctBy { it.id }
         .toList()
