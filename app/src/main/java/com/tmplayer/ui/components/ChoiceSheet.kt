@@ -384,7 +384,8 @@ fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) {
         Column(
             Modifier
                 .weight(1f, fill = false)
-                .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier)
+                // A television says there is more with a bar beside the lines.
+                .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(scroll, Tone.muted))
                 .verticalScroll(scroll)
                 .padding(vertical = if (touch) 0.dp else Tv.FocusClearance),
             verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
@@ -411,7 +412,7 @@ fun ColumnScope.ChoiceLazyList(state: LazyListState, content: LazyListScope.() -
                 .weight(1f, fill = false)
                 // A lazy list cannot be measured without a bound: never let one reach past the screen's height.
                 .heightIn(max = LocalConfiguration.current.screenHeightDp.dp)
-                .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier),
+                .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(state, ground = null, bar = Tone.muted)),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = if (touch) 0.dp else Tv.FocusClearance),
             verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
             content = content,

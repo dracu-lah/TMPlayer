@@ -21,6 +21,7 @@ import com.tmplayer.data.ChoiceScale
 import com.tmplayer.ui.settings.seekable
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.keepTopInSight
+import com.tmplayer.ui.components.moreBelow
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -1088,6 +1089,7 @@ fun SettingsScreen(
     // The category list keeps one state for as long as Settings is open, so coming back from
     // a page finds it scrolled where it was left. Each page starts at its own top.
     val shownState = if (page == null) listState else pageState
+    val crumb = LocalSettingsBreadcrumb.current
     // A list in half the screen centres by the room it has, not by the window's.
     val paneGutter = if (paneWidth != null) com.tmplayer.ui.components.largePaneGutter(paneWidth, touch) else largeGutter
     LazyColumn(
@@ -1096,8 +1098,8 @@ fun SettingsScreen(
             .fillMaxSize()
             // The heading at the top takes no focus: back on the first row, it comes back whole.
             .keepTopInSight(shownState, enabled = !touch, footRoom = PANE_FOOT_ROOM)
-            // A television draws whole items only: nothing cut through its letters at the strip or the header.
-            .then(if (touch) Modifier else Modifier.wholeItemsOnly(shownState, Tone.muted))
+            // A television: more below shows as a peeking row and a bar; nothing cut under the header.
+            .then(if (touch) Modifier else Modifier.moreBelow(shownState, Tone.background, Tone.muted).wholeItemsAtHead(shownState, crumb))
             .dropStaleArrowRepeats()
             .then(
                 if (touch) {
@@ -1124,12 +1126,12 @@ fun SettingsScreen(
             } else {
                 4.dp
             },
-            // A television's last row keeps the same room above the strip as any focused row.
-            bottom = if (touch) maxOf(insets.calculateBottomPadding(), LocalBottomChrome.current) + 32.dp else PANE_FOOT_ROOM,
+            // A television's list ends on the rail's line.
+            bottom = if (touch) maxOf(insets.calculateBottomPadding(), LocalBottomChrome.current) + 32.dp else 0.dp,
         ),
         // The gap between two rows of a phone's preference list is a divider's worth of nothing,
         // not a card margin.
-        verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else TV_ROW_GAP),
     ) {
         // A television's heading is the pane's pinned header (WP-07), outside this list, so the
         // focused row never scrolls under it.
@@ -2756,7 +2758,6 @@ fun SettingsScreen(
                         subtitle = s.demoSignInRowDetail,
                         icon = TmIcons.Account,
                         modifier = Modifier.focusRequester(landing),
-                        stripEcho = false,
                         onClick = demo.onSignIn,
                     )
                 }
@@ -4067,7 +4068,7 @@ internal fun SectionTitle(text: String) {
             // the row's own edge rather than the card's.
             Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)
         } else {
-            Modifier.padding(start = 4.dp, top = 18.dp, bottom = 4.dp)
+            Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp)
         },
     )
 }
@@ -4342,9 +4343,8 @@ internal fun StepperRow(
 
     Row(
         modifier.seekable(title)
-            .detailOnFocus(subtitle)
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = TV_ROW)
             .clip(shape)
             .background(background)
             // The row role (FocusRole.Row): the fill and the ring, inside the row.
@@ -4380,7 +4380,7 @@ internal fun StepperRow(
                     if (canDecrease) add(CustomAccessibilityAction(previousWords) { onStep(-1); true })
                 }
             }
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = TV_ROW_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SettingIconChip(icon, inverted = focused)
@@ -4398,8 +4398,8 @@ internal fun StepperRow(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = dim,
-                maxLines = if (LocalSettingsDetail.current != null) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
+                // The whole sentence, however long: the row grows, and keeps that height under the remote.
+                maxLines = TV_SENTENCE_LINES,
             )
         }
         Spacer(Modifier.size(12.dp))
@@ -4412,6 +4412,14 @@ internal fun StepperRow(
         )
     }
 }
+
+/** A television row: its height with a title and one line, the padding round them, and the gap to the next. */
+private val TV_ROW = 56.dp
+private val TV_ROW_PAD = 6.dp
+private val TV_ROW_GAP = 6.dp
+
+/** A row's sentence on a television is never cut. */
+private const val TV_SENTENCE_LINES = Int.MAX_VALUE
 
 /**
  * The signed in account on the Account page, a compact row (64 dp picture, name, number and
@@ -4522,8 +4530,6 @@ internal fun ActionRow(
     busy: String? = null,
     /** What a press does, in a word at the row's end ("Clear"), for a row that neither opens nor switches. */
     action: String? = null,
-    /** False where the subtitle must show once: the television's strip would repeat it (the demo's Sign in row). */
-    stripEcho: Boolean = true,
     /** Line cap for the supporting subtitle (1 on root category rows). */
     subtitleMaxLines: Int = SUPPORTING_LINES,
     /** The letters of [title] a search found, drawn over the accent at 28 % (UR-14). */
@@ -4539,7 +4545,7 @@ internal fun ActionRow(
     val chevron = chevron || (inherits && busy == null)
     val titleColor = if (hue == TileHue.Red) MaterialTheme.colorScheme.error else Tone.text
     FocusRow(
-        modifier = (if (searchable) modifier.seekable(title) else modifier).let { if (stripEcho) it.detailOnFocus(subtitle) else it }
+        modifier = (if (searchable) modifier.seekable(title) else modifier)
             .then(if (busy != null) Modifier.alpha(0.7f).semantics { stateDescription = busy } else Modifier),
         onClick = onClick,
         trailing = if (busy != null) {
@@ -4573,8 +4579,7 @@ internal fun ActionRow(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (focused) Tone.onFocusFill.copy(alpha = 0.85f) else Tone.muted,
-                maxLines = if (LocalSettingsDetail.current != null || subtitleMaxLines == 1) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = TV_SENTENCE_LINES,
                 modifier = if (busy != null) Modifier.liveMessage() else Modifier,
             )
         }
@@ -4621,7 +4626,7 @@ internal fun ToggleRow(
     FocusRow(
         // The phone's real switch says its own state; the television's drawn pill is silent to a
         // screen reader or a switch device, so the row says "On" or "Off" for it.
-        modifier = modifier.seekable(title).detailOnFocus(subtitle).then(
+        modifier = modifier.seekable(title).then(
             if (asButton) {
                 Modifier.semantics { stateDescription = subtitle }
             } else if (isTouch()) {
@@ -4666,8 +4671,7 @@ internal fun ToggleRow(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (focused) Tone.onFocusFill.copy(alpha = 0.85f) else Tone.muted,
-                maxLines = if (LocalSettingsDetail.current != null) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = TV_SENTENCE_LINES,
             )
         }
         Switch(checked = checked, focused = focused, touch = false, modifier = if (enabled) Modifier else Modifier.alpha(DISABLED_PILL_ALPHA))
@@ -4799,7 +4803,7 @@ private fun FocusRow(
             // One line of subtitle at this height in English, which is most rows. A longer
             // translation takes a second line and the row grows to fit, rather than cutting the
             // sentence off at the ellipsis.
-            .heightIn(min = 64.dp)
+            .heightIn(min = TV_ROW)
             // The filled card is how the focused row is found from a sofa.
             .clip(RoundedCornerShape(Corner.Large))
             .background(background)
@@ -4826,7 +4830,7 @@ private fun FocusRow(
                     )
                 },
             )
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = TV_ROW_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         content(focused)
