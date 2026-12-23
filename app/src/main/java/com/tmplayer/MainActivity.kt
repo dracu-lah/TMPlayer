@@ -2606,7 +2606,7 @@ private fun Root() {
                     from = screen,
                     fromBack = if (screen is Screen.Downloads) downloadsCameFrom else null,
                     toBack = settingsCameFrom,
-                    lateral = { it is Screen.Settings || it is Screen.Downloads },
+                    lateral = { TouchRoutes.sidePage(it is Screen.Settings || it is Screen.Downloads, FormFactor.isTv(context)) },
                     home = Screen.Chats,
                 )
                 settingsPage = null
@@ -2621,7 +2621,7 @@ private fun Root() {
                     from = screen,
                     fromBack = if (screen is Screen.Settings) settingsCameFrom else null,
                     toBack = downloadsCameFrom,
-                    lateral = { it is Screen.Settings || it is Screen.Downloads },
+                    lateral = { TouchRoutes.sidePage(it is Screen.Settings || it is Screen.Downloads, FormFactor.isTv(context)) },
                     home = Screen.Chats,
                 )
             }

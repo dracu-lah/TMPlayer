@@ -452,7 +452,15 @@ class TvAccountMenuTest {
         assertTrue("flush to the right edge", abs(sheet.right - root.right) < 1.5f)
         assertTrue("full height", sheet.height >= root.height - 1.5f)
         val ids = listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")
-        val rows = ids.map { row(it).fetchSemanticsNode().boundsInRoot }
+        // Where they do not all fit, the rows scroll: each is measured with the remote on it.
+        val rows = ids.mapIndexed { i, id ->
+            if (i > 0) {
+                row(ids[i - 1]).performKeyInput { pressKey(Key.DirectionDown) }
+                rule.waitForIdle()
+            }
+            row(id).assertIsFocused()
+            row(id).fetchSemanticsNode().boundsInRoot
+        }
         val safeTop = Tv.SafeV.value * density
         val safeBottom = root.bottom - Tv.SafeV.value * density
         val safeRight = root.right - Tv.SafeH.value * density
@@ -462,8 +470,11 @@ class TvAccountMenuTest {
         }
         assertTrue("rows on one left edge: ${rows.map { it.left }}", rows.all { abs(it.left - rows.first().left) < 1f })
         assertTrue("rows one width: ${rows.map { it.width }}", rows.all { abs(it.width - rows.first().width) < 1f })
-        val version = rule.onNodeWithTag(TV_ACCOUNT_VERSION_TAG, useUnmergedTree = true).fetchSemanticsNode().positionInRoot
-        // At 540 dp the column scrolls, so the version (the last stop) is reached by the remote, not drawn in the safe area at rest.
+        val foot = rule.onNodeWithTag(TV_ACCOUNT_VERSION_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        val version = foot.positionInRoot
+        // The foot stands under the rows, whole and in the safe area whether or not they scroll.
+        assertEquals("the foot is whole", foot.size.height.toFloat(), foot.boundsInRoot.height, 1f)
+        assertTrue("the foot is inside the safe area", foot.boundsInRoot.bottom <= safeBottom + 1f)
         assertTrue("the version is on the rows left edge", kotlin.math.abs(version.x - rows.first().left) < 1.5f)
         // Frames: the page, and the sheet's own window.
         val all = rule.onAllNodes(androidx.compose.ui.test.isRoot())
@@ -526,6 +537,32 @@ class TvAccountMenuTest {
         open(several = true, refresh = true, counts = Triple(7, 3, 12))
         openMenu()
         checkSheet("tv-account-sheet-1920x1080.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `with every row the version and Close stay in view, and the remote reaches them`() {
+        open(several = true, refresh = true, counts = Triple(7, 3, 12))
+        openMenu()
+        val density = rule.activity.resources.displayMetrics.density
+        val sheet = rule.onNodeWithTag(TV_ACCOUNT_SHEET_TAG).fetchSemanticsNode().boundsInRoot
+        val version = rule.onNodeWithTag(TV_ACCOUNT_VERSION_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        val shown = version.boundsInRoot
+        assertEquals("the foot is whole at rest", version.size.height.toFloat(), shown.height, 1f)
+        assertTrue("the foot is inside the safe area ($shown)", shown.height > 0f && shown.bottom <= sheet.bottom - Tv.SafeV.value * density + 1f)
+        val ids = listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")
+        for (i in 1 until ids.size) {
+            row(ids[i - 1]).performKeyInput { pressKey(Key.DirectionDown) }
+            rule.waitForIdle()
+            row(ids[i]).assertIsFocused()
+        }
+        row("refresh").performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        val onFoot = androidx.compose.ui.test.isFocused() and hasAnyAncestor(hasTestTag(TV_ACCOUNT_VERSION_TAG))
+        rule.onNode(onFoot).assertExists()
+        rule.onNode(onFoot).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        row("refresh").assertIsFocused()
     }
 
     @Test

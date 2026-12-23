@@ -499,12 +499,7 @@ fun MetaCastRow(cast: List<MetaPerson>, modifier: Modifier = Modifier, contentPa
                 }.glideJumps(horizontal = true).overhang(room),
                 horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
                 // Room for a focused face to grow without its edge being cut off.
-                contentPadding = PaddingValues(
-                    start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + if (tv) 6.dp else 0.dp + room,
-                    end = 6.dp + room,
-                    top = if (tv) 6.dp else 0.dp,
-                    bottom = if (tv) 6.dp else 0.dp,
-                ),
+                contentPadding = posterRowPadding(contentPadding, tv, room),
                 state = stepState,
             ) {
                 items(cast) { person -> PersonCard(person, loadPhoto = seen) }
@@ -727,12 +722,7 @@ fun MoreLikeThisRow(
                 modifier = Modifier.glideJumps(horizontal = true).overhang(room),
                 state = rowState,
                 horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
-                contentPadding = PaddingValues(
-                    start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + if (tv) 6.dp else 0.dp + room,
-                    end = 6.dp + room,
-                    top = if (tv) 6.dp else 0.dp,
-                    bottom = if (tv) 6.dp else 0.dp,
-                ),
+                contentPadding = posterRowPadding(contentPadding, tv, room),
             ) {
                 items(titles, key = { it.item.id }) { known ->
                     KnownPoster(
@@ -784,6 +774,20 @@ private fun KnownPoster(known: KnownTitle, onClick: () -> Unit, modifier: Modifi
 
 private fun PaddingValues.startOnly(): PaddingValues =
     PaddingValues(start = calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr))
+
+/**
+ * The content padding of a row of faces or posters: the caller's start, on a television the space a
+ * focused tile grows into, and the glide's [room], which [overhang] takes back.
+ */
+private fun posterRowPadding(contentPadding: PaddingValues, tv: Boolean, room: Dp): PaddingValues {
+    val grow = if (tv) 6.dp else 0.dp
+    return PaddingValues(
+        start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + grow + room,
+        end = 6.dp + room,
+        top = grow,
+        bottom = grow,
+    )
+}
 
 private val FACE: Dp = 72.dp
 private val FACE_TV: Dp = 88.dp

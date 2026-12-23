@@ -38,6 +38,18 @@ class TouchRoutesTest {
     }
 
     @Test
+    fun `on a television Back from Settings returns to the Downloads tab it was opened over`() {
+        val tv: (String) -> Boolean = { TouchRoutes.sidePage(it in side, tv = true) }
+        assertEquals("downloads", TouchRoutes.backTarget("settings", "downloads", "browse", null, tv, "browse"))
+        // Downloads from Settings' own row, then Settings again: no bouncing between the two.
+        assertEquals("chat", TouchRoutes.backTarget("settings", "downloads", "settings", "chat", tv, "browse"))
+        assertEquals("browse", TouchRoutes.backTarget("settings", "downloads", "settings", "downloads", tv, "browse"))
+        // A phone keeps its step sideways.
+        val phone: (String) -> Boolean = { TouchRoutes.sidePage(it in side, tv = false) }
+        assertEquals("browse", TouchRoutes.backTarget("settings", "downloads", "browse", null, phone, "browse"))
+    }
+
+    @Test
     fun `the highlight follows the bar's order, Downloads after Search`() {
         assertEquals(0, barHighlightIndex(TouchDestination.Home))
         assertEquals(1, barHighlightIndex(TouchDestination.Chats))

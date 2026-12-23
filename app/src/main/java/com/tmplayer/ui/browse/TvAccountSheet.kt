@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import com.tmplayer.data.Effects
+import com.tmplayer.ui.components.EdgeStep
 import com.tmplayer.ui.theme.rememberMotion
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -119,7 +120,7 @@ internal fun tvSheetWidth(screen: Dp): Dp = (screen * 0.4583f).coerceIn(400.dp, 
  * The viewing counts ride on the rows they belong to. Sign out is in Settings, Account, behind the
  * Settings PIN. The first row has the focus on open; Back or Menu close it and the caller puts the
  * remote back on the picture. The focus look is the shared one ([focusRingOnTv] and the focus fill);
- * a long column (a large display size) scrolls under the focus with a fade at the cut edge.
+ * rows that do not all fit scroll under the focus with a fade at the cut edge, above a foot that stays.
  */
 @Composable
 internal fun TvAccountSheet(
@@ -307,70 +308,76 @@ internal fun SheetPanel(
                 }
             }
             Spacer(Modifier.height(8.dp))
+            // The rows alone scroll, under the fades; the foot below them is always in view.
             Box(Modifier.weight(1f, fill = false)) {
-                Column(
-                    Modifier
-                        .verticalScroll(scroll)
-                        .padding(vertical = Tv.FocusClearance),
-                    verticalArrangement = Arrangement.spacedBy(TV_SHEET_ROW_GAP),
-                ) {
-                    SheetRow("favourites", TmIcons.StarOutline, s.browseTabFavourites, favouriteCount.takeIf { it > 0 }?.let { s.navTileStarred(formatter.number(it)) }, onFavourites, Modifier.focusRequester(first), isFirst = true)
-                    SheetRow("history", TmIcons.History, s.browseTabHistory, historyNotes, onHistory)
-                    SheetRow("watch-later", TmIcons.Clock, s.browseTabWatchLater, null, onWatchLater)
-                    Divider()
-                    SheetRow("settings", TmIcons.Settings, s.navSettings, null, onSettings)
-                    // The sync that stands (stopped, needs you): once its pill has left the bar, this row is where it lives.
-                    if (syncNote != null && onSyncNote != null) {
-                        SheetRow("sync", TmIcons.Warning, syncNote, null, onSyncNote, ink = Tone.caution, labelLines = 2)
-                    }
-                    if (onSwitchOrAdd != null) {
-                        SheetRow("switch", if (several) TmIcons.Person else TmIcons.PersonAdd, if (several) s.profilesSwitchOrAdd else s.profilesAdd, null, onSwitchOrAdd)
-                    }
-                    if (onRefresh != null) SheetRow("refresh", TmIcons.Refresh, s.commonRefresh, null, onRefresh)
-                    if (updateVersion != null) {
-                        // The one row that is news, in amber: the update window is a press away, as on the phone's version row.
-                        SheetRow("update", TmIcons.Refresh, s.navUpdate, updateVersion, onUpdate, ink = Tone.caution)
-                    }
-                    Divider()
-                    // One line for the foot, so Close costs the column no height: the version (opens About) and
-                    // Close, the way out and the last stop, which Down stops at. Back and Menu close too.
-                    val closeStop = remember { FocusRequester() }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .focusProperties { down = closeStop }
-                                .testTag(TV_ACCOUNT_VERSION_TAG),
-                        ) {
-                            com.tmplayer.ui.components.VersionMark(
-                                info = com.tmplayer.ui.components.rememberVersionInfo(),
-                                tv = true,
-                                onClick = onAbout,
-                                onClickLabel = s.settingsAbout,
-                            )
+                EdgeStep(start = FADE, end = FADE, column = scroll) {
+                    Column(
+                        Modifier
+                            .verticalScroll(scroll)
+                            .padding(vertical = Tv.FocusClearance),
+                        verticalArrangement = Arrangement.spacedBy(TV_SHEET_ROW_GAP),
+                    ) {
+                        SheetRow("favourites", TmIcons.StarOutline, s.browseTabFavourites, favouriteCount.takeIf { it > 0 }?.let { s.navTileStarred(formatter.number(it)) }, onFavourites, Modifier.focusRequester(first), isFirst = true)
+                        SheetRow("history", TmIcons.History, s.browseTabHistory, historyNotes, onHistory)
+                        SheetRow("watch-later", TmIcons.Clock, s.browseTabWatchLater, null, onWatchLater)
+                        Divider()
+                        SheetRow("settings", TmIcons.Settings, s.navSettings, null, onSettings)
+                        // The sync that stands (stopped, needs you): once its pill has left the bar, this row is where it lives.
+                        if (syncNote != null && onSyncNote != null) {
+                            SheetRow("sync", TmIcons.Warning, syncNote, null, onSyncNote, ink = Tone.caution, labelLines = 2)
                         }
-                        com.tmplayer.ui.components.CloseButton(
-                            onClose,
-                            Modifier
-                                .focusRequester(closeStop)
-                                .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown },
-                        )
+                        if (onSwitchOrAdd != null) {
+                            SheetRow("switch", if (several) TmIcons.Person else TmIcons.PersonAdd, if (several) s.profilesSwitchOrAdd else s.profilesAdd, null, onSwitchOrAdd)
+                        }
+                        if (onRefresh != null) SheetRow("refresh", TmIcons.Refresh, s.commonRefresh, null, onRefresh)
+                        if (updateVersion != null) {
+                            // The one row that is news, in amber: the update window is a press away, as on the phone's version row.
+                            SheetRow("update", TmIcons.Refresh, s.navUpdate, updateVersion, onUpdate, ink = Tone.caution)
+                        }
                     }
                 }
                 // A fade where a long column is cut, top and bottom, only while there is more that way.
                 if (scroll.canScrollBackward) Fade(Modifier.align(Alignment.TopCenter), fill, down = true)
                 if (scroll.canScrollForward) Fade(Modifier.align(Alignment.BottomCenter), fill, down = false)
             }
+            Divider()
+            // One line for the foot, so Close costs the column no height: the version (opens About) and
+            // Close, the way out and the last stop, which Down stops at. Back and Menu close too.
+            val closeStop = remember { FocusRequester() }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .focusProperties { down = closeStop }
+                        .testTag(TV_ACCOUNT_VERSION_TAG),
+                ) {
+                    com.tmplayer.ui.components.VersionMark(
+                        info = com.tmplayer.ui.components.rememberVersionInfo(),
+                        tv = true,
+                        onClick = onAbout,
+                        onClickLabel = s.settingsAbout,
+                    )
+                }
+                com.tmplayer.ui.components.CloseButton(
+                    onClose,
+                    Modifier
+                        .focusRequester(closeStop)
+                        .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown },
+                )
+            }
         }
     }
 }
+
+/** How deep the rows fade where they are cut; a focused row is stepped clear of it. */
+private val FADE = 24.dp
 
 @Composable
 private fun Fade(modifier: Modifier, ground: Color, down: Boolean) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(24.dp)
+            .height(FADE)
             .background(
                 Brush.verticalGradient(
                     if (down) listOf(ground, ground.copy(alpha = 0f)) else listOf(ground.copy(alpha = 0f), ground),

@@ -286,6 +286,18 @@ object Scrims {
     }
 
     /**
+     * [startLong] where the words run further than it reaches, a television's detail page: the same
+     * cap at the start edge, still [TEXT_ALPHA] deep at [textEnd] from it, so text reads over any
+     * picture to the end of its column, then [LongCurve] out to nothing by [TEXT_CLEAR] of the width.
+     */
+    @Composable
+    @ReadOnlyComposable
+    fun startText(textEnd: Dp): Brush {
+        val px = with(LocalDensity.current) { textEnd.toPx() }
+        return TextBrush(Tone.scrim, px, fromRight = LocalLayoutDirection.current == LayoutDirection.Rtl)
+    }
+
+    /**
      * The foot of a tile: clear for the top 45 per cent, black at 70 per cent by 0.6 of the
      * height and at 95 per cent at the bottom, for a title and a progress line drawn on the art.
      */
@@ -305,6 +317,29 @@ object Scrims {
 
     /** The deepest point of [startLong]'s default [cap], short of the page's own colour outright. */
     const val START_CAP = 0.82f
+
+    /** 4.5:1 for the page's text colour over pure white needs about 0.6 in the dark themes. */
+    private const val TEXT_ALPHA = 0.7f
+
+    /** Where [startText] is clear, as a share of the width: the rest of the picture is untouched. */
+    private const val TEXT_CLEAR = 0.92f
+
+    private data class TextBrush(val color: Color, val textEnd: Float, val fromRight: Boolean) : ShaderBrush() {
+        override fun createShader(size: Size): Shader {
+            val held = (textEnd / size.width).coerceIn(0f, 1f)
+            val clear = maxOf(TEXT_CLEAR, held)
+            // From the start edge inwards: the curve read backwards, from its solid end to its clear one.
+            val out = LongCurve.asReversed().map { (at, alpha) -> held + (clear - held) * (1f - at) to alpha * TEXT_ALPHA }
+            val stops = listOf(0f to START_CAP) + out
+            val edge = if (fromRight) size.width else 0f
+            return LinearGradientShader(
+                from = Offset(edge, 0f),
+                to = Offset(size.width - edge, 0f),
+                colors = stops.map { color.copy(alpha = it.second) },
+                colorStops = stops.map { it.first },
+            )
+        }
+    }
 
     private enum class Edge { Bottom, Left, Right }
 
