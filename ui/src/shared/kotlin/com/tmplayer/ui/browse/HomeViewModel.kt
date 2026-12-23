@@ -1739,7 +1739,10 @@ fun rememberHomeRows(
             model.steady(listed)
         }
     }
-    SideEffect { model.channels = channels }
+    SideEffect {
+        model.channels = channels
+        HomeChannelOrder.ids = channels.map { it.id }
+    }
     val rows by produceState(model.lastRows, channels, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).

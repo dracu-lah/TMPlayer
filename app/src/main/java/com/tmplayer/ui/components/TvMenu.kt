@@ -110,7 +110,8 @@ fun TvMenu(
     val s = LocalStrings.current
     val first = remember { FocusRequester() }
     // Held on a row of the television's Home: the row can be taken off from here as well.
-    val row = remember { com.tmplayer.ui.browse.HomeRowAsk.focused }
+    // Not the offline "on this phone" row, which Home's layout cannot take off.
+    val row = remember { com.tmplayer.ui.browse.HomeRowAsk.focused?.takeIf { it.key != com.tmplayer.ui.browse.ON_PHONE_KEY } }
     // Named by its row: on a video's menu a bare "Remove" would read as removing the video.
     val removeRow = row?.let { "${s.homeRowHide}: ${it.title}" }.orEmpty()
     @Suppress("NAME_SHADOWING")
