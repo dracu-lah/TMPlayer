@@ -4,7 +4,6 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.material3.Switch
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,7 +38,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -158,6 +156,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.tmplayer.ui.components.GroupPlace
 import com.tmplayer.ui.components.SettingsSectionLabel
 import com.tmplayer.ui.components.SkeletonBox
+import com.tmplayer.ui.components.TmCheckbox
+import com.tmplayer.ui.components.TmSwitch
 import com.tmplayer.ui.components.groupedCard
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.theme.Corner
@@ -1684,7 +1684,7 @@ private fun AllChatsSwitch(on: Boolean, tv: Boolean, onToggle: () -> Unit, modif
                 color = if (focused) Tone.onFocusFill else Tone.muted,
             )
         }
-        Switch(checked = on, onCheckedChange = null)
+        TmSwitch(checked = on, onCheckedChange = null)
     }
 }
 
@@ -1814,7 +1814,7 @@ private fun PickRow(
         if (tv) {
             PickTick(ticked)
         } else {
-            Checkbox(checked = ticked, onCheckedChange = null, enabled = enabled)
+            TmCheckbox(checked = ticked, onCheckedChange = null, enabled = enabled)
         }
     }
 }

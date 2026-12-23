@@ -30,7 +30,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -448,7 +447,7 @@ private fun TickLine(
             .padding(horizontal = 8.dp, vertical = if (tv) 8.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TriStateCheckbox(state = state, onClick = null, enabled = enabled)
+        TmTriStateCheckbox(state = state, onClick = null, enabled = enabled)
         Spacer(Modifier.width(8.dp))
         content(lit)
     }

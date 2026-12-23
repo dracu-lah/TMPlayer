@@ -15,6 +15,8 @@ import com.tmplayer.ui.settings.SettingsSeek
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.SubtitlePreview
 import com.tmplayer.ui.components.SubtitleSliderRow
+import com.tmplayer.ui.components.TmCheckbox
+import com.tmplayer.ui.components.TmSwitch
 import com.tmplayer.ui.components.ChoiceSliderRow
 import com.tmplayer.ui.components.ChoiceRangeRow
 import com.tmplayer.data.ChoiceScale
@@ -70,7 +72,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.ListItem
@@ -82,7 +83,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -4144,7 +4144,7 @@ internal fun TickRow(label: String, checked: Boolean, onToggle: () -> Unit) {
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = null)
+        TmCheckbox(checked = checked, onCheckedChange = null)
         Spacer(Modifier.width(8.dp))
         M3Text(label, style = M3Theme.typography.bodyMedium, color = Tone.text)
     }
@@ -4542,9 +4542,9 @@ internal fun ToggleRow(
         trailing = {
             if (asButton) {
                 // Still drawn, so nothing moves, but silent: the row is the button.
-                Box(Modifier.clearAndSetSemantics {}) { M3Switch(checked = checked, onCheckedChange = null) }
+                Box(Modifier.clearAndSetSemantics {}) { TmSwitch(checked = checked, onCheckedChange = null) }
             } else {
-                M3Switch(checked = checked, onCheckedChange = { toggle() })
+                TmSwitch(checked = checked, onCheckedChange = { toggle() })
             }
         },
     ) { focused ->
@@ -4584,42 +4584,25 @@ private fun Switch(checked: Boolean, focused: Boolean, touch: Boolean = false, m
     // The pill swaps which way round it is drawn depending on what is behind it. A focused row is
     // filled in, so on it the live track has to be that fill's own contrast colour; off the row
     // the accent itself is the live one. A fixed colour cannot read against both.
-    val track by animateColorAsState(
-        targetValue = when {
+    com.tmplayer.ui.components.PillSwitch(
+        checked = checked,
+        track = when {
             checked -> if (focused) Tone.onFocusFill else Tone.accent
             focused -> Tone.onFocusFill.copy(alpha = 0.35f)
             else -> Tone.surfaceHigh
         },
-        animationSpec = tween(140),
-        label = "switchTrack",
+        // On a focused row the knob is the row's own fill, the one colour guaranteed to read against
+        // the track: the track there is that fill's contrast colour.
+        knob = when {
+            focused -> Tone.focusFill
+            checked -> Tone.onFocusFill
+            else -> Tone.surface
+        },
+        modifier = modifier,
+        width = if (touch) 52.dp else 64.dp,
+        height = if (touch) 30.dp else 34.dp,
+        knobSize = if (touch) 22.dp else 26.dp,
     )
-    val height = if (touch) 30.dp else 34.dp
-    val knob = if (touch) 22.dp else 26.dp
-    Box(
-        modifier
-            // The row is the switch for a screen reader (Role.Switch on FocusRow): the pill only draws it.
-            .clearAndSetSemantics {}
-            .size(width = if (touch) 52.dp else 64.dp, height = height)
-            .clip(CircleShape)
-            .background(track),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .padding(horizontal = 4.dp)
-                .size(knob)
-                .clip(CircleShape)
-                .background(
-                    when {
-                        // The row's own fill, which is the one colour guaranteed to read against
-                        // the track: the track on a focused row is that fill's contrast colour.
-                        focused -> Tone.focusFill
-                        checked -> Tone.onFocusFill
-                        else -> Tone.surface
-                    },
-                ),
-        )
-    }
 }
 
 /**

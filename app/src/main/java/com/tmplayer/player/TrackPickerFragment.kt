@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme as M3Theme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +84,7 @@ import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.SubtitlePreview
 import com.tmplayer.ui.components.SubtitleSliderRow
+import com.tmplayer.ui.components.TmSwitch
 import com.tmplayer.ui.components.ChoiceColumns
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSection
@@ -644,7 +644,7 @@ class TrackPickerFragment : Fragment() {
                     items(savedChips.size) { idx ->
                         val code = savedChips[idx]
                         val selected = pickedLang == code
-                        androidx.compose.material3.FilterChip(
+                        com.tmplayer.ui.components.TmFilterChip(
                             selected = selected,
                             onClick = {
                                 pickedLang = if (selected) null else code
@@ -686,7 +686,7 @@ class TrackPickerFragment : Fragment() {
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(matching.size) { idx ->
                                 val code = matching[idx]
-                                androidx.compose.material3.FilterChip(
+                                com.tmplayer.ui.components.TmFilterChip(
                                     selected = pickedLang == code,
                                     onClick = {
                                         pickedLang = code
@@ -1024,7 +1024,7 @@ class TrackPickerFragment : Fragment() {
                         M3Text(L.playerSoundDelayEveryVideo, style = M3Theme.typography.bodyLarge, color = Tone.text)
                         M3Text(L.playerSoundDelayEveryVideoDetail, style = M3Theme.typography.bodySmall, color = Tone.muted)
                     }
-                    Switch(checked = on, onCheckedChange = null)
+                    TmSwitch(checked = on, onCheckedChange = null)
                 }
             }
         }
@@ -1049,7 +1049,7 @@ class TrackPickerFragment : Fragment() {
                         M3Text(L.subtitlesThisVideoOnly, style = M3Theme.typography.bodyLarge, color = Tone.text)
                         M3Text(L.subtitlesThisVideoOnlyDetail, style = M3Theme.typography.bodySmall, color = Tone.muted)
                     }
-                    Switch(checked = own, onCheckedChange = null)
+                    TmSwitch(checked = own, onCheckedChange = null)
                 }
             }
             // The sample line (T15): the look as it is now, here in the sheet, and the line can be dragged up and down.
@@ -1136,7 +1136,7 @@ class TrackPickerFragment : Fragment() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 M3Text(L.subtitlesWeightBold, style = M3Theme.typography.bodyLarge, color = Tone.text, modifier = Modifier.weight(1f))
-                Switch(checked = style.bold, onCheckedChange = null)
+                TmSwitch(checked = style.bold, onCheckedChange = null)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 8.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { change(SubtitleStyle()) }, enabled = !style.isDefault) {

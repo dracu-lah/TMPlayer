@@ -4274,11 +4274,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             before = AppearanceSnapshot(
                 theme = p[THEME_CHOICE], pureBlack = p[PURE_BLACK], accent = p[ACCENT], customAccent = p[ACCENT_CUSTOM]?.toInt(),
                 dynamic = p[DYNAMIC_COLOUR], uiScale = p[UI_SCALE], typeface = p[APP_TYPEFACE], highContrast = p[HIGH_CONTRAST],
-                blur = p[BLUR], heavyEffects = p[HEAVY_EFFECTS], effects = p[EFFECTS], reduceMotion = p[REDUCE_MOTION],
+                blur = p[BLUR], heavyEffects = p[HEAVY_EFFECTS], effects = p[EFFECTS], reduceMotion = p[REDUCE_MOTION], lighterPictures = p[LIGHTER_PICTURES],
             )
             listOf(ACCENT, UI_SCALE, UI_SCALE_TENTATIVE, APP_TYPEFACE).forEach { p.remove(it) }
             p[THEME_CHOICE] = ThemeChoice.Default.name
-            listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR, HEAVY_EFFECTS, REDUCE_MOTION).forEach { p.remove(it) }
+            listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR, HEAVY_EFFECTS, REDUCE_MOTION, LIGHTER_PICTURES).forEach { p.remove(it) }
             p.remove(EFFECTS)
             p.remove(ACCENT_CUSTOM)
         }
@@ -4301,6 +4301,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             put(HEAVY_EFFECTS, snapshot.heavyEffects)
             put(REDUCE_MOTION, snapshot.reduceMotion)
             put(EFFECTS, snapshot.effects)
+            put(LIGHTER_PICTURES, snapshot.lighterPictures)
         }
     }
 

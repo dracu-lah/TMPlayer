@@ -33,7 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The one native press feel (MI5, owner 2026-12-08): a pill sinks to 0.97 and a round icon button to
+ * The one native press feel (MI5, owner 2026-12-08): a pill sinks to 0.98 and a round icon button to
  * 0.92 over 100 ms, comes back with no bounce, only on a phone, tablet or desktop and only where motion
  * is allowed, and the layout never changes. Measured on the pixels: a red square's width on its middle row.
  */
@@ -86,7 +86,7 @@ class PressFeelTest {
         val rest = redWidth()
         press()
         compose.waitForIdle()
-        assertEquals(rest * 0.97, redWidth().toDouble(), 1.5)
+        assertEquals(rest * 0.98, redWidth().toDouble(), 1.5)
         release()
         compose.waitForIdle()
         assertEquals(rest, redWidth())
@@ -111,7 +111,7 @@ class PressFeelTest {
         val first = redWidth()
         assertTrue("not a snap: $first of $rest after the first frame", first >= rest - 1)
         compose.mainClock.advanceTimeBy(130)
-        assertEquals("done by 150 ms", rest * 0.97, redWidth().toDouble(), 1.5)
+        assertEquals("done by 150 ms", rest * 0.98, redWidth().toDouble(), 1.5)
     }
 
     @Test
@@ -179,7 +179,7 @@ class PressFeelTest {
         val rest = redWidth("filled")
         compose.onNodeWithTag("filled").performTouchInput { down(center) }
         compose.waitForIdle()
-        assertEquals(rest * 0.97, redWidth("filled").toDouble(), 2.0)
+        assertEquals(rest * 0.98, redWidth("filled").toDouble(), 2.0)
         compose.onNodeWithTag("filled").performTouchInput { up() }
         compose.waitForIdle()
         assertEquals(rest, redWidth("filled"))

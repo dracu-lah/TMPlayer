@@ -93,7 +93,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -151,6 +150,7 @@ import com.tmplayer.data.StorageSplit
 import com.tmplayer.data.FreeUpReview
 import com.tmplayer.ui.components.FreeUpReviewDialog
 import com.tmplayer.ui.components.StorageUsage
+import com.tmplayer.ui.components.TmCheckbox
 import com.tmplayer.data.Td
 import com.tmplayer.data.cancel
 import com.tmplayer.data.pause
@@ -2319,7 +2319,7 @@ internal fun DownloadCard(
     RowCard(accent = if (checked) MaterialTheme.colorScheme.primary else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (picking) {
-                Checkbox(checked = checked, onCheckedChange = { pickTick(!checked); onToggle() })
+                TmCheckbox(checked = checked, onCheckedChange = { pickTick(!checked); onToggle() })
                 Spacer(Modifier.width(8.dp))
             }
             Row(

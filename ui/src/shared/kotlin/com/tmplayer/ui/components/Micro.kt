@@ -3,9 +3,8 @@ package com.tmplayer.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.tmplayer.data.Effects
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
 
@@ -45,10 +46,10 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  */
 object Micro {
     /** How far an icon-only button sinks under a finger. */
-    const val PressScale = 0.92f
+    const val PressScale = Motion.IconPressScale
 
     /** How far a wide pill (Play, Resume) sinks: less, since a wide thing moves further at its ends. */
-    const val PillPressScale = 0.97f
+    const val PillPressScale = Motion.ButtonPressScale
 
     /** How far the star grows as it fills, before it settles back. */
     const val PopScale = 1.25f
@@ -56,11 +57,8 @@ object Micro {
     /** How far the star shrinks as it empties. */
     const val UnpopScale = 0.85f
 
-    /**
-     * The spring a pressed button comes back up on: critically damped, so it settles without a
-     * bounce, as the web's press does (owner, 2026-12-08, MI5). Quickly: Medium stiffness.
-     */
-    fun <T> release() = spring<T>(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
+    /** [Motion.release], the spring a pressed button comes back up on. */
+    fun <T> release() = Motion.release<T>()
 
     /** The scale for a press, [pressed] or not, under [reduced] or not. */
     fun pressTarget(pressed: Boolean, reduced: Boolean, depth: Float = PressScale): Float = if (pressed && !reduced) depth else 1f
@@ -196,16 +194,16 @@ fun rememberLessMotion(): Boolean = rememberReducedMotion() || Motion.reduced
  * scale in the graphics layer, so nothing reflows. Nothing happens on a television (the focus
  * ring and scale say where the remote is, and a press that shrinks the focused tile reads as the
  * focus jumping) or where motion is not allowed ([rememberMotionAllowed]: Reduce motion, the
- * system's animations off, a low-end device). The clickable's ripple stays.
+ * system's animations off) or only fades (Subtle). The clickable's ripple stays.
  */
 @Composable
 fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.PressScale): Modifier {
     if (LocalFocusStyle.current.tv) return this
-    val allowed = rememberMotionAllowed()
+    val full = rememberMotion() == Effects.Full
     val pressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = Micro.pressTarget(pressed, reduced = !allowed, depth = depth),
-        animationSpec = if (pressed) tween(Motion.Fast, easing = Motion.Standard) else Micro.release(),
+        targetValue = Micro.pressTarget(pressed, reduced = !full, depth = depth),
+        animationSpec = if (!full) snap() else if (pressed) tween(Motion.Fast, easing = Motion.Standard) else Micro.release(),
         label = "press",
     )
     return graphicsLayer {
@@ -216,21 +214,23 @@ fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.Pr
 
 /**
  * An icon that changes in place: the old one shrinks and fades as the new one grows in, for a
- * toggle such as rows or tiles. Its colour cross-fades too.
+ * toggle such as rows or tiles. Its colour cross-fades too. Subtle only fades; Off snaps.
  */
 @Composable
 fun SwapIcon(icon: ImageVector, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
-    val reduced = rememberLessMotion()
-    val ink by animateColorAsState(tint, Motion.standard(Motion.Fast), label = "swapIconTint")
+    val motion = rememberMotion()
+    val ink by animateColorAsState(tint, Motion.fade(motion), label = "swapIconTint")
     AnimatedContent(
         targetState = icon,
         modifier = modifier,
         transitionSpec = {
-            if (reduced) {
-                fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
+            val into = fadeIn(Motion.fade(motion))
+            val out = fadeOut(Motion.fade(motion))
+            if (motion == Effects.Full) {
+                (into + scaleIn(Motion.standard(Motion.Normal), initialScale = Motion.IconSwapScale)) togetherWith
+                    (out + scaleOut(Motion.standard(Motion.Fast), targetScale = Motion.IconSwapScale))
             } else {
-                (fadeIn(Motion.standard(Motion.Fast)) + scaleIn(Motion.standard(Motion.Normal), initialScale = 0.6f)) togetherWith
-                    (fadeOut(Motion.standard(Motion.Fast)) + scaleOut(Motion.standard(Motion.Fast), targetScale = 0.6f))
+                into togetherWith out
             }
         },
         label = "swapIcon",
@@ -254,7 +254,7 @@ fun StarIcon(
     size: Dp = 24.dp,
     modifier: Modifier = Modifier,
 ) {
-    val reduced = rememberLessMotion()
+    val motion = rememberMotion()
     val scale = remember { Animatable(1f) }
     val first = remember { booleanArrayOf(true) }
     LaunchedEffect(starred) {
@@ -262,12 +262,12 @@ fun StarIcon(
             first[0] = false
             return@LaunchedEffect
         }
-        if (reduced) return@LaunchedEffect
+        if (motion != Effects.Full) return@LaunchedEffect
         scale.snapTo(1f)
         scale.animateTo(if (starred) Micro.PopScale else Micro.UnpopScale, tween(Motion.Fast / 2 + 30))
-        scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+        scale.animateTo(1f, Micro.release())
     }
-    val ink by animateColorAsState(if (starred) on else off, Motion.standard(Motion.Normal), label = "starTint")
+    val ink by animateColorAsState(if (starred) on else off, Motion.fade(motion), label = "starTint")
     Icon(
         if (starred) filled else outline,
         contentDescription = null,

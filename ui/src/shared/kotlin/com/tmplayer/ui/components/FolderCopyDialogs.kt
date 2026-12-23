@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,7 +84,7 @@ fun <T> FolderCopyConfirmDialog(
                             .toggleable(value = remove, role = Role.Checkbox, onValueChange = onRemove),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Checkbox(checked = remove, onCheckedChange = null, modifier = Modifier.height(24.dp))
+                        TmCheckbox(checked = remove, onCheckedChange = null, modifier = Modifier.height(24.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(s.downloadsSaveToFolderRemove, style = MaterialTheme.typography.bodyMedium)

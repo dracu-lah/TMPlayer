@@ -80,6 +80,7 @@ import com.tmplayer.ui.components.LocalSheetHost
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.SwapIcon
+import com.tmplayer.ui.components.fadingFill
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.rememberHaptics
@@ -342,15 +343,11 @@ fun RoundAction(
     // Switched on it rests in the accent, which is also the focus fill in the dark theme: it keeps the
     // fill and the ring shows focus (focusFillOver, focusRingOnSameFill).
     val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
-    val fill by androidx.compose.animation.animateColorAsState(
-        when {
-            focused -> focusFillOver(rest)
-            hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
-            else -> rest
-        },
-        Motion.standard(Motion.Fast),
-        label = "roundActionFill",
-    )
+    val fill = when {
+        focused -> focusFillOver(rest)
+        hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
+        else -> rest
+    }
     Column(
         modifier
             .then(requester)
@@ -383,7 +380,7 @@ fun RoundAction(
                 .pressScale(interactions)
                 .downloadRing(progress)
                 .clip(CircleShape)
-                .background(fill)
+                .fadingFill(fill, CircleShape)
                 .focusRingOnSameFill(focused, CircleShape, rest)
                 .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, CircleShape),
             contentAlignment = Alignment.Center,
@@ -793,7 +790,7 @@ internal fun SecondaryRoundIconButton(
             .pressScale(interactions)
             .downloadRing(progress)
             .clip(shape)
-            .background(fill)
+            .fadingFill(fill, shape)
             .focusRingOnSameFill(focused, shape, rest)
             .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, shape)
             .clickable(
@@ -963,13 +960,7 @@ private fun FlatPriorityAction(
             Modifier
                 .size(28.dp)
                 .pressScale(interactions)
-                .then(
-                    if (item.on && !focused) {
-                        Modifier.clip(CircleShape).background(Tone.selectedFill)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .fadingFill(if (item.on && !focused) Tone.selectedFill else Tone.selectedFill.copy(alpha = 0f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             SwapIcon(

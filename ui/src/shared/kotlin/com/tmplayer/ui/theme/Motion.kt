@@ -3,6 +3,7 @@ package com.tmplayer.ui.theme
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
@@ -66,6 +67,31 @@ object Motion {
 
     /** How far a tile sinks under a finger. */
     const val PressScale = 0.97f
+
+    /** How far a button (a pill) sinks under a press, a phone's and a television's alike. */
+    const val ButtonPressScale = 0.98f
+
+    /** How far a round icon button sinks: deeper, since 2 % of 40 dp cannot be seen. */
+    const val IconPressScale = 0.92f
+
+    /** How small an icon is as it turns into the next one (Play and Resume, Watch later, Watched). */
+    const val IconSwapScale = 0.6f
+
+    /** A pressed button coming back up: critically damped, no bounce (owner, 2026-12-08, MI5). */
+    fun <T> release(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
+
+    /** A switch's knob crossing its track. */
+    val ThumbSlide: SpringSpec<Float> = Springs.fastSpatial()
+
+    /**
+     * What a small control may do: the setting, or [Effects.Off] where the system's animations are
+     * off, which wins. [Effects.Full] moves things (press, slide, draw), [Effects.Subtle] only
+     * fades them, [Effects.Off] snaps.
+     */
+    fun shown(level: Effects, systemStill: Boolean): Effects = if (systemStill) Effects.Off else level
+
+    /** A fill, an ink or an alpha changing state: [Fast] on [Standard], at once at [Effects.Off]. */
+    fun <T> fade(shown: Effects): FiniteAnimationSpec<T> = if (shown == Effects.Off) snap() else tween(Fast, easing = Standard)
 
     /** The step between two items of a staggered entrance. */
     const val StaggerStepMs = 25
@@ -216,6 +242,10 @@ object Motion {
 @Composable
 fun rememberMotionAllowed(): Boolean =
     Motion.allowed(appReduced = Motion.reduced, systemReduced = rememberReducedMotion())
+
+/** [Motion.shown] for this composition: what a button, switch, tick or chip may do. */
+@Composable
+fun rememberMotion(): Effects = Motion.shown(Motion.level, rememberReducedMotion())
 
 /**
  * Material 3's standard spatial spring ([Motion.Springs]), [fast] for a small thing such as a press

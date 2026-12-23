@@ -2,8 +2,6 @@ package com.tmplayer.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -30,8 +28,11 @@ import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.icons.FilledIcon
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -39,14 +40,14 @@ import kotlin.math.sin
 
 /**
  * A bar's or a rail's icon that fills in when its place is chosen, as Telegram's and WhatsApp's
- * tabs do: a drop lands (the glyph dips and springs back a touch past its size) and the colour
+ * tabs do: a drop lands (the glyph dips and comes back, with no bounce) and the colour
  * rises from the foot of the outline to the top on a wave that calms as it fills, with the inner
  * detail (a door, a speech bubble's lines) left cut out of it. Letting go of the place fades the
  * fill back to the outline, quicker than it came.
  *
  * The filled glyph is [TmIcons.selectedOf] the outline; an icon with no twin keeps its outline and
- * only takes the colour. The first draw does not animate, only a change does, and with less
- * motion asked for ([rememberLessMotion]) it lands at once. Mirrored icons stay mirrored, since
+ * only takes the colour. The first draw does not animate, only a change does. Subtle only fades
+ * the fill and Off lands at once ([rememberMotion]). Mirrored icons stay mirrored, since
  * both glyphs are drawn through their own painters in this layout's direction.
  *
  * @param tint the outline's colour, which the caller animates as it already did.
@@ -62,7 +63,7 @@ fun SelectableIcon(
     fill: Color = tint,
     filled: FilledIcon? = TmIcons.selectedOf(icon),
 ) {
-    val reduced = rememberLessMotion()
+    val motion = rememberMotion()
     val outline = rememberVectorPainter(icon)
     val body = filled?.let { rememberVectorPainter(it.body) }
     val cut = filled?.cut?.let { rememberVectorPainter(it) }
@@ -72,12 +73,19 @@ fun SelectableIcon(
     val shown = remember { Animatable(if (selected) 1f else 0f) }
     val scale = remember { Animatable(1f) }
     val first = remember { booleanArrayOf(true) }
-    LaunchedEffect(selected, reduced) {
+    LaunchedEffect(selected, motion) {
         if (first[0]) {
             first[0] = false
             return@LaunchedEffect
         }
-        if (reduced || body == null) {
+        if (motion == Effects.Subtle && selected && body != null) {
+            // Subtle: the fill fades in whole, nothing dips or rises.
+            scale.snapTo(1f)
+            level.snapTo(1f)
+            shown.animateTo(1f, Motion.fade(motion))
+            return@LaunchedEffect
+        }
+        if (motion != Effects.Full || body == null) {
             level.snapTo(if (selected) 1f else 0f)
             shown.snapTo(if (selected) 1f else 0f)
             scale.snapTo(1f)
@@ -90,7 +98,7 @@ fun SelectableIcon(
                 launch { level.animateTo(1f, tween(Drop.RISE_MS, easing = Drop.RiseEasing)) }
                 launch {
                     scale.animateTo(Drop.DIP, tween(Drop.DIP_MS))
-                    scale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium))
+                    scale.animateTo(1f, Motion.release())
                 }
             }
         } else {

@@ -98,6 +98,18 @@ class EffectsSettingTest {
     }
 
     @Test
+    fun `Back to the defaults drops an old picture switch, so the setup's value does not come back, and Undo restores it`() = runBlocking {
+        val settings = store().apply { old("reduce_motion" to true, "lighter_pictures" to true) }
+        assertEquals(false, settings.lighterPictures.first())
+        val before = settings.resetAppearance()
+        assertEquals(false, settings.lighterPictures.first())
+        assertNull(settings.rawEntries()["lighter_pictures"])
+        settings.restoreAppearance(before)
+        assertEquals(true, settings.rawEntries()["lighter_pictures"])
+        assertEquals(true, settings.rawEntries()["reduce_motion"])
+    }
+
+    @Test
     fun `a 1_29_11 backup restores as this version reads it, and a new one round trips`() = runBlocking {
         val off = store()
         val fromOld = backup(mapOf("reduce_motion" to true, "heavy_effects" to false))
