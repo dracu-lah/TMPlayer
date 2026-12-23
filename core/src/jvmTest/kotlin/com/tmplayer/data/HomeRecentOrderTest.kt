@@ -185,6 +185,75 @@ class HomeRecentOrderTest {
         check("vault read only", rowOf(loaded, accountSearch(40)))
     }
 
+    // ---- chats read to different depths --------------------------------------------------------
+
+    private val words = listOf("Amber", "Birch", "Cedar", "Delta", "Ember", "Fjord", "Grove", "Heron", "Iris", "Juniper")
+
+    /** A film of its own: no two names differ by a number alone, so none reads as an episode. */
+    private fun film(n: Int) = "v:${words[n % 10]}.${words[(n / 10) % 10]}.${words[(n / 100) % 10]}.2001.1080p.mp4"
+
+    /** A chat that posted a season this morning, films before it, and another with a film every five hours. */
+    private val binge = posts(vault, 200, every = 600) { n -> if (n <= 60) "v:Harbour.Watch.S01E%02d.720p.mp4".format(n) else film(n + 500) }
+    private val steady = posts(lounge, 100, every = 5 * 3600) { n -> film(n) }
+
+    private fun recentRow(loaded: Map<Long, List<MediaItem>>, partial: Set<Long>): List<ShelfEntry> {
+        val chosen = listOf(vault, lounge).map { ChatSummary(it, "Chat $it", null, 0, ChatKind.Channel) }
+        val rows = HomeRows.build(
+            continueWatching = emptyList(), favourites = chosen, loaded = loaded, recent = emptyList(), partial = partial,
+            starred = emptySet(), autoFill = true, recentFrom = chosen.map { it.id },
+        )
+        return rows.filterIsInstance<HomeRow.Recent>().single().entries
+    }
+
+    /** No video of either chat that is newer than the oldest one drawn is left out of the row. */
+    private fun checkNoHole(shown: List<ShelfEntry>, chatsPosted: List<List<Msg>>) {
+        val covered = shown.flatMap { entry ->
+            when (entry) {
+                is ShelfEntry.File -> listOf(entry.item)
+                is ShelfEntry.Show -> entry.series.episodes.flatMap { it.copies }
+            }
+        }.map { it.id }.toSet()
+        val oldest = shown.filterIsInstance<ShelfEntry.File>().minOfOrNull { it.item.date } ?: return
+        val missing = chatsPosted.flatten().mapNotNull { it.item }.filter { it.date > oldest && it.id !in covered }
+        assertEquals("newer videos left out above the oldest one shown", emptyList<String>(), missing.map { it.fileName }.take(5))
+    }
+
+    /** Issue 44 again: a season folds to one tile, and the other chat's old films stood where this one's unread ones belong. */
+    @Test
+    fun `a chat read a short way back holds the other chats older videos back`() {
+        val loaded = mapOf(vault to homeRead(binge), lounge to homeRead(steady))
+        val shown = recentRow(loaded, partial = setOf(vault, lounge))
+        assertTrue("row is empty", shown.isNotEmpty())
+        checkNoHole(shown, listOf(binge, steady))
+    }
+
+    @Test
+    fun `a chat read to its end holds nothing back`() {
+        val short = posts(vault, 3, every = 60) { n -> film(n + 900) }
+        val shown = recentRow(mapOf(vault to homeRead(short), lounge to homeRead(steady)), partial = setOf(lounge))
+        assertEquals(HomeRows.LIMIT, shown.size)
+    }
+
+    /** A cut video's older pieces are searched for past the read ([HomeViewModel]): they do not count as read depth. */
+    @Test
+    fun `an old piece of a cut video does not count as how far the chat was read`() {
+        val read = homeRead(binge)
+        val piece = file(vault, 1L, read.last().date - 900 * 3600, "Old.Reel.2001.1080p.mkv.001", 2_000 * mb, "application/octet-stream")
+        val shown = recentRow(mapOf(vault to read + piece, lounge to homeRead(steady)), partial = setOf(vault, lounge))
+        checkNoHole(shown.filterNot { it is ShelfEntry.File && it.item.fileName.startsWith("Old.Reel") }, listOf(binge, steady))
+    }
+
+    /** A copy posted again (forwarded, another quality) is the newest post: the tile stands where it stands. */
+    @Test
+    fun `copies of one film stand where the newest of them was posted`() {
+        val posted = posts(vault, 3, every = 3600) { n -> listOf("v:Salt.Road.1999.720p.mp4", "v:Paper.Kites.2001.1080p.mp4", "v:Salt.Road.1999.2160p.mp4")[n - 1] }
+        val items = posted.mapNotNull { it.item }
+        val shown = recentRow(mapOf(vault to items, lounge to emptyList()), partial = emptySet()).map { (it as ShelfEntry.File).item }
+        assertEquals(2, shown.size)
+        assertEquals(setOf(items[0].id, items[2].id), shown[0].versions.map { it.id }.toSet())
+        assertEquals(items[1].id, shown[1].id)
+    }
+
     @Test
     fun `the horizon is the newest of the full searches oldest dates`() {
         val videos = RecentHorizon.Answer(listOf(900, 880, 860), more = true)
