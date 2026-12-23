@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,6 +72,7 @@ import com.tmplayer.ui.components.feedbackHeading
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FloatingWindow
 import com.tmplayer.ui.components.PhonePad
+import com.tmplayer.ui.components.PromptButtons
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.deviceForm
@@ -146,11 +146,7 @@ fun LanguageNoticeCard(language: String, onKeep: () -> Unit, onChange: () -> Uni
         Text(s.languageNowInBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
         CompositionLocalProvider(LocalOnFloating provides true) {
             // Wraps whole buttons at a large font or in a long translation.
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            PromptButtons(Modifier.fillMaxWidth()) {
                 TmSecondaryButton(onClick = onChange) { Label(s.commonChange) }
                 TmButton(onClick = onKeep, modifier = Modifier.focusRequester(keep)) { Label(s.languageKeep) }
             }
@@ -259,11 +255,7 @@ internal fun WhatsNewPanel(
         CompositionLocalProvider(LocalOnFloating provides true) {
             // Wraps rather than squeezes: "Vollständiges Änderungsprotokoll" left "Schließen"
             // a column of single letters on a phone.
-            FlowRow(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            PromptButtons(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 TmSecondaryButton(onClick = onChangelog) { Label(s.whatsnewFullChangelog) }
                 TmButton(onClick = onClose, modifier = Modifier.focusRequester(close)) { Label(s.commonClose) }
             }
@@ -402,7 +394,7 @@ internal fun FeedbackTvContent(
         ) {
             Text(feedbackHeading(s, state), style = MaterialTheme.typography.headlineSmall, color = Tone.text)
             FeedbackBody(state, logsAvailable, actions)
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            PromptButtons(Modifier.fillMaxWidth().padding(top = 4.dp), spacing = 12.dp) {
                 when (state) {
                     is FeedbackSender.State.Editing -> {
                         TmSecondaryButton(onClick = actions.onClose) { Text(s.commonClose) }

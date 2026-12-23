@@ -501,6 +501,7 @@ android {
                         "com/tmplayer/ui/auth/QrPaneShots*",
                         "com/tmplayer/ui/settings/SupportCardsRenderTest*",
                         "com/tmplayer/ui/settings/SettingsSectionShots*",
+                        "com/tmplayer/ui/settings/PhoneSettingsShots*",
                         "com/tmplayer/ui/settings/AppearanceRenderTest*",
                         "com/tmplayer/ui/settings/SettingsRootRenderTest*",
                         "com/tmplayer/ui/settings/ProfileHeaderRenderTest*",

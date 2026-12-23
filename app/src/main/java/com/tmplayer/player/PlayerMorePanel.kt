@@ -87,6 +87,7 @@ import com.tmplayer.R
 import com.tmplayer.data.Bookmark
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.browse.ListPickerActions
+import com.tmplayer.ui.components.LocalChoiceGround
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoicePage
@@ -416,7 +417,8 @@ class PlayerMorePanel(
                         .imePadding()
                         .then(trapFocus()),
                 ) {
-                    Pages(current)
+                    // The lists' fade ends on the panel's own colour, not on a dialog's.
+                    CompositionLocalProvider(LocalChoiceGround provides FloatingTone.sheet) { Pages(current) }
                 }
             }
         }

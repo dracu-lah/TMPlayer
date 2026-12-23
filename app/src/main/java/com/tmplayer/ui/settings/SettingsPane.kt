@@ -576,6 +576,9 @@ internal class SettingsBreadcrumb {
     /** The remote is in an item too tall to stand above the pane's fade; read in the draw phase. */
     var inTallBlock: Boolean by mutableStateOf(false)
 
+    /** The focused item, when it stands whole above the fade; read after a scroll, never state. */
+    var focusedItem: LayoutCoordinates? = null
+
     /** The page's list, set by the screen, so a jump can scroll it. */
     var state: LazyListState? = null
 
@@ -802,10 +805,18 @@ private class WholeItemNode(var crumb: SettingsBreadcrumb) :
         if (now && !held) {
             coroutineScope.launch {
                 if (!isAttached) return@launch
-                if (fits()) bringIntoView() else crumb.inTallBlock = true
+                if (fits()) {
+                    crumb.focusedItem = requireLayoutCoordinates()
+                    bringIntoView()
+                } else {
+                    crumb.inTallBlock = true
+                }
             }
         }
-        if (!now && held) crumb.inTallBlock = false
+        if (!now && held) {
+            crumb.inTallBlock = false
+            crumb.focusedItem = null
+        }
         held = now
     }
 

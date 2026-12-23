@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import com.tmplayer.data.FormFactor
@@ -64,7 +65,7 @@ class PromptButtonsAlignTest {
         Translator.use("en")
     }
 
-    private enum class Kind { RemoveFromHistory, Invitation, SignOut, Phone }
+    private enum class Kind { RemoveFromHistory, Invitation, SignOut, Phone, LanguageNotice, WhatsNew }
 
     private fun show(tv: Boolean, kind: Kind, language: String, font: Float) {
         FormFactor.override(tv)
@@ -114,6 +115,8 @@ class PromptButtonsAlignTest {
                 confirmButton = { TmButton(onClick = {}, destructive = true) { Text(L.settingsSignOutConfirm) } },
                 dismissButton = { TextButton(onClick = {}) { Text(L.commonCancel) } },
             )
+            Kind.LanguageNotice -> com.tmplayer.ui.settings.LanguageNoticeCard(language = "de", onKeep = {}, onChange = {})
+            Kind.WhatsNew -> com.tmplayer.ui.settings.WhatsNewPanel(sections = emptyList(), touch = !FormFactor.isTv(rule.activity), onClose = {}, onChangelog = {})
             Kind.Phone -> TmAlertDialog(
                 onDismissRequest = {},
                 title = { Text(L.homeChooseChannels) },
@@ -123,8 +126,11 @@ class PromptButtonsAlignTest {
         }
     }
 
+    private var dialog = true
+
     private fun buttons(): List<SemanticsNode> =
-        rule.onAllNodes(hasAnyAncestor(isDialog()) and hasClickAction()).fetchSemanticsNodes()
+        rule.onAllNodes((if (dialog) hasAnyAncestor(isDialog()) else SemanticsMatcher("on the page") { true }) and hasClickAction())
+            .fetchSemanticsNodes()
 
     /** The first baseline of a button's label, in pixels from the button's own top. */
     private fun baseline(button: SemanticsNode): Float {
@@ -140,8 +146,9 @@ class PromptButtonsAlignTest {
     }
 
     private fun check(name: String, tv: Boolean, kind: Kind, language: String = "en", font: Float = 1f) {
+        dialog = kind < Kind.LanguageNotice
         show(tv, kind, language, font)
-        val image = rule.onNode(isDialog()).captureToImage().asAndroidBitmap()
+        val image = (if (dialog) rule.onNode(isDialog()) else rule.onRoot()).captureToImage().asAndroidBitmap()
         File("build/prompt-shots/$name.png").apply { parentFile?.mkdirs() }.outputStream()
             .use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val (a, b) = buttons().also { assertEquals("two buttons", 2, it.size) }
@@ -212,7 +219,34 @@ class PromptButtonsAlignTest {
     @Config(sdk = [35], qualifiers = "ar-ldrtl-$PHONE_393")
     fun `phone in Arabic`() = check("phone393-signout-ar", false, Kind.SignOut, "ar")
 
+    @Test
+    @Config(sdk = [35], qualifiers = PHONE_320)
+    fun `language notice at 320 in German at twice the font`() = check("phone320-language-de-2", false, Kind.LanguageNotice, "de", 2f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = PHONE_360)
+    fun `language notice at 360`() = check("phone360-language", false, Kind.LanguageNotice)
+
+    @Test
+    @Config(sdk = [35], qualifiers = PHONE_LAND)
+    fun `whats new on its side in German`() = check("phone-land-whatsnew-de", false, Kind.WhatsNew, "de", 1.3f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = TABLET)
+    fun `whats new on a tablet`() = check("tablet-whatsnew", false, Kind.WhatsNew)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-ldrtl-$PHONE_360")
+    fun `whats new in Arabic`() = check("phone360-whatsnew-ar", false, Kind.WhatsNew, "ar")
+
+    @Test
+    @Config(sdk = [35], qualifiers = TV)
+    fun `whats new on a television in German`() = check("tv-whatsnew-de", true, Kind.WhatsNew, "de")
+
     private companion object {
+        const val PHONE_360 = "w360dp-h740dp-port-night-xhdpi"
+        const val PHONE_LAND = "w740dp-h360dp-land-night-xhdpi"
+        const val TABLET = "w800dp-h1280dp-port-night-xhdpi"
         const val TV = "w960dp-h540dp-land-television-night-xhdpi"
         const val TV_540 = "w960dp-h540dp-land-television-night-mdpi"
         const val PHONE_320 = "w320dp-h640dp-port-night-xhdpi"

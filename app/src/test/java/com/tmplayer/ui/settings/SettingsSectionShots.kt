@@ -19,6 +19,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.pressKey
 import com.tmplayer.data.FormFactor
 import com.tmplayer.ui.DrainMainLooperRule
@@ -86,6 +87,12 @@ class SettingsSectionShots {
             rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) }
             rule.waitForIdle()
             rule.mainClock.advanceTimeBy(500)
+            rule.waitForIdle()
+            // From the head of the page, as it stands while the rail has the remote on a new section.
+            rule.onAllNodes(
+                hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG)) and
+                    androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex),
+            )[0].performScrollToIndex(0)
             rule.waitForIdle()
             val list = rule.onAllNodes(
                 hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG)) and

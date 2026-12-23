@@ -162,7 +162,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     item {
                         Column(
                             Modifier.padding(
-                                start = if (touch) 16.dp else 0.dp,
+                                start = if (touch) 16.dp else 4.dp,
                                 end = if (touch) 16.dp else 0.dp,
                                 bottom = 8.dp,
                             ),
@@ -287,7 +287,7 @@ private fun Masthead() {
         Modifier
             .fillMaxWidth()
             .padding(
-                start = if (touch) 16.dp else 0.dp,
+                start = if (touch) 16.dp else 4.dp,
                 end = if (touch) 16.dp else 0.dp,
                 top = if (touch) 12.dp else 0.dp,
                 bottom = 12.dp,
