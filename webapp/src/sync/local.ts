@@ -70,6 +70,8 @@ const PLACEHOLDER = 'Video'
 
 const cut = (title: string) => title.trim().slice(0, TITLE_MAX).trim()
 
+/** "Same video as...": files holding one token are one video (VideoCorrection.same). */
+export const SAME_LINE = /^same=-?\d{1,20}:-?\d{1,20}$/
 const PICK_LINE = /^tmdb=(film|show):\d{1,9}$/
 /** The lines VideoCorrection.encode writes: everything else on a correction is another version's. */
 const KNOWN_LINE = /^(separate|wrong|title=.*|tmdb=(film|show):\d{1,9})$/
@@ -96,6 +98,10 @@ export function withLines(text: string | undefined, change: { pick?: string | nu
 }
 
 /** `text` with the pick line set to `pick` (null: none), the rename and the rest kept. */
+/** The lines of a correction that change how copies are grouped. */
+export const groupingLines = (text: string): string =>
+    text.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l === 'separate' || l === 'unmerged' || SAME_LINE.test(l)).join('\n')
+
 export const withPick = (text: string | undefined, pick: string | null): string => withLines(text, { pick })
 
 /** The correction's lines without its pick: what is left of a correction once the pick is taken off. */
@@ -254,6 +260,8 @@ export interface Writer {
     putPick(chatId: number, messageId: number, pick: Pick | 'none' | null, at: number): void
     /** The video's rename from the file (null: none, the file name reads again), cleaned already. */
     putTitle(chatId: number, messageId: number, title: string | null, at: number): void
+    /** The video's "Not the same video" and "Same video as..." lines from the file, "" for none. */
+    putFix?(chatId: number, messageId: number, lines: string): void
     /** The merged file's named lists (raw): joined into this device's, the lines it lacks read from Telegram. */
     mergeLists?(raw: unknown): Promise<number> | number
 }
@@ -329,6 +337,7 @@ export async function applyLocal(apply: SyncApply, writer: Writer, budget = LATE
         if (messageId === null) continue
         writer.putPick(c.chat, messageId, decodeMatch(c.text), c.at)
         writer.putTitle(c.chat, messageId, titleOf(c.text), c.at)
+        writer.putFix?.(c.chat, messageId, groupingLines(c.text))
         changes++
     }
     for (const key of apply.correctionsOut.keys()) {
@@ -337,6 +346,7 @@ export async function applyLocal(apply: SyncApply, writer: Writer, budget = LATE
         if (messageId === null) continue
         writer.putPick(chat, messageId, null, 0)
         writer.putTitle(chat, messageId, null, 0)
+        writer.putFix?.(chat, messageId, '')
         changes++
     }
     return { changes, resumed, left }

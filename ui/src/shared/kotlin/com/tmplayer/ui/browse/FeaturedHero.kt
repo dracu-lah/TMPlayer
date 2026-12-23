@@ -81,7 +81,7 @@ import com.tmplayer.ui.theme.rememberReducedMotion
 fun featuredFactsLine(pick: FeaturedPick, meta: MetaInfo?, extras: MetaExtras?, s: Messages, leftSec: Long? = null): String {
     val series = pick.series
     val item = pick.item
-    val year = meta?.year ?: SeriesShelf.episodeOf(item).year
+    val year = meta?.year ?: item.titleYear ?: SeriesShelf.episodeOf(item).year
     val genres = extras?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }
     val length = if (leftSec != null && leftSec > 0) {
         s.browseTimeLeft(s.formatter.duration(leftSec))

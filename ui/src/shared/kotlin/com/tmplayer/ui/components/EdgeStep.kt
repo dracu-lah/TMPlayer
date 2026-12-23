@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -22,7 +23,17 @@ import androidx.compose.ui.unit.Dp
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun EdgeStep(start: Dp, end: Dp, enabled: Boolean = true, content: @Composable () -> Unit) {
+fun EdgeStep(
+    start: Dp,
+    end: Dp,
+    enabled: Boolean = true,
+    /**
+     * A plain scrolling column passes its state, and a line that fits with the column at its top takes
+     * it back there, so a heading over the first line shows again. Null leaves the step as it is.
+     */
+    column: ScrollState? = null,
+    content: @Composable () -> Unit,
+) {
     if (!enabled) {
         content()
         return
@@ -30,12 +41,15 @@ fun EdgeStep(start: Dp, end: Dp, enabled: Boolean = true, content: @Composable (
     val density = LocalDensity.current
     val startPx = with(density) { start.toPx() }
     val endPx = with(density) { end.toPx() }
-    val spec = remember(startPx, endPx) {
+    val spec = remember(startPx, endPx, column) {
         object : BringIntoViewSpec {
             @Deprecated("Matches the interface; the snap is the point.")
             override val scrollAnimationSpec: AnimationSpec<Float> = snap()
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+                // Only for the column's own axis: a row inside it that scrolls sideways asks with its width.
+                column != null && column.value > 0 && containerSize.toInt() == column.viewportSize &&
+                    offset + column.value + size <= containerSize - endPx -> -column.value.toFloat()
                 offset < startPx -> offset - startPx
                 offset + size > containerSize - endPx -> offset + size - (containerSize - endPx)
                 else -> 0f

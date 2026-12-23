@@ -180,7 +180,7 @@ fun AvatarStack(
  */
 fun resultFacts(group: ResultGroup): String {
     val title = GlobalSearch.titleOf(group)
-    val year = if (group.isShow) null else SeriesShelf.episodeOf(group.lead).year?.toString()?.takeIf { it !in title }
+    val year = if (group.isShow) null else (group.lead.titleYear ?: SeriesShelf.episodeOf(group.lead).year)?.toString()?.takeIf { it !in title }
     val episodes = if (group.isShow) L.searchEpisodes(group.episodeCount) else null
     val duration = group.lead.durationSec.takeIf { it > 0 && !group.isShow }?.let(MediaMapper::formatDuration)
     val size = group.sizeRange?.let { range -> L.messages.formatter.sizeSpan(range.first, range.last).ifEmpty { null } }

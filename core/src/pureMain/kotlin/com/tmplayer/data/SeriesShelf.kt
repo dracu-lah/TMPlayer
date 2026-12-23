@@ -493,19 +493,25 @@ object SeriesShelf {
             eligible = { corrections[it.id]?.separate != true && names[indexOf.getValue(it.id)].extra == null },
             keyOf = { candidateKey(it, corrections, names[indexOf.getValue(it.id)], spelling = true) },
         )
-        loose.mapNotNull { index ->
-            (cutSiblings[items[index].id] ?: candidateKey(items[index], corrections, names[index], spelling = true))?.let { it to index }
+        val claims = loose.map { index ->
+            val key = cutSiblings[items[index].id] ?: candidateKey(items[index], corrections, names[index], spelling = true)
+            TitleMerge.Claim(items[index], key, foldAccents(names[index].titleKey))
         }
+        // A year-less file never joins a film of a name the chat also has a show of.
+        val showClaims = items.indices.filter { showOf[it] != null }.map { TitleMerge.Claim(items[it], "episode:${foldAccents(names[it].titleKey)}|") }
+        val merged = TitleMerge.merge(claims + showClaims, corrections)
+        loose.indices.mapNotNull { n -> merged.key(claims[n])?.let { it to loose[n] } }
             .groupBy({ it.first }, { it.second })
             .forEach { (key, members) ->
                 // An episode's code or its air date says which one it is as surely as a year
                 // says which film.
                 val dated = members.any { names[it].year != null } || key.startsWith("episode:") || key.startsWith("date:")
-                SameVideo.videosOf(members.map { items[it] to names[it] }, dated, durationOf).forEachIndexed { n, video ->
+                SameVideo.videosOf(members.map { items[it] to names[it] }, dated, durationOf, corrections).forEachIndexed { n, video ->
                     if (video.members.size < 2) return@forEachIndexed
+                    val lead = merged.dated(video.lead)
                     video.members.forEach { member ->
                         group[member.id] = "$key#$n"
-                        shown[member.id] = video.lead
+                        shown[member.id] = lead
                     }
                 }
             }

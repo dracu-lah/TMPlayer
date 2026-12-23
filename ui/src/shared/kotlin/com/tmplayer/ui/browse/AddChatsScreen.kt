@@ -120,6 +120,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.WorkStatus
+import com.tmplayer.ui.components.MoreBelow
+import com.tmplayer.ui.components.moreBelow
 import com.tmplayer.ui.components.WorkStatusLine
 import com.tmplayer.ui.components.liveMessage
 import com.tmplayer.data.ChatBrief
@@ -819,9 +821,16 @@ private class PickScreen(
         }
         // On the television the list steps instead of sliding each focused row a third of the way
         // down: the slide was a fresh layout of the list on every frame of every press (HX76).
-        EdgeStep(start = 24.dp, end = 24.dp, enabled = tv) {
+        // The television's end margin is the fade's height, so the focused row is never under it.
+        EdgeStep(start = 24.dp, end = if (tv) MoreBelow.Fade else 24.dp, enabled = tv) {
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().then(if (form == DeviceForm.Phone) Modifier.bottomFade({ listState.canScrollForward }, 20.dp, Tone.background) else Modifier),
+                Modifier.weight(1f).fillMaxWidth().then(
+                    when (form) {
+                        DeviceForm.Phone -> Modifier.bottomFade({ listState.canScrollForward }, 20.dp, Tone.background)
+                        DeviceForm.Tv -> Modifier.moreBelow(listState, Tone.background, Tone.muted)
+                        else -> Modifier
+                    },
+                ),
                 state = listState,
                 contentPadding = PaddingValues(top = if (form == DeviceForm.Phone) 16.dp else 0.dp, bottom = 8.dp),
             ) {

@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.bottomFade
+import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 
@@ -66,7 +68,12 @@ internal fun ShellShortcutsDialog(onClose: () -> Unit, mac: Boolean = com.tmplay
         onDismissRequest = onClose,
         title = { Text(s.keysShellTitle) },
         text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // A short window cuts a line in half: the fade says the sheet goes on.
+            val scroll = rememberScrollState()
+            Column(
+                Modifier.heightIn(max = 480.dp).bottomFade(scroll, 40.dp, FloatingTone.dialog).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 ShellKeys.groups(mac).forEach { (name, rows) ->
                     Column {
                         Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp).semantics { heading() })

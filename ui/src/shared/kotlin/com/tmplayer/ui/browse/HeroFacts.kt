@@ -48,7 +48,7 @@ fun heroFacts(
     val rating = (if (meta != null) extras?.withProviderScore(meta.provider) else extras)?.let { MetaScore.rating(it.scores) }
     return HeroFacts(
         kind = if (pick.isShow) s.homeFeaturedSeries else null,
-        year = (meta?.year ?: SeriesShelf.episodeOf(item).year)?.toString(),
+        year = (meta?.year ?: item.titleYear ?: SeriesShelf.episodeOf(item).year)?.toString(),
         genres = extras?.genres?.take(2)?.filter { it.isNotBlank() }.orEmpty(),
         progress = progress?.takeIf { watching && it.isFinite() }?.coerceIn(0f, 1f),
         length = length,

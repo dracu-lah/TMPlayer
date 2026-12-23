@@ -1011,6 +1011,7 @@ fun correctionSet(text: String?, field: String, value: String?): String {
     val next = when (field) {
         "separate" -> c.copy(separate = value == "1")
         "wrong" -> c.withWrongMatch(value == "1")
+        "same" -> c.copy(same = VideoCorrection.decode("same=" + value.orEmpty()).same)
         "title" -> c.copy(title = value?.trim()?.take(VideoCorrections.TITLE_MAX)?.trim()?.ifEmpty { null })
         "pick" -> c.withPick(
             PICK_LINE.matchEntire(value.orEmpty().trim())?.let { found ->

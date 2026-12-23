@@ -1,6 +1,7 @@
 package com.tmplayer.ui.settings
 
 import com.tmplayer.ui.components.keepTopInSight
+import com.tmplayer.ui.components.moreBelow
 import com.tmplayer.ui.components.rememberMoved
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -129,11 +130,12 @@ fun AboutScreen(onBack: () -> Unit) {
                         Modifier
                     },
                 )
-                .padding(horizontal = if (touch) PhonePad.Side else Tv.SafeH),
+                .padding(horizontal = if (touch) PhonePad.Side else Tv.SafeH)
+                .then(if (touch) Modifier else Modifier.moreBelow(aboutState, Tone.background, Tone.muted)),
             contentPadding = PaddingValues(
                 // A television's list starts under the pinned header, which owns the safe area's top.
                 top = 4.dp,
-                bottom = if (touch) insets.calculateBottomPadding() + 32.dp else 40.dp,
+                bottom = if (touch) insets.calculateBottomPadding() + 32.dp else 0.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 10.dp),
         ) {
@@ -160,7 +162,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     item {
                         Column(
                             Modifier.padding(
-                                start = if (touch) 16.dp else 0.dp,
+                                start = if (touch) 16.dp else 4.dp,
                                 end = if (touch) 16.dp else 0.dp,
                                 bottom = 8.dp,
                             ),
@@ -254,7 +256,8 @@ fun AboutScreen(onBack: () -> Unit) {
             }
             // The padding is outside the list, so its viewport and clip end at the safe line: the last row
             // is never in the bottom overscan margin (contentPadding would let it draw there).
-            Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = Tv.SafeV)) { list() }
+            // The focused row stays clear of the fade at the foot, as in Settings' pane.
+            Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = Tv.SafeV)) { PaneBringIntoView(enabled = true) { list() } }
         }
         // A frame first: the row is a lazy item, composed only once the list has been measured.
         LaunchedEffect(Unit) {
@@ -284,7 +287,7 @@ private fun Masthead() {
         Modifier
             .fillMaxWidth()
             .padding(
-                start = if (touch) 16.dp else 0.dp,
+                start = if (touch) 16.dp else 4.dp,
                 end = if (touch) 16.dp else 0.dp,
                 top = if (touch) 12.dp else 0.dp,
                 bottom = 12.dp,
@@ -397,7 +400,7 @@ private fun NoticesScreen(onBack: () -> Unit) {
                 .padding(horizontal = if (touch) PhonePad.Side + 16.dp else Tv.SafeH),
             contentPadding = PaddingValues(
                 top = if (touch) 8.dp else Tv.SafeV,
-                bottom = if (touch) insets.calculateBottomPadding() + 32.dp else 40.dp,
+                bottom = if (touch) insets.calculateBottomPadding() + 32.dp else Tv.SafeV,
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
