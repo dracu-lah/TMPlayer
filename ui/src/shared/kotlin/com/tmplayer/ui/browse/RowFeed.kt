@@ -69,7 +69,9 @@ class RowFeed internal constructor(
     private val items = ArrayList<MediaItem>(seed)
 
     private val _state = MutableStateFlow(
-        State(entries = HomeRows.seeAll(row, emptyList()).orEmpty(), done = FeedMerge.horizon(lanes) == null),
+        // The row's tiles as Home shaped them: shaping them again reads file names, so that is
+        // left to [publish], off the main thread.
+        State(entries = tilesOf(row), done = FeedMerge.horizon(lanes) == null),
     )
     val state: StateFlow<State> = _state.asStateFlow()
 
@@ -144,6 +146,12 @@ class RowFeed internal constructor(
     private suspend fun nextLane(): FeedLane? = publishing.withLock { FeedMerge.next(lanes) }
 
     internal companion object {
+        fun tilesOf(row: HomeRow): List<ShelfEntry> = when (row) {
+            is HomeRow.Chat -> row.entries
+            is HomeRow.Recent -> row.entries
+            else -> emptyList()
+        }
+
         /** Pages read in one go while nothing new turns up: a chat whose videos the size limits all reject. */
         const val STEPS = 6
 

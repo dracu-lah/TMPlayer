@@ -669,14 +669,14 @@ fun TitleArt(
     }
     LaunchedEffect(meta, enabled) {
         if (answer != null || meta == null || online == null || !enabled) return@LaunchedEffect
-        answer = com.tmplayer.online.LogoAnswer(withContext(Dispatchers.IO) { runCatching { online.logo(meta) }.getOrNull() })
+        answer = settledLogo(online, meta)
     }
     val url = answer?.url
     var logo by remember(url) { mutableStateOf(url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS, full = true) }) }
     var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) {
         if (url == null || logo != null || online == null) return@LaunchedEffect
-        val decoded = Thumbnails.online(url, LOGO_PIXELS, alpha = true, full = true) { online.image(url) }
+        val decoded = retried { Thumbnails.online(url, LOGO_PIXELS, alpha = true, full = true) { online.image(url) } }
         if (decoded == null) failed = true else logo = decoded
     }
     val shown = logo
@@ -912,14 +912,58 @@ fun PrefetchTitleLogos(items: List<Pair<MediaItem, Boolean>>, from: Int = 0) {
     val settings by online.settings.collectAsState()
     if (!settings.enabled || items.isEmpty()) return
     val start by androidx.compose.runtime.rememberUpdatedState(from)
-    LaunchedEffect(items) {
-        val first = start.coerceIn(0, items.size - 1)
-        for (i in items.indices) {
-            val (item, show) = items[(first + i) % items.size]
+    // Started again when the page turns, so the pages beside the one shown always come first; a
+    // logo already here costs a look in memory.
+    LaunchedEffect(items, start) {
+        prefetchInTurns(prefetchOrder(items.size, start)) { i ->
+            val (item, show) = items[i]
             prefetchTitleLogo(item, show)
         }
     }
 }
+
+/** The pages of [size] as their logos are wanted: the one at [from], the next, the previous, then the rest onwards. */
+internal fun prefetchOrder(size: Int, from: Int): List<Int> {
+    if (size <= 0) return emptyList()
+    val first = from.coerceIn(0, size - 1)
+    return (listOf(first, (first + 1) % size, (first - 1 + size) % size) + (2 until size).map { (first + it) % size }).distinct()
+}
+
+/** [fetch] for each of [pages] in that order, two at a time, none held longer than [LOGO_PREFETCH_LIMIT_MS]. */
+internal suspend fun prefetchInTurns(pages: List<Int>, fetch: suspend (Int) -> Unit) = kotlinx.coroutines.coroutineScope {
+    val gate = kotlinx.coroutines.sync.Semaphore(LOGO_PREFETCH_PARALLEL)
+    for (page in pages) {
+        gate.acquire()
+        launch {
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(LOGO_PREFETCH_LIMIT_MS) { fetch(page) }
+            } finally {
+                gate.release()
+            }
+        }
+    }
+}
+
+private const val LOGO_PREFETCH_PARALLEL = 2
+private const val LOGO_PREFETCH_LIMIT_MS = 8_000L
+
+/** The waits between asks for a logo nobody could answer for yet: offline, throttled or a failed download. */
+private val LOGO_RETRY_MS = listOf(5_000L, 20_000L, 60_000L)
+
+/** [attempt], again after each of [LOGO_RETRY_MS] while it gives null. */
+internal suspend fun <T : Any> retried(attempt: suspend () -> T?): T? {
+    attempt()?.let { return it }
+    for (wait in LOGO_RETRY_MS) {
+        kotlinx.coroutines.delay(wait)
+        attempt()?.let { return it }
+    }
+    return null
+}
+
+/** [meta]'s logo answer, asked again while it is not settled; "none" for this visit after the last. */
+internal suspend fun settledLogo(online: OnlineMetadata, meta: MetaInfo): com.tmplayer.online.LogoAnswer =
+    retried { withContext(Dispatchers.IO) { runCatching { online.logoAnswer(meta) }.getOrNull() } }
+        ?: com.tmplayer.online.LogoAnswer(null)
 
 /**
  * The next [BACKDROPS_AHEAD] carousel pages after [current]'s pictures decoded ahead: their

@@ -288,4 +288,26 @@ class HomeCacheTest {
         val old = bytes.copyOf()
         assertNull(HomeCache.decodeBinary(old.also { it[4] = 2 }))
     }
+
+    @Test
+    fun theLargeCoverIsKeptAndAnOlderCacheWithoutItStillReads() {
+        val large = item(5L, 12L).copy(largeCoverFileId = 77)
+        fun frame(one: MediaItem) = HomeCache.encodeBinary(
+            HomeCache.Snapshot(loaded = mapOf(5L to listOf(one)), recent = null, partial = emptySet(), art = emptyMap(), savedAt = 10L),
+        )
+        val bytes = frame(large)
+        assertEquals(77, HomeCache.decodeBinary(bytes)!!.loaded.getValue(5L).single().largeCoverFileId)
+
+        // Version 3 is version 4 without the id after the item: the one place 77 is written.
+        val marker = byteArrayOf(0, 0, 0, 77)
+        val at = (9..bytes.size - 4).single { i -> bytes.copyOfRange(i, i + 4).contentEquals(marker) }
+        val old = bytes.copyOfRange(0, at) + bytes.copyOfRange(at + 4, bytes.size)
+        old[4] = 3
+        var sum = -0x7ee3623b
+        for (i in 9 until old.size) sum = (sum xor (old[i].toInt() and 0xFF)) * 0x01000193
+        ByteBuffer.wrap(old, 5, 4).putInt(sum)
+        val back = HomeCache.decodeBinary(old)!!.loaded.getValue(5L).single()
+        assertEquals(0, back.largeCoverFileId)
+        assertEquals(large.title, back.title)
+    }
 }
