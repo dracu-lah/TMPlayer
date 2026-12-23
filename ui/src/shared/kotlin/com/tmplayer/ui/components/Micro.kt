@@ -196,7 +196,8 @@ fun rememberLessMotion(): Boolean = rememberReducedMotion() || Motion.reduced
  * holds a press, else 1. Down over [Motion.Fast], back on [Micro.release], and a press and release in
  * one frame still goes all the way down and comes back. On a television the depth is [Motion.PressScale]
  * for everything, and it also comes back after [TV_HELD_MS], since a held OK may open a menu that keeps
- * the key up. Always 1 where motion is off. Multiply it into a tile's own focus scale, or use
+ * the key up. Only [Effects.Full] sinks: at Subtle and Off it is always 1 (the ripple or the focus fill
+ * answers). Multiply it into a tile's own focus scale, or use
  * [pressScale]; read it in `graphicsLayer` only. It never touches the click.
  */
 @Composable
@@ -247,7 +248,7 @@ private const val TV_HELD_MS = 600L
  * [depth] ([Micro.PressScale] for a round icon button, [Micro.PillPressScale] for a pill) and comes
  * back without a bounce ([rememberPressSink]). A television takes [Motion.PressScale] whatever the
  * depth (1.29.12), from the focused size. Only a scale in the graphics layer, so nothing reflows. Put it
- * before the clip, fill and ring it is to carry with it. Nothing where motion is off.
+ * before the clip, fill and ring it is to carry with it. Nothing below [Effects.Full].
  */
 @Composable
 fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.PressScale): Modifier {
@@ -266,7 +267,7 @@ fun Modifier.tvPressScale(interactions: InteractionSource): Modifier =
 
 /**
  * An icon that changes in place: the old one shrinks and fades as the new one grows in, for a
- * toggle such as rows or tiles. Its colour cross-fades too. Off snaps.
+ * toggle such as rows or tiles. Its colour cross-fades too. Subtle only fades; Off snaps.
  */
 @Composable
 fun SwapIcon(icon: ImageVector, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {

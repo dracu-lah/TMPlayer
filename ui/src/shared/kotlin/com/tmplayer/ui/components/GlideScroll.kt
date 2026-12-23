@@ -151,8 +151,8 @@ class HeldArrow {
 /**
  * A page, a tab, a menu arriving: already in its place and focusable on the first frame, its layer
  * starts [dx] towards the end of the line and [dy] below and comes to rest, fading in. Runs when
- * [key] changes, and on the first composition only with [first]. On slides and fades, Off and the
- * system's switch do nothing. Layer only: no layout, no off-screen buffer.
+ * [key] changes, and on the first composition only with [first]. Full slides and fades, Subtle only
+ * fades, Off and the system's switch do nothing. Layer only: no layout, no off-screen buffer.
  */
 fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.Normal, first: Boolean = false): Modifier = composed {
     val shown = rememberMotion()
@@ -175,8 +175,10 @@ fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.No
         // A television spares the off-screen buffer; the desktop's renderer drops the fade with it.
         if (Motion.television) compositingStrategy = CompositingStrategy.ModulateAlpha
         alpha = ARRIVE_ALPHA + (1f - ARRIVE_ALPHA) * at
-        translationX = sign * dx.toPx() * (1f - at)
-        translationY = dy.toPx() * (1f - at)
+        if (shown == Effects.Full) {
+            translationX = sign * dx.toPx() * (1f - at)
+            translationY = dy.toPx() * (1f - at)
+        }
     }
 }
 
@@ -200,8 +202,8 @@ fun Modifier.fromSkeleton(): Modifier {
 private const val ARRIVE_ALPHA = 0.35f
 
 /**
- * A shelf line joining, leaving or moving in a lazy list: the others glide to make room, and nothing
- * moves at Off. For lines only: any `animateItem` spec gives the item a
+ * A shelf line joining, leaving or moving in a lazy list: the others glide to make room at Full, it
+ * only fades at Subtle, and nothing at Off. For lines only: any `animateItem` spec gives the item a
  * graphics layer of its own, at rest too (foundation 1.12, `LazyLayoutItemAnimation`), so never
  * for cards or tiles.
  * A television has it on every line it is put on; a phone and a desktop only with [few], for a
@@ -213,7 +215,7 @@ fun LazyItemScope.joinMotion(few: Boolean = false): Modifier {
     if (shown == Effects.Off || !(few || Motion.television)) return Modifier
     return Modifier.animateItem(
         fadeInSpec = tween(Motion.FocusInMs),
-        placementSpec = tween<IntOffset>(Glide.RowMs, easing = Motion.Standard),
+        placementSpec = if (shown == Effects.Full) tween<IntOffset>(Glide.RowMs, easing = Motion.Standard) else null,
         fadeOutSpec = tween(Motion.FocusOutMs),
     )
 }

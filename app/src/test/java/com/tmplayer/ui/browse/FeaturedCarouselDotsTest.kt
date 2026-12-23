@@ -114,9 +114,9 @@ class FeaturedCarouselDotsTest {
     }
 
     @Test
-    fun `a weak phone turns after seven seconds`() {
+    fun `a weak phone with heavy effects off turns after seven seconds`() {
         Motion.lowEnd = true
-        Motion.level = com.tmplayer.data.Effects.Full
+        Motion.level = com.tmplayer.data.Effects.Subtle
         Motion.lowEnd = true
         var shown by mutableStateOf(true)
         rule.mainClock.autoAdvance = false

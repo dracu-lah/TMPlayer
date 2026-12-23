@@ -44,7 +44,7 @@ export interface Settings {
     homeHideWatched: boolean
     /** Recent searches are kept to pick again (the apps' `remember_searches`), on by default. */
     rememberSearches: boolean
-    effects: '' | 'full' | 'off'
+    effects: '' | 'full' | 'subtle' | 'off'
     reduceMotion: 'auto' | 'on' | 'off'
     contrast: 'auto' | 'on' | 'off'
     /** The 1080p and 720p files of one episode are one row with a versions chip (the apps' `group_episode_versions`, issue #43), on by default; off, every file is a row of its own. */
@@ -108,7 +108,7 @@ function savedTheme(): Theme {
     return DEFAULTS.theme
 }
 
-/** Animations and High contrast on the page: `html[data-motion]` is reduce at Off (else absent, and the system's own query decides), `html[data-contrast]` high or off (styles.css). */
+/** Animations and High contrast on the page: `html[data-motion]` is reduce at Off and subtle at Subtle (else absent, and the system's own query decides), `html[data-contrast]` high or off (styles.css). */
 export function applyLook(s: { effects?: Settings['effects']; reduceMotion?: Settings['reduceMotion']; contrast: Settings['contrast'] }) {
     if (typeof document === 'undefined') return
     const root = document.documentElement

@@ -45,8 +45,7 @@ const SETTINGS = {
     // The apps' remember_searches: recent searches are kept to pick again (on by default).
     rememberSearches: z.boolean(),
     // "Animations and effects" (ui/effects.ts); '' until chosen. reduceMotion is its older form, read only.
-    // A test build's 'subtle' is read as 'full' (On) and never written again.
-    effects: z.pipe(z.enum(['', 'full', 'subtle', 'off']), z.transform((v) => (v === 'subtle' ? ('full' as const) : v))),
+    effects: z.enum(['', 'full', 'subtle', 'off']),
     reduceMotion: z.enum(['auto', 'on', 'off']),
     // High contrast: Automatic follows the system, On and Off are the viewer's word.
     contrast: z.enum(['auto', 'on', 'off']),

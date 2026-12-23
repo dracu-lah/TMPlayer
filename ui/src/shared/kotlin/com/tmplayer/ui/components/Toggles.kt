@@ -51,7 +51,7 @@ import com.tmplayer.ui.theme.rememberMotion
  * The one motion of switches, ticks, radios and chips (docs/agents/motion.md). Material's own
  * controls keep their look; what differs by the "Animations and effects" setting is how they
  * change state. Full: Material's own movement (the thumb slides, the tick draws in, the dot grows).
- * Off and the system's animations off: at once.
+ * Subtle: a short cross-fade, nothing moves. Off and the system's animations off: at once.
  * Every fade is read in the draw or layer phase, and nothing asks for frames at rest.
  */
 
@@ -267,7 +267,7 @@ fun Modifier.fadingFill(color: Color, shape: Shape): Modifier {
 
 /**
  * The television's switch, drawn rather than dispatched (the row is the control). The knob slides
- * and the track and knob colours fade when animations are on. All read in the draw phase.
+ * at Full and only fades at Subtle; the track and knob colours fade. All read in the draw phase.
  */
 @Composable
 fun PillSwitch(
@@ -283,6 +283,17 @@ fun PillSwitch(
     val at = animateFloatAsState(if (checked) 1f else 0f, if (motion == Effects.Full) Motion.ThumbSlide else snap(), label = "knobAt")
     val trackColor = animateColorAsState(track, Motion.fade(motion), label = "switchTrack")
     val knobColor = animateColorAsState(knob, Motion.fade(motion), label = "switchKnob")
+    // Subtle: the knob is at its new end at once and fades in there.
+    val shown = remember { androidx.compose.animation.core.Animatable(1f) }
+    val first = remember { booleanArrayOf(true) }
+    androidx.compose.runtime.LaunchedEffect(checked) {
+        if (first[0]) {
+            first[0] = false
+        } else if (motion == Effects.Subtle) {
+            shown.snapTo(0f)
+            shown.animateTo(1f, Motion.fade(motion))
+        }
+    }
     Spacer(
         modifier
             // The row is the switch for a screen reader (Role.Switch on the row): this only draws it.
@@ -294,7 +305,7 @@ fun PillSwitch(
                 val edge = 4.dp.toPx() + radius
                 val along = edge + (size.width - 2 * edge) * at.value
                 val x = if (layoutDirection == LayoutDirection.Rtl) size.width - along else along
-                drawCircle(knobColor.value, radius, Offset(x, size.height / 2))
+                drawCircle(knobColor.value, radius, Offset(x, size.height / 2), alpha = shown.value)
             },
     )
 }

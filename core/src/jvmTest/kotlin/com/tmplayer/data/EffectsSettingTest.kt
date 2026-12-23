@@ -74,42 +74,17 @@ class EffectsSettingTest {
     fun `a choice writes the old keys for 1_29_11 and outlives a sign out`() = runBlocking {
         val settings = store()
         settings.setEffects(Effects.Off)
-        val off = settings.rawEntries()
-        assertEquals("off", off["effects"])
-        assertEquals(true, off["reduce_motion"])
-        assertEquals(false, off["heavy_effects"])
-        assertEquals(false, off["blur"])
+        assertEquals(true, settings.rawEntries()["reduce_motion"])
+        settings.setEffects(Effects.Subtle)
+        val subtle = settings.rawEntries()
+        assertEquals(false, subtle["reduce_motion"])
+        assertEquals(false, subtle["heavy_effects"])
+        assertEquals(false, subtle["blur"])
         settings.clearEverything()
-        assertEquals(Effects.Off, settings.effectsChoice.first())
+        assertEquals(Effects.Subtle, settings.effectsChoice.first())
         settings.setEffects(Effects.Full)
-        assertEquals("full", settings.rawEntries()["effects"])
         assertNull(settings.rawEntries()["heavy_effects"])
         assertNull(settings.rawEntries()["blur"])
-    }
-
-    @Test
-    fun `a saved Subtle reads as On, keeps the smaller pictures, and nothing writes the word again`() = runBlocking {
-        DeviceMemory.short = true
-        val settings = store().apply { old("effects" to "subtle", "reduce_motion" to false) }
-        assertEquals(Effects.Full, settings.effects.first())
-        assertEquals("already chosen, so the card does not ask again", Effects.Full, settings.effectsChoice.first())
-        assertEquals(true, settings.lighterPictures.first())
-        val before = settings.resetAppearance()
-        settings.restoreAppearance(before)
-        assertEquals("full", settings.rawEntries()["effects"])
-    }
-
-    @Test
-    fun `a backup with Subtle imports as On, over an Off too, and none is exported`() = runBlocking {
-        val collected = backup(mapOf("effects" to "subtle"))
-        assertEquals("full", collected.settings["effects"])
-        // A file 1.29.12 test builds wrote carries the word as it is.
-        val old = collected.copy(settings = collected.settings + ("effects" to "subtle"))
-        for (target in listOf(store(), store().apply { setEffects(Effects.Off) })) {
-            target.restoreEntries { Backups.settingsWrites(it, old) }
-            assertEquals("full", target.rawEntries()["effects"])
-            assertEquals(Effects.Full, target.effects.first())
-        }
     }
 
     @Test
@@ -141,11 +116,11 @@ class EffectsSettingTest {
         off.restoreEntries { Backups.settingsWrites(it, fromOld) }
         assertEquals(Effects.Off, off.effects.first())
 
-        val source = store().apply { setEffects(Effects.Off) }
+        val source = store().apply { setEffects(Effects.Subtle) }
         val target = store()
         val carried = backup(source.rawEntries())
         target.restoreEntries { Backups.settingsWrites(it, carried) }
-        assertEquals(Effects.Off, target.effects.first())
+        assertEquals(Effects.Subtle, target.effects.first())
     }
 
     @Test
@@ -156,7 +131,7 @@ class EffectsSettingTest {
         assertEquals(true, store().lighterPictures.first())
         settings.setEffects(Effects.Full)
         assertEquals(false, settings.lighterPictures.first())
-        settings.setEffects(Effects.Off)
+        settings.setEffects(Effects.Subtle)
         assertEquals(true, settings.lighterPictures.first())
     }
 

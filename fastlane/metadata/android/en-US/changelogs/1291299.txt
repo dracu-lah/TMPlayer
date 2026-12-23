@@ -1,10 +1,10 @@
 - Continue watching: finished and removed videos stay away
 - Hide watched videos holds on every Home row
-- New My channels row; Edit Home adds, removes, reorders rows
-- Search shows videos from your own chats; online titles off by default
+- New My channels row; Edit Home adds, removes and reorders rows
+- Search shows videos from your own chats; online titles are off by default
 - 18+ pictures are covered in Search
 - Your external player choice is kept
-- Soft animations on every device, with one switch to turn them off
+- Soft animations on every device: Full, Subtle or Off
 - Android TV: new Home carousel, compact Downloads
 - Clear double cards of a video now join
 - Chats load much faster

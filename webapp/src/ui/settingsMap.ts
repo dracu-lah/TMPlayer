@@ -97,7 +97,7 @@ const defs: MapRow[] = [
     { id: 'language', page: 'appearance', core: true, title: 'settings.language' },
     { id: 'theme', page: 'appearance', core: true, title: 'settings.theme' },
     { id: 'layout', page: 'appearance', core: false, title: 'settings.layout', shown: (c) => (c.form !== 'phone' || !!c.tablet) && !c.layoutFixed },
-    { id: 'effects', page: 'appearance', core: false, title: 'settings.effects', details: ['settings.effects_full_detail', 'settings.effects_off_detail', 'settings.keywords_effects'] },
+    { id: 'effects', page: 'appearance', core: false, title: 'settings.effects', details: ['settings.effects_full_detail', 'settings.effects_subtle_detail', 'settings.effects_off_detail', 'settings.keywords_effects'] },
     { id: 'high_contrast', page: 'appearance', core: true, title: 'settings.high_contrast', details: ['settings.high_contrast_detail'] },
 
     { id: 'home_carousel', page: 'home', core: true, title: 'settings.home_carousel' },

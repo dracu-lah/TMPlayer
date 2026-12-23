@@ -152,6 +152,15 @@ class TabHighlightTest {
     }
 
     @Test
+    fun atSubtleThePillTravelsToo() {
+        open(Effects.Subtle)
+        settle("a")
+        go("b", 48)
+        val mid = rect()
+        assertTrue("$mid", mid.left > 1f && mid.left < 99f)
+    }
+
+    @Test
     fun atOffThePillIsThereAtOnce() {
         open(Effects.Off)
         go("a", 0)
