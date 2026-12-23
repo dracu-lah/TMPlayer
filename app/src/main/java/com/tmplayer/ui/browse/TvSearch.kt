@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.edgeFade
+import com.tmplayer.ui.components.bottomFade
+import com.tmplayer.ui.components.WithinMargins
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.components.glideJumps
@@ -331,7 +334,7 @@ internal fun TvSearchScreen(
                 )
             }
         }
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp - Tv.FocusClearance)) {
         WholeCardInView(grid) {
             StepList(grid) {
                 LazyVerticalGrid(
@@ -339,9 +342,11 @@ internal fun TvSearchScreen(
                     state = grid,
                     modifier = Modifier.weight(1f).fillMaxWidth().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
                         .pageKeys(grid, pageTiles)
-                        .testTag("search-results"),
+                        .testTag("search-results")
+                        // Melts into the page while more follows, never a hard line through a card.
+                        .bottomFade({ grid.canScrollForward }, CARD_CLEARANCE, Tone.background),
                     // Under the top bar, which names the page and carries the clock, the field leads.
-                    contentPadding = PaddingValues(end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
+                    contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
@@ -374,15 +379,16 @@ internal fun TvSearchScreen(
                     // Recent searches, else suggestions, before typing; the filters after.
                     if (text.isBlank() && pills.isNotEmpty()) {
                         item(span = full, key = "pills") {
-                            Column(Modifier.bleedEnd(Tv.SafeH)) {
+                            Column(Modifier.rowBleed()) {
                                 Text(
                                     if (recentSearches.isNotEmpty()) s.browseRecentSearches else s.searchSuggestions,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = Tone.muted,
+                                    modifier = Modifier.padding(start = Tv.FocusClearance),
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 StepList { stepState ->
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH), state = stepState) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = ROW_PADDING, state = stepState) {
                                         items(pills, key = { it }) { pill ->
                                             TvPill(pill, if (recentSearches.isNotEmpty()) TmIcons.History else TmIcons.Search, plain = true) {
                                                 onText(pill)
@@ -400,9 +406,9 @@ internal fun TvSearchScreen(
                         item(span = full, key = "suggestions") {
                             StepList { stepState ->
                                 LazyRow(
-                                    Modifier.bleedEnd(Tv.SafeH).semantics { contentDescription = s.searchSuggested },
+                                    Modifier.rowBleed().semantics { contentDescription = s.searchSuggested },
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(end = Tv.SafeH),
+                                    contentPadding = ROW_PADDING,
                                     state = stepState,
                                 ) {
                                     items(state.suggestions, key = { it }) { name ->
@@ -420,9 +426,9 @@ internal fun TvSearchScreen(
                         item(span = full, key = "filters") {
                             StepList { stepState ->
                                 LazyRow(
-                                    Modifier.bleedEnd(Tv.SafeH),
+                                    Modifier.rowBleed(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(end = Tv.SafeH),
+                                    contentPadding = ROW_PADDING,
                                     state = stepState,
                                 ) {
                                     // Clear filters first while one is on (SRCH): remembered on this TV, so
@@ -457,9 +463,9 @@ internal fun TvSearchScreen(
                             item(span = full, key = "filters-sheet") {
                                 StepList { stepState ->
                                     LazyRow(
-                                        Modifier.bleedEnd(Tv.SafeH),
+                                        Modifier.rowBleed(),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        contentPadding = PaddingValues(end = Tv.SafeH),
+                                        contentPadding = ROW_PADDING,
                                         state = stepState,
                                     ) {
                                         items(SearchChatType.entries, key = { it.name }) { type ->
@@ -510,9 +516,9 @@ internal fun TvSearchScreen(
                         item(span = full, key = "chats") {
                             StepList { stepState ->
                                 LazyRow(
-                                    Modifier.bleedEnd(Tv.SafeH),
+                                    Modifier.rowBleed(),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    contentPadding = PaddingValues(end = Tv.SafeH),
+                                    contentPadding = ROW_PADDING,
                                     state = stepState,
                                 ) {
                                     items(chatMatches, key = { it.id }) { chat -> ChatCard(chat, reduced) { onOpenChat(chat) } }
@@ -525,10 +531,10 @@ internal fun TvSearchScreen(
                     // "Chat > Topic"; Left and Right walk it, OK opens the chat on that topic.
                     if (text.isNotBlank() && (state.topics.isNotEmpty() || state.topicsError != null)) {
                         item(span = full, key = "topics") {
-                            Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(s.searchTopicsHeading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+                            Column(Modifier.rowBleed(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(s.searchTopicsHeading, style = MaterialTheme.typography.titleSmall, color = Tone.muted, modifier = Modifier.padding(start = Tv.FocusClearance))
                                 state.topicsError?.let { failed ->
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(Modifier.padding(start = Tv.FocusClearance), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Text(s.searchTopicsFailed(failed), style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
                                         TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetryTopics)
                                         com.tmplayer.ui.settings.SendLogsButton()
@@ -536,7 +542,7 @@ internal fun TvSearchScreen(
                                 }
                                 if (state.topics.isNotEmpty()) {
                                     StepList { stepState ->
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH), state = stepState) {
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = ROW_PADDING, state = stepState) {
                                             items(state.topics, key = { it.key }) { hit ->
                                                 TvPill(
                                                     if (hit.topic.hasVideos) topicHitLabel(hit, s) else "${topicHitLabel(hit, s)}, ${s.searchTopicNoVideos}",
@@ -548,7 +554,7 @@ internal fun TvSearchScreen(
                                     }
                                 }
                                 if (state.topicsPartial && !state.topicsSearching) {
-                                    Text(s.searchTopicsPartial(com.tmplayer.data.TopicSearch.CHATS_PER_SEARCH), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                                    Text(s.searchTopicsPartial(com.tmplayer.data.TopicSearch.CHATS_PER_SEARCH), style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.padding(start = Tv.FocusClearance))
                                 }
                             }
                         }
@@ -561,15 +567,15 @@ internal fun TvSearchScreen(
                     val retryRow = state.titleLookup == TitleLookup.Unavailable || (titleRetrying && state.titleLookup == TitleLookup.Looking)
                     if (text.isNotBlank() && (titleHits.isNotEmpty() || retryRow)) {
                         item(span = full, key = "titles") {
-                            Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.rowBleed(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     if (titleHits.isEmpty()) s.searchTitlesHeading else titlesHeading(titleHits.size),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = Tone.muted,
-                                    modifier = Modifier.semantics { heading() },
+                                    modifier = Modifier.padding(start = Tv.FocusClearance).semantics { heading() },
                                 )
                                 if (retryRow) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(Modifier.padding(start = Tv.FocusClearance), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Text(s.searchTitlesUnavailable, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
                                         TvPill(
                                             s.searchTitlesRetry,
@@ -585,7 +591,7 @@ internal fun TvSearchScreen(
                                 }
                                 if (titleHits.isNotEmpty()) {
                                     StepList { stepState ->
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = Tv.SafeH), state = stepState) {
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = ROW_PADDING, state = stepState) {
                                             items(titleHits, key = { it.title.onlineKey }) { hit ->
                                                 val key = hit.title.onlineKey
                                                 val focus = titleFocus.getOrPut(key) { FocusRequester() }
@@ -847,21 +853,30 @@ private fun <T> LazyGridScope.tvBrowseRow(
 ) {
     if (entries.isEmpty()) return
     item(span = { GridItemSpan(maxLineSpan) }, key = key) {
-        Column(Modifier.bleedEnd(Tv.SafeH), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(heading, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
-            StepList { stepState ->
-                LazyRow(
-                    Modifier.testTag(tag),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(end = Tv.SafeH),
-                    state = stepState,
-                ) {
-                    items(entries, key = entryKey) { card(it) }
+        Column(Modifier.rowBleed()) {
+            Text(heading, style = MaterialTheme.typography.titleSmall, color = Tone.muted, modifier = Modifier.padding(start = Tv.FocusClearance))
+            WithinMargins(Tv.FocusClearance, Tv.SafeH) {
+                StepList { stepState ->
+                    LazyRow(
+                        Modifier.testTag(tag).edgeFade(stepState, Tv.FocusClearance, Tv.SafeH, ground = Tone.background),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        // Room above and below too: a grown card is never cut by its own row.
+                        contentPadding = CARD_ROW_PADDING,
+                        state = stepState,
+                    ) {
+                        items(entries, key = entryKey) { card(it) }
+                    }
                 }
             }
         }
     }
 }
+
+/** A sideways row's own room round its cards: the focus clearance before the first, the margin after the last. */
+private val ROW_PADDING = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH)
+
+private val CARD_ROW_PADDING =
+    PaddingValues(start = Tv.FocusClearance, top = Tv.FocusClearance, end = Tv.SafeH, bottom = Tv.FocusClearance)
 
 /** The television's card width in the idle search's rows. */
 private val TV_BROWSE_CARD_WIDTH = 240.dp
@@ -871,16 +886,25 @@ private val TV_BROWSE_CARD_WIDTH = 240.dp
  * results' list keeps the reach it had before the list took a margin for its posters. The list
  * draws into its own padding, so nothing is cut.
  */
-private fun Modifier.bleedEnd(extra: Dp): Modifier = layout { measurable, constraints ->
+private fun Modifier.bleedEnd(extra: Dp): Modifier = bleed(0.dp, extra)
+
+/**
+ * A sideways row in the list, reaching past the list's padding on both sides so its first card has
+ * [Tv.FocusClearance] to grow into (its own [ROW_PADDING] puts it back where it stood).
+ */
+private fun Modifier.rowBleed(): Modifier = bleed(Tv.FocusClearance, Tv.SafeH)
+
+private fun Modifier.bleed(start: Dp, extra: Dp): Modifier = layout { measurable, constraints ->
     if (!constraints.hasBoundedWidth) {
         val placeable = measurable.measure(constraints)
         return@layout layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
     }
-    val more = extra.roundToPx()
+    val before = start.roundToPx()
+    val more = before + extra.roundToPx()
     val placeable = measurable.measure(
         constraints.copy(minWidth = constraints.minWidth + more, maxWidth = constraints.maxWidth + more),
     )
-    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
+    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-before, 0) }
 }
 
 /**
@@ -1150,7 +1174,7 @@ private fun PosterCard(
 @Composable
 private fun DetailsStrip(group: ResultGroup?, chats: Map<Long, ChatBrief>) {
     val s = LocalStrings.current
-    Column(Modifier.fillMaxWidth().height(STRIP).padding(top = 12.dp, end = Tv.SafeH), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().height(STRIP).padding(start = Tv.FocusClearance, top = 12.dp, end = Tv.SafeH), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (group == null) return@Column
         Text(GlobalSearch.titleOf(group), style = MaterialTheme.typography.titleLarge, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(resultFacts(group), style = MaterialTheme.typography.bodyLarge, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
