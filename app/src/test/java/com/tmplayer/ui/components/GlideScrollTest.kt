@@ -2,6 +2,9 @@ package com.tmplayer.ui.components
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlin.math.abs
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
@@ -141,6 +144,43 @@ class GlideScrollTest {
         compose.mainClock.autoAdvance = true
         // Returns only once nothing asks for another frame.
         compose.waitForIdle()
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun aStepUnderAPixelIsNoStep() {
+        var wanted = 0f
+        var spec: BringIntoViewSpec? = null
+        compose.setContent {
+            column = rememberLazyListState()
+            CompositionLocalProvider(
+                LocalBringIntoViewSpec provides object : BringIntoViewSpec {
+                    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = wanted
+                },
+            ) {
+                StepList(column) {
+                    spec = LocalBringIntoViewSpec.current
+                    LazyColumn(Modifier.height(200.dp), state = column) {
+                        items(10) { Box(Modifier.width(100.dp).height(150.dp)) }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val container = column.layoutInfo.viewportSize.height.toFloat()
+        fun asked(distance: Float): Float {
+            wanted = distance
+            return compose.runOnIdle { spec!!.calculateScrollDistance(0f, 10f, container) }
+        }
+        // Under half a pixel the list moves nothing by itself, so the distance is handed on.
+        assertEquals(0.4f, asked(0.4f), 0f)
+        for (distance in listOf(0.6f, -0.6f, 0.99f)) assertEquals(0f, asked(distance), 0f)
+        compose.waitForIdle()
+        assertEquals(0 to 0, place(column))
+        // A pixel and more is still stepped.
+        asked(20f)
+        compose.waitForIdle()
+        assertEquals(0 to 20, place(column))
     }
 
     @Test
