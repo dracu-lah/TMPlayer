@@ -96,6 +96,7 @@ import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.focusFillOver
 import com.tmplayer.ui.nav.BackHandler
@@ -1238,7 +1239,11 @@ internal fun PageBackdrop(
     }
     Box(modifier.clipToBounds()) {
         ArtBackdrop(source, art.then(dragStretch).testTag(DETAIL_ART_LAYER_TAG).fillMaxSize())
-        if (fromStart) Box(Modifier.fillMaxSize().background(Scrims.startLong()))
+        if (fromStart) {
+            // The television's story column runs further across than the fade's own reach.
+            val start = if (tvRowHere()) Scrims.startText(Tv.SafeH + TV_STORY_WIDTH - 6.dp) else Scrims.startLong()
+            Box(Modifier.fillMaxSize().background(start))
+        }
         Box(Modifier.fillMaxSize().background(Scrims.bottomLong(fade)))
     }
 }
