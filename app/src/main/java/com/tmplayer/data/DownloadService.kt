@@ -162,6 +162,13 @@ class DownloadService : Service() {
     @Volatile
     private var job: DownloadJob.Host? = null
 
+    /**
+     * A stop of the job came in since the last start: the system decides whether the job runs again,
+     * so nothing here cancels it (a fetch ending late on its own thread would).
+     */
+    @Volatile
+    private var keepScheduled = false
+
     /** Bound only by [DownloadJob]: the service is not exported. */
     override fun onBind(intent: Intent?): IBinder = Engine()
 
@@ -329,6 +336,7 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // A start means this service is wanted again, whatever the last one decided.
         stopping = false
+        keepScheduled = false
         lastStartId = startId
         // Android gives a few seconds from startForegroundService to this call, whatever the
         // intent turns out to be, so the notification goes up before anything else is decided.
@@ -336,6 +344,12 @@ class DownloadService : Service() {
         if (job != null) {
             passThroughForeground()
         } else if (!goToForeground(ongoing())) {
+            // Pause and Cancel need no foreground: done, and no other row is failed for it.
+            if (intent?.action == ACTION_PAUSE || intent?.action == ACTION_CANCEL) {
+                if (intent.action == ACTION_PAUSE) pause(intent.fileId()) else cancel(intent.fileId())
+                stopWhenIdle()
+                return START_NOT_STICKY
+            }
             // Only a download carries a whole request. A Cancel intent carries a file id and
             // nothing else, and building a row out of that would put a nameless failed video on
             // the screen in answer to somebody pressing Cancel.
@@ -434,6 +448,7 @@ class DownloadService : Service() {
     internal fun attachJob(host: DownloadJob.Host) {
         job = host
         stopping = false
+        keepScheduled = false
         leaveForeground()
         if (holdReason == null) releaseWhenUsable()
         refresh()
@@ -455,6 +470,7 @@ class DownloadService : Service() {
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     internal fun jobStopped(reason: Int): List<Int> {
         job = null
+        keepScheduled = true
         val moving = OfflineDownloads.ordered.filter { it.busy }.map { it.fileId }
         Log.i(TAG, "The download job was stopped (reason $reason), ${moving.size} download(s) on the queue")
         when (reason) {
@@ -504,10 +520,11 @@ class DownloadService : Service() {
      * by the system leaving rows reading "downloading" is the one lie this screen can tell.
      */
     private fun stopMoving() {
+        val fetches = ArrayList<Job>()
         val stopped = synchronized(lock) {
             val ids = running.keys.toList() + waiting.toList() + heldMoves.keys.toList()
-            running.values.forEach { it.cancel() }
-            heldMoves.values.forEach { it.cancel() }
+            fetches += running.values
+            fetches += heldMoves.values
             running.clear()
             waiting.clear()
             heldMoves.clear()
@@ -517,6 +534,8 @@ class DownloadService : Service() {
         // service. The system stopped them, not the viewer: the next opening resumes them (BG-1e).
         (stopped + OfflineDownloads.active.value.values.filter { it.busy }.map { it.fileId })
             .forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused, interrupted = true) }
+        // Cancelled once the rows say so: each one's end pumps the queue from its own thread.
+        fetches.forEach { it.cancel() }
     }
 
     // ---- the queue ---------------------------------------------------------------------------
@@ -636,15 +655,16 @@ class DownloadService : Service() {
             .map { it.fileId }
         if (moving.isEmpty()) return
         Log.i(TAG, "Holding ${moving.size} download(s): $reason")
-        moving.forEach { id ->
-            val job = synchronized(lock) {
+        val fetches = synchronized(lock) {
+            moving.mapNotNull { id ->
                 waiting.remove(id)
                 running.remove(id)
             }
-            job?.cancel()
-            Td.cancelDownloadInBackground(id)
-            OfflineDownloads.stage(id, reason)
         }
+        // The rows first, as in [holdForPlayback]: a fetch's end pumps the queue from its own thread.
+        moving.forEach { OfflineDownloads.stage(it, reason) }
+        fetches.forEach { it.cancel() }
+        moving.forEach { Td.cancelDownloadInBackground(it) }
         refresh()
     }
 
@@ -1218,15 +1238,7 @@ class DownloadService : Service() {
             if (running.isNotEmpty() || waiting.isNotEmpty()) return
         }
         // A video waiting for the player to let go is still this service's to move.
-        if (synchronized(lock) { heldMoves.isNotEmpty() }) {
-            refresh()
-            return
-        }
-        val waitingOnTheWorld = OfflineDownloads.active.value.values.any {
-            it.stage == OfflineDownloads.Stage.Offline || it.stage == OfflineDownloads.Stage.NoWifi ||
-                it.stage == OfflineDownloads.Stage.Yielding
-        }
-        if (waitingOnTheWorld) {
+        if (hasWork()) {
             refresh()
             return
         }
@@ -1239,7 +1251,7 @@ class DownloadService : Service() {
         job = null
         if (host != null) {
             host.finished()
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !keepScheduled &&
             OfflineDownloads.ordered.none { it.interrupted }
         ) {
             // A job still waiting has nothing to run for; one for rows to be resumed stays.
@@ -1252,6 +1264,14 @@ class DownloadService : Service() {
         val _ = runCatching { notifier().cancel(SUMMARY_ID) }
         stopSelf(lastStartId)
     }
+
+    /** Something moving, queued, held for the player, or waiting on the world to change. */
+    internal fun hasWork(): Boolean =
+        synchronized(lock) { running.isNotEmpty() || waiting.isNotEmpty() || heldMoves.isNotEmpty() } ||
+            OfflineDownloads.active.value.values.any {
+                it.stage == OfflineDownloads.Stage.Offline || it.stage == OfflineDownloads.Stage.NoWifi ||
+                    it.stage == OfflineDownloads.Stage.Yielding
+            }
 
     // ---- the notification --------------------------------------------------------------------
 

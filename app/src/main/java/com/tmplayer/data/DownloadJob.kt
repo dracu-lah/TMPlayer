@@ -52,6 +52,12 @@ class DownloadJob : JobService() {
     private var engine: DownloadService? = null
     private var connection: ServiceConnection? = null
 
+    /** For tests: what reads the queue before the service is bound (TDLib is not in a test). */
+    internal var prepare: suspend (Context) -> Boolean? = ::readQueue
+
+    /** For tests: the answer given to [jobFinished]. */
+    internal var onFinished: (again: Boolean) -> Unit = {}
+
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     override fun onStartJob(params: JobParameters): Boolean {
         active = true
@@ -65,23 +71,18 @@ class DownloadJob : JobService() {
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private suspend fun carryOn(params: JobParameters) {
-        // A run that crashes soon after opening starts nothing by itself (SafeMode).
-        if (SafeMode.active) return finish(params, again = false)
-        // The job may be all that started the process: the queue is read before anything runs.
-        Td.start(applicationContext)
-        if (Td.sessionFor(Accounts.stamp, CONNECT_WAIT_MS) == null) {
-            // Signed out has nothing to wait for; anything else is tried again later.
-            val auth = Td.auth.value
-            return finish(params, again = auth == AuthState.Ready || auth == AuthState.Connecting)
-        }
-        OfflineDownloads.restore(applicationContext)
-        if (OfflineDownloads.rowsOwner != Accounts.stamp) return finish(params, again = true)
+        prepare(applicationContext)?.let { return finish(params, again = it) }
         val service = bind() ?: return finish(params, again = true)
         engine = service
         service.attachJob(object : Host {
-            // The service says so from whichever thread found the queue empty.
+            // The service says so from whichever thread found the queue empty. Asked again on the
+            // main thread, where presses arrive: one that came in between keeps the job.
             override fun finished() {
-                val _ = scope.launch { if (engine === service) finish(params, again = false) }
+                val host = this
+                val _ = scope.launch {
+                    if (engine !== service) return@launch
+                    if (service.hasWork()) service.attachJob(host) else finish(params, again = false)
+                }
             }
 
             override fun progress(total: Long, done: Long) {
@@ -89,6 +90,21 @@ class DownloadJob : JobService() {
             }
         })
         service.resumeFromJob(rowsToResume())
+    }
+
+    /** Null when the queue is read and can run, else whether the job is to be tried again. */
+    private suspend fun readQueue(context: Context): Boolean? {
+        // A run that crashes soon after opening starts nothing by itself (SafeMode).
+        if (SafeMode.active) return false
+        // The job may be all that started the process: the queue is read before anything runs.
+        Td.start(context)
+        if (Td.sessionFor(Accounts.stamp, CONNECT_WAIT_MS) == null) {
+            // Signed out has nothing to wait for; anything else is tried again later.
+            val auth = Td.auth.value
+            return auth == AuthState.Ready || auth == AuthState.Connecting
+        }
+        OfflineDownloads.restore(context)
+        return if (OfflineDownloads.rowsOwner == Accounts.stamp) null else true
     }
 
     private suspend fun bind(): DownloadService? {
@@ -116,6 +132,7 @@ class DownloadJob : JobService() {
     private fun finish(params: JobParameters, again: Boolean) {
         active = false
         release()
+        onFinished(again)
         jobFinished(params, again)
     }
 

@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -22,6 +24,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 /** Downloads as a user-initiated data transfer job from Android 14; the foreground service below it. */
 @RunWith(RobolectricTestRunner::class)
@@ -146,6 +149,133 @@ class DownloadJobTest {
         val moving = service.jobStopped(JobParameters.STOP_REASON_QUOTA)
         DownloadJob.stopped = AccountStamp(-1, "other") to moving.toSet()
         assertEquals(emptyList<Int>(), DownloadJob.rowsToResume(flowOf(true)))
+    }
+
+    // ---- the job itself ----
+
+    private val main get() = shadowOf(android.os.Looper.getMainLooper())
+
+    private class Run(val job: DownloadJob, val params: JobParameters) {
+        val finished = mutableListOf<Boolean>()
+
+        fun stop(reason: Int): Boolean {
+            ReflectionHelpers.setField(params, "mStopReason", reason)
+            return job.onStopJob(params)
+        }
+    }
+
+    /** A run of the job, bound to [service], the queue taken as read unless [notReady] says otherwise. */
+    private fun run(service: DownloadService, notReady: Boolean? = null): Run {
+        val intent = Intent(context, DownloadService::class.java)
+        shadowOf(context).setComponentNameAndServiceForBindServiceForIntent(
+            intent,
+            ComponentName(context, DownloadService::class.java),
+            service.onBind(intent),
+        )
+        val job = Robolectric.buildService(DownloadJob::class.java).create().get()
+        job.onBind(Intent())
+        val run = Run(job, ReflectionHelpers.callConstructor(JobParameters::class.java))
+        job.prepare = { notReady }
+        job.onFinished = { run.finished += it }
+        assertTrue(job.onStartJob(run.params))
+        main.idle()
+        return run
+    }
+
+    @Test fun `a queue that cannot be read ends the job with the answer to try again`() {
+        val run = run(started(), notReady = true)
+        assertEquals(listOf(true), run.finished)
+        assertFalse(DownloadJob.active)
+    }
+
+    @Test fun `a stop by the system asks to run again, and that run carries the row on`() {
+        val service = started()
+        val first = run(service)
+        assertTrue(shadowOf(service).isForegroundStopped)
+        assertTrue(first.stop(JobParameters.STOP_REASON_TIMEOUT))
+        assertEquals(OfflineDownloads.Stage.Paused, row().stage)
+        run(service)
+        assertTrue("stage ${row().stage}", row().busy)
+    }
+
+    @Test fun `a stop by the viewer or the app asks for no other run`() {
+        for (reason in listOf(JobParameters.STOP_REASON_USER, JobParameters.STOP_REASON_CANCELLED_BY_APP)) {
+            val service = started()
+            assertFalse(run(service).stop(reason))
+            assertNull(DownloadJob.stopped)
+            service.send(DownloadService.ACTION_CANCEL)
+        }
+    }
+
+    @Test fun `a press before the job has ended keeps the job`() {
+        val service = started()
+        val run = run(service)
+        // The queue found empty on another thread: the job's end waits its turn on the main one.
+        Thread { service.send(DownloadService.ACTION_CANCEL) }.apply { start() }.join()
+        service.onStartCommand(request.intent(context, DownloadService.ACTION_DOWNLOAD), 0, 3)
+        main.idle()
+        assertEquals(emptyList<Boolean>(), run.finished)
+        service.send(DownloadService.ACTION_CANCEL)
+        main.idle()
+        assertEquals(listOf(false), run.finished)
+    }
+
+    @OptIn(InternalCoroutinesApi::class)
+    private fun DownloadService.stagesAtCancel(): MutableList<OfflineDownloads.Stage> {
+        val seen = mutableListOf<OfflineDownloads.Stage>()
+        val fetches = ReflectionHelpers.getField<Map<Int, Job>>(this, "running")
+        assertEquals(setOf(7), fetches.keys)
+        fetches.getValue(7).invokeOnCompletion(onCancelling = true) { seen += row().stage }
+        return seen
+    }
+
+    @Test fun `a stop restages the row before its fetch is cancelled`() {
+        for ((reason, stage) in listOf(
+            JobParameters.STOP_REASON_TIMEOUT to OfflineDownloads.Stage.Paused,
+            JobParameters.STOP_REASON_CONSTRAINT_CONNECTIVITY to OfflineDownloads.Stage.Offline,
+        )) {
+            val service = started()
+            service.attachJob(Told())
+            val seen = service.stagesAtCancel()
+            service.jobStopped(reason)
+            assertEquals(listOf(stage), seen)
+            service.send(DownloadService.ACTION_CANCEL)
+        }
+    }
+
+    @Test fun `nothing late after a stop cancels the job the system will run again`() {
+        val service = started()
+        service.attachJob(Told())
+        service.jobStopped(JobParameters.STOP_REASON_QUOTA)
+        // A fetch ending late, finding the queue empty and nothing marked.
+        OfflineDownloads.stage(7, OfflineDownloads.Stage.Paused)
+        service.resumeFromJob(emptyList())
+        assertNotNull(pending())
+    }
+
+    @Test fun `a refused foreground on Pause or Cancel fails no row`() {
+        val service = started()
+        service.onStartCommand(request.copy(fileId = 8).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 2)
+        service.attachJob(Told())
+        service.jobStopped(JobParameters.STOP_REASON_CONSTRAINT_CONNECTIVITY)
+        shadowOf(service).setThrowInStartForeground(IllegalStateException("not from the background"))
+        service.send(DownloadService.ACTION_PAUSE)
+        assertEquals(OfflineDownloads.Stage.Paused, row().stage)
+        assertEquals(OfflineDownloads.Stage.Offline, OfflineDownloads.active.value.getValue(8).stage)
+        service.send(DownloadService.ACTION_CANCEL)
+        assertNull(OfflineDownloads.active.value[7])
+        assertEquals(OfflineDownloads.Stage.Offline, OfflineDownloads.active.value.getValue(8).stage)
+    }
+
+    @Test fun `after a restart a profile behind its PIN resumes nothing`() = runBlocking {
+        val settings = SettingsStore(context)
+        OfflineDownloads.newDatabase()
+        settings.saveDownloadQueue(listOf(request), database = "db", busy = DownloadBusy(setOf(7), 0))
+        OfflineDownloads.restore(settings, database = "db", beforeMarkers = false)
+        assertTrue(row().interrupted)
+        assertEquals(emptyList<Int>(), DownloadJob.rowsToResume(flowOf(true)))
+        // The same rows with the profile open: it was the PIN that held them.
+        assertEquals(listOf(7), DownloadJob.rowsToResume(flowOf(false)))
     }
 
     @Test fun `the job is declared for the system alone, with its permission`() {
