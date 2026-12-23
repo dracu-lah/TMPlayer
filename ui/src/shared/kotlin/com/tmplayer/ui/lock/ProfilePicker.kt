@@ -107,6 +107,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** [WhoIsWatching]'s focusOn for the Add account tile; no profile has this id. */
+const val ADD_TILE_FOCUS = "add-account-tile"
+
 /**
  * "Who's watching?" (HX88): the profiles of this device as a row of round pictures with their
  * names, then Add account while there is room, on every device the same (phone, tablet, TV,
@@ -154,7 +157,8 @@ fun WhoIsWatching(
         if (busy) return@LaunchedEffect
         withFrameNanos { }
         val target = focusOn?.takeIf { id -> model.tiles.any { it.id == id } } ?: model.tiles.firstOrNull()?.id
-        val _ = runCatching { if (target != null) requester(target).requestFocus() else addFocus.requestFocus() }
+        val add = model.canAdd && focusOn == ADD_TILE_FOCUS
+        val _ = runCatching { if (!add && target != null) requester(target).requestFocus() else addFocus.requestFocus() }
     }
 
     BoxWithConstraints(
