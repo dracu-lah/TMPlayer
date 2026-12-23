@@ -53,7 +53,7 @@ const [channelsOpen, setChannelsOpen] = createSignal(false)
 
 export const openRowMenu = (key: string, title: string) => setMenu({ key, title })
 
-function removeRow(row: RowTarget) {
+export function removeRow(row: RowTarget) {
     setRowOn(row.key, false)
     showToast({ kind: 'success', text: t('home.row_removed', { name: row.title }), action: { label: t('browse.undo'), run: () => setRowOn(row.key, true) } })
 }
