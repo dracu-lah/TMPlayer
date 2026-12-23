@@ -10,7 +10,8 @@ per form factor: `design/ux-system/index.html`.
 
 - **Subtle and short.** Three durations: `Motion.Fast` 100 ms (a press, a focus), `Motion.Normal`
   200 ms (an item entering, a panel), `Motion.Slow` 300 ms (a page, a hero). Nothing is longer:
-  `Motion.standard()` and `Motion.duration()` hold every tween to `Motion.MaxMs` (300).
+  `Motion.standard()` and `Motion.duration()` hold every tween to `Motion.MaxMs` (300). The one
+  exception is the carousel's tint, `Motion.HeroTintMs` (400): a colour wash that moves nothing.
 - **Curves.** `Motion.Standard` (Material's standard easing) for most things, `Motion.Decelerate` for
   arriving, `Motion.Accelerate` for leaving. Springs are Material 3's standard motion scheme, no
   bounce: in a composition `Motion.spatial()` / `Motion.effects()` (snap when motion is off),
@@ -62,8 +63,29 @@ per form factor: `design/ux-system/index.html`.
   over it, one page, TalkBack, and on a television after 60 s without a key. On a television focus on Play does not stop
   it, focus on Details does, and no page turns within 3 s of a key or while OK is down.
   The marks are dots with the page up a long pill that fills over the dwell (`CarouselDots`; a television's have a thin
-  grey border, no rim); the fill holds while paused and is whole where motion is off. It is drawn in the draw phase in its own layer, a pixel a step, at
+  grey border, no rim); the fill holds while paused and is whole where motion is off. Its fill is its own layer, moved a pixel a step, at
   most every 33 ms (80 ms on a `Motion.lowEnd` device).
+  **A turn** (`CarouselTurn.kt`, shared; figures `HeroTurnMotion.of`):
+
+  | Level | Picture | Words | Tint |
+  | --- | --- | --- | --- |
+  | Full | cross-fade `Motion.Normal` | 50 ms behind, fade in `Motion.Normal` | TV: with the fade, same draw; else glides `Motion.HeroTintMs` |
+  | Subtle | fade `Motion.Fast` | with it | with the fade |
+  | Off, system animations off | plain change | plain change | plain change |
+
+  The television cross-fades the picture and brings the words after it, composed once the fade is over. Phone and tablet keep the
+  sliding pager at Full (the finger moves it) and cut with a short fade at Subtle and on a weak
+  device; the desktop cross-fades its one picture. The tint is the picture's mean colour, read off
+  the main thread from the small decoded picture and kept for it (`rememberHeroTint`), mixed into
+  the page's colour no further than the words allow (`heroGround`, 4.5:1), one flat gradient, no blur.
+  The next page's picture is decoded ahead (`PrepareHeroPicture`); one that has not come within
+  a covered (18+) page counts as ready, a failed one is tried again after `HERO_RETRY_MS` (30 s). At Off the
+  colour is read on the spot, so picture and tint are final on the first frame. The wait is `HERO_PICTURE_WAIT_MS` (5 s, from 1 s after the turn so the fetch and decode miss the
+  animation) is passed over, and a turn waits for the one it goes to.
+  **Android 9 and before:** a `graphicsLayer` is a View there, and recording one again costs a second
+  frame. So the pill's fill is a whole pill slid inside a pill-shaped window: a step changes one
+  layer's place and records nothing. Do the same for anything that steps while the screen is at rest.
+
   The phone Home carousel loops continuously in both directions via virtual page cycles on `Motion.HeroTurn`.
   Web: `--parallax`, `--page-enter`, `--page-exit`, `--hero-turn` (a tween standing in for the spring) and `HERO_ADVANCE_MS`.
 - **Television.** Minimal: focus scale and ring, page fades only when allowed, a flat colour pulse for

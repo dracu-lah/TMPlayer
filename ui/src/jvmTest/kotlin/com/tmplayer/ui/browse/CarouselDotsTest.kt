@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
@@ -146,6 +150,28 @@ class CarouselDotsTest {
         assertEquals(composed, changes())
         assertEquals(laidOut, layouts)
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun aStepOfTheFillRecordsNeitherTheMarksNorThePageAgain() {
+        var progress by mutableFloatStateOf(0.25f)
+        var page = 0
+        var marks = 0
+        compose.setContent {
+            Box(Modifier.size(200.dp).drawBehind { page++ }) {
+                CarouselDots(count = 3, current = 1, modifier = Modifier.drawBehind { marks++ }, progress = { progress })
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        val before = page to marks
+        assertTrue("drawn $before", page > 0 && marks > 0)
+        for (step in listOf(0.4f, 0.6f, 0.9f)) {
+            progress = step
+            compose.waitForIdle()
+        }
+        compose.onRoot().captureToImage()
+        assertEquals(before, page to marks)
     }
 
     @Test
