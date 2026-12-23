@@ -111,4 +111,13 @@ class DownloadServiceLocksTest {
         service.onStartCommand(Intent(context, DownloadService::class.java), 0, 3)
         assertFalse(lock().isHeld)
     }
+
+    @Test fun `the system stopping it marks the row, a pause by the viewer does not (BG-1e)`() {
+        val stopped = started()
+        stopped.destroy()
+        assertTrue(OfflineDownloads.active.value.getValue(7).interrupted)
+        OfflineDownloads.forget(7)
+        started().get().send(DownloadService.ACTION_PAUSE)
+        assertFalse(OfflineDownloads.active.value.getValue(7).interrupted)
+    }
 }

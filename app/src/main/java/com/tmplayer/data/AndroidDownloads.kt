@@ -3,6 +3,7 @@ package com.tmplayer.data
 import android.content.Context
 import android.content.Intent
 import com.tmplayer.i18n.L
+import kotlinx.coroutines.flow.first
 
 // The Android half of downloads: how a [DownloadRequest] crosses an intent to reach
 // [DownloadService], and the service as the [DownloadRunner] behind [OfflineDownloads]. The queue,
@@ -101,3 +102,16 @@ fun OfflineDownloads.pauseAll(context: Context) = pauseAll(AndroidDownloadRunner
 fun OfflineDownloads.resumeAll(context: Context) = resumeAll(AndroidDownloadRunner(context))
 
 suspend fun OfflineDownloads.restore(context: Context) = restore(SettingsStore(context))
+
+/**
+ * Resumes what the system stopped (a kill, the service's time running out), once the open profile is
+ * not behind its PIN (BG-1e). Called with the activity on screen; it opens nothing and takes no focus.
+ * The normal resume, so Wi-Fi only, no signal and a playing video still hold them.
+ */
+suspend fun OfflineDownloads.resumeInterrupted(
+    runner: DownloadRunner,
+    hidden: kotlinx.coroutines.flow.Flow<Boolean> = ProfileUnlock.hidden(),
+) {
+    hidden.first { !it }
+    takeInterrupted().forEach { resume(runner, it) }
+}

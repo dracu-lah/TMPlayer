@@ -51,7 +51,28 @@ object OfflineDownloads {
     val databaseChanges: kotlinx.coroutines.flow.SharedFlow<Unit> = _databaseChanges
 
     /** For tests: the rows of a process that just started (none, no owner), without telling the runner. */
-    internal fun resetForTest() = dropRows()
+    internal fun resetForTest() {
+        dropRows()
+        synchronized(this) { interruptedFolders.clear() }
+    }
+
+    /** The profiles whose interrupted downloads this process has already picked up (BG-1e). */
+    private val interruptedFolders = HashSet<String?>()
+
+    /** Endings in a row without a new byte ([DownloadBusy.kills]); guarded by this object. */
+    private var kills = 0
+
+    /** A download got new bytes: true when that clears a count that has to be written down. */
+    fun noteBytes(): Boolean = synchronized(this) { (kills > 0).also { kills = 0 } }
+
+    /**
+     * The rows the system stopped, not the viewer (a kill, the foreground service's time running
+     * out): to be resumed once the app is on screen with their profile open (BG-1e).
+     */
+    fun takeInterrupted(): List<Int> = synchronized(this) {
+        if (rowsOwner != Accounts.stamp) return@synchronized emptyList()
+        ordered.filter { it.interrupted && it.stage == Stage.Paused }.map { it.fileId }
+    }
 
     /**
      * The profile and set of rows [restore] has read the stored queue into, or null: it runs once
@@ -77,6 +98,7 @@ object OfflineDownloads {
             rowsOwner = null
             rowsGeneration++
             restoredFor = null
+            kills = 0
         }
     }
 
@@ -105,7 +127,12 @@ object OfflineDownloads {
      * read together. A write that straddles a session end hands [generation] to
      * [SettingsStore.saveDownloadQueue], which drops it when the rows went meanwhile (HX88).
      */
-    data class PersistSnapshot(val owner: AccountStamp?, val requests: List<DownloadRequest>, val generation: Long)
+    data class PersistSnapshot(
+        val owner: AccountStamp?,
+        val requests: List<DownloadRequest>,
+        val generation: Long,
+        val busy: DownloadBusy = DownloadBusy.NONE,
+    )
 
     /**
      * Removes the row of [fileId] only while the rows are still the set [rows] it was queued in
@@ -117,7 +144,11 @@ object OfflineDownloads {
     }
 
     /** The rows to persist and the profile they are for, read together. */
-    fun persistSnapshot(): PersistSnapshot = synchronized(this) { PersistSnapshot(rowsOwner, ordered.map { it.request }, rowsGeneration) }
+    fun persistSnapshot(): PersistSnapshot = synchronized(this) {
+        val rows = ordered
+        val on = rows.filter { it.busy || (it.interrupted && it.stage == Stage.Paused) }.map { it.fileId }.toSet()
+        PersistSnapshot(rowsOwner, rows.map { it.request }, rowsGeneration, DownloadBusy(on, kills))
+    }
 
     private val persistLock = Mutex()
 
@@ -146,12 +177,12 @@ object OfflineDownloads {
         afterSnapshot: suspend () -> Unit = {},
     ) {
         persistLock.withLock {
-            val (owner, queued, generation) = persistSnapshot()
+            val (owner, queued, generation, busy) = persistSnapshot()
             afterSnapshot()
             if (owner == null) return@withLock
             if (onlyFor != null && (owner != onlyFor.first || generation != onlyFor.second)) return@withLock
             try {
-                settings.saveDownloadQueue(queued, owner = owner, database = database, rowsGeneration = generation)
+                settings.saveDownloadQueue(queued, owner = owner, database = database, rowsGeneration = generation, busy = busy)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (failed: Exception) {
@@ -228,6 +259,8 @@ object OfflineDownloads {
         val movedBytes: Long = 0,
         /** While [stage] is [Stage.Moving], whether the move is waiting for a player to let go. */
         val heldByPlayer: Boolean = false,
+        /** While [stage] is [Stage.Paused], the system stopped it, not the viewer ([takeInterrupted]). */
+        val interrupted: Boolean = false,
     ) {
         val fileId: Int get() = request.fileId
         val title: String get() = request.title
@@ -397,7 +430,9 @@ object OfflineDownloads {
      * Called once at launch. Nothing is fetched: every restored video is [Stage.Paused], with
      * whatever bytes TDLib still has on disk, and it is the Downloads screen that offers to carry
      * on. Restoring them as running would mean a process the system killed for using too much
-     * silently starting to use it again, with the viewer nowhere near the phone.
+     * silently starting to use it again, with the viewer nowhere near the phone. The ones that were
+     * on their way are marked [Progress.interrupted], for the runner to resume with the viewer there
+     * ([takeInterrupted], BG-1e).
      *
      * Called again after each switch and sign in (HX88), and safe to call twice: it runs once for
      * each profile and set of rows ([rowsGeneration]), so a second call (the screen composing again)
@@ -424,6 +459,7 @@ object OfflineDownloads {
         val old = beforeMarkers ?: (database == DATABASE_OF_STORE && Td.databaseFromBeforeMarkers(owner.folder, marker))
         val usable = if (stored.isEmpty() || DatabaseMarker.matches(storedFor, marker, old)) stored else emptyList()
         val live = _active.value
+        val busy = runCatching { settings.downloadBusyNow() }.getOrDefault(DownloadBusy.NONE)
         var order = -usable.size.toLong()
         val restored = usable.filter { it.fileId !in live }.mapNotNull { request ->
             // A file the last run finished and recorded is not a download to offer resuming: the
@@ -453,7 +489,11 @@ object OfflineDownloads {
             // viewer cancelled since.
             if (restoredFor == owner to generation) return@synchronized false
             // What is in memory now wins over what was stored under the same id.
-            _active.value = restored + _active.value
+            // Once per process and profile: a switch back never resumes what it left paused.
+            val marked = if (interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
+            kills = if (marked.isEmpty()) 0 else (busy.kills + 1).coerceAtMost(DownloadBusy.MAX_KILLS)
+            val resumable = if (kills < DownloadBusy.MAX_KILLS) marked else emptySet()
+            _active.value = restored.mapValues { (id, row) -> row.copy(interrupted = id in resumable) } + _active.value
             rowsOwner = owner
             restoredFor = owner to generation
             true
@@ -487,7 +527,7 @@ object OfflineDownloads {
     }
 
     /** Moves one entry to another stage, leaving its figures alone. Absent ids are ignored. */
-    fun stage(fileId: Int, stage: Stage, failure: String? = null) {
+    fun stage(fileId: Int, stage: Stage, failure: String? = null, interrupted: Boolean = false) {
         _active.update { map ->
             val previous = map[fileId] ?: return@update map
             map + (
@@ -500,6 +540,7 @@ object OfflineDownloads {
                     sampledAtMs = if (stage == Stage.Running) previous.sampledAtMs else 0,
                     rateSpanMs = if (stage == Stage.Running) previous.rateSpanMs else 0,
                     heldByPlayer = stage == Stage.Moving && previous.heldByPlayer,
+                    interrupted = interrupted,
                 )
                 )
         }

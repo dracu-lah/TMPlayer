@@ -330,7 +330,10 @@ class DownloadService : Service() {
         }
 
         when (intent?.action) {
-            ACTION_DOWNLOAD -> enqueue(DownloadRequest.from(intent))
+            ACTION_DOWNLOAD -> {
+                notifier().cancel(STOPPED_ID)
+                enqueue(DownloadRequest.from(intent))
+            }
             ACTION_CANCEL -> cancel(intent.fileId())
             ACTION_PAUSE -> pause(intent.fileId())
             ACTION_RESUME -> {
@@ -355,8 +358,8 @@ class DownloadService : Service() {
      * service to have stopped within seconds; if it has not, the system throws a
      * RemoteServiceException and the whole app crashes (Sentry, a Redmi on Android 17). So the
      * notification comes down and the service stops at once. [onDestroy] marks everything that
-     * was moving as paused, so the Downloads screen offers Resume, which starts the service again
-     * with the viewer in the app, as the platform requires.
+     * was moving as paused and interrupted, and the next time the app is on screen it is resumed
+     * (BG-1e), which starts the service again with the viewer in the app, as the platform requires.
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "The system's time for this foreground service is up, stopping (type $fgsType)")
@@ -364,7 +367,20 @@ class DownloadService : Service() {
         locks.release()
         val _ = runCatching { stopForegroundRemoving() }
         val _ = runCatching { notifier().cancel(SUMMARY_ID) }
+        val _ = runCatching { sayStopped() }
         stopSelf()
+    }
+
+    /** Says the downloads are paused (the system's time is up) and leads to them. Opens nothing by itself. */
+    private fun sayStopped() {
+        val count = OfflineDownloads.ordered.count { it.busy }
+        if (count == 0) return
+        val notice = builder()
+            .setContentTitle(L.notifyPaused(count = count))
+            .setContentIntent(AndroidTransferNotifier.openDownloads(this))
+            .setAutoCancel(true)
+            .build()
+        com.tmplayer.data.ProfileNotifications.post(this, STOPPED_ID, notice, com.tmplayer.data.ProfileNotifications.Kind.Result)
     }
 
     override fun onDestroy() {
@@ -383,12 +399,10 @@ class DownloadService : Service() {
             heldMoves.clear()
             ids
         }
-        stopped.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused) }
-        // Rows held for a video that is playing are in none of those lists, and the thing that
-        // would have put them back goes with this service: Paused, so Resume is offered.
-        OfflineDownloads.active.value.values
-            .filter { it.stage == OfflineDownloads.Stage.Yielding }
-            .forEach { OfflineDownloads.stage(it.fileId, OfflineDownloads.Stage.Paused) }
+        // Those, and the rows waiting for a signal or for a player, whose watchers go with this
+        // service. The system stopped them, not the viewer: the next opening resumes them (BG-1e).
+        (stopped + OfflineDownloads.active.value.values.filter { it.busy }.map { it.fileId })
+            .forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused, interrupted = true) }
         scope.cancel()
         super.onDestroy()
     }
@@ -413,7 +427,8 @@ class DownloadService : Service() {
         if (known != null && known.busy) return
         // A paused or failed row started again by hand is the viewer's decision, and it carries on
         // beside a playing video rather than being held again a second later.
-        if (known != null) yielding?.exempt(request.fileId)
+        // One the app resumes by itself (BG-1e) is not: a playing video holds it like any other.
+        if (known != null && !known.interrupted) yielding?.exempt(request.fileId)
 
         // A video asked for while the phone has no signal, or has only the mobile data the viewer
         // said not to use, joins the list already waiting for that to change rather than being
@@ -484,6 +499,12 @@ class DownloadService : Service() {
             Td.cancelDownloadInBackground(id)
             OfflineDownloads.stage(id, OfflineDownloads.Stage.Paused)
         }
+        // A row still waiting to be resumed by itself (BG-1e) is the viewer's to hold too.
+        idsFor(fileId) { it.interrupted }.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused) }
+        // Written down before the service can stop, so a kill right after never resumes it: in the
+        // app's scope, not this service's, which a pause of the last download ends.
+        val app = applicationContext
+        com.tmplayer.App.backgroundScope.launch { OfflineDownloads.persistQueue(SettingsStore(app)) }
     }
 
     /**
@@ -707,6 +728,7 @@ class DownloadService : Service() {
                     StreamPulse.note(System.currentTimeMillis(), owner)
                     lastByte[request.fileId] = SystemClock.elapsedRealtime()
                     stall.byte(SystemClock.elapsedRealtime())
+                    if (OfflineDownloads.noteBytes()) persist()
                 }
                 // Never while a video is open from the network: its own nudge rules (BG-1b).
                 val watching = holdReason == null && !TdByteWindow.anyStreaming() &&
@@ -1483,6 +1505,7 @@ class DownloadService : Service() {
         /** Ties the per-video notifications to the summary, so the shade shows one entry. */
         private const val GROUP = "com.tmplayer.downloads"
         private const val SUMMARY_ID = 4200
+        private const val STOPPED_ID = SUMMARY_ID - 1
 
         /**
          * How many videos are fetched at once.
