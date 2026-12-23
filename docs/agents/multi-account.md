@@ -149,6 +149,11 @@ profile" at the moment it writes:
 
 ## Adding, signing out, removing
 
+- On screen, Add account first shows what it does (`Stage.AddIntro`, `ProfileFlow.add()`):
+  Continue runs `addConfirmed()` (app lock PIN, then the ask while something plays, then the add);
+  Cancel and Back make nothing. The new profile's sign in has a Cancel (`CANCEL_ADD_TAG`, the same
+  as Back), and "Signed in as" is said once its name is known. Pictures:
+  `design/add-account-2026-12-23/`.
 - `add()` refuses a fourth profile (`Full`), checks free space first (`NoSpace` with what is
   needed and what is free), records the profile as `adding`, creates its folders and switches to
   it: TDLib starts over an empty database, which is the normal sign in.

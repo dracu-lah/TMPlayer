@@ -253,7 +253,7 @@ class ProfileFlowSecurityTest {
         val flow = made!!
         assertTrue("the app lock is known", flow.appLockKnown)
         assertFalse("no PIN set, so Add asks none", flow.appLockPin)
-        rule.runOnIdle { flow.add() }
+        rule.runOnIdle { flow.addConfirmed() }
         return k to flow
     }
 

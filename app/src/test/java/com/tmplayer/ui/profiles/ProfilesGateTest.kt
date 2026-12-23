@@ -353,7 +353,7 @@ class ProfilesGateTest {
         show(flow)
         rule.onNodeWithText(HOME).assertExists()
         k.platform.playing = true
-        flow.add()
+        flow.addConfirmed()
         rule.waitForIdle()
         rule.onNodeWithText(L.profilesSwitchPlayTitle(name = L.profilesAdd)).assertExists()
         // The shell stays composed under the panel, so Cancel lands back where it came from.
@@ -440,7 +440,7 @@ class ProfilesGateTest {
         k.base.free = 1L
         val flow = k.flow()
         show(flow)
-        flow.add()
+        flow.addConfirmed()
         rule.waitUntil(15_000) { k.platform.resumed == 1 }
         rule.waitForIdle()
         rule.onNodeWithText(L.profilesNoSpaceTitle).assertExists()
@@ -452,7 +452,7 @@ class ProfilesGateTest {
         val k = ProfileKit("Asha", "Ben", "Cleo").also { kit = it }
         val flow = k.flow()
         show(flow)
-        flow.add()
+        flow.addConfirmed()
         rule.waitUntil(15_000) { k.platform.resumed == 1 }
     }
 

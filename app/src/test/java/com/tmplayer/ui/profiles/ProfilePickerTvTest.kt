@@ -187,7 +187,7 @@ class ProfilePickerTvTest {
         show(flow)
         tile("Asha").assertIsFocused()
         // Add account at the limit: the notice says so.
-        flow.add()
+        flow.addConfirmed()
         rule.waitUntil(15_000) { flow.notice != null }
         rule.waitForIdle()
         rule.onNodeWithText(L.commonOk).assertIsFocused()

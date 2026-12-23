@@ -1,10 +1,23 @@
 package com.tmplayer.ui.lock
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import com.tmplayer.data.DeviceForm
+import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.Tv
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.snapshotFlow
 import com.tmplayer.ui.components.IndeterminateSpinner
@@ -144,6 +157,9 @@ class ProfileFlow(
         data class ConfirmSwitch(val id: String?, val playing: Boolean) : Stage
         data class ConfirmSignOut(val id: String) : Stage
         data class Recoverable(val id: String, val reason: ProfileState.Reason) : Stage
+
+        /** Add account was pressed: what it does, with Continue and Cancel, before anything happens. */
+        data object AddIntro : Stage
 
         /** The app lock's PIN before [then], which acts on [id] (null for Add account). */
         data class AppPin(val id: String?, val then: Guarded) : Stage
@@ -362,6 +378,7 @@ class ProfileFlow(
     fun listen() {
         if (listening) return
         listening = true
+        scope.launch { sayNewSignIns() }
         scope.launch {
             switcher.events.collect { event ->
                 when (event) {
@@ -370,6 +387,23 @@ class ProfileFlow(
                         L.profilesSameAccountBody(name = event.existing.shownName.ifBlank { L.profilesUnnamed(number = 1) }),
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * "Signed in as" once, when a profile Add account made gets its sign in and Telegram says who
+     * it is. A refused one (the same account twice) never gets a name, so nothing is said.
+     */
+    private suspend fun sayNewSignIns() {
+        val waiting = HashSet<String>()
+        switcher.profiles.collect { list ->
+            list.profiles.forEach { if (it.adding && !it.signedIn) waiting += it.id }
+            val open = list.active ?: return@collect
+            if (open.id in waiting && open.signedIn && open.shownName.isNotBlank()) {
+                waiting -= open.id
+                runCatching { platform.say(L.settingsSignedInAs(name = open.shownName)) }
+                    .onFailure { Logger.w(TAG, "the new sign in could not be said", it) }
             }
         }
     }
@@ -482,26 +516,42 @@ class ProfileFlow(
         }
     }
 
-    /** Add account: a fresh profile on the normal sign in, after asking when something runs. */
+    /**
+     * Add account pressed: the page that says what it does ([Stage.AddIntro]). Nothing is made or
+     * stopped until its Continue ([addConfirmed]), which asks what the add has always asked.
+     */
     fun add() {
-        // Already under way: its line is up (over the shell, or on the picker), nothing to add twice.
-        if (adding) return
-        // The open profile is the one being added, still on its sign in: the picker closes onto that
-        // sign in rather than making another half made profile beside it.
-        if (status == null && onHalfMadeProfile()) {
-            close()
-            return
-        }
-        // Another switch or sign out runs: said, never a press that does nothing.
-        if (status != null) {
-            notice = Notice(L.profilesAdd, L.profilesAddBusy, retry = ::addAfterWork)
-            return
-        }
+        if (mayAdd()) stage = Stage.AddIntro
+    }
+
+    /** Continue on that page: a fresh profile on the normal sign in, the app lock's PIN first, then asking when something runs. */
+    fun addConfirmed() {
+        if (!mayAdd()) return
         if (appLockPin) {
             stage = Stage.AppPin(null, Guarded.Add)
             return
         }
+        stage = Stage.Picker
         addChecked()
+    }
+
+    /** Whether an add can start now; where it cannot, this says why (or goes to the sign in already under way). */
+    private fun mayAdd(): Boolean {
+        // Already under way: its line is up (over the shell, or on the picker), nothing to add twice.
+        if (adding) return false
+        // The open profile is the one being added, still on its sign in: the picker closes onto that
+        // sign in rather than making another half made profile beside it.
+        if (status == null && onHalfMadeProfile()) {
+            close()
+            return false
+        }
+        // Another switch or sign out runs: said, never a press that does nothing.
+        if (status != null) {
+            stage = Stage.Picker
+            notice = Notice(L.profilesAdd, L.profilesAddBusy, retry = ::addAfterWork)
+            return false
+        }
+        return true
     }
 
     private fun addChecked() {
@@ -748,7 +798,8 @@ class ProfileFlow(
      */
     private fun addAfterWork() {
         val last = running
-        if (last == null || last.isCompleted) add() else scope.launch { last.join(); add() }
+        // What it does was said before the first try: Try again goes straight on.
+        if (last == null || last.isCompleted) addConfirmed() else scope.launch { last.join(); addConfirmed() }
     }
 
     private fun addNow() {
@@ -1067,8 +1118,41 @@ fun ProfilesGate(
                     val _ = runCatching { if (!shellFocus.restoreFocusedChild()) shellFocus.requestFocus() }
                 }
                 com.tmplayer.ui.browse.CoversHome(overlayUp)
+                // The profile a switch opens comes in softly; the one there at start does not.
+                val firstShown = remember { list.activeId }
                 Box(Modifier.fillMaxSize().focusRequester(shellFocus).focusGroup()) {
-                    key(list.activeId) { content() }
+                    key(list.activeId) {
+                        Box(Modifier.fillMaxSize().then(if (list.activeId == firstShown) Modifier else Modifier.fadeInOnce())) {
+                            content()
+                        }
+                    }
+                }
+                // Add account's sign in: the way back is on the screen, not only on the Back key.
+                val addedSignIn = several && signInStep && list.switchingTo == null &&
+                    list.active?.let { it.adding && !it.signedIn } == true
+                if (addedSignIn && !flow.adding && flow.stage == ProfileFlow.Stage.Picker && !appShut) {
+                    // Top end: the phone's sign in has its own Back arrow at the start. The desktop's own window
+                    // buttons are at the top end, so there it stands at the start, under the title bar.
+                    val form = deviceForm()
+                    ProfileButton(
+                        label = L.commonCancel,
+                        onClick = flow::backFromSignIn,
+                        icon = TmIcons.Close,
+                        modifier = Modifier
+                            .align(if (form == DeviceForm.Desktop) Alignment.TopStart else Alignment.TopEnd)
+                            .safeDrawingPadding()
+                            .padding(
+                                horizontal = if (form == DeviceForm.Tv) Tv.SafeH else 16.dp,
+                                vertical = when (form) {
+                                    DeviceForm.Tv -> Tv.SafeV
+                                    DeviceForm.Desktop -> 48.dp
+                                    else -> 0.dp
+                                },
+                            )
+                            // Down goes back into the sign in: the search alone found nothing under this corner.
+                            .focusProperties { down = shellFocus }
+                            .testTag(CANCEL_ADD_TAG),
+                    )
                 }
                 // A profile on its sign in with others beside it: Back gives up an Add account (the
                 // profile it was pressed in opens again), and otherwise brings the picker.
@@ -1089,6 +1173,7 @@ fun ProfilesGate(
                 if (!lockKnown && stage is ProfileFlow.Stage.AppPin && stage.then == ProfileFlow.Guarded.Add && stage.id == null) {
                     AddingPanel(flow, onCancel = { flow.cancelAppPin(null, ProfileFlow.Guarded.Add) })
                 }
+                if (!lockKnown && stage == ProfileFlow.Stage.AddIntro) AddingPanel(flow, onCancel = { flow.back() })
             }
         }
         // A sign out Telegram is slow to answer: the way out is on screen, not waited for.
@@ -1123,6 +1208,49 @@ fun profileShellShown(flow: ProfileFlow?): Boolean {
     val unlockedId by ProfileUnlock.unlockedId.collectAsState()
     val show = ProfilePicker.atLaunch(list) && (flow.asked || !flow.entered)
     return !show && !ProfileUnlock.needsUnlock(list, unlockedId)
+}
+
+/** Cancel on the sign in of a profile Add account made. */
+const val CANCEL_ADD_TAG = "cancel-add-account"
+
+/**
+ * What Add account does, before it does it: the new account is kept apart, [current] (null when
+ * nobody is signed in) stays signed in, and the sign in comes next. Continue has the remote;
+ * Cancel is one press below it, and Back.
+ */
+@Composable
+fun AddAccountIntro(current: String?, onContinue: () -> Unit, onCancel: () -> Unit) {
+    ProfilePanel(
+        title = L.profilesAdd,
+        actions = listOf(
+            PanelAction(L.mainSafeContinue, onContinue, primary = true),
+            PanelAction(L.commonCancel, onCancel),
+        ),
+        onDismiss = onCancel,
+        header = {
+            Box(
+                Modifier.padding(bottom = 12.dp).size(56.dp).background(Tone.surfaceHigh, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(TmIcons.PersonAdd, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(28.dp))
+            }
+        },
+        extra = {
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                IntroLine(TmIcons.History, L.profilesAddOwn)
+                if (current != null) IntroLine(TmIcons.Check, L.profilesAddStays(name = current))
+                IntroLine(TmIcons.Phone, L.profilesAddNext)
+            }
+        },
+    )
+}
+
+@Composable
+private fun IntroLine(icon: ImageVector, text: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, contentDescription = null, tint = Tone.muted, modifier = Modifier.size(20.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Tone.text)
+    }
 }
 
 /**
@@ -1263,6 +1391,12 @@ fun ProfileFlowScreen(flow: ProfileFlow, list: AccountList, signInStep: Boolean)
     val tile = { id: String -> model.tiles.firstOrNull { it.id == id } }
     when (val stage = flow.stage) {
         ProfileFlow.Stage.Picker -> Unit
+        ProfileFlow.Stage.AddIntro -> AddAccountIntro(
+            // Said only of an account that is signed in: not of one whose login ended.
+            current = flow.nameOf(list.activeId).takeIf { !signInStep },
+            onContinue = flow::addConfirmed,
+            onCancel = { flow.back() },
+        )
         // Keyed on the stage: one profile's digits or wait never carry over to the next pad.
         is ProfileFlow.Stage.Pin -> key(stage) {
             val name = flow.nameOf(stage.id)
