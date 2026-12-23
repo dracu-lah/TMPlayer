@@ -12,6 +12,7 @@ import { form } from '../form'
 import { sheetGroups, type SheetRow } from './playerKeys'
 import { MAX_TIME_TEXT, parseTime } from './timeEntry'
 import './keys.css'
+import { swipeAway } from './chrome/swipeAway'
 
 type Key = Parameters<typeof t>[0]
 /** A catalog key held as a plain string (the key table is pure and names them so). */
@@ -32,9 +33,9 @@ export function Menu(props: { anchor: DOMRect | null; root: HTMLElement; below?:
         const a = props.anchor
         if (!a) return {}
         const right = Math.max(8, r.right - a.right)
-        if (props.below) return { top: `${a.bottom - r.top + 4}px`, right: `${right}px` }
+        if (props.below) return { top: `${a.bottom - r.top + 4}px`, right: `${right}px`, 'transform-origin': 'top right' }
         const left = Math.max(8, Math.min(a.left - r.left, r.width - 248))
-        return { bottom: `${r.bottom - a.top + 8}px`, left: `${left}px` }
+        return { bottom: `${r.bottom - a.top + 8}px`, left: `${left}px`, 'transform-origin': 'bottom left' }
     }
     onMount(() => (el.querySelector<HTMLElement>(variant() === 'tv' ? '[aria-checked=true]:not(:disabled), button:not(:disabled)' : 'button:not(:disabled)')?.focus({ preventScroll: true })))
     return (
@@ -77,7 +78,14 @@ export function Panel(props: { title: string; page: string; onClose: () => void;
     return (
         <>
             <div class="pc-dismiss" onClick={props.onClose} onContextMenu={(e) => (e.preventDefault(), props.onClose())} />
-            <div ref={el} class="pc-panel" classList={{ opening }} role="dialog" aria-label={props.title} data-shot="panel" onKeyDown={(e) => menuKeys(e, el)}>
+            <div
+                ref={(node) => {
+                    el = node
+                    swipeAway(node, { way: () => ({ axis: 'x', sign: node.matches(':dir(rtl)') ? -1 : 1 }), onAway: () => props.onClose() })
+                }}
+                class="pc-panel"
+                classList={{ opening }}
+                role="dialog" aria-label={props.title} data-shot="panel" onKeyDown={(e) => menuKeys(e, el)}>
                 <div class="pc-panel-head">
                     <Show when={props.onBack} fallback={<h2>{props.title}</h2>}>
                         <button type="button" class="pc-panel-back" aria-label={t('common.back')} onClick={props.onBack!}>
@@ -191,7 +199,16 @@ export function PhoneSheet(props: { title: string; note?: string; onClose: () =>
     createEffect(on(() => props.title, () => queueMicrotask(() => el.querySelector<HTMLElement>('.pc-sheet-body [aria-checked=true], .pc-sheet-body button, button')?.focus({ preventScroll: true }))))
     return (
         <div class="pc-sheet-scrim" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
-            <div ref={el} class={`pc-sheet ${props.class ?? ''}`} role="dialog" aria-label={props.title}>
+            <div
+                ref={(node) => {
+                    el = node
+                    // Pulled down by its head, so the list under it still scrolls.
+                    swipeAway(node, { way: (e) => ((e.target as Element).closest('.pc-sheet-head') ? { axis: 'y', sign: 1 } : null), onAway: () => props.onClose() })
+                }}
+                class={`pc-sheet ${props.class ?? ''}`}
+                role="dialog"
+                aria-label={props.title}
+            >
                 <div class="pc-sheet-head">
                     <Show when={props.onBack}>
                         <button type="button" class="pc-sheet-close" aria-label={t('common.back')} title={t('common.back')} onClick={props.onBack!}>
