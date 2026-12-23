@@ -62,8 +62,8 @@ per form factor: `design/ux-system/index.html`.
   slide). It stops for Reduce motion or system animations off, the pause button (web), focus or touch on it, something
   over it, one page, TalkBack, and on a television after 60 s without a key. On a television focus on Play does not stop
   it, focus on Details does, and no page turns within 3 s of a key or while OK is down.
-  The marks are dots with the page up a long pill that fills over the dwell (`CarouselDots`; a television's have a thin
-  grey border, no rim); the fill holds while paused and is whole where motion is off. Its fill is its own layer, moved a pixel a step, at
+  The marks are dots with the page up a long pill that fills over the dwell (`CarouselDots`; a television's are larger,
+  with no border or rim); the fill holds while paused and is whole where motion is off. Its fill is its own layer, moved a pixel a step, at
   most every 33 ms (80 ms on a `Motion.lowEnd` device).
   **A turn** (`CarouselTurn.kt`, shared; figures `HeroTurnMotion.of`):
 

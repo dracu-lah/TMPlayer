@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -205,7 +203,7 @@ fun CarouselDots(
     modifier: Modifier = Modifier,
     onPick: ((Int) -> Unit)? = null,
     focusable: Boolean = true,
-    /** Ten-foot marks for a television, where a 6 dp dot is lost: 8 dp dots, a 28 dp pill, each with a thin grey border. */
+    /** Ten-foot marks for a television, where a 6 dp dot is lost: 8 dp dots and a 28 dp pill. */
     large: Boolean = false,
     progress: (() -> Float)? = null,
     offAlpha: Float = if (large) TV_OFF_ALPHA else OFF_ALPHA,
@@ -223,7 +221,6 @@ fun CarouselDots(
     val moving = rememberMotionAllowed()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val track = Tone.text.copy(alpha = offAlpha)
-    val edge = Tone.MarkEdge
     val half = if (large) TV_DOT_GAP / 2 else DOT_GAP / 2
     // Animation states read only while drawing: a frame of a turn redraws the row and
     // neither recomposes nor lays out anything.
@@ -247,11 +244,6 @@ fun CarouselDots(
                     // Under a filling pill only the track: the fill is a layer of its own ([Dot]).
                     val ink = if (page == current && progress != null) track else mark.ink.value
                     drawRoundRect(ink, Offset(left, top), Size(w, dot.toFloat()), corner)
-                    if (large && !(page == current && progress != null)) {
-                        // Inside the mark, so it takes no room and still reads on a bright picture.
-                        val line = TV_DOT_EDGE.toPx()
-                        drawRoundRect(edge, Offset(left + line / 2, top + line / 2), Size(w - line, dot - line), CornerRadius((dot - line) / 2f), style = Stroke(line))
-                    }
                     x += w + gap * 2
                 }
             },
@@ -270,7 +262,6 @@ fun CarouselDots(
                 height = size,
                 fill = progress?.takeIf { on }?.let { p -> { dotFill(p(), moving) } },
                 ink = { mark.ink.value },
-                edge = if (large) edge else null,
                 side = half,
             )
         }
@@ -385,8 +376,6 @@ private fun Dot(
     /** The share of this mark filled right now; only the page up's, while the dwell runs. */
     fill: (() -> Float)?,
     ink: () -> Color,
-    /** The thin border of a television's mark, over the fill; null for none. */
-    edge: Color?,
     side: Dp,
 ) {
     Box(
@@ -413,7 +402,7 @@ private fun Dot(
         if (fill == null) {
             Spacer(Modifier.width(width).height(height))
         } else {
-            PillFill(width, height, fill, ink, edge)
+            PillFill(width, height, fill, ink)
         }
     }
 }
@@ -425,7 +414,7 @@ private fun Dot(
  * frame), and the leading end of a short fill keeps the pill's round shape.
  */
 @Composable
-private fun PillFill(width: Dp, height: Dp, fill: () -> Float, ink: () -> Color, edge: Color?) {
+private fun PillFill(width: Dp, height: Dp, fill: () -> Float, ink: () -> Color) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         Modifier
@@ -433,18 +422,6 @@ private fun PillFill(width: Dp, height: Dp, fill: () -> Float, ink: () -> Color,
             .height(height)
             .testTag(DOT_FILL_TAG)
             .semantics { this[DotFillFraction] = fill }
-            .then(
-                if (edge == null) {
-                    Modifier
-                } else {
-                    Modifier.drawWithContent {
-                        drawContent()
-                        // Inside the mark, so it takes no room and still reads on a bright picture.
-                        val line = TV_DOT_EDGE.toPx()
-                        drawRoundRect(edge, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius((size.height - line) / 2f), style = Stroke(line))
-                    }
-                },
-            )
             .graphicsLayer {
                 shape = CircleShape
                 clip = true
@@ -483,10 +460,9 @@ internal val HERO_DOT_PILL_WIDTH = 24.dp
 internal val TV_HERO_DOT_PILL_WIDTH = 28.dp
 private val DOT_GAP = 6.dp
 
-/** The television's marks, seen from the sofa: each on a faint edge of the page's ground, so it reads on a bright picture. */
+/** The television's marks, larger to be seen from the sofa. */
 private val TV_DOT_SIZE = 8.dp
 private val TV_DOT_GAP = 8.dp
-private val TV_DOT_EDGE = 1.dp
 private const val TV_OFF_ALPHA = 0.55f
 
 /** Above and below each mark, so a pointer or a finger has something to hit. */
