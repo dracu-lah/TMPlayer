@@ -502,7 +502,7 @@ export function SignIn() {
                                 autofocus={!tv}
                             />
                         </div>
-                        <Show when={country() && sentNat()}>
+                        <Show when={dial() && sentNat()}>
                             <p class="phone-sent">{t('errors.phone_sent', { number: `\u2066${sentShown()}\u2069` })}</p>
                         </Show>
                         <Show when={tv}>
