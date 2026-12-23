@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Background
+import com.tmplayer.data.isCurrent
 import com.tmplayer.data.Account
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.FolderBooks
@@ -46,6 +47,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -149,6 +152,20 @@ class ChatListViewModel(
                 publish()
                 readMissing()
             }
+        }
+        // A folder added whole is kept current: its members are read while one is followed.
+        viewModelScope.launch {
+            com.tmplayer.data.AddedChats.choice
+                .map { it.mode == com.tmplayer.data.AddedMode.Picked && it.folders.isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { followed ->
+                    when {
+                        !followed -> unwantFolders(FolderReader.Followed)
+                        // Before the list is in, the load reads them after it.
+                        chats == null -> folderReads.want(FolderReader.Followed)
+                        else -> wantFolders(FolderReader.Followed)
+                    }
+                }
         }
         // The stars, because a starred chat the viewer did not add still belongs on Favourites
         // (HX86): a star added or taken off changes who is in [BrowseData.withStarred].
@@ -456,7 +473,8 @@ class ChatListViewModel(
      * picker asked). Rows already held are kept whatever this says.
      */
     private fun wanted(): Set<Long>? {
-        val picks = com.tmplayer.data.AddedChats.choice.value.ids ?: return null
+        // The gate's own list, the followed folders' members included.
+        val picks = com.tmplayer.data.AddedChats.ids.value ?: return null
         return if (everyChat) null else picks + starred + alsoWanted
     }
 
@@ -500,7 +518,7 @@ class ChatListViewModel(
     fun wantEveryChat() {
         if (everyChat) return
         everyChat = true
-        if (com.tmplayer.data.AddedChats.choice.value.ids == null) return
+        if (com.tmplayer.data.AddedChats.ids.value == null) return
         moreJob?.cancel()
         load()
     }
@@ -816,7 +834,14 @@ class ChatListViewModel(
         viewModelScope.launch {
             source.folderLists.collect { infos ->
                 val stamp = Accounts.stamp
-                viewModelScope.launch(bookWrites) { FolderBooks.update(stamp) { it.withInfo(infos) } }
+                viewModelScope.launch(bookWrites) {
+                    // A folder the book had and Telegram no longer lists was deleted: it is no
+                    // longer followed, so a later folder with its id starts from nothing.
+                    val there = infos.mapTo(HashSet()) { it.id }
+                    val gone = if (infos.isEmpty()) emptySet() else FolderBooks.load().folders.map { it.id }.filterTo(HashSet()) { it !in there }
+                    FolderBooks.update(stamp) { it.withInfo(infos) }
+                    if (gone.isNotEmpty() && stamp.isCurrent) settings?.dropAddedFolders(gone)
+                }
             }
         }
     }

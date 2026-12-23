@@ -232,11 +232,14 @@ fun EmptyNote(
     /** The one way on, drawn as a button under the line, as [StateBox] draws an empty state's action. */
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    secondLabel: String? = null,
+    onSecondAction: (() -> Unit)? = null,
 ) {
     Centred {
         EmptyArt(icon, modifier = Modifier.padding(bottom = 4.dp))
         Text(text, color = Tone.muted, textAlign = TextAlign.Center)
         if (actionLabel != null && onAction != null) PressOutlinedButton(onClick = onAction) { Text(actionLabel) }
+        if (secondLabel != null && onSecondAction != null) PressOutlinedButton(onClick = onSecondAction) { Text(secondLabel) }
     }
 }
 

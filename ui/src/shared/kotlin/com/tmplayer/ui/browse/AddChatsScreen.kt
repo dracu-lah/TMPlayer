@@ -994,15 +994,19 @@ private class PickScreen(
             }
         }
         // A folder is a set the viewer made in Telegram, so it can be taken whole with one press (HX29):
-        // the chats listed here and no others, a large folder after a question. Not Select all over the account.
-        if (folderId != null && folderRead == FolderRead.Loaded && visible.size >= 2) {
+        // its chats here and the ones it gains later, a large folder after a question. Not Select all over the account.
+        val folder = folderId?.let { id -> lst.pickable.firstOrNull { it.id == id } }
+        val members = if (folder == null) emptySet() else chats.asSequence().filter { folder.id in it.folderIds }.mapTo(LinkedHashSet()) { it.id }
+        if (folder != null && folderRead == FolderRead.Loaded && members.isNotEmpty()) {
             item(key = "folder-all") {
-                val every = visible.all { it in state.ticked }
-                val words = if (every) s.pickerRemoveThese(visible.size) else s.pickerAddThese(visible.size)
-                SetupButton(
-                    words,
+                val on = state.followed.any { it.id == folder.id }
+                SwitchRow(
+                    title = s.pickerWholeFolder,
+                    detail = s.pickerWholeFolderDetail(members.size),
+                    on = on,
+                    tv = tv,
                     modifier = Modifier
-                        .padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp)
+                        .padding(bottom = 10.dp)
                         .onFocusChanged { ui.onBandButton = it.hasFocus }
                         .onPreviewKeyEvent { event ->
                             val end = if (rtl) Key.DirectionLeft else Key.DirectionRight
@@ -1014,11 +1018,14 @@ private class PickScreen(
                                 else -> false
                             }
                         },
-                    onClick = {
+                    onToggle = {
+                        val elsewhere = chats.asSequence()
+                            .filter { chat -> state.followed.any { it.id != folder.id && it.id in chat.folderIds } }
+                            .mapTo(HashSet()) { it.id }
                         when {
-                            every -> { tick(false); model.clear(visible) }
-                            ChatPicking.needsConfirm(model.adding(visible)) -> ui.asking = Ask.AddMany(visible)
-                            else -> { tick(true); model.selectAll(visible) }
+                            on -> { tick(false); model.unfollowFolder(folder.id, members, elsewhere) }
+                            ChatPicking.needsConfirm(model.adding(members)) -> ui.asking = Ask.AddMany(members, folder)
+                            else -> { tick(true); model.followFolder(folder, members) }
                         }
                     },
                 )
@@ -1166,7 +1173,7 @@ private class PickScreen(
                 action = s.pickerConfirmYes,
                 onYes = {
                     ui.asking = null
-                    model.selectAll(question.ids)
+                    model.followFolder(question.folder, question.ids)
                 },
                 onNo = { ui.asking = null },
             )
@@ -1652,6 +1659,15 @@ private const val DISABLED_ROW_ALPHA = 0.55f
 @Composable
 private fun AllChatsSwitch(on: Boolean, tv: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
+    // On, the line the greyed controls point at; off, what turning it on does. One place, so the
+    // switch stays two lines tall at a large font (HX86).
+    SwitchRow(s.pickerAllChatsSwitch, if (on) s.pickerAllChatsOn else s.pickerAllChatsDetail, on, tv, onToggle, modifier)
+}
+
+/** A switch with its name and one line under it, the whole row the target. */
+@Composable
+private fun SwitchRow(title: String, detail: String, on: Boolean, tv: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val round = RoundedCornerShape(Corner.Large)
@@ -1680,14 +1696,12 @@ private fun AllChatsSwitch(on: Boolean, tv: Boolean, onToggle: () -> Unit, modif
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                s.pickerAllChatsSwitch,
+                title,
                 style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                 color = if (focused) Tone.onFocusFill else Tone.text,
             )
-            // On, the line the greyed controls point at; off, what turning it on does. One place, so the
-            // switch stays two lines tall at a large font (HX86).
             Text(
-                if (on) s.pickerAllChatsOn else s.pickerAllChatsDetail,
+                detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (focused) Tone.onFocusFill else Tone.muted,
             )
@@ -1704,7 +1718,7 @@ private sealed interface Ask {
     data object Discard : Ask
     data object Leave : Ask
     /** Taking a large folder whole (HX29): the chats it would add, asked about before they are ticked. */
-    data class AddMany(val ids: Set<Long>) : Ask
+    data class AddMany(val ids: Set<Long>, val folder: ChatFolderSummary) : Ask
 }
 
 /**

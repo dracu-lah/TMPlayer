@@ -438,6 +438,9 @@ enum class EmptyTabNext {
 
     /** Back to every chat, with Telegram's filters cleared. */
     GoToChats,
+
+    /** A folder with chats and none of them added: "Add folder", beside "Choose chats". */
+    AddFolder,
 }
 
 /**
@@ -447,6 +450,7 @@ enum class EmptyTabNext {
  * History tabs) offers Go to Chats, and a page that is already every chat offers nothing.
  *
  * @param folderRead how the chosen folder chip's members were read, or null when no folder is chosen.
+ * @param noneAdded the chosen folder has chats and none of them is added ([noneAdded]).
  */
 fun emptyTabNext(
     tab: BrowseSection,
@@ -454,9 +458,11 @@ fun emptyTabNext(
     filter: ChatFilter = ChatFilter.All,
     history: HistoryTab? = null,
     folderRead: FolderRead? = null,
+    noneAdded: Boolean = false,
 ): EmptyTabNext = when {
     query.isNotBlank() -> EmptyTabNext.SearchAllChats
     history != null -> EmptyTabNext.GoToChats
+    tab.isChats && folderRead != null && noneAdded -> EmptyTabNext.AddFolder
     tab.isChats && folderRead == FolderRead.NotLoaded -> EmptyTabNext.ReadFoldersAgain
     tab.isChats && folderRead == FolderRead.Loading -> EmptyTabNext.None
     tab.isChats && folderRead != null -> EmptyTabNext.GoToChats

@@ -211,7 +211,8 @@ fun ChatsPage(
             val visible = com.tmplayer.ui.browse.rememberFilteredChats(data.chatsFor(section), section, favourites, query, filter, sort, chatFolder)
             if (visible.isEmpty()) {
                 val folderRead = chatFolder?.let { folderStatus.read(it) }
-                val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead)
+                val noneAdded = com.tmplayer.ui.browse.rememberFolderNoneAdded(chatFolder)
+                val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead, noneAdded = noneAdded != null)
                 EmptyNote(
                     icon = when {
                         favouritesOnly && query.isBlank() -> TmIcons.StarOutline
@@ -220,6 +221,8 @@ fun ChatsPage(
                     text = when {
                         query.isNotBlank() -> s.chatsNoMatch(query)
                         favouritesOnly -> s.chatsFavouritesEmpty
+                        next == com.tmplayer.ui.browse.EmptyTabNext.AddFolder && noneAdded != null ->
+                            s.browseFolderNoneAdded(name = noneAdded.name, count = noneAdded.members.size) + "\n" + s.browseFolderNoneAddedBlurb
                         folderRead == com.tmplayer.ui.browse.FolderRead.Loading -> s.browseFolderLoading
                         folderRead == com.tmplayer.ui.browse.FolderRead.NotLoaded -> s.browseFolderNotLoaded
                         folderRead != null -> s.browseEmptyFolder
@@ -232,12 +235,17 @@ fun ChatsPage(
                         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> s.searchAllChats
                         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> s.commonTryAgain
                         com.tmplayer.ui.browse.EmptyTabNext.GoToChats -> s.browseGoToChats
+                        com.tmplayer.ui.browse.EmptyTabNext.AddFolder -> s.browseAddFolder
                         com.tmplayer.ui.browse.EmptyTabNext.None -> null
                     },
+                    secondLabel = if (next == com.tmplayer.ui.browse.EmptyTabNext.AddFolder) s.pickerChooseChats else null,
+                    onSecondAction = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
                     onAction = {
                         when (next) {
                             com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> state.searchEverywhere(query)
                             com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> model.retryFolders()
+                            com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
+                                noneAdded?.let { com.tmplayer.ui.browse.addWholeFolder(state.settings, it, data.chatsFor(section)) }
                             else -> {
                                 state.chatFilter = ChatFilter.All
                                 state.chatFolder = null

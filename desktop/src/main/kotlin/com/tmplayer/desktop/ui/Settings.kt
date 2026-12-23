@@ -889,7 +889,15 @@ private fun KidsChatsDialog(
             Column(Modifier.widthIn(max = 520.dp)) {
                 Text(s.lockAllowedChatsNote, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                 val scroll = rememberScrollState()
+                val folderBook by com.tmplayer.data.FolderBooks.book.collectAsState()
                 Column(Modifier.padding(top = 12.dp).heightIn(max = 420.dp).verticalScroll(scroll)) {
+                    com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen).forEach { folder ->
+                        val members = folder.members.orEmpty()
+                        TextButton(onClick = { scope.launch { settings.setKidsChats(chosen + members) } }) {
+                            Text(folder.info.title + ": " + s.lockAllowFolder(members.size))
+                        }
+                        Text(s.lockAllowFolderNote, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+                    }
                     every.forEach { chat ->
                         val ticked = chat.id in chosen
                         Row(

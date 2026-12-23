@@ -411,10 +411,10 @@ class AddChatsTvKeysTest {
         // Up from the first row is the folder's one button.
         settle(activity)
         press(activity, KeyEvent.KEYCODE_DPAD_UP)
-        assertEquals(listOf("Add these 5 chats"), focusedWords(activity))
+        assertEquals(listOf("Whole folder", "5 chats. New ones are added too."), focusedWords(activity))
         press(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(setOf(100L, 2_003L, 2_004L, 2_005L, 3_001L, 3_002L), model.state.value.ticked)
-        assertEquals(listOf("Remove these 5 chats"), focusedWords(activity))
+        assertEquals(listOf("Whole folder", "5 chats. New ones are added too."), focusedWords(activity))
         // The button hands Back to the rail like a row does.
         activity.onBackPressedDispatcher.onBackPressed()
         idle()
