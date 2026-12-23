@@ -166,6 +166,9 @@ fun main(args: Array<String>) {
         val settings = DesktopServices.settings
         // The interface size for a viewer who never chose one, from the screen (see UiScale.forScreen).
         settings.unchosenUiScale = unchosenUiScale()
+        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
+        // Before the added chats are followed: the folder book stands beside this file.
+        com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
         // The kids lock (CP57), read once here for every list of chats in the process.
         com.tmplayer.data.ChatGate.follow(settings)
         // The chats the viewer added (HX27), read once here for every list that browses.
@@ -192,8 +195,6 @@ fun main(args: Array<String>) {
         OnlineMetadata.current = desktopOnlineMetadata()
         // The intros the viewer marked in the player, kept here and sent nowhere.
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(DesktopPaths.dataDir, "skip-marks.json")))
-        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
-        com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = DesktopPaths.cacheDir
         // The seek bar's own storyboard frames, kept while videos play (TP1).

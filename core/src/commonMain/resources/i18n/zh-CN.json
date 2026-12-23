@@ -215,6 +215,7 @@
     "add_chats": "添加聊天",
     "add_favourite": "添加到收藏",
     "add_favourite_detail": "在“收藏”标签页中一键直达",
+    "add_folder": "添加文件夹",
     "already_downloaded": "这些已在“下载”中",
     "back_to_chats": "返回聊天",
     "badge_cached": "在本设备上",
@@ -263,6 +264,8 @@
     "folder_blurb": "你 Telegram 账号中的一个文件夹",
     "folder_fallback": "文件夹 {id}",
     "folder_loading": "正在从 Telegram 读取此文件夹…",
+    "folder_none_added": "{name} 有 {count, plural, other {# 个聊天，尚未添加}}",
+    "folder_none_added_blurb": "添加该文件夹即可在此看到其中的视频。之后在 Telegram 中放入的新聊天也会添加。",
     "folder_not_loaded": "无法从 Telegram 读取此文件夹。它并不是空的。",
     "from_the_start": "从头开始",
     "go_to_chats": "前往聊天",
@@ -1732,6 +1735,8 @@
     "too_many": "{count, plural, other {最多只能有 # 个列表。请先删除一个再创建。}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, other {允许这 # 个聊天}}",
+    "allow_folder_note": "此文件夹中的新聊天保持锁定。",
     "allowed_chats": "允许的聊天",
     "allowed_chats_detail": "{count, plural, =0 {尚未选择} other {已选择 # 个聊天}}",
     "allowed_chats_note": "儿童锁开启时，TMPlayer 中只显示这些聊天。",
@@ -2353,6 +2358,8 @@
     "total_none": "还没有选择聊天",
     "total_videos": "{chats, plural, other {已选 # 个聊天}}，约 {videos} 个视频",
     "tv_keys": "按左键进入聊天，按返回键回到左侧列表，按住下键可加快速度",
+    "whole_folder": "整个文件夹",
+    "whole_folder_detail": "{count, plural, other {# 个聊天。新聊天也会添加。}}",
     "your_choice": "你的选择"
   },
   "playbacktest": {

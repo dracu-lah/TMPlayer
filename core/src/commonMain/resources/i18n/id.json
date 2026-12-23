@@ -215,6 +215,7 @@
     "add_chats": "Tambah obrolan",
     "add_favourite": "Tambah ke favorit",
     "add_favourite_detail": "Tetap satu langkah di tab Favorit",
+    "add_folder": "Tambah folder",
     "already_downloaded": "Semua itu sudah ada di Unduhan",
     "back_to_chats": "Kembali ke chat",
     "badge_cached": "Di perangkat",
@@ -263,6 +264,8 @@
     "folder_blurb": "Folder dari akun Telegram-mu",
     "folder_fallback": "Folder {id}",
     "folder_loading": "Membaca folder ini dari Telegram…",
+    "folder_none_added": "{name} berisi {count, plural, other {# chat, belum ada yang ditambahkan}}",
+    "folder_none_added_blurb": "Tambahkan folder untuk melihat videonya di sini. Chat baru yang Anda masukkan di Telegram juga ditambahkan.",
     "folder_not_loaded": "Folder ini tidak bisa dibaca dari Telegram. Folder ini tidak kosong.",
     "from_the_start": "Dari awal",
     "go_to_chats": "Buka Chat",
@@ -1732,6 +1735,8 @@
     "too_many": "{count, plural, other {Maksimal ada # daftar. Hapus satu untuk membuat yang lain.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, other {Izinkan # chat ini}}",
+    "allow_folder_note": "Chat baru di folder ini tetap terkunci.",
     "allowed_chats": "Chat yang diizinkan",
     "allowed_chats_detail": "{count, plural, =0 {Belum ada yang dipilih} other {# chat dipilih}}",
     "allowed_chats_note": "Selama kunci anak aktif, hanya chat ini yang tampil di mana pun di TMPlayer.",
@@ -2353,6 +2358,8 @@
     "total_none": "Belum ada obrolan dipilih",
     "total_videos": "{chats, plural, other {# obrolan}} dipilih, sekitar {videos} video",
     "tv_keys": "Kiri untuk obrolan, Kembali untuk daftar di kiri, tahan Bawah agar lebih cepat",
+    "whole_folder": "Seluruh folder",
+    "whole_folder_detail": "{count, plural, other {# chat. Chat baru juga ditambahkan.}}",
     "your_choice": "Pilihan Anda"
   },
   "playbacktest": {

@@ -215,6 +215,7 @@
     "add_chats": "Ajouter des discussions",
     "add_favourite": "Ajouter aux favoris",
     "add_favourite_detail": "La garde à portée de main dans l'onglet Favoris",
+    "add_folder": "Ajouter le dossier",
     "already_downloaded": "Ces vidéos sont déjà dans Téléchargements",
     "back_to_chats": "Retour aux discussions",
     "badge_cached": "Sur l'appareil",
@@ -263,6 +264,8 @@
     "folder_blurb": "Un dossier de votre compte Telegram",
     "folder_fallback": "Dossier {id}",
     "folder_loading": "Lecture de ce dossier depuis Telegram…",
+    "folder_none_added": "{name} contient {count, plural, one {# discussion, pas encore ajoutée} many {# de discussions, aucune ajoutée} other {# discussions, aucune ajoutée}}",
+    "folder_none_added_blurb": "Ajoutez le dossier pour voir ses vidéos ici. Les nouvelles discussions que vous y mettez dans Telegram sont ajoutées aussi.",
     "folder_not_loaded": "Ce dossier n’a pas pu être lu depuis Telegram. Il n’est pas vide.",
     "from_the_start": "Depuis le début",
     "go_to_chats": "Aller aux discussions",
@@ -1732,6 +1735,8 @@
     "too_many": "{count, plural, one {# liste au maximum. Supprimez-en une pour en créer une autre.} many {# de listes au maximum. Supprimez-en une pour en créer une autre.} other {# listes au maximum. Supprimez-en une pour en créer une autre.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, one {Autoriser cette discussion} many {Autoriser ces # de discussions} other {Autoriser ces # discussions}}",
+    "allow_folder_note": "Les nouvelles discussions de ce dossier restent verrouillées.",
     "allowed_chats": "Discussions autorisées",
     "allowed_chats_detail": "{count, plural, =0 {Aucune choisie pour l'instant} one {# discussion choisie} many {# de discussions choisies} other {# discussions choisies}}",
     "allowed_chats_note": "Tant que le verrouillage enfants est activé, seules ces discussions apparaissent dans TMPlayer.",
@@ -2353,6 +2358,8 @@
     "total_none": "Aucune discussion choisie",
     "total_videos": "{chats, plural, one {# discussion choisie} many {# discussions choisies} other {# discussions choisies}}, environ {videos} vidéos",
     "tv_keys": "Gauche pour les discussions, Retour pour la liste de gauche, maintenez Bas pour aller plus vite",
+    "whole_folder": "Tout le dossier",
+    "whole_folder_detail": "{count, plural, one {# discussion. Les nouvelles sont ajoutées aussi.} many {# de discussions. Les nouvelles sont ajoutées aussi.} other {# discussions. Les nouvelles sont ajoutées aussi.}}",
     "your_choice": "Votre choix"
   },
   "playbacktest": {

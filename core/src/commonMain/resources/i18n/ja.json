@@ -215,6 +215,7 @@
     "add_chats": "チャットを追加",
     "add_favourite": "お気に入りに追加",
     "add_favourite_detail": "お気に入りタブからすぐ開けます",
+    "add_folder": "フォルダを追加",
     "already_downloaded": "これらはすでにダウンロードに入っています",
     "back_to_chats": "チャットに戻る",
     "badge_cached": "端末内",
@@ -263,6 +264,8 @@
     "folder_blurb": "Telegramアカウントのフォルダ",
     "folder_fallback": "フォルダ {id}",
     "folder_loading": "Telegramからこのフォルダーを読み込み中…",
+    "folder_none_added": "{name}には{count, plural, other {#件のチャットがあり、まだ追加されていません}}",
+    "folder_none_added_blurb": "フォルダを追加すると、ここに動画が表示されます。Telegramで後から入れたチャットも追加されます。",
     "folder_not_loaded": "Telegramからこのフォルダーを読み込めませんでした。空ではありません。",
     "from_the_start": "最初から",
     "go_to_chats": "チャットへ",
@@ -1732,6 +1735,8 @@
     "too_many": "{count, plural, other {リストは#個まで作れます。別のリストを作るには、1つ削除してください。}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, other {この#件のチャットを許可}}",
+    "allow_folder_note": "このフォルダの新しいチャットはロックされたままです。",
     "allowed_chats": "許可したチャット",
     "allowed_chats_detail": "{count, plural, =0 {まだ選択されていません} other {#件のチャットを選択中}}",
     "allowed_chats_note": "キッズロックがオンの間は、TMPlayerのどこでもこれらのチャットだけが表示されます。",
@@ -2353,6 +2358,8 @@
     "total_none": "チャットはまだ選ばれていません",
     "total_videos": "{chats, plural, other {#件のチャット}}を選択中、約{videos}本の動画",
     "tv_keys": "左でチャット、戻るで左のリストへ、下を長押しすると速く移動します",
+    "whole_folder": "フォルダ全体",
+    "whole_folder_detail": "{count, plural, other {#件のチャット。新しいチャットも追加されます。}}",
     "your_choice": "あなたの選択"
   },
   "playbacktest": {

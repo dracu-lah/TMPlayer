@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -36,10 +37,12 @@ enum class AddedMode { Unanswered, All, Picked }
 data class AddedChoice(
     val mode: AddedMode = AddedMode.Unanswered,
     val chats: List<AddedChat> = emptyList(),
+    /** The folders added whole ([AddedFolder]). */
+    val folders: List<AddedFolder> = emptyList(),
 ) {
     /**
-     * The gate's shape: the added ids, or null for "every chat", the same null [KidsLock] uses so
-     * one predicate answers both. Null under [AddedMode.Unanswered] and [AddedMode.All].
+     * The ticked ids, or null for "every chat". Null under [AddedMode.Unanswered] and
+     * [AddedMode.All]. The gate is wider than this: [AddedChats.ids] adds the followed folders.
      */
     val ids: Set<Long>? get() = if (mode == AddedMode.Picked) chats.mapTo(LinkedHashSet()) { it.id } else null
 
@@ -57,6 +60,9 @@ interface AddedChatsSource {
      * Nothing to do for a store that never had it.
      */
     suspend fun migrateHiddenChats(everything: List<AddedChat>) {}
+
+    /** The open profile's folders and their members, for the folders added whole. */
+    val folderBook: Flow<FolderBook> get() = flowOf(FolderBook())
 }
 
 /**
@@ -95,6 +101,16 @@ object AddedChats {
 
     private var job: Job? = null
 
+    private var book = FolderBook()
+
+    /**
+     * What each followed folder has added since the profile opened. It only grows while the folder
+     * stays followed, so a folder read half way, or a chat that leaves a rule folder ("Unread"),
+     * takes nothing away during use.
+     */
+    private val held = HashMap<Int, MutableSet<Long>>()
+    private var heldFor: AccountStamp? = null
+
     /** [take] and [close] one at a time, as [ChatGate] does. */
     private val lock = PlainLock()
 
@@ -107,7 +123,10 @@ object AddedChats {
     /** The stored answer, [AddedMode.Unanswered] until a store is read. */
     val choice: StateFlow<AddedChoice> = state.asStateFlow()
 
-    /** The added ids, or null while every chat is shown. Intersect with the kids lock, never alone. */
+    /**
+     * The added ids, the followed folders' members included, or null while every chat is shown.
+     * Intersect with the kids lock, never alone.
+     */
     val ids: StateFlow<Set<Long>?> = idState.asStateFlow()
 
     /**
@@ -123,7 +142,12 @@ object AddedChats {
         following = true
         source = store
         job = Background.scope.launch {
-            ProfileTurn.opened.collectLatest { stamp -> store.addedChats.collect { take(it, stamp) } }
+            ProfileTurn.opened.collectLatest { stamp ->
+                // Both, before the first answer: the gate is never open on the ticks alone while
+                // the members are still coming off the disk.
+                combine(store.addedChats, store.folderBook) { answer, folders -> answer to folders }
+                    .collect { (answer, folders) -> take(answer, stamp, folders) }
+            }
         }
     }
 
@@ -144,15 +168,37 @@ object AddedChats {
     }
 
     /** Sets the answer directly. For tests, and for a process with no store to follow. */
-    fun set(answer: AddedChoice) = take(answer, ProfileTurn.now)
+    fun set(answer: AddedChoice, folders: FolderBook = FolderBook()) = take(answer, ProfileTurn.now, folders)
 
-    private fun take(answer: AddedChoice, stamp: AccountStamp) = lock.locked {
+    private fun take(answer: AddedChoice, stamp: AccountStamp, folders: FolderBook) = lock.locked {
         // A late answer of the last profile's subscription.
         if (stamp != ProfileTurn.now) return@locked
+        if (heldFor != stamp) held.clear()
+        heldFor = stamp
+        book = folders
         state.value = answer
-        idState.value = answer.ids
+        idState.value = shown(answer)
         turn.value = stamp
         ready.value = true
+    }
+
+    /** The ticks, and what the followed folders add to them. */
+    private fun shown(answer: AddedChoice): Set<Long>? {
+        val ticked = answer.ids
+        held.keys.retainAll(answer.folders.mapTo(HashSet()) { it.id })
+        if (ticked == null || answer.folders.isEmpty()) return ticked
+        val all = LinkedHashSet(ticked)
+        for (folder in answer.folders) {
+            val now = book.folder(folder.id)
+            if (now != null && AddedFolders.another(folder, now, ticked)) {
+                held.remove(folder.id)
+                continue
+            }
+            val seen = held.getOrPut(folder.id) { LinkedHashSet() }
+            seen += AddedFolders.members(folder, book, ticked)
+            seen.forEach { if (it !in folder.leftOut) all += it }
+        }
+        return all
     }
 
     /** Whether [choice] is the open profile's stored answer. Always true where no store is followed. */
@@ -166,7 +212,7 @@ object AddedChats {
         if (!readNow()) {
             withTimeoutOrNull(READY_WAIT_MS) { combine(ready, turn, ProfileTurn.opened) { _, _, _ -> }.first { readNow() } }
         }
-        return if (readNow()) state.value.ids else emptySet()
+        return if (readNow()) idState.value else emptySet()
     }
 
     /**
@@ -174,12 +220,15 @@ object AddedChats {
      * one's answer is read ([ChatGate.close]).
      */
     internal fun close() = lock.locked {
+        held.clear()
         if (idState.value != null) idState.value = emptySet()
     }
 
     /** Back to "not read yet", as at a cold start before the store answers. For tests. */
     internal fun unreadForTest() {
         state.value = AddedChoice()
+        held.clear()
+        book = FolderBook()
         idState.value = null
         ready.value = false
     }
@@ -256,9 +305,15 @@ object AddedChats {
      */
     fun removing(choice: AddedChoice, chatId: Long, everything: List<AddedChat>): AddedChoice = when {
         choice.mode == AddedMode.All -> choice
-        choice.mode == AddedMode.Picked -> choice.copy(chats = without(choice.chats, chatId))
+        // Left out of the followed folders too, or one of them would bring it straight back.
+        choice.mode == AddedMode.Picked ->
+            choice.copy(chats = without(choice.chats, chatId), folders = AddedFolders.leavingOut(choice.folders, setOf(chatId)))
         everything.none { it.id != chatId } -> choice
-        else -> AddedChoice(AddedMode.Picked, everything.filter { it.id != chatId }.distinctBy { it.id })
+        else -> AddedChoice(
+            AddedMode.Picked,
+            everything.filter { it.id != chatId }.distinctBy { it.id },
+            AddedFolders.leavingOut(choice.folders, setOf(chatId)),
+        )
     }
 
     /**
@@ -279,7 +334,7 @@ object AddedChats {
         val titles = choice.chats.associate { it.id to it.title }
         val byId = everything.associateBy { it.id }
         val back = ChatPicking.afterAllOff(choice.chats.mapTo(LinkedHashSet()) { it.id }, everything, listComplete)
-        return AddedChoice(AddedMode.Picked, back.map { id -> AddedChat(id, byId[id]?.title ?: titles[id].orEmpty()) })
+        return choice.copy(mode = AddedMode.Picked, chats = back.map { id -> AddedChat(id, byId[id]?.title ?: titles[id].orEmpty()) })
     }
 
     /**
@@ -293,9 +348,10 @@ object AddedChats {
      */
     fun withoutHidden(choice: AddedChoice, hidden: Set<Long>, everything: List<AddedChat>): AddedChoice? = when {
         hidden.isEmpty() -> choice
-        choice.mode == AddedMode.Picked -> choice.copy(chats = choice.chats.filter { it.id !in hidden })
+        choice.mode == AddedMode.Picked ->
+            choice.copy(chats = choice.chats.filter { it.id !in hidden }, folders = AddedFolders.leavingOut(choice.folders, hidden))
         everything.isEmpty() -> null
-        else -> AddedChoice(AddedMode.Picked, everything.filter { it.id !in hidden }.distinctBy { it.id })
+        else -> AddedChoice(AddedMode.Picked, everything.filter { it.id !in hidden }.distinctBy { it.id }, AddedFolders.leavingOut(choice.folders, hidden))
     }
 
     /** The retired hidden chats' stored text (a line per chat, its id then a tab and its name) back to their ids. */

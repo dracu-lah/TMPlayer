@@ -215,6 +215,7 @@
     "add_chats": "Agregar chats",
     "add_favourite": "Agregar a favoritos",
     "add_favourite_detail": "Lo deja a un clic en la pestaña Favoritos",
+    "add_folder": "Agregar carpeta",
     "already_downloaded": "Esos ya están en Descargas",
     "back_to_chats": "Volver a los chats",
     "badge_cached": "En el dispositivo",
@@ -263,6 +264,8 @@
     "folder_blurb": "Una carpeta de tu cuenta de Telegram",
     "folder_fallback": "Carpeta {id}",
     "folder_loading": "Leyendo esta carpeta desde Telegram…",
+    "folder_none_added": "{name} tiene {count, plural, one {# chat sin agregar} many {# de chats, ninguno agregado} other {# chats, ninguno agregado}}",
+    "folder_none_added_blurb": "Agrega la carpeta para ver sus videos aquí. Los chats nuevos que pongas en ella en Telegram también se agregan.",
     "folder_not_loaded": "No se pudo leer esta carpeta desde Telegram. No está vacía.",
     "from_the_start": "Desde el principio",
     "go_to_chats": "Ir a Chats",
@@ -1732,6 +1735,8 @@
     "too_many": "{count, plural, one {Puede haber # lista. Elimina una para crear otra.} many {Puede haber # de listas. Elimina una para crear otra.} other {Puede haber # listas. Elimina una para crear otra.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, one {Permitir este chat} many {Permitir estos # de chats} other {Permitir estos # chats}}",
+    "allow_folder_note": "Los chats nuevos de esta carpeta quedan bloqueados.",
     "allowed_chats": "Chats permitidos",
     "allowed_chats_detail": "{count, plural, =0 {Ninguno elegido todavía} one {# chat elegido} many {# chats elegidos} other {# chats elegidos}}",
     "allowed_chats_note": "Mientras el bloqueo infantil está activado, solo estos chats aparecen en TMPlayer.",
@@ -2353,6 +2358,8 @@
     "total_none": "Aún no hay chats elegidos",
     "total_videos": "{chats, plural, one {# chat} many {# chats} other {# chats}} elegidos, unos {videos} videos",
     "tv_keys": "Izquierda para los chats, Atrás para la lista de la izquierda, mantén Abajo para ir más rápido",
+    "whole_folder": "Carpeta completa",
+    "whole_folder_detail": "{count, plural, one {# chat. Los nuevos también se agregan.} many {# de chats. Los nuevos también se agregan.} other {# chats. Los nuevos también se agregan.}}",
     "your_choice": "Tu elección"
   },
   "playbacktest": {

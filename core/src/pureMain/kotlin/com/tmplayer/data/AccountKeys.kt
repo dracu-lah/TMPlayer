@@ -14,7 +14,7 @@ object AccountKeys {
 
     /** Chats, favourites, sync, the cold start snapshots and the alerts' bookkeeping: this account's. */
     val ACCOUNT: Set<String> = setOf(
-        "favorite_chats", "hidden_chats", "added_chats", "added_chats_mode",
+        "favorite_chats", "hidden_chats", "added_chats", "added_chats_mode", "added_folders",
         "resume_sync", "resume_sync_message", "resume_sync_keys", "resume_sync_file", "resume_sync_favourites",
         "resume_sync_at", "resume_sync_account", "resume_sync_sent_at", "resume_sync_status",
         "sync_channel", "sync_channel_title", "sync_channel_account", "sync_channel_block",

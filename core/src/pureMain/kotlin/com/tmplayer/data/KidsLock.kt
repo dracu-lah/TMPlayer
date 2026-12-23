@@ -35,6 +35,13 @@ object KidsLock {
     fun <T> filter(items: List<T>, allowed: Set<Long>?, chatId: (T) -> Long): List<T> =
         if (allowed == null) items else items.filter { chatId(it) in allowed }
 
+    /**
+     * The folders whose chats the kids picker can allow at one press: those read, with a chat not
+     * yet allowed. It allows the chats of now; the lock never follows a folder.
+     */
+    fun folderOffers(book: FolderBook, allowed: Set<Long>): List<BookFolder> =
+        book.folders.filter { folder -> folder.members?.any { it !in allowed } == true }
+
     /** The chat list itself. */
     fun chats(chats: List<ChatSummary>, allowed: Set<Long>?): List<ChatSummary> = filter(chats, allowed) { it.id }
 
