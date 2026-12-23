@@ -20,7 +20,9 @@ Moved out of the root `AGENTS.md`: where each topic lives. Read the row that mat
 | Local checks before a push, what GitHub CI still runs, nightly | [docs/agents/CI-LOCAL-PLAN.md](CI-LOCAL-PLAN.md) |
 | Round 3: clean-room local run, parallel and pruned tests, `main` stays green (plan) | [docs/agents/CI-FAST-PLAN.md](CI-FAST-PLAN.md) |
 | What each remote key means on TV, per context (read before binding a key) | [docs/agents/tv-keys.md](tv-keys.md) |
-| Motion, skeletons, loading order and layout tokens (durations, reduce motion, gutters, shapes) | [docs/agents/motion.md](motion.md) |
+| Motion (roles, lengths, the curve, Full / Subtle / Off, which part moves how) | [docs/agents/motion.md](motion.md) |
+| Skeletons, loading order and layout tokens (gutters, shapes, spacing, icons) | [docs/agents/layout.md](layout.md) |
+| Television lists (one frame steps, glide) and semantics | [docs/agents/tv-lists.md](tv-lists.md) |
 | Site rules: SEO, pages, strings, screenshots, stats | [site-seo.md](site-seo.md) |
 | Site rules: the support ask and sponsor sheet | [site-sponsoring.md](site-sponsoring.md) |
 | Site rules: CSP, download mirror, performance | [site-infra.md](site-infra.md) |
