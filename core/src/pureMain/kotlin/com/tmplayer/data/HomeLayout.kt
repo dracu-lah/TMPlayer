@@ -51,6 +51,10 @@ data class HomeLayout(
      * never paints the app's mark first and the chosen one after.
      */
     val folderMarks: Map<Int, FolderMarkChoice> = emptyMap(),
+    /** The folders whose videos the viewer added to Home, in the order added. Never added by itself. */
+    val folders: List<Int> = emptyList(),
+    /** The viewer's own names for rows, by key. Only folder rows take one today. */
+    val rowNames: Map<String, String> = emptyMap(),
 ) {
     /** Whether the row, carousel or cards named [key] are switched on. */
     fun isOn(key: String): Boolean = when {
@@ -65,7 +69,7 @@ data class HomeLayout(
     val needsRecent: Boolean get() = carousel || recentlyAdded
 
     /** Every row off: Home says so and offers its settings, rather than standing blank. */
-    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows
+    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows && folders.isEmpty()
 
     companion object {
         private val CHAT_KEY = HomeOrder.chatKey(0).dropLast(1)
@@ -76,6 +80,30 @@ data class HomeLayout(
         /** A typed or stored row name, trimmed to one short line; null when nothing is left. */
         fun rowName(typed: String?): String? =
             typed?.take(NAME_MAX * 4)?.filterNot { it.isISOControl() }?.trim()?.take(NAME_MAX)?.trim()?.ifEmpty { null }
+
+        /** Folders remembered as added to Home: more than any account has. */
+        const val FOLDERS_MAX = 100
+
+        /** The stored ids of the added folders; whatever is not a number is dropped. */
+        fun folderIds(stored: String?): List<Int> =
+            HomeOrder.parse(stored).mapNotNull { it.toIntOrNull()?.takeIf { id -> id > 0 } }.distinct().take(FOLDERS_MAX)
+
+        /** The stored row names, one "key<tab>name" to a line. */
+        fun rowNames(stored: String?): Map<String, String> {
+            if (stored.isNullOrEmpty()) return emptyMap()
+            val out = LinkedHashMap<String, String>()
+            for (line in stored.take(FOLDERS_MAX * (NAME_MAX * 4 + 40)).lineSequence()) {
+                if (out.size >= FOLDERS_MAX) break
+                val key = line.substringBefore('\t', "")
+                val name = rowName(line.substringAfter('\t', ""))
+                if (name != null && HomeOrder.folderOf(key) != null) out[key] = name
+            }
+            return out
+        }
+
+        /** The text [rowNames] reads back. */
+        fun encodeRowNames(names: Map<String, String>): String =
+            names.entries.joinToString("\n") { "${it.key}\t${it.value}" }
 
         /**
          * Added chats Home reads for Recently added, the first in the chat list's order (its
@@ -98,6 +126,8 @@ data class HomeLayout(
             channelsOff: String? = null,
             channelsName: String? = null,
             folderMarks: String? = null,
+            folders: String? = null,
+            rowNames: String? = null,
         ): HomeLayout = HomeLayout(
             carousel = carousel ?: true,
             continueWatching = continueWatching ?: true,
@@ -110,6 +140,8 @@ data class HomeLayout(
             channelsOff = HomeOrder.parse(channelsOff).toSet(),
             channelsName = rowName(channelsName),
             folderMarks = FolderMarks.parse(folderMarks),
+            folders = folderIds(folders),
+            rowNames = rowNames(rowNames),
         )
 
         /**

@@ -203,6 +203,25 @@ class HomeCarouselRenderTest {
         }
     }
 
+    /** A folder's video row, loaded and still loading, under the Folders row (folders plan, FD-C). */
+    @Test
+    fun folderVideoRows() {
+        val folders = listOf(com.tmplayer.data.ChatFolderSummary(2, "Lessons"), com.tmplayer.data.ChatFolderSummary(3, "Clips"))
+        val videos = (1..5).map { n -> item(700L + n, 4, "Workshop part $n.mp4", 0xFF4A7C59, 1_790_000_100 + n) }
+        val rows: List<com.tmplayer.data.HomeRow> = listOf(
+            com.tmplayer.data.HomeRow.Folders(folders),
+            com.tmplayer.data.HomeRow.FolderVideos(2, "Lessons", "Lessons", videos.map { com.tmplayer.data.ShelfEntry.File(it) }, loaded = true, chatIds = listOf(4L)),
+            com.tmplayer.data.HomeRow.FolderVideos(3, "Clips", "Clips", emptyList(), loaded = false, chatIds = listOf(4L)),
+        )
+        shell.go(Destination.Home)
+        for (dark in listOf(true, false)) {
+            val png = render(1280, 800, dark) {
+                HomeRowsView(shell, rows, emptyList(), emptyMap(), onRowShown = {}, onArtWanted = {}, onRefresh = {})
+            }
+            save("folder-rows-desktop-${if (dark) "dark" else "light"}.png", png)
+        }
+    }
+
     private val episodes = (1..6).map { n -> item(600L + n, 4, "Harbour.Lights.S02E%02d.1080p.WEB-DL.mkv".format(n), 0xFF2AABEE, 1_790_000_000 + n) }
 
     /** The made-up library: Bunny and Harbour Lights with their pictures looked up, clips, three starred chats. */

@@ -1509,6 +1509,7 @@
     "shown_toast": "Sohbetler ve Kayıtlı Mesajlar geri geldi"
   },
   "home": {
+    "add_folder": "Klasör ekle",
     "channel_recent": "Yeni eklenenler",
     "choose_channels": "Kanalları seç",
     "edit": "Ana sayfayı düzenle",
@@ -1525,6 +1526,7 @@
     "first_more": "Burada bir satır alması için bir sohbeti yıldızlayın. Başladığınız videolar en üstte bekler.",
     "first_open_saved": "Kayıtlı Mesajlar'ı aç",
     "first_title": "İlk videonuzu ekleyin",
+    "folder_in_telegram": "Telegram'daki klasör: {name}",
     "loading_rows": "Videoların yükleniyor",
     "migration_backup": "Ayarlarını Ayarlar -> Hakkında ve yardım -> Yedekle bölümünden yedekle, sonra geri yüklemek için yeni org.tmplayer uygulamasını GitHub'dan indir.",
     "migration_no_updates": "Bu uygulama artık güncelleme almayacak.",

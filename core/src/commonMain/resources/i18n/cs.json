@@ -1509,6 +1509,7 @@
     "shown_toast": "Chaty a Uložené zprávy jsou zpět"
   },
   "home": {
+    "add_folder": "Přidat složku",
     "channel_recent": "Nedávno přidané",
     "choose_channels": "Vybrat kanály",
     "edit": "Upravit domovskou stránku",
@@ -1525,6 +1526,7 @@
     "first_more": "Označte chat hvězdičkou a dostane tady svou řadu. Videa, která začnete, čekají nahoře.",
     "first_open_saved": "Otevřít Uložené zprávy",
     "first_title": "Získejte své první video",
+    "folder_in_telegram": "Složka v Telegramu: {name}",
     "loading_rows": "Načítání vašich videí",
     "migration_backup": "Zálohujte si nastavení v Nastavení -> O aplikaci a nápověda -> Zálohovat a pak si stáhněte novou aplikaci org.tmplayer z GitHubu, abyste je obnovili.",
     "migration_no_updates": "Tato aplikace už nebude dostávat aktualizace.",

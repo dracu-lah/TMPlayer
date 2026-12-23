@@ -1509,6 +1509,7 @@
     "shown_toast": "Chats y Mensajes guardados volvieron"
   },
   "home": {
+    "add_folder": "Agregar una carpeta",
     "channel_recent": "Agregado recientemente",
     "choose_channels": "Elegir canales",
     "edit": "Editar Inicio",
@@ -1525,6 +1526,7 @@
     "first_more": "Marca un chat con estrella para darle una fila aquí. Los videos que empiezas esperan arriba.",
     "first_open_saved": "Abrir Mensajes guardados",
     "first_title": "Consigue tu primer video",
+    "folder_in_telegram": "Carpeta en Telegram: {name}",
     "loading_rows": "Cargando tus videos",
     "migration_backup": "Haz una copia de seguridad de tus ajustes en Configuración -> Acerca de y ayuda -> Hacer copia de seguridad y luego descarga la nueva app org.tmplayer desde GitHub para restaurarlos.",
     "migration_no_updates": "Esta app ya no recibirá actualizaciones.",
