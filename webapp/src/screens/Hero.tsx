@@ -100,16 +100,16 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     onCleanup(() => motion.removeEventListener?.('change', onMotion))
     const still = () => (reduced(), reducedMotion())
     const paused = () => over() || within() || held() || touchStill()
-    // The bar is drawn while the carousel could run; a pause (or a hidden tab) freezes it where it is.
-    const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && awake()
-    const frozen = () => paused() || !seen()
+    // The fill is drawn while the carousel could run; a pause, the Pause button or a hidden tab holds it where it is.
+    const filling = () => (picks()?.length ?? 0) > 1 && !still() && awake()
+    const frozen = () => paused() || stopped() || !seen()
     // What is left of the page's dwell: a pause keeps it, so the timer resumes where the bar stopped.
     const dwell = createDwell(HERO_ADVANCE_MS)
     createEffect(() => {
         const n = picks()?.length ?? 0
         dwell.at(index())
-        // The bar restarts empty whenever it is taken off (stopped, reduced motion, idle sleep), so the dwell restarts whole too.
-        if (n < 2 || still() || stopped() || !awake()) return dwell.reset()
+        // The fill restarts empty whenever it is taken off (reduced motion, idle sleep), so the dwell restarts whole too.
+        if (n < 2 || still() || !awake()) return dwell.reset()
         if (frozen()) return
         const startedAt = performance.now()
         const timer = window.setTimeout(() => {

@@ -162,6 +162,7 @@ tasks.withType<Test>().configureEach {
             "DownloadsRenderTest",
             "TileRenderTest",
             "BrowseRenderTest",
+            "HeroPillsShots",
         ).forEach { exclude("**/$it.class") }
     }
     // The slowest classes (about 5 minutes together, of the 10 the suite takes) run in the nightly set and with

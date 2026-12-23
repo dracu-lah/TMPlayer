@@ -36,6 +36,8 @@ elif line.startswith("stat"):
     if mode == "unreadable":
         print("stat: Permission denied", file=sys.stderr); sys.exit(1)
     print(size.read_text())
+elif line.startswith("cmd package compile --reset") and mode == "no-reset":
+    print("SecurityException: Only the system can clear all profile data", file=sys.stderr); sys.exit(255)
 elif line.startswith("cmd package compile -m"):
     if (here / "ran").exists() and mode == "refused": put(900000)
 elif line.startswith("am start"):
@@ -68,6 +70,12 @@ class TvInstallTest(unittest.TestCase):
         self.assertIn("odex 900000 bytes (5000 with no profile)", r.stdout)
         self.assertNotIn("uninstall", self.calls())
         self.assertNotIn("pm clear", self.calls())
+
+    def test_a_device_that_keeps_its_profile_is_measured_against_no_compiled_code(self):
+        r = self.run_it("no-reset")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn("cmd package compile -m verify -f com.tmplayer.test", self.calls())
+        self.assertIn("odex 900000 bytes", r.stdout)
 
     def test_refused_metadata_falls_back_to_a_run_and_a_compile(self):
         r = self.run_it("refused")

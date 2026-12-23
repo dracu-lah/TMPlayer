@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.withFrameMillis
@@ -8,18 +12,22 @@ import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.delay
 import kotlin.math.roundToLong
 
-/** The quickest the hero's dot steps, however many pixels its fill has. */
+/** The quickest the hero's pill steps, however many pixels its fill has. */
 private const val MIN_DWELL_STEP_MS = 33L
 
-/** How long the dot's fill takes to move one of its [fillPx] pixels, so it looks smooth and draws no more than that. */
-fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs): Long =
-    (dwellMs / fillPx.coerceAtLeast(1)).coerceAtLeast(MIN_DWELL_STEP_MS)
+/** The same on a weak device ([Motion.lowEnd]): at most a dozen redraws a second. */
+private const val WEAK_DWELL_STEP_MS = 80L
 
-/** [heroDwellStepMs] for the Home hero's dot on this screen's density. */
+/** How long the pill's fill takes to move one of its [fillPx] pixels, so it looks smooth and draws no more than that. */
+fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs, weak: Boolean = false): Long =
+    (dwellMs / fillPx.coerceAtLeast(1)).coerceAtLeast(if (weak) WEAK_DWELL_STEP_MS else MIN_DWELL_STEP_MS)
+
+/** [heroDwellStepMs] for the Home hero's pill on this screen's density; [large] is the television's. */
 @Composable
-fun rememberHeroDwellStepMs(): Long {
+fun rememberHeroDwellStepMs(large: Boolean = false): Long {
     val density = LocalDensity.current
-    return heroDwellStepMs(with(density) { HERO_DOT_PILL_WIDTH.roundToPx() })
+    val pill = if (large) TV_HERO_DOT_PILL_WIDTH else HERO_DOT_PILL_WIDTH
+    return heroDwellStepMs(with(density) { pill.roundToPx() }, weak = Motion.lowEnd)
 }
 
 /**
@@ -72,5 +80,25 @@ class HeroDwell {
 
         /** The most a stopped dwell holds: a full one would start over instead of turning. */
         const val ALMOST_FULL = 0.999f
+    }
+}
+
+/**
+ * What is drawn over Home in Home's own window (search, the tablet's account card, the profile
+ * panels): a window of its own takes the focus, these do not, and the carousel holds under them.
+ */
+object HomeCover {
+    internal var count by mutableIntStateOf(0)
+    val up: Boolean get() = count > 0
+}
+
+/** Counts its caller as covering Home while [on] and composed. */
+@Composable
+fun CoversHome(on: Boolean) {
+    if (on) {
+        DisposableEffect(Unit) {
+            HomeCover.count++
+            onDispose { HomeCover.count-- }
+        }
     }
 }

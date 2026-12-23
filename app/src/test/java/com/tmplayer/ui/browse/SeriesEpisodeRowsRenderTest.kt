@@ -368,8 +368,11 @@ class SeriesEpisodeRowsRenderTest {
     fun `the remote reaches the last season tab and every episode of a long season, halves apart`() {
         val activity = open(bergretter())
         focusPlay(activity)
+        // The one row of actions steps down to the seasons (DR-1), and they to the episodes.
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
-        seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the up-next episode: $it", it.contains("Episode 1")) }
+        seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the seasons: $it", it.startsWith("Season 1@") || it.startsWith("Season 1/")) }
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        seriesTvScrollHere(activity).let { assertTrue("Down again lands on the first episode: $it", it.contains("Episode 1")) }
         press(activity, KeyEvent.KEYCODE_DPAD_UP)
         seriesTvScrollHere(activity).let { assertTrue("Up from the episodes lands on the season shown: $it", it.startsWith("Season 1@") || it.startsWith("Season 1/")) }
         repeat(17) { press(activity, KeyEvent.KEYCODE_DPAD_RIGHT) }
@@ -402,6 +405,19 @@ class SeriesEpisodeRowsRenderTest {
         assertTrue("Up walks back to the season tabs: ${here(activity)}", seriesTvScrollHere(activity).let { it.startsWith("Season 18@") || it.startsWith("Season 18/") })
     }
 
+    @Test
+    @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a viewer at episode 7 is two presses from it, one Down to the seasons and one to the card`() {
+        val series = SeriesShelf.arrange((1..10).map { seriesTvScrollVideo("Die Bergretter - S01 E%02d.mp4".format(it)) })
+            .filterIsInstance<ShelfEntry.Show>().single().series
+        val activity = open(series, finished = { it.fileName.substringBefore(".mp4").takeLast(2).toInt() <= 6 })
+        focusPlay(activity, "Continue ")
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the season: $it", it.startsWith("Season 1")) }
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        seriesTvScrollHere(activity).let { assertTrue("Down from the season lands on up next: $it", it.contains("Episode 7")) }
+    }
+
     /** The focused control's words, its box in the window with scrolling taken off, and the rows' scroll. */
     private fun seriesTvScrollHere(activity: ComponentActivity): String {
         val all = nodes(activity)
@@ -414,13 +430,13 @@ class SeriesEpisodeRowsRenderTest {
         } + " " + scrolls
     }
 
-    private fun focusPlay(activity: ComponentActivity) {
-        val _ = nodes(activity).first { words(it).any { w -> w.startsWith("Play ") } }
+    private fun focusPlay(activity: ComponentActivity, word: String = "Play ") {
+        val _ = nodes(activity).first { words(it).any { w -> w.startsWith(word) } }
             .config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
         idle()
     }
 
-    private fun open(series: Series): ComponentActivity {
+    private fun open(series: Series, finished: (MediaItem) -> Boolean = { false }): ComponentActivity {
         FormFactor.override(true)
         // The page as the chats alone draw it. The test application turns online metadata on with
         // the build's TMDB key, so a build with one fetched the show's real seasons over the
@@ -431,7 +447,7 @@ class SeriesEpisodeRowsRenderTest {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.window.decorView.dispatchWindowFocusChanged(true)
-        val watch = SeriesWatch(point = { null }, finished = { false })
+        val watch = SeriesWatch(point = { null }, finished = finished)
         activity.setContent {
             TmMaterialTheme(dark = true) {
                 SeriesPanel(

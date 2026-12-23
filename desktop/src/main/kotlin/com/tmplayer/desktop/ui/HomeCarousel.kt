@@ -197,8 +197,7 @@ internal fun FeaturedCarousel(
             delay(TOUCH_HOLD_MS)
             touchHeld = false
         }
-        // Drawn by the processor (RenderCheck), the pages turn only when asked.
-        val auto = count > 1 && !still && Motion.heavy
+        val auto = count > 1 && !still
         val paused = !active || hovered || focusedWithin || dragged || touchHeld
         // Ticks a pixel of the dot's fill at a time ([HeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
@@ -223,7 +222,8 @@ internal fun FeaturedCarousel(
             // Outside the effect, so a pause part way through the turn lets it land on a whole page.
             scope.launch {
                 try {
-                    pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
+                    // Drawn by the processor (RenderCheck), a turn is a cut rather than a slide.
+                    if (Motion.lowEnd) pager.scrollToPage((settled + 1) % count) else pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
                 } catch (e: CancellationException) {
                     if (pager.settledPage == settled) {
                         progress.floatValue = 0f

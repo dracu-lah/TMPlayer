@@ -387,7 +387,12 @@ internal fun HomePane(
     val keyed = remember { booleanArrayOf(false) }
     val scope = rememberCoroutineScope()
     // Kept across a turn of the phone: the show is looked up again in the rows once they are back.
-    val opened = rememberOpenSeries { key, chatId -> HomeLaunch.find(key, chatId, rows) }
+    // A carousel page's show may be in no row (an episode being watched), so it is looked for there too.
+    val opened = rememberOpenSeries { key, chatId ->
+        HomeLaunch.find(key, chatId, rows) ?: featured.orEmpty().firstNotNullOfOrNull { pick ->
+            com.tmplayer.data.HomeFeatured.showOf(pick, rows)?.takeIf { it.key == key && it.cover.chatId == chatId }
+        }
+    }
     // Recently added's See all page, by the row's key, so a turn of the phone keeps it open.
     var seeAllKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val seeAllRow = seeAllKey?.let { key -> rows.firstOrNull { it.key == key } as? HomeRow.Recent }
@@ -597,8 +602,14 @@ internal fun HomePane(
                 if (heroLower) listState.layoutInfo.visibleItemsInfo.any { it.key == FEATURED_KEY } else listState.firstVisibleItemIndex == 0
             }
         }
-        // A sheet or a dialog takes the window's focus, which is what stops the pages moving under it.
-        val active = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && windowFocused && carouselOnScreen && shown && opened.series == null
+        // A sheet or a dialog takes the window's focus, which is what stops the pages moving under it;
+        // what is drawn in this window over Home is asked for by name.
+        val active = heroActive(
+            resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+            windowFocused = windowFocused,
+            onScreen = carouselOnScreen && shown,
+            covered = opened.series != null || seeAllRow != null || com.tmplayer.ui.browse.HomeCover.up,
+        )
         // Tiles here may wear the show's or the film's picture (see LocalOnlineArt); a chat's grid keeps frames.
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         val rowStep = with(density) { TV_DOWN_STEP.toPx() }
@@ -658,7 +669,7 @@ internal fun HomePane(
                           Modifier
                       } else {
                           Modifier.onPreviewKeyEvent {
-                              homeIdle.touched()
+                              homeIdle.key(it)
                               keyed[0] = true
                               false
                           }.onFocusChanged { state ->
@@ -755,7 +766,7 @@ internal fun HomePane(
                             active = active,
                             onPlay = onPlayNow,
                             onDetails = { pick ->
-                                val series = pick.series ?: if (pick.loneEpisode != null) HomeLaunch.showOf(pick.item, rows) else null
+                                val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
                                 if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
                             },
                             // With a notice above it, the notice keeps the bar's room instead.
@@ -792,7 +803,7 @@ internal fun HomePane(
                             active = active,
                             onPlay = onPlayNow,
                             onDetails = { pick ->
-                                val series = pick.series ?: if (pick.loneEpisode != null) HomeLaunch.showOf(pick.item, rows) else null
+                                val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
                                 if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
                             },
                             onHold = { pick ->
@@ -1052,14 +1063,20 @@ internal fun HomePane(
                         FeaturedCarousel(
                             picks = featured, height = carouselHeight, under = 0.dp, start = start, end = end, watch = watch,
                             chatTitle = chatTitle, active = active, onPlay = onPlayNow,
-                            onDetails = { pick -> onDetails(pick.item, chatTitle(pick.item.chatId)) },
+                            onDetails = { pick ->
+                                val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
+                                if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
+                            },
                             onHold = { pick -> onHoldMedia(pick.item, chatTitle(pick.item.chatId)) },
                         )
                     } else {
                         TvFeaturedCarousel(
                             picks = featured, height = carouselHeight, start = start, end = end, watch = watch,
                             chatTitle = chatTitle, active = active, onPlay = onPlayNow,
-                            onDetails = { pick -> onDetails(pick.item, chatTitle(pick.item.chatId)) },
+                            onDetails = { pick ->
+                                val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
+                                if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
+                            },
                             header = null, playFocus = lowerPlay, detailsFocus = bannerDetails, spot = bannerSpot, idle = homeIdle,
                             modifier = Modifier.onFocusChanged { state ->
                                 if (state.hasFocus) {
@@ -1310,6 +1327,10 @@ internal fun HomePane(
         )
     }
 }
+
+/** Whether Home's carousel may turn and fill: in front, in sight and with nothing over it. */
+internal fun heroActive(resumed: Boolean, windowFocused: Boolean, onScreen: Boolean, covered: Boolean): Boolean =
+    resumed && windowFocused && onScreen && !covered
 
 /**
  * A starred chat's row or Recently added: one strip in the row's own order, films, shows and other

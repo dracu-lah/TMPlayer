@@ -15,7 +15,9 @@ import { addAccount } from '../accountFlows'
 import { locked, many, openPicker } from '../accounts'
 import { askSignOut } from '../screens/settings/SignOut'
 import { t } from '../i18n'
-import { HERO_ADVANCE_MS } from '../ui/motion'
+import { HERO_ADVANCE_MS, reducedMotion } from '../ui/motion'
+import { createDwell } from '../screens/heroDwell'
+import { onGlobal } from '../ui/globalInput'
 import { loadThumb } from '../screens/thumbs'
 import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, type Answer, type Extras } from '../screens/posters'
 import { coverBackground } from '../screens/cover'
@@ -281,6 +283,8 @@ const [heroPage, setHeroPage] = createSignal<string | null>(null)
 
 /** How long a page is up before the next one's answers and logo are asked for, so a turn finds them kept. */
 const AHEAD_MS = 1_500
+/** How long after a key the carousel holds its page. */
+const KEY_HOLD_MS = 3_000
 
 /**
  * Home's carousel on a TV (TvHomeCarousel): the newest five in Recently added, one picture at a
@@ -288,10 +292,11 @@ const AHEAD_MS = 1_500
  * Details stay put while the pages change under them; Left on Play goes back a page, Right on
  * Details goes on one. Both are the same plain bright pill, and the remote on one swaps its fill
  * to the focus fill, nothing more (no scale, no ring), so the mark holds with reduced motion and
- * in the dark theme alike (HX42). It moves on by itself only while the remote is elsewhere, the tab
- * is in sight, motion is allowed and a key was pressed in the last minute, so a TV left on Home is
- * not drawing a new picture every few seconds for hours, nor while it is scrolled out of sight
- * under the rows. It has its size from the first frame.
+ * in the dark theme alike (HX42). It moves on by itself, also with the remote resting on Play (where
+ * Home opens), but not on Details, only while the tab is in sight, motion is allowed and a key was
+ * pressed in the last minute, so a TV left on Home is not drawing a new picture for hours, nor while
+ * it is scrolled out of sight under the rows. No page turns within [KEY_HOLD_MS] of a key, so OK
+ * plays what is on screen. It has its size from the first frame.
  */
 export function TvHero(props: { rows: HomeRow[] | undefined }) {
     /** null while Recently added is still asked for; empty when there is nothing to show. */
@@ -308,12 +313,15 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
     onCleanup(() => setHeroUp(false))
 
     // The clock: one timer, started again on each page, stopped while anything says so.
-    const [focusedIn, setFocusedIn] = createSignal(false)
+    const [onDetails, setOnDetails] = createSignal(false)
+    let keyAt = -KEY_HOLD_MS
+    const keyed = () => (keyAt = performance.now())
+    for (const e of ['keydown', 'keyup'] as const) onCleanup(onGlobal(window, e, keyed, { capture: true }))
     const [seen, setSeen] = createSignal(!document.hidden)
     const onVisible = () => setSeen(!document.hidden)
     document.addEventListener('visibilitychange', onVisible)
     onCleanup(() => document.removeEventListener('visibilitychange', onVisible))
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const still = reducedMotion()
     // In sight: the rows scroll the carousel away under the bar, and a page nobody sees neither
     // turns nor pulses its logo's placeholder. A TV engine with no IntersectionObserver keeps the
     // pages turning as before and draws the placeholder still.
@@ -334,12 +342,26 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
         io.observe(el)
         onCleanup(() => io.disconnect())
     }
+    // What is left of the page's dwell: a pause keeps it, as the fill holds where it is.
+    const dwell = createDwell(HERO_ADVANCE_MS)
+    const filling = () => (picks()?.length ?? 0) > 1 && !still && !resting()
+    const frozen = () => onDetails() || !seen() || !inSight()
     createEffect(() => {
-        const n = picks()?.length ?? 0
-        if (n < 2 || still || resting() || focusedIn() || !seen() || !inSight()) return
-        index()
-        const timer = window.setTimeout(() => go(index() + 1), HERO_ADVANCE_MS)
-        onCleanup(() => clearTimeout(timer))
+        dwell.at(index())
+        if (!filling()) return dwell.reset()
+        if (frozen()) return
+        const startedAt = performance.now()
+        let timer = 0
+        const turnWhenStill = () => {
+            const hold = keyAt + KEY_HOLD_MS - performance.now()
+            if (hold > 0) timer = window.setTimeout(turnWhenStill, hold)
+            else go(index() + 1)
+        }
+        timer = window.setTimeout(turnWhenStill, dwell.left())
+        onCleanup(() => {
+            clearTimeout(timer)
+            dwell.spend(performance.now() - startedAt)
+        })
     })
 
     // The page's picture as the app's TvFeaturedArt picks it (BackdropSource): the title's wide
@@ -439,12 +461,12 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
                     </Show>
                     <div
                         class="tv-hero-actions"
-                        onFocusIn={() => {
-                            setFocusedIn(true)
+                        onFocusIn={(e) => {
+                            setOnDetails((e.target as HTMLElement).dataset.tvKey === 'hero-details')
                             // The page the remote is on is kept by its key, so Home come back to shows it again.
                             if (key() !== pick()?.key) setKey(pick()?.key ?? null)
                         }}
-                        onFocusOut={() => setFocusedIn(false)}
+                        onFocusOut={() => setOnDetails(false)}
                     >
                         <A
                             class="tv-hero-play"
@@ -470,7 +492,9 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
                     </div>
                     <Show when={(picks()?.length ?? 0) > 1}>
                         <div class="tv-hero-dots" aria-label={t('home.featured_page', { index: index() + 1, count: picks()!.length })} role="img">
-                            <For each={picks()!}>{(_, i) => <span classList={{ on: i() === index() }} />}</For>
+                            <For each={picks()!}>
+                                {(_, i) => <span classList={{ on: i() === index(), filling: i() === index() && filling(), frozen: i() === index() && frozen() }} />}
+                            </For>
                         </div>
                     </Show>
                 </Show>

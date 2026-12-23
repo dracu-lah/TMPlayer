@@ -29,8 +29,8 @@ per form factor: `design/ux-system/index.html`.
   off: it only drops heavy effects (blur, large zooms, second downloads). When false:
   no shimmer sweep, no scale, no slide, fades land at once. A garbage animator scale (negative, NaN,
   infinite) reads as off (`Motion.scaleAllowsMotion`).
-- **Heavy effects.** `Motion.heavy` is the one answer for the four costly ones: the hero turning by
-  itself, the slide between tabs, the picture fade-in and the moving shimmer. A `Motion.lowEnd` device
+- **Heavy effects.** `Motion.heavy` is the one answer for the costly ones: the slide between tabs, the
+  picture fade-in and the moving shimmer. The hero turns by itself either way (below). A `Motion.lowEnd` device
   starts without them until the viewer turns "Heavy effects" on (with the speed warning); Reduce
   motion stops them everywhere. The desktop counts a software renderer as low-end (`RenderCheck`) and
   has the same switch beside "Frosted glass". Focus, scrolling, page and menu motion never read it.
@@ -52,7 +52,13 @@ per form factor: `design/ux-system/index.html`.
   `ui/cardParallax.ts`). The picture is enlarged by `Motion.Parallax` x 0.3 (1.12) and slides at most
   the room that leaves; off where motion is not allowed and on a television.
 
-  The carousel's active dot is a pill that fills over the dwell (`CarouselDots`); still on a television, when paused or when motion is off.
+  The Home hero turns by itself every `Motion.HeroAdvanceMs` on every device, weak ones included (those cut, without a
+  slide). It stops for Reduce motion or system animations off, the pause button (web), focus or touch on it, something
+  over it, one page, TalkBack, and on a television after 60 s without a key. On a television focus on Play does not stop
+  it, focus on Details does, and no page turns within 3 s of a key or while OK is down.
+  The marks are dots with the page up a long pill that fills over the dwell (`CarouselDots`; a television's have a thin
+  grey border, no rim); the fill holds while paused and is whole where motion is off. It is drawn in the draw phase in its own layer, a pixel a step, at
+  most every 33 ms (80 ms on a `Motion.lowEnd` device).
   The phone Home carousel loops continuously in both directions via virtual page cycles on `Motion.HeroTurn`.
   Web: `--parallax`, `--page-enter`, `--page-exit`, `--hero-turn` (a tween standing in for the spring) and `HERO_ADVANCE_MS`.
 - **Television.** Minimal: focus scale and ring, page fades only when allowed, a flat colour pulse for
