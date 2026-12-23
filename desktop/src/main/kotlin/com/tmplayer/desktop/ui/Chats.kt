@@ -127,6 +127,8 @@ fun ChatsPage(
 
     // The folder chip chosen, while Telegram still has that folder; its members are read while it shows.
     val folders by com.tmplayer.data.Td.folders.collectAsState()
+    val layout by remember(state) { state.settings.homeLayout }.collectAsState(initial = com.tmplayer.data.HomeLayout())
+    val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, layout.folderMarks)
     val folderStatus by model.folderStatus.collectAsState()
     val chatFolder = if (favouritesOnly) null else com.tmplayer.ui.browse.ChatPageChoice(folder = state.chatFolder).folderIn(folders)
     com.tmplayer.ui.browse.ChatPageFolderReads(chatFolder != null, folders.map { it.id }) { wanted ->
@@ -194,7 +196,13 @@ fun ChatsPage(
                     // All chats, the viewer's Telegram folders, then TMPlayer's own filters.
                     com.tmplayer.ui.browse.chatPageChips(folders).forEach { chip ->
                         add(
-                            Choice(chip.key, chip.label, chip.icon, chip.isSelected(section.isChats, state.chatFilter, chatFolder)) {
+                            Choice(
+                                chip.key,
+                                chip.label,
+                                chip.icon,
+                                chip.isSelected(section.isChats, state.chatFilter, chatFolder),
+                                mark = (chip as? com.tmplayer.ui.browse.ChatPageChip.Folder)?.let { marks[it.folder.id] },
+                            ) {
                                 state.chatFilter = chip.choice.filter
                                 state.chatFolder = chip.choice.folder
                                 state.showChats(BrowseSection.of(BrowseTab.Chats))
@@ -306,6 +314,8 @@ internal class Choice(
     val selected: Boolean,
     /** What a screen reader says instead of [label], when the label alone is unclear. */
     val description: String? = null,
+    /** A Telegram folder's mark, drawn in [icon]'s place. */
+    val mark: com.tmplayer.data.FolderMark? = null,
     val onClick: () -> Unit,
 )
 
@@ -345,7 +355,13 @@ internal fun ChoiceChips(choices: List<Choice>, inset: androidx.compose.ui.unit.
                     onClick = choice.onClick,
                     label = { Text(choice.label, maxLines = 1) },
                     // The chosen chip's glyph fills in with a drop, as the bar's do.
-                    leadingIcon = { com.tmplayer.ui.components.SelectableIcon(choice.icon, selected = choice.selected, tint = glyph, size = 18.dp) },
+                    leadingIcon = {
+                        if (choice.mark != null) {
+                            com.tmplayer.ui.components.FolderMarkTile(choice.mark, 20.dp)
+                        } else {
+                            com.tmplayer.ui.components.SelectableIcon(choice.icon, selected = choice.selected, tint = glyph, size = 18.dp)
+                        }
+                    },
                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
                         containerColor = androidx.compose.ui.graphics.Color.Transparent,
                         selectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,

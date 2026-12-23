@@ -605,19 +605,23 @@ internal fun HomeRowsView(
                                         )
                                     }
                                 }
-                                is HomeRow.Folders -> Strip(side - com.tmplayer.ui.browse.HomeTileInset) {
-                                    items(row.folders, key = { "f-${it.id}" }) { folder ->
-                                        val interactions = remember { MutableInteractionSource() }
-                                        com.tmplayer.ui.browse.HomeFolderTile(
-                                            folder,
-                                            width = 128.dp,
-                                            modifier = Modifier
-                                                .pressScale(interactions, Micro.PillPressScale)
-                                                .clip(MaterialTheme.shapes.large)
-                                                .keyboardRing(interactions, MaterialTheme.shapes.large)
-                                                .homeSecondaryClick { edit?.open(row.key, row.title(s, titles)) }
-                                                .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current) { openFolder(state, folder.id) },
-                                        )
+                                is HomeRow.Folders -> {
+                                    val marks = com.tmplayer.ui.components.rememberFolderMarks(row.folders, layout.folderMarks)
+                                        Strip(side - com.tmplayer.ui.browse.HomeTileInset) {
+                                        items(row.folders, key = { "f-${it.id}" }) { folder ->
+                                            val interactions = remember { MutableInteractionSource() }
+                                            com.tmplayer.ui.browse.HomeFolderTile(
+                                                folder,
+                                                marks.getValue(folder.id),
+                                                width = 128.dp,
+                                                modifier = Modifier
+                                                    .pressScale(interactions, Micro.PillPressScale)
+                                                    .clip(MaterialTheme.shapes.large)
+                                                    .keyboardRing(interactions, MaterialTheme.shapes.large)
+                                                    .homeSecondaryClick { edit?.openFolder(row.key, row.title(s, titles), folder, row.folders) }
+                                                    .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current) { openFolder(state, folder.id) },
+                                            )
+                                        }
                                     }
                                 }
                                 is HomeRow.Listed -> Strip(side) {

@@ -1051,12 +1051,14 @@ internal fun HomePane(
                                 is HomeRow.Folders -> {
                                     // Back from a folder opened here: the row starts at that tile.
                                     val landingAt = row.folders.indexOfFirst { it.id == landing }.coerceAtLeast(0)
+                                    val marks = com.tmplayer.ui.components.rememberFolderMarks(row.folders, layout.folderMarks)
                                     TileRow(start - HomeTileInset, end, rowTiles, row = rememberLazyListState(landingAt), endClearance = rowEndClearance) {
                                         items(row.folders, key = { "f-${it.id}" }) { folder ->
                                             val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                                             val focused = interactions.collectIsFocusedAsState()
                                             HomeFolderTile(
                                                 folder,
+                                                marks.getValue(folder.id),
                                                 width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
                                                 focused = focused.takeUnless { touch },
                                                 press = com.tmplayer.ui.components.rememberPressSink(interactions, com.tmplayer.ui.components.Micro.PillPressScale),
@@ -1064,7 +1066,7 @@ internal fun HomePane(
                                                     .then(if (isFirst && folder === row.folders.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                     .then(if (folder.id == landing) Modifier.focusRequester(landingFocus) else Modifier)
                                                     .homeTilePlace(touch, focused)
-                                                    .holdable(interactions, onClick = { onOpenFolder(folder.id) }, onHold = { edit?.open(row.key, title) }),
+                                                    .holdable(interactions, onClick = { onOpenFolder(folder.id) }, onHold = { edit?.openFolder(row.key, title, folder, row.folders) }),
                                             )
                                         }
                                     }

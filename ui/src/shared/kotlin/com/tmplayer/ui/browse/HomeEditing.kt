@@ -33,12 +33,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatSummary
+import com.tmplayer.data.FolderMarkChoice
+import com.tmplayer.data.Td
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.ui.components.ActionToaster
+import com.tmplayer.ui.components.of
+import com.tmplayer.ui.components.rememberFolderMarks
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.settings.HomeOrderEditor
 import com.tmplayer.ui.settings.HomeOrderRow
@@ -48,8 +53,11 @@ import kotlinx.coroutines.launch
 /** The key of the offline Continue watching row, [com.tmplayer.data.HomeRow.Continue] on this phone. */
 const val ON_PHONE_KEY = "on-phone"
 
-/** What a held heading or channel tile opens: the row's menu, by its [HomeOrder] key. */
-data class HomeRowTarget(val key: String, val title: String)
+/**
+ * What a held heading or tile opens: the row's menu, by its [HomeOrder] key. From a folder's tile,
+ * [folder] is that folder and [folders] the row's, whose marks Change icon reads.
+ */
+data class HomeRowTarget(val key: String, val title: String, val folder: ChatFolderSummary? = null, val folders: List<ChatFolderSummary> = emptyList())
 
 /**
  * How a television's hold menus, which open outside Home, take off the row the remote is in: Home
@@ -77,9 +85,17 @@ class HomeEdit {
     /** The channels editor is up. */
     var channels by mutableStateOf(false)
 
+    /** The folder whose icon is being changed. */
+    var icon by mutableStateOf<HomeRowTarget?>(null)
+
     fun open(key: String, title: String) {
         removed = null
         menu = HomeRowTarget(key, title)
+    }
+
+    fun openFolder(key: String, title: String, folder: ChatFolderSummary, folders: List<ChatFolderSummary>) {
+        removed = null
+        menu = HomeRowTarget(key, title, folder, folders)
     }
 }
 
@@ -132,6 +148,13 @@ fun HomeEditHost(
     val scope = rememberCoroutineScope()
     val edit = remember { HomeEdit() }
     CompositionLocalProvider(LocalHomeEdit provides edit) { content() }
+    // A folder deleted in Telegram takes its chosen icon: the next new folder gets its id.
+    val gone by Td.foldersGone.collectAsState()
+    LaunchedEffect(gone) {
+        if (gone.isEmpty()) return@LaunchedEffect
+        settings.dropFolderMarks(gone)
+        Td.foldersGone.value -= gone
+    }
     fun remove(target: HomeRowTarget) {
         scope.launch { settings.setHomeRowOn(target.key, false) }
         edit.menu = null
@@ -158,15 +181,21 @@ fun HomeEditHost(
             textTakesFocus = true,
             modifier = LocalHeldWindow.current(),
             onDismissRequest = { edit.menu = null },
-            title = { Text(menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            title = { Text(menu.folder?.title ?: menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     @Composable
                     fun line(label: String, focus: FocusRequester? = null, onClick: () -> Unit) {
                         HeroPill(label, onClick, Modifier.fillMaxWidth(), stretch = true, focus = focus, icon = null, calm = true)
                     }
+                    if (menu.folder != null) {
+                        line(s.foldersChangeIcon, focus) {
+                            edit.menu = null
+                            edit.icon = menu
+                        }
+                    }
                     if (removable) {
-                        line(s.homeRemoveRow, focus) {
+                        line(s.homeRemoveRow, focus.takeIf { menu.folder == null }) {
                             remove(menu)
                         }
                     }
@@ -188,6 +217,25 @@ fun HomeEditHost(
                 }
             },
             confirmButton = { HeroPill(s.commonCancel, { edit.menu = null }, icon = null, calm = true) },
+        )
+    }
+    val changing = edit.icon
+    val folder = changing?.folder
+    if (folder != null) {
+        val choices = layout.folderMarks
+        val marks = rememberFolderMarks(changing.folders, choices)
+        val choice = choices[folder.id] ?: FolderMarkChoice()
+        fun save(next: FolderMarkChoice) {
+            scope.launch { settings.setFolderMark(folder.id, next) }
+        }
+        FolderIconDialog(
+            title = folder.title,
+            mark = marks.of(folder, choices),
+            onGlyph = { save(choice.copy(glyph = it)) },
+            onHue = { save(choice.copy(hue = it)) },
+            onAutomatic = { save(FolderMarkChoice()) },
+            onDismiss = { edit.icon = null },
+            modifier = LocalHeldWindow.current(),
         )
     }
     if (removed != null) {
