@@ -215,7 +215,12 @@ html[data-tv-keys] .tv-hero-play:focus, html[data-tv-keys] .tv-hero-pill:focus {
 /* Which page is up, at the end, on the buttons' middle line: a row as tall as Play, its marks centred in it. */
 .tv-hero-dots { position: absolute; right: var(--tv-end); bottom: calc(var(--dp) * 24); height: calc(var(--dp) * 52); display: flex; align-items: center; gap: calc(var(--dp) * 6); }
 .tv-hero-dots span { width: calc(var(--dp) * 6); height: calc(var(--dp) * 6); border-radius: 999px; background: color-mix(in srgb, var(--fg) 35%, transparent); transition: width var(--fast) var(--ease); }
-.tv-hero-dots span.on { width: calc(var(--dp) * 18); background: var(--fg); }
+.tv-hero-dots span.on { position: relative; width: calc(var(--dp) * 18); background: var(--fg); }
+/* The page up fills with its time, stepped, as the phone's does; whole where motion is reduced, frozen while paused. */
+.tv-hero-dots span.on.filling { background: color-mix(in srgb, var(--fg) 35%, transparent); }
+.tv-hero-dots span.on.filling::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--fg); transform: scaleX(0); transform-origin: 0 50%; animation: hero-dot-fill var(--hero-advance) steps(84, end) forwards; }
+[dir="rtl"] .tv-hero-dots span.on.filling::before { transform-origin: 100% 50%; }
+.tv-hero-dots span.on.filling.frozen::before { animation-play-state: paused; }
 /*
  * While Recently added is asked for: the page's own shapes where they will stand, so nothing jumps
  * when it comes: the logo's placeholder on the title's foot, the facts line, Play and Details.

@@ -1674,9 +1674,9 @@ html[data-motion="reduce"] .home-updating::after { animation: none; width: 100%;
 .hero-dots button.on { width: 22px; background: var(--fg); }
 /* The page up fills with the dwell (Motion.HeroAdvanceMs); whole while the carousel is stopped or motion is reduced; frozen in place while paused. */
 .hero-dots button.on.filling { background: color-mix(in srgb, var(--fg) 40%, transparent); }
-.hero-dots button.on.filling::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--fg); transform: scaleX(0); transform-origin: 0 50%; animation: hero-dot-fill var(--hero-advance) linear forwards; }
+.hero-dots button.on.filling::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--fg); transform: scaleX(0); transform-origin: 0 50%; animation: hero-dot-fill var(--hero-advance) steps(84, end) forwards; }
 :dir(rtl) .hero-dots button.on.filling::before, [dir="rtl"] .hero-dots button.on.filling::before { transform-origin: 100% 50%; }
-/* A pause freezes the bar where it is; it carries on from there. */
+/* A pause freezes the bar where it is; it carries on from there. Stepped: about a dozen frames a second, not sixty. */
 .hero-dots button.on.filling.frozen::before { animation-play-state: paused; }
 @keyframes hero-dot-fill { to { transform: scaleX(1); } }
 /* The mark is small; the target round it is not (at least 24 px each way, WCAG 2.5.8). */
