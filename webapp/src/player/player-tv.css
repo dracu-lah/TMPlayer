@@ -13,7 +13,7 @@
 .player[data-variant="tv"] { --u: var(--dp, 1.33px); --bar-played: #2aabee; --on-focus: #0e0f13; }
 
 /* Idle: a hidden layer is not drawn and takes no focus. */
-.pc[data-variant="tv"]:not(.shown) .pc-layer { visibility: hidden; transition: opacity var(--part-out) var(--settle), visibility 0s var(--part-out); }
+.pc[data-variant="tv"]:not(.shown) .pc-layer { visibility: hidden; transition: opacity var(--part-out) var(--settle), visibility var(--part-out) var(--settle); }
 .pc[data-variant="tv"] .pc-top, .pc[data-variant="tv"] .pc-times, .pc[data-variant="tv"] .pc-step { display: none; }
 .pc[data-variant="tv"] .pc-picture { cursor: default; }
 .pc[data-variant="tv"]:not(.shown) .pc-picture { cursor: none; }
