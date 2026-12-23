@@ -142,7 +142,19 @@ object LocalDownloads {
      *
      * @return whether it went.
      */
-    suspend fun deleteAnyKind(settings: SettingsStore, record: ResumeRecord): Boolean {
+    suspend fun deleteAnyKind(settings: SettingsStore, record: ResumeRecord): Boolean =
+        deleteOfEitherKind(settings, record, forgetUnproven = false)
+
+    /**
+     * The viewer's own Remove on a download of either kind. As [deleteAnyKind], but an old one
+     * whose file cannot be proven still goes once Telegram has answered about its message: the
+     * record is forgotten and no file is deleted, since the stored id may be another video's. The
+     * sweep takes the bytes later. With no answer the row stays.
+     */
+    suspend fun removeByUser(settings: SettingsStore, record: ResumeRecord): Boolean =
+        deleteOfEitherKind(settings, record, forgetUnproven = true)
+
+    private suspend fun deleteOfEitherKind(settings: SettingsStore, record: ResumeRecord, forgetUnproven: Boolean): Boolean {
         if (record.localPath != null) return delete(settings, record)
         return withContext(Dispatchers.IO) {
             val owner = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
@@ -150,7 +162,14 @@ object LocalDownloads {
             // is deleted and the record stays.
             val fileId = runCatching {
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
-            }.getOrNull() ?: return@withContext false
+            }.getOrNull()
+            if (fileId == null) {
+                if (!forgetUnproven || Td.lookupMedia(record.chatId, record.messageId) == MessageLookup.Unreachable) {
+                    return@withContext false
+                }
+                if (!OwnedSessions.mayAct(owner)) return@withContext false
+                return@withContext runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
+            }
             // After the lookup, which suspends (HX88): never another profile's file of that id. A
             // job of a profile no longer open stops here with its record kept.
             if (runCatching { OwnedSessions.ensure() }.isFailure) return@withContext false

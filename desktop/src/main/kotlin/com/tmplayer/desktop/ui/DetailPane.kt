@@ -640,7 +640,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 val kept = record
                 scope.launch {
                     if (kept != null) {
-                        val removed = DownloadIndex.delete(state.settings, kept)
+                        val removed = DownloadIndex.delete(state.settings, kept, byUser = true)
                         toast(if (removed) s.downloadsRemoved(item.title) else s.downloadsInUse, if (removed) ToastKind.Success else ToastKind.Error)
                     }
                     close()

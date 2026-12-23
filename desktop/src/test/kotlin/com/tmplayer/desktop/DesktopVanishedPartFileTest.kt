@@ -119,9 +119,54 @@ class DesktopVanishedPartFileTest {
     fun `removing an old download with no answer deletes nothing, keeps the row and says so`() = runBlocking {
         val (others, own) = oldDownload()
         telegram.messages.clear()
-        assertFalse(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!))
+        assertFalse(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!, byUser = true))
         assertTrue(others.isFile && own.isFile)
         assertNotNull(settings.downloadRecord(7, 2))
+    }
+
+    @Test
+    fun `the user can remove an old download whose message is deleted, and no file goes`() = runBlocking {
+        val (others, own) = oldDownload()
+        telegram.gone += 2L
+        val record = settings.downloadRecord(7, 2)!!
+        assertFalse("not by itself", DownloadIndex.delete(settings, record))
+        assertNotNull(settings.downloadRecord(7, 2))
+        assertTrue(DownloadIndex.delete(settings, record, byUser = true))
+        assertNull(settings.downloadRecord(7, 2))
+        assertTrue(others.isFile && own.isFile && telegram.deleted.isEmpty())
+    }
+
+    @Test
+    fun `the user can remove an old download whose message lists a copy of unknown size`() = runBlocking {
+        val (others, own) = oldDownload()
+        telegram.copies[2L] = listOf(90 to 0L)
+        // The stored id is another video's and the message no longer lists it.
+        assertTrue(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!, byUser = true))
+        assertNull(settings.downloadRecord(7, 2))
+        assertTrue(others.isFile && own.isFile && telegram.deleted.isEmpty())
+    }
+
+    @Test
+    fun `a paused copy of unknown size with nothing left does not fetch the upload`() = runBlocking {
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.copies[2L] = listOf(90 to 0L)
+        telegram.install()
+        val request = DownloadRequest(
+            fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+            durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+        )
+        settings.saveDownloadQueue(listOf(request), database = "db")
+        OfflineDownloads.restore(settings, database = "db")
+        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        runner.restore()
+        OfflineDownloads.resume(runner, 12)
+        val end = System.currentTimeMillis() + 10_000
+        while (OfflineDownloads.active.value[12]?.stage != OfflineDownloads.Stage.Failed && System.currentTimeMillis() < end) {
+            Thread.sleep(20)
+        }
+        assertEquals(setOf(12), OfflineDownloads.active.value.keys)
+        assertEquals(OfflineDownloads.Stage.Failed, OfflineDownloads.active.value[12]?.stage)
     }
 
     @Test

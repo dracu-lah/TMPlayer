@@ -83,10 +83,14 @@ object DownloadIndex {
      * deletes it there. The record goes even when the file was already missing; that is what
      * Remove on a "File missing" row means.
      *
+     * A legacy one that cannot be proven deletes no file. On the viewer's own Remove ([byUser])
+     * its record goes anyway once Telegram has answered about the message, and the sweep takes the
+     * bytes later.
+     *
      * @return false when the file is still on disk afterwards (locked by another program), or a
-     *   legacy one cannot be proven, and then the record is kept, so the bytes stay accounted for.
+     *   legacy one cannot be proven and was not forgotten, and then the record is kept.
      */
-    suspend fun delete(settings: SettingsStore, record: ResumeRecord): Boolean = withContext(Dispatchers.IO) {
+    suspend fun delete(settings: SettingsStore, record: ResumeRecord, byUser: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val owner = kotlinx.coroutines.currentCoroutineContext()[com.tmplayer.data.AccountOwner]?.stamp ?: com.tmplayer.data.Accounts.stamp
         val path = record.localPath
         if (path != null) {
@@ -100,10 +104,15 @@ object DownloadIndex {
             // is deleted and the record stays.
             val id = runCatching {
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
-            }.getOrNull() ?: return@withContext false
+            }.getOrNull()
+            if (id == null &&
+                (!byUser || Td.lookupMedia(record.chatId, record.messageId) == com.tmplayer.data.MessageLookup.Unreachable)
+            ) {
+                return@withContext false
+            }
             // After the lookup, which suspends (HX88).
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
-            val _ = runCatching { Td.deleteFile(id) }
+            if (id != null) { val _ = runCatching { Td.deleteFile(id) } }
         }
         val _ = runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }
         true

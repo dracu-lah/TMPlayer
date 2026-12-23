@@ -686,10 +686,8 @@ fun DownloadsScreen(
         withContext(Dispatchers.IO + com.tmplayer.data.AccountOwner(owner)) {
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
             val record = row.record
-            // A download in the folder is deleted there, through the index; TDLib does not have it.
-            if (!row.cached && record.localPath != null) {
-                return@withContext LocalDownloads.delete(settings, record)
-            }
+            // A download is deleted through the index, in the folder or, from before it, in TDLib.
+            if (!row.cached) return@withContext LocalDownloads.removeByUser(settings, record)
             // A saved id can name another video's file after a restart, so only the proven one is
             // deleted. Without proof nothing is deleted, the row stays and the failure is said.
             val fileId = runCatching {
@@ -699,11 +697,7 @@ fun DownloadsScreen(
             val _ = runCatching { Td.deleteFile(fileId) }
             val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
             if (left > 0) return@withContext false
-            if (row.cached) {
-                settings.forgetCachedVideo(record.chatId, record.messageId)
-            } else {
-                settings.forgetDownload(record.chatId, record.messageId, owner = owner)
-            }
+            settings.forgetCachedVideo(record.chatId, record.messageId)
             true
         }
 

@@ -1,6 +1,11 @@
 package com.tmplayer.data
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -15,7 +20,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A queue row whose stored file id names a whole small file in this run is not that video. */
 @RunWith(RobolectricTestRunner::class)
@@ -126,6 +133,93 @@ class DownloadServiceVanishedPartFileTest {
         assertFalse(LocalDownloads.deleteAnyKind(settings, settings.downloadRecord(7, 2)!!))
         assertTrue(others.isFile && own.isFile)
         assertNotNull(settings.downloadRecord(7, 2))
+    }
+
+    @Test
+    fun `the user can remove an old download whose message is deleted, and no file goes`() = runBlocking {
+        val settings = store()
+        val (others, own) = oldDownload(settings)
+        telegram.gone += 2L
+        val record = settings.downloadRecord(7, 2)!!
+        assertFalse("not by itself", LocalDownloads.deleteAnyKind(settings, record))
+        assertNotNull(settings.downloadRecord(7, 2))
+        assertTrue(LocalDownloads.removeByUser(settings, record))
+        assertNull(settings.downloadRecord(7, 2))
+        assertTrue(others.isFile && own.isFile && telegram.deleted.isEmpty())
+    }
+
+    @Test
+    fun `the user can remove an old download whose message lists a copy of unknown size`() = runBlocking {
+        val settings = store()
+        val (others, own) = oldDownload(settings)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.copies[2L] = listOf(90 to 0L)
+        val record = settings.downloadRecord(7, 2)!!
+        assertTrue(LocalDownloads.removeByUser(settings, record))
+        assertNull(settings.downloadRecord(7, 2))
+        assertTrue(others.isFile && own.isFile && telegram.deleted.isEmpty())
+    }
+
+    @Test
+    fun `the user's Remove with no answer keeps the row and says it failed`() = runBlocking {
+        val settings = store()
+        val (others, own) = oldDownload(settings)
+        assertFalse(LocalDownloads.removeByUser(settings, settings.downloadRecord(7, 2)!!))
+        assertTrue(others.isFile && own.isFile)
+        assertNotNull(settings.downloadRecord(7, 2))
+    }
+
+    @Test
+    fun `a paused copy of unknown size with nothing left does not fetch the upload`() {
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.copies[2L] = listOf(90 to 0L)
+        telegram.install()
+        start(request(7, 2))
+        await(12)
+        assertEquals(setOf(12), OfflineDownloads.active.value.keys)
+        assertEquals(OfflineDownloads.Stage.Failed, OfflineDownloads.active.value[12]?.stage)
+    }
+
+    /** The real store, its [failing]th read unreadable. */
+    private class FailingRead(private val real: DataStore<Preferences>, private val failing: Int) : DataStore<Preferences> {
+        private val reads = AtomicInteger()
+        override val data: Flow<Preferences> = flow {
+            if (reads.incrementAndGet() == failing) throw IOException("unreadable")
+            emitAll(real.data)
+        }
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = real.updateData(transform)
+    }
+
+    @Test
+    fun `a history or cached read that fails offers none of their files as unmatched`() = runBlocking {
+        val prefs = SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME))
+        val writer = SettingsStore(prefs)
+        fun part(name: String) = File(AndroidPaths.cacheDir(context), "temp/$name").apply {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(900_000))
+            setLastModified(System.currentTimeMillis() - 3_600_000)
+        }
+        val kept = part("kept88")
+        val cached = part("cached89")
+        val nobody = part("nobody")
+        telegram.files[88] = FakeTelegram.Held(2_000_000, kept)
+        telegram.files[89] = FakeTelegram.Held(2_000_000, cached)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.messages[3L] = 89 to 2_000_000L
+        telegram.install()
+        writer.noteDownload(MediaItem(7, 2, 88, "Harbour", 2_000_000, 60, "video/x-matroska", 0, null, 0), "c")
+        writer.rememberCachedVideo(MediaItem(7, 3, 89, "Quay", 2_000_000, 60, "video/x-matroska", 0, null, 0), "c")
+        try {
+            val read = StorageSplit.measure(context, writer).strays.map { it.path }
+            assertEquals(listOf(nobody.absolutePath), read)
+            for (failing in 1..6) {
+                val strays = StorageSplit.measure(context, SettingsStore(FailingRead(prefs, failing))).strays.map { it.path }
+                assertFalse("read $failing", kept.absolutePath in strays || cached.absolutePath in strays)
+            }
+        } finally {
+            listOf(kept, cached, nobody).forEach { it.delete() }
+        }
     }
 
     @Test

@@ -630,7 +630,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                 confirm = null
                 selection.remove(doomed.map { it.key }.toSet())
                 scope.launch {
-                    val locked = doomed.count { !DownloadIndex.delete(state.settings, it) }
+                    val locked = doomed.count { !DownloadIndex.delete(state.settings, it, byUser = true) }
                     if (locked > 0) toast(s.downloadsLocked(locked))
                 }
             },
@@ -787,7 +787,7 @@ internal suspend fun runFreeUp(
                 }
                 com.tmplayer.data.FreeUpReview.Group.Downloads -> ticked.forEach { item ->
                     val record = records.firstOrNull { it.key == item.key } ?: return@forEach
-                    if (runCatching { DownloadIndex.delete(state.settings, record) }.getOrDefault(false)) freed += item.bytes else skipped++
+                    if (runCatching { DownloadIndex.delete(state.settings, record, byUser = true) }.getOrDefault(false)) freed += item.bytes else skipped++
                 }
                 // What the clear really gave back, measured again after it (Q2).
                 com.tmplayer.data.FreeUpReview.Group.Pictures -> if (com.tmplayer.data.FreeUpReview.wholePicked(picks, section)) {

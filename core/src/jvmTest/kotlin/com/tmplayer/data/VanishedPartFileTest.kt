@@ -251,6 +251,17 @@ class VanishedPartFileTest {
     }
 
     @Test
+    fun `a copy the message gives no size for is proven by the size TDLib learned`() = runBlocking {
+        telegram.files[101] = FakeTelegram.Held(300_000, null)
+        telegram.messages[1L] = 100 to 2_000_000L
+        telegram.copies[1L] = listOf(101 to 0L)
+        telegram.install()
+        // 7 is the copy's id of an earlier run: only its size says which file the row was of.
+        assertEquals(101, Td.provenFileId(7, 1, 7, 300_000))
+        assertNull("a size nothing has", Td.provenFileId(7, 1, 7, 299_999))
+    }
+
+    @Test
     fun `an id is proven by the message and by nothing else`() = runBlocking {
         val thumb = file("thumbnails/b.jpg", 12_000)
         telegram.whole(12, thumb)

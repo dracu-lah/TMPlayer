@@ -1539,7 +1539,7 @@ internal fun TileMenu(
             onConfirm = {
                 confirmingRemove = null
                 scope.launch {
-                    if (DownloadIndex.delete(state.settings, doomed)) {
+                    if (DownloadIndex.delete(state.settings, doomed, byUser = true)) {
                         toast(s.downloadsRemoved(item.title))
                     } else {
                         toast(s.downloadsInUse)
