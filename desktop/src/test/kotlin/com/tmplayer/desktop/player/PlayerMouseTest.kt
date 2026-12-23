@@ -9,6 +9,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
@@ -343,16 +345,17 @@ class PlayerMouseTest {
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
         waitForIdle()
-        onNodeWithText("Playback options").assertExists()
+        onNodeWithText("Playback").assertExists()
         onNodeWithText("Subtitle style and timing").assertExists()
-        onNodeWithText("Help").assertExists()
+        // The group's header and its last line.
+        onAllNodesWithText("Help").assertCountEquals(2)
         onNodeWithText("Copy link").assertExists()
         onNodeWithText("Open in another app").assertExists()
-        onNodeWithText("Save to Downloads").performClick()
+        onNodeWithText("Save to Downloads").performScrollTo().performClick()
         waitForIdle()
         assertEquals(1, media.downloads)
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Copy link").performClick()
+        onNodeWithText("Copy link").performScrollTo().performClick()
         waitUntil(timeoutMillis = 2_000) { media.linkAsked }
     }
 
@@ -421,31 +424,45 @@ class PlayerMouseTest {
     fun `the menu switches volume boost on and off, kept as the setting`() = runComposeUiTest {
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
-        onNodeWithText("Volume boost").performClick()
+        onNodeWithText("Volume boost").performScrollTo().performClick()
         waitForIdle()
         assertEquals(1, engine.count("boost:true"))
         waitUntil(timeoutMillis = 2_000) { runBlocking { settings.volumeBoostNow() } }
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
-        onNodeWithText("Volume boost").performClick()
+        onNodeWithText("Volume boost").performScrollTo().performClick()
         waitForIdle()
         assertEquals(1, engine.count("boost:false"))
         waitUntil(timeoutMillis = 2_000) { runBlocking { !settings.volumeBoostNow() } }
     }
 
     @Test
+    fun `a right click on the controls and on the seek bar opens the menu and does not seek`() = runComposeUiTest {
+        open()
+        val before = engine.state.value.positionMs
+        onNodeWithTag("timebar").performMouseInput { rightClick(Offset(width * 0.8f, height / 2f)) }
+        waitForIdle()
+        onNodeWithTag("menu-panel").assertExists()
+        assertEquals(before, engine.state.value.positionMs)
+    }
+
+    @Test
+    fun `the context menu key opens the menu`() = runComposeUiTest {
+        open()
+        press(Key.Menu)
+        waitForIdle()
+        onNodeWithTag("menu-panel").assertExists()
+    }
+
+    @Test
     fun `the sleep timer is a page of the menu and reads what is left`() = runComposeUiTest {
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
         onNodeWithText("Sleep timer").performClick()
         waitForIdle()
         onNodeWithText("End of this video").assertExists()
         onNodeWithText("30 minutes").performClick()
         waitForIdle()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
         onNodeWithText("30 minutes left").assertExists()
     }
 
@@ -758,7 +775,6 @@ class PlayerMouseTest {
     fun `watch again after the sleep timer stopped the video at its end opens it again`() = runComposeUiTest {
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
         onNodeWithText("Sleep timer").performClick()
         onNodeWithText("End of this video").performClick()
         waitForIdle()
