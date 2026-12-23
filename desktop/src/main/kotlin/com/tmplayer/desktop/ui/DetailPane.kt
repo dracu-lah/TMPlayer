@@ -449,7 +449,9 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                     return@launch
                 }
                 val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
-                    ?: runCatching { Td.localFilePath(Td.currentFileId(item.chatId, item.messageId, item.fileId)) }
+                    ?: runCatching {
+                        Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes)?.let { Td.localFilePath(it) }
+                    }
                         .getOrNull()?.let(::File)
                 if (file == null) toast(s.downloadsFileGone) else OpenExternal.open(file)
             }
@@ -638,7 +640,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 val kept = record
                 scope.launch {
                     if (kept != null) {
-                        val removed = DownloadIndex.delete(state.settings, kept)
+                        val removed = DownloadIndex.delete(state.settings, kept, byUser = true)
                         toast(if (removed) s.downloadsRemoved(item.title) else s.downloadsInUse, if (removed) ToastKind.Success else ToastKind.Error)
                     }
                     close()

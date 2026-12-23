@@ -543,10 +543,11 @@ fun DownloadsScreen(
             LocalDownloads.FileState.Missing -> return row.copy(state = state)
             LocalDownloads.FileState.Legacy -> Unit
         }
-        // From before downloads had a folder: still in TDLib's cache, asked of TDLib. Against
-        // this session's id, not the one saved with the row, which stops resolving after a restart.
-        val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
-            .getOrDefault(record.fileId)
+        // From before downloads had a folder: still in TDLib's cache, asked of TDLib. Against the
+        // proven file, since the saved number can name another video now; 0 answers nothing.
+        val fileId = runCatching {
+            Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+        }.getOrNull() ?: 0
         val bytes = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
         val availability = runCatching { Td.localFileAvailability(fileId) }
             .getOrDefault(LocalFileAvailability.Missing)
@@ -568,8 +569,9 @@ fun DownloadsScreen(
      */
     suspend fun measureCached(record: ResumeRecord, downloaded: Set<Pair<Long, Long>>): DownloadRow? {
         if ((record.chatId to record.messageId) in downloaded) return null
-        val fileId = runCatching { tdFiles.currentFileId(record.chatId, record.messageId, record.fileId) }
-            .getOrDefault(record.fileId)
+        val fileId = runCatching {
+            tdFiles.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+        }.getOrNull() ?: return null
         val bytes = runCatching { tdFiles.localDownloadedBytes(fileId) }.getOrDefault(0L)
         if (bytes <= 0) return null
         val availability = runCatching { Td.localFileAvailability(fileId) }
@@ -654,7 +656,7 @@ fun DownloadsScreen(
                 val record = row.record
                 // The download's own file when it has one; otherwise TDLib's, through the id this
                 // session knows it by rather than the one saved with the row.
-                val path = LocalDownloads.shareablePath(settings, record.chatId, record.messageId, row.fileId)
+                val path = LocalDownloads.shareablePath(settings, record.chatId, record.messageId, row.fileId, record.sizeBytes)
                 path?.let { it to record.title }
             }
             val intent = ShareMedia.intentFor(context, files)
@@ -684,26 +686,18 @@ fun DownloadsScreen(
         withContext(Dispatchers.IO + com.tmplayer.data.AccountOwner(owner)) {
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
             val record = row.record
-            // A download in the folder is deleted there, through the index; TDLib does not have it.
-            if (!row.cached && record.localPath != null) {
-                return@withContext LocalDownloads.delete(settings, record)
-            }
+            // A download is deleted through the index, in the folder or, from before it, in TDLib.
+            if (!row.cached) return@withContext LocalDownloads.removeByUser(settings, record)
             // A saved id can name another video's file after a restart, so only the proven one is
-            // deleted. Without proof the row still goes and the sweep takes the bytes later.
+            // deleted. Without proof nothing is deleted, the row stays and the failure is said.
             val fileId = runCatching {
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
-            }.getOrNull()
+            }.getOrNull() ?: return@withContext false
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
-            if (fileId != null) {
-                val _ = runCatching { Td.deleteFile(fileId) }
-                val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
-                if (left > 0) return@withContext false
-            }
-            if (row.cached) {
-                settings.forgetCachedVideo(record.chatId, record.messageId)
-            } else {
-                settings.forgetDownload(record.chatId, record.messageId, owner = owner)
-            }
+            val _ = runCatching { Td.deleteFile(fileId) }
+            val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+            if (left > 0) return@withContext false
+            settings.forgetCachedVideo(record.chatId, record.messageId)
             true
         }
 
@@ -914,6 +908,12 @@ fun DownloadsScreen(
     fun removeMissing(row: DownloadRow, done: () -> Unit = {}) {
         val owner = com.tmplayer.data.Accounts.stamp
         scope.launch {
+            // A download from before the folder is still TDLib's, and reads as missing while its
+            // file is not proven: its record goes only the way any removal does.
+            if (row.record.localPath == null) {
+                delete(row, done)
+                return@launch
+            }
             withContext(Dispatchers.IO) { settings.forgetDownload(row.record.chatId, row.record.messageId, owner = owner) }
             // The row leaving is the answer. Without it in `history`, as delete() measures, or it
             // stays a moment longer and takes the remote with it when it goes.

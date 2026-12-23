@@ -178,8 +178,8 @@ object RoomOnDisk {
                 .map { record ->
                     async {
                         val fileId = runCatching {
-                            Td.currentFileId(record.chatId, record.messageId, record.fileId)
-                        }.getOrDefault(record.fileId)
+                            Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                        }.getOrNull() ?: return@async 0L
                         Td.localDownloadedBytes(fileId).coerceAtLeast(0L)
                     }
                 }

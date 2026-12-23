@@ -2377,12 +2377,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * the disk keeps something nothing can name.
      */
     suspend fun rememberCachedVideo(item: MediaItem, chatTitle: String) {
+        // A lighter copy the message gave no size for carries the upload's. Its own, once TDLib
+        // knows it, is what tells the two apart at the next start.
+        val unsized = item.playingQuality != 0 &&
+            item.qualities.any { it.fileId == item.fileId && it.sizeBytes <= 0 }
+        val size = (if (unsized) Td.knownSize(item.fileId) else 0L).takeIf { it > 0 } ?: item.sizeBytes
         prefs.edit { prefs ->
             prefs[cachedKey(item.chatId, item.messageId)] = ResumeRecord.encode(
                 fileId = item.fileId,
                 title = item.title,
                 chatTitle = chatTitle,
-                sizeBytes = item.sizeBytes,
+                sizeBytes = size,
                 durationSec = item.durationSec,
                 updatedAt = System.currentTimeMillis(),
             )

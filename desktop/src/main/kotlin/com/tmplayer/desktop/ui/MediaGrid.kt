@@ -1539,7 +1539,7 @@ internal fun TileMenu(
             onConfirm = {
                 confirmingRemove = null
                 scope.launch {
-                    if (DownloadIndex.delete(state.settings, doomed)) {
+                    if (DownloadIndex.delete(state.settings, doomed, byUser = true)) {
                         toast(s.downloadsRemoved(item.title))
                     } else {
                         toast(s.downloadsInUse)
@@ -1626,7 +1626,9 @@ internal fun TileMenu(
                         return@launch
                     }
                     val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
-                        ?: runCatching { Td.localFilePath(Td.currentFileId(item.chatId, item.messageId, item.fileId)) }
+                        ?: runCatching {
+                            Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes)?.let { Td.localFilePath(it) }
+                        }
                             .getOrNull()?.let(::File)
                     if (file == null) toast(s.downloadsFileGone) else OpenExternal.open(file)
                 }
