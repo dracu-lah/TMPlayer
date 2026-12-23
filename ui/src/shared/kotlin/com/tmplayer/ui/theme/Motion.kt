@@ -388,14 +388,16 @@ fun rememberEvenProgress(fraction: Float): State<Float> =
     animateFloatAsState(fraction, Motion.progress(rememberMotion()), label = "progress")
 
 /**
- * How large a focused tile stands now: [to] while [focused], else 1, on [Motion.focus]. Nothing
- * grows with the setting or the system's animations off; the ring alone says where the remote is.
+ * How large a focused tile stands now: [to] while [focused], else 1, on [Motion.focus] at Full and
+ * at once at Subtle. Nothing grows with the setting or the system's animations off; the ring alone
+ * says where the remote is.
  * Read the value inside `graphicsLayer`, so a step costs no recomposition.
  */
 @Composable
 fun rememberFocusScale(focused: Boolean, to: Float, label: String = "focusScale"): State<Float> {
     val shown = rememberMotion()
-    return animateFloatAsState(if (focused && shown != Effects.Off) to else 1f, Motion.focus(focused, shown), label = label)
+    val move: FiniteAnimationSpec<Float> = if (shown == Effects.Full) Motion.focus(focused, shown) else snap()
+    return animateFloatAsState(if (focused && shown != Effects.Off) to else 1f, move, label = label)
 }
 
 /**
