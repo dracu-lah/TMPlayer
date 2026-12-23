@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.arrive
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -296,7 +297,7 @@ fun ShellNotices(state: ShellState, modifier: Modifier = Modifier) {
                 close()
             },
             onDismiss = ::close,
-            modifier = modifier,
+            modifier = modifier.arrive(Unit, dy = 12.dp, first = true),
         )
         return
     }
@@ -312,7 +313,7 @@ fun ShellNotices(state: ShellState, modifier: Modifier = Modifier) {
                 notice.dismiss()
                 picking = true
             },
-            modifier = modifier,
+            modifier = modifier.arrive(Unit, dy = 12.dp, first = true),
         )
     }
     if (picking) LanguagePopup(state.settings, onClose = { picking = false })

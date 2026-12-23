@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.components.scrimDismiss
 import com.tmplayer.ui.components.LocalBottomChrome
-import com.tmplayer.ui.components.rememberLessMotion
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
+import androidx.compose.animation.core.snap
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
@@ -74,9 +76,9 @@ internal fun modalSize(windowWidth: Dp, windowHeight: Dp): ModalSize =
 @Composable
 fun ModalPageHost(state: ShellState, content: @Composable () -> Unit) {
     val open = state.modalOpen
-    val still = rememberLessMotion()
+    val shown = rememberMotion()
     val entry = remember { FocusRequester() }
-    val fade = tween<Float>(Motion.Normal)
+    val fade = if (shown == Effects.Off) snap<Float>() else tween(Motion.Normal, easing = Motion.Standard)
 
     // Focus back on the page the panel was opened from, once it has gone.
     var wasOpen by remember { mutableStateOf(false) }
@@ -91,7 +93,7 @@ fun ModalPageHost(state: ShellState, content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = open,
         modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(fade) + if (still) EnterTransition.None else scaleIn(fade, initialScale = 0.97f),
+        enter = fadeIn(fade) + if (shown != Effects.Full) EnterTransition.None else scaleIn(fade, initialScale = 0.97f),
         // No exit: the content (Settings behind its PIN, Downloads' lists) is gone with the destination.
         exit = ExitTransition.None,
     ) {

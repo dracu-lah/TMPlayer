@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -171,7 +172,8 @@ fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.No
         // Read every time, or the layer that first drew the start would never hear the value move.
         val value = progress.value
         val at = if (fresh && seen[0] != key) 0f else value
-        compositingStrategy = CompositingStrategy.ModulateAlpha
+        // A television spares the off-screen buffer; the desktop's renderer drops the fade with it.
+        if (Motion.television) compositingStrategy = CompositingStrategy.ModulateAlpha
         alpha = ARRIVE_ALPHA + (1f - ARRIVE_ALPHA) * at
         if (shown == Effects.Full) {
             translationX = sign * dx.toPx() * (1f - at)
@@ -182,6 +184,20 @@ fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.No
 
 private object Unseen
 
+/** True under a state box that showed its grey tiles first, so what takes their place may fade in. */
+val LocalFromSkeleton = compositionLocalOf<BooleanArray?> { null }
+
+/** The listing that took the place of its grey tiles fades in; one that was there at once does not move. */
+@Composable
+fun Modifier.fromSkeleton(): Modifier {
+    val waited = LocalFromSkeleton.current
+    if (Motion.television || waited == null) return this
+    val first = remember { waited[0] }
+    // Spent: the same listing put back later (grid for list, a filter cleared) is simply there.
+    LaunchedEffect(Unit) { waited[0] = false }
+    return arrive(Unit, first = first)
+}
+
 /** An arriving layer is never wholly clear: what is focused is in sight on the first frame. */
 private const val ARRIVE_ALPHA = 0.35f
 
@@ -190,12 +206,13 @@ private const val ARRIVE_ALPHA = 0.35f
  * only fades at Subtle, and nothing at Off. For lines only: any `animateItem` spec gives the item a
  * graphics layer of its own, at rest too (foundation 1.12, `LazyLayoutItemAnimation`), so never
  * for cards or tiles.
+ * A television has it on every line it is put on; a phone and a desktop only with [few], for a
+ * page's handful of rows, so a scrolling listing carries nothing more.
  */
 @Composable
-fun LazyItemScope.joinMotion(): Modifier {
+fun LazyItemScope.joinMotion(few: Boolean = false): Modifier {
     val shown = rememberMotion()
-    // The television's: phones and desktops take theirs with AN-2.
-    if (shown == Effects.Off || !Motion.television) return Modifier
+    if (shown == Effects.Off || !(few || Motion.television)) return Modifier
     return Modifier.animateItem(
         fadeInSpec = tween(Motion.FocusInMs),
         placementSpec = if (shown == Effects.Full) tween<IntOffset>(Glide.RowMs, easing = Motion.Standard) else null,

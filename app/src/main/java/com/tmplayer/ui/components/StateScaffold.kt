@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,8 @@ fun <T> StateScaffold(
     takeFocus: Boolean = true,
     content: @Composable (T) -> Unit,
 ) {
+    val waited = remember { booleanArrayOf(false) }
+    if (state is UiState.Loading) waited[0] = true
     when (state) {
         is UiState.Loading -> if (loading != null) {
             // The skeleton keeps its shape; the slow line floats over its lower half, where the
@@ -113,7 +116,7 @@ fun <T> StateScaffold(
             onAction = state.action?.let { action -> onAction?.let { { it(action) } } },
             takeFocus = takeFocus,
         )
-        is UiState.Content -> content(state.value)
+        is UiState.Content -> CompositionLocalProvider(LocalFromSkeleton provides waited) { content(state.value) }
     }
 }
 

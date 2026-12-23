@@ -69,8 +69,7 @@ class PressButtonGuardTest {
     @Test
     fun noBareMaterialToggleOutsideTheSharedOnes() {
         val bare = Regex("""(?<![A-Za-z0-9_])(Switch|Checkbox|TriStateCheckbox|RadioButton|FilterChip)\(""")
-        // The profile screens are another task's (AN-1a leaves them).
-        val skip = setOf("Toggles.kt", "ProfileFlow.kt")
+        val skip = setOf("Toggles.kt")
         val bad = sources().filter { it.name !in skip }.flatMap { f ->
             val text = f.readText()
             if (!text.contains("androidx.compose.material3")) return@flatMap emptyList()

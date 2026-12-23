@@ -2504,8 +2504,9 @@ internal fun ActiveDownloadCard(
                         .clip(RoundedCornerShape(Corner.Small)),
                 )
             } else {
+                val even by com.tmplayer.ui.theme.rememberEvenProgress(fraction ?: 0f)
                 LinearProgressIndicator(
-                    progress = { fraction ?: 0f },
+                    progress = { even },
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Corner.Small)),

@@ -3,6 +3,7 @@ package com.tmplayer.ui.theme
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
@@ -84,6 +85,16 @@ object Motion {
 
     /** A switch's knob crossing its track. */
     val ThumbSlide: SpringSpec<Float> = Springs.fastSpatial()
+
+    /**
+     * The highlight of a tab bar or a rail going to the place just picked: at [Effects.Full] it glides
+     * with no bounce, else it is there at once.
+     */
+    fun <T> barSlide(shown: Effects): FiniteAnimationSpec<T> = if (shown == Effects.Full) Springs.defaultSpatial() else snap()
+
+    /** A progress bar moving on to its next figure: evenly, so steps do not jump; at once at [Effects.Off]. */
+    fun <T> progress(shown: Effects): FiniteAnimationSpec<T> =
+        if (shown == Effects.Off) snap() else tween(Normal, easing = LinearEasing)
 
     /**
      * What a small control may do: the setting, or [Effects.Off] where the system's animations are
@@ -263,6 +274,11 @@ fun rememberMotionAllowed(): Boolean =
 /** [Motion.shown] for this composition: what a button, switch, tick or chip may do. */
 @Composable
 fun rememberMotion(): Effects = Motion.shown(Motion.level, rememberReducedMotion())
+
+/** A progress bar's figure on [Motion.progress]: the first one is drawn as it is, and it rests once there. */
+@Composable
+fun rememberEvenProgress(fraction: Float): State<Float> =
+    animateFloatAsState(fraction, Motion.progress(rememberMotion()), label = "progress")
 
 /**
  * How large a focused tile stands now: [to] while [focused], else 1, on [Motion.focus]. Nothing

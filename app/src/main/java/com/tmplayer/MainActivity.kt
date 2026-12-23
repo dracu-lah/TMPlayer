@@ -122,7 +122,6 @@ import com.tmplayer.ui.browse.TouchPage
 import com.tmplayer.ui.browse.TouchRoutes
 import com.tmplayer.ui.browse.LocalTouchPageKey
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -388,6 +387,53 @@ private object TouchScreens {
 
     /** How far a pushed screen slides as it comes in, and the one under it as it goes: Material's shared axis. */
     const val PUSH_PART = 10
+}
+
+/** The phone's pages changing under its one bar: which way each comes in, and how the one left goes. */
+@Composable
+internal fun PhonePages(
+    screen: Screen,
+    pickedTab: BrowseSection?,
+    reducedMotion: Boolean,
+    endSign: Int,
+    content: @Composable androidx.compose.animation.AnimatedContentScope.(Screen) -> Unit,
+) {
+    val moves = com.tmplayer.ui.theme.rememberMotion() == com.tmplayer.data.Effects.Full
+    AnimatedContent(
+        targetState = screen,
+        contentKey = { TouchScreens.key(it) },
+        transitionSpec = {
+            val from = TouchScreens.order(initialState, pickedTab)
+            val to = TouchScreens.order(targetState, pickedTab)
+            val push = TouchScreens.isPushed(targetState) && initialState !is Screen.About && initialState !is Screen.AddChats
+            val pop = TouchScreens.isPushed(initialState) && targetState !is Screen.About && targetState !is Screen.AddChats
+            when {
+                // Settings, pushed over the page that opened it and popped back off:
+                // in from the end and out towards it, the way a pushed screen moves.
+                (push || pop) && (reducedMotion || !moves) -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
+                push || pop -> {
+                    val sign = if (push) endSign else -endSign
+                    (
+                        fadeIn(Motion.standard(Motion.Normal)) +
+                            slideInHorizontally(Motion.standard(Motion.Normal)) { width -> sign * width / TouchScreens.PUSH_PART }
+                        ) togetherWith (
+                        fadeOut(Motion.standard(Motion.Fast)) +
+                            slideOutHorizontally(Motion.standard(Motion.Normal)) { width -> -sign * width / TouchScreens.PUSH_PART }
+                        )
+                }
+                // A chat and About open and close with no travel: only the page that lands fades in.
+                from == null || to == null -> fadeIn(Motion.standard(Motion.Fast)) togetherWith ExitTransition.None
+                // Between tabs the slide is a heavy effect; reduced motion is in it.
+                reducedMotion || !moves || !Motion.heavy -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
+                else -> (
+                    fadeIn(Motion.standard(Motion.Normal)) +
+                        slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / TouchScreens.SLIDE_PART }
+                    ) togetherWith com.tmplayer.ui.browse.barPageExit()
+            }
+        },
+        label = "phoneScreen",
+        content = content,
+    )
 }
 
 /**
@@ -3125,40 +3171,7 @@ private fun Root() {
                         }
                     },
                 ) {
-                    AnimatedContent(
-                        targetState = screen,
-                        contentKey = { TouchScreens.key(it) },
-                        transitionSpec = {
-                            val from = TouchScreens.order(initialState, pickedTab)
-                            val to = TouchScreens.order(targetState, pickedTab)
-                            val push = TouchScreens.isPushed(targetState) && initialState !is Screen.About && initialState !is Screen.AddChats
-                            val pop = TouchScreens.isPushed(initialState) && targetState !is Screen.About && targetState !is Screen.AddChats
-                            when {
-                                // Settings, pushed over the page that opened it and popped back off:
-                                // in from the end and out towards it, the way a pushed screen moves.
-                                (push || pop) && reducedMotion -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
-                                push || pop -> {
-                                    val sign = if (push) endSign else -endSign
-                                    (
-                                        fadeIn(Motion.standard(Motion.Normal)) +
-                                            slideInHorizontally(Motion.standard(Motion.Normal)) { width -> sign * width / TouchScreens.PUSH_PART }
-                                        ) togetherWith (
-                                        fadeOut(Motion.standard(Motion.Fast)) +
-                                            slideOutHorizontally(Motion.standard(Motion.Normal)) { width -> -sign * width / TouchScreens.PUSH_PART }
-                                        )
-                                }
-                                // A chat and About open as they always have, at once.
-                                from == null || to == null -> EnterTransition.None togetherWith ExitTransition.None
-                                // Between tabs the slide is a heavy effect; reduced motion is in it.
-                                reducedMotion || !Motion.heavy -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
-                                else -> (
-                                    fadeIn(Motion.standard(Motion.Normal)) +
-                                        slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / TouchScreens.SLIDE_PART }
-                                    ) togetherWith com.tmplayer.ui.browse.barPageExit()
-                            }
-                        },
-                        label = "phoneScreen",
-                    ) { shown ->
+                    PhonePages(screen, pickedTab, reducedMotion, endSign) { shown ->
                         val key = TouchScreens.key(shown)
                         com.tmplayer.PerfLeaving({ transition.targetState == androidx.compose.animation.EnterExitState.PostExit }) {
                             holder.SaveableStateProvider(key) {

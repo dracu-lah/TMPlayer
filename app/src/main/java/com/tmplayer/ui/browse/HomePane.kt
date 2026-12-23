@@ -919,7 +919,7 @@ internal fun HomePane(
                                 }
                                 .then(if (lostTile?.row == row.key && lostTile.key == entry.key) Modifier.focusRequester(tileStandIn) else Modifier)
                         }
-                        Column(joinMotion().then(rowSpot)) {
+                        Column(joinMotion(few = true).then(rowSpot)) {
                             RowHeading(
                                 title,
                                 start = start,

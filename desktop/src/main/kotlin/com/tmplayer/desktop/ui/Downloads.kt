@@ -1158,8 +1158,9 @@ private fun ActiveRow(state: ShellState, row: OfflineDownloads.Progress, onFreeU
             detailColor = if (failed) Tone.danger else Tone.muted,
         ) {
             if (!failed) {
+                val even by com.tmplayer.ui.theme.rememberEvenProgress(fraction)
                 LinearProgressIndicator(
-                    progress = { fraction },
+                    progress = { even },
                     gapSize = 0.dp,
                     drawStopIndicator = {},
                     trackColor = Tone.surfaceHigh,

@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.joinMotion
 import com.tmplayer.ui.browse.homeSecondaryClick
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -549,7 +550,7 @@ internal fun HomeRowsView(
                             onRowSeen(row)
                             onDispose { onRowLeft(row) }
                         }
-                        Column {
+                        Column(joinMotion(few = true)) {
                             RowHeading(
                                 title = row.title(s, titles),
                                 count = row.countLabel(s),

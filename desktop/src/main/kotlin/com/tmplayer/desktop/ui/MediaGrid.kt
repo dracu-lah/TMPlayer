@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.fromSkeleton
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.browse.NeedsInternetCover
 import com.tmplayer.ui.browse.continueCardTitle
@@ -756,7 +757,7 @@ internal fun VideoGrid(
             ),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.fillMaxSize().navKeys(nav) { cells.size }.remembersRemoteItem(),
+            modifier = Modifier.fillMaxSize().fromSkeleton().navKeys(nav) { cells.size }.remembersRemoteItem(),
         ) {
             if (header != null) {
                 item(key = "sponsored", span = { GridItemSpan(maxLineSpan) }) { header() }
