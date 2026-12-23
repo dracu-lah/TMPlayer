@@ -93,8 +93,8 @@ object DesktopFolderExport {
                 whole = { it.file?.isFile == true },
                 canBeSaved = { Td.maySave(it.record.chatId, it.record.messageId) },
             )
-            val items = sorted.copy.map { candidate ->
-                val file = candidate.file!!
+            val items = sorted.copy.mapNotNull { candidate ->
+                val file = candidate.file ?: return@mapNotNull null
                 Item(
                     FolderCopyIo.Source(file, candidate.record.fileName ?: candidate.title, candidate.title, "", keyOf(candidate.record)),
                     candidate.record,

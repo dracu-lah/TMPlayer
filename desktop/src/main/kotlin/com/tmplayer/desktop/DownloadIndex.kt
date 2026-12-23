@@ -75,7 +75,7 @@ object DownloadIndex {
     suspend fun fileFor(settings: SettingsStore, chatId: Long, messageId: Long): File? = withContext(Dispatchers.IO) {
         val record = runCatching { settings.downloadRecord(chatId, messageId) }.getOrNull() ?: return@withContext null
         if (state(record) != FileState.Present) return@withContext null
-        File(record.localPath!!)
+        record.localPath?.let(::File)
     }
 
     /**

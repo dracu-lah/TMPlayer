@@ -216,11 +216,11 @@ object AlbumPosts {
             val sorted = members.sortedBy { it.messageId }
             val captioned = sorted.firstOrNull { it.caption.isNotBlank() }
             val pictured = sorted.firstOrNull { it.fileId != 0 }
-            if (captioned == null && pictured == null) continue
+            val shown = captioned ?: pictured ?: continue
             picked[key.second] = AlbumPhoto(
                 chatId = key.first,
                 albumId = key.second,
-                messageId = (captioned ?: pictured)!!.messageId,
+                messageId = shown.messageId,
                 fileId = pictured?.fileId ?: 0,
                 mini = pictured?.mini,
                 caption = captioned?.caption.orEmpty(),

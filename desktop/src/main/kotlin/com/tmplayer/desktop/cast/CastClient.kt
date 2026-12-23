@@ -174,7 +174,7 @@ class CastClient(val device: CastDevice) {
             )
         }
         val apps = status.optJSONArray("applications")
-        val app = (0 until (apps?.length() ?: 0)).map { apps!!.getJSONObject(it) }
+        val app = (0 until (apps?.length() ?: 0)).mapNotNull { apps?.optJSONObject(it) }
             .firstOrNull { it.optString("appId") == CastNamespaces.DEFAULT_MEDIA_RECEIVER }
         if (app != null) {
             transportId = app.optString("transportId").ifBlank { null }

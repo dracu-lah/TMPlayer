@@ -208,8 +208,8 @@ object FolderExport {
                 whole = { it.second != null },
                 canBeSaved = { Td.maySave(it.first.record.chatId, it.first.record.messageId) },
             )
-            val items = sorted.copy.map { (candidate, video) ->
-                val local = video!!
+            val items = sorted.copy.mapNotNull { (candidate, video) ->
+                val local = video ?: return@mapNotNull null
                 Item(
                     FolderCopyIo.Source(
                         candidate.record.fileName ?: candidate.title, candidate.title, "", candidate.key,

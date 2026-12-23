@@ -64,6 +64,7 @@ import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,7 +90,7 @@ internal fun rememberSaveLogs(say: (String) -> Unit): () -> Unit {
                 val saved = withContext(Dispatchers.IO) {
                     runCatching {
                         val text = logReport(context)
-                        context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                        (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No stream to write to")).use { it.write(text.toByteArray()) }
                     }.onFailure { Logger.w(TAG, "Logs not written", it) }.isSuccess
                 }
                 say(if (saved) L.logsSaved else L.logsFailed)

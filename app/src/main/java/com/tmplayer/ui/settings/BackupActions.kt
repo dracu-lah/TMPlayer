@@ -28,6 +28,7 @@ import com.tmplayer.player.createDocumentIntent
 import com.tmplayer.player.DocumentRoute
 import com.tmplayer.player.documentRoute
 import com.tmplayer.player.openDocumentIntent
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +96,7 @@ internal fun rememberBackupActions(
                 val saved = withContext(Dispatchers.IO) {
                     runCatching {
                         val text = service.export()
-                        context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                        (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException(NO_STREAM)).use { it.write(text.toByteArray()) }
                     }.onFailure { Logger.w(TAG, "Backup not written", it) }.isSuccess
                 }
                 say(if (saved) L.backupSaved else L.backupFailed)
@@ -181,14 +182,14 @@ internal object SharedDownloads {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             }
             val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
-            resolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Download refused the new file")
+            (resolver.openOutputStream(uri, "wt") ?: throw IOException(NO_STREAM)).use { it.write(text.toByteArray()) }
             // MediaStore may have renamed it to avoid a clash ("... (1).json"); say the real name.
             val written = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
             return "${Environment.DIRECTORY_DOWNLOADS}/$written"
         }
-        val dir = legacyDir(context)!!.apply { mkdirs() }
+        val dir = (legacyDir(context) ?: throw IOException("No shared storage")).apply { mkdirs() }
         val file = File(dir, name)
         file.writeText(text)
         return file.absolutePath
