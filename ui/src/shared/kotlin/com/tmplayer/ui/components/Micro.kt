@@ -248,13 +248,15 @@ private const val TV_HELD_MS = 600L
  * [depth] ([Micro.PressScale] for a round icon button, [Micro.PillPressScale] for a pill) and comes
  * back without a bounce ([rememberPressSink]). A television takes [Motion.PressScale] whatever the
  * depth (1.29.12), from the focused size. Only a scale in the graphics layer, so nothing reflows. Put it
- * before the clip, fill and ring it is to carry with it. Nothing below [Effects.Full].
+ * before the clip, fill and ring it is to carry with it. Nothing sinks below [Effects.Full]; the part
+ * still says where it stood ([origin]).
  */
 @Composable
 fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.PressScale): Modifier {
     val sink = rememberPressSink(interactions, depth)
-    if (rememberMotion() != Effects.Full) return this
-    return graphicsLayer {
+    val placed = origin(interactions)
+    if (rememberMotion() != Effects.Full) return placed
+    return placed.graphicsLayer {
         scaleX = sink.value
         scaleY = sink.value
     }
