@@ -24,6 +24,8 @@ class BackupCoverageTest {
         // The account and cold start snapshots, and the device's own bookkeeping.
         "account_snapshot", "chat_snapshot", "last_chat", "last_seen_version", "language_announced",
         "downloads_migrated", "download_queue", "download_queue_db", "developer_options",
+        // Marks the downloads that were running on this device when the app was killed.
+        "download_queue_busy",
         // The brightness the player was left at: this device's screen (WP-27); the switch travels.
         "player_brightness",
         // The one-time tidy of places a finish left behind: runs again where it has not.
