@@ -1,7 +1,7 @@
 package com.tmplayer.data
 
 /**
- * When a video stream last received bytes (TMP-DZU6). A line check that finds no line while bytes
+ * When a video stream or a download last received bytes (TMP-DZU6, BG-1d). A line check that finds no line while bytes
  * still arrive is wrong: the session is alive, so a new client would only kill the playing stream.
  * One volatile write per file update, no locks.
  */

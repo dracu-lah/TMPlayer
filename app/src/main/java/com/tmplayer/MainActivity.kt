@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.key
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -86,6 +87,7 @@ import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.NetworkMonitor
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.restore
+import com.tmplayer.data.resumeInterrupted
 import com.tmplayer.data.NetworkStatus
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.CrashReports
@@ -1132,12 +1134,17 @@ private fun Root() {
     // The downloads an earlier run of the app was in the middle of, back on the Downloads screen
     // as paused rows. Waits for TDLib, because restoring asks it how much of each file is actually
     // on disk, and a queue restored against a closed database would claim every video was at zero.
+    val downloadLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(auth) {
         if (auth is AuthState.Ready) {
             OfflineDownloads.restore(context)
             // A switch away left this profile's downloads paused, as a restart does (HX88): the
             // viewer resumes them. What earlier builds kept to resume by itself goes.
             com.tmplayer.ui.profiles.PausedForSwitch.clearOldCopy(context)
+            // What a kill or the six hour limit stopped carries on (BG-1e), only with the app on screen.
+            downloadLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                OfflineDownloads.resumeInterrupted(com.tmplayer.data.AndroidDownloadRunner(context.applicationContext))
+            }
         }
     }
 

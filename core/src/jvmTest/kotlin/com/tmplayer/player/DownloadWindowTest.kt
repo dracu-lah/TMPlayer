@@ -520,6 +520,8 @@ class DownloadWindowTest {
         assertFalse(DownloadWindow.wakeNeedsReconnect(30_000, 1_000_000))
         assertTrue(DownloadWindow.wakeNeedsReconnect(30_001, 1_000_000))
         assertFalse(DownloadWindow.wakeNeedsReconnect(120_000, 5_000))
+        // A line that still brings bytes is left alone (BG-1d).
+        assertFalse(DownloadWindow.wakeNeedsReconnect(120_000, 1_000_000, flowing = true))
         // Garbage: negative or absurd values never throw.
         assertFalse(DownloadWindow.wakeNeedsReconnect(-1, 1_000_000))
         assertFalse(DownloadWindow.wakeNeedsReconnect(Long.MIN_VALUE, Long.MIN_VALUE))

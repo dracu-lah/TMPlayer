@@ -1307,6 +1307,9 @@ class TdByteWindow internal constructor(
             (playheads[PlayheadKey(Accounts.stamp, fileId)]?.open ?: 0) > 0
         }
 
+        /** Whether a player has any video open from TDLib now, of any profile. */
+        fun anyStreaming(): Boolean = synchronized(playheads) { playheads.values.any { it.open > 0 } }
+
         private fun letGo(ph: Playhead) = synchronized(playheads) {
             ph.open = (ph.open - 1).coerceAtLeast(0)
             if (ph.open == 0) ph.closedAt = System.currentTimeMillis()
