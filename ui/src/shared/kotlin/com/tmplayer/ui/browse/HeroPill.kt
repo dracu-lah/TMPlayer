@@ -50,6 +50,7 @@ import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
@@ -95,10 +96,13 @@ fun HeroPill(
     val play = rememberHaptics()
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
+    // On a television a white button at rest beside a white focused one read as two focused buttons
+    // (2026-12-23): at rest the main button wears the Home banner's see-through fill there.
+    val quiet = hero || (!calm && LocalFocusStyle.current.tv)
     val fill by animateColorAsState(
         when {
             focused -> Tone.focusFill
-            hero -> Tone.text.copy(alpha = HERO_PLAY_ALPHA)
+            quiet -> Tone.text.copy(alpha = HERO_PLAY_ALPHA)
             calm -> Tone.primaryAction.copy(alpha = CALM_TINT).compositeOver(Tone.surfaceHigh)
             hovered && !tv -> Tone.primaryAction.copy(alpha = 0.88f)
             else -> Tone.primaryAction
@@ -109,7 +113,7 @@ fun HeroPill(
     val ink by animateColorAsState(
         when {
             focused -> Tone.onFocusFill
-            hero -> Tone.text
+            quiet -> Tone.text
             calm -> Tone.text
             else -> Tone.onPrimaryAction
         },

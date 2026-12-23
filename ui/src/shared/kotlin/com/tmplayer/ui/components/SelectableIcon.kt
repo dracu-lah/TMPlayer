@@ -85,6 +85,13 @@ fun SelectableIcon(
             shown.animateTo(1f, Motion.fade(motion))
             return@LaunchedEffect
         }
+        if (motion == Effects.Subtle && !selected && body != null) {
+            // And fades out the same way.
+            scale.snapTo(1f)
+            shown.animateTo(0f, Motion.fade(motion))
+            level.snapTo(0f)
+            return@LaunchedEffect
+        }
         if (motion != Effects.Full || body == null) {
             level.snapTo(if (selected) 1f else 0f)
             shown.snapTo(if (selected) 1f else 0f)
