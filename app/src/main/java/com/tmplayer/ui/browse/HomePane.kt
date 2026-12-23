@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
+import com.tmplayer.ui.theme.focusDrawn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1026,14 +1027,22 @@ internal fun HomePane(
                                 is HomeRow.MyChannels -> TileRow(start - CHANNEL_INSET, end, rowTiles, endClearance = rowEndClearance) {
                                     items(row.channels, key = { "c-${it.id}" }) { chat ->
                                         val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                                        val focused by interactions.collectIsFocusedAsState()
+                                        // Read where the ring is drawn: a press composes no tile, and only
+                                        // the focused one draws a ring.
+                                        val focused = interactions.collectIsFocusedAsState()
                                         HomeChannelTile(
                                             chat,
                                             width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
                                             modifier = Modifier
                                                 .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                 .clip(RoundedCornerShape(Corner.Large))
-                                                .border(2.dp, if (focused && !touch) Tone.accent else Color.Transparent, RoundedCornerShape(Corner.Large))
+                                                .then(
+                                                    if (touch) {
+                                                        Modifier.border(2.dp, Color.Transparent, RoundedCornerShape(Corner.Large))
+                                                    } else {
+                                                        Modifier.focusDrawn(focused, Tone.accent, RoundedCornerShape(Corner.Large))
+                                                    },
+                                                )
                                                 .holdable(interactions, onClick = { onOpenChat(chat.id) }, onHold = { edit?.open(row.key, title) }),
                                         )
                                     }
