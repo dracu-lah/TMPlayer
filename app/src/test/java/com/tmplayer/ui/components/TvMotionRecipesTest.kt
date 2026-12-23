@@ -36,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The television's focus growth, and arriving pages at Full, Subtle and Off. */
+/** The television's focus growth, and arriving pages at Full and Off. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
@@ -57,7 +57,7 @@ class TvMotionRecipesTest {
     @Test
     fun focusGrowsIn120AndLetsGoIn80AndSnapsAtOff() {
         assertEquals(120, (Motion.focus<Float>(true, Effects.Full) as TweenSpec).durationMillis)
-        assertEquals(80, (Motion.focus<Float>(false, Effects.Subtle) as TweenSpec).durationMillis)
+        assertEquals(80, (Motion.focus<Float>(false, Effects.Full) as TweenSpec).durationMillis)
         assertTrue(Motion.focus<Float>(true, Effects.Off) is SnapSpec)
     }
 
@@ -71,9 +71,6 @@ class TvMotionRecipesTest {
         compose.waitForIdle()
         return seen
     }
-
-    @Test
-    fun subtleKeepsTheSmallGrowth() = assertEquals(1.04f, grownTo(Effects.Subtle), 0.001f)
 
     @Test
     fun offGrowsNothing() = assertEquals(1f, grownTo(Effects.Off), 0.001f)
@@ -113,9 +110,6 @@ class TvMotionRecipesTest {
         assertTrue("slides in from the other side: $off", off < -1f)
     }
 
-    @Test
-    fun atSubtleAPageOnlyFades() = assertEquals(0f, arriving(Effects.Subtle), 0.5f)
-
     /** How bright a white page is a few frames after the change: under 1 while it fades in. */
     private fun fading(effects: Effects): Float {
         Motion.level = effects
@@ -138,9 +132,6 @@ class TvMotionRecipesTest {
 
     @Test
     fun atFullAPageFadesIn() = assertTrue(fading(Effects.Full) < 0.98f)
-
-    @Test
-    fun atSubtleAPageFadesIn() = assertTrue(fading(Effects.Subtle) < 0.98f)
 
     @Test
     fun atOffAPageIsSimplyThere() = assertEquals(0f, arriving(Effects.Off), 0.5f)

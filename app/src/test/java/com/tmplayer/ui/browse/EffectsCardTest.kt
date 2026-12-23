@@ -27,10 +27,9 @@ import com.tmplayer.data.SettingsStore
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import com.tmplayer.ui.settings.StepperRow
+import com.tmplayer.ui.settings.ToggleRow
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.effectsDetail
-import com.tmplayer.ui.theme.effectsName
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -60,18 +59,15 @@ class EffectsCardTest {
             TmMaterialTheme(dark = true) {
                 Surface(Modifier.fillMaxSize()) {
                     Column {
-                        StepperRow(
+                        ToggleRow(
                             title = L.settingsEffects,
                             subtitle = L.messages.effectsDetail(Effects.Full, systemStill = false),
-                            value = L.messages.effectsName(Effects.Full),
                             icon = com.tmplayer.ui.icons.TmIcons.Frames,
-                            canDecrease = false,
-                            canIncrease = true,
-                            onStep = {},
-                            onWrap = {},
+                            checked = true,
+                            onToggle = {},
                         )
                         HeroPill(label = "Carousel", onClick = {}, focus = above)
-                        EffectsCard(onUse = { used++ }, onClose = {}, start = 48.dp, end = 48.dp)
+                        EffectsCard(onOff = { used++ }, onKeep = {}, start = 48.dp, end = 48.dp)
                         HeroPill(label = "Row", onClick = {})
                     }
                 }
@@ -101,9 +97,9 @@ class EffectsCardTest {
         rule.runOnIdle { above.requestFocus() }
         rule.onNodeWithText("Carousel").assertIsFocused()
         rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        rule.onNodeWithText(L.settingsEffectsCardUse).assertIsFocused()
+        rule.onNodeWithText(L.settingsEffectsCardOff).assertIsFocused()
         shot("card-tv-540.png")
-        rule.onNodeWithText(L.settingsEffectsCardUse).performKeyInput { pressKey(Key.Enter) }
+        rule.onNodeWithText(L.settingsEffectsCardOff).performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
         assertEquals(1, used)
         rule.onNodeWithText("Row").assertIsFocused()
@@ -124,13 +120,13 @@ class EffectsCardTest {
     }
 
     @Test
-    fun `Use recommended ends the card for good, so an Appearance reset does not bring it back`() {
+    fun `Turn off ends the card for good, so an Appearance reset does not bring it back`() {
         val settings = SettingsStore(rule.activity.applicationContext)
         rule.setContent { TmMaterialTheme(dark = true) { EffectsCard(settings, start = 48.dp, end = 48.dp) } }
-        rule.onNodeWithText(L.settingsEffectsCardUse).performClick()
+        rule.onNodeWithText(L.settingsEffectsCardOff).performClick()
         rule.waitUntil(5_000) { runBlocking { settings.cardDismissed(CardIds.EFFECTS_WEAK).first() } }
         runBlocking {
-            assertEquals(Effects.Subtle, settings.effectsChoice.first())
+            assertEquals(Effects.Off, settings.effectsChoice.first())
             settings.resetAppearance()
             assertEquals(true, settings.cardDismissed(CardIds.EFFECTS_WEAK).first())
         }
