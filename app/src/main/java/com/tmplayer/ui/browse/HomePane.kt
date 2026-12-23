@@ -612,12 +612,16 @@ internal fun HomePane(
         }
         // A sheet or a dialog takes the window's focus, which is what stops the pages moving under it;
         // what is drawn in this window over Home is asked for by name.
-        val active = heroActive(
-            resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
-            windowFocused = windowFocused,
-            onScreen = carouselOnScreen && shown,
-            covered = opened.series != null || seeAllRow != null || com.tmplayer.ui.browse.HomeCover.up,
-        )
+        // Asked inside the carousel's own item: read here, the carousel leaving the screen or coming
+        // back composed all of Home in the frame of the key.
+        val active = {
+            heroActive(
+                resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+                windowFocused = windowFocused,
+                onScreen = carouselOnScreen && shown,
+                covered = opened.series != null || seeAllRow != null || com.tmplayer.ui.browse.HomeCover.up,
+            )
+        }
         // Tiles here may wear the show's or the film's picture (see LocalOnlineArt); a chat's grid keeps frames.
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         val rowStep = with(density) { TV_DOWN_STEP.toPx() }
@@ -794,7 +798,7 @@ internal fun HomePane(
                                 end = end,
                                 watch = watch,
                                 chatTitle = chatTitle,
-                                active = active,
+                                active = active(),
                                 onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
@@ -831,7 +835,7 @@ internal fun HomePane(
                                 end = end,
                                 watch = watch,
                                 chatTitle = chatTitle,
-                                active = active,
+                                active = active(),
                                 onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
@@ -1098,7 +1102,7 @@ internal fun HomePane(
                         if (touch) {
                             FeaturedCarousel(
                                 picks = featured, height = carouselHeight, under = 0.dp, start = start, end = end, watch = watch,
-                                chatTitle = chatTitle, active = active, onPlay = onPlayNow,
+                                chatTitle = chatTitle, active = active(), onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
                                     if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
@@ -1108,7 +1112,7 @@ internal fun HomePane(
                         } else {
                             TvFeaturedCarousel(
                                 picks = featured, height = carouselHeight, start = start, end = end, watch = watch,
-                                chatTitle = chatTitle, active = active, onPlay = onPlayNow,
+                                chatTitle = chatTitle, active = active(), onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
                                     if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))

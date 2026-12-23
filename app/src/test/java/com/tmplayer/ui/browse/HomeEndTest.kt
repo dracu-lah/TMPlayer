@@ -166,6 +166,34 @@ class HomeEndTest {
         assertTrue("Up returns to the last row", focused("Clip 2"))
     }
 
+    @OptIn(androidx.compose.runtime.InternalComposeTracingApi::class)
+    @Test
+    fun `the carousel leaving the screen does not compose Home again`() {
+        var home = 0
+        var other = 0
+        androidx.compose.runtime.Composer.setTracer(
+            object : androidx.compose.runtime.CompositionTracer {
+                override fun isTraceInProgress() = true
+
+                override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                    if (info.startsWith("com.tmplayer.ui.browse.HomePane (")) home++ else other++
+                }
+
+                override fun traceEventEnd() = Unit
+            },
+        )
+        show()
+        assertTrue("the tracer hears Home composing", home > 0)
+        home = 0
+        other = 0
+        var downs = 0
+        while (!focused("Clip 21") && downs++ < 5) press(Key.DirectionDown)
+        assertTrue("on the last row, the carousel gone", focused("Clip 21"))
+        assertTrue(rule.onAllNodes(hasText("Page heading")).fetchSemanticsNodes().none { it.boundsInRoot.bottom > 0f })
+        assertTrue("something was composed", other > 0)
+        assertEquals("Home composed again", 0, home)
+    }
+
     @Test
     fun `Down to Edit Home leaves the last row where it was`() = end()
 
