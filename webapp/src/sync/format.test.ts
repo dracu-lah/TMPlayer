@@ -276,3 +276,33 @@ test('random shapes never throw in reading, merging or applying', async () => {
         await encode(r.doc)
     }
 })
+
+// ---- gone means gone (core's GoneMeansGoneTest) ------------------------------------------------
+
+function placed(updatedAt: number) {
+    const d = emptyDoc(777)
+    d.resume.push({ chat: -100, msg: 5, file: 1, title: 'V', chatTitle: '', size: 0, durationSec: 2700, positionMs: 2_376_000, durationMs: 2_700_000, updatedAt })
+    return d
+}
+
+test('a removal holds against a clock 2 h and 48 h ahead, both ways round and twice', () => {
+    const now = 1_800_000_000_000
+    for (const hours of [2, 48]) {
+        const ahead = now + hours * 3_600_000
+        const mine = emptyDoc(777)
+        mine.removed.push({ list: 'resume', key: '-100_5', at: Math.min(ahead + 1, now + 24 * 3_600_000) })
+        const once = merge(placed(ahead), mine, now)
+        assert.deepEqual(once.resume, [], `${hours} h`)
+        assert.deepEqual(merge(mine, placed(ahead), now), once)
+        assert.deepEqual(merge(once, placed(ahead), now).resume, [])
+    }
+})
+
+test('a place under a newer mark leaves the file, a rewatch stays', () => {
+    const now = 1_800_000_000_000
+    const marked = emptyDoc(777)
+    marked.watched.push({ chat: -100, msg: 5, file: 1, title: 'V', chatTitle: '', size: 0, durationSec: 2700, watchedAt: now - 500, manual: true })
+    assert.deepEqual(merge(placed(now - 1000), marked, now).resume, [])
+    assert.deepEqual(merge(marked, placed(now - 1000), now).resume, [])
+    assert.equal(merge(marked, placed(now), now).resume.length, 1)
+})

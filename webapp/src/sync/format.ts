@@ -366,6 +366,13 @@ export interface Dropped {
 const noneDropped = (): Dropped => ({ resume: 0, watched: 0, later: 0, removals: 0, bookmarks: 0, corrections: 0 })
 export const droppedTotal = (d: Dropped) => d.resume + d.watched + d.later + d.removals + d.bookmarks + d.corrections
 
+/**
+ * ContinueRules.closed, the apps' rule: a place no newer than its removal, or than its watched mark,
+ * is gone. One saved after either is a rewatch.
+ */
+export const placeClosed = (updatedAt: number, markedAt: number | undefined, removedAt: number | undefined): boolean =>
+    (removedAt !== undefined && updatedAt <= removedAt) || (markedAt !== undefined && updatedAt <= markedAt)
+
 /** [a] and [b] as one file, with how many entries the caps left out (SyncDocuments.mergeCounting). */
 export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc: SyncDoc; dropped: Dropped } {
     const a = clamped(left, now)
@@ -387,9 +394,10 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
         .sort((x, y) => y.watchedAt - x.watchedAt || (watchedKey(x) < watchedKey(y) ? -1 : 1))
     const watched = watchedAll.slice(0, MAX_WATCHED)
 
+    const marks = new Map(watchedAll.map((w) => [watchedKey(w), w.watchedAt]))
     const resumeAll = [...groupBy([...a.resume, ...b.resume], resumeKey)]
         .flatMap(([key, all]) => {
-            const kept = all.filter((r) => r.updatedAt >= removedAt('resume', key))
+            const kept = all.filter((r) => !placeClosed(r.updatedAt, marks.get(key), removalAt.get(`resume|${key}`)))
             return kept.length ? [newest(kept, (r) => r.updatedAt, (r) => r.positionMs)] : []
         })
         .sort((x, y) => y.updatedAt - x.updatedAt || (resumeKey(x) < resumeKey(y) ? -1 : 1))
@@ -574,7 +582,7 @@ export function apply(local: SyncDoc, merged: SyncDoc): SyncApply {
         }
         if (mergedResume.has(key)) continue
         const at = removedAt('resume', key)
-        if (at !== undefined && at > mine.updatedAt) resumeOut.set(key, at)
+        if (at !== undefined && placeClosed(mine.updatedAt, undefined, at)) resumeOut.set(key, at)
     }
 
     const covered = (line: LaterRec) => !line.series && (watchedAt(keyOf(line.chat, line.msg)) ?? Number.MIN_SAFE_INTEGER) >= line.addedAt
