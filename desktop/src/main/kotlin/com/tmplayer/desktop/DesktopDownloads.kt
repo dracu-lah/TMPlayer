@@ -22,6 +22,7 @@ import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.TelegramQualities
 import com.tmplayer.data.errorMessage
 import com.tmplayer.desktop.player.ActiveStreams
 import com.tmplayer.i18n.L
@@ -345,7 +346,9 @@ class DesktopDownloadRunner(
         val held = OfflineDownloads.ordered.count { !it.busy }
         for (row in OfflineDownloads.ordered) {
             if (row.busy) continue
-            if (runCatching { Td.localFileAvailability(row.fileId) }.getOrNull() == LocalFileAvailability.Complete) {
+            if (runCatching { Td.localFileAvailability(row.fileId) }.getOrNull() == LocalFileAvailability.Complete &&
+                runCatching { Td.fileIdProven(row.fileId, row.request.sizeBytes) }.getOrDefault(false)
+            ) {
                 OfflineDownloads.resume(this, row.fileId)
                 moved++
             }
@@ -397,7 +400,10 @@ class DesktopDownloadRunner(
     }
 
     private suspend fun fetch(request: DownloadRequest) = coroutineScope {
-        if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete) {
+        // Only for a file proven to be this video: a stored id can name a whole thumbnail now.
+        if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
+            Td.fileIdProven(request.fileId, request.sizeBytes)
+        ) {
             withContext(NonCancellable) { startMove(request, kotlinx.coroutines.currentCoroutineContext()) }
             return@coroutineScope
         }
@@ -435,6 +441,18 @@ class DesktopDownloadRunner(
         // earlier run holds ids in exactly that state. Asking for the message again hands back a
         // current id. Once per id, so a video whose number keeps moving cannot become a loop.
         if (withContext(NonCancellable) { resourceAndRequeue(request) }) return@coroutineScope
+        // Unproven and the message gave no other id: nothing is fetched or moved under it.
+        if (!Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)) {
+            withContext(NonCancellable) {
+                Logger.w(TAG, "A download's file could not be checked; nothing fetched")
+                if (offline()) {
+                    hold(request)
+                } else {
+                    fail(request, 0, com.tmplayer.data.GoneVideos.failureText(request.chatId, request.messageId) ?: FAILED_TEXT)
+                }
+            }
+            return@coroutineScope
+        }
 
         asOwner { notifier.begin(request.fileId.toLong(), TransferNotifier.Kind.Download, request.title) }
         val ticker = launch {
@@ -509,10 +527,17 @@ class DesktopDownloadRunner(
         if (!OwnedSessions.mayAct(ownerNow())) return false
         if (!resourced.add(request.fileId)) return false
         val fresh = runCatching { Td.refreshMedia(request.chatId, request.messageId) }.getOrNull()
-        val id = fresh?.fileId ?: return false
+        // No answer is no verdict: Try again asks once more.
+        if (fresh == null) {
+            resourced.remove(request.fileId)
+            return false
+        }
+        // The file the row was of: a lighter copy stays that copy.
+        val id = TelegramQualities.storedFileOf(fresh, request.fileId, request.sizeBytes)
         if (id <= 0 || id == request.fileId) return false
         Logger.i(TAG, "Re-sourced ${request.title}: file ${request.fileId} is now $id")
-        val moved = request.copy(fileId = id, sizeBytes = fresh.sizeBytes.takeIf { it > 0 } ?: request.sizeBytes)
+        val size = TelegramQualities.sizeOf(fresh, id).takeIf { it > 0 } ?: request.sizeBytes
+        val moved = request.copy(fileId = id, sizeBytes = size)
         resourced.add(id)
         val old = OfflineDownloads.active.value[request.fileId]
         val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
