@@ -1,0 +1,8 @@
+- Continue watching: finished and removed videos stay away
+- Hide watched videos holds on every Home row
+- New My channels row, and Edit Home to add, remove and reorder rows
+- Search shows videos from your own chats; online titles are off by default
+- 18+ pictures are covered in Search
+- External players: your choice is honoured
+- Android TV: new Home carousel and a compact Downloads list
+- Chats load much faster
