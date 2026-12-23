@@ -63,7 +63,7 @@ function turned(page: Page, opener: string, panel: string, share: number, openin
             opening ? close() : open()
             // It really turned: closing is the leaving state, opened again is not.
             const leaving = !!q(panel)?.closest('.pc-up.leaving')
-            const after = []
+            const after: ReturnType<typeof seen>[] = []
             for (let i = 0; i < 3; i++) (await frame(), after.push(seen()))
             const kept = q(panel)?.dataset.seen === '1'
             const jump = (k: 'x' | 'y' | 'scale' | 'opacity', full: number) => (after[0] ? Math.abs(after[0][k] - before[k]) / full : 1)
