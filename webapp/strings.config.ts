@@ -249,6 +249,7 @@ export const PAGE_STRINGS = [
     'home.open_settings',
     'home.recent_capped',
     'home.row_continue',
+    'home.row_folders',
     'home.row_recent',
     'home.row_recent_all',
     'home.row_scroll_back',

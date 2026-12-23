@@ -1364,6 +1364,16 @@ html[data-motion="reduce"] .pop-menu { animation: none; }
 }
 .strip::-webkit-scrollbar { display: none; }
 .strip > li { scroll-snap-align: start; min-width: 0; }
+/* Home's Folders row (FoldersRow): square tiles with the cards' corner, the name in two lines under each. */
+.strip.folder-strip { grid-auto-columns: 96px; }
+@media (min-width: 840px) { .strip.folder-strip { grid-auto-columns: 128px; } }
+.folder-tile { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; text-align: center; }
+.folder-art { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--r-m); font-size: 2.375rem; line-height: 1; }
+@media (min-width: 840px) { .folder-art { font-size: 3.125rem; } }
+@media (hover: hover) { .folder-tile:hover .folder-art { background: var(--surface-high) !important; } }
+.folder-name { font-size: .875rem; line-height: 1.25rem; min-height: 2.5rem; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.list-head .folder-back { flex: none; margin: 0 -4px 4px -8px; }
+.list-head .folder-back + .page-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 600px) { .strip { grid-auto-columns: 140px; gap: 16px; } }
 @media (min-width: 840px) { .strip { grid-auto-columns: 156px; gap: 24px; } }
 .strip.waiting { overflow: hidden; }
