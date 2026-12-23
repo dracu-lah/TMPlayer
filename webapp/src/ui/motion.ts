@@ -19,5 +19,15 @@ export const subtleMotion = () => typeof document !== 'undefined' && document.do
 /** `behavior` for a scroll the page starts itself: it glides, or jumps where motion is reduced. */
 export const scrollBehavior = (): ScrollBehavior => (reducedMotion() || subtleMotion() ? 'auto' : 'smooth')
 
+/**
+ * A part that just changed (a page, a swapped icon) arrives: it fades in and travels from `from`. Subtle fades only, Off and
+ * reduced motion do nothing. Nothing is left on the element afterwards, and it never delays a press.
+ */
+export function arrive(el: Element, from: Keyframe, ms: number) {
+    if (reducedMotion() || typeof el.animate !== 'function') return
+    const subtle = subtleMotion()
+    el.animate([subtle ? { opacity: 0 } : { opacity: 0, ...from }, { opacity: 1, translate: '0 0', scale: '1' }], { duration: subtle ? 100 : ms, easing: 'cubic-bezier(0, 0, 0, 1)' })
+}
+
 /** How long a hero holds one page before the next (Motion.HeroAdvanceMs): the web's carousel and its television. */
 export const HERO_ADVANCE_MS = 7_000

@@ -1,4 +1,5 @@
 import { onGlobal } from './ui/globalInput'
+import { enterPage } from './ui/pageEnter'
 import { createEffect, createMemo, createSignal, ErrorBoundary, lazy, Match, on, onCleanup, onMount, Show, Switch, type Component, type ParentProps } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { A, Route, Router, useLocation, useNavigate } from '@solidjs/router'
@@ -262,6 +263,7 @@ function Shell(props: ParentProps) {
             () => location.pathname,
             () => {
                 if (firstRoute) return void (firstRoute = false)
+                if (!playing()) queueMicrotask(enterPage)
                 // The TV's remote walk is tv/focus.ts; the player has its own keys; a locked profile shows the picker.
                 if (form() === 'tv' || playing() || locked() || picker()) return
                 settleFocus()
