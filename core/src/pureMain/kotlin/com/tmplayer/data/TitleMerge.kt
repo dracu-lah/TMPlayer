@@ -13,6 +13,10 @@ data class TitleMatch(val id: String, val year: Int?)
  *   videos), when the listing holds no third year of it and every file is named as a release.
  * - A file with no year joins the one dated video of its title: by the same match, or, unmatched,
  *   only for a title of two words or more that no show in the listing goes by.
+ * - A cut name with no year ([SeriesShelf.maybeCut]) joins by its own match alone, since what was
+ *   cut off may name another video; its full name in the same chat is found before this
+ *   ([SeriesShelf.cutSiblingKeys]). One that begins files of two years keeps those years apart
+ *   unless both are matched.
  * - Years further apart, two different matches, numbered parts and files Telegram marks 18+ are
  *   never merged, nor what "Not the same video" took apart ([VideoCorrection.unmerged]).
  * - Saved records know no third year and no chat, so without a match they also need one known length.
@@ -111,6 +115,9 @@ internal object TitleMerge {
             }
             fun takenApart(of: List<Filed>) = of.any { corrections[it.claim.item.id]?.unmerged == true }
             fun alike(of: List<Filed>) = !records || sameLength(of)
+            val cuts = files.filter { cutName(it) }
+            // The chat posts both years under names one cut name fits: two videos, as the cut sibling rule reads it.
+            fun toldApart(a: List<Filed>, b: List<Filed>) = cuts.any { cut -> begins(cut, a) && begins(cut, b) }
             val byYear = files.filter { it.year != null }.groupBy { it.year!! }
             val dated = byYear.keys.sorted()
             val videos = ArrayList<Dated>(dated.size)
@@ -129,7 +136,7 @@ internal object TitleMerge {
                     } else {
                         // "No other title of that name": these two years are all the listing holds.
                         all.mapNotNullTo(HashSet()) { it.year }.size == 2 && (a + b).size <= 1 &&
-                            ' ' in spelt(first, corrections) &&
+                            ' ' in spelt(first, corrections) && !toldApart(mine, next) &&
                             (mine + next).all { it.claim.item.nameMarkers.isNotEmpty() } && alike(mine + next)
                     }
                     if (one) {
@@ -141,7 +148,15 @@ internal object TitleMerge {
                 videos += Dated(mine.toMutableList(), emptySet())
                 at++
             }
-            val undated = files.filter { it.year == null }
+            val (cut, undated) = files.filter { it.year == null }.partition { cutName(it) }
+            if (cut.isNotEmpty() && videos.isNotEmpty()) {
+                videos.forEach { it.ids = ids(it.files) }
+                for (filed in cut) {
+                    val own = ids(listOf(filed)).singleOrNull()?.id ?: continue
+                    val home = videos.singleOrNull { video -> video.ids.any { it.id == own } } ?: continue
+                    if (!(takenApart(home.files) && takenApart(listOf(filed)))) home.files += filed
+                }
+            }
             if (undated.isNotEmpty() && videos.isNotEmpty()) {
                 val own = ids(undated).mapTo(HashSet()) { it.id }
                 if (videos.size > 1 || own.isNotEmpty()) videos.forEach { it.ids = ids(it.files) }
@@ -171,7 +186,8 @@ internal object TitleMerge {
                     keys[id] = "$title|$shown${filed.suffix}"
                 }
                 // Copies keyed with a rewritten file (a cut name, another spelling) go with it.
-                video.files.forEach { filed -> filed.claim.key?.let { old -> keys[filed.claim.item.id]?.let { moved[old] = it } } }
+                // Never through a cut name: what shares its yearless key has not joined for it.
+                video.files.filterNot { cutName(it) }.forEach { filed -> filed.claim.key?.let { old -> keys[filed.claim.item.id]?.let { moved[old] = it } } }
                 // Every file of a merged video says one year, whichever of them leads the card.
                 video.files.forEach { years[it.claim.item.id] = shown }
             }
@@ -180,8 +196,21 @@ internal object TitleMerge {
         for (claim in claims) {
             val to = moved[claim.key] ?: continue
             if (claim.item.sensitive || claim.item.id in keys) continue
+            // A cut name does not follow others of its yearless key: it joins by its own match only.
+            if (SeriesShelf.maybeCut(claim.item) && claim.key?.let { yearIn(it, it.indexOf('|')) } == null) continue
             if (SeriesShelf.episodeOf(claim.item, corrections).part != null) continue
             val _ = keys.getOrPut(claim.item.id) { to }
+        }
+    }
+
+    private fun cutName(filed: Filed): Boolean = filed.year == null && SeriesShelf.maybeCut(filed.claim.item)
+
+    /** Whether [cut]'s name begins a longer name of [files], in its own chat. */
+    private fun begins(cut: Filed, files: List<Filed>): Boolean {
+        val name = cut.claim.item.fileName
+        return files.any {
+            it.claim.item.chatId == cut.claim.item.chatId && it.claim.item.fileName.length > name.length &&
+                it.claim.item.fileName.startsWith(name, ignoreCase = true)
         }
     }
 
