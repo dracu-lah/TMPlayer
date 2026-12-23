@@ -621,7 +621,18 @@ private fun continueWatchingOf(
             if (KidsLock.allows(allowed, record.chatId)) add(record)
         }
     }.sortedByDescending { it.updatedAt }
-    return mergeOverlayIntoContinue(prefs, base, overlay)
+    return openPlaces(prefs, mergeOverlayIntoContinue(prefs, base, overlay))
+}
+
+/** Watched marks end places where they are made and in the sync, each with a removal line here. */
+private fun openPlaces(prefs: Preferences, records: List<ResumeRecord>): List<ResumeRecord> {
+    val removals = buildMap {
+        for ((key, value) in prefs.asMap()) {
+            if (!key.name.startsWith(SyncDocuments.RESUME_REMOVAL_PREFIX)) continue
+            put(key.name.removePrefix(SyncDocuments.RESUME_REMOVAL_PREFIX), value as? Long ?: continue)
+        }
+    }
+    return ContinueRules.open(records, emptyMap(), removals)
 }
 
 private fun decodeDownload(prefs: Preferences, ids: String, encoded: String?): ResumeRecord? =
@@ -709,7 +720,8 @@ class PlayerLaunchPrefs internal constructor(
         continueWatchingOf(snapshot)
     }
     val continueWatching: List<ResumeRecord>
-        get() = overlayProvider()?.let { mergeOverlayIntoContinue(snapshot, baseContinueWatching, it) } ?: baseContinueWatching
+        get() = overlayProvider()?.let { openPlaces(snapshot, mergeOverlayIntoContinue(snapshot, baseContinueWatching, it)) }
+            ?: baseContinueWatching
 
     fun hintSeen(id: String): Boolean = hints.count(id) >= 1
     fun hintCount(id: String): Int = hints.count(id)
@@ -2188,7 +2200,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * would be when it is newer than whatever is here. [fileId] and [title] are read from the
      * message on this device: TDLib's file ids differ from one device to the next.
      */
-    suspend fun importSyncedResume(record: ResumeRecord, fileId: Int, title: String, chatTitle: String): Boolean {
+    suspend fun importSyncedResume(
+        record: ResumeRecord,
+        fileId: Int,
+        title: String,
+        chatTitle: String,
+        fileName: String = "",
+        caption: String = "",
+    ): Boolean {
         if (fileId <= 0) return false
         var wrote = false
         prefs.edit { prefs ->
@@ -2196,7 +2215,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (local >= record.updatedAt && prefs[resumeKey(record.chatId, record.messageId)] != null) return@edit
             // Removed here after the other device saved it, perhaps while this sync ran: it stays removed.
             val removed = prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + progressKey(record.chatId, record.messageId))]
-            if (removed != null && removed > record.updatedAt) return@edit
+            if (removed != null && record.updatedAt <= removed) {
+                logContinue("place dropped: removed")
+                return@edit
+            }
             prefs[resumeKey(record.chatId, record.messageId)] = record.positionMs
             if (record.durationMs > 0) prefs[durationKey(record.chatId, record.messageId)] = record.durationMs
             prefs[metaKey(record.chatId, record.messageId)] = ResumeRecord.encode(
@@ -2207,7 +2229,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 durationSec = record.durationSec,
                 updatedAt = record.updatedAt,
                 state = record.state,
+                // So the card folds with its show and its copies.
+                fileName = fileName.ifBlank { record.fileName },
+                caption = caption.ifBlank { record.caption },
             )
+            removedHere.remove(progressKey(record.chatId, record.messageId))
             prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + SettingsStore.progressKey(record.chatId, record.messageId)))
             evictOldestHistory(prefs)
             wrote = true
@@ -2216,13 +2242,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** A place another device removed at [at], after this one last saved it: gone here too. */
-    suspend fun dropSyncedResume(key: String, at: Long) {
+    suspend fun dropSyncedResume(key: String, at: Long, now: Long = System.currentTimeMillis()) {
         val ids = key.split('_')
         val chatId = ids.getOrNull(0)?.toLongOrNull() ?: return
         val messageId = ids.getOrNull(1)?.toLongOrNull() ?: return
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(chatId, messageId)]) ?: return@edit
-            if (local >= at) return@edit
+            // A time far ahead is a wrong clock, read as now, as the merge reads it.
+            if ((if (local >= now + SyncDocuments.MAX_SKEW_MS) now else local) > at) return@edit
             prefs.remove(resumeKey(chatId, messageId))
             prefs.remove(durationKey(chatId, messageId))
             prefs.remove(metaKey(chatId, messageId))
@@ -4662,7 +4689,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             .distinctUntilChanged { a, b -> a.second == b.second && a.third == b.third },
         liveResume.activeOverlayFlow,
     ) { (p, _, base), overlay ->
-        mergeOverlayIntoContinue(p, base, overlay)
+        openPlaces(p, mergeOverlayIntoContinue(p, base, overlay))
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     /**
@@ -4862,6 +4889,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         description: String? = null,
         owner: AccountStamp? = null,
         nowMs: Long = System.currentTimeMillis(),
+        sessionAt: Long = System.currentTimeMillis(),
     ): Boolean {
         if (chatId == 0L || messageId == 0L) return false
         val ctxOwner = currentCoroutineContext()[AccountOwner]?.stamp
@@ -4873,6 +4901,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         liveResume.awaitFolded(currentStamp.folder)
         // A tick taken before this video's place was last saved (the player closed meanwhile).
         if (liveResume.isLate(currentStamp.folder, chatId, messageId, nowMs)) return false
+        if (removedSince(progressKey(chatId, messageId), sessionAt)) return false
 
         val previousOverlay = liveResume.overlayFor(currentStamp)
         var flushedOtherItem = false
@@ -4889,6 +4918,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 description = previousOverlay.description,
                 owner = currentStamp,
                 nowMs = previousOverlay.updatedAt,
+                sessionAt = previousOverlay.sessionAt,
             )
             flushedOtherItem = true
         }
@@ -4902,7 +4932,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
         if (!ResumeRules.keeps(keptPositionMs, durationMs)) {
             if (baseline != null) {
-                saveResumePositionAt(chatId, messageId, positionMs, durationMs, description, owner = currentStamp, nowMs = nowMs)
+                saveResumePositionAt(chatId, messageId, positionMs, durationMs, description, owner = currentStamp, nowMs = nowMs, sessionAt = sessionAt)
                 return true
             }
             liveResume.clearIfMatches(currentStamp.folder, chatId, messageId)
@@ -4911,7 +4941,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
         val dirtySince = currentOverlay?.takeIf { !it.recoveredFromCrash }?.dirtySinceMs ?: nowMs
         if (nowMs - dirtySince >= LiveResumeHeartbeat.FLUSH_INTERVAL_MS) {
-            saveResumePositionAt(chatId, messageId, keptPositionMs, durationMs, description, owner = currentStamp, nowMs = nowMs)
+            saveResumePositionAt(chatId, messageId, keptPositionMs, durationMs, description, owner = currentStamp, nowMs = nowMs, sessionAt = sessionAt)
             return true
         }
 
@@ -4925,6 +4955,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 description = description ?: currentOverlay?.description,
                 updatedAt = nowMs,
                 dirtySinceMs = dirtySince,
+                sessionAt = sessionAt,
             ),
         )
         return flushedOtherItem
@@ -4945,6 +4976,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             description = dirty.description,
             owner = currentStamp,
             nowMs = dirty.updatedAt,
+            sessionAt = dirty.sessionAt,
         )
         return true
     }
@@ -4957,6 +4989,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         description: String? = null,
         owner: AccountStamp? = null,
         nowMs: Long = System.currentTimeMillis(),
+        sessionAt: Long = System.currentTimeMillis(),
     ) = saveResumePositionAt(
         chatId = chatId,
         messageId = messageId,
@@ -4965,6 +4998,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         description = description,
         owner = owner,
         nowMs = nowMs,
+        sessionAt = sessionAt,
     )
 
     private suspend fun saveResumePositionAt(
@@ -4975,6 +5009,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         description: String?,
         owner: AccountStamp?,
         nowMs: Long,
+        sessionAt: Long,
     ) = owned(owner) {
         val folder = activeWriteFolder(owner)
         liveResume.awaitFolded(folder)
@@ -4983,6 +5018,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         liveResume.seal(folder, chatId, messageId, nowMs)
         val liveFallback = liveResume.overlayFor()?.takeIf { it.chatId == chatId && it.messageId == messageId }
         prefs.edit { prefs ->
+            // Removed (or finished) since this viewing began: nothing from it comes back.
+            if (removedSince(progressKey(chatId, messageId), sessionAt)) {
+                logContinue("place dropped: removed")
+                return@edit
+            }
             writeResumePositionToPrefs(
                 prefs = prefs,
                 chatId = chatId,
@@ -5022,8 +5062,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         // In the credits: there is nothing worth resuming.
         if (!ResumeRules.keeps(positionMs, durationMs)) {
             val played = recordOf(prefs, chatId, messageId, description)?.toMediaItem()
-            // Finished: a removal for the other devices, with its own time (HX96 review).
-            if (prefs[key] != null) SyncRemovals.resume(prefs, ids, nowMs)
+            // Finished: a removal, noted with or without a place here.
+            noteRemoved(prefs, ids, nowMs)
+            logContinue("place dropped: finished")
             prefs.remove(key)
             prefs.remove(durationKey(chatId, messageId))
             prefs.remove(metaKey(chatId, messageId))
@@ -5037,7 +5078,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (durationMs > 0) prefs[durationKey(chatId, messageId)] = durationMs
             if (description != null) prefs[metaKey(chatId, messageId)] = description
             // Played again: an earlier removal of it no longer stands, and the cap may let it go quietly.
-            prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
+            val line = longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)
+            prefs[line]?.let { removedAt ->
+                // One dated ahead (another device's clock): the new place is dated after it, so the
+                // other devices read it as the later of the two.
+                if (removedAt > System.currentTimeMillis()) prefs.redate("meta_$ids", ids, removedAt + 1)
+                prefs.remove(line)
+            }
+            logContinue(if (durationMs > 0) "place saved ${positionMs * 100 / durationMs}%" else "place saved")
             evictOldestHistory(prefs)
         }
     }
@@ -5064,6 +5112,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             prefs.edit { mutablePrefs ->
                 val key = resumeKey(record.chatId, record.messageId)
                 val ids = progressKey(record.chatId, record.messageId)
+                val removedAt = mutablePrefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)]
+                if (removedAt != null && modifiedAt <= removedAt) {
+                    logContinue("place dropped: removed")
+                    return@edit
+                }
                 noteSupportProgress(mutablePrefs, ids, record.positionMs, modifiedAt)
                 val positionMs = ResumeRewind.kept(
                     mutablePrefs[key],
@@ -5096,7 +5149,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 } ?: existingMeta
                 if (durationMs > 0L && !ResumeRules.keeps(positionMs, durationMs)) {
                     val played = fallbackRecord?.toMediaItem()
-                    if (mutablePrefs[key] != null) SyncRemovals.resume(mutablePrefs, ids, modifiedAt)
+                    noteRemoved(mutablePrefs, ids, modifiedAt)
                     mutablePrefs.remove(key)
                     mutablePrefs.remove(durationKey(record.chatId, record.messageId))
                     mutablePrefs.remove(metaKey(record.chatId, record.messageId))
@@ -5147,6 +5200,27 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Removes the places of every other copy of [played], in this chat or any other: whatever
      * [VideoCopies.sameVideo] calls the same video. The copy's own line is the caller's to remove.
      */
+    /** When each place was removed or finished in this process, by this device's own clock. */
+    private val removedHere = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun removedSince(ids: String, sessionAt: Long): Boolean = (removedHere[ids] ?: Long.MIN_VALUE) > sessionAt
+
+    /**
+     * Every finish, removal and mark: the line the other devices and the readers go by, dated past
+     * the place's own time (a clock ahead) but never further than the sync accepts.
+     */
+    private fun noteRemoved(prefs: MutablePreferences, ids: String, at: Long = System.currentTimeMillis()) {
+        val now = System.currentTimeMillis()
+        val placeAt = ResumeRecord.updatedAtOf(prefs[stringPreferencesKey("meta_$ids")])
+        val dated = if (placeAt == null) at else maxOf(at, minOf(placeAt + 1, now + SyncDocuments.MAX_SKEW_MS))
+        SyncRemovals.resume(prefs, ids, dated)
+        removedHere[ids] = now
+    }
+
+    private fun logContinue(what: String) {
+        com.tmplayer.platform.Logger.i("Continue", what)
+    }
+
     private fun forgetCopies(prefs: MutablePreferences, played: MediaItem) {
         val copies = prefs.asMap().keys.mapNotNull { key ->
             val ids = key.name.removePrefixOrNull("meta_") ?: return@mapNotNull null
@@ -5155,7 +5229,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             .filter { VideoCopies.sameVideo(played, it) }
         for (copy in copies) {
             // A removal only for a place that was there, as the finished copy's own (HX96 review).
-            if (prefs[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(prefs, progressKey(copy.chatId, copy.messageId))
+            if (prefs[resumeKey(copy.chatId, copy.messageId)] != null) noteRemoved(prefs, progressKey(copy.chatId, copy.messageId))
             prefs.remove(resumeKey(copy.chatId, copy.messageId))
             prefs.remove(durationKey(copy.chatId, copy.messageId))
             prefs.remove(metaKey(copy.chatId, copy.messageId))
@@ -5316,7 +5390,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit {
             val played = item ?: recordOf(it, chatId, messageId, null)?.toMediaItem()
             playedItem = played
-            if (it[resumeKey(chatId, messageId)] != null) SyncRemovals.resume(it, progressKey(chatId, messageId))
+            noteRemoved(it, progressKey(chatId, messageId))
             it.remove(resumeKey(chatId, messageId))
             it.remove(durationKey(chatId, messageId))
             it.remove(metaKey(chatId, messageId))
@@ -5324,7 +5398,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // Copies the caller names, found by code or id where sameVideo cannot tell (a bare-code copy).
             for (copy in copies) {
                 if (copy.chatId == chatId && copy.messageId == messageId) continue
-                if (it[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(it, progressKey(copy.chatId, copy.messageId))
+                noteRemoved(it, progressKey(copy.chatId, copy.messageId))
                 it.remove(resumeKey(copy.chatId, copy.messageId))
                 it.remove(durationKey(copy.chatId, copy.messageId))
                 it.remove(metaKey(copy.chatId, copy.messageId))
@@ -5351,7 +5425,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit {
             val at = System.currentTimeMillis()
             for (copy in copies) {
-                if (it[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(it, progressKey(copy.chatId, copy.messageId), at)
+                noteRemoved(it, progressKey(copy.chatId, copy.messageId), at)
                 it.remove(resumeKey(copy.chatId, copy.messageId))
                 it.remove(durationKey(copy.chatId, copy.messageId))
                 it.remove(metaKey(copy.chatId, copy.messageId))
@@ -5394,9 +5468,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 ids != null && ids in wanted
             }
             val at = System.currentTimeMillis()
+            // Noted first: the place's own time is read before its lines go.
+            for ((key, _) in doomed) key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { noteRemoved(prefs, it, at) }
             for ((key, value) in doomed) {
                 if (key.name !in taken) taken[key.name] = value
-                key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { SyncRemovals.resume(prefs, it, at) }
                 prefs.remove(key)
             }
             SyncRemovals.prune(prefs, at)
@@ -5415,7 +5490,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             fresh.clear()
             for (id in ids) {
                 if (prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + id)] == null) fresh += id
-                SyncRemovals.resume(prefs, id, at)
+                noteRemoved(prefs, id, at)
             }
             SyncRemovals.prune(prefs, at)
         }
@@ -5424,6 +5499,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun forgetResumeRemovals(ids: Collection<String>) {
         if (ids.isEmpty()) return
+        removedHere.keys.removeAll(ids.toSet())
         prefs.edit { prefs -> for (id in ids) prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + id)) }
     }
 
@@ -5445,6 +5521,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 for ((name, value) in lines) prefs.putRaw(name, value)
                 stamps["meta_$ids"]?.let { prefs.redate("meta_$ids", ids, it) }
                 // Back: its removal no longer stands (HX96 review).
+                removedHere.remove(ids)
                 prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
             }
             evictOldestHistory(prefs)

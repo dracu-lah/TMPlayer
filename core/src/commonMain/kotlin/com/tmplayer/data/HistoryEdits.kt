@@ -51,9 +51,12 @@ object HistoryEdits {
     /** Remove from history for the videos [ids] name: their places and their watched ticks. */
     suspend fun remove(settings: SettingsStore, watched: WatchedStore, ids: Collection<String>, count: Int): HistoryUndo {
         val resume = settings.takeResume(ids)
+        // Also with no place here (an up next card, a mark): another device may hold one.
+        val noted = settings.noteResumeRemovals(ids, System.currentTimeMillis())
         val marks = watched.takeMarks(ids)
         pushLater(settings, resume.isNotEmpty() || marks.isNotEmpty())
-        return HistoryUndo(resume, marks, emptyList(), count)
+        com.tmplayer.platform.Logger.i("Continue", "removed: places=${resume.keys.count { it.startsWith("resume_") }} marks=${marks.size}")
+        return HistoryUndo(resume, marks, emptyList(), count, noted = noted)
     }
 
     /**
@@ -79,7 +82,7 @@ object HistoryEdits {
 
     private suspend fun HistoryUndo.with(settings: SettingsStore, dismissed: Map<String, Long?>): HistoryUndo {
         pushLater(settings, dismissed.isNotEmpty())
-        return HistoryUndo(resume, marks, later, count, marked, dismissed)
+        return HistoryUndo(resume, marks, later, count, marked, dismissed, noted)
     }
 
     /**
@@ -191,13 +194,14 @@ object HistoryEdits {
         val records = videos.mapIndexed { index, item ->
             WatchedRecord.of(item, chatTitle, now - (videos.size - 1 - index), manual = true)
         }
+        val noted = settings.noteResumeRemovals(every, now)
         watched.markAllWatched(records, videos.flatMap { it.versions })
         // The marks alone end the other devices' places (SyncDocuments.merge).
         pushLater(settings, true)
         val written = videos.flatMap { listOf(it) + it.versions }
             .filter { ProgressKeys.of(it.chatId, it.messageId) !in already }
             .map { it.chatId to it.messageId }.distinct()
-        return HistoryUndo(resume, emptyList(), later, videos.size, written)
+        return HistoryUndo(resume, emptyList(), later, videos.size, written, noted = noted)
     }
 
     /** Mark as unwatched for many videos at once: the ticks off, on every copy, in one write. */

@@ -316,8 +316,9 @@ object SyncDocuments {
             // saved and removed between two syncs, or a file written over since, would otherwise
             // bring it back.
             for ((name, value) in settings) {
-                // One dated after now (a clock since set back) would be re-dated, and written, at every sync.
-                val at = (value as? Long)?.takeIf { it in 1..now } ?: continue
+                // One dated further ahead than the merge accepts (a clock since set back) would be
+                // re-dated, and written, at every sync.
+                val at = (value as? Long)?.takeIf { it in 1..(now + MAX_SKEW_MS) } ?: continue
                 val place = name.removePrefixOrNull(RESUME_REMOVAL_PREFIX)
                 if (place != null && place !in resumeKeys && place !in base.resumeKeys && validKey(SyncList.Resume, place)) {
                     add(SyncRemoval(SyncList.Resume, place, at))
@@ -352,7 +353,9 @@ object SyncDocuments {
      */
     internal fun baseRemovalAt(noted: Long?, baseAt: Long, now: Long): Long {
         val after = if (baseAt in 1 until now) baseAt + 1 else now
-        if (noted != null && noted > 0) return noted.coerceIn(after, now)
+        // Dated ahead of a place saved by a clock ahead: kept, up to what the merge accepts.
+        if (noted != null && noted > now + MAX_SKEW_MS) return now
+        if (noted != null && noted > 0) return noted.coerceAtLeast(after)
         return maxOf(after, now - UNKNOWN_REMOVAL_FLOOR_DAYS * DAY_MS)
     }
 
@@ -492,15 +495,6 @@ object SyncDocuments {
             .mapValues { (_, all) -> all.maxOf { it.at } }
         fun removedAt(list: SyncList, key: String) = removalAt[list to key] ?: Long.MIN_VALUE
 
-        val resumeAll = (a.resume + b.resume)
-            .groupBy { ProgressKeys.of(it.chatId, it.messageId) }
-            .mapNotNull { (key, all) ->
-                all.filter { it.updatedAt >= removedAt(SyncList.Resume, key) }
-                    .maxWithOrNull(compareBy<ResumeRecord>({ it.updatedAt }, { it.positionMs }).thenBy { it.toString() })
-            }
-            .sortedWith(compareByDescending<ResumeRecord> { it.updatedAt }.thenBy { ProgressKeys.of(it.chatId, it.messageId) })
-        val resume = resumeAll.take(MAX_RESUME)
-
         val watchedAll = (a.watched + b.watched)
             .groupBy { it.key }
             .mapNotNull { (key, all) ->
@@ -511,6 +505,18 @@ object SyncDocuments {
             }
             .sortedWith(compareByDescending<WatchedRecord> { it.watchedAt }.thenBy { it.key })
         val watched = watchedAll.take(MAX_WATCHED)
+
+        val marks = watchedAll.associate { it.key to it.watchedAt }
+
+        val resumeAll = (a.resume + b.resume)
+            .groupBy { ProgressKeys.of(it.chatId, it.messageId) }
+            .mapNotNull { (key, all) ->
+                val markedAt = marks[key]
+                all.filter { !ContinueRules.closed(it.updatedAt, markedAt, removalAt[SyncList.Resume to key]) }
+                    .maxWithOrNull(compareBy<ResumeRecord>({ it.updatedAt }, { it.positionMs }).thenBy { it.toString() })
+            }
+            .sortedWith(compareByDescending<ResumeRecord> { it.updatedAt }.thenBy { ProgressKeys.of(it.chatId, it.messageId) })
+        val resume = resumeAll.take(MAX_RESUME)
 
         val laterAll = (a.watchLater + b.watchLater)
             .groupBy { it.id }
@@ -645,7 +651,7 @@ object SyncDocuments {
             }
             if (key in mergedResume) return@mapNotNull null
             val at = removedAt(SyncList.Resume, key) ?: return@mapNotNull null
-            if (at > mine.updatedAt) key to at else null
+            if (ContinueRules.closed(mine.updatedAt, null, at)) key to at else null
         }.toMap()
 
         fun covered(line: WatchLaterRecord): Boolean = !line.isShow && (watchedAt(line.key) ?: Long.MIN_VALUE) >= line.addedAt
