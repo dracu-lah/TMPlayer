@@ -176,8 +176,8 @@ class SlideUpPageTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 
-        // Television with motion allowed also stays at 0 vertical offset from frame 1.
-        Motion.reduced = false
+        // A television at Subtle also stays at 0 vertical offset from frame 1; only Full rises (24 dp).
+        Motion.level = com.tmplayer.data.Effects.Subtle
         var tvOpen by mutableStateOf(false)
         var tvState: SlideUpPageState? = null
         compose.setContent {
@@ -205,6 +205,22 @@ class SlideUpPageTest {
         assertEquals(0f, checkNotNull(tvState).currentTranslationY(), 0.5f)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
+
+        // At Full the page stands where focus needs it, its layer alone coming up the last 24 dp.
+        Motion.level = com.tmplayer.data.Effects.Full
+        compose.mainClock.autoAdvance = false
+        tvOpen = false
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        tvOpen = true
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        val rising = compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("rises a little: $rising", rising > 0f && rising <= with(compose.density) { 24.dp.toPx() })
+        assertEquals(0f, checkNotNull(tvState).currentTranslationY(), 0.5f)
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(0f, compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top, 0.5f)
+        compose.mainClock.autoAdvance = true
     }
 
     @Test
