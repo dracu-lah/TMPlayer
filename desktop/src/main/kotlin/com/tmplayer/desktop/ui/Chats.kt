@@ -57,8 +57,8 @@ import com.tmplayer.ui.theme.FocusVisibility
 import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.TmDropdownMenu
+import com.tmplayer.ui.components.TmFilterChip
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +90,6 @@ import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
 import com.tmplayer.ui.browse.isSelected
 import com.tmplayer.ui.components.rememberToast
-import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.Avatar
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.launch
@@ -329,13 +328,7 @@ internal fun ChoiceChips(choices: List<Choice>, inset: androidx.compose.ui.unit.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // A pick cross-fades the chip into its chosen colours rather than switching them,
                 // and the chip gives a little under the press, as on the phone.
-                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 val scheme = MaterialTheme.colorScheme
-                val container by androidx.compose.animation.animateColorAsState(
-                    if (choice.selected) scheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                    com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-                    label = "chipBack",
-                )
                 val ink by androidx.compose.animation.animateColorAsState(
                     if (choice.selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
                     com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
@@ -346,22 +339,21 @@ internal fun ChoiceChips(choices: List<Choice>, inset: androidx.compose.ui.unit.
                     com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
                     label = "chipIcon",
                 )
-                FilterChip(
+                TmFilterChip(
                     selected = choice.selected,
                     onClick = choice.onClick,
                     label = { Text(choice.label, maxLines = 1) },
                     // The chosen chip's glyph fills in with a drop, as the bar's do.
                     leadingIcon = { com.tmplayer.ui.components.SelectableIcon(choice.icon, selected = choice.selected, tint = glyph, size = 18.dp) },
                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                        containerColor = container,
-                        selectedContainerColor = container,
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        selectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                         labelColor = ink,
                         selectedLabelColor = ink,
                         iconColor = glyph,
                         selectedLeadingIconColor = glyph,
                     ),
-                    interactionSource = press,
-                    modifier = Modifier.pressScale(press).then(
+                    modifier = Modifier.then(
                         choice.description?.let { words -> Modifier.semantics { contentDescription = words } } ?: Modifier,
                     ),
                 )

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +41,7 @@ import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
 import com.tmplayer.ui.components.TmDropdownMenu
+import com.tmplayer.ui.components.TmFilterChip
 import com.tmplayer.ui.components.rememberToggleTick
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -73,7 +73,8 @@ fun SearchFilterChips(
     val s = LocalStrings.current
     val tick = rememberToggleTick()
     val chipColors = FilterChipDefaults.filterChipColors(
-        selectedContainerColor = Tone.selectedFill,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        selectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
         selectedLabelColor = Tone.onSelected,
         selectedLeadingIconColor = Tone.onSelected,
         selectedTrailingIconColor = Tone.onSelected,
@@ -87,7 +88,7 @@ fun SearchFilterChips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!filters.isDefault || sort != SearchSort.BestMatch || chatsFirst) {
-            FilterChip(
+            TmFilterChip(
                 selected = false,
                 onClick = {
                     tick(false)
@@ -100,24 +101,26 @@ fun SearchFilterChips(
             )
         }
         SearchKind.entries.forEach { kind ->
-            FilterChip(
+            TmFilterChip(
                 selected = filters.kind == kind,
                 onClick = {
                     if (filters.kind != kind) tick(true)
                     onFilters(filters.copy(kind = kind))
                 },
                 label = { Text(kind.label) },
+                selectedFill = Tone.selectedFill,
                 colors = chipColors,
                 modifier = Modifier.testTag("search-kind-${kind.name}"),
             )
         }
         Box {
-            FilterChip(
+            TmFilterChip(
                 selected = sheetCount > 0 || chatsFirst,
                 onClick = { sheetOpen = true },
                 label = { Text(if (sheetCount > 0) s.searchFiltersCount(sheetCount) else s.searchFilters, maxLines = 1) },
                 leadingIcon = { Icon(TmIcons.FilterHorizontal, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
                 trailingIcon = { Icon(TmIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
+                selectedFill = Tone.selectedFill,
                 colors = chipColors,
                 modifier = Modifier.testTag("search-filters-button"),
             )

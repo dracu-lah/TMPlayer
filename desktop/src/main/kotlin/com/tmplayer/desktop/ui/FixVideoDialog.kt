@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,6 +48,7 @@ import com.tmplayer.ui.browse.fixAutomaticDetail
 import com.tmplayer.ui.browse.fixPickedDetail
 import com.tmplayer.ui.browse.fixReportDetail
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.TmRadioButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 
@@ -222,7 +222,7 @@ private fun MatchRow(label: String, detail: String, selected: Boolean, tag: Stri
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        TmRadioButton(selected = selected, onClick = null)
         Column(Modifier.padding(start = 8.dp).weight(1f)) {
             Text(label)
             Text(detail, color = Tone.muted, style = MaterialTheme.typography.bodySmall)

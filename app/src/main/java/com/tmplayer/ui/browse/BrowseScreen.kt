@@ -16,6 +16,7 @@ import com.tmplayer.ui.components.bringIntoViewMargin
 import com.tmplayer.ui.components.pageKeys
 import com.tmplayer.ui.components.pageTile
 import com.tmplayer.ui.components.dropStaleArrowRepeats
+import com.tmplayer.ui.components.fadingFill
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -179,7 +180,6 @@ import com.tmplayer.ui.components.MenuAction
 import com.tmplayer.ui.components.holdable
 import com.tmplayer.ui.components.AppMark
 import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.ui.components.pressScale
 import kotlinx.coroutines.delay
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.TvConfirm
@@ -2176,11 +2176,7 @@ internal fun HeaderAction(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val background by animateColorAsState(
-        targetValue = if (focused) Tone.focusFill else Tone.surface,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "headerAction",
-    )
+    val background = if (focused) Tone.focusFill else Tone.surface
     val foreground = if (focused) Tone.onFocusFill else Tone.text
 
     // A wordless chip says its name under it while the remote is on it, as the rail's icons do.
@@ -2189,7 +2185,7 @@ internal fun HeaderAction(
         Row(
             Modifier
                 .clip(CircleShape)
-                .background(background)
+                .fadingFill(background, CircleShape)
                 .focusRing(focused, CircleShape)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
                 // Even padding with no words, so a wordless chip comes out round rather than wide.
@@ -2483,16 +2479,10 @@ internal fun TouchFilterChip(
 ) {
     // A pick cross-fades the chip into its chosen colours rather than switching them, and the chip
     // gives a little under the finger, as the bar's buttons do.
-    val press = remember { MutableInteractionSource() }
     // Material's own filter chip colours, which its chip switches between at once. In a row with
     // a sliding pill behind it ([ChipSliderBox]) the pill is the chosen chip's fill.
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme
     val sliding = LocalChipSlider.current != null
-    val container by androidx.compose.animation.animateColorAsState(
-        if (selected && !sliding) scheme.secondaryContainer else Color.Transparent,
-        Motion.standard(Motion.Fast),
-        label = "chipBack",
-    )
     val ink by androidx.compose.animation.animateColorAsState(
         if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
         Motion.standard(Motion.Fast),
@@ -2504,8 +2494,9 @@ internal fun TouchFilterChip(
         label = "chipIcon",
     )
     val toggleTick = com.tmplayer.ui.components.rememberToggleTick()
-    androidx.compose.material3.FilterChip(
+    com.tmplayer.ui.components.TmFilterChip(
         selected = selected,
+        selectedFill = if (sliding) Color.Transparent else scheme.secondaryContainer,
         // A chip taken is felt; pressing the one already chosen is not news.
         onClick = { if (!selected) toggleTick(true); onClick() },
         label = { M3Text(label, maxLines = 1) },
@@ -2516,15 +2507,14 @@ internal fun TouchFilterChip(
             com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
         },
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            containerColor = container,
-            selectedContainerColor = container,
+            containerColor = Color.Transparent,
+            selectedContainerColor = Color.Transparent,
             labelColor = ink,
             selectedLabelColor = ink,
             iconColor = glyph,
             selectedLeadingIconColor = glyph,
         ),
-        interactionSource = press,
-        modifier = Modifier.chipSlot(selected).pressScale(press).then(
+        modifier = Modifier.chipSlot(selected).then(
             description?.let { words -> Modifier.semantics { contentDescription = words } } ?: Modifier,
         ),
     )
@@ -2553,15 +2543,11 @@ internal fun TouchChipStrip(content: @Composable RowScope.() -> Unit) {
 private fun TvChip(chip: ChipSpec) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val background by animateColorAsState(
-        targetValue = when {
+    val background = when {
             focused -> Tone.focusFill
             chip.selected -> Tone.accent.copy(alpha = 0.16f)
             else -> Tone.surfaceHigh
-        },
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "chipBackground",
-    )
+        }
     val foreground = when {
         focused -> Tone.onFocusFill
         chip.selected -> Tone.accent
@@ -2571,7 +2557,7 @@ private fun TvChip(chip: ChipSpec) {
         Modifier
             .height(48.dp)
             .clip(CircleShape)
-            .background(background)
+            .fadingFill(background, CircleShape)
             .semantics {
                 selected = chip.selected
                 chip.description?.let { contentDescription = it }
@@ -2602,11 +2588,7 @@ internal fun PillButton(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val background by animateColorAsState(
-        targetValue = if (focused) Tone.focusFill else Tone.surfaceHigh,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "pillBackground",
-    )
+    val background = if (focused) Tone.focusFill else Tone.surfaceHigh
     val foreground = if (focused) Tone.onFocusFill else Tone.text
 
     // An icon on its own says its name under it while the remote is on it.
@@ -2616,7 +2598,7 @@ internal fun PillButton(
             Modifier
                 .height(48.dp)
                 .clip(CircleShape)
-                .background(background)
+                .fadingFill(background, CircleShape)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
                 // An icon on its own gets even padding, so the pill comes out round rather than wide.
                 .padding(horizontal = if (showLabel) 18.dp else 13.dp),

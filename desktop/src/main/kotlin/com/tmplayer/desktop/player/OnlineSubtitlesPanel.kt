@@ -192,7 +192,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                     items(savedChips.size) { idx ->
                         val code = savedChips[idx]
                         val selected = pickedLang == code
-                        androidx.compose.material3.FilterChip(
+                        com.tmplayer.ui.components.TmFilterChip(
                             selected = selected,
                             onClick = {
                                 pickedLang = if (selected) null else code
@@ -228,7 +228,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
                             items(matching.size) { idx ->
                                 val code = matching[idx]
-                                androidx.compose.material3.FilterChip(
+                                com.tmplayer.ui.components.TmFilterChip(
                                     selected = pickedLang == code,
                                     onClick = {
                                         pickedLang = code

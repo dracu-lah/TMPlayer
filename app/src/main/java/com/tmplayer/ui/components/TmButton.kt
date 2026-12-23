@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -32,14 +33,17 @@ import androidx.tv.material3.Button as TvButton
 import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
 import androidx.tv.material3.LocalContentColor as TvContentColor
 import androidx.tv.material3.Text as TvText
+import com.tmplayer.data.Effects
 import com.tmplayer.data.FormFactor
 import com.tmplayer.ui.theme.Danger
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.FocusRole
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.focusRing
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.tmButtonColors
 
 /**
@@ -161,7 +165,7 @@ private fun TvButtonBase(
         enabled = enabled,
         interactionSource = interactions,
         colors = colors,
-        scale = TvButtonDefaults.scale(focusedScale = 1f, pressedScale = PRESSED_SCALE),
+        scale = TvButtonDefaults.scale(focusedScale = 1f, pressedScale = if (rememberMotion() == Effects.Full) Motion.ButtonPressScale else 1f),
         // A control at rest is a step off the page, 1.2:1 in daylight: its edge is what makes it a button there.
         border = TvButtonDefaults.border(
             border = Border(ButtonEdge.stroke(enabled)),
@@ -178,9 +182,6 @@ private fun TvButtonBase(
 private class AskedHeight {
     var px = 0
 }
-
-/** A pressed TV button sinks a little instead of growing: the answer to the press without a layout change. */
-private const val PRESSED_SCALE = 0.98f
 
 /**
  * The [FocusRole.Button] ring on a television: only under High contrast (with its outer line and
@@ -269,17 +270,19 @@ private fun ButtonFace(
     content: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The two faces cross-fade, read in the layer phase.
+    val waiting = animateFloatAsState(if (loading) 1f else 0f, Motion.fade(rememberMotion()), label = "buttonBusy")
     Box(modifier, contentAlignment = Alignment.Center) {
-        Face(hidden = loading, content = content)
-        Face(hidden = !loading, content = busy)
+        Face(hidden = loading, alpha = { 1f - waiting.value }, content = content)
+        Face(hidden = !loading, alpha = { waiting.value }, content = busy)
     }
 }
 
 @Composable
-private fun Face(hidden: Boolean, content: @Composable RowScope.() -> Unit) {
+private fun Face(hidden: Boolean, alpha: () -> Float, content: @Composable RowScope.() -> Unit) {
     Row(
         modifier = Modifier
-            .alpha(if (hidden) 0f else 1f)
+            .graphicsLayer { this.alpha = alpha() }
             .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
