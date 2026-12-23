@@ -2826,6 +2826,7 @@
     "pieces_first_missing": "共 {total} 部分中的第 1 部分不在這個聊天中。這部影片被分成 {total} 部分，只能從第一部分開始播放。",
     "pieces_up_to": "共 {total} 部分中的第 {number} 部分不在這個聊天中，所以影片只會播放到它之前。",
     "pip_not_for_this_file": "子母畫面適用於 MP4 和 MOV 影片",
+    "pip_off_for_app": "系統設定中已關閉 TMPlayer 的子母畫面",
     "play": "播放",
     "play_anyway": "仍要播放",
     "play_from_start": "從頭播放",

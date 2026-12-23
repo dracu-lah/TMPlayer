@@ -2826,6 +2826,7 @@
     "pieces_first_missing": "La parte 1 di {total} non è in questa chat. Questo video è diviso in {total} parti e si riproduce solo dalla prima.",
     "pieces_up_to": "La parte {number} di {total} non è in questa chat, quindi il video si riproduce fino a lì.",
     "pip_not_for_this_file": "L'immagine nell'immagine funziona con video MP4 e MOV",
+    "pip_off_for_app": "Picture in picture è disattivato per TMPlayer nelle impostazioni di sistema",
     "play": "Riproduci",
     "play_anyway": "Riproduci comunque",
     "play_from_start": "Riproduci dall'inizio",

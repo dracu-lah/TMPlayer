@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.sp
  * and the speed sheet's tiles were cut off mid letter (R8). Never more lines than words, since a
  * second line for one word is that word broken in two. Centred, as a button's word is.
  */
+/** A player figure or line's size in sp: nothing under 14 on a television. */
+internal fun playerSp(tv: Boolean, sp: Float): Float = if (tv) maxOf(sp, 14f) else sp
+
 @Composable
 internal fun FitText(
     text: String,

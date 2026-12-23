@@ -84,6 +84,7 @@ object Motion {
     object Loops {
         const val ShimmerSweepMs = 1_600
         const val ShimmerPulseMs = 1_200
+        const val ProgressStepMs = 400
 
         /** Drawn art's own curves: something arriving in it, leaving, swelling, a light passing, a line drawing. */
         val ArtIn: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)

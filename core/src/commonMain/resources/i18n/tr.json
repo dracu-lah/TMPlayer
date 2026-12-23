@@ -2826,6 +2826,7 @@
     "pieces_first_missing": "{total} parçanın 1. parçası bu sohbette yok. Bu video {total} parçaya bölünmüş ve yalnızca ilk parçadan oynar.",
     "pieces_up_to": "{total} parçanın {number}. parçası bu sohbette yok, bu yüzden video o parçaya kadar oynar.",
     "pip_not_for_this_file": "Pencere içinde pencere, MP4 ve MOV videolarında çalışır",
+    "pip_off_for_app": "Pencere içinde pencere, sistem ayarlarında TMPlayer için kapalı",
     "play": "Oynat",
     "play_anyway": "Yine de oynat",
     "play_from_start": "Baştan oynat",

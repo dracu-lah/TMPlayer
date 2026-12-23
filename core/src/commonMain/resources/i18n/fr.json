@@ -2826,6 +2826,7 @@
     "pieces_first_missing": "La partie 1 sur {total} n'est pas dans cette discussion. Cette vidéo est découpée en {total} parties et ne se lit qu'à partir de la première.",
     "pieces_up_to": "La partie {number} sur {total} n'est pas dans cette discussion, donc la vidéo se lit jusqu'à elle.",
     "pip_not_for_this_file": "L'image dans l'image fonctionne avec les vidéos MP4 et MOV",
+    "pip_off_for_app": "Picture-in-picture est désactivé pour TMPlayer dans les paramètres du système",
     "play": "Lecture",
     "play_anyway": "Lire quand même",
     "play_from_start": "Lire depuis le début",

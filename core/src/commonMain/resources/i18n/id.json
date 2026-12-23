@@ -2826,6 +2826,7 @@
     "pieces_first_missing": "Bagian 1 dari {total} tidak ada di chat ini. Video ini dipotong menjadi {total} bagian dan hanya bisa diputar dari yang pertama.",
     "pieces_up_to": "Bagian {number} dari {total} tidak ada di chat ini, jadi video diputar sampai bagian itu.",
     "pip_not_for_this_file": "Gambar dalam gambar berfungsi untuk video MP4 dan MOV",
+    "pip_off_for_app": "Gambar dalam gambar dimatikan untuk TMPlayer di setelan sistem",
     "play": "Putar",
     "play_anyway": "Tetap putar",
     "play_from_start": "Putar dari awal",

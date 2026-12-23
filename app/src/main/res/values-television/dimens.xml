@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ten feet away: nothing under 14 sp. -->
+    <dimen name="player_label_text">14sp</dimen>
+    <dimen name="player_caption_text">14sp</dimen>
+</resources>

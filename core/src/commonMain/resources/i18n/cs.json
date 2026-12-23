@@ -2826,6 +2826,7 @@
     "pieces_first_missing": "Část 1 z {total} v tomto chatu není. Toto video je rozděleno na {total} částí a přehraje se jen od první.",
     "pieces_up_to": "Část {number} z {total} v tomto chatu není, takže se video přehraje jen do ní.",
     "pip_not_for_this_file": "Obraz v obraze funguje pro videa MP4 a MOV",
+    "pip_off_for_app": "Obraz v obraze je pro TMPlayer vypnutý v nastavení systému",
     "play": "Přehrát",
     "play_anyway": "Přesto přehrát",
     "play_from_start": "Přehrát od začátku",

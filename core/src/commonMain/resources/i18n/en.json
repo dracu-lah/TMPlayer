@@ -2826,6 +2826,7 @@
     "pieces_first_missing": "Part 1 of {total} is not in this chat. This video is cut into {total} parts and only plays from the first.",
     "pieces_up_to": "Part {number} of {total} is not in this chat, so the video plays up to it.",
     "pip_not_for_this_file": "Picture in picture works for MP4 and MOV videos",
+    "pip_off_for_app": "Picture in picture is turned off for TMPlayer in the system settings",
     "play": "Play",
     "play_anyway": "Play anyway",
     "play_from_start": "Play from start",
