@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.overhang
+import com.tmplayer.ui.components.rememberGlideRoom
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.components.EdgeStep
@@ -369,11 +372,13 @@ fun SeasonStopTabs(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) {
-            EdgeStep(start = 24.dp, end = 24.dp, enabled = tv) {
+            val room = rememberGlideRoom()
+            EdgeStep(start = 24.dp + room, end = 24.dp + room, enabled = tv) {
                 Row(
                     Modifier
                         .then(if (tv) Modifier.focusProperties { onEnter = { chosenFocus.requestFocus() } } else Modifier)
-                        .horizontalScroll(rememberScrollState()),
+                        .glideJumps(horizontal = true).overhang(room)
+                        .horizontalScroll(rememberScrollState()).padding(horizontal = room),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1716,175 +1721,177 @@ fun SeriesPanel(
         SideEffect { episodeColumns.intValue = columns }
         val trailingProgress = com.tmplayer.ui.components.rememberDetailTrailingProgress()
         // The page's ground, and the band's way back, for the moment the caches are asked.
-        if (firstPaint) HeroStaysWhole(list) { LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(list, enabled = tv).dropStaleRepeats(),
-            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 6.dp),
-        ) {
-            item(key = "hero") {
-                Column(verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 16.dp)) {
-                    Box(Modifier.fillMaxWidth().then(if (tvRow) Modifier else Modifier.heightIn(min = heroHeight)).clipToBounds()) {
-                        Box(Modifier.matchParentSize()) {
-                            PageBackdrop(
-                                source,
-                                fromStart = wide,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .fillMaxWidth(if (wide) BACKDROP_SHARE else 1f)
-                                    .fillMaxHeight(),
-                                // Motion.Parallax of the list's speed while the hero is on screen; none with motion off.
-                                // The picture alone moves, so its fade stays on the frame.
-                                art = Modifier.graphicsLayer {
-                                    translationY = if (list.firstVisibleItemIndex == 0) {
-                                        detailParallaxY(list.firstVisibleItemScrollOffset, allowParallax.value)
-                                    } else {
-                                        0f
-                                    }
-                                },
-                            )
-                        }
-                        if (portraitCentered) {
-                            Column(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .padding(pad)
-                                    .padding(top = maxOf(heroHeight * 0.4f, com.tmplayer.ui.components.FloatingChrome.TopClearance), bottom = 8.dp)
-                                    .detailTrailing(trailingProgress),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                heading()
+        if (firstPaint) HeroStaysWhole(list) { StepList(list) {
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(list, enabled = tv).dropStaleRepeats(),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 6.dp),
+            ) {
+                item(key = "hero") {
+                    Column(verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 16.dp)) {
+                        Box(Modifier.fillMaxWidth().then(if (tvRow) Modifier else Modifier.heightIn(min = heroHeight)).clipToBounds()) {
+                            Box(Modifier.matchParentSize()) {
+                                PageBackdrop(
+                                    source,
+                                    fromStart = wide,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .fillMaxWidth(if (wide) BACKDROP_SHARE else 1f)
+                                        .fillMaxHeight(),
+                                    // Motion.Parallax of the list's speed while the hero is on screen; none with motion off.
+                                    // The picture alone moves, so its fade stays on the frame.
+                                    art = Modifier.graphicsLayer {
+                                        translationY = if (list.firstVisibleItemIndex == 0) {
+                                            detailParallaxY(list.firstVisibleItemScrollOffset, allowParallax.value)
+                                        } else {
+                                            0f
+                                        }
+                                    },
+                                )
                             }
-                        } else if (tvRow) {
-                            Column(Modifier.fillMaxWidth().padding(pad).padding(top = TV_TITLE_TOP).detailTrailing(trailingProgress)) {
-                                Column(Modifier.fillMaxWidth(0.6f)) { heading() }
-                                Spacer(Modifier.height(9.dp))
-                                facts()
-                                if (hasOverview) {
-                                    Spacer(Modifier.height(4.dp))
-                                    overview()
-                                }
-                                Spacer(Modifier.height(if (hasOverview) 8.dp else 16.dp))
-                                actions()
-                            }
-                        } else {
-                            Row(
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth(if (large) TEXT_SHARE_LARGE else if (wide) TEXT_SHARE else 1f)
-                                    .padding(pad)
-                                    .padding(top = maxOf(heroHeight * 0.35f, com.tmplayer.ui.components.FloatingChrome.TopClearance), bottom = if (wide) 8.dp else 0.dp)
-                                    .then(if (large) Modifier.widthIn(max = LARGE_HERO_TEXT) else Modifier)
-                                    .detailTrailing(trailingProgress),
-                                horizontalArrangement = Arrangement.spacedBy(if (tv || large) 24.dp else 16.dp),
-                                verticalAlignment = Alignment.Bottom,
-                            ) {
-                                poster()
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (large) 14.dp else 10.dp)) {
+                            if (portraitCentered) {
+                                Column(
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .padding(pad)
+                                        .padding(top = maxOf(heroHeight * 0.4f, com.tmplayer.ui.components.FloatingChrome.TopClearance), bottom = 8.dp)
+                                        .detailTrailing(trailingProgress),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
                                     heading()
-                                    if (wide) {
-                                        facts()
+                                }
+                            } else if (tvRow) {
+                                Column(Modifier.fillMaxWidth().padding(pad).padding(top = TV_TITLE_TOP).detailTrailing(trailingProgress)) {
+                                    Column(Modifier.fillMaxWidth(0.6f)) { heading() }
+                                    Spacer(Modifier.height(9.dp))
+                                    facts()
+                                    if (hasOverview) {
+                                        Spacer(Modifier.height(4.dp))
                                         overview()
                                     }
+                                    Spacer(Modifier.height(if (hasOverview) 8.dp else 16.dp))
+                                    actions()
+                                }
+                            } else {
+                                Row(
+                                    Modifier
+                                        .align(Alignment.BottomStart)
+                                        .fillMaxWidth(if (large) TEXT_SHARE_LARGE else if (wide) TEXT_SHARE else 1f)
+                                        .padding(pad)
+                                        .padding(top = maxOf(heroHeight * 0.35f, com.tmplayer.ui.components.FloatingChrome.TopClearance), bottom = if (wide) 8.dp else 0.dp)
+                                        .then(if (large) Modifier.widthIn(max = LARGE_HERO_TEXT) else Modifier)
+                                        .detailTrailing(trailingProgress),
+                                    horizontalArrangement = Arrangement.spacedBy(if (tv || large) 24.dp else 16.dp),
+                                    verticalAlignment = Alignment.Bottom,
+                                ) {
+                                    poster()
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (large) 14.dp else 10.dp)) {
+                                        heading()
+                                        if (wide) {
+                                            facts()
+                                            overview()
+                                        }
+                                    }
                                 }
                             }
+                            Box(Modifier.align(Alignment.TopEnd)) { trailing() }
                         }
-                        Box(Modifier.align(Alignment.TopEnd)) { trailing() }
-                    }
-                    if (!tvRow) Column(
-                        Modifier.detailTrailing(trailingProgress),
-                        verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 14.dp),
-                    ) {
-                        if (!wide) {
-                            Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(12.dp)) { facts() }
+                        if (!tvRow) Column(
+                            Modifier.detailTrailing(trailingProgress),
+                            verticalArrangement = Arrangement.spacedBy(if (large) 24.dp else 14.dp),
+                        ) {
+                            if (!wide) {
+                                Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(12.dp)) { facts() }
+                            }
+                            actions()
+                            if (!wide && hasOverview) Box(Modifier.padding(pad)) { overview() }
                         }
-                        actions()
-                        if (!wide && hasOverview) Box(Modifier.padding(pad)) { overview() }
-                    }
-                    if (!tvRow) Spacer(Modifier.height(4.dp))
-                }
-            }
-            item(key = "seasons") {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(pad)
-                        .detailTrailing(trailingProgress),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    // The quality chips stand between the tabs and the cards where there are two.
-                    val downFromTabs = rowOnTv && heights.size < 2
-                    Box(if (downFromTabs) downToUpNext else Modifier) {
-                        if (seasonPicker != null) {
-                            seasonPicker(stops, shown.number, guide != null) { season = it }
-                        } else {
-                            SeasonStopTabs(
-                                stops = stops,
-                                selected = shown.number,
-                                onSelect = { season = it },
-                                guide = guide != null,
-                                onMore = if (reallyTv) null else ({ uiState.moreOpen = true }),
-                            )
-                        }
-                    }
-                    if (!complete) {
-                        Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-                    }
-                    if (!reallyTv) {
-                        SeriesFilterAndGuideBar(
-                            uiState = uiState,
-                            stops = stops,
-                            selectedNumber = shown.number,
-                            guide = guide != null,
-                            heights = heights,
-                            selectedHeight = height?.takeIf { it in heights },
-                            onSelectHeight = { pickedHeight = it },
-                        )
-                    } else {
-                        Box(if (rowOnTv && heights.size >= 2) downToUpNext else Modifier) {
-                            QualityPicker(heights, selected = height?.takeIf { it in heights }, onSelect = { pickedHeight = it })
-                        }
-                    }
-                    if (guide != null && shown.episodes.isEmpty()) {
-                        val stop = stops.firstOrNull { it.number == shown.number }
-                        SeasonGapNote(shown.number, series.title, stop?.state ?: EpisodeGuide.State.Missing, stop?.airDate, onFindElsewhere)
-                    }
-                    if (ranges.isNotEmpty()) EpisodeRanges(ranges = ranges, selected = rangeAt, onSelect = { rangeAt = it })
-                    Spacer(Modifier.height(2.dp))
-                }
-            }
-            if (columns > 1) {
-                items(listed.chunked(columns), key = { it.first().key }) { row ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(pad).padding(bottom = EPISODE_GAP - 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(EPISODE_GAP),
-                    ) {
-                        row.forEach { rowCard(it, Modifier.weight(1f)) }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        if (!tvRow) Spacer(Modifier.height(4.dp))
                     }
                 }
-            } else {
-                items(listed, key = { it.key }) { row ->
-                    rowCard(row, Modifier.padding(pad).widthIn(max = if (large) EPISODES_MAX_LARGE else EPISODES_MAX))
-                }
-            }
-            if (meta != null && extras != null) {
-                if (extras.cast.isNotEmpty()) {
-                    item(key = "meta-cast") { MetaCastRow(extras.cast, Modifier.padding(pad).padding(top = 16.dp)) }
-                }
-                if (extras.similar.isNotEmpty() && onOpenItem != null) {
-                    item(key = "meta-more") { MoreLikeThisRow(meta, extras, onOpenItem, Modifier.padding(pad).padding(top = 16.dp)) }
-                }
-            }
-            if (meta != null || (portraitCentered && extras != null)) {
-                item(key = "meta-footer") {
+                item(key = "seasons") {
                     Column(
-                        Modifier.padding(pad).padding(top = 12.dp, bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(pad)
+                            .detailTrailing(trailingProgress),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (portraitCentered) MetaPeopleLine(extras)
-                        meta?.let { MetaCredit(it) }
+                        // The quality chips stand between the tabs and the cards where there are two.
+                        val downFromTabs = rowOnTv && heights.size < 2
+                        Box(if (downFromTabs) downToUpNext else Modifier) {
+                            if (seasonPicker != null) {
+                                seasonPicker(stops, shown.number, guide != null) { season = it }
+                            } else {
+                                SeasonStopTabs(
+                                    stops = stops,
+                                    selected = shown.number,
+                                    onSelect = { season = it },
+                                    guide = guide != null,
+                                    onMore = if (reallyTv) null else ({ uiState.moreOpen = true }),
+                                )
+                            }
+                        }
+                        if (!complete) {
+                            Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                        }
+                        if (!reallyTv) {
+                            SeriesFilterAndGuideBar(
+                                uiState = uiState,
+                                stops = stops,
+                                selectedNumber = shown.number,
+                                guide = guide != null,
+                                heights = heights,
+                                selectedHeight = height?.takeIf { it in heights },
+                                onSelectHeight = { pickedHeight = it },
+                            )
+                        } else {
+                            Box(if (rowOnTv && heights.size >= 2) downToUpNext else Modifier) {
+                                QualityPicker(heights, selected = height?.takeIf { it in heights }, onSelect = { pickedHeight = it })
+                            }
+                        }
+                        if (guide != null && shown.episodes.isEmpty()) {
+                            val stop = stops.firstOrNull { it.number == shown.number }
+                            SeasonGapNote(shown.number, series.title, stop?.state ?: EpisodeGuide.State.Missing, stop?.airDate, onFindElsewhere)
+                        }
+                        if (ranges.isNotEmpty()) EpisodeRanges(ranges = ranges, selected = rangeAt, onSelect = { rangeAt = it })
+                        Spacer(Modifier.height(2.dp))
+                    }
+                }
+                if (columns > 1) {
+                    items(listed.chunked(columns), key = { it.first().key }) { row ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(pad).padding(bottom = EPISODE_GAP - 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(EPISODE_GAP),
+                        ) {
+                            row.forEach { rowCard(it, Modifier.weight(1f)) }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                } else {
+                    items(listed, key = { it.key }) { row ->
+                        rowCard(row, Modifier.padding(pad).widthIn(max = if (large) EPISODES_MAX_LARGE else EPISODES_MAX))
+                    }
+                }
+                if (meta != null && extras != null) {
+                    if (extras.cast.isNotEmpty()) {
+                        item(key = "meta-cast") { MetaCastRow(extras.cast, Modifier.padding(pad).padding(top = 16.dp)) }
+                    }
+                    if (extras.similar.isNotEmpty() && onOpenItem != null) {
+                        item(key = "meta-more") { MoreLikeThisRow(meta, extras, onOpenItem, Modifier.padding(pad).padding(top = 16.dp)) }
+                    }
+                }
+                if (meta != null || (portraitCentered && extras != null)) {
+                    item(key = "meta-footer") {
+                        Column(
+                            Modifier.padding(pad).padding(top = 12.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (portraitCentered) MetaPeopleLine(extras)
+                            meta?.let { MetaCredit(it) }
+                        }
                     }
                 }
             }
@@ -2155,8 +2162,9 @@ private fun EpisodeRanges(
     modifier: Modifier = Modifier,
 ) {
     val tv = !isTouch()
-    EdgeStep(start = 24.dp, end = 24.dp, enabled = tv) { Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    val room = rememberGlideRoom()
+    EdgeStep(start = 24.dp + room, end = 24.dp + room, enabled = tv) { Row(
+        modifier.fillMaxWidth().glideJumps(horizontal = true).overhang(room).horizontalScroll(rememberScrollState()).padding(horizontal = room),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ranges.forEachIndexed { index, range ->

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -80,15 +81,25 @@ fun Modifier.glideJumps(horizontal: Boolean): Modifier {
     val density = LocalDensity.current
     val max = with(density) { (if (horizontal) Glide.RowMax else Glide.PageMax).toPx() }
     val keys = remember { HeldArrow() }
-    val connection = remember(state, horizontal, max) {
+    // A lazy list says how far it stepped ([StepList]); a plain scrolling row is heard scrolling.
+    val stepped = LocalStepped.current
+    val glide = remember(state, horizontal, max) {
+        { distance: Float ->
+            if (distance != 0f && keys.glides) {
+                val whole = if (horizontal) Glide.RowMs else Glide.PageMs
+                state.step(distance, max, if (keys.held) Glide.HeldMs else whole)
+            }
+        }
+    }
+    DisposableEffect(stepped, glide) {
+        stepped?.listener = glide
+        onDispose { if (stepped?.listener === glide) stepped.listener = null }
+    }
+    val connection = remember(glide, horizontal) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 // In screen pixels, so it is right either way round: the content moved by this much.
-                val moved = if (horizontal) consumed.x else consumed.y
-                if (moved != 0f && keys.glides) {
-                    val whole = if (horizontal) Glide.RowMs else Glide.PageMs
-                    state.step(-moved, max, if (keys.held) Glide.HeldMs else whole)
-                }
+                glide(-(if (horizontal) consumed.x else consumed.y))
                 return Offset.Zero
             }
         }

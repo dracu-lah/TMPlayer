@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.StepList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,32 +93,34 @@ internal fun ListPage(
                 // The rows a Page or Channel key can land on (WP-12), by their lazy item key.
                 val pageTiles = com.tmplayer.ui.components.rememberPageTiles()
                 // Space-saving rows (a small 16:9 picture, two lines of name, one of facts, More): a long list reads at a glance.
-                androidx.compose.foundation.lazy.LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = sides.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                        end = sides.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                        bottom = if (touch) 24.dp else Tv.SafeV,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (touch) 2.dp else 4.dp),
-                    modifier = Modifier.fillMaxWidth().weight(1f).dropStaleArrowRepeats().pageKeys(listState, pageTiles).testTag(LIST_GRID_TAG),
-                ) {
-                    items(cards, key = { it.key }) { card ->
-                        val tile = card.tile
-                        LaunchedEffect(tile.key) { onArtWanted(tile) }
-                        val item = art[tile.key] ?: remember(tile) { tile.toMediaItem() }
-                        VideoListRow(
-                            item = item,
-                            // A show is named as the show, its episode's picture on it.
-                            title = tile.title.takeIf { tile.isShow } ?: rememberVideoName(item),
-                            detail = "",
-                            chatTitle = tile.chatTitle,
-                            fraction = 0f,
-                            finished = false,
-                            onClick = { onOpen(tile) },
-                            onHold = { menu = list to card },
-                            modifier = Modifier.pageTile(pageTiles, card.key),
-                        )
+                StepList(listState) {
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = sides.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                            end = sides.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                            bottom = if (touch) 24.dp else Tv.SafeV,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (touch) 2.dp else 4.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f).dropStaleArrowRepeats().pageKeys(listState, pageTiles).testTag(LIST_GRID_TAG),
+                    ) {
+                        items(cards, key = { it.key }) { card ->
+                            val tile = card.tile
+                            LaunchedEffect(tile.key) { onArtWanted(tile) }
+                            val item = art[tile.key] ?: remember(tile) { tile.toMediaItem() }
+                            VideoListRow(
+                                item = item,
+                                // A show is named as the show, its episode's picture on it.
+                                title = tile.title.takeIf { tile.isShow } ?: rememberVideoName(item),
+                                detail = "",
+                                chatTitle = tile.chatTitle,
+                                fraction = 0f,
+                                finished = false,
+                                onClick = { onOpen(tile) },
+                                onHold = { menu = list to card },
+                                modifier = Modifier.pageTile(pageTiles, card.key),
+                            )
+                        }
                     }
                 }
             }

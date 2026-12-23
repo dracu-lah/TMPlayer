@@ -1,5 +1,6 @@
 package com.tmplayer.ui.player
 
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.focusRingOnTv
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
@@ -265,30 +266,34 @@ fun EpisodesPanel(
                     ) {
                         Choices(state, actions)
                     }
-                    LazyColumn(
-                        state = list,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(end = contentPadding, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        content = rows,
-                    )
+                    StepList(list) {
+                        LazyColumn(
+                            state = list,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(end = contentPadding, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            content = rows,
+                        )
+                    }
                 }
             } else {
                 // Narrow, the steps stay put at the top, side by side, and the choices follow the
                 // episodes: on a phone held upright the list is what the screen is for.
                 Steps(state, actions, sideBySide = true, modifier = Modifier.padding(pad).padding(bottom = 8.dp))
-                LazyColumn(
-                    state = list,
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    rows()
-                    item(key = "choices") {
-                        Column(
-                            Modifier.padding(pad).padding(top = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) { Choices(state, actions, withSteps = false) }
+                StepList(list) {
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        rows()
+                        item(key = "choices") {
+                            Column(
+                                Modifier.padding(pad).padding(top = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) { Choices(state, actions, withSteps = false) }
+                        }
                     }
                 }
             }

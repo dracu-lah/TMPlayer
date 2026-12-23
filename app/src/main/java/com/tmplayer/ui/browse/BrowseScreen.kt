@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.Glide
 import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.theme.rememberFocusScale
@@ -1877,32 +1878,34 @@ private fun <T : Any> ContinueSection(
     Box(Modifier.fillMaxSize()) {
             // The rows of a chat's list, poster, type and spacing alike: History's list is the same
             // kind of list, and a card around each row here made it the one list that was boxed.
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
-                verticalArrangement = Arrangement.spacedBy(if (isTouch()) 2.dp else 4.dp),
-                contentPadding = padding,
-            ) {
-                sections.forEach { (day, members) ->
-                if (day != null) item(key = "day-$day") { DayHeading(day) }
-                items(members, key = { text(it).key }) { record ->
-                    val card = cardOf(record, day)
-                    TickedCard(ticked?.let { card.key in it }, row = true) {
-                        VideoListRow(
-                            item = card.item,
-                            title = card.title,
-                            detail = card.detail,
-                            chatTitle = card.chatTitle,
-                            fraction = card.fraction,
-                            finished = card.fraction >= 1f,
-                            onClick = { resumeThis(record) },
-                            onHold = { holdThis(record) },
-                            // More is the hold menu; while ticking, the tick has that corner.
-                            onMore = if (ticked == null) ({ holdThis(record) }) else null,
-                            modifier = focusOf(record).pageTile(pageTiles, text(record).key).returnTile(tileReturn, text(record).key),
-                        )
+            StepList(listState) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
+                    verticalArrangement = Arrangement.spacedBy(if (isTouch()) 2.dp else 4.dp),
+                    contentPadding = padding,
+                ) {
+                    sections.forEach { (day, members) ->
+                    if (day != null) item(key = "day-$day") { DayHeading(day) }
+                    items(members, key = { text(it).key }) { record ->
+                        val card = cardOf(record, day)
+                        TickedCard(ticked?.let { card.key in it }, row = true) {
+                            VideoListRow(
+                                item = card.item,
+                                title = card.title,
+                                detail = card.detail,
+                                chatTitle = card.chatTitle,
+                                fraction = card.fraction,
+                                finished = card.fraction >= 1f,
+                                onClick = { resumeThis(record) },
+                                onHold = { holdThis(record) },
+                                // More is the hold menu; while ticking, the tick has that corner.
+                                onMore = if (ticked == null) ({ holdThis(record) }) else null,
+                                modifier = focusOf(record).pageTile(pageTiles, text(record).key).returnTile(tileReturn, text(record).key),
+                            )
+                        }
                     }
-                }
+                    }
                 }
             }
 
@@ -2823,25 +2826,28 @@ internal fun ChatSection(
                 color = Tone.text,
                 modifier = Modifier.padding(bottom = 14.dp),
             )
-            LazyRow(
-                // Drawn [clearance] past every side and padded back in by as much, so
-                // a focused tile keeps its border and the strip still lines up under its
-                // heading and sits where it did.
-                modifier = Modifier.bleed(clearance),
-                contentPadding = PaddingValues(clearance),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                items(recent, key = { "r-${it.id}" }) { chat ->
-                    ChatTile(
-                        chat = chat,
-                        favorite = chat.id in favorites,
-                        opensOnLaunch = chat.id == launchChatId,
-                        onClick = { open(chat, "r-${chat.id}") },
-                        onHold = { onHold(chat) },
-                        modifier = focusOf(chat, inStrip = true)
-                            .then(backOf("r-${chat.id}"))
-                            .width(RECENT_TILE_WIDTH),
-                    )
+            StepList { stepState ->
+                LazyRow(
+                    // Drawn [clearance] past every side and padded back in by as much, so
+                    // a focused tile keeps its border and the strip still lines up under its
+                    // heading and sits where it did.
+                    modifier = Modifier.bleed(clearance),
+                    contentPadding = PaddingValues(clearance),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    state = stepState,
+                ) {
+                    items(recent, key = { "r-${it.id}" }) { chat ->
+                        ChatTile(
+                            chat = chat,
+                            favorite = chat.id in favorites,
+                            opensOnLaunch = chat.id == launchChatId,
+                            onClick = { open(chat, "r-${chat.id}") },
+                            onHold = { onHold(chat) },
+                            modifier = focusOf(chat, inStrip = true)
+                                .then(backOf("r-${chat.id}"))
+                                .width(RECENT_TILE_WIDTH),
+                        )
+                    }
                 }
             }
             Text(
@@ -2863,76 +2869,80 @@ internal fun ChatSection(
         // phone and on the television, whose two columns already use the width.
         val gutter = com.tmplayer.ui.components.largePaneGutter(maxWidth, touch = rowsAreFullBleed)
         when {
-            twoColumns -> LazyVerticalGrid(
-                columns = GridCells.Fixed(TV_CHAT_COLUMNS),
-                state = rowsState,
-                modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(rowsState).dropStaleArrowRepeats().pageKeys(rowsState, pageTiles),
-                // The television's rows are cards, with room on every side to grow a border.
-                contentPadding = PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom),
-                horizontalArrangement = Arrangement.spacedBy(TV_CHAT_COLUMN_GAP),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (recent.isNotEmpty()) {
-                    item(key = "recent-strip", span = { GridItemSpan(maxLineSpan) }, contentType = "recent-strip") { strip() }
-                }
-                gridItems(chats, key = { it.id }, contentType = { "chat" }) { chat ->
-                    ChatRow(
-                        chat = chat,
-                        favorite = chat.id in favorites,
-                        opensOnLaunch = chat.id == launchChatId,
-                        onClick = { open(chat, chat.id) },
-                        onHold = { onHold(chat) },
-                        modifier = focusOf(chat, inStrip = false).pageTile(pageTiles, chat.id).then(backOf(chat.id)).bringIntoViewMargin(CHAT_FOOT_ROOM),
-                    )
-                }
-                if (paging.loading || paging.failure != null) {
-                    item(key = "more-chats", span = { GridItemSpan(maxLineSpan) }, contentType = "more-chats") {
-                        MoreChatsFoot(paging, onMoreChats)
+            twoColumns -> StepList(rowsState) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(TV_CHAT_COLUMNS),
+                    state = rowsState,
+                    modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(rowsState).dropStaleArrowRepeats().pageKeys(rowsState, pageTiles),
+                    // The television's rows are cards, with room on every side to grow a border.
+                    contentPadding = PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom),
+                    horizontalArrangement = Arrangement.spacedBy(TV_CHAT_COLUMN_GAP),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (recent.isNotEmpty()) {
+                        item(key = "recent-strip", span = { GridItemSpan(maxLineSpan) }, contentType = "recent-strip") { strip() }
+                    }
+                    gridItems(chats, key = { it.id }, contentType = { "chat" }) { chat ->
+                        ChatRow(
+                            chat = chat,
+                            favorite = chat.id in favorites,
+                            opensOnLaunch = chat.id == launchChatId,
+                            onClick = { open(chat, chat.id) },
+                            onHold = { onHold(chat) },
+                            modifier = focusOf(chat, inStrip = false).pageTile(pageTiles, chat.id).then(backOf(chat.id)).bringIntoViewMargin(CHAT_FOOT_ROOM),
+                        )
+                    }
+                    if (paging.loading || paging.failure != null) {
+                        item(key = "more-chats", span = { GridItemSpan(maxLineSpan) }, contentType = "more-chats") {
+                            MoreChatsFoot(paging, onMoreChats)
+                        }
                     }
                 }
             }
 
-            else -> LazyColumn(
-                Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
-                state = listState,
-                // Rows carry their own side padding on a phone so the ripple reaches both edges, and
-                // they sit against each other with no gap: the list is one surface, not a stack of
-                // cards. The television keeps both, because its cards need room to grow a border.
-                contentPadding = if (rowsAreFullBleed) {
-                    PaddingValues(start = gutter, end = gutter, bottom = insets.bottom)
-                } else {
-                    PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom)
-                },
-                verticalArrangement = Arrangement.spacedBy(if (rowsAreFullBleed) 0.dp else 14.dp),
-            ) {
-                if (starring) {
-                    item(key = "star-mode", contentType = "star-mode") { StarModeBar(onStarDone, Modifier.padding(horizontal = insets.start)) }
-                } else if (rowsAreFullBleed) {
-                    // The sponsor flow's quiet line at the top of Chats (place 7): a phone's and a tablet's only.
-                    item(key = "sponsor-quiet", contentType = "sponsor-quiet") {
-                        com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            else -> StepList(listState) {
+                LazyColumn(
+                    Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
+                    state = listState,
+                    // Rows carry their own side padding on a phone so the ripple reaches both edges, and
+                    // they sit against each other with no gap: the list is one surface, not a stack of
+                    // cards. The television keeps both, because its cards need room to grow a border.
+                    contentPadding = if (rowsAreFullBleed) {
+                        PaddingValues(start = gutter, end = gutter, bottom = insets.bottom)
+                    } else {
+                        PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom)
+                    },
+                    verticalArrangement = Arrangement.spacedBy(if (rowsAreFullBleed) 0.dp else 14.dp),
+                ) {
+                    if (starring) {
+                        item(key = "star-mode", contentType = "star-mode") { StarModeBar(onStarDone, Modifier.padding(horizontal = insets.start)) }
+                    } else if (rowsAreFullBleed) {
+                        // The sponsor flow's quiet line at the top of Chats (place 7): a phone's and a tablet's only.
+                        item(key = "sponsor-quiet", contentType = "sponsor-quiet") {
+                            com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        }
                     }
-                }
-                if (recent.isNotEmpty()) {
-                    item(key = "recent-strip") { strip() }
-                }
+                    if (recent.isNotEmpty()) {
+                        item(key = "recent-strip") { strip() }
+                    }
 
-                items(chats, key = { it.id }) { chat ->
-                    ChatRow(
-                        chat = chat,
-                        favorite = chat.id in favorites,
-                        opensOnLaunch = chat.id == launchChatId,
-                        onClick = { open(chat, chat.id) },
-                        onHold = { onHold(chat) },
-                        modifier = focusOf(chat, inStrip = false)
-                            .pageTile(pageTiles, chat.id)
-                            .testTag("chat-row-${chat.id}")
-                            .then(if (animateRows) Modifier.animateItem(placementSpec = null) else Modifier),
-                    )
-                }
-                if (paging.loading || paging.failure != null) {
-                    item(key = "more-chats", contentType = "more-chats") {
-                        MoreChatsFoot(paging, onMoreChats, Modifier.padding(horizontal = if (rowsAreFullBleed) insets.start else 0.dp))
+                    items(chats, key = { it.id }) { chat ->
+                        ChatRow(
+                            chat = chat,
+                            favorite = chat.id in favorites,
+                            opensOnLaunch = chat.id == launchChatId,
+                            onClick = { open(chat, chat.id) },
+                            onHold = { onHold(chat) },
+                            modifier = focusOf(chat, inStrip = false)
+                                .pageTile(pageTiles, chat.id)
+                                .testTag("chat-row-${chat.id}")
+                                .then(if (animateRows) Modifier.animateItem(placementSpec = null) else Modifier),
+                        )
+                    }
+                    if (paging.loading || paging.failure != null) {
+                        item(key = "more-chats", contentType = "more-chats") {
+                            MoreChatsFoot(paging, onMoreChats, Modifier.padding(horizontal = if (rowsAreFullBleed) insets.start else 0.dp))
+                        }
                     }
                 }
             }

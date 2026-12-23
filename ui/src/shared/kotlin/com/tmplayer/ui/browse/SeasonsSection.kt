@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.overhang
+import com.tmplayer.ui.components.glideJumps
+import com.tmplayer.ui.components.rememberGlideRoom
 import com.tmplayer.data.PlayPolicy
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
@@ -154,8 +157,9 @@ fun SeasonsSection(
 
         // 18 listed seasons are wider than the screen: under the remote a chip is brought in at
         // once and just far enough, as the show page's tabs are ([SeasonTabs]).
-        EdgeStep(start = 24.dp, end = 24.dp, enabled = tv) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val room = rememberGlideRoom()
+        EdgeStep(start = 24.dp + room, end = 24.dp + room, enabled = tv) {
+            Row(Modifier.glideJumps(horizontal = true).overhang(room).horizontalScroll(rememberScrollState()).padding(horizontal = room), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 seasons.forEach { season ->
                     SeasonChip(season, chosen = season.number == selected, tv = tv) { selected = season.number }
                 }

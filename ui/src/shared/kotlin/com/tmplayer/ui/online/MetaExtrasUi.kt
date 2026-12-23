@@ -1,5 +1,10 @@
 package com.tmplayer.ui.online
 
+import com.tmplayer.ui.components.overhang
+import com.tmplayer.ui.components.glideJumps
+import com.tmplayer.ui.components.rememberGlideRoom
+import com.tmplayer.ui.components.EdgeStep
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.Image
@@ -481,26 +486,30 @@ fun MetaCastRow(cast: List<MetaPerson>, modifier: Modifier = Modifier, contentPa
     var seen by remember { mutableStateOf(false) }
     Column(modifier.onceOnScreen(seen) { seen = true }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(s.metadataCast, style = MaterialTheme.typography.titleSmall, color = Tone.text, modifier = Modifier.padding(contentPadding.startOnly()))
-        LazyRow(
-            // Under a remote the first face is the row's left edge: Left there stays put.
-            modifier = if (tv) {
-                Modifier.focusProperties {
-                    exit = { if (it == FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default }
-                }.focusGroup()
-            } else {
-                Modifier
-            },
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
-            // Room for a focused face to grow without its edge being cut off.
-            contentPadding = PaddingValues(
-                start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + if (tv) 6.dp else 0.dp,
-                end = 6.dp,
-                top = if (tv) 6.dp else 0.dp,
-                bottom = if (tv) 6.dp else 0.dp,
-            ),
-        ) {
-            items(cast) { person -> PersonCard(person, loadPhoto = seen) }
-        }
+        val room = rememberGlideRoom()
+        EdgeStep(start = room, end = room + 6.dp, enabled = room > 0.dp) { StepList { stepState ->
+            LazyRow(
+                // Under a remote the first face is the row's left edge: Left there stays put.
+                modifier = if (tv) {
+                    Modifier.focusProperties {
+                        exit = { if (it == FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default }
+                    }.focusGroup()
+                } else {
+                    Modifier
+                }.glideJumps(horizontal = true).overhang(room),
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
+                // Room for a focused face to grow without its edge being cut off.
+                contentPadding = PaddingValues(
+                    start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + if (tv) 6.dp else 0.dp + room,
+                    end = 6.dp + room,
+                    top = if (tv) 6.dp else 0.dp,
+                    bottom = if (tv) 6.dp else 0.dp,
+                ),
+                state = stepState,
+            ) {
+                items(cast) { person -> PersonCard(person, loadPhoto = seen) }
+            }
+        } }
     }
 }
 
@@ -712,28 +721,32 @@ fun MoreLikeThisRow(
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(s.metadataMoreLikeThis, style = MaterialTheme.typography.titleSmall, color = Tone.text, modifier = Modifier.padding(contentPadding.startOnly()))
-        LazyRow(
-            state = rowState,
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
-            contentPadding = PaddingValues(
-                start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + if (tv) 6.dp else 0.dp,
-                end = 6.dp,
-                top = if (tv) 6.dp else 0.dp,
-                bottom = if (tv) 6.dp else 0.dp,
-            ),
-        ) {
-            items(titles, key = { it.item.id }) { known ->
-                KnownPoster(
-                    known,
-                    onClick = { onOpen(known.item) },
-                    modifier = if (known.item.id == returnId) {
-                        Modifier.focusRequester(returnFocus).bringIntoViewRequester(returnView)
-                    } else {
-                        Modifier
-                    },
-                )
+        val room = rememberGlideRoom()
+        EdgeStep(start = room, end = room + 6.dp, enabled = room > 0.dp) { StepList(rowState) {
+            LazyRow(
+                modifier = Modifier.glideJumps(horizontal = true).overhang(room),
+                state = rowState,
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
+                contentPadding = PaddingValues(
+                    start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + if (tv) 6.dp else 0.dp + room,
+                    end = 6.dp + room,
+                    top = if (tv) 6.dp else 0.dp,
+                    bottom = if (tv) 6.dp else 0.dp,
+                ),
+            ) {
+                items(titles, key = { it.item.id }) { known ->
+                    KnownPoster(
+                        known,
+                        onClick = { onOpen(known.item) },
+                        modifier = if (known.item.id == returnId) {
+                            Modifier.focusRequester(returnFocus).bringIntoViewRequester(returnView)
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
             }
-        }
+        } }
     }
 }
 

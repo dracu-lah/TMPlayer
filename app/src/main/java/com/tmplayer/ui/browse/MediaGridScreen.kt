@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.IndeterminateSpinner
@@ -987,77 +988,131 @@ fun MediaGridScreen(
                         false
                     },
             ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
-                    contentPadding = padding,
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    if (metaNotice) {
-                        item(key = "meta-notice", span = { GridItemSpan(maxLineSpan) }) { metaNoticeCard() }
-                    }
-                    if (course != null || loadedNoteShown || filterNote || selfDestructShown || mixShown || (touch && totalsLabel != null)) {
-                        item(key = "course", span = { GridItemSpan(maxLineSpan) }) { courseHeader() }
-                    }
-                    if (hidesAll) {
-                        item(key = "filter-hides-all", span = { GridItemSpan(maxLineSpan) }) {
-                            FilterHidesAll(
-                                message = s.gridFilterHidesAll(filterTotal, filterLabel.orEmpty()),
-                                onClear = clearFilter,
-                                onKeepLooking = if (keepLooking) lookFrom { autoPages = 0; viewModel.loadMore() } else null,
-                                takeFocus = !typingNow,
-                            )
+                StepList(gridState) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
+                        contentPadding = padding,
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        if (metaNotice) {
+                            item(key = "meta-notice", span = { GridItemSpan(maxLineSpan) }) { metaNoticeCard() }
                         }
-                    }
-                    shelfGrid(
-                        feed = feed,
-                        posterKeys = posterKeys,
-                        columns = columns,
-                        posterColumns = posterColumns,
-                        wideColumns = wideColumns,
-                        animate = animateCards,
-                    ) { entry ->
-                            when (entry) {
-                                is MediaFeedEntry.Media -> {
-                                    val shelved = entry.item
-                                    if (shelved is ShelfEntry.Show && rows) {
-                                        val showProgress = remember(shelved.series, watch) { watch.progress(shelved.series) }
-                                        SeriesDetailRow(
-                                            series = shelved.series,
-                                            progress = showProgress,
-                                            fresh = remember(shelved.series, watch) { watch.newEpisodes(shelved.series) > 0 },
-                                            onClick = {
-                                                tileReturn.open(shelved.key)
-                                                openSeries.open(shelved.series)
-                                            },
-                                            // The next episode to watch, or the one in progress; none once all are watched.
-                                            onPlay = showProgress.next?.let { next -> { onPlay(watch.pick(next, showProgress)) } },
-                                            onFocused = {
-                                                standingOn = shelved.series.cover
-                                                if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, shelved.series.title, null, shelved.series)
-                                            },
-                                            onLongClick = if (selecting) null else ({
-                                                tileReturn.open(shelved.key)
-                                                heldSeries = shelved.series
-                                            }),
-                                            modifier = focusOf(shelved)
-                                                .pageTile(pageTiles, shelved.key)
-                                                .returnTile(tileReturn, shelved.key),
-                                        )
-                                    } else if (shelved is ShelfEntry.File && rows) {
-                                        val item = shelved.item
-                                        VideoDetailRow(
+                        if (course != null || loadedNoteShown || filterNote || selfDestructShown || mixShown || (touch && totalsLabel != null)) {
+                            item(key = "course", span = { GridItemSpan(maxLineSpan) }) { courseHeader() }
+                        }
+                        if (hidesAll) {
+                            item(key = "filter-hides-all", span = { GridItemSpan(maxLineSpan) }) {
+                                FilterHidesAll(
+                                    message = s.gridFilterHidesAll(filterTotal, filterLabel.orEmpty()),
+                                    onClear = clearFilter,
+                                    onKeepLooking = if (keepLooking) lookFrom { autoPages = 0; viewModel.loadMore() } else null,
+                                    takeFocus = !typingNow,
+                                )
+                            }
+                        }
+                        shelfGrid(
+                            feed = feed,
+                            posterKeys = posterKeys,
+                            columns = columns,
+                            posterColumns = posterColumns,
+                            wideColumns = wideColumns,
+                            animate = animateCards,
+                        ) { entry ->
+                                when (entry) {
+                                    is MediaFeedEntry.Media -> {
+                                        val shelved = entry.item
+                                        if (shelved is ShelfEntry.Show && rows) {
+                                            val showProgress = remember(shelved.series, watch) { watch.progress(shelved.series) }
+                                            SeriesDetailRow(
+                                                series = shelved.series,
+                                                progress = showProgress,
+                                                fresh = remember(shelved.series, watch) { watch.newEpisodes(shelved.series) > 0 },
+                                                onClick = {
+                                                    tileReturn.open(shelved.key)
+                                                    openSeries.open(shelved.series)
+                                                },
+                                                // The next episode to watch, or the one in progress; none once all are watched.
+                                                onPlay = showProgress.next?.let { next -> { onPlay(watch.pick(next, showProgress)) } },
+                                                onFocused = {
+                                                    standingOn = shelved.series.cover
+                                                    if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, shelved.series.title, null, shelved.series)
+                                                },
+                                                onLongClick = if (selecting) null else ({
+                                                    tileReturn.open(shelved.key)
+                                                    heldSeries = shelved.series
+                                                }),
+                                                modifier = focusOf(shelved)
+                                                    .pageTile(pageTiles, shelved.key)
+                                                    .returnTile(tileReturn, shelved.key),
+                                            )
+                                        } else if (shelved is ShelfEntry.File && rows) {
+                                            val item = shelved.item
+                                            VideoDetailRow(
+                                                item = item,
+                                                watched = watchProgress[SettingsStore.progressKey(item.chatId, item.messageId)],
+                                                finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
+                                                selected = if (selecting) selected.containsKey(item.id) else null,
+                                                onClick = {
+                                                    tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
+                                                    if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
+                                                },
+                                                onPlay = { onPlay(item) },
+                                                onLongClick = if (selecting) null else {
+                                                    {
+                                                        tileReturn.open(shelved.key)
+                                                        heldMenuOf = item
+                                                    }
+                                                },
+                                                onFocused = {
+                                                    standingOn = item
+                                                    if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, SeriesShelf.tileTitle(item), item, null)
+                                                },
+                                                modifier = focusOf(shelved)
+                                                    .pageTile(pageTiles, shelved.key)
+                                                    .returnTile(tileReturn, shelved.key),
+                                            )
+                                        } else if (shelved is ShelfEntry.Show) {
+                                            SeriesCard(
+                                                series = shelved.series,
+                                                progress = remember(shelved.series, watch) { watch.progress(shelved.series) },
+                                                fresh = remember(shelved.series, watch) { watch.newEpisodes(shelved.series) > 0 },
+                                                onClick = {
+                                                    tileReturn.open(shelved.key)
+                                                    openSeries.open(shelved.series)
+                                                },
+                                                dense = dense,
+                                                poster = true,
+                                                onFocused = {
+                                                    standingOn = shelved.series.cover
+                                                    if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, shelved.series.title, null, shelved.series)
+                                                },
+                                                // The show's menu (HX20); not while picking videos to download.
+                                                onLongClick = if (selecting) null else ({
+                                                    tileReturn.open(shelved.key)
+                                                    heldSeries = shelved.series
+                                                }),
+                                                modifier = focusOf(shelved)
+                                                    .pageTile(pageTiles, shelved.key)
+                                                    .returnTile(tileReturn, shelved.key),
+                                            )
+                                        } else {
+                                        val item = (shelved as ShelfEntry.File).item
+                                        MediaCard(
                                             item = item,
-                                            watched = watchProgress[SettingsStore.progressKey(item.chatId, item.messageId)],
+                                            watched = watchProgress[
+                                                SettingsStore.progressKey(item.chatId, item.messageId),
+                                            ],
                                             finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
+                                            dense = dense,
+                                            poster = shelved.key in posterKeys,
                                             selected = if (selecting) selected.containsKey(item.id) else null,
                                             onClick = {
                                                 tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
                                                 if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
                                             },
-                                            onPlay = { onPlay(item) },
                                             onLongClick = if (selecting) null else {
                                                 {
                                                     tileReturn.open(shelved.key)
@@ -1069,119 +1124,67 @@ fun MediaGridScreen(
                                                 if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, SeriesShelf.tileTitle(item), item, null)
                                             },
                                             modifier = focusOf(shelved)
-                                                .pageTile(pageTiles, shelved.key)
-                                                .returnTile(tileReturn, shelved.key),
+                                                    .pageTile(pageTiles, shelved.key)
+                                                    .returnTile(tileReturn, shelved.key),
                                         )
-                                    } else if (shelved is ShelfEntry.Show) {
-                                        SeriesCard(
-                                            series = shelved.series,
-                                            progress = remember(shelved.series, watch) { watch.progress(shelved.series) },
-                                            fresh = remember(shelved.series, watch) { watch.newEpisodes(shelved.series) > 0 },
-                                            onClick = {
-                                                tileReturn.open(shelved.key)
-                                                openSeries.open(shelved.series)
-                                            },
-                                            dense = dense,
-                                            poster = true,
-                                            onFocused = {
-                                                standingOn = shelved.series.cover
-                                                if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, shelved.series.title, null, shelved.series)
-                                            },
-                                            // The show's menu (HX20); not while picking videos to download.
-                                            onLongClick = if (selecting) null else ({
-                                                tileReturn.open(shelved.key)
-                                                heldSeries = shelved.series
-                                            }),
-                                            modifier = focusOf(shelved)
-                                                .pageTile(pageTiles, shelved.key)
-                                                .returnTile(tileReturn, shelved.key),
-                                        )
-                                    } else {
-                                    val item = (shelved as ShelfEntry.File).item
-                                    MediaCard(
-                                        item = item,
-                                        watched = watchProgress[
-                                            SettingsStore.progressKey(item.chatId, item.messageId),
-                                        ],
-                                        finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
-                                        dense = dense,
-                                        poster = shelved.key in posterKeys,
-                                        selected = if (selecting) selected.containsKey(item.id) else null,
-                                        onClick = {
-                                            tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
-                                            if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
-                                        },
-                                        onLongClick = if (selecting) null else {
-                                            {
-                                                tileReturn.open(shelved.key)
-                                                heldMenuOf = item
-                                            }
-                                        },
-                                        onFocused = {
-                                            standingOn = item
-                                            if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, SeriesShelf.tileTitle(item), item, null)
-                                        },
-                                        modifier = focusOf(shelved)
-                                                .pageTile(pageTiles, shelved.key)
-                                                .returnTile(tileReturn, shelved.key),
-                                    )
+                                        }
                                     }
+                                    is MediaFeedEntry.Sponsored -> SponsoredCard(
+                                        item = entry.item,
+                                        onFullyVisible = {
+                                            viewModel.markSponsoredViewed(entry.item.messageId)
+                                        },
+                                        onOpen = { openSponsored(entry.item, false) },
+                                        onOpenMedia = { openSponsored(entry.item, true) },
+                                        onReport = { handleReport(entry.item) },
+                                    )
                                 }
-                                is MediaFeedEntry.Sponsored -> SponsoredCard(
-                                    item = entry.item,
-                                    onFullyVisible = {
-                                        viewModel.markSponsoredViewed(entry.item.messageId)
+                        }
+                        // The next page on its way: a row of placeholder tiles where it will land.
+                        if (list.loadingMore) {
+                            item(key = "more-skeleton", span = { GridItemSpan(maxLineSpan) }, contentType = "more-skeleton") {
+                                com.tmplayer.ui.components.MediaGridSkeletonRow(wideColumns, gap, dense)
+                            }
+                        }
+                        // The grid stopped reading by itself: how far it read, with Keep looking.
+                        if (idleStopped && list.searchNote == null) {
+                            item(key = "idle-stop", span = { GridItemSpan(maxLineSpan) }, contentType = "search-note") {
+                                SearchNoteRow(
+                                    s.gridFilterBudget(count = list.items.size),
+                                    onDeeper = lookFrom {
+                                        idleLoads = 0
+                                        viewModel.loadMore()
                                     },
-                                    onOpen = { openSponsored(entry.item, false) },
-                                    onOpenMedia = { openSponsored(entry.item, true) },
-                                    onReport = { handleReport(entry.item) },
                                 )
                             }
-                    }
-                    // The next page on its way: a row of placeholder tiles where it will land.
-                    if (list.loadingMore) {
-                        item(key = "more-skeleton", span = { GridItemSpan(maxLineSpan) }, contentType = "more-skeleton") {
-                            com.tmplayer.ui.components.MediaGridSkeletonRow(wideColumns, gap, dense)
                         }
-                    }
-                    // The grid stopped reading by itself: how far it read, with Keep looking.
-                    if (idleStopped && list.searchNote == null) {
-                        item(key = "idle-stop", span = { GridItemSpan(maxLineSpan) }, contentType = "search-note") {
-                            SearchNoteRow(
-                                s.gridFilterBudget(count = list.items.size),
-                                onDeeper = lookFrom {
-                                    idleLoads = 0
-                                    viewModel.loadMore()
-                                },
-                            )
+                        // A search that read only the newest part of the chat says so, with Keep looking.
+                        if (!list.loadingMore && feed.isNotEmpty()) {
+                            searchNoteItem(list.searchNote, if (list.canSearchDeeper) lookFrom(viewModel::searchDeeper) else null)
                         }
-                    }
-                    // A search that read only the newest part of the chat says so, with Keep looking.
-                    if (!list.loadingMore && feed.isNotEmpty()) {
-                        searchNoteItem(list.searchNote, if (list.canSearchDeeper) lookFrom(viewModel::searchDeeper) else null)
-                    }
-                    // Small videos left out by "Hide small clips": said where the chat ends, with Show them.
-                    smallHiddenItem(shownHidden, exact = list.endReached, onShow = { showAllThisVisit = true })
-                    // The chat's compressed files named like videos, greyed, each with why (U10).
-                    archiveItems(
-                        list.archives,
-                        noVideos = feed.isEmpty(),
-                        first = if (feed.isEmpty()) firstItem else null,
-                        onExplain = onOfflineAction,
-                    )
-                    // Under the last row, so it never moves a tile: Updating, "Up to date" after a press, or
-                    // the failure with Try again and Send logs; on a television Down from the last row reaches it.
-                    if (work is com.tmplayer.data.WorkStatus.Syncing || work is com.tmplayer.data.WorkStatus.Failed ||
-                        work is com.tmplayer.data.WorkStatus.Updated
-                    ) {
-                        item(key = "work-foot", span = { GridItemSpan(maxLineSpan) }, contentType = "work-foot") {
-                            com.tmplayer.ui.components.WorkStatusLine(
-                                status = work,
-                                asked = workAsked || work is com.tmplayer.data.WorkStatus.Failed,
-                                onRetry = viewModel::load,
-                                sendLogs = { com.tmplayer.ui.settings.SendLogsButton() },
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
+                        // Small videos left out by "Hide small clips": said where the chat ends, with Show them.
+                        smallHiddenItem(shownHidden, exact = list.endReached, onShow = { showAllThisVisit = true })
+                        // The chat's compressed files named like videos, greyed, each with why (U10).
+                        archiveItems(
+                            list.archives,
+                            noVideos = feed.isEmpty(),
+                            first = if (feed.isEmpty()) firstItem else null,
+                            onExplain = onOfflineAction,
+                        )
+                        // Under the last row, so it never moves a tile: Updating, "Up to date" after a press, or
+                        // the failure with Try again and Send logs; on a television Down from the last row reaches it.
+                        if (work is com.tmplayer.data.WorkStatus.Syncing || work is com.tmplayer.data.WorkStatus.Failed ||
+                            work is com.tmplayer.data.WorkStatus.Updated
+                        ) {
+                            item(key = "work-foot", span = { GridItemSpan(maxLineSpan) }, contentType = "work-foot") {
+                                com.tmplayer.ui.components.WorkStatusLine(
+                                    status = work,
+                                    asked = workAsked || work is com.tmplayer.data.WorkStatus.Failed,
+                                    onRetry = viewModel::load,
+                                    sendLogs = { com.tmplayer.ui.settings.SendLogsButton() },
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                            }
                         }
                     }
                 }
