@@ -244,7 +244,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         val shown = spinner.visibility == View.VISIBLE
         when {
             !waiting -> spinner.visibility = View.GONE
-            controlsUp -> if (handOver && shown) spinner.postDelayed(hideSpinner, PlayerControls.FADE_IN_MS) else spinner.visibility = View.GONE
+            controlsUp -> if (handOver && shown) spinner.postDelayed(hideSpinner, Motion.Role.Part.inMs.toLong()) else spinner.visibility = View.GONE
             shown -> Unit
             // The disc was spinning here a moment ago: no beat of nothing between the two.
             handOver -> showSpinner.run()

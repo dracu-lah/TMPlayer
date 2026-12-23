@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import com.tmplayer.R
+import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.recommendedControlsTimeout
 import com.tmplayer.i18n.L

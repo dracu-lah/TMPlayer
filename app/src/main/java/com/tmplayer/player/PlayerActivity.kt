@@ -2383,7 +2383,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var backdropDropped = false
 
     /**
-     * The player's views fade in over [openingBackdrop] in [OPEN_FADE_MS]. Where motion is not
+     * The player's views fade in over [openingBackdrop] as a large fade. Where motion is not
      * allowed (Reduce motion, animations off) they are there at once.
      */
     private fun fadeContentThrough() {
