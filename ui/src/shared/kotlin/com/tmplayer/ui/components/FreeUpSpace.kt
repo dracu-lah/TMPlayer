@@ -1,6 +1,8 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.browse.HERO_PLAY_ALPHA
 import com.tmplayer.ui.theme.Motion
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -515,9 +517,17 @@ internal fun ReviewButton(
     // Off and not working: drawn as a quiet button with muted words, never the accent fill at a lower
     // alpha, which on a television still read as a button to press (Mi TV, 2026-12-07).
     val off = !enabled && !busy
-    val rest = if (kind == ButtonKind.Primary && !off) Tone.accent else Tone.surfaceHigh
+    // On a television a white main button at rest reads as the focused one, so it wears Play's
+    // quiet fill there ([com.tmplayer.ui.browse.HeroPill]).
+    val quiet = kind == ButtonKind.Primary && !off && LocalFocusStyle.current.tv
+    val rest = when {
+        quiet -> Tone.text.copy(alpha = HERO_PLAY_ALPHA)
+        kind == ButtonKind.Primary && !off -> Tone.accent
+        else -> Tone.surfaceHigh
+    }
     val target = when {
         focused && kind == ButtonKind.Danger -> Tone.danger
+        focused && quiet -> Tone.focusFill
         focused && !isTouch() -> focusFillOver(rest)
         else -> rest
     }
@@ -526,6 +536,7 @@ internal fun ReviewButton(
         off -> Tone.muted
         focused && kind == ButtonKind.Danger -> Color.White
         focused && !isTouch() -> Tone.onFocusFill
+        quiet -> Tone.text
         kind == ButtonKind.Primary -> Tone.onAccent
         kind == ButtonKind.Danger -> Tone.danger
         else -> Tone.text

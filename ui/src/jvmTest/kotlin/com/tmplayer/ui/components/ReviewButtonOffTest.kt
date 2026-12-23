@@ -2,6 +2,7 @@ package com.tmplayer.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -10,6 +11,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import com.tmplayer.ui.theme.FocusStyle
+import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -61,5 +64,22 @@ class ReviewButtonOffTest {
         assertTrue("the off one is far from it ($off)", distance(off, accent) > 0.4f)
         // A run going keeps the accent: it says Freeing with a spinner, the press was answered.
         assertTrue("busy keeps the accent", distance(fill("busy"), accent) < 0.1f)
+    }
+
+    @Test
+    fun `on a television a main button at rest wears the quiet grey fill`() {
+        Motion.reduced = true
+        var accent = Color.Unspecified
+        compose.setContent {
+            MaterialTheme {
+                accent = MaterialTheme.colorScheme.primary
+                CompositionLocalProvider(LocalFocusStyle provides FocusStyle.tv(highContrast = false)) {
+                    ReviewButton("Clear 1 GB", null, {}, ButtonKind.Primary, modifier = Modifier.testTag("rest"))
+                }
+            }
+        }
+        compose.waitForIdle()
+        val rest = fill("rest")
+        assertTrue("at rest it is not the accent, which reads as focus ($rest, accent $accent)", distance(rest, accent) > 0.4f)
     }
 }
