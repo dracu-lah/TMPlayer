@@ -2,8 +2,6 @@ package com.tmplayer.ui.browse
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.ImageDecoder
-import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -40,7 +38,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,22 +73,6 @@ class SeriesEpisodeRowsRenderTest {
     val drain = DrainMainLooperRule()
 
     private var nextId = 1L
-
-    /**
-     * Robolectric's native runtime looks up java.nio's classes at its first use of a file descriptor,
-     * once per process. When that first use is a picture decoded from a file on a background thread
-     * (the online pictures, several at once), the lookup can fail and abort the whole process
-     * ("JniConstants: Class not found: java/nio/ShortBuffer"). One file decode here, on the test's
-     * own thread, does the lookup first.
-     */
-    @Before
-    fun nativeFileDescriptorsReady() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
-        val png = File.createTempFile("warm", ".png")
-        png.outputStream().use { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val _ = ImageDecoder.decodeBitmap(ImageDecoder.createSource(png))
-        png.delete()
-    }
 
     @After
     fun tearDown() {
