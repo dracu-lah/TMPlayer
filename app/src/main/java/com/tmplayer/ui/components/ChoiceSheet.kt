@@ -380,17 +380,26 @@ fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) {
     // padding inside themselves, as a Material dialog's list does: the press reaches the edges
     // and the radios still line up with the headline. A television's tiles stay inside it, so a
     // focused tile's fill and ring have the panel's edge around them.
+    val ground = FloatingTone.dialog
     CompositionLocalProvider(LocalChoiceInset provides if (touch) PANEL_PAD_TOUCH else 20.dp) {
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                // A television says there is more with a bar beside the lines.
-                .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(scroll, Tone.muted))
-                .verticalScroll(scroll)
-                .padding(vertical = if (touch) 0.dp else Tv.FocusClearance),
-            verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
-            content = content,
-        )
+        // The focused line stands above the fade that says more lines follow.
+        EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch) {
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .then(
+                        if (touch) {
+                            Modifier.bleed(PANEL_PAD_TOUCH)
+                        } else {
+                            Modifier.moreBelow(scroll, Tone.muted).bottomFade(scroll, MoreBelow.Fade, ground)
+                        },
+                    )
+                    .verticalScroll(scroll)
+                    .padding(vertical = if (touch) 0.dp else Tv.FocusClearance),
+                verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -405,18 +414,21 @@ fun ColumnScope.ChoiceLazyList(state: LazyListState, content: LazyListScope.() -
     val scrolls = LocalListScrolls.current
     val outgrown = state.canScrollForward || state.canScrollBackward
     SideEffect { if (scrolls != null && scrolls.value != outgrown) scrolls.value = outgrown }
+    val ground = FloatingTone.dialog
     CompositionLocalProvider(LocalChoiceInset provides if (touch) PANEL_PAD_TOUCH else 20.dp) {
-        LazyColumn(
-            state = state,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                // A lazy list cannot be measured without a bound: never let one reach past the screen's height.
-                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp)
-                .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(state, ground = null, bar = Tone.muted)),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = if (touch) 0.dp else Tv.FocusClearance),
-            verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
-            content = content,
-        )
+        EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch) {
+            LazyColumn(
+                state = state,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    // A lazy list cannot be measured without a bound: never let one reach past the screen's height.
+                    .heightIn(max = LocalConfiguration.current.screenHeightDp.dp)
+                    .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(state, ground, Tone.muted)),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = if (touch) 0.dp else Tv.FocusClearance),
+                verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
+                content = content,
+            )
+        }
     }
 }
 

@@ -1097,7 +1097,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             // The heading at the top takes no focus: back on the first row, it comes back whole.
-            .keepTopInSight(shownState, enabled = !touch, footRoom = PANE_FOOT_ROOM)
+            .keepTopInSight(shownState, enabled = !touch, footRoom = PANE_FOOT_ROOM, focusedRow = { crumb?.focusedItem })
             // A television: more below shows as a peeking row and a bar; nothing cut under the header.
             .then(if (touch) Modifier else Modifier.moreBelow(shownState, Tone.background, Tone.muted).wholeItemsAtHead(shownState, crumb))
             .dropStaleArrowRepeats()
@@ -1421,7 +1421,7 @@ fun SettingsScreen(
                 // The choices below, live: a card drawn in the theme, colour, typeface and contrast as they stand.
                 item(key = "appearance_preview") {
                     com.tmplayer.ui.components.AppearancePreview(
-                        Modifier.padding(horizontal = if (touch) 16.dp else 0.dp, vertical = 8.dp),
+                        Modifier.padding(horizontal = if (touch) 16.dp else 4.dp, vertical = 8.dp),
                     )
                 }
                 // First, on both devices: a stick often lives on a screen in a bright room, so the theme
@@ -2520,7 +2520,7 @@ fun SettingsScreen(
                         if (touch) s.settingsStorageNotePhone else s.settingsStorageNoteTv,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Tone.muted,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = if (touch) 16.dp else 4.dp, vertical = 8.dp),
                     )
                 }
                 // Where downloads go (HX26): internal storage, or an SD card or USB drive the
@@ -2706,7 +2706,7 @@ fun SettingsScreen(
                         color = Tone.muted,
                         modifier = Modifier.padding(
                             top = 12.dp,
-                            start = if (touch) 16.dp else 0.dp,
+                            start = if (touch) 16.dp else 4.dp,
                             end = if (touch) 16.dp else 0.dp,
                         ),
                     )
@@ -2817,7 +2817,7 @@ fun SettingsScreen(
                         color = Tone.muted,
                         modifier = Modifier.padding(
                             top = 8.dp,
-                            start = if (touch) 16.dp else 0.dp,
+                            start = if (touch) 16.dp else 4.dp,
                             end = if (touch) 16.dp else 0.dp,
                         ),
                     )

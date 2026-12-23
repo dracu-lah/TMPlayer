@@ -27,11 +27,11 @@ object MoreBelow {
 /**
  * A television list that goes on has to look as if it does: while more follows, its foot fades into
  * [ground] over the next row ([bottomFade]), and a thin bar beside its end edge shows the place and
- * the length. At the end there is no fade, and a list that fits shows neither. A list that keeps no
- * room under its focused row passes no [ground] and gets the bar alone, so nothing is ever faded
- * under the remote. Read in the draw phase, so scrolling composes nothing.
+ * the length. At the end there is no fade, and a list that fits shows neither. The list keeps
+ * [MoreBelow.Fade] clear under its focused row, so nothing is faded under the remote. Read in the
+ * draw phase, so scrolling composes nothing.
  */
-fun Modifier.moreBelow(state: LazyListState, ground: Color?, bar: Color, barGap: Dp = MoreBelow.BarGap): Modifier =
+fun Modifier.moreBelow(state: LazyListState, ground: Color, bar: Color, barGap: Dp = MoreBelow.BarGap): Modifier =
     drawWithContent {
         drawContent()
         if (!state.canScrollForward && !state.canScrollBackward) return@drawWithContent
@@ -43,7 +43,7 @@ fun Modifier.moreBelow(state: LazyListState, ground: Color?, bar: Color, barGap:
         val start = first.index + ((info.viewportStartOffset - first.offset).toFloat() / first.size.coerceAtLeast(1)).coerceIn(0f, 1f)
         val end = last.index + ((info.viewportEndOffset - last.offset).toFloat() / last.size.coerceAtLeast(1)).coerceIn(0f, 1f)
         drawBar(state.canScrollForward, state.canScrollBackward, start / total, (end - start) / total, bar, barGap)
-    }.then(if (ground == null) Modifier else Modifier.bottomFade({ state.canScrollForward }, MoreBelow.Fade, ground))
+    }.bottomFade({ state.canScrollForward }, MoreBelow.Fade, ground)
 
 /** [moreBelow]'s bar for a plain scrolling column; put it before `verticalScroll`. */
 fun Modifier.moreBelow(state: ScrollState, bar: Color, barGap: Dp = MoreBelow.BarGap): Modifier =
