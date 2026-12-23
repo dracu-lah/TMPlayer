@@ -110,6 +110,11 @@ fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier, shape:
         // 80dp avatar (the search chat-matches row) was left with the same small letter as a
         // 20dp one (user, 2026-11-01).
         NameArtTile(chat?.title) {
+            if (NameInitial.of(chat?.title).isNullOrEmpty()) {
+                // No name to take a letter from: a video glyph, never an empty disc.
+                Icon(TmIcons.Video, contentDescription = null, tint = NameArt.onLetter, modifier = Modifier.size(size * 0.5f).testTag(AVATAR_GLYPH_TAG))
+                return@NameArtTile
+            }
             val letter = NameInitial.of(chat?.title).orEmpty()
             val style = MaterialTheme.typography.titleMedium.copy(fontSize = (size.value * 0.4f).coerceIn(11f, 40f).sp)
             // Drawn on the television, where a held Down composes a row of these per jump (HX76).
@@ -128,6 +133,8 @@ fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier, shape:
         }
     }
 }
+
+const val AVATAR_GLYPH_TAG = "avatar-glyph"
 
 /**
  * Up to three of [chatIds]' avatars, overlapping, then "and 4 more": where a video was posted,

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.factsLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
@@ -359,7 +360,7 @@ private fun CopyChip(spec: CopyChipSpec, tv: Boolean, ink: Color?) {
         val textColour = tone
         if (icon != null) Icon(icon, contentDescription = null, tint = textColour, modifier = Modifier.size(if (tv) 14.dp else 12.dp))
         Text(
-            spec.text,
+            factsLine(spec.text),
             style = if (tv) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = textColour,
@@ -395,7 +396,7 @@ fun CopyGroupHeader(label: String, key: Int, count: Int, modifier: Modifier = Mo
             modifier = Modifier.clip(CircleShape).background(tone.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 3.dp),
         )
         Text(
-            s.detailVersions(count),
+            factsLine(s.detailVersions(count)),
             style = if (tv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
             color = Tone.muted,
         )
@@ -484,7 +485,7 @@ fun CopyCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        model.title,
+                        factsLine(model.title),
                         style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = ink,
@@ -494,7 +495,7 @@ fun CopyCard(
                     )
                     if (model.size != null) {
                         Text(
-                            model.size,
+                            factsLine(model.size),
                             style = if (tv) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = ink,
@@ -525,7 +526,7 @@ fun CopyCard(
                     ) {
                         if (place.isNotEmpty()) {
                             Text(
-                                place,
+                                factsLine(place),
                                 style = if (tv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
                                 color = quiet,
                                 maxLines = 1,
