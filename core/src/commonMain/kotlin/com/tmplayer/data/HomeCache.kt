@@ -236,7 +236,7 @@ object HomeCache {
     // ---- binary format (TMHC v3) --------------------------------------------------------------
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
-    private const val BINARY_VERSION: Byte = 3
+    private const val BINARY_VERSION: Byte = 4
     private const val BINARY_HEADER_BYTES = 9 // 4-byte magic + 1-byte version + 4-byte FNV-1a checksum
 
     private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
@@ -699,6 +699,7 @@ object HomeCache {
                         writeInt(folder.id)
                         writeString(folder.title)
                         writeString(folder.icon)
+                        writeInt(folder.color)
                     }
                 }
                 is HomeRow.Listed -> {
@@ -1040,7 +1041,7 @@ object HomeCache {
                 if (channels.isEmpty()) null else HomeRow.MyChannels(channels, name)
             }
             ROW_FOLDERS -> {
-                val folders = List(readCount(MAX_LIST_ITEMS)) { ChatFolderSummary(readInt(), readString(), readString()) }
+                val folders = List(readCount(MAX_LIST_ITEMS)) { ChatFolderSummary(readInt(), readString(), readString(), readInt()) }
                 if (folders.isEmpty()) null else HomeRow.Folders(folders)
             }
             else -> throw CorruptBinaryCache
