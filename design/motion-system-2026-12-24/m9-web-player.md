@@ -18,6 +18,7 @@ seemed to leave the episode sheet 20 px low. Both came from the test: the clip i
 went on to the next episode and drew itself anew, mid pull in the second case. The test now loops the clip,
 and every case in the table runs, in `webapp/e2e/player-panels.spec.ts`. The pulled sheet comes back to the
 same box. Fixed beside it: a way out replaced by another one removed the panel early (`leaving.tsx`), and a
-panel opened within 50 ms of closing did not slide in (`sheets.tsx`).
+panel opened within 50 ms of closing did not slide in (`sheets.tsx`). Also fixed: the skip, back-to and resumed
+cards threw on their way out and put the error screen over the video (`Chrome.tsx`).
 
 Not tried: a real finger, a real phone, a television, dropped frames.
