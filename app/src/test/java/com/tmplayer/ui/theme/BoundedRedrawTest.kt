@@ -40,6 +40,7 @@ class BoundedRedrawTest {
     private lateinit var view: View
     private var drawnOn: android.graphics.Canvas? = null
     private var draws = 0
+    private var plainDraws = 0
 
     private fun show() {
         rule.setContent {
@@ -50,14 +51,16 @@ class BoundedRedrawTest {
                     draws++
                 },
             )
+            Box(Modifier.size(24.dp, 6.dp).drawBehind { plainDraws++ })
         }
         rule.waitForIdle()
     }
 
-    /** The page drawn again on [canvas], as a new frame would: how often, and on what. The window's own next frame does not count. */
+    /** The page drawn again on [canvas], as a new frame would: how often, and on what. */
     private fun drawOn(canvas: android.graphics.Canvas): Pair<Int, android.graphics.Canvas?> = rule.runOnUiThread {
         drawnOn = null
         draws = 0
+        plainDraws = 0
         view.invalidate()
         view.draw(canvas)
         draws to drawnOn
@@ -82,7 +85,9 @@ class BoundedRedrawTest {
         show()
         val canvas = android.graphics.Canvas(Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888))
         val (times, on) = drawOn(canvas)
-        assertEquals(1, times)
+        assertTrue("drawn", times > 0)
+        // Compose itself may draw more than once without a hardware canvas: as often as a plain element.
+        assertEquals(plainDraws, times)
         assertTrue("$on", on !is RecordingCanvas)
     }
 }
