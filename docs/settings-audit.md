@@ -35,7 +35,7 @@ security, About and help, Redo setup choices.
 | Language | `settings.language` | `languageRowDetail` | `language` | P T |
 | Layout | `interface.layout` | `layoutRowDetail` | FormFactor's own file | P T |
 | Interface size | `interface.size` | `interface.size_detail` | `ui_scale` | P T |
-| Animations and effects | `settings.effects` | `_full/_subtle/_off_detail`, `_system` | `effects` | P T D, web |
+| Reduce animations | `settings.effects` | `_full/_subtle/_off_detail`, `_system` | `effects` | P T D, web |
 | Back to the defaults / Undo | `settings.appearance_defaults`, `settings.appearance_undo` | `_detail`, `_done` | the rows above | P T |
 | Wallpaper colours | `settings.wallpaper_colours` | `_on/_off` | `dynamic_colour` | P, Android 12+ |
 
@@ -460,9 +460,11 @@ New keys to translate: `settings.group_about_summary`, `settings.group_playback_
 `tour.settings_playback_page`, `tour.settings_privacy_page`, `tour.settings_storage_page`,
 `tour.settings_storage_page_tv`.
 
-## Animations and effects (1.29.12)
+## Reduce animations (1.29.12)
 
-One row replaced Reduce motion, Heavy effects, Frosted glass and Lighter pictures, on every platform.
+One switch, off by default (off writes Full, on writes Subtle; a saved Off shows on and keeps
+nothing moving until the switch is touched), replaced Reduce motion, Heavy effects, Frosted glass
+and Lighter pictures, on every platform.
 Old choices carry over once: only a Reduce motion pressed on becomes Off, all else is Full. The old
 keys are still written and read, for backups and 1.29.11. Picture size is automatic (smaller on a
 device short of memory unless Full was chosen by hand).

@@ -352,6 +352,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
     val dialFocus = remember { FocusRequester() }
     val country = rememberEntryCountry(entry, countries)
     val pattern = rememberPhonePattern(entry.dial, entry.national)
+    val sentPattern = rememberPhonePattern(entry.dial, entry.sentNational)
 
     val detecting = rememberCountryGuess(
         countries = countries,
@@ -448,6 +449,10 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
                     },
             )
         }
+    }
+    // The quiet line under the fields: exactly the digits Telegram is about to be sent.
+    if (country != null && entry.sentNational.isNotEmpty()) {
+        Text(SignInWords.sentLine(SignInWords.numberSent(entry.full, countries, sentPattern)), color = Tone.muted)
     }
     PressButton(onClick = { submit() }, enabled = !request.busy && ready, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinSending else s.signinNext)

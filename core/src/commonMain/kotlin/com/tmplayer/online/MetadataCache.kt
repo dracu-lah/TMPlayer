@@ -49,6 +49,12 @@ class MetadataCache(
     /** The pictures' bytes on the disk, counted once and then kept up to date, or -1 before the count. */
     private var imageTotal = -1L
 
+    private fun logoKeep(url: String?, recent: Boolean): Long = when {
+        url != null -> foundTtlMs
+        recent -> minOf(missTtlMs, MetaKeep.LOGO_MISS_NEW_TTL_MS)
+        else -> missTtlMs
+    }
+
     /** A title's logo as learnt within [foundTtlMs] (or [missTtlMs] for a title with none), or null to ask. */
     @Synchronized
     override fun logo(key: String): LogoAnswer? {
@@ -56,11 +62,12 @@ class MetadataCache(
         if (!file.isFile) return null
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val url = json.optString("url").ifBlank { null }
-        if (now() - json.optLong("saved") > if (url != null) foundTtlMs else missTtlMs) {
+        val recent = json.optBoolean("recent")
+        if (now() - json.optLong("saved") > logoKeep(url, recent)) {
             file.delete()
             return null
         }
-        return LogoAnswer(url)
+        return LogoAnswer(url, recent)
     }
 
     @Synchronized
@@ -75,8 +82,9 @@ class MetadataCache(
                 val key = json.optString("key").ifBlank { null } ?: return@mapNotNull null
                 val url = json.optString("url").ifBlank { null }
                 // A stale one is left for [logo] to drop when it is asked for.
-                if (at - json.optLong("saved") > if (url != null) foundTtlMs else missTtlMs) return@mapNotNull null
-                key to LogoAnswer(url)
+                val recent = json.optBoolean("recent")
+                if (at - json.optLong("saved") > logoKeep(url, recent)) return@mapNotNull null
+                key to LogoAnswer(url, recent)
             }
             .take(limit)
             .toList()
@@ -85,7 +93,7 @@ class MetadataCache(
     @Synchronized
     override fun putLogo(key: String, answer: LogoAnswer) {
         logos.mkdirs()
-        val json = JSONObject().put("key", key).put("saved", now()).put("url", answer.url.orEmpty())
+        val json = JSONObject().put("key", key).put("saved", now()).put("url", answer.url.orEmpty()).put("recent", answer.recent)
         write(File(logos, name(key) + ".json"), json.toString().toByteArray())
     }
 

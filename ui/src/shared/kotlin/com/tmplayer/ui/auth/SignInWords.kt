@@ -74,6 +74,16 @@ object SignInWords {
         dial.filter { it.isDigit() }.takeIf { it.isNotEmpty() }?.let { "+$it" }
 
     /**
+     * The number about to be sent ([full], "+" and digits) grouped as it is written in its
+     * country, for the line under the fields: the same digits, only spaced.
+     */
+    fun numberSent(full: String, countries: List<com.tmplayer.data.Country>, pattern: String?): String =
+        PhoneFormat.formatInternational(full, countries, pattern)
+
+    /** [numberSent] in its sentence, the number held left to right in a right to left language. */
+    fun sentLine(number: String): String = L.errorsPhoneSent("\u2066$number\u2069")
+
+    /**
      * The line that stands where the resend button would, when TDLib offers no other way to send
      * the code: the row is never just gone, it says what is left to do. Null when it can be sent
      * again (the button itself, greyed under its countdown, is the row then).
@@ -173,7 +183,8 @@ fun keepInternational(raw: String): String {
     // Any script's digits, written as 0 to 9: an Arabic or Persian keyboard types its own.
     val digits = PhoneRules.digits(trimmed)
     val body = if (!trimmed.startsWith('+') && digits.startsWith("00")) digits.removePrefix("00") else digits
-    return "+" + body.take(MAX_INTERNATIONAL_DIGITS)
+    // A calling code typed twice needs room for both until PhoneRules.sent decides.
+    return "+" + body.take(MAX_INTERNATIONAL_DIGITS + com.tmplayer.data.PhoneCountries.MAX_DIAL_DIGITS)
 }
 
 /** E.164 allows fifteen digits, the dial code included. */

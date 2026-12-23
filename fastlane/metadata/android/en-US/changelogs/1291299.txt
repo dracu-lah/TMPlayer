@@ -4,7 +4,7 @@
 - Search shows videos from your own chats; online titles are off by default
 - 18+ pictures are covered in Search
 - Your external player choice is kept
-- Soft animations on every device: Full, Subtle or Off
+- Soft animations on every device, with a switch to reduce them
 - Android TV: new Home carousel, compact Downloads
 - Clear double cards of a video now join
 - Chats load much faster

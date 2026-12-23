@@ -71,6 +71,28 @@ class EffectsSettingTest {
     }
 
     @Test
+    fun `the switch Reduce animations over every saved word, and what a press writes`() = runBlocking {
+        for ((word, on) in listOf("off" to true, "subtle" to true, "full" to false, "sparkly" to false, null to false)) {
+            val settings = store().apply { if (word != null) old("effects" to word) }
+            assertEquals("$word", on, settings.effects.first().reduced)
+            // A press turns it over and writes the new word, and the next one turns it back.
+            settings.setEffects(Effects.reducing(!on))
+            assertEquals("$word", if (on) "full" else "subtle", settings.rawEntries()["effects"])
+            settings.setEffects(Effects.reducing(on))
+            assertEquals("$word", if (on) "subtle" else "full", settings.rawEntries()["effects"])
+        }
+    }
+
+    @Test
+    fun `a saved Off goes through a backup as Off until the switch is touched`() = runBlocking {
+        val source = store().apply { setEffects(Effects.Off) }
+        val target = store()
+        val carried = backup(source.rawEntries())
+        target.restoreEntries { Backups.settingsWrites(it, carried) }
+        assertEquals(Effects.Off, target.effects.first())
+    }
+
+    @Test
     fun `a choice writes the old keys for 1_29_11 and outlives a sign out`() = runBlocking {
         val settings = store()
         settings.setEffects(Effects.Off)

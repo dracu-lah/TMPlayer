@@ -14,6 +14,13 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.runComposeUiTest
 import com.tmplayer.data.AuthState
+import com.tmplayer.data.Country
+import com.tmplayer.ui.auth.CountryPrefetch
+import com.tmplayer.ui.auth.PrefetchedCountry
+import com.tmplayer.ui.auth.SignInWords
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextReplacement
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.tmplayer.ui.auth.CountryGuess
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
@@ -59,6 +66,32 @@ class SignInPhoneRenderTest {
         fields[1].assertIsEnabled()
         assertTrue(onAllNodesWithContentDescription("Finding", substring = true).fetchSemanticsNodes().isEmpty())
         save("signin-phone-ready.png")
+    }
+
+    /** SI-1: a number typed with its code but no plus, and the line that says what is sent. Made up. */
+    @Test
+    fun `the line shows the number with its calling code once`() {
+        val bd = Country("BD", "Bangladesh", listOf("880"))
+        val prefetcher = CountryPrefetch::class.java.getDeclaredField("prefetcher").apply { isAccessible = true }.get(CountryPrefetch)
+        @Suppress("UNCHECKED_CAST")
+        val state = prefetcher.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(prefetcher) as MutableStateFlow<PrefetchedCountry>
+        state.value = PrefetchedCountry(listOf(bd), bd, PrefetchedCountry.Source.Telegram)
+        try {
+            runComposeUiTest {
+                setContent {
+                    TmMaterialTheme(dark = true) {
+                        Surface(Modifier.fillMaxSize(), color = Tone.background) { SignInScreen(AuthState.Phone()) }
+                    }
+                }
+                val fields = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+                fields[1].performTextReplacement("8801700000000")
+                waitForIdle()
+                onNodeWithText(SignInWords.sentLine("+880 1700000000")).assertExists()
+                save("signin-sent-desktop.png")
+            }
+        } finally {
+            state.value = PrefetchedCountry()
+        }
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.save(name: String) {

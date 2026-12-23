@@ -36,9 +36,9 @@ const kotlinDp = (src: string, name: string): number => {
 
 test('the durations are the Kotlin ones and none is over 300 ms', () => {
     const t = root()
-    assert.equal(t['--dur-fast'], `${kotlinInt(motionKt, 'Fast')}ms`)
+    assert.equal(t['--dur-fast'], `${kotlinInt(motionKt, 'Quick')}ms`)
     assert.equal(t['--dur-normal'], `${kotlinInt(motionKt, 'Normal')}ms`)
-    assert.equal(t['--dur-slow'], `${kotlinInt(motionKt, 'Slow')}ms`)
+    assert.equal(t['--dur-slow'], `${kotlinInt(motionKt, 'Long')}ms`)
     assert.equal(t['--fast'], t['--dur-fast'])
     for (const k of ['--dur-fast', '--dur-150', '--dur-normal', '--dur-250', '--dur-slow']) assert.ok(parseInt(t[k]!, 10) <= 300, k)
     assert.equal(t['--dur-150'], '150ms')
@@ -153,4 +153,27 @@ test('the scrim foot is the eight Kotlin stops, and the top is capped at 0.45', 
     }
     assert.match(t['--scrim-hero-top']!, /rgba\(0, 0, 0, \.45\)/)
     assert.match(scrimsKt, /HERO_TOP_CAP = 0\.45f/)
+})
+
+test('the motion roles are the list in motion.md, on the television and reduced too', () => {
+    const doc = readFileSync(new URL('../../../docs/agents/motion.md', import.meta.url), 'utf8')
+    const list = JSON.parse(doc.match(/```json motion-roles\n([\s\S]*?)```/)![1]!) as { curve: number[], roles: Record<string, number[]> }
+    const declared = (selector: string) => {
+        const at = css.indexOf(`\n${selector} {`)
+        assert.ok(at >= 0, selector)
+        const body = css.slice(at, css.indexOf('}', at))
+        return Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]))
+    }
+    const base = root()
+    assert.equal(base['--settle'], `cubic-bezier(${list.curve.map((n) => String(n).replace(/^0\./, '.')).join(', ')})`)
+    const tv = { ...base, ...declared('html[data-form="tv"]') }
+    const off = declared('html[data-motion="reduce"]')
+    for (const [role, [enter, leave, tvEnter, tvLeave]] of Object.entries(list.roles)) {
+        assert.equal(base[`--${role}-in`], `${enter}ms`, role)
+        assert.equal(base[`--${role}-out`], `${leave}ms`, role)
+        assert.equal(tv[`--${role}-in`], `${tvEnter}ms`, `tv ${role}`)
+        assert.equal(tv[`--${role}-out`], `${tvLeave}ms`, `tv ${role}`)
+        assert.equal(off[`--${role}-in`], '0ms', `reduced ${role}`)
+        assert.equal(off[`--${role}-out`], '0ms', `reduced ${role}`)
+    }
 })

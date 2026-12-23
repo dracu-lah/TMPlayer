@@ -54,7 +54,7 @@ import kotlinx.coroutines.delay
  * moves when the content arrives. All of them draw with one [Shimmer] a screen makes once
  * ([rememberShimmer]), which stands still where motion is not allowed. A skeleton is only for a
  * screen with nothing cached to show; after [SkeletonTimeouts.STILL_LOADING_AFTER_MS] the screen
- * swaps it for [StillLoadingLine] ([rememberSkeletonStalled]). Rules: docs/agents/motion.md.
+ * swaps it for [StillLoadingLine] ([rememberSkeletonStalled]). Rules: docs/agents/layout.md.
  */
 
 /** The caption under a card, as each device's real card draws it. */

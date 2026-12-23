@@ -408,13 +408,25 @@ const floodedOnce = new Set<number>()
 // Telegram's archive: two chats of its own, listed only when the archive is asked for.
 const archive: Peer[] = [peer(-7001, 'Archived Reels', 'chat', { chatType: 'channel' }), peer(-7002, 'Old Group', 'chat')]
 
+/** The e2e folders: named chats (one archived), a kind (channels), and an empty one with no icon. */
+function folderFilters() {
+    const channel = (id: number) => ({ _: 'inputPeerChat', chatId: -id })
+    const folder = (id: number, text: string, extra: object) => ({ _: 'dialogFilter', id, title: { _: 'textWithEntities', text, entities: [] }, pinnedPeers: [], includePeers: [], excludePeers: [], ...extra })
+    return [
+        { _: 'dialogFilterDefault' },
+        folder(2, '\u{1F3AC} Shelf', { includePeers: [channel(clips.id), channel(-7001)] }),
+        folder(3, 'Every channel there is in this account', { emoticon: '\u{1F4E2}', broadcasts: true }),
+        folder(4, 'Empty', {}),
+    ]
+}
+
 // `huge`: the account of e2e/scale.spec.ts (AGENTS.md, "Scale"), built only on that flag so the other tests pay nothing.
 // 3,000 chats in the list (`Scale Chat 0000`, no real titles), 300 more in the archive and 100,000 videos in all:
 // 100 in each of the first 800 chats, and 20,000 in Deep Room (/chat/-1009), the one long history. Every video says
 // 120 MB (450 MB for each fifth), so Home's and the carousel's size floors let them in; none has bytes, so none plays.
 // A video's message id is its place in its chat (1 is the oldest), its date follows the place, so the newest across
 // chats is the highest place. The messages are made when a page asks for them, never all held at once. The web app
-// reads no Telegram folders, so there are none here.
+// reads Telegram folders (`folders` above), none on this account.
 const HUGE = flags.has('huge')
 const HUGE_CHATS = 3000
 const HUGE_ARCHIVED = 300
@@ -566,6 +578,11 @@ export class TelegramClient {
             return { _: 'upload.file', bytes: new Uint8Array(await res.arrayBuffer()) }
         }
         if (q._ === 'help.getNearestDc') return { country: 'GB' }
+        // `folders`: three of them; `onefolder`: the first alone; `foldersbad`: an answer no version of Telegram gives.
+        if (q._ === 'messages.getDialogFilters') {
+            if (flags.has('foldersbad')) return { _: 'messages.dialogFilters', filters: [null, { _: 'dialogFilter', id: 'x' }] }
+            return { _: 'messages.dialogFilters', filters: flags.has('folders') ? folderFilters() : flags.has('onefolder') ? folderFilters().slice(0, 2) : [] }
+        }
         // The account's 18+ choice (LG8): on, and changeable, unless the case says `sensitiveoff`.
         if (q._ === 'account.getContentSettings') return { _: 'account.contentSettings', sensitiveEnabled: !flags.has('sensitiveoff'), sensitiveCanChange: true }
         if (q._ === 'help.getCountriesList') return { _: 'help.countriesList', countries: [] }
@@ -687,7 +704,8 @@ export class TelegramClient {
         calls.push(`iterDialogs ${p?.archived ?? 'include'} ${limit}`)
         for (let i = 0; i < limit; i++) {
             if (i % 100 === 0) await delay(20)
-            yield { peer: list[i], isPinned: p?.archived !== 'only' && i < 2 }
+            const raw = { notifySettings: {}, unreadCount: 0, unreadMentionsCount: 0, unreadMark: false }
+            yield { peer: list[i], isPinned: p?.archived !== 'only' && i < 2, raw }
         }
     }
     async downloadAsBuffer(t: { url: string; bytes?: Uint8Array; uniqueFileId?: string }) {

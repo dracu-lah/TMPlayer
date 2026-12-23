@@ -23,7 +23,7 @@ const USUAL: Record<string, string> = {
 
 // The zero of each script's digits a phone keyboard may type: Arabic-Indic, Persian, Devanagari,
 // Bengali, the other Indian scripts, Thai, Lao, Tibetan, Myanmar, Khmer, Mongolian, full width.
-const ZEROS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xed0, 0xf20, 0x1040, 0x17e0, 0x1810, 0xff10]
+const ZEROS = [0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xed0, 0xf20, 0x1040, 0x17e0, 0x1810, 0xff10]
 
 /** The digits of `raw` as 0 to 9, whatever script they were typed in; everything else dropped. */
 export function digits(raw: string): string {
@@ -45,10 +45,37 @@ export function matches(c: Country, query: string): boolean {
     return c.name.toLowerCase().includes(q) || c.iso.toLowerCase() === q || dialCodes(c).some((d) => d.startsWith(q))
 }
 
-/** National digits for `dial`: the trunk 0 dropped where it is one, capped at E.164's length. */
+/**
+ * National digits for `dial`: the trunk 0 dropped where it is one, capped at E.164's length.
+ * Digits that begin with the code itself keep room for both, until `sentNational` decides.
+ */
 export function national(raw: string, dial: string): string {
     const trimmed = KEEPS_ZERO.has(dial) ? raw : raw.replace(/^0+/, '')
-    return trimmed.slice(0, Math.max(0, MAX_DIGITS - dial.length))
+    return trimmed.slice(0, trimmed.startsWith(dial) ? MAX_DIGITS : Math.max(0, MAX_DIGITS - dial.length))
+}
+
+/**
+ * What a whole national number looks like, for the codes where one typed twice can be told apart
+ * from a real number (PhoneRules.WHOLE). Italy and Germany are absent on purpose.
+ */
+const WHOLE: Record<string, RegExp> = {
+    '1': /^[2-9]\d{9}$/, '7': /^[3-9]\d{9}$/, '20': /^1\d{9}$/, '44': /^[1-9]\d{9}$/,
+    '55': /^[1-9]{2}\d{8,9}$/, '91': /^[1-9]\d{9}$/, '92': /^3\d{9}$/, '98': /^9\d{9}$/,
+    '380': /^[1-9]\d{8}$/, '880': /^1\d{9}$/, '966': /^5\d{8}$/, '971': /^5\d{8}$/,
+}
+
+/**
+ * The national digits to send for `dial`: the calling code typed or autofilled again without its
+ * "+" dropped when a whole number follows it, the trunk prefix (0, and Russia's 8) dropped.
+ */
+export function sentNational(nat: string, dial: string): string {
+    let rest = national(nat, dial)
+    if (dial && rest.startsWith(dial)) {
+        const after = national(rest.slice(dial.length), dial)
+        if (WHOLE[dial]?.test(after)) rest = after
+    }
+    if (dial === '7' && /^8[3-9]\d{9}$/.test(rest)) rest = rest.slice(1)
+    return rest.slice(0, Math.max(0, MAX_DIGITS - dial.length))
 }
 
 /**
@@ -57,11 +84,11 @@ export function national(raw: string, dial: string): string {
  * written as one, so the digits stay where they were typed.
  */
 export function splitInternational(raw: string, countries: Country[]): [string, string] | null {
-    const start = raw.search(/[+\p{Nd}]/u)
+    const start = raw.search(/[+\uff0b\p{Nd}]/u)
     if (start < 0) return null
     const lead = raw.slice(start)
     const all = digits(lead)
-    const plus = lead.startsWith('+')
+    const plus = lead[0] === '+' || lead[0] === '\uff0b'
     if (!plus && !(all.startsWith('00') && all.length > 6)) return null
     const body = plus ? all : all.slice(2)
     const codes = new Set(countries.flatMap(dialCodes))

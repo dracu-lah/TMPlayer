@@ -1,5 +1,7 @@
 package com.tmplayer.ui.theme
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -39,14 +41,116 @@ import com.tmplayer.data.Effects
  */
 object Motion {
 
+    // The one motion system (MS-1): names from the block "motion-roles" in docs/agents/motion.md,
+    // the same in the player's Views (ViewMotion.kt) and the web's CSS variables. MotionRolesTest
+    // and motionTokens.test.ts hold all three to that block. The names further down are the old
+    // ones; they go once every screen has moved over.
+
+    /** The four lengths in milliseconds. A part takes a [Role], not one of these. */
+    const val Quick = 100
+    const val Short = 160
+    const val Medium = 220
+    const val Long = 300
+
+    /** The one curve: a critically damped spring within 2 %, so it never overshoots. */
+    val Settle: Easing = CubicBezierEasing(0.24f, 0.18f, 0.16f, 0.95f)
+
+    /**
+     * What a move is for, with its length in and out, and on a television. [large] is a part of the
+     * screen or more: at [Effects.Subtle] it fades in [Short], a small one in [Quick].
+     */
+    enum class Role(val inMs: Int, val outMs: Int, val tvInMs: Int, val tvOutMs: Int, val large: Boolean = false) {
+        Press(Quick, Short, Quick, Short),
+        Focus(Quick, Quick, Quick, Quick),
+        Highlight(Medium, Medium, Medium, Medium),
+        Small(Short, Quick, Short, Quick),
+        Part(Medium, Short, Short, Short, large = true),
+        Beside(Medium, Medium, Short, Short, large = true),
+        Deeper(Long, Medium, Short, Short, large = true),
+        Room(Medium, Short, Short, Quick),
+        Step(0, 0, Short, Short),
+        LetGo(Medium, Medium, 0, 0),
+        Fade(Quick, Quick, Quick, Quick),
+        FadeLarge(Short, Short, Short, Short, large = true),
+    }
+
+    /** Where a thing that grows or sinks starts or ends. */
+    const val FocusGrow = 1.04f
+    const val HoverScale = 1.03f
+    const val SmallFrom = 0.9f
+    const val DialogFrom = 0.96f
+
+    /** What shows time or work, not a change: linear or with a length of its own, never a [Role]. */
+    object Loops {
+        const val ShimmerSweepMs = 1_600
+        const val ShimmerPulseMs = 1_200
+    }
+
+    /** The stiffness of the critically damped spring that takes [ms] to arrive. */
+    fun stiffness(ms: Int): Float = (6640f / ms).let { it * it }
+
+    /**
+     * How long [role] takes at [shown], 0 for at once. Subtle only fades: a list step does not
+     * move, and the television's tab fill still glides.
+     */
+    fun length(role: Role, shown: Effects, entering: Boolean, tv: Boolean = television): Int {
+        val full = if (tv) {
+            if (entering) role.tvInMs else role.tvOutMs
+        } else {
+            if (entering) role.inMs else role.outMs
+        }
+        return when (shown) {
+            Effects.Off -> 0
+            Effects.Full -> full
+            Effects.Subtle -> when {
+                full == 0 || role == Role.Step -> 0
+                role == Role.Highlight && tv -> Short
+                role.large -> Short
+                else -> Quick
+            }
+        }
+    }
+
+    /** [role] arriving, on [Settle]. A move that can be caught or thrown takes [caught]. */
+    fun <T> enter(role: Role, shown: Effects, tv: Boolean = television): FiniteAnimationSpec<T> =
+        settle(length(role, shown, entering = true, tv = tv))
+
+    /** [role] leaving, on [Settle]. */
+    fun <T> leave(role: Role, shown: Effects, tv: Boolean = television): FiniteAnimationSpec<T> =
+        settle(length(role, shown, entering = false, tv = tv))
+
+    /**
+     * For a share from 0 to 1 that can be turned round or thrown: the spring, which keeps its
+     * speed. A television gets the tween, so its frames are counted.
+     */
+    fun caught(role: Role, shown: Effects, entering: Boolean, tv: Boolean = television): FiniteAnimationSpec<Float> {
+        val ms = length(role, shown, entering, tv)
+        return if (ms == 0 || tv) settle(ms) else spring(1f, stiffness(ms), 0.002f)
+    }
+
+    /**
+     * After a finger: [share] goes on to [target] at the finger's [velocity] (shares a second).
+     * Where nothing may travel to [target] it is there at once.
+     */
+    suspend fun letGo(share: Animatable<Float, AnimationVector1D>, target: Float, velocity: Float, shown: Effects) {
+        val ms = length(Role.LetGo, shown, entering = true)
+        if (ms == 0) share.snapTo(target) else share.animateTo(target, spring(1f, stiffness(ms), 0.002f), velocity)
+    }
+
+    /** Whether [role] is only a fade here: a weak television. The press and focus stay. */
+    fun cheap(role: Role, tv: Boolean = television, weak: Boolean = lowEnd): Boolean =
+        tv && weak && (role == Role.Small || role == Role.Part || role == Role.Beside || role == Role.Deeper)
+
+    private fun <T> settle(ms: Int): FiniteAnimationSpec<T> = if (ms == 0) snap() else tween(ms, easing = Settle)
+
     /** A focus or a press settling: quick enough that a D-pad sweep never waits on it. */
-    const val Fast = 100
+    const val Fast = Quick
 
     /** A picture arriving, a panel opening, a rail widening, an item entering. */
     const val Normal = 200
 
     /** Something large changing place: a hero's backdrop, a page. The longest motion there is. */
-    const val Slow = 300
+    const val Slow = Long
 
     /** The ceiling on every tween ([standard] holds to it): the user's "no motion over 300 ms". */
     const val MaxMs = Slow
@@ -284,14 +388,16 @@ fun rememberEvenProgress(fraction: Float): State<Float> =
     animateFloatAsState(fraction, Motion.progress(rememberMotion()), label = "progress")
 
 /**
- * How large a focused tile stands now: [to] while [focused], else 1, on [Motion.focus]. Nothing
- * grows with the setting or the system's animations off; the ring alone says where the remote is.
+ * How large a focused tile stands now: [to] while [focused], else 1, on [Motion.focus] at Full and
+ * at once at Subtle. Nothing grows with the setting or the system's animations off; the ring alone
+ * says where the remote is.
  * Read the value inside `graphicsLayer`, so a step costs no recomposition.
  */
 @Composable
 fun rememberFocusScale(focused: Boolean, to: Float, label: String = "focusScale"): State<Float> {
     val shown = rememberMotion()
-    return animateFloatAsState(if (focused && shown != Effects.Off) to else 1f, Motion.focus(focused, shown), label = label)
+    val move: FiniteAnimationSpec<Float> = if (shown == Effects.Full) Motion.focus(focused, shown) else snap()
+    return animateFloatAsState(if (focused && shown != Effects.Off) to else 1f, move, label = label)
 }
 
 /**

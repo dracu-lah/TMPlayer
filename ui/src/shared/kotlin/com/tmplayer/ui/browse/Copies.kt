@@ -411,7 +411,7 @@ private fun CopiesOverlay(
         val wide = meta.value?.wideUrl
         val art = rememberArtItem(item)
         val source = remember(item.id, art, cover, wide) {
-            com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide, gated = art)
+            com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide, gated = art, largeFileId = art.largeCoverFileId)
         }
         TvCopiesPage(
             source = source,

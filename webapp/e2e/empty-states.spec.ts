@@ -80,7 +80,7 @@ const SCENES: Scene[] = [
             await expect(page.locator('.chat-row').first()).toBeVisible()
             await typeInto(page, '.search-field input', WORDS)
         },
-        title: /^No chat matches "zzzz nothing"\.$/,
+        title: /^No video in your chats matches “zzzz nothing”$/,
     },
     {
         name: 'chat',

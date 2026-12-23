@@ -36,7 +36,7 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.rememberMotion
 
 /*
- * The television's motion on lists and pages (docs/agents/motion.md, Television): one recipe each,
+ * The television's motion on lists and pages (docs/agents/tv-lists.md, Television): one recipe each,
  * used by the screens, never written again in one of them.
  */
 

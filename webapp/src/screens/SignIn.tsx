@@ -52,7 +52,7 @@ export function SignIn() {
     const waitLeft = () => Math.max(0, Math.ceil((waitUntil() - now()) / 1000))
 
     const fail = (e: unknown) => {
-        const f = failure(e)
+        const f = failure(e, sentFor)
         if (!f) return
         setError(f.text)
         if (f.wait) {
@@ -155,14 +155,18 @@ export function SignIn() {
     let natInput: HTMLInputElement | undefined
     let pickerDialog: HTMLDialogElement | undefined
 
-    const country = createMemo(() => phoneRules.countryFor(countries(), dial(), nat(), chosenIso()))
+    const country = createMemo(() => phoneRules.countryFor(countries(), dial(), phoneRules.sentNational(nat(), dial()), chosenIso()))
     const pattern = () => phoneRules.patternFor(country(), dial(), nat())
     const shownNat = () => phoneRules.format(nat(), pattern())
-    const full = () => `+${dial()}${nat()}`
+    // What goes out, which differs from the field only when a calling code was typed twice.
+    const sentNat = () => phoneRules.sentNational(nat(), dial())
+    const full = () => `+${dial()}${sentNat()}`
+    /** The line under the fields: exactly the digits of `full`, grouped as the country writes them. */
+    const sentShown = () => `+${dial()} ${phoneRules.format(sentNat(), phoneRules.patternFor(country(), dial(), sentNat()))}`
     // Without Telegram's list (offline at first) any code is let through and Telegram judges it;
     // so is the test servers' 999 (worker.ts, testMode).
     const knownCode = () => !countries().length || !!country() || (import.meta.env.DEV && import.meta.env.VITE_TG_TEST === '1')
-    const ready = () => knownCode() && (dial() + nat()).length >= phoneRules.MIN_DIGITS
+    const ready = () => knownCode() && (dial() + sentNat()).length >= phoneRules.MIN_DIGITS
 
     onMount(() => {
         if (wide) startQr()
@@ -498,6 +502,9 @@ export function SignIn() {
                                 autofocus={!tv}
                             />
                         </div>
+                        <Show when={dial() && sentNat()}>
+                            <p class="phone-sent">{t('errors.phone_sent', { number: `\u2066${sentShown()}\u2069` })}</p>
+                        </Show>
                         <Show when={tv}>
                             <Suspense><Keypad label={t('login.phone_number')} onDigit={padDigit} onDelete={padDelete} /></Suspense>
                         </Show>

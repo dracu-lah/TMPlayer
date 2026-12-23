@@ -170,6 +170,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
         return showChoices(all, all.find((s) => s.number === season()?.number), watchedSet())
     })
     const showLater = () => laterIds().has(showLaterId(props.current.chatId, props.info.title))
+    // Both mark menus show what there was to mark when they opened: a choice changes the watched list while they fade.
+    const [offered, setOffered] = createSignal<MarkChoice<VideoItem>[]>([])
     const [said, setSaid] = createSignal('')
     let marks!: HTMLDialogElement
     const pick = (choice: MarkChoice<VideoItem>) => {
@@ -193,10 +195,6 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
     // A video menu is one line away for what it had before; with nothing to mark the hold opens that.
     const [held, setHeld] = createSignal<VideoItem | null>(null)
     let episodeMenu!: HTMLDialogElement
-    const around = createMemo(() => {
-        const a = held()
-        return a ? episodeChoices(seasons(), a, watchedSet()) : []
-    })
     const heldTitle = () => {
         const v = held()
         const ep = v && season()?.episodes.find((x) => x.item.messageId === v.messageId && x.item.chatId === v.chatId)
@@ -206,7 +204,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
         // Before the watched list is in, the hold has nothing true to offer: it does nothing rather than offer watched episodes in its ranges.
         if (!seenReady()) return
         setHeld(item)
-        if (around().length) episodeMenu.showModal()
+        setOffered(episodeChoices(seasons(), item, watchedSet()))
+        if (offered().length) episodeMenu.showModal()
         else openVideoMenu(item)
     }
     const pickAround = (choice: MarkChoice<VideoItem>) => {
@@ -220,7 +219,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                 {t('detail.episodes')}
             </h2>
             <div class="detail-rounds show-actions">
-                <Round icon={Tick02Icon} label={t('series.mark_title')} on={choices().length > 0 && choices().every((c) => !c.watched)} onClick={() => marks.showModal()} disabled={!seenReady()} />
+                <Round icon={Tick02Icon} label={t('series.mark_title')} on={choices().length > 0 && choices().every((c) => !c.watched)} onClick={() => (setOffered(choices()), marks.showModal())} disabled={!seenReady()} />
                 <Round
                     icon={Clock01Icon}
                     label={showLater() ? t('detail.watch_later_remove') : t('detail.watch_later_add')}
@@ -252,8 +251,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
             <dialog class="confirm card-menu" ref={marks} aria-labelledby="marks-title" onClick={(e) => e.target === marks && marks.close()}>
                 <h2 id="marks-title">{t('series.mark_title')}</h2>
                 <p class="muted">{props.info.title}</p>
-                <Show when={choices().length} fallback={<p class="muted">{t('series.all_watched')}</p>}>
-                    <For each={choices()}>
+                <Show when={offered().length} fallback={<p class="muted">{t('series.all_watched')}</p>}>
+                    <For each={offered()}>
                         {(c) => (
                             <button class="menu-row" type="button" onClick={() => pick(c)}>
                                 <Icon icon={c.watched ? Tick02Icon : Cancel01Icon} size={22} />
@@ -309,7 +308,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
             <dialog class="confirm card-menu" ref={episodeMenu} aria-labelledby="episode-menu-title" onClick={(e) => e.target === episodeMenu && episodeMenu.close()}>
                 <h2 id="episode-menu-title">{heldTitle()}</h2>
                 <p class="muted">{props.info.title}</p>
-                <For each={around()}>
+                <For each={offered()}>
                     {(c) => (
                         <button class="menu-row" type="button" onClick={() => pickAround(c)}>
                             <Icon icon={Tick02Icon} size={22} />

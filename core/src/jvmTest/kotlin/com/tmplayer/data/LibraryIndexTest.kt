@@ -41,6 +41,7 @@ class LibraryIndexTest {
         LibraryIndex.switchTo(Accounts.stamp)
         LibraryIndex.clear()
         LibraryIndex.loader = null
+        VideoCorrections.set(emptyMap())
     }
 
     @After
@@ -130,6 +131,37 @@ class LibraryIndexTest {
         assertEquals(listOf(3L), ids(unseen))
         assertEquals(listOf(5L), ids(ask(LibraryQuery(kind = LibraryQuery.Kind.Singles))))
         assertEquals(1, ask(LibraryQuery(kind = LibraryQuery.Kind.Shows)).cards)
+    }
+
+    @Test
+    fun `the viewer's own title is what a video is filed under, and undoing it goes back`() {
+        LibraryIndex.note(listOf(video(1, "Film.2019.English.720p.mp4"), episode(2, 1), video(3, "Untitled clip.mp4")))
+        VideoCorrections.set(
+            mapOf(
+                "1:1" to VideoCorrection(title = "Harbour Notes S01E02"),
+                "1:3" to VideoCorrection(title = "Salt Road (1987)"),
+            ),
+        )
+        val fixed = ask()
+        assertEquals(2, fixed.cards)
+        assertEquals(2, fixed.hits.single { it.isShow }.episodes)
+        assertEquals(listOf(1987), fixed.years)
+        assertEquals(listOf("en"), fixed.languages)
+        VideoCorrections.set(emptyMap())
+        assertEquals(listOf(2019), ask().years)
+        assertEquals(3, ask().cards)
+    }
+
+    @Test
+    fun `a title corrected while a list is shown reaches it`() = runBlocking {
+        LibraryIndex.note(listOf(video(1, "Untitled clip.mp4")))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val answers = java.util.concurrent.CopyOnWriteArrayList<List<Int>>()
+        scope.launch { LibraryIndex.results(LibraryQuery()).collect { answers.add(it.years) } }
+        withTimeout(5_000) { while (answers.isEmpty()) delay(5) }
+        VideoCorrections.set(mapOf("1:1" to VideoCorrection(title = "Salt Road (1987)")))
+        withTimeout(5_000) { while (answers.last() != listOf(1987)) delay(5) }
+        scope.cancel()
     }
 
     @Test
@@ -382,6 +414,7 @@ class LibraryIndexTest {
             AddedChats.follow(source)
             LibraryIndex.note(listOf(video(1), video(2, chat = 2)), Accounts.stamp)
             withTimeout(5_000) { LibraryIndex.results(LibraryQuery()).first { it.cards == 1 } }
+            disk.save()
             book.update { it.copy(profiles = it.profiles + Profile("b", "bbbbbb"), activeId = "b") }
             LibraryIndex.note(listOf(video(3, chat = 3), video(4, chat = 1)), Accounts.stamp)
             // The new profile's lock is not read: nothing is answered.
@@ -390,6 +423,10 @@ class LibraryIndexTest {
             source.kids.getValue("bbbbbb").value = setOf(3L)
             withTimeout(5_000) { LibraryIndex.results(LibraryQuery()).first { ids(it) == listOf(3L) } }
             assertFalse(LibraryIndex.shows(1))
+            // Back to the first: its own videos under its own lock, none of the second's.
+            book.update { it.copy(activeId = AccountRules.ADOPTED_ID) }
+            withTimeout(5_000) { LibraryIndex.results(LibraryQuery()).first { ids(it) == listOf(1L) } }
+            assertFalse(LibraryIndex.shows(3))
         } finally {
             scope.cancel()
             ChatGate.unfollowForTest()
