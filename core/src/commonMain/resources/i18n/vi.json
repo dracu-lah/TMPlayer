@@ -1477,6 +1477,7 @@
     "shown_toast": "Trò chuyện và Tin nhắn đã lưu đã trở lại"
   },
   "home": {
+    "add_folder": "Thêm thư mục",
     "channel_recent": "Mới thêm",
     "choose_channels": "Chọn kênh",
     "edit": "Chỉnh sửa Trang chủ",
@@ -1493,6 +1494,7 @@
     "first_more": "Gắn sao cho một cuộc trò chuyện để nó có một hàng ở đây. Video bạn đã bắt đầu chờ ở trên cùng.",
     "first_open_saved": "Mở Tin nhắn đã lưu",
     "first_title": "Thêm video đầu tiên",
+    "folder_in_telegram": "Thư mục trong Telegram: {name}",
     "loading_rows": "Đang tải video của bạn",
     "migration_backup": "Hãy sao lưu cài đặt tại Cài đặt -> Giới thiệu và trợ giúp -> Sao lưu, rồi tải ứng dụng org.tmplayer mới từ GitHub để khôi phục.",
     "migration_no_updates": "Ứng dụng này sẽ không nhận cập nhật nữa.",

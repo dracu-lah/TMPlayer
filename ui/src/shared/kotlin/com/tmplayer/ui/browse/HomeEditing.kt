@@ -77,6 +77,12 @@ class HomeEdit {
     /** The channels editor is up. */
     var channels by mutableStateOf(false)
 
+    /** The sheet that adds folders' video rows is up. */
+    var folders by mutableStateOf(false)
+
+    /** The folder row being renamed. */
+    var renaming by mutableStateOf<HomeRowTarget?>(null)
+
     fun open(key: String, title: String) {
         removed = null
         menu = HomeRowTarget(key, title)
@@ -132,6 +138,7 @@ fun HomeEditHost(
     val scope = rememberCoroutineScope()
     val edit = remember { HomeEdit() }
     CompositionLocalProvider(LocalHomeEdit provides edit) { content() }
+    ForgetGoneFolders(settings)
     fun remove(target: HomeRowTarget) {
         scope.launch { settings.setHomeRowOn(target.key, false) }
         edit.menu = null
@@ -181,6 +188,18 @@ fun HomeEditHost(
                             edit.channels = true
                         }
                     }
+                    if (menu.key == HomeOrder.FOLDERS) {
+                        line(s.homeAddFolder) {
+                            edit.menu = null
+                            edit.folders = true
+                        }
+                    }
+                    if (HomeOrder.folderOf(menu.key) != null) {
+                        line(s.homeRenameRow) {
+                            edit.menu = null
+                            edit.renaming = menu
+                        }
+                    }
                     line(s.homeEdit, focus.takeIf { !removable }) {
                         edit.menu = null
                         onEditHome()
@@ -225,6 +244,18 @@ fun HomeEditHost(
                 )
             },
         )
+    }
+    if (edit.folders) {
+        HomeFoldersDialog(settings, layout, remote) {
+            edit.folders = false
+            HomeRowAsk.settled++
+        }
+    }
+    edit.renaming?.let { target ->
+        HomeFolderNameDialog(settings, target, layout) {
+            edit.renaming = null
+            HomeRowAsk.settled++
+        }
     }
     if (edit.channels) {
         // Read as it opens: a tile switched off under it hands the focus to another row meanwhile.

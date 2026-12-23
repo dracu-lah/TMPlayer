@@ -1477,6 +1477,7 @@
     "shown_toast": "チャットと保存済みメッセージを再表示しました"
   },
   "home": {
+    "add_folder": "フォルダを追加",
     "channel_recent": "最近追加",
     "choose_channels": "チャンネルを選択",
     "edit": "ホームを編集",
@@ -1493,6 +1494,7 @@
     "first_more": "チャットに星を付けると、ここに列ができます。見始めた動画は一番上で待っています。",
     "first_open_saved": "保存済みメッセージを開く",
     "first_title": "最初の動画を入れましょう",
+    "folder_in_telegram": "Telegram のフォルダ: {name}",
     "loading_rows": "動画を読み込み中",
     "migration_backup": "設定 -> 概要とヘルプ -> バックアップで設定をバックアップし、GitHubから新しいorg.tmplayerアプリをダウンロードして復元してください。",
     "migration_no_updates": "このアプリは今後アップデートを受け取りません。",

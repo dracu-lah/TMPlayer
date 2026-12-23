@@ -1477,6 +1477,7 @@
     "shown_toast": "채팅과 저장한 메시지가 다시 표시됩니다"
   },
   "home": {
+    "add_folder": "폴더 추가",
     "channel_recent": "최근 추가됨",
     "choose_channels": "채널 선택",
     "edit": "홈 편집",
@@ -1493,6 +1494,7 @@
     "first_more": "채팅에 별표하면 여기에 줄이 생깁니다. 보기 시작한 동영상은 맨 위에서 기다립니다.",
     "first_open_saved": "저장한 메시지 열기",
     "first_title": "첫 동영상을 넣어 보세요",
+    "folder_in_telegram": "Telegram의 폴더: {name}",
     "loading_rows": "영상을 불러오는 중",
     "migration_backup": "설정 -> 정보 및 도움말 -> 백업에서 설정을 백업한 다음, GitHub에서 새 org.tmplayer 앱을 내려받아 복원하세요.",
     "migration_no_updates": "이 앱은 더 이상 업데이트를 받지 않아요.",

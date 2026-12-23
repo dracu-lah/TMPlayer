@@ -1477,6 +1477,7 @@
     "shown_toast": "Chats e Mensagens salvas voltaram"
   },
   "home": {
+    "add_folder": "Adicionar uma pasta",
     "channel_recent": "Adicionados recentemente",
     "choose_channels": "Escolher canais",
     "edit": "Editar Início",
@@ -1493,6 +1494,7 @@
     "first_more": "Marque uma conversa com estrela para ela ganhar uma fileira aqui. Vídeos que você começa esperam no topo.",
     "first_open_saved": "Abrir Mensagens salvas",
     "first_title": "Traga seu primeiro vídeo",
+    "folder_in_telegram": "Pasta no Telegram: {name}",
     "loading_rows": "Carregando seus vídeos",
     "migration_backup": "Faça um backup das suas configurações em Configurações -> Sobre e ajuda -> Fazer backup e depois baixe o novo app org.tmplayer do GitHub para restaurá-las.",
     "migration_no_updates": "Este app não receberá mais atualizações.",

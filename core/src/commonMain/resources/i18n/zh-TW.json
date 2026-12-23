@@ -1477,6 +1477,7 @@
     "shown_toast": "聊天和已儲存的訊息已恢復顯示"
   },
   "home": {
+    "add_folder": "新增資料夾",
     "channel_recent": "最近新增",
     "choose_channels": "選擇頻道",
     "edit": "編輯首頁",
@@ -1493,6 +1494,7 @@
     "first_more": "替聊天加上星號，它就會在這裡有一列。開始看的影片會在最上方等你。",
     "first_open_saved": "開啟已儲存的訊息",
     "first_title": "放入你的第一部影片",
+    "folder_in_telegram": "Telegram 中的資料夾：{name}",
     "loading_rows": "正在載入你的影片",
     "migration_backup": "請在 設定 -> 關於與說明 -> 備份 中備份你的設定，然後從 GitHub 下載新的 org.tmplayer 應用程式來還原。",
     "migration_no_updates": "此應用程式將不再收到更新。",

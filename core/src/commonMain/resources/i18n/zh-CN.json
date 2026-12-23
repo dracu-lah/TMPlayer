@@ -1477,6 +1477,7 @@
     "shown_toast": "聊天和已保存的消息已恢复显示"
   },
   "home": {
+    "add_folder": "添加文件夹",
     "channel_recent": "最近添加",
     "choose_channels": "选择频道",
     "edit": "编辑首页",
@@ -1493,6 +1494,7 @@
     "first_more": "给聊天加星标，它就会在这里有一行。开始看过的视频在最上方等你。",
     "first_open_saved": "打开已保存的消息",
     "first_title": "放入你的第一个视频",
+    "folder_in_telegram": "Telegram 中的文件夹：{name}",
     "loading_rows": "正在加载你的视频",
     "migration_backup": "请在 设置 -> 关于和帮助 -> 备份 中备份你的设置，然后从 GitHub 下载新的 org.tmplayer 应用来恢复。",
     "migration_no_updates": "此应用将不再收到更新。",

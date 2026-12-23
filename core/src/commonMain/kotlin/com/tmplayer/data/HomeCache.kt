@@ -203,6 +203,10 @@ object HomeCache {
                     }
                     is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> row
                     is HomeRow.NewEpisodes -> row
+                    is HomeRow.FolderVideos -> row.copy(
+                        chatIds = row.chatIds.take(MAX_LIST_ITEMS),
+                        more = row.more.take(HomeCacheRules.WHOLE_ROW_CARDS),
+                    )
                     is HomeRow.Recent -> if (row.chatIds.size > MAX_LIST_ITEMS) {
                         row.copy(chatIds = row.chatIds.take(MAX_LIST_ITEMS))
                     } else {
@@ -236,7 +240,9 @@ object HomeCache {
     // ---- binary format (TMHC v3) --------------------------------------------------------------
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
-    private const val BINARY_VERSION: Byte = 5
+    private const val BINARY_VERSION: Byte = 6
+    /** Still read: version 5 is the same, without the folder video rows ([ROW_FOLDER_VIDEOS]). */
+    private const val BINARY_VERSION_COLOR: Byte = 5
     /** Still read: version 4 has no [ChatFolderSummary.color] after each folder. */
     private const val BINARY_VERSION_NO_COLOR: Byte = 4
     /** Still read: version 3 also has no [MediaItem.largeCoverFileId] after each item. */
@@ -259,6 +265,7 @@ object HomeCache {
     private const val ROW_RECENT = 6
     private const val ROW_MY_CHANNELS = 7
     private const val ROW_FOLDERS = 8
+    private const val ROW_FOLDER_VIDEOS = 9
 
     private const val ENTRY_FILE = 1
     private const val ENTRY_SHOW = 2
@@ -313,6 +320,10 @@ object HomeCache {
                     row.more.forEach { val _ = intern(it) }
                 }
                 is HomeRow.Recent -> row.entries.forEach(::internEntry)
+                is HomeRow.FolderVideos -> {
+                    row.entries.forEach(::internEntry)
+                    row.more.forEach { val _ = intern(it) }
+                }
                 is HomeRow.NewEpisodes -> row.episodes.forEach { val _ = intern(it.item) }
                 is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
             }
@@ -412,7 +423,7 @@ object HomeCache {
             val version = reader.readByte()
             if (version !in BINARY_VERSION_NO_COVER..BINARY_VERSION) return null
             reader.largeCovers = version >= BINARY_VERSION_NO_COLOR
-            reader.folderColors = version >= BINARY_VERSION
+            reader.folderColors = version >= BINARY_VERSION_COLOR
             val expectedChecksum = reader.readInt()
             val actualChecksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
             if (expectedChecksum != actualChecksum) return null
@@ -680,6 +691,21 @@ object HomeCache {
                     for (e in row.entries) writeShelfEntry(e, intern)
                     writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (m in row.more) writeInt(intern(m))
+                }
+                is HomeRow.FolderVideos -> {
+                    writeByte(ROW_FOLDER_VIDEOS)
+                    writeInt(row.folderId)
+                    writeString(row.title)
+                    writeString(row.folderName)
+                    writeBoolean(row.loaded)
+                    writeBoolean(row.complete)
+                    writeInt(row.fetched)
+                    writeCount(row.entries.size, MAX_LIST_ITEMS)
+                    for (e in row.entries) writeShelfEntry(e, intern)
+                    writeCount(row.more.size, MAX_LIST_ITEMS)
+                    for (m in row.more) writeInt(intern(m))
+                    writeCount(row.chatIds.size, MAX_LIST_ITEMS)
+                    for (id in row.chatIds) writeLong(id)
                 }
                 is HomeRow.WatchLater -> {
                     writeByte(ROW_WATCH_LATER)
@@ -1009,6 +1035,26 @@ object HomeCache {
                 val moreCount = readCount(MAX_LIST_ITEMS)
                 val more = if (moreCount == 0) emptyList() else List(moreCount) { readPoolItem(pool) }
                 if (!loaded || entries.isEmpty()) null else HomeRow.Chat(chatId, title, entries, true, more, complete, fetched)
+            }
+            ROW_FOLDER_VIDEOS -> {
+                val folderId = readInt()
+                val title = readString()
+                val folderName = readString()
+                val loaded = readBoolean()
+                val complete = readBoolean()
+                val fetched = readInt().coerceAtLeast(0)
+                val entryCount = readCount(MAX_LIST_ITEMS)
+                val entries = ArrayList<ShelfEntry>(entryCount)
+                repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
+                val moreCount = readCount(MAX_LIST_ITEMS)
+                val more = if (moreCount == 0) emptyList() else List(moreCount) { readPoolItem(pool) }
+                val idCount = readCount(MAX_LIST_ITEMS)
+                val chatIds = List(idCount) { readLong() }
+                if (!loaded || entries.isEmpty()) {
+                    null
+                } else {
+                    HomeRow.FolderVideos(folderId, title, folderName, entries, true, chatIds, more, complete, fetched)
+                }
             }
             ROW_WATCH_LATER -> {
                 val recCount = readCount(MAX_LIST_ITEMS)

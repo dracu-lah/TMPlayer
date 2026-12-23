@@ -188,6 +188,8 @@ object Backups {
         "home_channels_order" to Kind.TEXT,
         "home_channels_off" to Kind.TEXT,
         "home_channels_name" to Kind.TEXT,
+        "home_folders" to Kind.TEXT,
+        "home_row_names" to Kind.TEXT,
         "language" to Kind.TEXT,
         "lighter_pictures" to Kind.BOOL,
         "low_storage_mode" to Kind.BOOL,

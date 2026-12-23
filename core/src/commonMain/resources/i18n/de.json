@@ -1477,6 +1477,7 @@
     "shown_toast": "Chats und Gespeicherte Nachrichten sind zurück"
   },
   "home": {
+    "add_folder": "Ordner hinzufügen",
     "channel_recent": "Neu hinzugefügt",
     "choose_channels": "Kanäle auswählen",
     "edit": "Startseite bearbeiten",
@@ -1493,6 +1494,7 @@
     "first_more": "Gib einem Chat einen Stern, dann bekommt er hier eine Reihe. Begonnene Videos warten ganz oben.",
     "first_open_saved": "Gespeicherte Nachrichten öffnen",
     "first_title": "Hol dir dein erstes Video",
+    "folder_in_telegram": "Ordner in Telegram: {name}",
     "loading_rows": "Lade deine Videos",
     "migration_backup": "Sichere deine Einstellungen unter Einstellungen -> Info und Hilfe -> Sichern und lade dann die neue App org.tmplayer von GitHub herunter, um sie wiederherzustellen.",
     "migration_no_updates": "Diese App erhält keine Updates mehr.",
