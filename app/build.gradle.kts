@@ -505,6 +505,7 @@ android {
                         "com/tmplayer/ui/settings/ProfileHeaderRenderTest*",
                         "com/tmplayer/ui/browse/TileGridRenderTest*",
                         "com/tmplayer/ui/browse/TvHeroShots*",
+                        "com/tmplayer/ui/browse/HeroPillsShots*",
                         "com/tmplayer/ui/downloads/StorageChartRenderTest*",
                         "com/tmplayer/ui/settings/CoffeeDialogRenderTest*",
                         "com/tmplayer/ui/browse/TvFocusPicturesTest*",

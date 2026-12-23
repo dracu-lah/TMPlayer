@@ -8,18 +8,22 @@ import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.delay
 import kotlin.math.roundToLong
 
-/** The quickest the hero's dot steps, however many pixels its fill has. */
+/** The quickest the hero's pill steps, however many pixels its fill has. */
 private const val MIN_DWELL_STEP_MS = 33L
 
-/** How long the dot's fill takes to move one of its [fillPx] pixels, so it looks smooth and draws no more than that. */
-fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs): Long =
-    (dwellMs / fillPx.coerceAtLeast(1)).coerceAtLeast(MIN_DWELL_STEP_MS)
+/** The same on a weak device ([Motion.lowEnd]): at most a dozen redraws a second. */
+private const val WEAK_DWELL_STEP_MS = 80L
 
-/** [heroDwellStepMs] for the Home hero's dot on this screen's density. */
+/** How long the pill's fill takes to move one of its [fillPx] pixels, so it looks smooth and draws no more than that. */
+fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs, weak: Boolean = false): Long =
+    (dwellMs / fillPx.coerceAtLeast(1)).coerceAtLeast(if (weak) WEAK_DWELL_STEP_MS else MIN_DWELL_STEP_MS)
+
+/** [heroDwellStepMs] for the Home hero's pill on this screen's density; [large] is the television's. */
 @Composable
-fun rememberHeroDwellStepMs(): Long {
+fun rememberHeroDwellStepMs(large: Boolean = false): Long {
     val density = LocalDensity.current
-    return heroDwellStepMs(with(density) { HERO_DOT_PILL_WIDTH.roundToPx() })
+    val pill = if (large) TV_HERO_DOT_PILL_WIDTH else HERO_DOT_PILL_WIDTH
+    return heroDwellStepMs(with(density) { pill.roundToPx() }, weak = Motion.lowEnd)
 }
 
 /**

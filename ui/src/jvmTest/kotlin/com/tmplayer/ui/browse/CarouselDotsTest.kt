@@ -51,6 +51,40 @@ class CarouselDotsTest {
     }
 
     @Test
+    fun theLongPillHoldsItsFillAndTheDotsStayDim() = pills(LayoutDirection.Ltr)
+
+    @Test
+    fun inRightToLeftTheSamePillsReadFromTheRight() = pills(LayoutDirection.Rtl)
+
+    /** Three pages, the middle one half filled, read in the row's own dp: dot, pill, dot, 6 dp apart. */
+    private fun pills(direction: LayoutDirection) {
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                CarouselDots(count = 3, current = 1, modifier = Modifier.testTag("row"), progress = { 0.5f })
+            }
+        }
+        compose.waitForIdle()
+        val pixels = compose.onNodeWithTag("row", useUnmergedTree = true).captureToImage().toPixelMap()
+        // 3 + 6 + 3, then 3 + 24 + 3, then 3 + 6 + 3.
+        val unit = pixels.width / 54f
+        fun at(dp: Float): androidx.compose.ui.graphics.Color {
+            val x = dp * unit
+            return pixels[(if (direction == LayoutDirection.Rtl) pixels.width - x else x).toInt(), pixels.height / 2]
+        }
+        val dim = at(6f)
+        assertEquals(dim, at(48f))
+        assertNotEquals(dim, at(21f))
+        assertEquals(dim, at(33f))
+    }
+
+    @Test
+    fun aWeakDeviceStepsAtMostADozenTimesASecond() {
+        assertEquals(80L, heroDwellStepMs(400, weak = true))
+        assertEquals(33L, heroDwellStepMs(400))
+        assertEquals(Motion.HeroAdvanceMs / 32, heroDwellStepMs(32, weak = true))
+    }
+
+    @Test
     fun theFillFollowsAFakeProgress() {
         var progress by mutableFloatStateOf(0.25f)
         compose.setContent { CarouselDots(count = 3, current = 1, progress = { progress }) }

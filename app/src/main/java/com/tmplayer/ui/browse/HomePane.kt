@@ -663,7 +663,7 @@ internal fun HomePane(
                           Modifier
                       } else {
                           Modifier.onPreviewKeyEvent {
-                              homeIdle.touched()
+                              homeIdle.key(it)
                               keyed[0] = true
                               false
                           }.onFocusChanged { state ->

@@ -29,6 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,10 +109,11 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  * - One thing says "the remote is here": the focused button's bright fill. Unfocused, Play is a
  *   calm tint ([HeroPill] `calm`), so it never reads as selected while the remote is in a row.
  *   Where the carousel is stands at the end of the buttons' line ([TvCarouselPager]).
- * - It moves on by itself every [Motion.HeroAdvanceMs] only while the remote is elsewhere on Home and
- *   nothing is over it ([active]), and never with motion off. After [IDLE_MS] with no key pressed
- *   on Home ([idle]) it stops on the page it is on, so a television left on Home is not decoding a
- *   new picture every few seconds for hours, and the next key starts it again.
+ * - It moves on by itself every [Motion.HeroAdvanceMs] on every device, also with the remote resting
+ *   on Play (where Home opens), but not on Details, not with something over it ([active]) and never
+ *   with motion off. No page turns within [KEY_HOLD_MS] of a key or while OK is held, so OK plays
+ *   what is on screen. After [IDLE_MS] with no key pressed on Home ([idle]) it stops on the page it
+ *   is on, so a television left on Home is not decoding a new picture for hours.
  * - It is [height] tall from the first frame, a stand-in shimmering until the pages arrive, so
  *   Home never jumps.
  */
@@ -162,7 +170,7 @@ internal fun TvFeaturedCarousel(
         var currentKey by remember { mutableStateOf(picks.first().key) }
         val index = picks.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
         val still = rememberReducedMotion() || Motion.reduced
-        val auto = count > 1 && !still && Motion.heavy
+        val auto = count > 1 && !still
         val turn = rememberHeroTurn(currentKey, still || Motion.lowEnd)
         // The page drawn: the one before until the veil is up, the one the remote is on after.
         val shownIndex = picks.indexOfFirst { it.key == turn.shownKey }.takeIf { it >= 0 } ?: index
@@ -187,13 +195,19 @@ internal fun TvFeaturedCarousel(
         // first Down from Play to the rows composed the whole carousel again, its page, its buttons
         // and its dots, in the frame the remote moved (Mi TV, 2026-10-23).
         val focusedIn = remember { mutableStateOf(false) }
+        val onDetailsHeld = remember(spot) { derivedStateOf { focusedIn.value && spot.intValue == 1 } }
+        val keys = idle ?: remember { HomeIdle() }
+        // The time the page up has stood, 0 to 1: drawn by its pill and read nowhere else.
+        val progress = remember { mutableFloatStateOf(0f) }
         CarouselTurns(
             pageKey = currentKey,
-            focusedIn = focusedIn,
+            focusedDetails = onDetailsHeld,
             active = active,
             auto = auto,
             count = count,
             idle = idle,
+            keys = keys,
+            progress = progress,
             onTurn = {
                 // The page after the one up now, found in the pages as they are now: they may have
                 // refilled while this page stood.
@@ -221,7 +235,7 @@ internal fun TvFeaturedCarousel(
         val series = pick.series
         val showProgress = remember(series, watch) { series?.let { watch.progress(it) } }
         val episode = series?.let { showProgress?.next ?: it.episodes.firstOrNull() }
-        val playItem = if (series != null && episode != null && showProgress != null) watch.pick(episode, showProgress) else pick.item
+        val playItem = playTarget(pick, watch)
         val playLabel = if (series != null && episode != null && showProgress != null) {
             seriesPlayLabel(episode.code, watch.pointOf(episode), showProgress.watched > 0, withTimeLeft = false)
         } else if (pick.loneEpisodeCode != null) {
@@ -243,6 +257,10 @@ internal fun TvFeaturedCarousel(
                 .align(Alignment.BottomStart)
                 .padding(start = start, bottom = BUTTONS_FOOT)
                 .onFocusChanged { focusedIn.value = it.hasFocus }
+                .onPreviewKeyEvent {
+                    keys.key(it)
+                    false
+                }
                 .focusProperties { enter = { if (spot.intValue == 1) detailsFocus else playRequester } }
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -250,7 +268,11 @@ internal fun TvFeaturedCarousel(
         ) {
             HeroPill(
                 label = playLabel,
-                onClick = { onPlay(playItem, chatTitle(playItem.chatId)) },
+                // The page on screen: during a turn's veil the label is already the next one's.
+                onClick = {
+                    val item = latest.firstOrNull { it.key == turn.shownKey }?.let { playTarget(it, watch) } ?: playItem
+                    onPlay(item, chatTitle(item.chatId))
+                },
                 // See-through until the remote is on it: the one bright fill on Home is the focused one.
                 hero = true,
                 modifier = Modifier.focusRequester(playRequester)
@@ -287,6 +309,7 @@ internal fun TvFeaturedCarousel(
         TvCarouselPager(
             count = count,
             current = index,
+            progress = if (auto) ({ progress.floatValue }) else null,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 // The dots' own 4 dp of target room hangs past the safe area, so the last dot ends on it.
@@ -297,12 +320,12 @@ internal fun TvFeaturedCarousel(
 }
 
 /**
- * Where the carousel is, drawn for a sofa: the page up a wide pill among ten-foot dots.
+ * Where the carousel is, drawn for a sofa: the page up a wide pill among ten-foot dots, filling with its time.
  * Nothing here takes the remote; its description says "Page 2 of 5" for a screen reader. Nothing at
  * all for a carousel of one page.
  */
 @Composable
-internal fun TvCarouselPager(count: Int, current: Int, modifier: Modifier = Modifier) {
+internal fun TvCarouselPager(count: Int, current: Int, modifier: Modifier = Modifier, progress: (() -> Float)? = null) {
     if (count < 2) return
     val s = LocalStrings.current
     Row(
@@ -312,56 +335,78 @@ internal fun TvCarouselPager(count: Int, current: Int, modifier: Modifier = Modi
         },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CarouselDots(count = count, current = current, large = true)
+        CarouselDots(count = count, current = current, large = true, progress = progress)
     }
 }
 
+/** What Play starts for [pick]: the video, or the episode of the show the viewer is up to. */
+private fun playTarget(pick: FeaturedPick, watch: SeriesWatch): MediaItem {
+    val series = pick.series ?: return pick.item
+    val shown = watch.progress(series)
+    val episode = shown.next ?: series.episodes.firstOrNull() ?: return pick.item
+    return watch.pick(episode, shown)
+}
+
 /**
- * The carousel's clock: it turns the page every [Motion.HeroAdvanceMs] while [active] and the remote is not
- * on Play or Details ([focusedIn]), and stops once [idle] says nobody has pressed a key for a
- * while. A composable of its own so the remote coming and going composes only this, not the page.
+ * The carousel's clock: it fills [progress] over [Motion.HeroAdvanceMs] while [active] and the remote is
+ * not on Details ([focusedDetails]), then turns the page once no key is fresh or held ([keys]), and
+ * stops once [idle] says nobody has pressed a key for a while. A composable of its own so the remote
+ * coming and going composes only this, not the page.
  */
 @Composable
 private fun CarouselTurns(
     pageKey: String,
-    focusedIn: androidx.compose.runtime.State<Boolean>,
+    focusedDetails: State<Boolean>,
     active: Boolean,
     auto: Boolean,
     count: Int,
     idle: HomeIdle?,
+    keys: HomeIdle,
+    progress: MutableFloatState,
     onTurn: () -> Unit,
 ) {
-    val paused = focusedIn.value || !active
+    val paused = focusedDetails.value || !active
     // Changes only when the pages stop for want of a key and when the next key comes.
     val resting = idle?.resting == true
-    // The carousel coming back into view (the player closed, a sheet gone, the remote off it)
-    // counts as the viewer being here: the wait for a key starts again from now.
-    LaunchedEffect(paused, idle) { if (!paused) idle?.touched() }
-    // The time a page has stood, kept as a number rather than animated: nothing draws it, and
-    // an animation woke the main thread every frame of the seven seconds.
-    val spent = remember { longArrayOf(0L) }
+    // The carousel coming back into view (the player closed, a sheet gone, the remote off Details)
+    // counts as the viewer being here: the wait for a key starts again from now. An OK whose release
+    // went to what covered Home is let go of too.
+    LaunchedEffect(paused, idle) {
+        if (!paused) {
+            keys.release()
+            idle?.touched()
+        }
+    }
+    LaunchedEffect(keys) {
+        snapshotFlow { keys.presses }.collectLatest {
+            delay(KEY_HOLD_MS)
+            keys.cool()
+        }
+    }
+    val dwell = remember { HeroDwell() }
+    val stepMs = rememberHeroDwellStepMs(large = true)
     val progressKey = remember { arrayOfNulls<String>(1) }
     val turn by rememberUpdatedState(onTurn)
-    LaunchedEffect(pageKey, paused, auto, count, resting) {
+    LaunchedEffect(pageKey, paused, auto, count, resting, stepMs) {
         // A new page starts its time from empty; a pause keeps it where it stopped.
-        if (progressKey[0] != pageKey) {
-            spent[0] = 0L
+        if (progressKey[0] != pageKey || progress.floatValue >= 1f) {
+            progress.floatValue = 0f
             progressKey[0] = pageKey
+            dwell.reset()
         }
-        if (!auto || paused || resting) return@LaunchedEffect
-        val began = System.currentTimeMillis()
-        try {
-            kotlinx.coroutines.delay((Motion.HeroAdvanceMs - spent[0]).coerceAtLeast(0L))
-        } finally {
-            spent[0] += System.currentTimeMillis() - began
+        if (!auto || paused || resting) {
+            dwell.hold(progress, stepMs)
+            return@LaunchedEffect
         }
+        dwell.run(progress, stepMs)
         if (idle != null && idle.quietFor() >= IDLE_MS) {
             // Nobody has pressed a key for a while: stay on this page, and give it a whole
             // turn once a key starts the pages again.
-            spent[0] = 0L
+            progress.floatValue = 0f
             idle.rest()
             return@LaunchedEffect
         }
+        snapshotFlow { keys.hot || keys.okHeld }.first { !it }
         turn()
     }
 }
@@ -657,7 +702,42 @@ internal class HomeIdle {
     fun rest() {
         resting = true
     }
+
+    /** Counts the keys, so a wait after one starts again with the next. */
+    var presses by mutableIntStateOf(0)
+        private set
+
+    /** A key within [KEY_HOLD_MS]: no page turns under it. */
+    var hot by mutableStateOf(false)
+        private set
+
+    /** OK is down: the page under it is the one it plays. */
+    var okHeld by mutableStateOf(false)
+        private set
+
+    /** A key on Home, down or up. */
+    fun key(event: androidx.compose.ui.input.key.KeyEvent) {
+        touched()
+        okHeld = event.type == KeyEventType.KeyDown && event.key in OK_KEYS
+        hot = true
+        presses++
+    }
+
+    /** The last key is [KEY_HOLD_MS] old. */
+    fun cool() {
+        hot = false
+    }
+
+    /** An OK whose release never reached Home. */
+    fun release() {
+        okHeld = false
+    }
 }
+
+private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA)
+
+/** How long after a key the pages hold still. */
+internal const val KEY_HOLD_MS = 3_000L
 
 /** The buttons' foot above the hero's end, and the least room between the top bar and a logo. */
 internal val BUTTONS_FOOT = 4.dp
