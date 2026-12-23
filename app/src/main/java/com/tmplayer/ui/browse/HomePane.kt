@@ -955,7 +955,7 @@ internal fun HomePane(
                                                 onHoldMedia(item, chat)
                                             },
                                             needsInternet = offlineHome.offline && !offlineHome.plays(record.chatId, record.messageId),
-                                            modifier = joinMotion().width(continueWidth(touch))
+                                            modifier = Modifier.width(continueWidth(touch))
                                                 .then(if (isFirst && record === row.records.first()) Modifier.focusRequester(first) else Modifier)
                                                 .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier),
                                             meta = { ink -> CaptionLine(factsLine, ink) },
@@ -990,7 +990,7 @@ internal fun HomePane(
                                             },
                                             dense = touch,
                                             needsInternet = !record.isShow && offlineHome.offline && !offlineHome.plays(item),
-                                            modifier = joinMotion().width(wideWidth(touch))
+                                            modifier = Modifier.width(wideWidth(touch))
                                                 .then(if (isFirst && record === laterRecords.first()) Modifier.focusRequester(first) else Modifier),
                                         )
                                     }
@@ -1004,7 +1004,7 @@ internal fun HomePane(
                                         HomeChannelTile(
                                             chat,
                                             width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
-                                            modifier = joinMotion()
+                                            modifier = Modifier
                                                 .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                 .clip(RoundedCornerShape(Corner.Large))
                                                 .border(2.dp, if (focused && !touch) Tone.accent else Color.Transparent, RoundedCornerShape(Corner.Large))
@@ -1029,7 +1029,7 @@ internal fun HomePane(
                                             badge = { NewBadge(compact = touch) },
                                             needsInternet = offlineHome.needsInternet(item),
                                             meta = { ink -> CaptionLine(telegramFacts(chat, item), ink) },
-                                            modifier = joinMotion().width(wideWidth(touch))
+                                            modifier = Modifier.width(wideWidth(touch))
                                                 .then(if (isFirst && episode === row.episodes.first()) Modifier.focusRequester(first) else Modifier),
                                         )
                                     }
@@ -1395,7 +1395,7 @@ private fun LazyListScope.entries(
     items(entries, key = { it.key }, contentType = { if (poster) "poster-${it::class.simpleName}" else it::class }) { entry ->
         val focus = if (entry === lead) Modifier.focusRequester(first) else Modifier
         val width = if (poster) posterWidth(touch) else wideWidth(touch)
-        ShelfTile(entry, poster, watch, touch, chatTitle, onPlay, onHold, onOpenSeries, joinMotion().width(width).then(focus).then(tileFocus(entry, entries.indexOf(entry))))
+        ShelfTile(entry, poster, watch, touch, chatTitle, onPlay, onHold, onOpenSeries, Modifier.width(width).then(focus).then(tileFocus(entry, entries.indexOf(entry))))
     }
 }
 

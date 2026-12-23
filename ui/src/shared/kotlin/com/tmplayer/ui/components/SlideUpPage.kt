@@ -692,7 +692,7 @@ fun SlideUpPage(
                 },
         ) {
             CompositionLocalProvider(LocalSlideUpScope provides slideScope) {
-                slideScope.content()
+                GlideVisit { slideScope.content() }
             }
         }
     }

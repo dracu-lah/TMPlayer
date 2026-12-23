@@ -37,10 +37,13 @@ import kotlin.math.abs
  * ([EdgeStep], [StillWhenVisible], a list's own). A request from something of another size than
  * [state]'s viewport (a row inside a list, without one of its own) is left to the wrapped rule.
  * Off a television nothing changes.
+ *
+ * A list with a sticky header passes its height as [stuck] ([stuckSize]): the list takes it off the
+ * room it asks with.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun StepList(state: ScrollableState, content: @Composable () -> Unit) {
+fun StepList(state: ScrollableState, stuck: () -> Int = { 0 }, content: @Composable () -> Unit) {
     if (!Motion.television) return content()
     val inner = LocalBringIntoViewSpec.current
     val scope = rememberCoroutineScope()
@@ -56,7 +59,9 @@ fun StepList(state: ScrollableState, content: @Composable () -> Unit) {
                 val distance = inner.calculateScrollDistance(offset, size, containerSize)
                 if (abs(distance) < 0.5f) return distance
                 val axis = axisOf(state) ?: return distance
-                if (containerSize.toInt() != axis.length) return distance
+                // With a sticky header the list asks with what is left under it.
+                val asked = containerSize.toInt()
+                if (asked != axis.length && asked != axis.length - stuck()) return distance
                 // The distance is in screen pixels; the list counts towards its own end.
                 val sign = if ((axis.horizontal && rtl) != axis.reversed) -1f else 1f
                 // Asked again before the step ran: the newer distance is measured from the same layout.
@@ -67,14 +72,21 @@ fun StepList(state: ScrollableState, content: @Composable () -> Unit) {
                         val wanted = stepped.pending ?: return@launch
                         stepped.pending = null
                         val moved = state.scrollBy(wanted * sign)
-                        if (moved != 0f) stepped.listener?.invoke(moved * sign)
+                        if (moved != 0f) stepped.listeners[axis.horizontal]?.invoke(moved * sign)
                     }
                 }
                 return 0f
             }
         }
     }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, LocalStepped provides stepped, content = content)
+    // The outermost list is the screen's visit where none was opened above it ([GlideVisit]).
+    val gate = LocalGlideGate.current ?: remember(state) { GlideGate() }
+    CompositionLocalProvider(
+        LocalBringIntoViewSpec provides spec,
+        LocalStepped provides stepped,
+        LocalGlideGate provides gate,
+        content = content,
+    )
 }
 
 /** [StepList] for a row or column that has no state of its own to hand. */
@@ -95,8 +107,8 @@ fun StepGrid(content: @Composable (LazyGridState) -> Unit) {
 internal class Stepped {
     var pending: Float? = null
 
-    /** Screen pixels, positive towards the right or the foot. */
-    var listener: ((Float) -> Unit)? = null
+    /** By axis, true for sideways. Screen pixels, positive towards the right or the foot. */
+    val listeners = mutableMapOf<Boolean, (Float) -> Unit>()
 }
 
 internal val LocalStepped = compositionLocalOf<Stepped?> { null }
@@ -114,3 +126,6 @@ private fun axisOf(state: ScrollableState): Axis? = when (state) {
     }
     else -> null
 }
+
+/** The size of the sticky header [key] where it is on screen: what a list takes off the room it asks with. */
+fun LazyListState.stuckSize(key: Any): Int = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size ?: 0

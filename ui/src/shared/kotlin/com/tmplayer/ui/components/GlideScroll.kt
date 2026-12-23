@@ -3,8 +3,9 @@ package com.tmplayer.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -37,6 +38,19 @@ import com.tmplayer.ui.theme.rememberMotion
  * The television's motion on lists and pages (docs/agents/motion.md, Television): one recipe each,
  * used by the screens, never written again in one of them.
  */
+
+/** The screen's one [GlideGate], so a slow device gives gliding up once and not row by row. */
+val LocalGlideGate = compositionLocalOf<GlideGate?> { null }
+
+/**
+ * One screen visit: every list and row in [content] shares a gate, and a new [key] starts afresh. A
+ * [StepList] outside any visit is one itself, for the rows inside it.
+ */
+@Composable
+fun GlideVisit(key: Any? = Unit, content: @Composable () -> Unit) {
+    val gate = remember(key) { GlideGate() }
+    CompositionLocalProvider(LocalGlideGate provides gate, content = content)
+}
 
 /** Whether rows and pages slide here: a television at Full, with the system's animations on. */
 @Composable
@@ -77,7 +91,7 @@ fun Modifier.overhang(by: Dp): Modifier = if (by <= 0.dp) {
 @Composable
 fun Modifier.glideJumps(horizontal: Boolean): Modifier {
     if (!rememberSlides()) return this
-    val state = rememberGlide()
+    val state = rememberGlide(LocalGlideGate.current ?: remember { GlideGate() })
     val density = LocalDensity.current
     val max = with(density) { (if (horizontal) Glide.RowMax else Glide.PageMax).toPx() }
     val keys = remember { HeldArrow() }
@@ -91,9 +105,10 @@ fun Modifier.glideJumps(horizontal: Boolean): Modifier {
             }
         }
     }
-    DisposableEffect(stepped, glide) {
-        stepped?.listener = glide
-        onDispose { if (stepped?.listener === glide) stepped.listener = null }
+    // One per axis: a plain row of season tabs inside an up and down list never takes the list's.
+    DisposableEffect(stepped, glide, horizontal) {
+        stepped?.listeners?.set(horizontal, glide)
+        onDispose { if (stepped?.listeners?.get(horizontal) === glide) stepped.listeners.remove(horizontal) }
     }
     val connection = remember(glide, horizontal) {
         object : NestedScrollConnection {
@@ -106,7 +121,7 @@ fun Modifier.glideJumps(horizontal: Boolean): Modifier {
     }
     return onPreviewKeyEvent { event ->
         if (event.key == Key.DirectionUp || event.key == Key.DirectionDown || event.key == Key.DirectionLeft || event.key == Key.DirectionRight) {
-            keys.heard(event.type == KeyEventType.KeyDown)
+            if (event.type == KeyEventType.KeyDown) keys.heard(platformKeyRepeats(event))
         }
         false
     }
@@ -115,9 +130,11 @@ fun Modifier.glideJumps(horizontal: Boolean): Modifier {
         .graphicsLayer { if (horizontal) translationX = state.offset else translationY = state.offset }
 }
 
-/** Whether an arrow is being held: its repeats arrive with no release between them. */
+/**
+ * Whether an arrow is being held, by the key event's own repeat count. Releases are not counted: an
+ * arrow that leaves a row is let go over another one.
+ */
 class HeldArrow {
-    private var down = false
     private var repeats = 0
 
     val held: Boolean get() = repeats > 0
@@ -125,13 +142,8 @@ class HeldArrow {
     /** A held key glides on every other step at most. */
     val glides: Boolean get() = repeats % 2 == 0
 
-    fun heard(press: Boolean) {
-        if (!press) {
-            down = false
-            return
-        }
-        repeats = if (down) repeats + 1 else 0
-        down = true
+    fun heard(repeatCount: Int) {
+        repeats = repeatCount.coerceAtLeast(0)
     }
 }
 
@@ -174,24 +186,13 @@ private object Unseen
 private const val ARRIVE_ALPHA = 0.35f
 
 /**
- * A card or line joining, leaving or moving in a lazy list or row: the others glide to make room at
- * Full, it only fades at Subtle, and nothing at Off.
+ * A shelf line joining, leaving or moving in a lazy list: the others glide to make room at Full, it
+ * only fades at Subtle, and nothing at Off. For lines only: any `animateItem` spec gives the item a
+ * graphics layer of its own, at rest too (foundation 1.12, `LazyLayoutItemAnimation`), so never
+ * for cards or tiles.
  */
 @Composable
 fun LazyItemScope.joinMotion(): Modifier {
-    val shown = rememberMotion()
-    // The television's: phones and desktops take theirs with AN-2.
-    if (shown == Effects.Off || !Motion.television) return Modifier
-    return Modifier.animateItem(
-        fadeInSpec = tween(Motion.FocusInMs),
-        placementSpec = if (shown == Effects.Full) tween<IntOffset>(Glide.RowMs, easing = Motion.Standard) else null,
-        fadeOutSpec = tween(Motion.FocusOutMs),
-    )
-}
-
-/** [joinMotion] in a grid. */
-@Composable
-fun LazyGridItemScope.joinMotion(): Modifier {
     val shown = rememberMotion()
     // The television's: phones and desktops take theirs with AN-2.
     if (shown == Effects.Off || !Motion.television) return Modifier

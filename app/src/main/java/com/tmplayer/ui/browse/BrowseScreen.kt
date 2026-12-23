@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.Glide
+import com.tmplayer.ui.components.GlideVisit
 import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.components.glideJumps
@@ -1100,7 +1101,7 @@ internal fun BrowseScreen(
         val under = if (tab.isHome && state !is UiState.Content && !homeDrawn) LocalUnderStatusBar.current else 0.dp
         // On a television a tab arrives from its own side: Home from the start, the others from the end.
         val arrives = if (touch) Modifier else Modifier.arrive(tab, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs)
-        Box(Modifier.fillMaxSize().padding(top = under).then(arrives)) { paneOf(tab) }
+        Box(Modifier.fillMaxSize().padding(top = under).then(arrives)) { GlideVisit(tab) { paneOf(tab) } }
     }
     // Every way to refresh (the pull, the account menu's row, F5 and Ctrl+R, the TV's menu, the screen
     // reader's action) goes through one asked refresh per page (WP-40): a refresh already running is
