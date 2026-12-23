@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -364,10 +365,11 @@ private fun rememberHolds(page: DetailPage, firstPaint: Boolean): Holds {
 @Composable
 private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: ScrollState) {
     val tv = !isTouch()
+    val tvRow = tvRowHere()
     val floatingChrome = com.tmplayer.ui.components.usesFloatingChrome()
     val safeInsets = com.tmplayer.ui.components.LocalTopChromeInsetsOverride.current ?: WindowInsets.safeDrawing
     val episodes = remember { BringIntoViewRequester() }
-    val side = if (tv) 56.dp else 28.dp
+    val side = if (tvRow) com.tmplayer.ui.theme.Tv.SafeH else if (tv) 56.dp else 28.dp
     val dimOver = with(LocalDensity.current) { (height * 0.6f).toPx() }
     val unmatched = (page.metaState.settled || holds.expired) && page.meta == null
     Box(Modifier.fillMaxSize()) {
@@ -387,9 +389,9 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                 .windowInsetsPadding(safeInsets)
                 .padding(horizontal = side)
                 .detailTrailing(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (tvRow) 16.dp else 20.dp),
         ) {
-            Column(
+            if (tvRow) TvHeader(page, holds, unmatched, episodes) else Column(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = height * 0.68f)
@@ -420,7 +422,7 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                 Spacer(Modifier.height(if (tv) 8.dp else 4.dp))
             }
             Box(Modifier.widthIn(max = 720.dp)) { DetailBookmarks(page.bookmarks, page.onOpenBookmark) }
-            BelowTheFold(page, holds, unmatched = unmatched, includeInlineFacts = tv && !unmatched, episodesModifier = Modifier.bringIntoViewRequester(episodes))
+            BelowTheFold(page, holds, unmatched = unmatched, includeInlineFacts = tv && !unmatched, episodesModifier = Modifier.bringIntoViewRequester(episodes), seasonsFirst = tvRow)
             QuietAttributionFooter(page)
             Spacer(Modifier.height(24.dp))
         }
@@ -444,6 +446,79 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
         }
         kotlinx.coroutines.delay(FOCUS_SETTLE_MS)
         scroll.scrollTo(0)
+    }
+}
+
+/**
+ * The television's first screen, from the top: the logo or name, one line of facts, two lines of
+ * description, the one row of actions and the versions, so the rows under it show without scrolling.
+ */
+@Composable
+private fun TvHeader(page: DetailPage, holds: Holds, unmatched: Boolean, episodes: BringIntoViewRequester) {
+    Column(Modifier.fillMaxWidth().padding(top = TV_TITLE_TOP).revealFromTop()) {
+        Column(Modifier.fillMaxWidth(0.6f)) {
+            TitleBlock(page, holds, centered = false, tvRow = true)
+        }
+        Spacer(Modifier.height(9.dp))
+        TvFacts(page, holds, unmatched)
+        val syn = synopsisOf(page)
+        val story = syn != null || (holds.synopsis && !unmatched)
+        if (story) {
+            Spacer(Modifier.height(8.dp))
+            SynopsisSlot(
+                syn,
+                waiting = !page.metaState.settled && !holds.expired,
+                hold = holds.synopsis && !unmatched,
+                style = MaterialTheme.typography.bodyLarge,
+                lines = 2,
+                // Its focus ground bleeds, so the words stand on the margin.
+                modifier = Modifier.offset(x = (-6).dp).widthIn(max = TV_STORY_WIDTH),
+            )
+        }
+        ProtectedNote(page.item, Modifier.padding(top = 8.dp))
+        // Two lines of story are 8 dp taller than the design's box for them.
+        Spacer(Modifier.height(if (story) 8.dp else 16.dp))
+        Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes))
+        if (page.item.versions.size > 1 || page.item.qualities.isNotEmpty()) {
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
+                TelegramQualityLine(page.item)
+            }
+        }
+    }
+}
+
+/** Year, genres, length, age rating, the time left, then the rating and the quality, on one line. */
+@Composable
+private fun TvFacts(page: DetailPage, holds: Holds, unmatched: Boolean) {
+    val s = LocalStrings.current
+    val item = page.item
+    val parsed = remember(item) { item.parsedName }
+    val eyebrow = listOfNotNull(parsed.episodeCode, page.meta?.episode?.name?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
+    val year = parsed.year ?: page.meta?.year.takeIf { holds.yearInFacts }
+    val left = resumeLeftSec(page.watched, page.finished, item.durationSec)
+    val facts = listOfNotNull(eyebrow.takeIf { it.isNotEmpty() }?.let { Fact(it, accent = true) }) +
+        portraitVideoFacts(page, year, unmatched, s) +
+        listOfNotNull(left.takeIf { it > 0L }?.let { Fact(s.browseTimeLeft(s.formatter.duration(it)), accent = true) })
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.heightIn(min = 22.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The badges are measured first, so a long line of facts never pushes the rating off.
+            Box(Modifier.weight(1f, fill = false)) { FactLine(facts, maxLines = 1) }
+            HeroBadgeRow(
+                extras = if (unmatched) null else page.extras,
+                provider = page.meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb,
+                quality = com.tmplayer.data.VideoCopies.qualityLabel(item) ?: MediaFacts.of(item).resolution,
+                hold = false,
+                waiting = false,
+                centered = false,
+                modifier = Modifier.heightIn(max = tvBadgeHeight()),
+            )
+        }
+        PiecesMissingLine(item)
     }
 }
 
@@ -522,7 +597,7 @@ internal fun headingOf(item: MediaItem, meta: MetaInfo?): String {
 
 /** The episode or part over the title in the accent, then the title logo or [com.tmplayer.ui.components.TitleMark]. */
 @Composable
-private fun TitleBlock(page: DetailPage, holds: Holds, centered: Boolean) {
+private fun TitleBlock(page: DetailPage, holds: Holds, centered: Boolean, tvRow: Boolean = false) {
     val item = page.item
     val meta = page.meta
     val parsed = remember(item) { item.parsedName }
@@ -532,15 +607,16 @@ private fun TitleBlock(page: DetailPage, holds: Holds, centered: Boolean) {
         meta?.episode?.name?.takeIf { it.isNotBlank() },
     ).joinToString("  ·  ")
     val tv = !isTouch()
-    val logoHeight = if (tv) TITLE_LOGO_HEIGHT_TV else TITLE_LOGO_HEIGHT
-    val logoWidth = if (tv) TITLE_LOGO_WIDTH_TV else TITLE_LOGO_WIDTH
+    val logoHeight = if (tvRow) TV_LOGO_HEIGHT else if (tv) TITLE_LOGO_HEIGHT_TV else TITLE_LOGO_HEIGHT
+    val logoWidth = if (tvRow) TITLE_LOGO_WIDTH else if (tv) TITLE_LOGO_WIDTH_TV else TITLE_LOGO_WIDTH
     val align = if (centered) Alignment.BottomCenter else Alignment.BottomStart
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (eyebrow.isNotEmpty()) {
+        // On a television the episode leads the facts line, so the logo keeps the top.
+        if (eyebrow.isNotEmpty() && !tvRow) {
             Text(
                 eyebrow,
                 style = MaterialTheme.typography.titleMedium,
@@ -774,7 +850,8 @@ private fun Actions(
         horizontalAlignment = side,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val oneRow = centered && primary != null && uprightRowHere()
+        val tvRow = primary != null && tvRowHere()
+        val oneRow = centered && primary != null && !tvRow && uprightRowHere()
         var moreOpen by remember { mutableStateOf(false) }
         val moreFocus = remember { FocusRequester() }
         // Not state: it is only read as the sheet opens.
@@ -783,7 +860,47 @@ private fun Actions(
         val watchLater = model.bar.firstOrNull { slotOf(it) == DetailAction.AddWatchLater }
         val watched = model.bar.firstOrNull { slotOf(it) == DetailAction.MarkWatched }
         val rest = model.bar.filter { it !== watchLater && it !== watched }
-        if (oneRow) {
+        if (tvRow && primary != null) {
+            MoreFocusReturn(moreOpen, moreFocus)
+            val playLabel = detailPrimaryLabel(primary, page.watched, page.finished, s)
+            // A trailer the extras turned out not to have leaves no gap.
+            val trailerShown = trailerRow?.takeIf { !it.placeholder || extrasWaiting }
+            // Start over first, where a video is begun; then the page's own Share or Episodes.
+            // A video of unknown length can be begun too, though no time left is said for it.
+            val begun = !page.finished && (page.watched?.positionMs ?: 0L) > 0L
+            val lead = listOfNotNull(startOverRow.takeIf { begun }) +
+                rest.filter { it.label != s.metadataTrailer }
+            TvActionRow(
+                playLabel = playLabel,
+                download = model.download,
+                trailer = trailerShown,
+                watchLater = watchLater,
+                watched = watched,
+                moreAlways = model.hasMore || lead.isNotEmpty(),
+                playFocus = page.firstAction,
+                moreFocus = moreFocus,
+                onDropped = { gone -> dropped.clear(); dropped.addAll(gone) },
+                onMore = { moreOpen = true },
+                // Under a remote the toast stands above the row, not over the button just pressed.
+                modifier = Modifier.toastFloor(),
+            ) {
+                HeroPill(
+                    label = playLabel,
+                    icon = primary.icon,
+                    onClick = primary.onSelect,
+                    inRow = true,
+                    focusRequester = page.firstAction,
+                )
+            }
+            if (moreOpen) {
+                DetailMoreSheet(
+                    title = heading,
+                    rows = lead + dropped + model.more,
+                    onDismiss = { moreOpen = false },
+                    fileDetails = fileDetails,
+                )
+            }
+        } else if (oneRow) {
             MoreFocusReturn(moreOpen, moreFocus)
             val playLabel = detailPrimaryLabel(primary, page.watched, page.finished, s)
             PortraitActionRow(
@@ -850,7 +967,7 @@ private fun Actions(
             )
         }
         // Under a remote the toast stands above the bar, not over the button the viewer just pressed.
-        if (!oneRow) {
+        if (!oneRow && !tvRow) {
             Box(if (isTouch()) Modifier else Modifier.toastFloor()) {
                 DetailActionBar(
                     model = model,
@@ -929,18 +1046,24 @@ private fun BelowTheFold(
     unmatched: Boolean,
     includeInlineFacts: Boolean,
     episodesModifier: Modifier = Modifier,
+    /** The television's order: seasons and episodes, More like this, then the cast. */
+    seasonsFirst: Boolean = false,
 ) {
     val s = LocalStrings.current
     val item = page.item
     val meta = page.meta
     val extras = page.extras
     val onOpenItem = page.onOpenItem
-    when {
-        meta != null && extras != null -> MetaCastRow(extras.cast)
-        !unmatched && holds.cast && !page.extrasState.settled && !holds.expired -> com.tmplayer.ui.online.MetaCastPlaceholder()
+    val cast: @Composable () -> Unit = {
+        when {
+            meta != null && extras != null -> MetaCastRow(extras.cast)
+            !unmatched && holds.cast && !page.extrasState.settled && !holds.expired -> com.tmplayer.ui.online.MetaCastPlaceholder()
+        }
     }
+    if (!seasonsFirst) cast()
     SeasonsSection(item, meta, extras, onOpenItem, episodesModifier)
     if (meta != null && extras != null) MoreLikeThisRow(meta, extras, onOpenItem)
+    if (seasonsFirst) cast()
     if (includeInlineFacts) {
         val facts = remember(item) { MediaFacts.of(item) }
         Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1088,3 +1211,8 @@ internal class CopyVisit(first: String) {
         picked = false
     }
 }
+
+/** The television page's title: where it begins, how tall a logo is, and how wide the story runs. */
+internal val TV_TITLE_TOP = 27.dp
+internal val TV_LOGO_HEIGHT = 72.dp
+internal val TV_STORY_WIDTH = 532.dp

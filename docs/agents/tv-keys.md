@@ -139,7 +139,8 @@ Found while pinning the table (WP-69):
   for their options (`Holdable.kt`) and OK plays at once. A remote with none of those (Google TV)
   has the "Options for {name}" button in the video grid's header (beside Sort, hidden until a tile
   has had the remote; it brings the tile into view first and opens the same menu), the details
-  page's own row (Play, Mark as watched, Watch later, Add to list, Download, one Right apart), and
+  page's one row (Play, Download, Trailer, Watch later, Watched, More, one Right apart; Down goes to
+  the versions or seasons and Up comes back to the button left; Add to list is in More), and
   the tile's focus tip "Hold OK or press Menu for options" for its first five focuses
   (`HintIds.TILE_OPTIONS`, through the hint registry). Watch later is no tab in the TV bar: it is
   in the account menu and in History. Web TV: a held OK or the context key opens the card menu,

@@ -127,6 +127,14 @@ class UprightDetailRowTest {
         }
     }
 
+    @Test
+    fun `the phone's row keeps round buttons without words, as before the television got its own`() {
+        show()
+        compose.waitForIdle()
+        val play = bounds(PLAY_PILL_TAG)!!
+        roundKeys.mapNotNull { bounds(tag(it)) }.forEach { assertEquals(play.height, it.width, 1f) }
+    }
+
     private fun bounds(tag: String): Rect? = compose.onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
 
     /** Holds the row to its rules and returns which round buttons stand in it. */
