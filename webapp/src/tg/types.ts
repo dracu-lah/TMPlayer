@@ -357,7 +357,7 @@ export interface HomeView extends ListView {
 export interface HomeRow {
     key: string
     /** 'list': one of the viewer's named lists (HX43), built in the page from the lists it keeps. */
-    kind: 'continue' | 'recent' | 'chat' | 'list'
+    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folders'
     /** A named list's row: the list's id. */
     listId?: string
     /** A starred chat's row: the chat, and its name. */
