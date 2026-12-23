@@ -1,0 +1,121 @@
+package com.tmplayer.ui.browse
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.tmplayer.data.GlobalSearch
+import com.tmplayer.data.ResultGroup
+import com.tmplayer.data.SearchChatType
+import com.tmplayer.data.SearchFilters
+import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.theme.Tone
+
+/*
+ * The videos under the Chats page's search (CH-1): the chats whose names answer the words come
+ * first, then the matching videos from Search's own engine ([GlobalSearchViewModel]), with its
+ * cards, its copies, the kids lock and the hidden chats as there. Shared by the TV and the desktop;
+ * a phone's Chats search is the search page itself.
+ */
+
+/** The Chats page's own search: videos alone, so no topics and no online titles are asked for. */
+fun chatsSearchModel(
+    source: VideoSearchSource = VideoSearchSource.Telegram,
+    onSearched: (suspend (String) -> Unit)? = null,
+    settleMs: Long = GlobalSearchViewModel.SETTLE_MS,
+) = GlobalSearchViewModel(source, onSearched, settleMs = settleMs, topicSource = null, titleSource = null)
+
+/** The chat type the chip over Chats narrows the videos to, as it narrows the chats. */
+fun searchChatTypeOf(filter: ChatFilter): SearchChatType = when (filter) {
+    ChatFilter.Channels -> SearchChatType.Channels
+    ChatFilter.Groups -> SearchChatType.Groups
+    ChatFilter.People -> SearchChatType.People
+    else -> SearchChatType.All
+}
+
+/** Keeps [search] on the Chats page's words and chip. Nothing is asked before two letters and a pause. */
+@Composable
+fun FollowChatsSearch(search: GlobalSearchViewModel, query: String, filter: ChatFilter) {
+    LaunchedEffect(search, filter) { search.setFilters(SearchFilters(chatType = searchChatTypeOf(filter))) }
+    LaunchedEffect(search, query) { search.type(query) }
+}
+
+private fun videosPending(query: String, state: GlobalSearchState): Boolean =
+    state.query != GlobalSearch.parse(query) || state.settling || state.searching || state.stillSearching
+
+/**
+ * Whether the videos' part of the Chats page has something to show for [query]: cards, a search
+ * on its way or what went wrong with it. False leaves the page's own "Nothing matches".
+ */
+fun chatsVideosShow(query: String, state: GlobalSearchState): Boolean =
+    GlobalSearch.searchable(GlobalSearch.clean(query)) &&
+        (state.shown.isNotEmpty() || videosPending(query, state) || searchRetryable(state) || state.floodWait > 0)
+
+/** One full width line under the Chats page's rows. */
+class FootRow(val key: String, val content: @Composable () -> Unit)
+
+/**
+ * The videos as lines for the chats' list or grid: the heading with [onFilters] (Search's own
+ * filters, on these words), the cards [columns] to a line, then what the search is doing. Empty
+ * while [chatsVideosShow] is false. [button] draws a button as the platform does.
+ */
+@Composable
+fun chatsVideoRows(
+    query: String,
+    state: GlobalSearchState,
+    search: GlobalSearchViewModel,
+    columns: Int,
+    padding: Modifier,
+    onFilters: () -> Unit,
+    button: @Composable (String, () -> Unit) -> Unit,
+    card: @Composable (ResultGroup, Modifier) -> Unit,
+): List<FootRow> {
+    if (!chatsVideosShow(query, state)) return emptyList()
+    val s = LocalStrings.current
+    val groups = state.shown
+    val pending = videosPending(query, state)
+    val rows = ArrayList<FootRow>()
+    rows += FootRow("videos-heading") {
+        Row(padding.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Text(
+                if (groups.isEmpty()) s.searchVideosHeading else videosHeading(groups.size),
+                style = MaterialTheme.typography.titleLarge,
+                color = Tone.text,
+                modifier = Modifier.weight(1f),
+            )
+            button(s.searchFilters, onFilters)
+        }
+    }
+    groups.chunked(columns).forEachIndexed { line, shown ->
+        rows += FootRow("videos-${shown.first().key}") {
+            Row(padding.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                shown.forEach { card(it, Modifier.weight(1f)) }
+                repeat(columns - shown.size) { Box(Modifier.weight(1f)) }
+            }
+            // The next page as the last lines come into view.
+            if ((line + 2) * columns >= groups.size) LaunchedEffect(groups.size) { search.loadMore() }
+        }
+    }
+    val status = searchStatus(state)
+        ?: s.searchStillSearching.takeIf { pending && groups.isEmpty() }
+        ?: s.gridLoadingMore.takeIf { state.loadingMore }
+        ?: s.gridMoreFailed.takeIf { state.moreFailed }
+    if (status != null) {
+        rows += FootRow("videos-status") {
+            Row(padding.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Text(status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
+                if (state.moreFailed) button(s.commonTryAgain) { search.retryMore() }
+                else if (searchRetryable(state)) button(s.commonTryAgain) { search.retry() }
+            }
+        }
+    }
+    return rows
+}
