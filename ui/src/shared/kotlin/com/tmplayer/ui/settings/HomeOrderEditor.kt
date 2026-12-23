@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -371,14 +372,17 @@ fun HomeOrderSection(
 fun rememberHomeOrderRows(layout: HomeLayout, starred: List<ChatSummary>, lists: List<com.tmplayer.data.ListInfo> = emptyList()): List<HomeOrderRow> {
     val s = LocalStrings.current
     val off = s.commonOff
-    return remember(layout, starred, lists, s) {
-        HomeOrder.editorRows(starred, layout.order, lists).map { entry ->
+    val telegramFolders by com.tmplayer.data.Td.folders.collectAsState()
+    val folders = remember(telegramFolders) { com.tmplayer.ui.browse.chipFolders(telegramFolders).size >= com.tmplayer.data.HomeRows.FOLDERS_MIN }
+    return remember(layout, starred, lists, s, folders) {
+        HomeOrder.editorRows(starred, layout.order, lists, folders = folders).map { entry ->
             val title = when (entry.key) {
                 HomeOrder.CAROUSEL -> s.settingsHomeCarousel
                 HomeOrder.CONTINUE -> s.settingsHomeContinue
                 HomeOrder.RECENT -> s.settingsHomeRecent
                 HomeOrder.MY_CHANNELS -> layout.channelsName ?: s.homeRowMyChannels
                 HomeOrder.HINTS -> s.homeRowHints
+                HomeOrder.FOLDERS -> s.homeRowFolders
                 else -> entry.listName ?: entry.chatTitle?.ifBlank { null } ?: entry.key
             }
             val on = layout.isOn(entry.key)

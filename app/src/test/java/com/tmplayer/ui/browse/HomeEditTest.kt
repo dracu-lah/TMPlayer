@@ -206,7 +206,7 @@ class HomeEditTest {
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `a television's channel tile draws its ring only under the remote, with no border layer`() {
+    fun `a television's channel tile draws no outline under the remote, and has no border layer`() {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         show(tv = true, rows = row)
         remoteWindow(rule.activity.window.decorView.parent)
@@ -216,13 +216,14 @@ class HomeEditTest {
         val other = rule.onNode(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("Bread Lab"))
         other.requestFocus()
         rule.waitForIdle()
-        // The middle of the tile's start edge, where the ring runs and no picture or name stands.
+        // The middle of the tile's start edge, where a ring would run and no picture or name stands.
         fun edge() = tile.captureToImage().toPixelMap().let { it[1, it.height / 2] }
         val bare = edge()
         tile.requestFocus()
         rule.waitForIdle()
         tile.assertIsFocused()
-        assertEquals(accent.toArgb(), edge().toArgb())
+        // It grows and its name lights instead (HomeFoldersRowTest); no accent is drawn round it.
+        assertTrue(edge().toArgb() != accent.toArgb())
         other.requestFocus()
         rule.waitForIdle()
         assertEquals(bare.toArgb(), edge().toArgb())

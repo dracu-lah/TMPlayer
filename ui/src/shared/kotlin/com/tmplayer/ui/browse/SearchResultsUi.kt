@@ -96,13 +96,13 @@ private fun Modifier.circleCrop(): Modifier =
         onDrawWithContent { clipPath(circle) { this@onDrawWithContent.drawContent() } }
     }
 
-/** A chat's picture in a circle, its first letter where it has none. */
+/** A chat's picture in a circle, or in [shape], its first letter where it has none. */
 @Composable
-fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier) {
+fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape? = null) {
     MediaArt(
         miniThumbnail = chat?.miniThumbnail,
         thumbnailFileId = chat?.photoFileId ?: 0,
-        modifier = modifier.size(size).circleCrop(),
+        modifier = modifier.size(size).let { if (shape == null) it.circleCrop() else it.clip(shape) },
     ) {
         // No photo: the chat's own colour with its letter on it, never a grey disc (HX30 a).
         // One glyph only (NameInitial.of never returns two), so the circle can take a letter

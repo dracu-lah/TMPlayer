@@ -86,6 +86,7 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.ui.browse.BrowseSection
+import com.tmplayer.ui.browse.ChatFilter
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
 import com.tmplayer.ui.browse.ContinueCardArt
@@ -131,6 +132,13 @@ internal object HomeLayoutMemory {
         owner = settings
         last = layout
     }
+}
+
+/** A tile of the Folders row: the Chats page on that folder; its Back comes back to Home. */
+internal fun openFolder(state: ShellState, folderId: Int) {
+    state.chatFilter = ChatFilter.All
+    state.chatFolder = folderId
+    state.showChats(BrowseSection.of(BrowseTab.Chats))
 }
 
 /**
@@ -236,14 +244,14 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
             when (row) {
                 is HomeRow.Chat -> model.request(row.chatId)
                 is HomeRow.Recent -> model.requestRecent()
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
             }
         },
         onRowSeen = { row ->
             when (row) {
                 is HomeRow.Chat -> model.rowShown(row.chatId)
                 is HomeRow.Recent -> model.requestRecent()
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
             }
         },
         onRowLeft = { row -> if (row is HomeRow.Chat) model.rowGone(row.chatId) },
@@ -559,7 +567,7 @@ internal fun HomeRowsView(
                                 // Every loaded row opens as a page of its own.
                                 onSeeAll = when {
                                     row is HomeRow.Listed -> ({ state.openList = row.listId })
-                                    row is HomeRow.MyChannels -> null
+                                    row is HomeRow.MyChannels || row is HomeRow.Folders -> null
                                     loaded && !(row is HomeRow.Recent && row.noneChosen) -> ({ openRow = row.key })
                                     else -> null
                                 },
@@ -580,7 +588,7 @@ internal fun HomeRowsView(
                                         Box(Modifier.width(sizes.card)) { LaterCell(state, record, art, onLaterArtWanted, onOpenShow = { series -> openSeries = series }) }
                                     }
                                 }
-                                is HomeRow.MyChannels -> Strip(side - 8.dp) {
+                                is HomeRow.MyChannels -> Strip(side - com.tmplayer.ui.browse.HomeTileInset) {
                                     items(row.channels, key = { "c-${it.id}" }) { chat ->
                                         val interactions = remember { MutableInteractionSource() }
                                         com.tmplayer.ui.browse.HomeChannelTile(
@@ -591,6 +599,20 @@ internal fun HomeRowsView(
                                                 .keyboardRing(interactions, MaterialTheme.shapes.large)
                                                 .homeSecondaryClick { edit?.open(row.key, row.title(s, titles)) }
                                                 .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current) { state.openChat(chat) },
+                                        )
+                                    }
+                                }
+                                is HomeRow.Folders -> Strip(side - com.tmplayer.ui.browse.HomeTileInset) {
+                                    items(row.folders, key = { "f-${it.id}" }) { folder ->
+                                        val interactions = remember { MutableInteractionSource() }
+                                        com.tmplayer.ui.browse.HomeFolderTile(
+                                            folder,
+                                            width = 128.dp,
+                                            modifier = Modifier
+                                                .clip(MaterialTheme.shapes.large)
+                                                .keyboardRing(interactions, MaterialTheme.shapes.large)
+                                                .homeSecondaryClick { edit?.open(row.key, row.title(s, titles)) }
+                                                .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current) { openFolder(state, folder.id) },
                                         )
                                     }
                                 }
@@ -740,7 +762,7 @@ private fun RowPage(
                     is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + SeriesShelf.arrange(row.more)), { row.title }, onOpenSeries)
                     is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     // No See all: every channel is in the row itself.
-                    is HomeRow.MyChannels -> emptyList()
+                    is HomeRow.MyChannels, is HomeRow.Folders -> emptyList()
                 }
             }
             val list = com.tmplayer.ui.components.rememberAheadListState()
@@ -1011,7 +1033,7 @@ private fun HomeRow.title(s: com.tmplayer.i18n.Messages, titles: Map<Long, Strin
 /** How many videos a row holds, as its "See all" says it; null when it cannot tell. */
 private fun HomeRow.countLabel(s: com.tmplayer.i18n.Messages): String? {
     val count = when (this) {
-        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.MyChannels -> total
+        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.MyChannels, is HomeRow.Folders -> total
         is HomeRow.NewEpisodes -> episodes.size
         is HomeRow.Recent -> entries.size
     }

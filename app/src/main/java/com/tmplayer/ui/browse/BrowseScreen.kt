@@ -509,7 +509,11 @@ internal fun BrowseScreen(
         .collectAsState(initial = ChatSort.Recent)
     val historyTab by remember(browseSettings) { browseSettings.historyTab.map(HistoryTab::decode) }
         .collectAsState(initial = HistoryTab.Continue)
-    val pickChatChip: (ChatPageChoice) -> Unit = { panelScope.launch { browseSettings.setChatFilter(it.key) } }
+    val pickChatChip: (ChatPageChoice) -> Unit = {
+        // Chosen on Chats: Back no longer leads to the folder's tile on Home.
+        HomeFolderReturn.opened = null
+        panelScope.launch { browseSettings.setChatFilter(it.key) }
+    }
     val pickFilter: (ChatFilter) -> Unit = { pickChatChip(ChatPageChoice(it)) }
     val pickSort: (ChatSort) -> Unit = { panelScope.launch { browseSettings.setChatSort(it.name) } }
     val pickHistory: (HistoryTab) -> Unit = { panelScope.launch { browseSettings.setHistoryTab(it.name) } }
@@ -731,6 +735,16 @@ internal fun BrowseScreen(
     // Star mode lives on the chat list: leaving it (another tab, a folder) ends the mode, and Back does.
     LaunchedEffect(tab) { if (!tab.isChats) starMode = false }
     BackHandler(enabled = starMode) { starMode = false }
+    // A folder opened from Home stays Home's only while Chats stands on it.
+    LaunchedEffect(tab) { if (!tab.onChatsPage) HomeFolderReturn.opened = null }
+    val backToFolderTile: () -> Unit = {
+        HomeFolderReturn.back()
+        onPickTab(BrowseSection.of(BrowseTab.Home))
+        query = ""
+    }
+    val fromHomeFolder = tab.onChatsPage && HomeFolderReturn.opened != null && !starMode
+    // A television's is under its bar's handlers, which would otherwise take it first.
+    BackHandler(enabled = fromHomeFolder && isTouch()) { backToFolderTile() }
     val paneOf: @Composable (BrowseSection) -> Unit = { tab ->
         val showsContinue = tab.listsVideos && historyTab == HistoryTab.Continue
         val showsWatched = tab.listsVideos && historyTab == HistoryTab.Watched
@@ -810,6 +824,12 @@ internal fun BrowseScreen(
                                     query = ""
                                 },
                                 onOpenChat = { id -> data.withStarred.firstOrNull { it.id == id }?.let(onOpenChat) },
+                                onOpenFolder = { id ->
+                                    pickChatChip(ChatPageChoice(folder = id))
+                                    HomeFolderReturn.opened = id
+                                    onPickTab(BrowseSection.of(BrowseTab.Chats))
+                                    query = ""
+                                },
                                 // Starred chats get a row each under Recently added (2026-10-23), so
                                 // with none the hint says how to add them; only once the rows are
                                 // built, since it flashed up while they were still coming in.
@@ -1234,6 +1254,8 @@ internal fun BrowseScreen(
             query = ""
             barRefocus++
         }
+        // Chats on a folder opened from Home: one Back, to that folder's tile.
+        BackHandler(enabled = fromHomeFolder && !tvSearchOpen) { backToFolderTile() }
         // "Search all chats" from a chat or the list's filter: the search page, on those words.
         val asked by SearchRequest.pending.collectAsState()
         LaunchedEffect(asked) {

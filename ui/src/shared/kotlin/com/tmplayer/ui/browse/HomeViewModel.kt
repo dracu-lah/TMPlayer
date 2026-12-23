@@ -1739,11 +1739,22 @@ fun rememberHomeRows(
             model.steady(listed)
         }
     }
+    // The folders Telegram pushed, the ones Chats shows as chips: nothing is asked for them.
+    val liveFolders by com.tmplayer.data.Td.folders.collectAsState()
+    val foldersRead by com.tmplayer.data.Td.foldersRead.collectAsState()
+    val folders = remember(liveFolders, foldersRead) {
+        // Until Telegram has said, last time's row holds its place.
+        if (!foldersRead && liveFolders.isEmpty()) {
+            model.lastRows.filterIsInstance<HomeRow.Folders>().firstOrNull()?.folders.orEmpty()
+        } else {
+            chipFolders(liveFolders)
+        }
+    }
     SideEffect {
         model.channels = channels
         HomeChannelOrder.ids = channels.map { it.id }
     }
-    val rows by produceState(model.lastRows, channels, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks) {
+    val rows by produceState(model.lastRows, channels, folders, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1826,7 +1837,7 @@ fun rememberHomeRows(
                     continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
                     recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
-                    lists = lists, hidden = hidden, upNext = upNext, channels = channels,
+                    lists = lists, hidden = hidden, upNext = upNext, channels = channels, folders = folders,
                 )
                 val rows = HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
                 emptied = rows.isEmpty() && read().any { hidden.hides(it) }
@@ -2266,6 +2277,8 @@ internal object HomeLiveMerge {
                         }
                     }
                 }
+                // Every folder has its chip on Chats whatever the lock allows; the lock holds inside it.
+                is HomeRow.Folders -> row
                 is HomeRow.NewEpisodes -> {
                     val eps = row.episodes.filter { chatItemOk(it.item) }
                     when {
