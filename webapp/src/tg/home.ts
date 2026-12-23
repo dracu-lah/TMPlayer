@@ -85,6 +85,7 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
     // Settings > Home (HomeLayout): a row that is off is not built and nothing is read for it.
     const layout = view.layout ?? ALL_ON
     const needsRecent = layout.carousel || layout.recentlyAdded
+    const off = new Set((view.off ?? []).slice(0, 2000))
     // The chats Recently added reads one by one: the added ones (HomeLayout.chosenChats), none before the picker is answered.
     const chosenWanted = !needsRecent ? [] : (view.added ?? [])
     // Looked up by id once the list is in, for those it does not carry (an archived chat).
@@ -157,7 +158,8 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
         // A chat row below the first screens waits until it has stayed on screen (HX54): a hard scroll over
         // forty rows is not forty reads. What Recently added or the carousel needs is read at once.
         const needed = new Set(plan.recentFrom ?? [])
-        const wanted = picked.filter((id) => !chosenLate.has(id))
+        // A chat's row switched off in Edit Home is not read for its row's sake.
+        const wanted = picked.filter((id) => !chosenLate.has(id) && (needed.has(id) || !off.has(`chat-${id}`)))
         const reads = wanted.filter((id, i) => i < EAGER_ROWS || needed.has(id) || shown.has(id) || asked.has(id))
         deferred = reads.length < wanted.length
         for (const id of reads) {

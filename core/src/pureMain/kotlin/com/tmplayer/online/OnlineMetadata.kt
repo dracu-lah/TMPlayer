@@ -1,5 +1,6 @@
 package com.tmplayer.online
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.MediaItem
 import com.tmplayer.i18n.Translator
 import kotlinx.coroutines.CompletableDeferred
@@ -2490,10 +2491,10 @@ class OnlineMetadata(
 
     /**
      * Where a title with no logo is kept on disk. Misses made before unfiltered retries, SVG-as-PNG,
-     * stacked logos, AniList bridging, Wikidata P154 and fanart.tv sit under older keys and are
+     * stacked logos, AniList bridging, Wikidata P154, fanart.tv and logos down to 0.5:1 sit under older keys and are
      * ignored; hits keep [logoKey], so they stay valid.
      */
-    private fun missKey(key: String): String = "logo4" + key.removePrefix("logo")
+    private fun missKey(key: String): String = "logo5" + key.removePrefix("logo")
 
     /** Whether [warmLogos] has run, so it reads the disk once a run. */
     private var logosWarm = false
@@ -2509,7 +2510,7 @@ class OnlineMetadata(
         logosWarm = true
         runCatching { cache.logos(MEMORY_ENTRIES) }.getOrNull()?.asReversed()?.forEach { (stored, answer) ->
             val key = when {
-                stored.startsWith("logo4|") -> if (answer.url == null) "logo" + stored.removePrefix("logo4") else return@forEach
+                stored.startsWith("logo5|") -> if (answer.url == null) "logo" + stored.removePrefix("logo5") else return@forEach
                 answer.url == null -> return@forEach
                 else -> stored
             }
@@ -2540,26 +2541,32 @@ class OnlineMetadata(
      * falling back to Wikidata's P154 logo when neither has one and the title's IMDb id is known.
      * One answer per title, kept in [MetadataCache.logo].
      */
-    suspend fun logo(info: MetaInfo): String? {
-        if (!store.now.enabled) return null
-        peekLogo(info)?.let { return it.url }
+    suspend fun logo(info: MetaInfo): String? = logoAnswer(info)?.url
+
+    /**
+     * [logo], telling a title that has none (a [LogoAnswer] with no url) from one not settled yet
+     * (null: offline, paused, throttled or failed), which is worth asking again.
+     */
+    suspend fun logoAnswer(info: MetaInfo): LogoAnswer? {
+        if (!store.now.enabled) return LogoAnswer(null)
+        peekLogo(info)?.let { return it }
         val lang = tmdbLanguage()
         val key = logoKey(info, lang)
         cache.logo(key)?.takeIf { it.url != null }?.let { stored ->
             logoMemory[key] = stored
-            return stored.url
+            return stored
         }
         if (storedExtras(info)?.wikidataLogo == null) {
             cache.logo(missKey(key))?.takeIf { it.url == null }?.let { stored ->
                 logoMemory[key] = stored
-                return null
+                return stored
             }
             unsetLogoUntil[key]?.let { until ->
                 if (now() < until) return null
             }
         }
         return lockFor(key).withLock {
-            logoMemory[key]?.let { return@withLock it.url }
+            logoMemory[key]?.let { return@withLock it }
             if (storedExtras(info)?.wikidataLogo == null) {
                 unsetLogoUntil[key]?.let { until ->
                     if (now() < until) return@withLock null
@@ -2580,7 +2587,7 @@ class OnlineMetadata(
                         animeTmdbLogoId(info, apiKey)
                     }
                     resolvedTmdbId = tmdbId
-                    if (!idSettled) return@withLock fanartLogoFor(info, resolvedTmdbId, ui).first ?: wikidataLogoFor(info)
+                    if (!idSettled) return@withLock second(info, resolvedTmdbId, ui)
                     if (tmdbId == null) {
                         tmdbSettled = true
                     } else {
@@ -2595,9 +2602,11 @@ class OnlineMetadata(
                         // for a title whose filtered response was empty or held only unusable marks.
                         val askedBefore = unfilteredAsked[key] == true
                         if (reply is MetaReply.Ok && picked == null && !askedBefore) {
-                            unfilteredAsked[key] = true
                             reply = retrying { tmdb.logos(apiKey, film, tmdbId, emptyList()) }
-                            if (reply is MetaReply.Ok) picked = MetaRules.logo(reply.value, ui)
+                            if (reply is MetaReply.Ok) {
+                                unfilteredAsked[key] = true
+                                picked = MetaRules.logo(reply.value, ui)
+                            }
                         }
                         when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
                             null -> {
@@ -2605,7 +2614,7 @@ class OnlineMetadata(
                                 tmdbSettled = true
                             }
                             Outcome.Nothing -> tmdbSettled = true
-                            else -> return@withLock fanartLogoFor(info, resolvedTmdbId, ui).first ?: wikidataLogoFor(info)
+                            else -> return@withLock second(info, resolvedTmdbId, ui)
                         }
                     }
                 } else if (info.provider == MetaProvider.AniList && fanart.configured && now() >= fanartPausedUntil) {
@@ -2614,12 +2623,23 @@ class OnlineMetadata(
                 }
             }
             var fanartSettled = true
-            val resolved = if (tmdbUrl != null) {
+            var resolved = if (tmdbUrl != null) {
                 tmdbUrl
             } else {
                 val (fanartUrl, faSettled) = fanartLogoFor(info, resolvedTmdbId, ui)
                 fanartSettled = faSettled
                 fanartUrl ?: wikidataLogoFor(info)
+            }
+            // A show's TheTVDB id and the IMDb id are in the extras, not yet here at the first
+            // prefetch: they are waited for before a title is written down as having no logo.
+            var complete = true
+            if (resolved == null && tmdbSettled && fanartSettled && storedExtras(info) == null) {
+                complete = runCatchingCancellable { providerExtras(info) }.getOrNull() != null
+                if (complete) {
+                    val (fanartUrl, faSettled) = fanartLogoFor(info, resolvedTmdbId, ui)
+                    fanartSettled = faSettled
+                    resolved = fanartUrl ?: wikidataLogoFor(info)
+                }
             }
             if (resolved == null && !tmdbSettled) return@withLock null
             if (resolved == null && !fanartSettled) {
@@ -2627,13 +2647,23 @@ class OnlineMetadata(
                 return@withLock null
             }
             unsetLogoUntil.remove(key)
-            val answer = LogoAnswer(resolved)
-            if (resolved != null || info.provider != MetaProvider.TvMaze) {
+            val answer = LogoAnswer(resolved, recent = resolved == null && recentTitle(info))
+            if (resolved != null || (complete && info.provider != MetaProvider.TvMaze)) {
                 cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
             }
             logoMemory[key] = answer
-            answer.url
+            answer
         }
+    }
+
+    /** What fanart.tv or Wikidata have while TMDB cannot be asked: their logo, or not settled. */
+    private suspend fun second(info: MetaInfo, tmdbId: String?, ui: String): LogoAnswer? =
+        (fanartLogoFor(info, tmdbId, ui).first ?: wikidataLogoFor(info))?.let { LogoAnswer(it) }
+
+    /** Whether [info] came out this year or the last. */
+    private fun recentTitle(info: MetaInfo): Boolean {
+        val year = info.year ?: return false
+        return year >= 1970 + (now() / YEAR_MS).toInt() - 1
     }
 
     private suspend fun keylessAnimeTmdbId(info: MetaInfo): String? {
@@ -2806,6 +2836,8 @@ class OnlineMetadata(
         /** Pictures fetched at once: a row's worth on screen, and few enough to leave the video its line. */
         const val IMAGE_PARALLEL = 6
         private const val MEMORY_ENTRIES = 600
+        /** A mean calendar year, near enough to tell this year's titles. */
+        private const val YEAR_MS = 31_556_952_000L
 
         /** Pickers' lists kept for this run: a few dozen opened by hand, never a tile's. */
         private const val CHOICES_MEMORY_ENTRIES = 24

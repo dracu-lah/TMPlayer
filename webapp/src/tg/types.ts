@@ -135,6 +135,10 @@ export interface ChatItem {
     self: boolean
     /** In Telegram's archive: listed by `archivedChats`, never by `chats`. */
     archived?: boolean
+    /** A channel: Telegram marks it 18+. */
+    sensitive?: boolean
+    /** A channel: this account created it. */
+    owned?: boolean
 }
 
 /** A chat list loaded part way: what has come so far, sent as `chats` runs. */
@@ -340,6 +344,8 @@ export interface HomeView extends ListView {
     /** Continue watching's videos, the latest first. */
     resumes: ResumeMark[]
     starred: number[]
+    /** Home's rows switched off by key (Edit Home): a chat's row among them is not read for itself. */
+    off?: string[]
     /** Settings > Home: which rows are built (the apps' HomeLayout). Recently added reads the added chats (`added`) once there are any. */
     layout: {
         carousel: boolean
@@ -356,8 +362,8 @@ export interface HomeView extends ListView {
 /** One row of Home, as the app builds it (WebRules' home). A row not `loaded` is still waiting for Telegram. */
 export interface HomeRow {
     key: string
-    /** 'list': one of the viewer's named lists (HX43), built in the page from the lists it keeps. */
-    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folders'
+    /** 'list': one of the viewer's named lists (HX43), built in the page from the lists it keeps; 'folders', 'channels' and 'carousel' are the page's too. */
+    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folders' | 'channels' | 'carousel'
     /** A named list's row: the list's id. */
     listId?: string
     /** A starred chat's row: the chat, and its name. */

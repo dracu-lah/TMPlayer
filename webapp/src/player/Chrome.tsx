@@ -106,11 +106,13 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     listen('ratechange', () => setRate(v.playbackRate))
     v.textTracks.addEventListener('addtrack', readSubs)
     v.textTracks.addEventListener('change', readSubs)
+    v.textTracks.addEventListener('removetrack', readSubs)
     const resize = new ResizeObserver(() => setWidth(c.root.clientWidth))
     resize.observe(c.root)
     onCleanup(() => {
         v.textTracks.removeEventListener('addtrack', readSubs)
         v.textTracks.removeEventListener('change', readSubs)
+        v.textTracks.removeEventListener('removetrack', readSubs)
         resize.disconnect()
     })
 
@@ -1198,7 +1200,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                     </Pick>
                 </Match>
                 <Match when={up() === 'subtitles'}>
-                    <Pick title={t('tracks.subtitles')} panel={inPanel()} onBack={panelBack('more')}>
+                    <Pick title={t('tracks.subtitles')} note={c.pictureSubs() ? t('web.needs_app_picture_subtitles') : undefined} panel={inPanel()} onBack={panelBack('more')}>
                         <Choice text={t('common.off')} on={!subOn()} phone={phone()} onClick={() => (pickSub(null), setSheet(null))} />
                         <For each={subs()}>{(tt, i) => <Choice text={subLabel(tt, i())} on={subOn() === tt} phone={phone()} onClick={() => (pickSub(tt), setSheet(null))} />}</For>
                         <Show when={!phone()}><hr /></Show>

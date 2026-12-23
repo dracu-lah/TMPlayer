@@ -1,8 +1,6 @@
 # M2: bare motion left before MS-1. Only shrinks; delete with the task.
 webapp/src/screens/series.css 1
 webapp/src/styles.css 41
-webapp/src/tg/media.ts 2
-webapp/src/tg/worker.ts 1
 webapp/src/tv/tv.css 2
 webapp/src/ui/feedback.css 3
 webapp/src/ui/motion.ts 1

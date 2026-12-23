@@ -39,6 +39,11 @@ LOWH264="-c:v libx264 -preset veryfast -b:v 60k -g 25 -pix_fmt yuv420p -c:a aac 
 ffmpeg $q $LONG $out $LOWH264 chapters.mkv
 ffmpeg $q $LONG $out $LOWH264 -movflags +faststart chapters.mp4
 rm chapters.txt
+# 60 s of H.264 in an MKV with its own subtitles (embedsubs.spec.ts): English SubRip, marked default, and Hebrew ASS.
+printf '1\n00:00:01,000 --> 00:00:30,000\nHarbour lights\n\n2\n00:00:45,000 --> 00:00:59,000\nThe tide is in\n' > subs.srt
+printf '[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:30.00,Default,,0,0,0,,{\\an8}\xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d OK.\n' > subs.ass
+ffmpeg $q -f lavfi -i testsrc2=size=320x180:rate=25:duration=60 -f lavfi -i sine=frequency=440:duration=60:sample_rate=48000 -i subs.srt -i subs.ass -map 0 -map 1 -map 2 -map 3 $out $LOWH264 -c:s:0 srt -c:s:1 ass -metadata:s:s:0 language=eng -metadata:s:s:1 language=heb -disposition:s:0 default -disposition:s:1 0 subbed.mkv
+rm subs.srt subs.ass
 # An AVI whose header is cut off after the first 4 KiB: FFmpeg cannot read it.
 head -c 4096 divx3.avi > broken.avi
 ffmpeg $q -f lavfi -i testsrc2=size=160x240:rate=1 -frames:v 1 -q:v 6 $out thumb.jpg

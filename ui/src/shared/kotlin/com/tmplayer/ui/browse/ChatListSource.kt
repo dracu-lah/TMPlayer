@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import com.tmplayer.data.Account
 import com.tmplayer.data.AuthState
+import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.ChatSync
@@ -9,11 +10,16 @@ import com.tmplayer.data.FolderMembership
 import com.tmplayer.data.Td
 import com.tmplayer.data.TdSession
 import dev.g000sha256.tdl.dto.ChatListArchive
+import dev.g000sha256.tdl.dto.ChatListFolder
 import dev.g000sha256.tdl.dto.ChatListMain
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 
 /**
  * Where [ChatListViewModel] reads the chat list from: TDLib ([TdChatListSource]) in the apps, a
@@ -31,6 +37,12 @@ interface ChatListSource {
 
     /** The ids of the account's folders. */
     fun folderIds(): List<Int>
+
+    /** The account's folders as last listed; empty before Telegram has said. */
+    fun folderSummaries(): List<ChatFolderSummary> = emptyList()
+
+    /** Each folder list Telegram sends, an empty one meaning there are none; nothing before the first. */
+    val folderLists: Flow<List<ChatFolderSummary>> get() = emptyFlow()
 }
 
 /** A chat's new place in the main list ([archived] false) or the archive; [order] 0 is out of it. */
@@ -46,6 +58,12 @@ interface ChatListSession {
     suspend fun sync(limit: Int, known: List<ChatSummary>, only: Set<Long>?): ChatSync
     suspend fun order(limit: Int): List<Long>
     suspend fun membership(): FolderMembership
+
+    /** [membership] of these folders only, for the ones [folderChanges] named. */
+    suspend fun folderMembers(ids: Set<Int>): FolderMembership = membership()
+
+    /** The id of a folder a chat entered, left or moved in, each time TDLib says so. */
+    val folderChanges: Flow<Int> get() = emptyFlow()
     /** Throws what Telegram refused it with, a flood wait included. */
     suspend fun summary(chatId: Long): ChatSummary?
 
@@ -69,6 +87,11 @@ object TdChatListSource : ChatListSource {
     }
 
     override fun folderIds(): List<Int> = Td.folders.value.map { it.id }
+
+    override fun folderSummaries(): List<ChatFolderSummary> = Td.folders.value
+
+    override val folderLists get() = combine(Td.foldersRead, Td.folders) { read, folders -> folders.takeIf { read } }
+        .filterNotNull()
 }
 
 private class TdChatListSession(private val session: TdSession) : ChatListSession {
@@ -86,6 +109,13 @@ private class TdChatListSession(private val session: TdSession) : ChatListSessio
     override suspend fun order(limit: Int) = repository.chatOrder(limit)
     override suspend fun membership() = repository.folderMembership()
     override suspend fun summary(chatId: Long) = repository.summaryOrThrow(chatId)
+    override suspend fun folderMembers(ids: Set<Int>) = repository.folderMembership(ids)
+
+    override val folderChanges get() = merge(
+        client.chatAddedToListUpdates.mapNotNull { (it.chatList as? ChatListFolder)?.chatFolderId },
+        client.chatRemovedFromListUpdates.mapNotNull { (it.chatList as? ChatListFolder)?.chatFolderId },
+        client.chatPositionUpdates.mapNotNull { (it.position.list as? ChatListFolder)?.chatFolderId },
+    )
 
     override val titles get() = client.chatTitleUpdates.map { it.chatId to it.title }
     override val photos get() = client.chatPhotoUpdates.map {

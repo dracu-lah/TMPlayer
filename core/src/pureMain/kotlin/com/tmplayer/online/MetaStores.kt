@@ -68,6 +68,8 @@ object MetaKeep {
     /** An answer whose secondary step (images, find bridge) failed lives 6 h, not 60 days (T1.27). */
     const val INCOMPLETE_TTL_MS = 6L * 60 * 60 * 1000
     const val MISS_TTL_MS = 7 * DAY_MS
+    /** A logo miss for a title of this year or the last: its logo is often uploaded days after it is out. */
+    const val LOGO_MISS_NEW_TTL_MS = DAY_MS
     const val SKIP_FOUND_TTL_MS = 30 * DAY_MS
     const val SKIP_MISS_TTL_MS = 3 * DAY_MS
 
