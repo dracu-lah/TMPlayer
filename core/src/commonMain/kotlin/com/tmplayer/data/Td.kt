@@ -187,6 +187,9 @@ object Td {
      */
     private val foreground = MutableStateFlow(true)
 
+    /** Whether the app is on screen, for a log line. */
+    val inView: Boolean get() = foreground.value
+
     /** Bumped each time the app comes back into view, so the [unreachable] count starts afresh. */
     private val foregroundEpoch = MutableStateFlow(0)
 
@@ -1696,11 +1699,23 @@ object Td {
      * wait out its 60 s ([com.tmplayer.player.DownloadWindow.wakeNeedsReconnect]).
      */
     fun onWake(awayMs: Long, nowMs: Long = System.currentTimeMillis()) {
-        if (!com.tmplayer.player.DownloadWindow.wakeNeedsReconnect(awayMs, nowMs - lastWakeAtMs)) return
+        val flowing = StreamPulse.flowing(nowMs, Accounts.stamp)
+        if (!com.tmplayer.player.DownloadWindow.wakeNeedsReconnect(awayMs, nowMs - lastWakeAtMs, flowing)) return
         val td = current ?: return
         if (_auth.value !is AuthState.Ready) return
         lastWakeAtMs = nowMs
         Logger.i(TAG, "woke after ${awayMs / 1000} s; asking TDLib to reconnect")
+        scope.launch { tellNetworkType(td, force = true) }
+    }
+
+    /**
+     * Every connection dropped and opened again, for a download whose bytes stopped (BG-1b). The
+     * network type told again and nothing else: [retryConnecting] also clears the banners.
+     */
+    fun reopenConnections(reason: String) {
+        val td = current ?: return
+        if (_auth.value !is AuthState.Ready) return
+        Logger.i(TAG, "reopening connections: $reason")
         scope.launch { tellNetworkType(td, force = true) }
     }
 

@@ -751,6 +751,7 @@ class GarbageInputTest {
                 RemedyMemory.decode("$text=$text|$text|$text|$text|$text|20400|$text~$text~$text", 20_400).encode()
             }
             survive("DownloadRequest.decodeAll", text) { DownloadRequest.decodeAll(text) }
+            survive("DownloadBusy.decode", text) { DownloadBusy.decode(text) }
             survive("RecentSearches.decode", text) { RecentSearches.decode(text) }
             survive("AddedChats.hiddenIds", text) {
                 val hidden = AddedChats.hiddenIds(text)

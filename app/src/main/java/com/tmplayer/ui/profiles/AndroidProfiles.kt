@@ -73,6 +73,9 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
         withTimeoutOrNull(PAUSE_WAIT_MS) {
             while (downloading()) delay(50)
         }
+        // The rows stopped, but the service's write of that may still be to come, and after the
+        // switch it is dropped: written here, while the old profile's store is the open one.
+        OfflineDownloads.persistQueue(SettingsStore(app))
     }
 
     override suspend fun switchCancelled() {

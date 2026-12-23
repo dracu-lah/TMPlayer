@@ -77,10 +77,11 @@ object DownloadWindow {
 
     /**
      * Whether coming back after [awayMs] tells TDLib the network again: away more than 30 s, and
-     * not already done within the last 30 s ([sinceLastWakeMs]). Negative input never does.
+     * not already done within the last 30 s ([sinceLastWakeMs]). Negative input never does, and
+     * neither does a line whose bytes still arrive ([flowing]): telling TDLib drops every connection.
      */
-    fun wakeNeedsReconnect(awayMs: Long, sinceLastWakeMs: Long): Boolean =
-        awayMs > WAKE_AWAY_MS && sinceLastWakeMs > WAKE_AWAY_MS
+    fun wakeNeedsReconnect(awayMs: Long, sinceLastWakeMs: Long, flowing: Boolean = false): Boolean =
+        !flowing && awayMs > WAKE_AWAY_MS && sinceLastWakeMs > WAKE_AWAY_MS
 
     const val WAKE_AWAY_MS = 30_000L
     const val NUDGE_IDLE_MS = 8_000L
