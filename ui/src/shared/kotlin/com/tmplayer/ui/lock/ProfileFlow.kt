@@ -1,5 +1,6 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1473,10 +1474,12 @@ fun ProfileFlowScreen(flow: ProfileFlow, list: AccountList, signInStep: Boolean)
                 ),
                 onDismiss = { flow.back(stage.id) },
                 extra = {
+                    val deletePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Row(
                         Modifier
                             .padding(top = 16.dp)
-                            .toggleable(value = deleteDownloads, role = Role.Checkbox, onValueChange = { deleteDownloads = it }),
+                            .tvPressScale(deletePress)
+                            .toggleable(interactionSource = deletePress, indication = androidx.compose.foundation.LocalIndication.current, value = deleteDownloads, role = Role.Checkbox, onValueChange = { deleteDownloads = it }),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TmCheckbox(checked = deleteDownloads, onCheckedChange = null)

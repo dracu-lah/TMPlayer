@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.rememberPressSink
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.tmplayer.ui.theme.focusRingOnTv
@@ -452,10 +453,10 @@ private fun BarTab(
     val focused by interactions.collectIsFocusedAsState()
     val pressed by interactions.collectIsPressedAsState()
     val still = rememberReducedMotion() || Motion.reduced
+    val sink = rememberPressSink(interactions, Motion.PressScale)
     val scale by animateFloatAsState(
         when {
             still -> 1f
-            pressed -> Motion.PressScale
             // No growth under focus: the fill and the ring mark it inside the 48 dp rect, as the rail's items do.
             else -> 1f
         },
@@ -488,8 +489,8 @@ private fun BarTab(
             Modifier
                 .height(CLUSTER_ITEM)
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scale * sink.value
+                    scaleY = scale * sink.value
                 }
                 .onGloballyPositioned { highlight.place(label, it) }
                 .clip(pill)
@@ -555,10 +556,10 @@ private fun ProfileButton(
     val pressed by interactions.collectIsPressedAsState()
     val still = rememberReducedMotion() || Motion.reduced
     val lit = focused || open
+    val sink = rememberPressSink(interactions, Motion.PressScale)
     val scale by animateFloatAsState(
         when {
             still -> 1f
-            pressed -> Motion.PressScale
             lit -> PROFILE_FOCUS_SCALE
             else -> 1f
         },
@@ -590,7 +591,7 @@ private fun ProfileButton(
                     if (ring > 0f) {
                         val width = RING_WIDTH.toPx()
                         // The picture's edge as it is now, so no gap shows, with reduced motion either.
-                        val inner = CLUSTER_ITEM.toPx() / 2f * scale
+                        val inner = CLUSTER_ITEM.toPx() / 2f * scale * sink.value
                         val halo = HALO_WIDTH.toPx()
                         drawCircle(ground.copy(alpha = 0.7f * ring), radius = inner + width + halo / 2f, center = center, style = Stroke(halo))
                         drawCircle(accent.copy(alpha = ring), radius = inner + width / 2f, center = center, style = Stroke(width))
@@ -613,8 +614,8 @@ private fun ProfileButton(
                 Modifier
                     .size(CLUSTER_ITEM)
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                        scaleX = scale * sink.value
+                        scaleY = scale * sink.value
                     }
                     .clip(CircleShape),
             ) { AccountPicture(account, profile) }

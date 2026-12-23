@@ -1,21 +1,13 @@
 package com.tmplayer.ui.browse
 
-import com.tmplayer.ui.components.edgeFade
-import com.tmplayer.ui.components.bottomFade
-import com.tmplayer.ui.components.WithinMargins
-import com.tmplayer.ui.components.StepList
-import com.tmplayer.ui.theme.rememberFocusScale
-import com.tmplayer.ui.components.glideJumps
-import com.tmplayer.ui.theme.focusScale
-import com.tmplayer.ui.theme.focusStrokeWidth
-import com.tmplayer.ui.components.dropStaleArrowRepeats
-import com.tmplayer.ui.components.keepTopInSight
-import com.tmplayer.ui.components.pageKeys
-import com.tmplayer.ui.components.pageTile
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -23,8 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,13 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.BringIntoViewSpec
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -52,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,13 +60,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.AllChatsSearch
@@ -89,23 +77,38 @@ import com.tmplayer.data.KidsLock
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ResultGroup
 import com.tmplayer.data.SearchChatType
-import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchFilters
+import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.SlowAnswerNotice
+import com.tmplayer.ui.components.StepList
+import com.tmplayer.ui.components.TvKeyboard
 import com.tmplayer.ui.components.TvSearchField
+import com.tmplayer.ui.components.WithinMargins
+import com.tmplayer.ui.components.bottomFade
+import com.tmplayer.ui.components.dropStaleArrowRepeats
+import com.tmplayer.ui.components.edgeFade
+import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.holdable
+import com.tmplayer.ui.components.keepTopInSight
+import com.tmplayer.ui.components.pageKeys
+import com.tmplayer.ui.components.pageTile
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.softVerticalEdges
 import com.tmplayer.ui.components.rememberVoiceSearch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Motion
-import com.tmplayer.ui.components.TvKeyboard
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
+import com.tmplayer.ui.theme.focusScale
+import com.tmplayer.ui.theme.focusStrokeWidth
+import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import com.tmplayer.ui.components.SlowAnswerNotice
 
 /**
  * The television's search across every chat (CP73), the page the rail's Search opens and the
@@ -343,8 +346,10 @@ internal fun TvSearchScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
                         .pageKeys(grid, pageTiles)
                         .testTag("search-results")
-                        // Melts into the page while more follows, never a hard line through a card.
-                        .bottomFade({ grid.canScrollForward }, CARD_CLEARANCE, Tone.background),
+                        // Melts into the page while more follows, never a hard line through a card, and at
+                        // the top once scrolled. The focused item stands [CARD_CLEARANCE] in: never faded.
+                        .bottomFade({ grid.canScrollForward }, CARD_CLEARANCE, Tone.background)
+                        .softVerticalEdges(Tone.background, CARD_CLEARANCE, atTop = { grid.canScrollBackward }),
                     // Under the top bar, which names the page and carries the clock, the field leads.
                     contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -1039,6 +1044,7 @@ private fun MicOrb(onClick: () -> Unit, modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .size(64.dp)
+                .pressScale(interactions)
                 .clip(CircleShape)
                 .background(fill)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick),
@@ -1083,6 +1089,7 @@ private fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, p
                 scaleY = scale
             }
             .height(48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(fill)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
@@ -1106,6 +1113,7 @@ private fun ChatCard(chat: ChatSummary, reduced: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .width(112.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1149,6 +1157,7 @@ private fun PosterCard(
     Box(
         Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(RoundedCornerShape(12.dp))
             .border(if (focused) focusStrokeWidth(3.dp) else 0.dp, if (focused) Tone.accent else Color.Transparent, RoundedCornerShape(12.dp))
             .pageTile(pageTiles, group.key)

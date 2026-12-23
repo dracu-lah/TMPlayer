@@ -9,7 +9,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** When Home offers to turn them off, and that every language names the setting and the card. */
+/** When Home offers the recommended settings, and that every language names the setting and the card. */
 class EffectsNoticeTest {
 
     @Test
@@ -26,8 +26,8 @@ class EffectsNoticeTest {
         val en = Translator.english()
         for (language in Languages.all) {
             val s = Translator.load(language.tag)
-            val lines = listOf(s.settingsEffects, s.settingsEffectsCardBody, s.effectsDetail(Effects.Full, false), s.effectsDetail(Effects.Full, true), s.effectsDetail(Effects.Off, false))
-            assertTrue(language.tag, (lines + s.settingsEffectsCardOff + s.settingsEffectsCardKeep).all { it.isNotBlank() })
+            val lines = listOf(s.settingsEffects, s.settingsEffectsCardBody, s.effectsDetail(Effects.Full, false), s.effectsDetail(Effects.Full, true))
+            assertTrue(language.tag, (lines + s.settingsEffectsCardUse).all { it.isNotBlank() })
             assertFalse(language.tag, lines.any { '\u2013' in it || '\u2014' in it })
             if (language.tag != Languages.ENGLISH) assertNotEquals(language.tag, en.settingsEffectsCardBody, s.settingsEffectsCardBody)
         }

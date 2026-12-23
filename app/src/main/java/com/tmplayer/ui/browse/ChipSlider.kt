@@ -91,7 +91,7 @@ internal fun Modifier.chipSlot(selected: Boolean): Modifier {
 @Composable
 internal fun ChipSliderBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val slider = remember { ChipSlider() }
-    // The pill slides with animations on; Off puts it there.
+    // Only Full slides the pill; Subtle fades it in at the new chip, Off puts it there.
     val motion = com.tmplayer.ui.theme.rememberMotion()
     val x = remember { Animatable(0f) }
     val width = remember { Animatable(0f) }
@@ -107,8 +107,9 @@ internal fun ChipSliderBox(modifier: Modifier = Modifier, content: @Composable (
             }
             middle = rect.center.y
             if (!placed || motion != com.tmplayer.data.Effects.Full) {
-                // The first chip chosen (or any, with animations off): the pill is simply there.
+                // The first chip chosen (or any, with less motion): the pill is simply there.
                 placed = true
+                if (motion == com.tmplayer.data.Effects.Subtle) shown.snapTo(0f)
                 x.snapTo(rect.left)
                 width.snapTo(rect.width)
                 shown.animateTo(1f, Motion.fade(motion))

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.data.Effects
 import com.tmplayer.ui.components.EdgeStep
 import com.tmplayer.ui.theme.rememberMotion
@@ -189,7 +190,7 @@ internal fun TvAccountSheet(
                 AnimatedVisibility(
                     visible = shown,
                     modifier = Modifier.align(Alignment.CenterEnd),
-                    // Slides with animations on; Off stands.
+                    // Full slides; Subtle only fades.
                     enter = when {
                         reduced -> fadeIn(tween(0))
                         slides -> slideInHorizontally(tween(SHEET_IN_MS)) { it }
@@ -429,6 +430,7 @@ private fun SheetRow(
             .fillMaxWidth()
             .height(TV_SHEET_ROW)
             .focusRequester(own)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(background)
             .focusRingOnTv(focused, shape)

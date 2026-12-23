@@ -1040,6 +1040,7 @@ internal fun HomePane(
                                             chat,
                                             width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
                                             focused = focused.takeUnless { touch },
+                                            press = com.tmplayer.ui.components.rememberPressSink(interactions, com.tmplayer.ui.components.Micro.PillPressScale),
                                             modifier = Modifier
                                                 .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                 .homeTilePlace(touch, focused)
@@ -1058,6 +1059,7 @@ internal fun HomePane(
                                                 folder,
                                                 width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
                                                 focused = focused.takeUnless { touch },
+                                                press = com.tmplayer.ui.components.rememberPressSink(interactions, com.tmplayer.ui.components.Micro.PillPressScale),
                                                 modifier = Modifier
                                                     .then(if (isFirst && folder === row.folders.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                     .then(if (folder.id == landing) Modifier.focusRequester(landingFocus) else Modifier)
@@ -1303,7 +1305,15 @@ internal fun HomePane(
             // The banner first when there is one: the top of the page is where the remote starts,
             // and a ring on a card under a whole banner was a second thing that looked selected.
             val onBanner = carousel && !featured.isNullOrEmpty() && tvPlayFocus != null && !continueLeads
-            val _ = runCatching { if (onBanner) tvPlayFocus!!.requestFocus() else first.requestFocus() }
+            val target = if (onBanner) tvPlayFocus!! else first
+            val _ = runCatching { target.requestFocus() }
+            // A row of channel or folder tiles is composed a frame after the list: ask again until one
+            // holds the remote, or the first key press only wakes the focus.
+            for (frame in 0 until RESTORE_FRAMES) {
+                if (focusedSpot[0] != null || keyed[0]) break
+                withFrameNanos { }
+                val _ = runCatching { target.requestFocus() }
+            }
             // The focused row asks to be brought into view with room round it, which scrolled the
             // carousel above it half away; Home opens at its top, the carousel whole over the row.
             if (carousel) {
@@ -2158,11 +2168,8 @@ private fun SeeAllLink(label: String, onClick: () -> Unit, modifier: Modifier = 
     val pressed by interactions.collectIsPressedAsState()
     val lit = focused || pressed
     val still = com.tmplayer.ui.theme.rememberReducedMotion() || com.tmplayer.ui.theme.Motion.reduced
-    val scale by com.tmplayer.ui.theme.rememberFocusScale(
-        !still && (focused || pressed),
-        if (pressed) com.tmplayer.ui.theme.Motion.PressScale else com.tmplayer.ui.theme.focusScale,
-        "seeAllScale",
-    )
+    val scale by com.tmplayer.ui.theme.rememberFocusScale(!still && focused, com.tmplayer.ui.theme.focusScale, "seeAllScale")
+    val sink = com.tmplayer.ui.components.rememberPressSink(interactions, com.tmplayer.ui.theme.Motion.PressScale)
     val ink by androidx.compose.animation.animateColorAsState(
         if (lit) Tone.accent else Tone.muted,
         com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
@@ -2176,8 +2183,8 @@ private fun SeeAllLink(label: String, onClick: () -> Unit, modifier: Modifier = 
     Row(
         modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = scale * sink.value
+                scaleY = scale * sink.value
             }
             .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp)

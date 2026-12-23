@@ -533,8 +533,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(chats, key = { it.id }) { chat ->
+                    val chatPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Column(
-                        Modifier.width(labelWidth).clip(RoundedCornerShape(12.dp)).clickable { onOpenChat(chat) }.padding(vertical = 4.dp),
+                        Modifier.pressScale(chatPress, Micro.PillPressScale).width(labelWidth).clip(RoundedCornerShape(12.dp)).clickable(interactionSource = chatPress, indication = androidx.compose.foundation.LocalIndication.current) { onOpenChat(chat) }.padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         ChatAvatar(ChatBrief.of(chat), 56.dp)
@@ -570,6 +571,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
                     .then(if (com.tmplayer.ui.theme.Motion.reduced) Modifier else Modifier.animateItem())
                     .fillMaxWidth()
                     .secondaryPress { onRemove(entry) }
+                    // no-press: touch row: the ripple is the recipe
                     .combinedClickable(onClick = { onPick(entry) }, onLongClick = { onRemove(entry) })
                     .padding(start = 16.dp, end = 4.dp)
                     .height(48.dp),
@@ -596,6 +598,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
         items(continueWatching, key = { "empty-c-${it.chatId}_${it.messageId}" }, contentType = { "empty-continue" }) { record ->
             val item = continueArt(record)
             Row(
+                // no-press: touch row: the ripple is the recipe
                 Modifier.fillMaxWidth().clickable { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) { onResume(record) } }.padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -752,6 +755,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
             val shown = if (allChats || state.chatsFirst) chatMatches else chatMatches.take(GlobalSearch.CHAT_PREVIEW)
             items(shown, key = { "res-chat-${it.id}" }, contentType = { "res-chat" }) { chat ->
                 Row(
+                    // no-press: touch row: the ripple is the recipe
                     Modifier.fillMaxWidth().clickable { onOpenChat(chat) }.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -956,6 +960,7 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.ResultCardRow(
             .then(if (animate && !com.tmplayer.ui.theme.Motion.reduced) Modifier.animateItem(placementSpec = null, fadeOutSpec = null) else Modifier)
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(12.dp))
+            // no-press: touch row: the ripple is the recipe
             .clickable { com.tmplayer.ui.components.SensitiveGate.openOrReveal(group.asItem()) { onOpenGroup(group) } },
         // A film with progress resumes from its card; a show's page picks its episode.
         trailing = if (group.isShow) null else {
@@ -1065,6 +1070,7 @@ private fun TopicRow(hit: TopicHit, chat: ChatBrief?, onClick: () -> Unit) {
     val s = LocalStrings.current
     val empty = !hit.topic.hasVideos
     Row(
+        // no-press: touch row: the ripple is the recipe
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1098,6 +1104,7 @@ internal fun SwitchLine(label: String, on: Boolean, onChange: (Boolean) -> Unit)
     Row(
         Modifier
             .fillMaxWidth()
+            // no-press: touch row: the ripple is the recipe
             .toggleable(value = on, role = Role.Switch) { tick(it); onChange(it) }
             .padding(horizontal = 16.dp)
             .heightIn(min = 56.dp),

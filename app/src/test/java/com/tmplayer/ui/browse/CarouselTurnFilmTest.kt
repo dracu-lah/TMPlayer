@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The television carousel's turn frame by frame: the picture cross-fades and the page's tint glides
- * at Full. With WRITE_SHOTS=1 the frames go to
+ * at Full, and are over in a short fade at Subtle. With WRITE_SHOTS=1 the frames go to
  * `design/motion-2026-12-23/carousel/` as one strip per level.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -128,6 +128,15 @@ class CarouselTurnFilmTest {
         assertNotEquals(frames[1].picture(), frames[4].picture())
         assertNotEquals(frames[1].tint(), frames[2].tint())
         assertNotEquals(frames[2].tint(), frames[4].tint())
+    }
+
+    @Test
+    fun `subtle is over in a short fade`() {
+        val frames = turn(Effects.Subtle, listOf(48L, 300, 480))
+        write("tv-subtle-48-300-480ms", frames)
+        assertNotEquals(frames[0].picture(), frames[1].picture())
+        assertEquals(frames[1].picture(), frames[2].picture())
+        assertEquals(frames[1].tint(), frames[2].tint())
     }
 
     @Test

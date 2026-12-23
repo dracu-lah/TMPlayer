@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -316,6 +317,7 @@ fun RoundAction(
             modifier
                 .then(requester)
                 .heightIn(min = 48.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .background(
                     when {
@@ -354,6 +356,7 @@ fun RoundAction(
             .then(requester)
             .width(RoundActionWidth)
             .clip(RoundedCornerShape(Corner.Medium))
+            // press: the round button inside sinks
             .clickable(interactionSource = interactions, indication = if (enabled) LocalIndication.current else null, enabled = !ghost, role = Role.Button) {
                 if (enabled) {
                     toggles?.let(tick)
@@ -481,6 +484,7 @@ fun Synopsis(
             .focusRing(focused, shape, filled = false)
             .then(
                 if (pressable) {
+                    // no-press: the words open out, no button
                     Modifier.clickable(interactionSource = interactions, indication = if (tv) null else LocalIndication.current, role = Role.Button) { open = !open }
                 } else {
                     Modifier
@@ -607,6 +611,7 @@ internal fun ResumeLine(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .pressScale(interactions, Micro.PillPressScale)
                             .clip(CircleShape)
                             .background(
                                 when {
@@ -650,6 +655,7 @@ internal fun ResumeLine(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
+                        .pressScale(interactions, Micro.PillPressScale)
                         .clip(CircleShape)
                         .background(
                             when {
@@ -931,6 +937,7 @@ private fun FlatPriorityAction(
                 },
             )
             .focusRing(focused, RoundedCornerShape(Corner.Medium))
+            // press: the disc inside sinks
             .clickable(
                 interactionSource = interactions,
                 indication = if (item.enabled && !item.ghost) LocalIndication.current else null,
@@ -1052,6 +1059,7 @@ internal fun DetailMoreSheet(
                         color = if (pillFocused) Tone.onFocusFill else Tone.text,
                         modifier = Modifier
                             .focusRequester(backPill)
+                            .pressScale(pillInteractions, Micro.PillPressScale)
                             .clip(pillShape)
                             .background(if (pillFocused) Tone.focusFill else Color.Transparent)
                             .focusRing(pillFocused, pillShape)
@@ -1150,6 +1158,7 @@ private fun DetailMoreLine(
         modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(
                 when {

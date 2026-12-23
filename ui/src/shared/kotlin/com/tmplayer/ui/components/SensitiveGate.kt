@@ -182,6 +182,7 @@ fun SensitiveChip(modifier: Modifier = Modifier) {
 /** The chip over a hidden backdrop; a finger or a click on it reveals the video, a remote reaches the reveal from the card. */
 @Composable
 fun SensitiveBackdropChip(item: MediaItem, modifier: Modifier = Modifier) {
+    // no-press: a chip over a picture, touch only
     SensitiveChip(if (isTouch()) modifier.clickable { SensitiveGate.reveal(item) } else modifier)
 }
 

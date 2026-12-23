@@ -108,6 +108,7 @@ class NextUpCard(
             setTextColor(context.getColor(R.color.accent))
             isAllCaps = false
             setOnClickListener { action() }
+            pressSinks()
             if (tv) {
                 textSize = 16f
                 background = StateListDrawable().apply {

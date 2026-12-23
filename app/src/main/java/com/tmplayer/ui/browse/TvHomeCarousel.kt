@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.focusRingOnHighContrast
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.Spacer
@@ -649,6 +651,7 @@ internal fun TvDetailsPill(label: String, onClick: () -> Unit, modifier: Modifie
         modifier
             .widthIn(min = HERO_HOME_MIN_WIDTH, max = HERO_HOME_MAX_WIDTH)
             .heightIn(min = HERO_PILL_HEIGHT)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)

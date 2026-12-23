@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -1018,11 +1020,13 @@ class TrackPickerFragment : Fragment() {
             }
             host.soundEverywhere?.takeUnless { subtitles }?.let { on ->
                 val tick = com.tmplayer.ui.components.rememberToggleTick()
+                val soundPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .toggleable(value = on, role = Role.Switch) { next -> tick(next); host.setSoundEverywhere(next); onInPlace() }
+                        .tvPressScale(soundPress)
+                        .toggleable(interactionSource = soundPress, indication = androidx.compose.foundation.LocalIndication.current, value = on, role = Role.Switch) { next -> tick(next); host.setSoundEverywhere(next); onInPlace() }
                         .padding(horizontal = ADJUST_PAD),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1043,11 +1047,13 @@ class TrackPickerFragment : Fragment() {
             ChoiceSection(L.tracksSectionLook)
             host.subtitleThisVideo?.let { own ->
                 val scopeTick = com.tmplayer.ui.components.rememberToggleTick()
+                val subtitlePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .toggleable(value = own, role = Role.Switch) { on -> scopeTick(on); host.setSubtitleThisVideo(on); onInPlace() }
+                        .tvPressScale(subtitlePress)
+                        .toggleable(interactionSource = subtitlePress, indication = androidx.compose.foundation.LocalIndication.current, value = own, role = Role.Switch) { on -> scopeTick(on); host.setSubtitleThisVideo(on); onInPlace() }
                         .padding(horizontal = ADJUST_PAD),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1133,11 +1139,13 @@ class TrackPickerFragment : Fragment() {
             Segments(SubtitleFace.entries.map { it.label }, SubtitleFace.entries.indexOf(style.face)) {
                 change(host.subtitleStyleNow().copy(face = SubtitleFace.entries[it]))
             }
+            val boldPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .toggleable(value = style.bold, role = Role.Switch) { on -> boldTick(on); change(host.subtitleStyleNow().copy(bold = on)) }
+                    .tvPressScale(boldPress)
+                    .toggleable(interactionSource = boldPress, indication = androidx.compose.foundation.LocalIndication.current, value = style.bold, role = Role.Switch) { on -> boldTick(on); change(host.subtitleStyleNow().copy(bold = on)) }
                     .padding(horizontal = ADJUST_PAD),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1166,6 +1174,7 @@ class TrackPickerFragment : Fragment() {
         ) {
             SubtitleColour.entries.forEach { colour ->
                 val chosen = colour == selected
+                val swatchPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
                     Modifier
                         .size(48.dp)
@@ -1178,9 +1187,10 @@ class TrackPickerFragment : Fragment() {
                             },
                         )
                         .padding(5.dp)
+                        .pressScale(swatchPress)
                         .clip(CircleShape)
                         .background(androidx.compose.ui.graphics.Color(colour.argb))
-                        .selectable(selected = chosen, role = Role.RadioButton) { onPick(colour) }
+                        .selectable(interactionSource = swatchPress, indication = androidx.compose.foundation.LocalIndication.current, selected = chosen, role = Role.RadioButton) { onPick(colour) }
                         .semantics { contentDescription = colour.label },
                     contentAlignment = Alignment.Center,
                 ) {

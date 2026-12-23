@@ -192,6 +192,7 @@ fun WideTitleCard(
 
     val indication = if (tv) null else LocalIndication.current
     val clickMod = if (onLongClick != null) {
+        // press: on the card below
         Modifier.combinedClickable(
             interactionSource = interactions,
             indication = indication,
@@ -201,6 +202,7 @@ fun WideTitleCard(
             onLongClick = { playHaptic(Haptic.LongPress); onLongClick() },
         )
     } else {
+        // press: on the card below
         Modifier.clickable(
             interactionSource = interactions,
             indication = indication,
@@ -221,7 +223,7 @@ fun WideTitleCard(
                 scaleX = outerScale
                 scaleY = outerScale
             }
-            .then(if (tv) Modifier else Modifier.pressScale(interactions, Micro.PillPressScale))
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(TmShape.Poster)
             .background(Tone.surface)
             .focusEdge(focused, TmShape.Poster)

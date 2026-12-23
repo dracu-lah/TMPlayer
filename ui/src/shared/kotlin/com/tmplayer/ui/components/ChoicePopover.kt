@@ -278,6 +278,7 @@ fun ChoiceRow(label: String, icon: ImageVector?, chosen: Boolean, modifier: Modi
             .clip(ROW_SHAPE)
             .background(back)
             .focusRing(focused, ROW_SHAPE)
+            // press: the icon inside sinks
             .selectable(selected = chosen, interactionSource = press, indication = ripple(), role = Role.Button, onClick = { if (!chosen) tick(); onClick() })
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

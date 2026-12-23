@@ -1,5 +1,6 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -209,6 +210,7 @@ fun PaneChooser(
     // The shimmer already says "not yet"; dimming it as well would leave nothing to see.
     val dim = if (enabled || loading) 1f else DISABLED_ALPHA
     if (isTouch()) {
+        val chooserPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         ListItem(
             headlineContent = {
                 GuessFade(loading, skeletonWidth = 160.dp) {
@@ -227,19 +229,22 @@ fun PaneChooser(
                 .clip(M3.shapes.medium)
                 // Spelled out because a ListItem is a row of text until something says otherwise,
                 // and a screen reader has no other way to know this row can be pressed.
-                .clickable(enabled = pressable, role = Role.Button, onClick = onClick)
+                .tvPressScale(chooserPress)
+                .clickable(interactionSource = chooserPress, indication = androidx.compose.foundation.LocalIndication.current, enabled = pressable, role = Role.Button, onClick = onClick)
                 .alpha(dim),
         )
         return
     }
 
+    val fieldPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         modifier
             .fillMaxWidth()
             .height(FIELD_HEIGHT)
+            .tvPressScale(fieldPress)
             .clip(RoundedCornerShape(Corner.Medium))
             .background(Tone.surface)
-            .clickable(enabled = pressable, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = fieldPress, indication = androidx.compose.foundation.LocalIndication.current, enabled = pressable, role = Role.Button, onClick = onClick)
             .alpha(dim)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.CenterStart,

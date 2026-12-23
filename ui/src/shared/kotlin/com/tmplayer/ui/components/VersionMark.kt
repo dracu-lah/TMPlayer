@@ -123,8 +123,10 @@ fun VersionMark(
     target = if (onClick != null) {
         target.then(
             if (tv) {
+                // no-press: the version mark, text
                 Modifier.clickable(interactionSource = interactions, indication = null, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
             } else {
+                // no-press: the version mark, text
                 Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
             },
         )
@@ -164,6 +166,7 @@ fun VersionMark(
                 color = Tone.caution,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
+                    // no-press: the version mark, text
                     .clickable(role = Role.Button, onClick = onUpdate!!)
                     .padding(horizontal = 12.dp, vertical = 14.dp)
                     .testTag(VERSION_MARK_UPDATE_TAG),

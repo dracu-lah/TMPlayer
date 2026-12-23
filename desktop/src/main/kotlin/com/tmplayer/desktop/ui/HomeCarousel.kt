@@ -243,6 +243,7 @@ internal fun FeaturedCarousel(
             scope.launch {
                 try {
                     // Drawn by the processor (RenderCheck), a turn is a cut rather than a slide.
+                    // Subtle cuts, the picture's short fade ([HeroTurnMotion]) standing for the slide.
                     if (Motion.lowEnd || !motion.moves) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = Motion.HeroTurn)
                 } catch (e: CancellationException) {
                     if (pager.settledPage == settled) {

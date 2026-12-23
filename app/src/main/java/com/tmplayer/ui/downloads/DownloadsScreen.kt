@@ -1,5 +1,8 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.glideJumps
 import androidx.compose.foundation.focusGroup
@@ -16,6 +19,8 @@ import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.keepTopInSight
+import com.tmplayer.ui.components.Glide
+import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.components.softVerticalEdges
 import com.tmplayer.ui.components.PageTiles
 import com.tmplayer.ui.components.pageKeys
@@ -2088,6 +2093,7 @@ private fun RowCard(
                 } else {
                     Modifier
                         .focusProperties { canFocus = dpadFocusable }
+                        .tvPressScale(interactions)
                         .combinedClickable(
                             interactionSource = interactions,
                             indication = LocalIndication.current,
@@ -2328,6 +2334,7 @@ internal fun DownloadCard(
                 Modifier
                     .weight(1f)
                     .tvFocusRing(interactions, RoundedCornerShape(Corner.Medium))
+                    .pressScale(interactions, Micro.PillPressScale)
                     .clip(RoundedCornerShape(Corner.Medium))
                     .combinedClickable(
                         interactionSource = interactions,
@@ -2712,6 +2719,9 @@ private fun PhoneDownloads(
     }
 }
 
+/** The television's Downloads page, for a test to find it. */
+internal const val TV_DOWNLOADS_PAGE_TAG = "tv_downloads_page"
+
 /**
  * Downloads on a television, laid out like the app's other full pages there (Settings, a chat's
  * videos): the name in the large heading on the left with the round Back before it, the three
@@ -2806,6 +2816,9 @@ private fun TvDownloads(
     Column(
         Modifier
             .fillMaxSize()
+            // Arrives as Home and Chats do (1.29.12): under the bar, from the end.
+            .arrive(Unit, dx = 48.dp, ms = Glide.PageMs, first = true)
+            .testTag(TV_DOWNLOADS_PAGE_TAG)
             .background(Tone.background)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) pressed = true
@@ -3011,6 +3024,7 @@ internal fun TvPill(
         Row(
             own
                 .height(Tv.CompactPill)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .background(background)
                 .focusRing(focused && !danger, CircleShape)

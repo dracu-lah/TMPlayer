@@ -82,7 +82,7 @@ fun ChoiceRow(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val target = if (selected != null) {
-        Modifier.selectable(
+        Modifier.tvPressScale(interactions).selectable(
             selected = selected,
             interactionSource = interactions,
             indication = LocalIndication.current,
@@ -91,7 +91,7 @@ fun ChoiceRow(
             onClick = { if (!selected) tick(); onClick() },
         )
     } else {
-        Modifier.clickable(interactionSource = interactions, indication = LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
+        Modifier.tvPressScale(interactions).clickable(interactionSource = interactions, indication = LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
     }
     Row(
         modifier

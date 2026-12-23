@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.overhang
 import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.rememberGlideRoom
@@ -241,6 +244,7 @@ private fun SeasonChip(season: EpisodeGuide.Season, chosen: Boolean, tv: Boolean
     Column(
         Modifier
             .alpha(if (usable) 1f else 0.5f)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(fill)
             .border(if (chosen && !focused) 1.5.dp else 0.dp, if (chosen && !focused) Tone.accent else Color.Transparent, shape)
@@ -316,7 +320,7 @@ private fun GuideRow(
             .focusRing(focused, shape)
             .then(
                 if (onOpen != null) {
-                    Modifier.clickable(
+                    Modifier.tvPressScale(interactions).clickable(
                         interactionSource = interactions,
                         indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
                         role = Role.Button,

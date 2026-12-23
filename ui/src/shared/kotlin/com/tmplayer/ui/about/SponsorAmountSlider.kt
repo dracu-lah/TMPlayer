@@ -211,6 +211,7 @@ private fun NotchLabels(notches: List<SponsorNotch>, selected: Int, touch: Boole
                         .focusProperties { canFocus = false }
                         .then(
                             if (touch && notch.offered) {
+                                // no-press: a notch label under the slider
                                 Modifier.clickable(role = Role.Button, onClickLabel = notch.spoken) { onTap(i) }
                             } else {
                                 Modifier

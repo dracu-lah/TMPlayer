@@ -134,6 +134,7 @@ private fun Swatch(accent: Accent, chosen: Boolean, enabled: Boolean, size: Dp, 
                 scaleY = scale
             }
             .size(size + 12.dp)
+            .pressScale(interactions)
             .border(if (focused) focusStrokeWidth(3.dp) else 2.dp, ring, CircleShape)
             .padding(5.dp)
             .focusProperties { canFocus = enabled }

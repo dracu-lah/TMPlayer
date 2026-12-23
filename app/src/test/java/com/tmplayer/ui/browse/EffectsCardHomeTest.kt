@@ -118,12 +118,12 @@ class EffectsCardHomeTest {
             ux.key(code, 500)
             settle()
         }
-        fun onCard() = L.settingsEffectsCardOff in focused()
+        fun onCard() = L.settingsEffectsCardUse in focused()
         // Offline, the first row under the carousel is the downloaded video.
         fun onRow() = "900 MB" in focused() && L.commonPlay !in focused()
 
-        assertTrue("the card is on the page", rule.onAllNodesWithText(L.settingsEffectsCardOff).fetchSemanticsNodes().isNotEmpty())
-        assertTrue("the card never takes the opening focus: ${focused()}", !onCard() && L.settingsEffectsCardKeep !in focused())
+        assertTrue("the card is on the page", rule.onAllNodesWithText(L.settingsEffectsCardUse).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("the card never takes the opening focus: ${focused()}", !onCard() && L.commonClose !in focused())
         // Home opens with the remote on the top bar: Down to the carousel's Play first.
         if (L.commonPlay !in focused()) press(KeyEvent.KEYCODE_DPAD_DOWN)
         val opening = focused()
@@ -133,13 +133,13 @@ class EffectsCardHomeTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue("Down from the card reaches the first row: ${focused()}", onRow())
         press(KeyEvent.KEYCODE_DPAD_UP)
-        assertTrue("Up from the row reaches the card: ${focused()}", onCard() || L.settingsEffectsCardKeep in focused())
+        assertTrue("Up from the row reaches the card: ${focused()}", onCard() || L.commonClose in focused())
         press(KeyEvent.KEYCODE_DPAD_UP)
         assertTrue("Up from the card reaches the carousel: ${focused()}, opened on $opening", focused() == opening)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         repeat(20) { if (!runBlocking { settings.cardDismissed(CardIds.EFFECTS_WEAK).first() }) settle() }
-        assertTrue("Turn off picked Off", runBlocking { settings.effectsChoice.first() } == Effects.Off)
+        assertTrue("Use recommended picked Subtle", runBlocking { settings.effectsChoice.first() } == Effects.Subtle)
         EffectsNotice.due = false
         settle()
         assertTrue("the remote is on the first row after the card closes: ${focused()}", onRow())

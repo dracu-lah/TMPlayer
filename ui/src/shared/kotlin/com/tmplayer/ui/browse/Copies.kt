@@ -1,20 +1,8 @@
 package com.tmplayer.ui.browse
 
-import com.tmplayer.ui.components.moreBelow
-import com.tmplayer.ui.components.StepList
-import com.tmplayer.data.Td
-import com.tmplayer.data.ChatRepository
-import androidx.compose.runtime.LaunchedEffect
-import com.tmplayer.data.PlayPolicy
-import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
-import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.graphicsLayer
-import com.tmplayer.ui.components.riseIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,10 +11,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,18 +27,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.tmplayer.data.ChatBrief
-import com.tmplayer.data.ChatGate
-import com.tmplayer.data.ChatKind
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,9 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,27 +60,36 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatBrief
+import com.tmplayer.data.ChatGate
+import com.tmplayer.data.ChatKind
+import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.CopyHandoff
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaMapper
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.SeriesShelf
+import com.tmplayer.data.Td
 import com.tmplayer.data.VersionChoices
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.copyQuality
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.i18n.Messages
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.moreBelow
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.rememberCover
+import com.tmplayer.ui.components.riseIn
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
+import kotlinx.coroutines.launch
 
 /**
  * What a "delete this download" confirmation says for [item]. For one version of an episode that has
@@ -285,6 +288,7 @@ internal fun VersionSelectChip(
     }
     Row(
         modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .widthIn(max = 240.dp)
             .semantics {
@@ -343,6 +347,7 @@ private fun CompactVersionsRow(
             .testTag(DETAIL_VERSIONS_ROW_TAG)
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(fill)
             .then(if (focused) Modifier else Modifier.border(1.dp, Tone.outline.copy(alpha = 0.55f), shape))
@@ -848,6 +853,7 @@ private fun CopyOption(
     )
     Row(
         modifier
+            .tvPressScale(interactions)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .clip(shape)
@@ -936,6 +942,7 @@ private fun CopySummary(summary: String, count: String, action: String, onClick:
     Row(
         Modifier
             .fillMaxWidth()
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             // Only the outline: a filled block here read as one more card on a page already made
             // of them. On a television the focus fill takes the outline's place.
@@ -981,6 +988,7 @@ internal fun CopyRow(
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(shape)
             .background(
                 when {

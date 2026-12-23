@@ -212,6 +212,7 @@ fun TitleTick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .focusRing(focused, shape, filled = false)
             .toggleable(

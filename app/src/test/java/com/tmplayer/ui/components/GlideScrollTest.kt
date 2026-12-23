@@ -187,6 +187,9 @@ class GlideScrollTest {
     fun atFullEachListStepsInOneFrame() = stepsInOneFrame(Effects.Full)
 
     @Test
+    fun atSubtleEachListStepsInOneFrame() = stepsInOneFrame(Effects.Subtle)
+
+    @Test
     fun atOffEachListStepsInOneFrame() = stepsInOneFrame(Effects.Off)
 
     /** How far the focused card stands from its resting place two frames after the step Right. */
@@ -209,6 +212,9 @@ class GlideScrollTest {
         val behind = behind(Effects.Full)
         assertTrue("still on its way: $behind", behind > 4f && behind <= Glide.RowMax.value + 1f)
     }
+
+    @Test
+    fun atSubtleTheStepIsACut() = assertEquals(0f, behind(Effects.Subtle), 0.5f)
 
     @Test
     fun atOffTheStepIsACut() = assertEquals(0f, behind(Effects.Off), 0.5f)
@@ -338,6 +344,9 @@ class GlideScrollTest {
         compose.waitForIdle()
         return slides
     }
+
+    @Test
+    fun atSubtleNothingSlides() = assertEquals(false, slidesAt(Effects.Subtle))
 
     @Test
     fun atOffNothingSlides() = assertEquals(false, slidesAt(Effects.Off))

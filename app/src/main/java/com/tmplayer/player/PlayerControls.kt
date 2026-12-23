@@ -787,6 +787,8 @@ class PlayerControls(
 
     /** A press does its thing and buys the row more time on screen; so does focus landing. */
     private fun wire(button: View, action: () -> Unit) {
+        // The running time is words, which do not sink.
+        if (button !== timeText) button.pressSinks()
         button.setOnClickListener {
             if (!isTv) onTick(button)
             action()
@@ -810,6 +812,9 @@ class PlayerControls(
         wire(root.findViewById(R.id.control_back)) { onBack() }
         val more = root.findViewById<View>(R.id.control_more)
         wire(more) { onMore(more) }
+        // Not through [wire]: setEpisodes gives these their clicks, again and again.
+        centerPrevious.pressSinks()
+        centerNext.pressSinks()
         timesDuration.setOnClickListener {
             showRemaining = !showRemaining
             onRemainingToggled(showRemaining)

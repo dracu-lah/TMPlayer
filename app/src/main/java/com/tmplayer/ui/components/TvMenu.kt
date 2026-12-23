@@ -284,6 +284,7 @@ private fun MenuRow(action: MenuAction, touch: Boolean, modifier: Modifier = Mod
     if (touch) {
         val destructive = action.destructive
         ListItem(
+            // no-press: touch row: the ripple is the recipe
             modifier = modifier.clickable(role = Role.Button, onClick = action.onSelect),
             headlineContent = {
                 M3Text(action.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -328,6 +329,7 @@ private fun MenuRow(action: MenuAction, touch: Boolean, modifier: Modifier = Mod
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(RoundedCornerShape(Corner.Medium))
             .background(background)
             .focusRingOnTv(focused, RoundedCornerShape(Corner.Medium))

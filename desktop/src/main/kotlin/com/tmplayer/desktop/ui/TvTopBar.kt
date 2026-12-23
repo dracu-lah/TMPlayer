@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.rememberPressSink
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -240,10 +241,10 @@ private fun TvTab(label: String, icon: ImageVector, selected: Boolean, modifier:
     val focused by interactions.collectIsFocusVisibleAsState()
     val pressed by interactions.collectIsPressedAsState()
     val still = rememberReducedMotion() || Motion.reduced
+    val sink = rememberPressSink(interactions, Motion.PressScale)
     val scale by animateFloatAsState(
         when {
             still -> 1f
-            pressed -> Motion.PressScale
             focused -> Motion.FocusScale
             else -> 1f
         },
@@ -265,8 +266,8 @@ private fun TvTab(label: String, icon: ImageVector, selected: Boolean, modifier:
             Modifier
                 .height(TV_CLUSTER_ITEM)
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scale * sink.value
+                    scaleY = scale * sink.value
                 }
                 .clip(CircleShape)
                 .background(fill)
@@ -322,10 +323,10 @@ private fun TvPicture(
     val pressed by interactions.collectIsPressedAsState()
     val still = rememberReducedMotion() || Motion.reduced
     val lit = focused || open
+    val sink = rememberPressSink(interactions, Motion.PressScale)
     val scale by animateFloatAsState(
         when {
             still -> 1f
-            pressed -> Motion.PressScale
             lit -> Motion.FocusScale
             else -> 1f
         },
@@ -342,8 +343,8 @@ private fun TvPicture(
             Modifier
                 .size(TV_CLUSTER_ITEM)
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scale * sink.value
+                    scaleY = scale * sink.value
                 }
                 .drawBehind {
                     val picture = size.minDimension / 2f

@@ -269,6 +269,7 @@ class SettingsMapTest {
             "larger" to "interface_size",
             "font" to "interface_size",
             "zoom" to "interface_size",
+            "subtle" to "effects",
             "text size" to "interface_size",
             "big text" to "interface_size",
             "delete" to "free_up_space",

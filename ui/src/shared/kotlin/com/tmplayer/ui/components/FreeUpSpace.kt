@@ -432,6 +432,7 @@ private fun TickLine(
         Modifier
             .fillMaxWidth()
             .padding(start = pad - 8.dp + indent, end = pad - 8.dp, top = top)
+            .tvPressScale(interactions)
             .clip(shape)
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .focusRing(focused, shape)

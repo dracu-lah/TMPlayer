@@ -36,8 +36,8 @@ class FrostRulesTest {
     }
 
     @Test
-    fun `no glass at Off, under high contrast or on a television`() {
-        for (level in listOf(Effects.Off)) {
+    fun `no glass at Subtle or Off, under high contrast or on a television`() {
+        for (level in listOf(Effects.Subtle, Effects.Off)) {
             Motion.level = level
             assertFalse("$level", Frost.allowed)
         }

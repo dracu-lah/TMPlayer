@@ -122,6 +122,7 @@ private fun Links(version: String, supporter: Boolean, supporterSince: Long, onR
             // A click also copies the version details for support (WP-104); the popover's footer is
             // the keyboard's way to the same text.
             modifier = Modifier.focusProperties { canFocus = false }
+                // no-press: a text link
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

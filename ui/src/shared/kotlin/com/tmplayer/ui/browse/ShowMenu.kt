@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -207,6 +208,7 @@ internal fun MenuRow(label: String, icon: ImageVector?, detail: String?, onClick
         modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(if (focused) Tone.focusFill else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(interactionSource = interactions, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)

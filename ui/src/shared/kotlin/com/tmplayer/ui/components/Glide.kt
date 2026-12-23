@@ -209,7 +209,7 @@ class GlideState(val gate: GlideGate = GlideGate()) {
 @Composable
 fun rememberGlide(gate: GlideGate = remember { GlideGate() }): GlideState {
     val state = remember(gate) { GlideState(gate) }
-    // A slide, so only with animations on.
+    // A slide, so only at Full: Subtle has short fades and the focus growth alone.
     val allowed = rememberMotion() == Effects.Full
     SideEffect { state.allowed = allowed }
     LaunchedEffect(state) { state.run() }

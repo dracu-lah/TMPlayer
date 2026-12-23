@@ -1,5 +1,5 @@
-// Home's card on a weak device (deviceMemory 2 GB): it stands below the carousel, "Turn off" picks
-// Off and marks the page, and it does not come back. WRITE_SHOTS=1 writes the pictures into design/.
+// Home's card on a weak device (deviceMemory 2 GB): it stands below the carousel, "Use recommended" picks
+// Subtle and marks the page, and it does not come back. WRITE_SHOTS=1 writes the pictures into design/.
 import { expect, test } from '@playwright/test'
 import { fakeCase, noSizeFloor } from './helpers'
 
@@ -17,11 +17,11 @@ for (const [name, width, height] of [['phone', 390, 844], ['desktop', 1280, 800]
         const card = page.getByRole('region', { name: 'Animations and effects are all on' })
         await expect(card).toBeVisible({ timeout: 20_000 })
         if (process.env.WRITE_SHOTS) await page.screenshot({ path: `${SHOTS}/card-web-${name}.png` })
-        await card.getByRole('button', { name: 'Turn off' }).click()
+        await card.getByRole('button', { name: 'Use recommended' }).click()
         await expect(card).toHaveCount(0)
-        await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduce')
+        await expect(page.locator('html')).toHaveAttribute('data-motion', 'subtle')
         await page.reload()
-        await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduce')
+        await expect(page.locator('html')).toHaveAttribute('data-motion', 'subtle')
         await expect(card).toHaveCount(0)
     })
 }

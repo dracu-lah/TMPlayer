@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.player
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.player.HoldRail
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.ui.browse.copyHeading
@@ -583,6 +585,7 @@ internal fun BoxScope.PlayerOverlay(
                         val chipInteractions = remember { MutableInteractionSource() }
                         Box(
                             Modifier.height(36.dp).widthIn(min = 48.dp).clip(CircleShape)
+                                .pressScale(chipInteractions, Micro.PillPressScale)
                                 .overlayFocusRing(chipInteractions, CircleShape)
                                 .clickable(interactionSource = chipInteractions, indication = LocalIndication.current, role = Role.Button) {
                                     onMenuAction(MenuAction.EngineChip)
@@ -664,6 +667,7 @@ internal fun BoxScope.PlayerOverlay(
                                 val speedLabel = SeekMath.speedLabel(status.speed)
                                 Box(
                                     Modifier.height(40.dp).widthIn(min = 48.dp).clip(CircleShape)
+                                        .pressScale(speedInteractions, Micro.PillPressScale)
                                         .overlayFocusRing(speedInteractions, CircleShape)
                                         .clickable(interactionSource = speedInteractions, indication = LocalIndication.current, role = Role.Button) {
                                             onOpenMenu(MenuAt(MenuPage.Speed, MenuAt.Anchor.Speed))
@@ -870,6 +874,7 @@ internal fun OverlayButton(icon: ImageVector, label: String, onClick: () -> Unit
     Tip(label) {
         Box(
             modifier.size(size.dp).then(if (tonal) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape))
+                .pressScale(hover)
                 .background(if (hovered) OverlayHover else Color.Transparent)
                 .overlayFocusRing(hover, CircleShape)
                 .hoverable(hover)
@@ -1025,6 +1030,7 @@ private fun TimesAndBar(
                 fontSize = 13.sp,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp))
                     .overlayFocusRing(toggleInteractions, RoundedCornerShape(4.dp))
+                    // no-press: the running time, text
                     .clickable(interactionSource = toggleInteractions, indication = LocalIndication.current, onClickLabel = toggleLabel, role = Role.Button, onClick = onToggleRemaining)
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
@@ -1542,6 +1548,7 @@ internal fun PlayerMenu(
                 .then(
                     if (parent != null) {
                         Modifier.overlayFocusRing(backInteractions, RoundedCornerShape(8.dp))
+                            .pressScale(backInteractions)
                             .clickable(interactionSource = backInteractions, indication = LocalIndication.current, onClickLabel = s.commonBack, role = Role.Button) { page(parent) }
                     } else {
                         Modifier
@@ -1886,6 +1893,7 @@ internal fun BoxScope.SkipPill(
         Tip("$label (G)") {
             Row(
                 Modifier.testTag("skip-pill").height(44.dp).clip(RoundedCornerShape(22.dp))
+                    .pressScale(hover, Micro.PillPressScale)
                     .background(NextUpSurface)
                     .background(if (hovered) OverlayHover else Color.Transparent)
                     .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
@@ -1907,6 +1915,7 @@ internal fun BoxScope.SkipPill(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
+                        // no-press: a text link on the skip chip
                         modifier = Modifier.testTag("skip-cancel").clip(RoundedCornerShape(12.dp)).clickable(onClick = onCancel)
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                     )
@@ -1946,6 +1955,7 @@ internal fun BoxScope.UndoSeekChip(backToMs: Long, lifted: Boolean, onUndo: () -
             Row(
                 Modifier.testTag("undo-seek").graphicsLayer { scaleX = scale; scaleY = scale }
                     .height(44.dp).clip(RoundedCornerShape(22.dp))
+                    .pressScale(interaction, Micro.PillPressScale)
                     .background(NextUpSurface)
                     .background(if (hovered) OverlayHover else Color.Transparent)
                     .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
@@ -1971,6 +1981,7 @@ private fun EpisodesButton(onClick: () -> Unit) {
     val hovered by hover.collectIsHoveredAsState()
     Row(
         Modifier.padding(start = 8.dp).height(44.dp).videoGlass(CircleShape)
+            .pressScale(hover, Micro.PillPressScale)
             .background(if (hovered) OverlayHover else Color.Transparent)
             .overlayFocusRing(hover, CircleShape)
             .hoverable(hover)
@@ -2326,6 +2337,7 @@ private fun SkipButton(forward: Boolean, label: String, seconds: Int, modifier: 
     Tip(label) {
         Box(
             modifier.size(TRANSPORT_SIDE.dp).videoGlass(CircleShape)
+                .pressScale(hover)
                 .background(if (hovered) OverlayHover else Color.Transparent)
                 .overlayFocusRing(hover, CircleShape)
                 .hoverable(hover)
@@ -2374,6 +2386,7 @@ private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit) {
         val interactions = remember { MutableInteractionSource() }
         Box(
             Modifier.size(PLAY_SIDE.dp).videoGlass(CircleShape)
+                .pressScale(interactions)
                 .overlayFocusRing(interactions, CircleShape)
                 .clickable(interactionSource = interactions, indication = LocalIndication.current, role = Role.Button, onClick = onTogglePlay)
                 .testTag("play-pause")

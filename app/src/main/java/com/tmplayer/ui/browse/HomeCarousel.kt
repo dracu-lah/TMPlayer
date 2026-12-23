@@ -168,7 +168,7 @@ internal fun FeaturedCarousel(
         val upSource = rememberHeroSource(up, chatTitle(up.item.chatId), rememberFeaturedMetaState(up).value)
         val tint = rememberHeroPageTint(upSource, com.tmplayer.ui.components.edgeDrawnWidth)
         val motion = rememberHeroTurnMotion()
-        // A turn that cuts fades the new page in instead of sliding.
+        // A turn that cuts (Subtle, or a weak device) fades the new page in instead of sliding.
         val arriving = remember { Animatable(1f) }
 
         val still = rememberReducedMotion() || Motion.reduced
@@ -450,6 +450,7 @@ private fun FeaturedPage(
             // Touch only: on a television the page is not a focus stop, Play is (tv-keys.md).
             .then(
                 if (com.tmplayer.ui.components.isTouch()) {
+                    // no-press: the whole hero picture: it pages under the finger
                     Modifier.combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,

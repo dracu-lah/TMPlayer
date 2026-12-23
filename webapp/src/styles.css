@@ -2136,9 +2136,15 @@ html[data-motion="reduce"] .wide-card:active .wide-card-art { transform: none; }
   background: var(--progress-on-art);
 }
 
+/* "Animations and effects" at Subtle: nothing grows, glides or sweeps, and what fades does it quickly. */
+html[data-motion="subtle"] { --dur-150: var(--dur-fast); --dur-normal: var(--dur-fast); --dur-250: var(--dur-fast); --dur-slow: var(--dur-fast); --focus-scale: 1; --travel: 0; }
+html[data-motion="subtle"] .card:focus-visible .card-art, html[data-motion="subtle"] .card:active .card-art, html[data-motion="subtle"] .continue-card:focus-visible .continue-art, html[data-motion="subtle"] .continue-card:active .continue-art, html[data-motion="subtle"] .continue-art .continue-img, html[data-motion="subtle"] .wide-card:active .wide-card-art { transform: none; }
+@media (hover: hover) { html[data-motion="subtle"] .card:hover .card-art, html[data-motion="subtle"] .continue-card:hover .continue-art, html[data-motion="subtle"] .wide-card:hover .wide-card-img { transform: none; } }
+html[data-motion="subtle"] .skeleton, html[data-motion="subtle"] .search-skeleton i, html[data-motion="subtle"] .strip.waiting .card-art, html[data-motion="subtle"] .strip.waiting .continue-art { animation: none; background-image: none; }
+
 /*
  * Small motion, one recipe for each part (AN-2, docs/agents/motion.md). Press is `scale`, which composes with a hover
- * lift or a positioning transform. --travel is 0 at Off and under the system's reduced motion, so the same rules
+ * lift or a positioning transform. --travel is 0 at Subtle, Off and under the system's reduced motion, so the same rules
  * only fade there, and the duration tokens are 0 at Off.
  */
 /* A press sinks: pills, chips and tiles by 2 %, round icon buttons by 8 %. A television has its focus growth instead. */
@@ -2206,3 +2212,10 @@ dialog.you-sheet, :root[data-form="phone"] dialog.versions-picker { --from: 0 ca
 /* Menus and in-page sheets rise as they open. */
 @keyframes menu-rise { from { opacity: 0; translate: 0 calc(8px * var(--travel)); } }
 .pc-sheet, .row-more[open] > .row-more-menu { animation: menu-rise var(--dur-normal) var(--ease-decelerate); }
+
+/* What travels only fades where travel is off. */
+html[data-motion="subtle"] :is(.nav-highlight, .switch)::after, html[data-motion="subtle"] .nav-highlight { transition-property: opacity, background-color; }
+html[data-motion="subtle"] .toast { animation-name: fade; }
+html[data-motion="subtle"] :is(.toast-icon, .toast-draw, .sponsor-art) { animation: none; stroke-dashoffset: 0; }
+html[data-motion="subtle"] .pc-play-glyph, html[data-motion="subtle"] .pc-panel.opening { animation-name: fade; }
+html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *) { transform: none; }

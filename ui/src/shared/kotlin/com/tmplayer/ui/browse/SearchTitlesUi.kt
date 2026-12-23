@@ -137,6 +137,7 @@ fun SearchTitlesRow(
                         .clip(RoundedCornerShape(Corner.Medium))
                         .background(Tone.surface)
                         // A title with no copy opens Where to watch, and says so to a screen reader.
+                        // no-press: touch row: the ripple is the recipe
                         .clickable(onClickLabel = whereToWatch.takeIf { hit.best == null }) { onPick(hit) }
                         .testTag("title-${hit.title.onlineKey}"),
                 )

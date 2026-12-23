@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -121,6 +123,7 @@ fun PosterWhyLine(
                 color = if (focused) Tone.onFocusFill else Tone.accent,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
+                    .pressScale(interactions, Micro.PillPressScale)
                     .clip(shape)
                     .then(if (focused) Modifier.background(Tone.focusFill) else Modifier)
                     .focusRing(focused, shape)

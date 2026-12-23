@@ -316,8 +316,7 @@ object Backups {
     ): Backup = Backup(
         createdAt = createdAt,
         appVersion = appVersion,
-        settings = settings.filter { (name, value) -> SETTINGS[name]?.let { fits(value, it) } == true }
-            .mapValues { (name, value) -> current(name, value) },
+        settings = settings.filter { (name, value) -> SETTINGS[name]?.let { fits(value, it) } == true },
         metadata = mapOf("enabled" to metadata.enabled, "skip_times" to metadata.skipTimes, "trailers_in_app" to metadata.trailersInApp, "search_only_mine" to metadata.searchOnlyMine, "search_only_mine_chosen" to true),
         favourites = favouritesOf(settings),
         recentSearches = RecentSearches.decode(settings[RECENT_SEARCHES] as? String),
@@ -328,10 +327,6 @@ object Backups {
         bookmarks = bookmarks.sortedWith(compareBy({ it.chatId }, { it.messageId }, { it.positionMs })),
         lists = NamedListKeys.read(watched).copy(removed = emptyList()),
     )
-
-    /** A stored word this version no longer writes, as it writes it now: "subtle" is On. */
-    private fun current(name: String, value: Any): Any =
-        if (name == "effects" && value is String) Effects.of(value).stored else value
 
     internal fun favouritesOf(settings: Map<String, Any>): Set<Long> =
         (settings[FAVOURITES_KEY] as? Set<*>).orEmpty().mapNotNull { it.toString().toLongOrNull() }.toSet()
@@ -623,8 +618,7 @@ object Backups {
     private const val SHOW_SENSITIVE = "show_sensitive"
 
     fun settingsWrites(device: Map<String, Any>, backup: Backup): Map<String, Any> = buildMap {
-        for ((name, read) in backup.settings) {
-            val value = current(name, read)
+        for ((name, value) in backup.settings) {
             // Like the locks: a file that gets mailed around may switch the blur on, never off.
             if (name == SHOW_SENSITIVE && value != false) continue
             if (SETTINGS[name]?.let { fits(value, it) } == true && device[name] != value) put(name, value)

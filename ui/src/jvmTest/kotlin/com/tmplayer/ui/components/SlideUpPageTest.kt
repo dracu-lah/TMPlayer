@@ -176,8 +176,8 @@ class SlideUpPageTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 
-        // A television at Off also stays at 0 vertical offset from frame 1; only Full rises (24 dp).
-        Motion.level = com.tmplayer.data.Effects.Off
+        // A television at Subtle also stays at 0 vertical offset from frame 1; only Full rises (24 dp).
+        Motion.level = com.tmplayer.data.Effects.Subtle
         var tvOpen by mutableStateOf(false)
         var tvState: SlideUpPageState? = null
         compose.setContent {

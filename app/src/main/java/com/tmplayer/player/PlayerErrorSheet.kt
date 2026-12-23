@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.background
@@ -120,6 +122,7 @@ object PlayerErrorSheet {
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .background(if (focused) Color.White else Color.Transparent)
                 .border(1.dp, if (focused) Color.White else Color(0x33FFFFFF), CircleShape)

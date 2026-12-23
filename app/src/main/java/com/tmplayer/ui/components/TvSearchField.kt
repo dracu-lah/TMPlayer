@@ -128,6 +128,7 @@ fun TvSearchField(
         modifier
             .focusRequester(box)
             .height(56.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             // Focus has to be as loud here as everywhere else on this screen, where a focused
             // control either fills with Accent or draws a 3dp border.

@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -157,6 +159,7 @@ internal fun SeriesPoster(
                     Modifier
                 },
             )
+            .pressScale(interaction, Micro.PillPressScale)
             .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen)
     if (menu && state != null) {
         val whole = com.tmplayer.ui.browse.rememberWholeSeries(series)
@@ -175,6 +178,7 @@ internal fun SeriesPoster(
         val facts = com.tmplayer.ui.browse.rememberShowRowFacts(series.cover, series.title, summary, progress.watched, progress.total, progress.finished)
         val next = progress.next
         val playNext: (() -> Unit)? = if (state != null && next != null) ({ state.openPlayer(watch.pick(next, progress), startFromBeginning = false) }) else null
+        val playPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         com.tmplayer.ui.browse.DetailListRow(
             facts = facts,
             art = { artModifier ->
@@ -186,7 +190,7 @@ internal fun SeriesPoster(
                 .background(if (hovered || focused) Tone.surfaceHigh else androidx.compose.ui.graphics.Color.Transparent)
                 .then(if (focused) Modifier.border(com.tmplayer.ui.theme.Focus.Ring, Tone.accent, MaterialTheme.shapes.medium) else Modifier),
             onPlay = playNext,
-            playModifier = if (playNext != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { playNext() } else Modifier,
+            playModifier = if (playNext != null) Modifier.pressScale(playPress).clickable(interactionSource = playPress, indication = androidx.compose.foundation.LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button) { playNext() } else Modifier,
             large = true,
         )
         return
