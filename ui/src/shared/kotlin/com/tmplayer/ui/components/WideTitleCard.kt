@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberFocusScale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -166,11 +167,7 @@ fun WideTitleCard(
     val hovered by interactions.collectIsHoveredAsState()
     val playHaptic = rememberHaptics()
 
-    val outerScale by animateFloatAsState(
-        targetValue = if (tv && focused && motionAllowed) focusScale else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "wideCardFocusScale",
-    )
+    val outerScale by rememberFocusScale(tv && focused && motionAllowed, focusScale, "wideCardFocusScale")
     val artHoverScale by animateFloatAsState(
         targetValue = if (desktop && hovered && motionAllowed) CardSize.WideHoverScale else 1f,
         animationSpec = Motion.standard(Motion.Fast),

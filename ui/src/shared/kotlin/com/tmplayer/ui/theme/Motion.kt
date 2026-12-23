@@ -6,10 +6,12 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -92,6 +94,15 @@ object Motion {
 
     /** A fill, an ink or an alpha changing state: [Fast] on [Standard], at once at [Effects.Off]. */
     fun <T> fade(shown: Effects): FiniteAnimationSpec<T> = if (shown == Effects.Off) snap() else tween(Fast, easing = Standard)
+
+    /** A television's focus growth: in a touch slower than out, so the tile left behind never lags. */
+    const val FocusInMs = 120
+
+    const val FocusOutMs = 80
+
+    /** A tile growing under focus or letting go: a soft tween, no bounce, at once at [Effects.Off]. */
+    fun <T> focus(focused: Boolean, shown: Effects): FiniteAnimationSpec<T> =
+        if (shown == Effects.Off) snap() else tween(if (focused) FocusInMs else FocusOutMs, easing = Standard)
 
     /** The step between two items of a staggered entrance. */
     const val StaggerStepMs = 25
@@ -246,6 +257,17 @@ fun rememberMotionAllowed(): Boolean =
 /** [Motion.shown] for this composition: what a button, switch, tick or chip may do. */
 @Composable
 fun rememberMotion(): Effects = Motion.shown(Motion.level, rememberReducedMotion())
+
+/**
+ * How large a focused tile stands now: [to] while [focused], else 1, on [Motion.focus]. Nothing
+ * grows with the setting or the system's animations off; the ring alone says where the remote is.
+ * Read the value inside `graphicsLayer`, so a step costs no recomposition.
+ */
+@Composable
+fun rememberFocusScale(focused: Boolean, to: Float, label: String = "focusScale"): State<Float> {
+    val shown = rememberMotion()
+    return animateFloatAsState(if (focused && shown != Effects.Off) to else 1f, Motion.focus(focused, shown), label = label)
+}
 
 /**
  * Material 3's standard spatial spring ([Motion.Springs]), [fast] for a small thing such as a press

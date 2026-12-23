@@ -1131,11 +1131,7 @@ fun PageDiscButton(
     val still = com.tmplayer.ui.components.rememberLessMotion()
     // The same focus as the other round TV buttons ([ChooseChatsButton]): the fill and the scale
     // ease over Fast, and the scale is skipped under reduced motion.
-    val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (!tv || still || !focused) 1f else com.tmplayer.ui.theme.focusScale,
-        animationSpec = com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-        label = "pageDiscScale",
-    )
+    val scale by com.tmplayer.ui.theme.rememberFocusScale(tv && !still && focused, com.tmplayer.ui.theme.focusScale, "pageDiscScale")
     val fillTarget = when {
         focused -> Tone.focusFill
         active -> Tone.hero

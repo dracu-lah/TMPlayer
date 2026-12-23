@@ -1,7 +1,10 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.background
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -131,4 +134,35 @@ class HeroPillTest {
         assertEquals(1, settledRtl.lineCount)
         compose.onNodeWithTag(PLAY_PILL_TAG).assertExists()
     }
+
+    /** A button at rest and a focused one must not both read as focused on a television (2026-12-23). */
+    private fun restAgainstFocus(dark: Boolean) {
+        compose.setContent {
+            TmMaterialTheme(dark = dark) {
+                CompositionLocalProvider(com.tmplayer.ui.theme.LocalFocusStyle provides com.tmplayer.ui.theme.FocusStyle.tv(false)) {
+                    val focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.background(MaterialTheme.colorScheme.background),
+                    ) {
+                        HeroPill(label = "Play", onClick = {}, focus = focus, inRow = true, modifier = Modifier.testTag("focused-pill"))
+                        HeroPill(label = "Play", onClick = {}, inRow = true, modifier = Modifier.testTag("rest-pill"))
+                    }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun fill(tag: String): androidx.compose.ui.graphics.Color {
+            val image = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+            return image[10, image.height / 2]
+        }
+        val ratio = com.tmplayer.ui.theme.contrastRatio(fill("focused-pill"), fill("rest-pill"))
+        assertTrue("focused and rest fills differ by 3:1, got $ratio (dark=$dark)", ratio >= 3f)
+    }
+
+    @Test
+    fun aRestingTvButtonDoesNotLookFocusedOnDark() = restAgainstFocus(true)
+
+    @Test
+    fun aRestingTvButtonDoesNotLookFocusedOnLight() = restAgainstFocus(false)
 }

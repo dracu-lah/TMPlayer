@@ -2,6 +2,8 @@
 
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.StepList
+import com.tmplayer.ui.components.glideJumps
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.alpha
@@ -823,25 +825,27 @@ private class PickScreen(
         // down: the slide was a fresh layout of the list on every frame of every press (HX76).
         // The television's end margin is the fade's height, so the focused row is never under it.
         EdgeStep(start = 24.dp, end = if (tv) MoreBelow.Fade else 24.dp, enabled = tv) {
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().then(
-                    when (form) {
-                        DeviceForm.Phone -> Modifier.bottomFade({ listState.canScrollForward }, 20.dp, Tone.background)
-                        DeviceForm.Tv -> Modifier.moreBelow(listState, Tone.background, Tone.muted)
-                        else -> Modifier
-                    },
-                ),
-                state = listState,
-                contentPadding = PaddingValues(top = if (form == DeviceForm.Phone) 16.dp else 0.dp, bottom = 8.dp),
-            ) {
-                CountingScope(this).run {
-                    val divider = 16.dp + (if (tv) 52.dp else 44.dp) + 12.dp
-                    topItems(shortWindow, bigFont)
-                    partialItem()
-                    emptyItem()
-                    folderItems()
-                    bandItems(divider)
-                    heldItem(divider)
+            StepList(listState) {
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth().then(
+                        when (form) {
+                            DeviceForm.Phone -> Modifier.bottomFade({ listState.canScrollForward }, 20.dp, Tone.background)
+                            DeviceForm.Tv -> Modifier.moreBelow(listState, Tone.background, Tone.muted)
+                            else -> Modifier
+                        },
+                    ).glideJumps(horizontal = false),
+                    state = listState,
+                    contentPadding = PaddingValues(top = if (form == DeviceForm.Phone) 16.dp else 0.dp, bottom = 8.dp),
+                ) {
+                    CountingScope(this).run {
+                        val divider = 16.dp + (if (tv) 52.dp else 44.dp) + 12.dp
+                        topItems(shortWindow, bigFont)
+                        partialItem()
+                        emptyItem()
+                        folderItems()
+                        bandItems(divider)
+                        heldItem(divider)
+                    }
                 }
             }
         }

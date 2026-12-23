@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.StepList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -637,27 +638,30 @@ class TrackPickerFragment : Fragment() {
                     searchLabel = L.commonSearch,
                     onSearch = { attempt++ },
                 )
-                androidx.compose.foundation.lazy.LazyRow(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(savedChips.size) { idx ->
-                        val code = savedChips[idx]
-                        val selected = pickedLang == code
-                        com.tmplayer.ui.components.TmFilterChip(
-                            selected = selected,
-                            onClick = {
-                                pickedLang = if (selected) null else code
-                                showMoreLangs = false
-                            },
-                            label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
-                        )
-                    }
-                    item {
-                        androidx.compose.material3.AssistChip(
-                            onClick = { showMoreLangs = !showMoreLangs },
-                            label = { Text(L.onlineMoreLanguages, maxLines = 1) },
-                        )
+                StepList { stepState ->
+                    androidx.compose.foundation.lazy.LazyRow(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        state = stepState,
+                    ) {
+                        items(savedChips.size) { idx ->
+                            val code = savedChips[idx]
+                            val selected = pickedLang == code
+                            com.tmplayer.ui.components.TmFilterChip(
+                                selected = selected,
+                                onClick = {
+                                    pickedLang = if (selected) null else code
+                                    showMoreLangs = false
+                                },
+                                label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
+                            )
+                        }
+                        item {
+                            androidx.compose.material3.AssistChip(
+                                onClick = { showMoreLangs = !showMoreLangs },
+                                label = { Text(L.onlineMoreLanguages, maxLines = 1) },
+                            )
+                        }
                     }
                 }
                 if (showMoreLangs) {
@@ -683,19 +687,21 @@ class TrackPickerFragment : Fragment() {
                             placeholder = { Text(L.onlineMoreLanguages, maxLines = 1) },
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(matching.size) { idx ->
-                                val code = matching[idx]
-                                com.tmplayer.ui.components.TmFilterChip(
-                                    selected = pickedLang == code,
-                                    onClick = {
-                                        pickedLang = code
-                                        recentLangs = (listOf(code) + recentLangs).distinct().take(5)
-                                        showMoreLangs = false
-                                        langFilter = ""
-                                    },
-                                    label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
-                                )
+                        StepList { stepState ->
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), state = stepState) {
+                                items(matching.size) { idx ->
+                                    val code = matching[idx]
+                                    com.tmplayer.ui.components.TmFilterChip(
+                                        selected = pickedLang == code,
+                                        onClick = {
+                                            pickedLang = code
+                                            recentLangs = (listOf(code) + recentLangs).distinct().take(5)
+                                            showMoreLangs = false
+                                            langFilter = ""
+                                        },
+                                        label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
+                                    )
+                                }
                             }
                         }
                     }
