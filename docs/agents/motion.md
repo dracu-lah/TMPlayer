@@ -322,3 +322,25 @@ study writes them. Rules:
   share a `view-transition-name` (`components/article/art.ts`).
 - `prefers-reduced-motion: reduce`: no transforms, no loops, no view transitions; the global block
   collapses every duration.
+
+## The motion roles (MS-1)
+
+### The list the code and the tests read
+
+`MotionRolesTest` (jvm) and `motionTokens.test.ts` (web) read this block and compare it with `Motion.kt` and
+`webapp/src/styles.css`. Change it here first.
+
+```json motion-roles
+{
+  "curve": [0.24, 0.18, 0.16, 0.95],
+  "lengths": { "quick": 100, "short": 160, "medium": 220, "long": 300 },
+  "stiffness": { "quick": 4409, "short": 1722, "medium": 911, "long": 490 },
+  "roles": {
+    "press": [100, 160, 100, 160], "focus": [100, 100, 100, 100], "highlight": [220, 220, 220, 220],
+    "small": [160, 100, 160, 100], "part": [220, 160, 160, 160], "beside": [220, 220, 160, 160],
+    "deeper": [300, 220, 160, 160], "room": [220, 160, 160, 100], "step": [0, 0, 160, 160],
+    "let-go": [220, 220, 0, 0], "fade": [100, 100, 100, 100], "fade-large": [160, 160, 160, 160]
+  },
+  "scales": { "press-tile": 0.97, "press-button": 0.98, "press-icon": 0.92, "focus": 1.04, "focus-tile": 1.08, "hover": 1.03, "small": 0.9, "dialog": 0.96, "swap": 0.6 }
+}
+```

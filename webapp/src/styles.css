@@ -115,6 +115,13 @@
   --ease-emphasized-decelerate: cubic-bezier(.05, .7, .1, 1);
   --ease-emphasized-accelerate: cubic-bezier(.3, 0, .8, .15);
   --parallax: 0.4;
+  /* The one motion system (docs/agents/motion.md, "motion-roles"; Motion.Role in Motion.kt): each role's
+     length in and out, on one curve. The television, Subtle and reduced motion set the same names. */
+  --settle: cubic-bezier(.24, .18, .16, .95);
+  --press-in: 100ms; --press-out: 160ms; --focus-in: 100ms; --focus-out: 100ms; --highlight-in: 220ms; --highlight-out: 220ms;
+  --small-in: 160ms; --small-out: 100ms; --part-in: 220ms; --part-out: 160ms; --beside-in: 220ms; --beside-out: 220ms;
+  --deeper-in: 300ms; --deeper-out: 220ms; --room-in: 220ms; --room-out: 160ms; --step-in: 0ms; --step-out: 0ms;
+  --let-go-in: 220ms; --let-go-out: 220ms; --fade-in: 100ms; --fade-out: 100ms; --fade-large-in: 160ms; --fade-large-out: 160ms;
   --hero-advance: 7s;
   --page-enter: 300ms var(--ease-emphasized-decelerate);
   --page-exit: 200ms var(--ease-emphasized-accelerate);
@@ -154,6 +161,11 @@
   --press-pct: 10%;
   --press-layer: color-mix(in srgb, var(--fg) var(--press-pct), transparent);
   --hover-layer: color-mix(in srgb, var(--fg) var(--hover-pct), transparent);
+}
+/* The television's lengths. Before the Subtle and reduced motion blocks, which win by coming later. */
+html[data-form="tv"] {
+  --part-in: 160ms; --part-out: 160ms; --beside-in: 160ms; --beside-out: 160ms; --deeper-in: 160ms; --deeper-out: 160ms;
+  --room-in: 160ms; --room-out: 100ms; --step-in: 160ms; --step-out: 160ms; --let-go-in: 0ms; --let-go-out: 0ms;
 }
 /* A TV is dark by default (plan 8.5), and first visits default to Dark (T0.5): OS light mode applies only when System is active. */
 @media (prefers-color-scheme: light) {
@@ -1964,6 +1976,10 @@ html[data-motion="reduce"] .card-art img, html[data-motion="reduce"] .continue-i
   @media (hover: hover) { html:not([data-motion="full"]) .wide-card:hover .wide-card-img { transform: none; } }
 }
 /* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] { --press-in: 0ms; --press-out: 0ms; --focus-in: 0ms; --focus-out: 0ms; --highlight-in: 0ms; --highlight-out: 0ms; --small-in: 0ms; --small-out: 0ms; --part-in: 0ms; --part-out: 0ms; --beside-in: 0ms; --beside-out: 0ms; --deeper-in: 0ms; --deeper-out: 0ms; --room-in: 0ms; --room-out: 0ms; --step-in: 0ms; --step-out: 0ms; --let-go-in: 0ms; --let-go-out: 0ms; --fade-in: 0ms; --fade-out: 0ms; --fade-large-in: 0ms; --fade-large-out: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) { --press-in: 0ms; --press-out: 0ms; --focus-in: 0ms; --focus-out: 0ms; --highlight-in: 0ms; --highlight-out: 0ms; --small-in: 0ms; --small-out: 0ms; --part-in: 0ms; --part-out: 0ms; --beside-in: 0ms; --beside-out: 0ms; --deeper-in: 0ms; --deeper-out: 0ms; --room-in: 0ms; --room-out: 0ms; --step-in: 0ms; --step-out: 0ms; --let-go-in: 0ms; --let-go-out: 0ms; --fade-in: 0ms; --fade-out: 0ms; --fade-large-in: 0ms; --fade-large-out: 0ms; }
+}
 html[data-motion="reduce"] { --dur-fast: 0ms; --dur-150: 0ms; --dur-normal: 0ms; --dur-250: 0ms; --dur-slow: 0ms; --focus-scale: 1; --travel: 0; }
 html[data-motion="reduce"] .skeleton { animation: none; background-image: none; }
 html[data-motion="reduce"] .wide-card:active .wide-card-art { transform: none; }
@@ -2127,6 +2143,15 @@ html[data-motion="reduce"] .wide-card:active .wide-card-art { transform: none; }
 }
 
 /* "Animations and effects" at Subtle: nothing grows, glides or sweeps, and what fades does it quickly. */
+html[data-motion="subtle"] {
+  --press-in: 100ms; --press-out: 100ms; --focus-in: 100ms; --focus-out: 100ms; --highlight-in: 100ms; --highlight-out: 100ms;
+  --small-in: 100ms; --small-out: 100ms; --part-in: 160ms; --part-out: 160ms; --beside-in: 160ms; --beside-out: 160ms;
+  --deeper-in: 160ms; --deeper-out: 160ms; --room-in: 100ms; --room-out: 100ms; --step-in: 0ms; --step-out: 0ms;
+  --let-go-in: 100ms; --let-go-out: 100ms; --fade-in: 100ms; --fade-out: 100ms; --fade-large-in: 160ms; --fade-large-out: 160ms;
+}
+html[data-form="tv"][data-motion="subtle"] {
+  --highlight-in: 160ms; --highlight-out: 160ms; --let-go-in: 0ms; --let-go-out: 0ms;
+}
 html[data-motion="subtle"] { --dur-150: var(--dur-fast); --dur-normal: var(--dur-fast); --dur-250: var(--dur-fast); --dur-slow: var(--dur-fast); --focus-scale: 1; --travel: 0; }
 html[data-motion="subtle"] .card:focus-visible .card-art, html[data-motion="subtle"] .card:active .card-art, html[data-motion="subtle"] .continue-card:focus-visible .continue-art, html[data-motion="subtle"] .continue-card:active .continue-art, html[data-motion="subtle"] .continue-art .continue-img, html[data-motion="subtle"] .wide-card:active .wide-card-art { transform: none; }
 @media (hover: hover) { html[data-motion="subtle"] .card:hover .card-art, html[data-motion="subtle"] .continue-card:hover .continue-art, html[data-motion="subtle"] .wide-card:hover .wide-card-img { transform: none; } }
