@@ -3,7 +3,9 @@
 import { t, waitPhrase } from './i18n'
 
 const KNOWN: [RegExp, Parameters<typeof t>[0]][] = [
-    [/PHONE_NUMBER_INVALID|PHONE_NUMBER_FLOOD/, 'errors.phone_check'],
+    [/PHONE_NUMBER_INVALID/, 'errors.phone_check'],
+    // Too many tries is not a wrong number: said so, or people retype a right one.
+    [/PHONE_NUMBER_FLOOD/, 'errors.phone_flood'],
     [/PHONE_NUMBER_BANNED/, 'errors.phone_banned'],
     [/PHONE_NUMBER_UNOCCUPIED/, 'errors.no_account'],
     [/PHONE_CODE_INVALID|PHONE_CODE_EMPTY|EMAIL_CODE_INVALID|CODE_INVALID/, 'errors.code_check'],
@@ -18,8 +20,11 @@ const KNOWN: [RegExp, Parameters<typeof t>[0]][] = [
     [/timeout|timed out|connection|network|websocket|fetch|offline/i, 'errors.offline'],
 ]
 
-/** What went wrong in the app's words (Failures.kt), and for a flood wait how many seconds to hold back; null for an abort, which says nothing. */
-export function failure(e: unknown): { text: string; wait?: number } | null {
+/**
+ * What went wrong in the app's words (Failures.kt), and for a flood wait how many seconds to hold back; null for an abort, which says nothing.
+ * `number` is the one just sent, named where Telegram refuses it.
+ */
+export function failure(e: unknown, number = ''): { text: string; wait?: number } | null {
     const err = e as { name?: string; text?: string; message?: string; seconds?: number }
     if (err?.name === 'AbortError') return null
     const raw = err?.text ?? err?.message ?? String(e)
@@ -29,5 +34,5 @@ export function failure(e: unknown): { text: string; wait?: number } | null {
     if (!navigator.onLine) return { text: t('errors.offline') }
     const hit = KNOWN.find(([pattern]) => pattern.test(raw))
     if (!hit) console.warn('[error] unmapped', raw)
-    return { text: t(hit ? hit[1] : 'errors.no_answer') }
+    return { text: t(hit ? hit[1] : 'errors.no_answer', { number: `\u2066${number}\u2069` }) }
 }

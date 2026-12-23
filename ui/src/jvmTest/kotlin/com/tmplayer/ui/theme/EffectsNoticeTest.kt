@@ -26,9 +26,10 @@ class EffectsNoticeTest {
         val en = Translator.english()
         for (language in Languages.all) {
             val s = Translator.load(language.tag)
-            val lines = listOf(s.settingsEffects, s.settingsEffectsCardBody, s.effectsDetail(Effects.Full, false), s.effectsDetail(Effects.Full, true))
-            assertTrue(language.tag, (lines + s.settingsEffectsCardUse).all { it.isNotBlank() })
+            val lines = listOf(s.settingsEffects, s.settingsEffectsCardTitle, s.settingsEffectsCardNo, s.settingsEffectsCardBody, s.effectsDetail(Effects.Full, false), s.effectsDetail(Effects.Full, true))
+            assertTrue(language.tag, lines.all { it.isNotBlank() })
             assertFalse(language.tag, lines.any { '\u2013' in it || '\u2014' in it })
+            if (language.tag != Languages.ENGLISH) assertNotEquals(language.tag, en.settingsEffects, s.settingsEffects)
             if (language.tag != Languages.ENGLISH) assertNotEquals(language.tag, en.settingsEffectsCardBody, s.settingsEffectsCardBody)
         }
     }

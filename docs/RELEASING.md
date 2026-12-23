@@ -47,6 +47,20 @@ device, and a hand-rolled number is easy to get wrong.
   other catalogs. Translate any that are missing, run
   `./gradlew :core:jvmTest --tests 'com.tmplayer.i18n.*'`, and commit before the tag, so no
   English text ships in another language.
+- **The speed check.** On the test phone, with the preview build of the release installed by
+  `scripts/perf/tv-install.sh SERIAL APK` and the app open:
+
+  ```sh
+  scripts/perf/speed-check.sh SERIAL results.txt baseline.txt
+  ```
+
+  It measures cold start, memory, frames at rest, Home scroll, the carousel, the tabs and the Chats
+  list, and fails when a number is more than 15% worse than the baseline (`TOLERANCE` changes it),
+  when one is missing or when the app crashed. It stops if the app leaves the front. It only swipes
+  and taps. Make the baseline on the same phone from the last good release with
+  `scripts/perf/speed-check.sh --save SERIAL baseline.txt`, and keep it outside the repository: the
+  numbers belong to that phone and its account. Check the script itself with
+  `python3 -I scripts/perf/test_speed_check.py`.
 - **The 16 KB page-size gate.** Google Play needs apps that target Android 15 or later to run on
   devices with 16 KB memory pages, and a native library whose ELF segments are aligned to less than
   `0x4000` does not load there. After any change that touches a native library (a new FFmpeg or

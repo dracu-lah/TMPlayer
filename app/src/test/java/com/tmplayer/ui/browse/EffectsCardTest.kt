@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -27,10 +28,9 @@ import com.tmplayer.data.SettingsStore
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import com.tmplayer.ui.settings.StepperRow
+import com.tmplayer.ui.settings.ToggleRow
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.effectsDetail
-import com.tmplayer.ui.theme.effectsName
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -55,23 +55,23 @@ class EffectsCardTest {
     @org.junit.After
     fun tearDown() = com.tmplayer.data.FormFactor.override(false)
 
+    /** The card's button: the settings row above it starts with the same words. */
+    private fun button() = rule.onNode(hasText(L.settingsEffects) and !hasText(L.messages.effectsDetail(Effects.Full, systemStill = false)))
+
     private fun show(above: FocusRequester) {
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 Surface(Modifier.fillMaxSize()) {
                     Column {
-                        StepperRow(
+                        ToggleRow(
                             title = L.settingsEffects,
                             subtitle = L.messages.effectsDetail(Effects.Full, systemStill = false),
-                            value = L.messages.effectsName(Effects.Full),
                             icon = com.tmplayer.ui.icons.TmIcons.Frames,
-                            canDecrease = false,
-                            canIncrease = true,
-                            onStep = {},
-                            onWrap = {},
+                            checked = Effects.Full.reduced,
+                            onToggle = {},
                         )
                         HeroPill(label = "Carousel", onClick = {}, focus = above)
-                        EffectsCard(onUse = { used++ }, onClose = {}, start = 48.dp, end = 48.dp)
+                        EffectsCard(onReduce = { used++ }, onNotNow = {}, start = 48.dp, end = 48.dp)
                         HeroPill(label = "Row", onClick = {})
                     }
                 }
@@ -101,9 +101,9 @@ class EffectsCardTest {
         rule.runOnIdle { above.requestFocus() }
         rule.onNodeWithText("Carousel").assertIsFocused()
         rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        rule.onNodeWithText(L.settingsEffectsCardUse).assertIsFocused()
+        button().assertIsFocused()
         shot("card-tv-540.png")
-        rule.onNodeWithText(L.settingsEffectsCardUse).performKeyInput { pressKey(Key.Enter) }
+        button().performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
         assertEquals(1, used)
         rule.onNodeWithText("Row").assertIsFocused()
@@ -124,15 +124,24 @@ class EffectsCardTest {
     }
 
     @Test
-    fun `Use recommended ends the card for good, so an Appearance reset does not bring it back`() {
+    fun `Reduce animations ends the card for good, so an Appearance reset does not bring it back`() {
         val settings = SettingsStore(rule.activity.applicationContext)
         rule.setContent { TmMaterialTheme(dark = true) { EffectsCard(settings, start = 48.dp, end = 48.dp) } }
-        rule.onNodeWithText(L.settingsEffectsCardUse).performClick()
+        rule.onNodeWithText(L.settingsEffects).performClick()
         rule.waitUntil(5_000) { runBlocking { settings.cardDismissed(CardIds.EFFECTS_WEAK).first() } }
         runBlocking {
             assertEquals(Effects.Subtle, settings.effectsChoice.first())
             settings.resetAppearance()
             assertEquals(true, settings.cardDismissed(CardIds.EFFECTS_WEAK).first())
         }
+    }
+
+    @Test
+    fun `Not now keeps what is set and ends the card for good`() {
+        val settings = SettingsStore(rule.activity.applicationContext)
+        rule.setContent { TmMaterialTheme(dark = true) { EffectsCard(settings, start = 48.dp, end = 48.dp) } }
+        rule.onNodeWithText(L.settingsEffectsCardNo).performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.cardDismissed(CardIds.EFFECTS_WEAK).first() } }
+        runBlocking { assertEquals(null, settings.effectsChoice.first()) }
     }
 }

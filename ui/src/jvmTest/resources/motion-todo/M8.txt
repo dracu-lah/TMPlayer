@@ -1,0 +1,5 @@
+# M8: bare motion left before MS-1. Only shrinks; delete with the task.
+desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerLoaderSheet.kt 2
+desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerLock.kt 3
+desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerOverlay.kt 22
+desktop/src/main/kotlin/com/tmplayer/desktop/player/StoryboardPreview.kt 1

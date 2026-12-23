@@ -454,7 +454,7 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "StateChangeOnlyPlayer", "FormatRoute", "TrackPickerHost", "TdDataSource", "JoinedDataSource",
             "CuelessMatroskaSeek", "VolumeBoost", "SyncShims", "SubtitleEncoding", "PassthroughBufferCap",
             "LevelLenientVideoRenderer", "BackgroundPlayback", "HardwareDecoders", "PlayPauseIcon", "FineTimeBar",
-            "PlayerControls", "ControlsScrim", "ScrubPreview", "TrickplayFrames",
+            "PlayerControls", "ViewMotion", "ControlsScrim", "ScrubPreview", "TrickplayFrames",
             // Layer 4 (docs/IOS.md), brought over in batches that each build: first the
             // files that need no other player file yet (the overlays, keys, subtitle styling).
             "SubtitleLift", "PictureInPictureRules", "HevcHdr10PlusMasker", "ExternalPlayer", "ExternalSubtitle",

@@ -161,7 +161,7 @@ class HomeStatusPaneTest {
             }
         }
         // Placeholder rows only, at every step of a 30 s wait: no first-run or nothing-picked card.
-        // After 3 s the words turn into "Still loading" with Retry (docs/agents/motion.md, UX2), never an endless shimmer.
+        // After 3 s the words turn into "Still loading" with Retry (docs/agents/layout.md, UX2), never an endless shimmer.
         repeat(6) {
             rule.mainClock.advanceTimeBy(5_000)
             rule.waitForIdle()

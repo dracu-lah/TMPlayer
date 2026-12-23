@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TMPlayer motion system</title>
+<style>
+:root { --bg:#0c0e10; --surface:#15181b; --high:#23272a; --fg:#f2f4f5; --muted:#aeb5bb; --line:#2e3337; --pick:#e9b44c; --ink:#1b1b1b }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,"Segoe UI",Roboto,sans-serif; padding-bottom:64px }
+main { max-width:1320px; margin:0 auto; padding:0 16px }
+h1 { font-size:2rem; line-height:1.15; margin:40px 0 8px; letter-spacing:-.01em }
+h2 { font-size:1.25rem; line-height:1.3; margin:48px 0 4px }
+p { max-width:72ch; margin:0 0 12px; color:var(--muted) }
+p b, td b { color:var(--fg) }
+.bar { position:sticky; top:0; z-index:9; background:var(--bg); border-bottom:1px solid var(--line); margin-top:24px }
+.bar > div { max-width:1320px; margin:0 auto; padding:10px 16px; display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center }
+.seg { display:inline-flex; background:var(--surface); border-radius:10px; padding:3px }
+.seg button { border:0; background:none; color:var(--muted); padding:0 12px; min-height:36px; border-radius:8px }
+.seg button[aria-pressed=true] { background:var(--high); color:var(--fg) }
+button { font:inherit; font-size:.875rem; cursor:pointer }
+.go { border:0; border-radius:18px; background:var(--high); color:var(--fg); min-height:36px; padding:0 16px }
+.go:hover { background:#30363a } .go.main { background:var(--fg); color:var(--ink) }
+button:focus-visible { outline:2px solid var(--pick); outline-offset:2px }
+#clock { font-variant-numeric:tabular-nums; color:var(--muted); font-size:.875rem; min-width:7ch }
+.head { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px }
+.trio { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px }
+@media (max-width:760px) { .trio { overflow-x:auto; grid-template-columns:repeat(3,250px); padding-bottom:8px } .tv .trio { grid-template-columns:repeat(3,320px) } }
+.cell { min-width:0 }
+.name { font-size:.875rem; margin:0 0 6px; display:flex; justify-content:space-between; gap:8px; color:var(--muted) }
+.cell.b .name b { color:var(--pick) }
+.note { font-size:.8125rem; line-height:1.4; color:var(--muted); margin:4px 0 0 }
+canvas { display:block; width:100%; height:44px; margin-top:8px }
+/* the devices */
+.dev { margin:0 auto; background:#000; padding:6px; border-radius:26px; width:min(100%,244px) }
+.tv .dev { width:100%; border-radius:6px; padding:5px 5px 9px }
+.st { position:relative; overflow:hidden; background:var(--bg); border-radius:20px; aspect-ratio:9/17; container-type:size; touch-action:none; user-select:none; --u:calc(100cqw/360) }
+.tv .st { aspect-ratio:16/9; border-radius:2px; --u:calc(100cqw/960) }
+.st * { position:absolute; font-size:calc(14*var(--u)); line-height:1.3 }
+.st .t { white-space:nowrap; font-weight:600 }
+.lay { inset:0 }
+.pg { inset:0; background:var(--bg) }
+.pg .h { left:calc(16*var(--u)); top:calc(36*var(--u)); font-size:calc(22*var(--u)); font-weight:700 }
+.tv .pg .h { left:calc(48*var(--u)); top:calc(84*var(--u)) }
+.card { border-radius:calc(12*var(--u)); cursor:pointer; overflow:hidden }
+.card .t { left:calc(10*var(--u)); bottom:calc(8*var(--u)); color:#fff }
+.nav { isolation:isolate; left:0; right:0; bottom:0; height:calc(64*var(--u)); background:var(--surface); display:flex }
+.tv .nav { top:calc(18*var(--u)); bottom:auto; left:calc(48*var(--u)); right:auto; width:calc(390*var(--u)); height:calc(44*var(--u)); background:none }
+.nav b { position:static; flex:1; display:grid; place-items:center; z-index:1; color:var(--muted); font-weight:600; cursor:pointer }
+.nav b.on { color:var(--fg) } .tv .nav b.on { color:var(--ink) }
+.pill { top:calc(12*var(--u)); height:calc(40*var(--u)); border-radius:calc(20*var(--u)); background:var(--high); left:0 }
+.tv .pill { top:0; height:calc(44*var(--u)); border-radius:calc(22*var(--u)); background:#ececec }
+.vid { inset:0; background:var(--bg) }
+.vid .art { left:0; right:0; top:0; height:34% } .tv .vid .art { height:58% }
+.vid .h { left:calc(16*var(--u)); top:37%; font-size:calc(22*var(--u)); font-weight:700; white-space:nowrap } .tv .vid .h { left:calc(48*var(--u)); top:60% }
+.btn { border-radius:calc(22*var(--u)); height:calc(44*var(--u)); background:var(--high); display:grid; place-items:center; font-weight:600; cursor:pointer }
+.btn.p { background:#ececec; color:var(--ink) }
+.line { height:calc(9*var(--u)); border-radius:9px; background:var(--high) }
+.scrim { inset:0; background:#000; pointer-events:none }
+.menu { background:#2b3034; border-radius:calc(16*var(--u)); width:calc(190*var(--u)); height:calc(150*var(--u)); overflow:hidden }
+.tv .menu { width:calc(300*var(--u)); height:calc(186*var(--u)) }
+.menu .t { left:calc(18*var(--u)) } .menu .row { left:calc(6*var(--u)); right:calc(6*var(--u)); height:calc(44*var(--u)); border-radius:calc(12*var(--u)); background:#ffffff1c }
+.sheet { left:0; right:0; bottom:0; height:62%; background:#1d2125; border-radius:calc(24*var(--u)) calc(24*var(--u)) 0 0; cursor:grab }
+.tv .sheet { left:auto; right:0; top:0; bottom:0; height:auto; width:calc(330*var(--u)); border-radius:0 }
+.grab { left:50%; margin-left:calc(-18*var(--u)); top:calc(10*var(--u)); width:calc(36*var(--u)); height:calc(4*var(--u)); border-radius:4px; background:#6a7479 } .tv .grab { display:none }
+.finger { width:calc(44*var(--u)); height:calc(44*var(--u)); margin:calc(-22*var(--u)); border-radius:50%; background:#ffffff55; border:2px solid #ffffffb0; pointer-events:none; z-index:8 }
+.film { inset:0; background:linear-gradient(160deg,#2f5d62,#1c2b36 55%,#3a2b2f) }
+.top,.bot { left:0; right:0; height:22%; } .top { top:0; background:linear-gradient(#000a,#0000) } .bot { bottom:0; height:30%; background:linear-gradient(#0000,#000c) }
+.seek { left:calc(20*var(--u)); right:calc(20*var(--u)); top:30%; height:calc(5*var(--u)); border-radius:5px; background:#fff5 } .seek i { left:0; top:0; bottom:0; width:38%; background:#fff; border-radius:5px }
+.tv .seek { left:calc(48*var(--u)); right:calc(48*var(--u)) }
+.disc { width:calc(56*var(--u)); height:calc(56*var(--u)); border-radius:50%; background:#ffffff26; left:50%; bottom:14%; margin-left:calc(-28*var(--u)) }
+.disc::before { content:""; position:absolute; left:39%; top:30%; border:solid transparent; border-width:calc(11*var(--u)) 0 calc(11*var(--u)) calc(18*var(--u)); border-left-color:#fff }
+table { border-collapse:collapse; width:100%; font-size:.9375rem } .scroll { overflow-x:auto; margin:12px 0 }
+th,td { text-align:start; vertical-align:top; padding:8px 14px 8px 0; border-bottom:1px solid var(--line); color:var(--muted) } th { color:var(--fg); font-weight:600 }
+td.n { font-variant-numeric:tabular-nums; white-space:nowrap }
+</style>
+</head>
+<body>
+<main>
+<h1>One way of moving</h1>
+<p>Three systems play the same six moments. <b>A</b> is what TMPlayer does today, tidied. <b>B</b> is one curve with no bounce, after Apple's springs. <b>C</b> is Material 3's own scheme. B is picked; the reasons are under the scenes. Every stage also works by hand: press cards, tabs, buttons and the picture, and pull the sheet. The titles are made up.</p>
+</main>
+<div class="bar"><div>
+  <span class="seg" data-k="rate"><button data-v="1" aria-pressed="true">Real speed</button><button data-v="0.25">4 times slower</button><button data-v="0.1">10 times slower</button></span>
+  <span class="seg" data-k="level"><button data-v="full" aria-pressed="true">Full</button><button data-v="subtle">Subtle</button><button data-v="off">Off</button></span>
+  <span class="seg" data-k="tv"><button data-v="0" aria-pressed="true">Phone</button><button data-v="1">Television</button></span>
+  <button class="go" id="pause">Pause</button><button class="go" id="step">One frame on</button><span id="clock">0 ms</span>
+</div></div>
+<main id="scenes"></main>
+<main>
+<h2>Why B</h2>
+<div class="scroll"><table>
+<tr><th>Asked</th><th>A, today</th><th>B, one curve</th><th>C, Material 3</th></tr>
+<tr><td><b>Clear</b></td><td>Things come from below whatever was pressed; a TV menu leaves with a cut.</td><td>A thing grows from what was pressed and goes back there.</td><td>Pages pass sideways, the same move as a tab, so deeper and beside look alike.</td></tr>
+<tr><td><b>Calm</b></td><td>Two overshoots of an icon and one star that bounces hard; pages take 450 ms to rest.</td><td>Nothing overshoots. The longest move rests in 300 ms.</td><td>Overshoots by 0.15 per cent: 2 pixels on a full page. Its slow spring rests in about 450 ms.</td></tr>
+<tr><td><b>Turns round halfway</b></td><td>Timed curves restart from a standstill; a closing page ignores the finger.</td><td>Starts where the thing is; springs keep the speed.</td><td>Same as B.</td></tr>
+<tr><td><b>Frames drawn on a TV, page</b></td><td class="n">about 12</td><td class="n">10</td><td class="n">about 27, a spring's tail</td></tr>
+<tr><td><b>Same in Compose, Views, CSS</b></td><td>5 curves and 4 springs; each toolkit picks its own.</td><td>One curve, 4 lengths. The Bezier is the spring within 2 per cent, and old TV browsers know it.</td><td>6 springs named by speed. Closed to us on Android; CSS needs <code>linear()</code>, which older TV browsers lack.</td></tr>
+</table></div>
+<h2>B on one card</h2>
+<p>The size of the thing gives the length; leaving takes the next shorter one. Subtle fades instead of moving. Off changes at once.</p>
+<div class="scroll"><table>
+<tr><th>Role</th><th>What it is for</th><th>In</th><th>Out</th><th>Television</th><th>Subtle</th></tr>
+<tr><td><b>Press</b></td><td>Anything pressed sinks a little</td><td class="n">100 ms</td><td class="n">160 ms</td><td class="n">same</td><td>no sink, the fill stays</td></tr>
+<tr><td><b>Focus</b></td><td>Remote or keyboard lands; mouse rests</td><td class="n">100 ms</td><td class="n">100 ms</td><td class="n">same</td><td>size at once, light fades</td></tr>
+<tr><td><b>Highlight</b></td><td>Tab fill, chip pill, switch knob</td><td class="n">220 ms</td><td class="n">220 ms</td><td class="n">edges 100 and 220 ms</td><td>fades; the TV tab fill glides in 160 ms</td></tr>
+<tr><td><b>Small</b></td><td>Menu, tip, toast, chip</td><td class="n">160 ms</td><td class="n">100 ms</td><td class="n">same</td><td>fades</td></tr>
+<tr><td><b>Part</b></td><td>Sheet, panel, dialog, player controls</td><td class="n">220 ms</td><td class="n">160 ms</td><td class="n">160 ms both</td><td>fades</td></tr>
+<tr><td><b>Beside</b></td><td>Tab to tab, season to season</td><td class="n">220 ms</td><td class="n">220 ms</td><td class="n">48 dp in 160 ms</td><td>fades</td></tr>
+<tr><td><b>Deeper</b></td><td>Card to page and back</td><td class="n">300 ms</td><td class="n">220 ms</td><td class="n">160 ms both</td><td>fades</td></tr>
+<tr><td><b>Follow, let go</b></td><td>Sheet, page or picture under a finger</td><td class="n">one to one</td><td class="n">220 ms, keeps the speed</td><td>no finger</td><td>follows; then 100 ms</td></tr>
+</table></div>
+<p>Only a real television can settle three of these: the page that opens from its card, the menu that grows, and the menu's way out. The first two fall back to a fade there, the last to a cut.</p>
+</main>
+<script>
+'use strict'
+/* One clock for everything, so slow motion and single frames are exact. */
+const S = { rate: 1, level: 'full', tv: false, paused: false, now: 0 }
+const bez = (a, b, c, d) => u => { if (u <= 0) return 0; if (u >= 1) return 1; let lo = 0, hi = 1, t = u
+  for (let i = 0; i < 30; i++) { t = (lo + hi) / 2; if (3*(1-t)**2*t*a + 3*(1-t)*t*t*c + t**3 < u) lo = t; else hi = t }
+  return 3*(1-t)**2*t*b + 3*(1-t)*t*t*d + t**3 }
+const STD = bez(.2, 0, 0, 1), ACC = bez(.3, 0, .8, .15), DEC = bez(.05, .7, .1, 1), FOSI = bez(.4, 0, .2, 1), SET = bez(.24, .18, .16, .95), LIN = u => u
+const tw = (ms, e = STD) => ({ ms, e }), sp = (z, k) => ({ z, k }), L = ms => sp(1, (6640 / ms) ** 2), CUT = { ms: 0, e: LIN }
+/* A: today. B: the pick. C: Material 3 standard scheme. TV values where they differ. */
+const SYS = {
+  a: { t: 'A. Today, tidied',
+    down: tw(100), up: sp(1, 1500), fIn: tw(120), fOut: tw(80), pill: sp(.9, 700), tab: tw(200), tabTv: tw(180), lead: 100, trail: 230,
+    pageIn: sp(.9, 300), pageOut: tw(200, ACC), pageInTv: tw(200), pageOutTv: tw(200, ACC), pageFade: tw(200), smallIn: tw(200, DEC), smallInTv: tw(140), smallOut: tw(100), smallOutTv: CUT,
+    partIn: sp(.9, 300), partOut: tw(200, ACC), partInTv: tw(200, FOSI), partOutTv: tw(150, FOSI), ctlIn: tw(250), ctlOut: tw(200), back: sp(.9, 300), keep: false, fade: tw(100), fadeBig: tw(100) },
+  b: { t: 'B. One curve, no bounce',
+    down: tw(100, SET), up: L(160), fIn: tw(100, SET), fOut: tw(100, SET), pill: L(220), tab: L(220), tabTv: tw(160, SET), lead: 100, trail: 220,
+    pageIn: L(300), pageOut: L(220), pageInTv: tw(160, SET), pageOutTv: tw(160, SET), pageFade: tw(160, SET), smallIn: L(160), smallInTv: tw(160, SET), smallOut: tw(100, SET), smallOutTv: tw(100, SET),
+    partIn: L(220), partOut: L(160), partInTv: tw(160, SET), partOutTv: tw(160, SET), ctlIn: tw(220, SET), ctlOut: tw(160, SET), back: L(220), keep: true, fade: tw(100, SET), fadeBig: tw(160, SET) },
+  c: { t: 'C. Material 3 scheme',
+    down: sp(.9, 1400), up: sp(.9, 1400), fIn: sp(.9, 1400), fOut: sp(.9, 1400), pill: sp(.9, 700), tab: sp(.9, 700), tabTv: sp(.9, 700), lead: 170, trail: 240,
+    pageIn: sp(.9, 300), pageOut: sp(.9, 300), pageInTv: sp(.9, 300), pageOutTv: sp(.9, 300), pageFade: sp(1, 800), smallIn: sp(.9, 1400), smallInTv: sp(.9, 1400), smallOut: sp(1, 3800), smallOutTv: sp(1, 3800),
+    partIn: sp(.9, 700), partOut: sp(.9, 700), partInTv: sp(.9, 700), partOutTv: sp(.9, 700), ctlIn: sp(1, 1600), ctlOut: sp(1, 1600), back: sp(.9, 700), keep: true, fade: sp(1, 3800), fadeBig: sp(1, 1600) },
+}
+const live = new Set(), later = []
+class V {
+  constructor(x) { this.x = x; this.v = 0; this.to = x; this.s = null }
+  set(x) { this.x = this.to = x; this.v = 0; live.delete(this) }
+  go(to, s, v = this.v) { this.to = to; if (!s || s.ms === 0) return this.set(to)
+    this.s = s; this.x0 = this.x; this.v0 = s.k ? v : 0; this.t0 = S.now; live.add(this) }
+  tick() { const s = this.s, t = (S.now - this.t0) / 1000, was = this.x
+    if (s.k) { const w = Math.sqrt(s.k), d = this.x0 - this.to, v = this.v0
+      if (s.z >= 1) { const c = v + w * d, e = Math.exp(-w * t); this.x = this.to + (d + c * t) * e; this.v = (c - w * (d + c * t)) * e }
+      else { const wd = w * Math.sqrt(1 - s.z * s.z), b = (v + s.z * w * d) / wd, e = Math.exp(-s.z * w * t), C = Math.cos(wd * t), N = Math.sin(wd * t)
+        this.x = this.to + e * (d * C + b * N); this.v = e * ((b * wd - s.z * w * d) * C - (d * wd + s.z * w * b) * N) }
+      if (Math.abs(this.x - this.to) < .001 && Math.abs(this.v) < .02) this.set(this.to)
+    } else { const u = t * 1000 / s.ms; this.x = this.x0 + (this.to - this.x0) * s.e(u); this.v = 0; if (u >= 1) this.set(this.to) } }
+}
+const at = (ms, f, tag) => later.push({ t: S.now + ms, f, tag })
+const el = (p, c, css = '', txt = '') => { const e = document.createElement('div'); e.className = c; e.style.cssText = css; e.textContent = txt; p.append(e); return e }
+const TITLES = ['Harbour walk', 'Kitchen notes', 'Evening train', 'Paper boats', 'Garden in May', 'Night ferry'], HUE = ['#3d6b70', '#7a5a45', '#4a5583', '#6f4d68', '#59703f', '#355a7c'], TABS = ['Home', 'Chats', 'Downloads']
+const u = n => `calc(${n}*var(--u))`
+
+class Stage {
+  constructor(cell, id, scene) {
+    this.id = id; this.q = SYS[id]; this.scene = scene
+    this.dev = el(cell, 'dev'); this.st = el(this.dev, 'st'); this.cv = document.createElement('canvas'); cell.append(this.cv); this.tr = []
+    this.build()
+  }
+  build() {
+    const st = this.st; st.textContent = ''; this.tag = {}; this.tab = 0; this.open = {}; this.foc = 0
+    const n = k => new V(k)
+    Object.assign(this, { place: n(0), lead: n(0), trail: n(0), tabA: n(1), tabX: n(0), page: n(0), pageA: n(0), menu: n(0), menuA: n(0), sheet: n(0), sheetA: n(0), ctl: n(0), ctlX: n(0), pillA: n(1) })
+    this.cards = []; this.pages = TABS.map((name, k) => { const p = el(st, 'pg'); el(p, 'h', '', name)
+      const [w, h, g, x0, y0, cols] = S.tv ? [200, 118, 18, 48, 124, 4] : [158, 120, 12, 16, 78, 2]
+      for (let i = 0; i < (S.tv ? 8 : 8); i++) { const c = el(p, 'card', `left:${u(x0 + (i % cols) * (w + g))};top:${u(y0 + Math.floor(i / cols) * (h + (S.tv ? 26 : g)))};width:${u(w)};height:${u(h)};background:${HUE[(i + k * 2) % 6]}`)
+        el(c, 't', '', TITLES[(i + k * 2) % 6]); c.s = n(1); c.f = n(0)
+        if (!k) this.cards.push(c); this.pressable(c, .97, () => this.scene === 'menu' ? this.menuTo(true, c) : this.pageTo(true, c)) }
+      return p })
+    this.nav = el(st, 'nav'); this.pill = el(this.nav, 'pill'); this.tabs = TABS.map((t, i) => { const b = document.createElement('b'); b.textContent = t; this.nav.append(b); b.onpointerdown = () => this.tabTo(i); return b })
+    this.scrim = el(st, 'scrim')
+    this.vid = el(st, 'vid'); this.art = el(this.vid, 'art', `background:${HUE[0]}`); this.vh = el(this.vid, 'h', '', TITLES[0])
+    const by = S.tv ? '74%' : '45%', bx = S.tv ? 48 : 16
+    this.play = el(this.vid, 'btn p', `left:${u(bx)};top:${by};width:${u(120)}`, 'Play'); this.later = el(this.vid, 'btn', `left:${u(bx + 132)};top:${by};width:${u(130)}`, 'Back')
+    for (const b of [this.play, this.later]) { b.s = n(1); b.f = n(0) } this.pressable(this.play, .98, () => {}); this.pressable(this.later, .98, () => this.pageTo(false))
+    if (!S.tv) [0, 1, 2].forEach(i => el(this.vid, 'line', `left:${u(16)};top:${57 + i * 4}%;width:${[80, 86, 52][i]}%`))
+    this.men = el(st, 'menu'); el(this.men, 'row', `top:${u(8)}`); ['Play', 'Watch later', 'Remove', ...(S.tv ? ['Close'] : [])].forEach((t, i) => el(this.men, 't', `top:${u(20 + i * 44)}`, t)); this.men.onpointerdown = () => this.menuTo(false)
+    this.sh = el(st, 'sheet'); el(this.sh, 'grab'); ['Versions', 'Audio', 'Subtitles', 'Speed'].forEach((t, i) => el(this.sh, 't', `left:${u(24)};top:${u((S.tv ? 90 : 36) + i * 50)}`, t)); this.drag()
+    this.film = el(st, 'film'); this.top = el(st, 'top'); el(this.top, 't', `left:${u(S.tv ? 48 : 20)};top:${u(S.tv ? 27 : 20)}`, TITLES[0]); this.bot = el(st, 'bot'); el(el(this.bot, 'seek'), 'i').outerHTML = '<i></i>'; el(this.bot, 'disc')
+    const player = this.scene === 'player'; for (const e of [this.film, this.top, this.bot]) e.hidden = !player; this.film.onpointerdown = () => this.ctlTo(!this.open.ctl)
+    this.fing = el(st, 'finger'); this.fing.hidden = true
+    if (S.tv) { this.focusTo(0, true); this.lead.set(0); this.trail.set(0) }
+    if (this.scene === 'press' && !S.tv) { this.page.set(1); this.pageA.set(1); this.open.page = true }
+    if (this.scene === 'sheet' && !S.tv) { this.sheet.set(1); this.sheetA.set(1); this.open.sheet = true }
+    this.origin = this.cards[S.tv ? 1 : 0]; this.draw()
+  }
+  /* what may move at this level: Full moves, Subtle fades, Off cuts */
+  mv(v, to, s, vel) { v.go(to, S.level === 'full' ? s : CUT, vel) }
+  fd(v, to, s) { v.go(to, S.level === 'off' ? CUT : s) }
+  tv(k) { return S.tv && this.q[k + 'Tv'] || this.q[k] }
+  pressable(e, depth, act) { e.onpointerdown = ev => { ev.stopPropagation(); this.sink(e, depth); const up = () => { removeEventListener('pointerup', up); this.sink(e, 1); act() }; addEventListener('pointerup', up) } }
+  sink(e, to) { if (S.level !== 'full') return; this.mv(e.s, to, to < 1 ? this.q.down : this.q.up); this.lead$ = e.s; this.span = [.96, 1.01] }
+  focusTo(i, now) { const old = this.cards[this.foc], c = this.cards[i]; this.foc = i; if (old !== c) old.f.go(0, S.level === 'full' && !now ? this.q.fOut : CUT); c.f.go(1, S.level === 'full' && !now ? this.q.fIn : CUT); this.lead$ = c.f; this.span = [0, 1] }
+  tabTo(i) { if (i === this.tab) return; const from = this.tab; this.tab = i; this.dir = Math.sign(i - from); const q = this.q, full = S.level === 'full'; this.lead$ = S.tv ? this.trail : this.place; this.span = [0, 2]
+    if (S.tv) { const [f, b] = full ? [q.lead, q.trail] : [140, 160]; const lead = this.dir > 0 ? this.lead : this.trail, tail = this.dir > 0 ? this.trail : this.lead
+      const cut = S.level === 'off'; lead.go(i, cut ? CUT : tw(f, SET)); tail.go(i, cut ? CUT : tw(b, SET)); this.lead$ = tail
+      this.tabX.set(full ? this.dir : 0); this.tabX.go(0, full ? q.tabTv : CUT); if (S.level !== 'off') { this.tabA.set(.35); this.tabA.go(1, q.fadeBig) }
+    } else if (full) { this.place.go(i, q.tab); this.lead.go(i, q.pill) }
+    else { this.place.set(i); this.lead.set(i); if (S.level === 'subtle') { this.tabA.set(0); this.tabA.go(1, q.fadeBig); this.pillA.set(0); this.pillA.go(1, q.fade) } } }
+  pageTo(on, c) { if (c) this.origin = c; this.open.page = on; const q = this.q; if (on && c) (this.art.style.background = c.style.background, this.vh.textContent = c.textContent)
+    if (on && S.level === 'subtle') this.page.set(1); else this.mv(this.page, S.level === 'subtle' ? 1 : +on, this.tv(on ? 'pageIn' : 'pageOut')); this.fd(this.pageA, +on, S.level === 'subtle' ? q.fadeBig : q.pageFade); this.lead$ = S.level === 'subtle' ? this.pageA : this.page; this.span = [0, 1] }
+  menuTo(on, c) { if (c) { this.origin = c } this.open.menu = on; const s = this.tv(on ? 'smallIn' : 'smallOut'); if (on && !this.menuA.x) this.menu.set(S.level === 'full' ? 0 : 1); if (S.level === 'full') this.menu.go(+on, s); this.fd(this.menuA, +on, S.level === 'subtle' ? this.q.fade : s); this.lead$ = this.menuA; this.span = [0, 1] }
+  sheetTo(on, vel) { this.open.sheet = on; const q = this.q, s = this.tv(on ? 'partIn' : 'partOut'), flung = vel !== undefined
+    if (flung && S.level === 'subtle') this.sheet.go(+on, tw(100, SET)); else if (S.level === 'subtle') { if (on) this.sheet.set(1) } else this.mv(this.sheet, +on, flung ? (q.keep ? q.back : on ? q.back : q.partOut) : s, flung && q.keep ? vel : flung ? 0 : undefined)
+    this.fd(this.sheetA, +on, S.level === 'subtle' ? q.fadeBig : s); this.lead$ = S.level === 'subtle' && !flung ? this.sheetA : this.sheet; this.span = [0, 1] }
+  ctlTo(on) { this.open.ctl = on; const s = on ? this.q.ctlIn : this.q.ctlOut; if (this.id === 'a' && on) this.ctlX.set(0); this.mv(this.ctlX, S.tv ? 1 : +on, s); if (S.level === 'subtle') this.ctlX.set(1); this.fd(this.ctl, +on, this.id === 'b' ? this.q.fadeBig : s); this.lead$ = this.ctl; this.span = [0, 1] }
+  drag() { let y0, h0, last; this.sh.onpointerdown = e => { if (S.tv) return; this.sh.setPointerCapture(e.pointerId); y0 = e.clientY; h0 = this.sheet.x; last = [[S.now, h0]] }
+    this.sh.onpointermove = e => { if (y0 == null) return; this.hold(h0 - (e.clientY - y0) / this.sh.offsetHeight); last.push([S.now, this.sheet.x]); if (last.length > 5) last.shift() }
+    this.sh.onpointerup = () => { if (y0 == null) return; y0 = null; const [t, x] = last[0], dt = (S.now - t) / 1000; this.release(dt > .004 ? (this.sheet.x - x) / dt : 0) } }
+  hold(x) { live.delete(this.sheet); this.sheet.x = x > 1 ? 1 + (x - 1) * .55 / (1 + .55 * (x - 1)) : x; this.lead$ = this.sheet; this.span = [0, 1] }
+  /* where the throw is heading decides, not where the finger let go */
+  release(v) { const heading = this.id === 'a' ? (v < -1.2 ? 0 : v > 1.2 ? 1 : this.sheet.x) : this.sheet.x + v * .499; this.sheetTo(heading > .55, v) }
+  draw() {
+    const q = this.q, st = this.st, tv = S.tv, full = S.level === 'full', px = (tv ? 960 : 360), U = st.clientWidth / px, W = st.clientWidth, H = st.clientHeight, set = (e, t, a) => { e.style.transform = t; if (a !== undefined) { e.style.opacity = a; e.style.visibility = a < .004 ? 'hidden' : '' } }
+    for (const c of [...this.cards, this.play, this.later]) { const g = c === this.play || c === this.later ? .04 : .06; set(c, `scale(${c.s.x * (1 + g * c.f.x)})`); if (tv && c.className === 'card') c.style.filter = `brightness(${.8 + .35 * (S.level === 'subtle' ? +(c.f.to > 0) : c.f.x)})`; c.style.zIndex = c.f.to ? 2 : 0 }
+    this.pages.forEach((p, i) => { if (tv) set(p, i === this.tab ? `translateX(${48 * U * this.tabX.x}px)` : '', i === this.tab ? this.tabA.x : 0); else set(p, `translateX(${(i - this.place.x) * W}px)`, Math.abs(i - this.place.x) < .999 ? (i === this.tab ? this.tabA.x : 1) : 0) })
+    const cell = tv ? 130 : 120, inset = tv ? 0 : 14, l = tv ? Math.min(this.lead.x, this.trail.x) : this.lead.x, r = tv ? Math.max(this.lead.x, this.trail.x) : this.lead.x
+    this.pill.style.transform = `translateX(${(l * cell + inset) * U}px)`; this.pill.style.width = ((r - l) * cell + cell - 2 * inset) * U + 'px'; this.pill.style.opacity = this.pillA.x; this.tabs.forEach((b, i) => b.classList.toggle('on', i === this.tab))
+    const o = this.origin, box = [o.offsetLeft + o.offsetWidth / 2, o.offsetTop + o.offsetHeight / 2], p = this.page.x, pa = this.pageA.x
+    let t = '', a = pa
+    if (this.id === 'a') { t = `translateY(${tv ? 24 * U * (1 - p) : H * (1 - p)}px)`; if (full && !tv) a = p > .002 ? 1 : 0 } else if (this.id === 'b') { const m = Math.max(0, 1 - p), l = o.offsetLeft, y = o.offsetTop; this.vid.style.clipPath = full && m ? `inset(${y * m}px ${(W - l - o.offsetWidth) * m}px ${(H - y - o.offsetHeight) * m}px ${l * m}px round ${12 * U}px)` : ''; if (full) a = Math.min(1, p / .35); if (!tv) for (const w of this.vid.children) if (w !== this.art) w.style.opacity = full ? Math.max(0, Math.min(1, (p - .55) / .35)) : 1 } else { t = `translateX(${30 * U * (1 - p) * (tv ? 1.6 : 1)}px)` }
+    set(this.vid, t, a); this.vid.style.borderRadius = p < .999 && this.id === 'a' ? `${16 * U}px` : 0
+    this.scrim.style.opacity = this.scene === 'page' || this.scene === 'press' ? (this.id === 'c' ? 0 : .5 * Math.max(0, full ? p : pa)) : this.scene === 'menu' ? .5 * this.menuA.x : .5 * Math.max(0, Math.min(1, S.level === 'subtle' && !tv ? Math.min(this.sheet.x, this.sheetA.x) : S.level === 'subtle' ? this.sheetA.x : this.sheet.x))
+    if (this.id === 'c' && this.scene === 'page') set(this.pages[0], `translateX(${-30 * U * p}px)`, Math.max(0, 1 - 2.6 * p) || .001)
+    const mw = this.men.offsetWidth, mh = this.men.offsetHeight, mx = tv ? (W - mw) / 2 : Math.min(box[0] - 10 * U, W - mw - 12 * U), my = tv ? (H - mh) / 2 : box[1], m = this.menu.x
+    this.men.style.left = mx + 'px'; this.men.style.top = my + 'px'; this.men.style.transformOrigin = `${box[0] - mx}px ${box[1] - my}px`
+    set(this.men, this.id === 'a' ? `translateY(${(tv ? 16 : 8) * U * (1 - m)}px)` : `scale(${this.id === 'b' ? .9 + .1 * m : .8 + .2 * m})`, Math.min(1, this.menuA.x))
+    const away = 1 - this.sheet.x; set(this.sh, tv ? `translateX(${this.sh.offsetWidth * away}px)` : `translateY(${Math.max(this.sh.offsetHeight * away, -30 * U)}px)`, S.level === 'subtle' ? this.sheetA.x : this.sheet.x > .002 ? 1 : 0)
+    const k = 10 * U * (1 - this.ctlX.x) * (tv ? 0 : 1); set(this.top, `translateY(${-k}px)`, this.ctl.x); set(this.bot, `translateY(${k}px)`, this.ctl.x)
+    for (const e of [this.top, this.bot]) e.style.pointerEvents = 'none'
+  }
+  log() { if (this.lead$) { this.tr.push([S.now - this.t0, (this.lead$.x - this.span[0]) / (this.span[1] - this.span[0])]) } }
+  plot() { const c = this.cv, w = c.width = c.clientWidth * 2, h = c.height = 88, g = c.getContext('2d'), T = this.len || 1200; g.strokeStyle = '#2e3337'; g.beginPath(); for (let t = 0; t <= T; t += 100) { const x = t / T * w; g.moveTo(x, h - 6); g.lineTo(x, h) } g.stroke()
+    g.strokeStyle = this.id === 'b' ? '#e9b44c' : '#aeb5bb'; g.lineWidth = 3; g.beginPath(); this.tr.forEach(([t, v], i) => { const x = t / T * w, y = h - 12 - v * (h - 24); i ? g.lineTo(x, y) : g.moveTo(x, y) }); g.stroke() }
+}
+/* The six moments. run: there and back; turn: changed our mind halfway. */
+const down = (s, e, d, t, held = 120) => { at(t, () => s.sink(e, d)); at(t + held, () => s.sink(e, 1)) }
+const SC = {
+  press: { h: 'Press', p: 'The answer comes on the way down, and a short press plays in full. The sink is shown deeper here than in the app, so it can be seen this small. On the television the remote moves first, then presses.', len: 1300,
+    run: s => S.tv ? (at(0, () => s.focusTo(1)), at(400, () => s.focusTo(2)), down(s, s.cards[2], .97, 800)) : (down(s, s.play, .94, 0), down(s, s.play, .94, 600, 60)), turn: s => S.tv ? [0, 60, 120, 180].forEach((t, i) => at(t, () => s.focusTo([1, 2, 1, 2][i]))) : [0, 90, 180, 270, 360].forEach((t, i) => at(t, () => s.sink(s.play, i % 2 ? 1 : .94))) },
+  tab: { h: 'Tab change', p: 'Pages lie side by side, so they pass sideways and the highlight goes with them.', len: 1600, run: s => { at(0, () => s.tabTo(1)); at(700, () => s.tabTo(0)) }, turn: s => { at(0, () => s.tabTo(2)); at(90, () => s.tabTo(0)) } },
+  page: { h: 'Card to video page and back', p: 'Going deeper. In B the page opens like a window out of the card that was pressed, and closes back into it. The picture leads, the words follow.', len: 1700, run: s => { at(0, () => s.pageTo(true, s.cards[S.tv ? 1 : 3])); at(800, () => s.pageTo(false)) }, turn: s => { at(0, () => s.pageTo(true, s.cards[S.tv ? 1 : 3])); at(100, () => s.pageTo(false)) } },
+  menu: { h: 'Menu', p: 'Hold OK, hold a finger, or right click. In B it grows from the thing it belongs to and leaves by the same way, quicker.', len: 1200, run: s => { at(0, () => s.menuTo(true, s.cards[S.tv ? 1 : 2])); at(600, () => s.menuTo(false)) }, turn: s => { at(0, () => s.menuTo(true, s.cards[S.tv ? 1 : 2])); at(60, () => s.menuTo(false)); at(110, () => s.menuTo(true)) } },
+  sheet: { h: 'Sheet under a finger', p: 'The sheet is the finger. Let go slowly and it returns; throw it and it leaves at the speed of the throw. The television has a panel from the side instead.', len: 2100,
+    run: s => { if (S.tv) { at(0, () => s.sheetTo(true)); at(700, () => s.sheetTo(false)); return } pull(s, 0, .3, 420); at(1000, () => {}); pull(s, 1050, .4, 110) }, turn: s => { if (S.tv) { at(0, () => s.sheetTo(true)); at(80, () => s.sheetTo(false)); return } pull(s, 0, .4, 110); pull(s, 190, -.35, 160) } },
+  player: { h: 'Player controls', p: 'A touch or a key brings them; they never wait and never move the picture.', len: 1700, run: s => { at(0, () => s.ctlTo(true)); at(900, () => s.ctlTo(false)) }, turn: s => { at(0, () => s.ctlTo(true)); at(250, () => s.ctlTo(false)); at(330, () => s.ctlTo(true)) } },
+}
+/* A pretend finger: pulls the sheet by a share of its height, then lets go at its own speed. */
+function pull(s, t, by, ms) { let x0; const n = Math.round(ms / 16); for (let i = 0; i <= n; i++) at(t + i * 16, () => { if (!i) x0 = Math.min(1, s.sheet.x); const slow = ms > 300, u = i / n, e = slow ? 1 - (1 - u) ** 2 : u; s.hold(x0 - by * e); s.fing.hidden = false; const top = s.sh.offsetTop + s.sh.offsetHeight * (1 - s.sheet.x) + 40; s.fing.style.left = '60%'; s.fing.style.top = top + 'px'; if (i === n) { s.fing.hidden = true; s.release(slow ? 0 : -by / (ms / 1000)) } }, s) }
+const stages = [], host = document.getElementById('scenes')
+for (const [key, sc] of Object.entries(SC)) {
+  const h = document.createElement('h2'); h.textContent = sc.h; const p = document.createElement('p'); p.textContent = sc.p
+  const row = document.createElement('div'); row.className = 'head'; const mk = (t, c) => { const b = document.createElement('button'); b.className = 'go ' + c; b.textContent = t; row.append(b); return b }
+  const trio = document.createElement('div'); trio.className = 'trio'; host.append(h, p, row, trio); const mine = []
+  for (const id of 'abc') { const cell = document.createElement('div'); cell.className = 'cell ' + id; const n = document.createElement('div'); n.className = 'name'; n.innerHTML = `<b>${SYS[id].t}</b>`; cell.append(n); trio.append(cell); const s = new Stage(cell, id, key); stages.push(s); mine.push(s) }
+  const start = (kind) => { for (let i = later.length; i--;) if (mine.includes(later[i].s)) later.splice(i, 1); for (const s of mine) { s.build(); s.tr = []; s.t0 = S.now; s.len = sc.len; const n = later.length; sc[kind](s); for (const j of later.slice(n)) j.s = s } if (S.paused) frame(0) }
+  mk('Play', 'main').onclick = () => start('run'); mk('Change your mind halfway', '').onclick = () => start('turn'); SC[key].start = start
+}
+function frame(dt) { S.now += dt; later.sort((a, b) => a.t - b.t); while (later.length && later[0].t <= S.now) later.shift().f(); for (const v of [...live]) v.tick(); for (const s of stages) { if (s.tr && s.t0 != null && S.now - s.t0 <= (s.len || 0)) { s.log(); s.plot() } s.draw() } }
+let prev; const loop = t => { const dt = prev ? Math.min(50, t - prev) : 16; prev = t; if (!S.paused && (live.size || later.length || stages.some(s => s.t0 != null && S.now - s.t0 <= s.len))) { frame(dt * S.rate); document.getElementById('clock').textContent = Math.round(S.now) + ' ms' } requestAnimationFrame(loop) }; requestAnimationFrame(loop)
+const rebuild = () => { later.length = 0; live.clear(); document.body.classList.toggle('tv', S.tv); for (const s of stages) { s.tr = []; s.t0 = null; s.build(); s.plot() } }
+document.querySelectorAll('.seg').forEach(g => { const pick = b => { g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); const k = g.dataset.k; S[k] = k === 'rate' ? +b.dataset.v : k === 'tv' ? b.dataset.v === '1' : b.dataset.v; if (k !== 'rate') rebuild() }; g.onclick = e => e.target.dataset.v && pick(e.target) })
+const pause = document.getElementById('pause'); pause.onclick = () => { S.paused = !S.paused; pause.textContent = S.paused ? 'Go on' : 'Pause' }
+document.getElementById('step').onclick = () => { if (!S.paused) pause.click(); frame(1000 / 60); document.getElementById('clock').textContent = Math.round(S.now) + ' ms' }
+addEventListener('resize', () => stages.forEach(s => { s.draw(); s.plot() })); if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelector('[data-v=subtle]').click()
+rebuild()
+window.lab = { S, SC, frame, stages, SYS }
+</script>
+</body>
+</html>

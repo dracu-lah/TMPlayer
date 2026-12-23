@@ -8,7 +8,7 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { homePage, rowShown } from './home'
 import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
-import { archivedList, chatList, rankChats, topicSources } from './dialogs'
+import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { messageLink, telegramLook, type LinkAnswer } from './links'
 import { findTopics, keepWhole, keptTopics, telegramTopics, topicWords } from './topics'
@@ -332,6 +332,13 @@ export const api = {
         return archivedList(tg, (chats) => ctx.emit({ chats } satisfies ChatsEvent))
     },
 
+    async folders(_: Ctx) {
+        return folderList(tg)
+    },
+    /** One folder's chats, for the Chats page narrowed to it. */
+    async folderChats(_: Ctx, id: number) {
+        return folderChats(tg, id)
+    },
     /** Ids of the chats whose names answer `query`, best first. */
     async rankChats(_: Ctx, query: string): Promise<number[]> {
         return rankChats(query)

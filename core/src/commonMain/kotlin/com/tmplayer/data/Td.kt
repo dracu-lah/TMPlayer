@@ -759,6 +759,7 @@ object Td {
                             id = folder.id,
                             title = folder.name.text.text.trim().ifBlank { L.chatsUntitledFolder(folder.id.toString()) },
                             icon = folder.icon.name,
+                            color = folder.colorId,
                         )
                     }
                     _foldersRead.value = true
@@ -1134,7 +1135,7 @@ object Td {
             is TdlResult.Failure -> {
                 _auth.value = AuthState.Phone(wrong = true)
                 if (result.message.contains("PHONE_NUMBER_INVALID")) {
-                    L.errorsPhoneCheck
+                    L.errorsPhoneCheck("\u2066$phoneNumber\u2069")
                 } else {
                     Failures.humanise(result.message)
                 }

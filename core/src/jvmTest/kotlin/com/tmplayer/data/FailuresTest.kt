@@ -59,6 +59,12 @@ class FailuresTest {
     }
 
     @Test
+    fun `too many tries and a blocked number are not called a wrong number`() {
+        assertEquals(com.tmplayer.i18n.L.errorsPhoneFlood, Failures.humanise("400: PHONE_NUMBER_FLOOD"))
+        assertEquals(com.tmplayer.i18n.L.errorsPhoneBanned, Failures.humanise("400: PHONE_NUMBER_BANNED"))
+    }
+
+    @Test
     fun `a private channel is distinguished from a deleted one`() {
         assertTrue(Failures.humanise("CHANNEL_PRIVATE").contains("not in this channel"))
     }

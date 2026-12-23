@@ -132,7 +132,7 @@ card's menu, a sheet) is its own layer: nothing here answers while one is open.
 | Arrows, Home, End, PageUp, PageDown | Move through a grid or list of cards or chats | no wrap; Left and Right go on to the next row, Up and Down keep the column, Home and End go to the row's ends, Ctrl+Home and Ctrl+End to the first and last (Home, End and the Page keys are spent even at an edge, so the window never scrolls away from the focused card); a 3,000 chat list scrolls to the item and takes the keyboard when it is drawn |
 | Menu key, Shift+F10 | The focused card's menu | |
 | Enter | Open the card | |
-| Ctrl+A, Shift+click, Ctrl+click | Select all, a range, toggle | History's select mode and Choose chats only: no other grid has an action to run on a selection (the web keeps no downloads) |
+| Ctrl+A, Shift+click, Ctrl+click | Select all, a range, toggle | A chat's grid, History's select mode and Choose chats. The web has no selection in a chat: it keeps no downloads |
 | Tab, Shift+Tab | Next, previous control | |
 
 Never taken (the browser's own, or the system's): Cmd or Ctrl with W, T, N, Q, R, L, P, S, C, V, X, Z, Y,
@@ -182,6 +182,12 @@ level with no confirmation (since 2026-11-16); a dialog takes the remote on its 
 or a line that is not a question is reached with Up from the top or Down from the bottom (`TvReach`),
 Back or the way back puts the remote where it was. Idle focus restoration uses `focusRestorer` on bars,
 rows and tabs.
+
+## Picking several videos (Android, Android TV)
+
+In a chat's grid, hold a video (touch), or hold OK or press Menu on it (remote), and choose Select.
+That video is ticked, a tap or OK ticks more, and the bar downloads them or marks them watched. A
+keyboard's Ctrl+A ticks every listed video.
 
 ## Phone and tablet
 

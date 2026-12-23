@@ -6,6 +6,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.online.MetadataCache
 import com.tmplayer.online.MetadataStore
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.promo.LargeLibrary
 import com.tmplayer.promo.PromoCatalog
 import java.io.File
 
@@ -31,6 +32,22 @@ internal object PromoMeta {
     @Volatile
     var posterThumbnails = false
 
+    /** `--es size`: null for the demo library alone. Set before [install]. */
+    @Volatile
+    var size: LargeLibrary.Size? = null
+
+    private var built: LargeLibrary.Built? = null
+
+    /** The large library of [size], built on first use and kept while the size is the same. */
+    val large: LargeLibrary.Built?
+        get() = size?.let { wanted -> built?.takeIf { it.size == wanted } ?: LargeLibrary.build(wanted, pictures).also { built = it } }
+
+    val chats: List<PromoCatalog.Chat> get() = large?.chats ?: PromoCatalog.chats
+
+    val favourites: Set<Long> get() = large?.favourites ?: library.favourites
+
+    fun chatTitle(id: Long): String = large?.chatTitle(id) ?: PromoCatalog.chatTitle(id)
+
     /** The demo library, built once [install] has run. */
     val library: PromoCatalog.Library by lazy { PromoCatalog.Library(pictures, posterThumbnails) }
 
@@ -46,7 +63,7 @@ internal object PromoMeta {
             synchronized(cache) {
                 cache.getOrPut(name) {
                     val id = res.getIdentifier(name, "drawable", context.packageName)
-                    if (id == 0) null else res.openRawResource(id).use { it.readBytes() }
+                    if (id == 0) PromoLargeArt.bytes(context, name) else res.openRawResource(id).use { it.readBytes() }
                 }
             }
         }

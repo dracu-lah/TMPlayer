@@ -77,15 +77,18 @@ class StillBlurTest {
     @Test
     fun theCoverIsFlatWhileTheBlurredCopyIsBeingMade() {
         val release = CountDownLatch(1)
+        // Where the blur got to, for the failure's message: seen to stall only inside a full run.
+        var stage = "not asked for"
         BlurPlan.make = { source, plan ->
+            stage = "held"
             release.await(20, TimeUnit.SECONDS)
-            BlurPlan.frost(source, plan)
+            runCatching { BlurPlan.frost(source, plan) }.onFailure { stage = "threw $it" }.onSuccess { stage = "made" }.getOrThrow()
         }
         cover(mini(green = 10))
         settle()
         assertTrue("nothing of the picture before its blur is made, spread ${spread()}", spread() < 0.02f)
         release.countDown()
-        waitFor { spread() > 0.1f }
+        runCatching { waitFor { spread() > 0.1f } }.onFailure { throw AssertionError("the blur never showed: $stage, spread ${spread()}", it) }
         assertTrue("the blurred picture once made, spread ${spread()}", spread() > 0.1f)
         assertTrue("and no hard edge in it, step ${sharpestStep()}", sharpestStep() < 0.2f)
     }

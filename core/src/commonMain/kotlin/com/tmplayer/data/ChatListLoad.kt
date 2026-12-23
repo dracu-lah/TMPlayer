@@ -50,9 +50,27 @@ interface ChatListCalls {
  * Which chats are in which folder, and which folders could not be read (HX32).
  *
  * A folder that failed is in [failed], never an empty folder: the screen says it could not be
- * read and offers Try again, instead of "Nothing in this folder yet".
+ * read and offers Try again, instead of "Nothing in this folder yet". [members] holds each folder
+ * that was read, with its chats in the folder's own order, its pins first, as TDLib lists them.
  */
-data class FolderMembership(val byChat: Map<Long, List<Int>> = emptyMap(), val failed: Set<Int> = emptySet())
+data class FolderMembership(
+    val byChat: Map<Long, List<Int>> = emptyMap(),
+    val failed: Set<Int> = emptySet(),
+    val members: Map<Int, List<Long>> = emptyMap(),
+) {
+    /** These folders read again: [newer]'s answers replace theirs, a failed re-read keeps what was known. */
+    fun replacedBy(newer: FolderMembership): FolderMembership =
+        of(members + newer.members, failed - newer.members.keys)
+
+    companion object {
+        /** The membership that [members] (folder to its ordered chats) says, chat by chat. */
+        fun of(members: Map<Int, List<Long>>, failed: Set<Int> = emptySet()): FolderMembership {
+            val byChat = HashMap<Long, MutableList<Int>>()
+            members.forEach { (folder, chats) -> chats.forEach { byChat.getOrPut(it) { mutableListOf() }.add(folder) } }
+            return FolderMembership(byChat, failed, members)
+        }
+    }
+}
 
 /**
  * Reading the chat list: what [ChatRepository.syncChats] and [ChatRepository.cachedChats] do,
@@ -250,12 +268,13 @@ object ChatListLoad {
      * rather than off each chat, whose own list of folders is only filled in once TDLib has
      * loaded the folder. On a database TDLib has not filled yet this reads the whole account, so
      * it runs behind the list, never ahead of it. A folder whose read fails is in
-     * [FolderMembership.failed], not an empty folder (HX32).
+     * [FolderMembership.failed], not an empty folder (HX32). [only] narrows the folders read, for
+     * the ones a live update named; folders that no longer exist are never asked about.
      */
-    suspend fun membership(calls: ChatListCalls, limit: Int): FolderMembership = coroutineScope {
-        val folders = calls.folders()
+    suspend fun membership(calls: ChatListCalls, limit: Int, only: Set<Int>? = null): FolderMembership = coroutineScope {
+        val folders = calls.folders().filter { only == null || it in only }
         if (folders.isEmpty()) return@coroutineScope FolderMembership()
-        val byChat = mutableMapOf<Long, MutableList<Int>>()
+        val members = LinkedHashMap<Int, List<Long>>()
         val failed = linkedSetOf<Int>()
         folders
             .map { id -> async { id to tryRead<List<Long>> { calls.chatIds(ChatListRef.Folder(id), limit) } } }
@@ -266,9 +285,9 @@ object ChatListLoad {
                     failed += folderId
                     Logger.w(TAG, "Folder $folderId could not be read", read.exceptionOrNull())
                 } else {
-                    chatIds.forEach { byChat.getOrPut(it) { mutableListOf() }.add(folderId) }
+                    members[folderId] = chatIds
                 }
             }
-        FolderMembership(byChat, failed)
+        FolderMembership.of(members, failed)
     }
 }

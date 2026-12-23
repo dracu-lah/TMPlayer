@@ -220,6 +220,28 @@ class ChatListLoadTest {
     }
 
     @Test
+    fun `a folder keeps its own order, and only the folders asked for are read`() = runTest {
+        val calls = Calls(main = 5, archive = 0)
+        calls.folderMembers[1] = listOf(4L, 1L, 3L)
+        calls.folderMembers[2] = listOf(5L)
+        val all = ChatListLoad.membership(calls, 2_000)
+        assertEquals(listOf(4L, 1L, 3L), all.members[1])
+
+        calls.folderMembers[2] = listOf(1L, 5L)
+        calls.folderMembers[1] = emptyList()
+        val some = ChatListLoad.membership(calls, 2_000, only = setOf(2, 9))
+        assertEquals(setOf(2), some.members.keys)
+        val next = all.replacedBy(some)
+        assertEquals(listOf(4L, 1L, 3L), next.members[1])
+        assertEquals(listOf(1, 2), next.byChat[1L])
+
+        calls.failedFolders += 1
+        val failed = next.replacedBy(ChatListLoad.membership(calls, 2_000, only = setOf(1)))
+        assertEquals(listOf(4L, 1L, 3L), failed.members[1])
+        assertTrue(failed.failed.isEmpty())
+    }
+
+    @Test
     fun `chatOrder fetches main and archive concurrently and preserves main-first order`() = runTest {
         val bothStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
         var mainStarted = false

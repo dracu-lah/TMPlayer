@@ -9,7 +9,7 @@ import com.tmplayer.data.CoverSize
 /*
  * The layout tokens of the polish run (UX1, 2026-12-06), beside the colour ([Tone]), radius
  * ([Corner]) and motion ([Motion]) ones: spacing, screen gutters, shapes, icon and card sizes.
- * docs/agents/motion.md says how they are used; the web app has the same figures as CSS custom
+ * docs/agents/layout.md says how they are used; the web app has the same figures as CSS custom
  * properties in webapp/src/styles.css. Read these instead of writing a dp figure into a screen,
  * so the phone, the television and the desktop stay symmetric and agree with each other.
  */

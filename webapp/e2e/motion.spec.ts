@@ -161,3 +161,40 @@ test('a closing question and card menu keep their shape, words and place', async
     holds(await closing(menu))
     await expect(page.locator('dialog.card-menu .menu-row')).toHaveCount(0)
 })
+
+/** Presses one row of the open mark menu and reads its words open and on each frame of its fade. */
+const chosen = (dialog: Locator, row: string) =>
+    dialog.evaluate(async (el, row) => {
+        await Promise.all(el.getAnimations().map((a) => a.finished))
+        const open = el.textContent
+        const faded: (string | null)[] = []
+        const seen = new MutationObserver(() => {
+            if (getComputedStyle(el).display !== 'none') faded.push(el.textContent)
+        })
+        seen.observe(el, { subtree: true, childList: true, characterData: true })
+        ;[...el.querySelectorAll<HTMLButtonElement>('.menu-row')].find((b) => b.textContent!.includes(row))!.click()
+        await new Promise((r) => setTimeout(r, 300))
+        seen.disconnect()
+        return { open, faded: [...faded, open] }
+    }, row)
+
+test('a mark menu keeps what it showed while it fades after a choice', async ({ page, context }) => {
+    await fakeCase(context)
+    await setEffects(page, 'full')
+    await page.goto('/chat/-1002')
+    await page.locator('.card', { hasText: 'Harbour Notes' }).first().click()
+    await expect(page.locator('.episode')).toHaveCount(3)
+    // The fade is held long enough for the watched list to answer inside it, on any machine.
+    await page.addStyleTag({ content: 'dialog.card-menu { transition-duration: 1s !important; }' })
+    const dialog = page.locator('dialog.card-menu[open]')
+    // The held episode's menu.
+    await page.locator('.episode').nth(1).click({ button: 'right' })
+    const held = await chosen(dialog, 'and earlier')
+    expect(held.faded).toEqual(held.faded.map(() => held.open))
+    await expect(page.locator('.episode-watched')).toHaveCount(2)
+    // The show's own.
+    await page.locator('.show-actions .detail-round', { hasText: 'Mark episodes' }).click()
+    const whole = await chosen(dialog, 'Mark season 1 as watched')
+    expect(whole.faded).toEqual(whole.faded.map(() => whole.open))
+    await expect(page.locator('.episode-watched')).toHaveCount(3)
+})

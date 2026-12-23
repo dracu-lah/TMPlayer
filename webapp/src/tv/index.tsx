@@ -67,13 +67,14 @@ export function TvKeys() {
         path: () => window.location.pathname + window.location.search,
         go: (to) => navigate(to),
         back: () => back(navigate),
-        isSubPage: (p) => !isTop(p.split('?')[0]),
+        // Chats narrowed to a folder was opened from Home: Back returns there.
+        isSubPage: (p) => !isTop(p.split('?')[0]) || p.startsWith('/chats?folder='),
     })
     onMount(map.start)
     onMount(samsungKeys)
     onCleanup(map.stop)
     // A new page, not new words in its address (a search being typed keeps the remote in its field).
-    createEffect(on(() => location.pathname, () => queueMicrotask(() => map.routed(window.location.pathname + window.location.search))))
+    createEffect(on(() => `${location.pathname} ${location.query.folder ?? ''}`, () => queueMicrotask(() => map.routed(window.location.pathname + window.location.search))))
     return null
 }
 
