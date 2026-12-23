@@ -20,11 +20,21 @@ enum class Effects(val stored: String) {
 
         /**
          * The setting in force. [stored] is the new key; while it is absent, a profile from an older
-         * version is read from its "Reduce motion": only a stored true, which was a press, becomes
+         * version is read from its "Reduce motion": only a stored true the viewer pressed becomes
          * [Off]. Every other old choice, the setup's "Lighter" too, is [Full].
          */
-        fun resolve(stored: String?, reduceMotionPressed: Boolean?): Effects =
-            if (stored != null) of(stored) else if (reduceMotionPressed == true) Off else Full
+        fun resolve(stored: String?, reduceMotion: Boolean?, lighterPictures: Boolean?): Effects = when {
+            stored != null -> of(stored)
+            reduceMotion == true && !bySetup(reduceMotion, lighterPictures) -> Off
+            else -> Full
+        }
+
+        /**
+         * 1.29.11's silent setup on a weak device stored both switches on, so the two together
+         * were nobody's press.
+         */
+        fun bySetup(reduceMotion: Boolean?, lighterPictures: Boolean?): Boolean =
+            reduceMotion == true && lighterPictures == true
     }
 }
 

@@ -31,26 +31,43 @@ class EffectsSettingTest {
     }
 
     @Test
-    fun `every old combination carries over, only a pressed Reduce motion is Off`() = runBlocking {
+    fun `every old combination carries over, only a Reduce motion pressed alone is Off`() = runBlocking {
+        DeviceMemory.short = true
         val tri = listOf(null, false, true)
-        for (reduce in tri) for (heavy in tri) for (blur in tri) for (device in tri) {
+        for (reduce in tri) for (lighter in tri) for (heavy in tri) for (device in tri) {
             val entries = listOfNotNull(
                 reduce?.let { "reduce_motion" to it },
+                lighter?.let { "lighter_pictures" to it },
                 heavy?.let { "heavy_effects" to it },
-                blur?.let { "blur" to it },
                 device?.let { "device_light" to it },
             )
             val settings = store().apply { old(*entries.toTypedArray()) }
-            val expected = if (reduce == true) Effects.Off else Effects.Full
+            // Both true is what 1.29.11's silent setup wrote on a weak device: nobody pressed them.
+            val bySetup = reduce == true && lighter == true
+            val expected = if (reduce == true && !bySetup) Effects.Off else Effects.Full
             assertEquals("$entries", expected, settings.effects.first())
-            assertNull("$entries: not chosen by hand", settings.effectsChoice.first())
+            assertNull("$entries: not chosen by hand, so the card may ask", settings.effectsChoice.first())
+            val smaller = lighter.takeUnless { bySetup } ?: true
+            assertEquals("$entries: pictures", smaller, settings.lighterPictures.first())
         }
+    }
+
+    @Test
+    fun `the setup's two values are not a press on a strong device or from an old backup`() = runBlocking {
+        val settings = store()
+        val fromOld = backup(mapOf("reduce_motion" to true, "lighter_pictures" to true))
+        settings.restoreEntries { Backups.settingsWrites(it, fromOld) }
+        assertEquals(Effects.Full, settings.effects.first())
+        assertEquals(false, settings.lighterPictures.first())
+        // A stored choice wins over the old keys, garbage in it too.
+        for (junk in listOf("", "sparkly")) assertEquals(Effects.Full, Effects.resolve(junk, true, false))
+        assertEquals(Effects.Off, Effects.resolve("off", true, true))
     }
 
     @Test
     fun `the stored word is read, garbage is Full`() {
         for (level in Effects.entries) assertEquals(level, Effects.of(level.stored))
-        for (junk in listOf("", "FULL", "sparkly", "1")) assertEquals(junk, Effects.Full, Effects.resolve(junk, true))
+        for (junk in listOf("", "FULL", "sparkly", "1")) assertEquals(junk, Effects.Full, Effects.resolve(junk, true, null))
     }
 
     @Test

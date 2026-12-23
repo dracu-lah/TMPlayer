@@ -386,14 +386,22 @@ fun EffectsCard(onUse: () -> Unit, onClose: () -> Unit, start: Dp, end: Dp, modi
 
 /**
  * [EffectsCard] wired to [settings]: "Use recommended" picks Subtle, Close keeps what is set; either
- * ends the card for good. The choice is written first: it alone ends the card, and takes the scope
- * with it once the store reports it.
+ * ends the card for good. "Use recommended" also dismisses it, so a
+ * reset of the Appearance settings does not bring it back.
  */
 @Composable
 fun EffectsCard(settings: com.tmplayer.data.SettingsStore, start: Dp, end: Dp, modifier: Modifier = Modifier) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     EffectsCard(
-        onUse = { scope.launch { settings.setEffects(com.tmplayer.data.Effects.Subtle) } },
+        onUse = {
+            scope.launch {
+                // Writing the choice takes the card off the page, and this scope with it.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    settings.setEffects(com.tmplayer.data.Effects.Subtle)
+                    settings.dismissCard(com.tmplayer.data.CardIds.EFFECTS_WEAK)
+                }
+            }
+        },
         onClose = { scope.launch { settings.dismissCard(com.tmplayer.data.CardIds.EFFECTS_WEAK) } },
         start = start,
         end = end,

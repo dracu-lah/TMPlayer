@@ -21,7 +21,12 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import com.tmplayer.i18n.L
+import com.tmplayer.data.CardIds
 import com.tmplayer.data.Effects
+import com.tmplayer.data.SettingsStore
+import androidx.compose.ui.test.performClick
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import com.tmplayer.ui.settings.StepperRow
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.effectsDetail
@@ -116,5 +121,18 @@ class EffectsCardTest {
     fun `card on a phone`() {
         show(FocusRequester())
         shot("card-phone.png")
+    }
+
+    @Test
+    fun `Use recommended ends the card for good, so an Appearance reset does not bring it back`() {
+        val settings = SettingsStore(rule.activity.applicationContext)
+        rule.setContent { TmMaterialTheme(dark = true) { EffectsCard(settings, start = 48.dp, end = 48.dp) } }
+        rule.onNodeWithText(L.settingsEffectsCardUse).performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.cardDismissed(CardIds.EFFECTS_WEAK).first() } }
+        runBlocking {
+            assertEquals(Effects.Subtle, settings.effectsChoice.first())
+            settings.resetAppearance()
+            assertEquals(true, settings.cardDismissed(CardIds.EFFECTS_WEAK).first())
+        }
     }
 }

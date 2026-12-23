@@ -1729,7 +1729,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * "Animations and effects" ([Effects]). A profile of an older version has no key of its own and
      * is read from its "Reduce motion" ([Effects.resolve]); garbage reads as [Effects.Full].
      */
-    val effects: Flow<Effects> = read { Effects.resolve(it[EFFECTS], it[REDUCE_MOTION]) }
+    val effects: Flow<Effects> = read { Effects.resolve(it[EFFECTS], it[REDUCE_MOTION], it[LIGHTER_PICTURES]) }
 
     /** What the viewer picked; null while the setting was never pressed. */
     val effectsChoice: Flow<Effects?> = read { p -> p[EFFECTS]?.let(Effects::of) }
@@ -1761,8 +1761,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     val lighterPictures: Flow<Boolean> = read { lighter(it) }
 
-    private fun lighter(prefs: Preferences): Boolean = prefs[LIGHTER_PICTURES]
-        ?: (prefs[EFFECTS] != Effects.Full.stored && (DeviceMemory.short || prefs[DEVICE_LIGHT] == true))
+    private fun lighter(prefs: Preferences): Boolean {
+        val setup = prefs[EFFECTS] == null && Effects.bySetup(prefs[REDUCE_MOTION], prefs[LIGHTER_PICTURES])
+        return prefs[LIGHTER_PICTURES]?.takeUnless { setup }
+            ?: (prefs[EFFECTS] != Effects.Full.stored && (DeviceMemory.short || prefs[DEVICE_LIGHT] == true))
+    }
 
     /**
      * "Show sensitive media without blur": off by default on every build and for a profile that never
