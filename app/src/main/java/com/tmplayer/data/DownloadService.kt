@@ -18,6 +18,7 @@ import com.tmplayer.i18n.Translator
 import com.tmplayer.player.StreamStats
 import com.tmplayer.player.TdByteWindow
 import android.os.SystemClock
+import dev.g000sha256.tdl.TdlResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -524,7 +526,12 @@ class DownloadService : Service() {
             .sortedBy { it.order }
         if (held.isEmpty()) return
         Log.i(TAG, "Connection usable: resuming ${held.size} download(s)")
-        held.forEach { progress ->
+        requeue(held)
+    }
+
+    /** Puts rows that were waiting on the connection back on the queue, in the order given. */
+    private fun requeue(rows: List<OfflineDownloads.Progress>) {
+        rows.forEach { progress ->
             synchronized(lock) {
                 if (running.containsKey(progress.fileId) || waiting.contains(progress.fileId)) return@forEach
                 requests[progress.fileId] = progress.request
@@ -670,18 +677,10 @@ class DownloadService : Service() {
         // be downloading, sat at zero bytes, with no error and nothing to press. Giving up says so
         // instead, and Try again is one press away.
         // The client of the profile the download was queued under (HX88), never the next one's.
-        val session = Td.sessionFor(kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp, CONNECT_WAIT_MS)
+        val owner = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
+        var session = Td.sessionFor(owner, connectWaitMs)
         if (session == null) {
-            withContext(NonCancellable) {
-                Log.w(TAG, "No connection to Telegram for ${request.title}")
-                val waitingInstead = holdReason
-                if (waitingInstead != null) {
-                    ownRows { OfflineDownloads.stage(request.fileId, waitingInstead) }
-                } else {
-                    writeFailure(request, Td.localDownloadedBytes(request.fileId), Failures.OFFLINE)
-                }
-                persistNow()
-            }
+            withContext(NonCancellable) { waitForLine(request) }
             return@coroutineScope
         }
 
@@ -722,14 +721,17 @@ class DownloadService : Service() {
         // a seek position replaces this one and answers it with "Canceled by another downloadFile
         // request". That is somebody else's request arriving, not this download failing, so the
         // request is simply made again and the fetch survives being watched.
-        for (attempt in 1..MAX_TAKEOVERS) {
+        val retry = DownloadRetry()
+        var takeovers = 0
+        while (true) {
             // While a player streams this file the download is the player's: TDLib keeps one per
             // file, and taking it back from the player starved its reads (a minute and more for an
             // index read on the 1 GB TV, 2026-10-23). Everything the player brings stays on the
             // disk, so this carries on from there once it closes.
             while (TdByteWindow.isStreaming(request.fileId)) delay(TAKEOVER_BACKOFF_MS)
+            val client = session?.client ?: break
             val result = runCatching {
-                session.client.downloadFile(
+                client.downloadFile(
                     fileId = request.fileId,
                     priority = DOWNLOAD_PRIORITY,
                     offset = 0,
@@ -743,14 +745,30 @@ class DownloadService : Service() {
             // and cancelling leave through this function rather than being written down as errors.
             (result.exceptionOrNull() as? CancellationException)?.let { throw it }
             error = result.exceptionOrNull()?.message ?: result.getOrNull()?.errorMessage
-            if (error == null || !error.contains(TAKEN_OVER, ignoreCase = true)) break
+            val failed = error ?: break
             if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete) {
                 error = null
                 break
             }
-            Log.i(TAG, "Another request took over ${request.title}; asking again ($attempt)")
-            // A pause, so a viewer scrubbing through the video is not raced press for press.
-            delay(TAKEOVER_BACKOFF_MS)
+            if (failed.contains(TAKEN_OVER, ignoreCase = true)) {
+                if (++takeovers >= MAX_TAKEOVERS) break
+                Log.i(TAG, "Another request took over ${request.title}; asking again ($takeovers)")
+                // A pause, so a viewer scrubbing through the video is not raced press for press.
+                delay(TAKEOVER_BACKOFF_MS)
+                continue
+            }
+            if (holdReason != null || Failures.needsFreshFileReference(failed)) break
+            // A failure that passes by itself is asked again with the row still running (BG-1c).
+            val code = (result.getOrNull() as? TdlResult.Failure)?.code ?: 0
+            val wait = retry.nextWaitMs(code, failed, Td.localDownloadedBytes(request.fileId)) ?: break
+            delay(wait)
+            // The client may have been replaced under the request: the next one's, or wait for it.
+            session = Td.sessionFor(owner, connectWaitMs)
+            if (session == null) {
+                ticker.cancel()
+                withContext(NonCancellable) { waitForLine(request) }
+                return@coroutineScope
+            }
         }
         ticker.cancel()
 
@@ -925,19 +943,27 @@ class DownloadService : Service() {
         return true
     }
 
-    /** The one way a row is written down as failed: only when this fetch still owns it. */
-    private suspend fun writeFailure(request: DownloadRequest, landed: Long, text: String) {
-        val row = OfflineDownloads.active.value[request.fileId] ?: return
-        if (row.stage != OfflineDownloads.Stage.Running) return
-        ownRows { OfflineDownloads.note(
-            row.copy(
-                downloadedBytes = landed,
-                stage = OfflineDownloads.Stage.Failed,
-                failure = text,
-                bytesPerSecond = 0,
-            ),
-        ) }
-        settled(request, ok = false, reason = text)
+    /**
+     * No line to Telegram is a gap, not a failure (BG-1c): the row waits as one with no signal does
+     * and goes back on the queue once TDLib is connected again. Never only Failed, which the next
+     * video of the queue would meet too.
+     */
+    private suspend fun waitForLine(request: DownloadRequest) {
+        val id = request.fileId
+        if (OfflineDownloads.active.value[id]?.stage != OfflineDownloads.Stage.Running) return
+        Log.w(TAG, "No connection to Telegram; the download waits for it")
+        ownRows { OfflineDownloads.stage(id, holdReason ?: OfflineDownloads.Stage.Offline) }
+        persistNow()
+        // With no signal at all the network watcher puts it back.
+        if (holdReason != null) return
+        val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
+        scope.launch {
+            Td.connected.first { it }
+            delay(RELINE_MS)
+            val row = OfflineDownloads.active.value[id] ?: return@launch
+            val sameRows = rows == null || rows == OfflineDownloads.rowsGeneration
+            if (sameRows && holdReason == null && row.stage == OfflineDownloads.Stage.Offline) requeue(listOf(row))
+        }
     }
 
     /**
@@ -1476,7 +1502,10 @@ class DownloadService : Service() {
          * Longer than a screen would wait, because nobody is watching a spinner: a phone coming
          * out of a tunnel deserves a couple of minutes. Bounded, so it cannot wait for ever.
          */
-        private const val CONNECT_WAIT_MS = 120_000L
+        @Volatile internal var connectWaitMs = 120_000L
+
+        /** Between TDLib saying it is connected and a waiting row going back, so nothing spins. */
+        private const val RELINE_MS = 5_000L
 
         /** What TDLib says when a newer request for the same file replaced this one. */
         private const val TAKEN_OVER = "Canceled by another downloadFile"

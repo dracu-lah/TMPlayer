@@ -1,8 +1,6 @@
 package com.tmplayer.data
 
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
@@ -15,7 +13,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowPowerManager
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
@@ -46,19 +43,8 @@ class DownloadServiceLocksTest {
     private fun wifiHeld() =
         org.robolectric.Shadows.shadowOf(context.getSystemService(WifiManager::class.java)).activeLockCount > 0
 
-    /** A working Wi-Fi: without it the network watcher holds the row as offline. */
     @Before
-    fun online() {
-        val manager = context.getSystemService(ConnectivityManager::class.java)
-        val capabilities = ShadowNetworkCapabilities.newInstance()
-        org.robolectric.Shadows.shadowOf(capabilities).apply {
-            addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-        }
-        org.robolectric.Shadows.shadowOf(manager).setNetworkCapabilities(manager.activeNetwork, capabilities)
-    }
+    fun online() = usableWifi(context)
 
     @After
     fun clear() {
