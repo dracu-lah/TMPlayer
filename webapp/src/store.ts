@@ -54,7 +54,7 @@ export {
 } from './store/chats.ts'
 export { noMatchOf, picks, pickOf, setNoMatch, setPick } from './store/picks.ts'
 export { titles, TITLES_MAX, titleOf, setTitle } from './store/titles.ts'
-export { apartIds, chosenCopies, copyHabit, CHOSEN_MAX, APART_MAX, setApart, chooseCopy, setCopyHabit } from './store/copies.ts'
+export { apartIds, chosenCopies, copyHabit, CHOSEN_MAX, APART_MAX, setApart, chooseCopy, setCopyHabit, syncedFixes } from './store/copies.ts'
 export { POSTERS, cachedThumb } from './store/thumbs.ts'
 export {
     namedLists,

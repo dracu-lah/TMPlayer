@@ -17,6 +17,28 @@ export { apartIds, chosenCopies, copyHabit, setApartIds, setChosenCopies, setCop
 export const CHOSEN_MAX = 2_000
 /** The most files kept apart (a viewer splits a handful; anything past this is not theirs). */
 export const APART_MAX = 5_000
+const [syncedFixes, setSyncedFixes] = createSignal<ReadonlyMap<string, string>>(new Map())
+export { syncedFixes }
+
+/**
+ * What the sync file says about one file's grouping, made on another device: its "separate" and
+ * "same=" lines (`merge:<chat>:<message>`), "" to drop them.
+ */
+export function setSyncedFix(chatId: number, messageId: number, lines: string) {
+    const key = id(chatId, messageId)
+    if ((syncedFixes().get(key) ?? '') === lines) return
+    const next = new Map(syncedFixes())
+    if (lines) {
+        if (next.size >= APART_MAX && !next.has(key)) return
+        next.set(key, lines)
+        write(`merge:${key}`, lines)
+    } else {
+        next.delete(key)
+        remove(`merge:${key}`)
+    }
+    setSyncedFixes(next)
+}
+
 const HABIT_LINE = /^[\d:,]{1,400}$/
 
 /** "Not the same video" (on) for one file, or "Group with its copies again" (off). */
@@ -58,7 +80,7 @@ export function setCopyHabit(line: string) {
 }
 
 export async function loadCopies() {
-    const [apart, chose, habit] = await Promise.all([allEntries<unknown>('apart:'), allEntries<unknown>('chose:'), read<unknown>('copyhabit')])
+    const [apart, chose, habit, merges] = await Promise.all([allEntries<unknown>('apart:'), allEntries<unknown>('chose:'), read<unknown>('copyhabit'), allEntries<unknown>('merge:')])
     const keyOf = (k: string, prefix: string) => {
         const key = k.slice(prefix.length)
         return VIDEO_KEY.test(key) ? key : null
@@ -74,6 +96,12 @@ export async function loadCopies() {
         if (key && typeof at === 'number' && Number.isFinite(at)) chosen.push([key, at])
     }
     chosen.sort((a, b) => b[1] - a[1])
+    const fixes = new Map<string, string>()
+    for (const [k, lines] of merges) {
+        const key = keyOf(k, 'merge:')
+        if (key && typeof lines === 'string' && fixes.size < APART_MAX) fixes.set(key, lines)
+    }
+    setSyncedFixes(fixes)
     setApartIds(ids)
     setChosenCopies(chosen.slice(0, CHOSEN_MAX).map(([k]) => k))
     setCopyHabitSignal(typeof habit === 'string' && HABIT_LINE.test(habit) ? habit : null)

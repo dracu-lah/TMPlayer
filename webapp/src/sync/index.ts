@@ -5,6 +5,7 @@
 // Off by default, and while it is off nothing is read from or written to Saved Messages. Turning
 // it on is the viewer's own act: the switch in Settings, Privacy and lock, or "Yes, keep it" on
 // the card Home shows once.
+import { setSyncedFix } from '../store/copies'
 import { createRoot, createSignal } from 'solid-js'
 import { api, errorText } from '../tg/rpc'
 import { me } from '../session'
@@ -171,6 +172,7 @@ const writer: Writer = {
     dropStar: (c) => syncDropStar(c),
     putPick: (c, m, pick, at) => syncPutPick(c, m, pick, at),
     putTitle: (c, m, title, at) => syncPutTitle(c, m, title, at),
+    putFix: (c, m, lines) => setSyncedFix(c, m, lines),
     mergeLists: (raw) => syncMergeLists(raw, (c, m) => api.video(c, m)),
 }
 
