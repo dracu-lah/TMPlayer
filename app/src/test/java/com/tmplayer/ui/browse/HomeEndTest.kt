@@ -54,11 +54,22 @@ class HomeEndTest {
     @get:Rule
     val drain = DrainMainLooperRule()
 
+    @OptIn(androidx.compose.runtime.InternalComposeTracingApi::class)
     @After
     fun tearDown() {
         HomeFocusMemory.forget()
         FormFactor.override(false)
         Motion.reduced = false
+        // The tracer is the process's, not the test's: left set, the next class would be counted too.
+        androidx.compose.runtime.Composer.setTracer(
+            object : androidx.compose.runtime.CompositionTracer {
+                override fun isTraceInProgress() = false
+
+                override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) = Unit
+
+                override fun traceEventEnd() = Unit
+            },
+        )
     }
 
     private fun shelf(n: Int) = ShelfEntry.File(
@@ -80,7 +91,7 @@ class HomeEndTest {
         sizeBytes = 900_000_000, durationSec = 6_000, positionMs = 600_000, durationMs = 6_000_000, updatedAt = 3,
     )
 
-    private fun show(hint: Boolean = false, card: Boolean = false) {
+    private fun show(hint: Boolean = false, card: Boolean = false, font: Float = 1f) {
         FormFactor.override(true)
         Motion.reduced = true
         val settings = com.tmplayer.data.SettingsStore(rule.activity.applicationContext)
@@ -96,7 +107,11 @@ class HomeEndTest {
         )
         // The carousel's hero is a downloaded video (offline Home), which needs no online metadata.
         rule.setContent {
-            androidx.compose.runtime.CompositionLocalProvider(LocalOfflineHome provides OfflineHome(true, downloads = listOf(record))) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalOfflineHome provides OfflineHome(true, downloads = listOf(record)),
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, font),
+            ) {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
                     OfflineHomeScope(rows) { shown ->
@@ -206,4 +221,21 @@ class HomeEndTest {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h240dp-land-television-night-xhdpi")
     fun `the same with rows taller than the window`() = end(card = true, hint = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h360dp-land-television-night-xhdpi")
+    fun `Edit Home stands at the foot with the last row scrolled out of the window`() {
+        show(hint = true, card = true, font = 2f)
+        var downs = 0
+        while (!focused(L.homeEdit) && downs++ < 14) press(Key.DirectionDown)
+        assertTrue("on Edit Home", focused(L.homeEdit))
+        assertTrue(
+            "the last row is out of sight",
+            rule.onAllNodes(hasText("Clip 2", substring = true)).fetchSemanticsNodes().none { it.boundsInRoot.height > 0f },
+        )
+        val window = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val button = edit()
+        assertTrue("Edit Home is whole, got $button in $window", button.bottom <= window.bottom && button.height > 0f)
+        assertTrue("Edit Home is at the foot, not thrown up: $button in $window", window.bottom - button.bottom <= 64f)
+    }
 }

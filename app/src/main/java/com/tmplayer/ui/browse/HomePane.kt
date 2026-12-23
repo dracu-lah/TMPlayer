@@ -660,8 +660,11 @@ internal fun HomePane(
                     // whole, nothing moves; else by as little as shows it, never past the bar. The band's
                     // rule threw the page up into the empty room under the list, a sliver of the last row
                     // left over it (Mi TV, 2026-12-23).
+                    // Known by its key, the last row may have scrolled out of the window (a short one,
+                    // big text). The index covers the effects card, a foot line only when the carousel
+                    // stands at the foot.
                     val last = info.visibleItemsInfo.firstOrNull { it.key == lastRow }
-                    if (last != null && row.index > last.index) {
+                    if (row.key in FOOT_KEYS || (last != null && row.index > last.index)) {
                         val foot = top + row.size
                         return@calmVertical when {
                             top < rowLine -> top - rowLine
@@ -1184,7 +1187,7 @@ internal fun HomePane(
                     // focusable but for its Not now button, and the way to star a chat is in the chat
                     // list, which the hint names.
                     if (noFavourites && hintsOn) {
-                        item(key = "favourites-hint", contentType = "favourites-hint") {
+                        item(key = FAVOURITES_HINT_KEY, contentType = FAVOURITES_HINT_KEY) {
                             val context = androidx.compose.ui.platform.LocalContext.current
                             val settings = remember { SettingsStore(context.applicationContext) }
                             val card = com.tmplayer.ui.components.rememberCardDismissal(
@@ -1212,12 +1215,12 @@ internal fun HomePane(
                     // Asked once, last: "Keep my place on all my devices?" (FQ12). Counted as shown when
                     // its item comes into the list, so it is one showing and never again.
                     if (hintsOn && !effectsCard && keepPlace?.visible == true) {
-                        item(key = "keep-place", contentType = "keep-place") {
+                        item(key = KEEP_PLACE_KEY, contentType = KEEP_PLACE_KEY) {
                             LaunchedEffect(Unit) { keepPlace.shown() }
                             KeepPlaceCard(onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd, modifier = Modifier.padding(top = 16.dp))
                         }
                     }
-                    item(key = "edit-home", contentType = "edit-home") {
+                    item(key = EDIT_HOME_KEY, contentType = EDIT_HOME_KEY) {
                         Box(Modifier.fillMaxWidth().padding(start = start, end = rowEnd, top = 8.dp), contentAlignment = Alignment.Center) {
                             EditHomeButton(onClick = onOpenHomeSettings)
                         }
@@ -2001,6 +2004,12 @@ private fun HomeEffectsCard(start: Dp, end: Dp) {
     val settings = remember { SettingsStore(context.applicationContext) }
     com.tmplayer.ui.browse.EffectsCard(settings, start, end, Modifier.padding(vertical = 4.dp))
 }
+
+/** The list keys of the lines under Home's last row, [WORK_FOOT_KEY] with them. */
+private const val FAVOURITES_HINT_KEY = "favourites-hint"
+private const val KEEP_PLACE_KEY = "keep-place"
+private const val EDIT_HOME_KEY = "edit-home"
+private val FOOT_KEYS: Set<Any> = setOf(WORK_FOOT_KEY, FAVOURITES_HINT_KEY, KEEP_PLACE_KEY, EDIT_HOME_KEY)
 
 /** The list key of Home's [HomePane] topNotice. */
 private const val NOTICE_KEY = "top-notice"
