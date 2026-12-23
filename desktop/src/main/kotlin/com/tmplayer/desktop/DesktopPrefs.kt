@@ -63,7 +63,6 @@ data class DesktopSettings(
      */
     val highContrast: Boolean? = null,
     /** Reduce motion as [highContrast] is: null follows the system's Animation effects (WP-50). */
-    val reduceMotion: Boolean? = null,
     /** The desktop-only Huge interface size, 1.5 (WP-50); the shared UiScale stays as stored. */
     val hugeSize: Boolean = false,
 ) {
@@ -169,7 +168,6 @@ class DesktopPrefs(private val file: File) {
             setProperty("quit_without_asking", s.quitWithoutAsking.toString())
             setProperty("esc_leaves_video", s.escLeavesVideo.toString())
             s.highContrast?.let { setProperty("high_contrast", it.toString()) }
-            s.reduceMotion?.let { setProperty("reduce_motion", it.toString()) }
             setProperty("huge_size", s.hugeSize.toString())
         }
         runCatching {
@@ -215,7 +213,6 @@ class DesktopPrefs(private val file: File) {
                 quitWithoutAsking = bool("quit_without_asking", d.quitWithoutAsking),
                 escLeavesVideo = bool("esc_leaves_video", d.escLeavesVideo),
                 highContrast = p.getProperty("high_contrast")?.toBooleanStrictOrNull(),
-                reduceMotion = p.getProperty("reduce_motion")?.toBooleanStrictOrNull(),
                 hugeSize = bool("huge_size", d.hugeSize),
             )
         }

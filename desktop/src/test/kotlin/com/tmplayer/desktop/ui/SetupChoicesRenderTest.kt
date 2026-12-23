@@ -226,7 +226,7 @@ class SetupChoicesRenderTest {
         listOf(
             settings.lowStorageMode.first(),
             settings.lighterPictures.first(),
-            settings.reduceMotion.first(),
+            settings.effects.first() == com.tmplayer.data.Effects.Off,
             settings.trickplay.first(),
             settings.saveMobileData.first(),
             settings.wifiOnlyDownloads.first(),

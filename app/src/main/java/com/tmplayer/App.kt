@@ -52,16 +52,8 @@ class App : Application() {
         CrashReports.watch(this)
         // Before anything reads them: a television trades looks for speed (see [Motion.television]).
         com.tmplayer.ui.theme.Motion.television = com.tmplayer.data.FormFactor.isTv(this)
-        // A low-end device starts without the heavy effects ([Motion.heavy]); the rest moves.
+        // A low-end device drops the heavy effects at Subtle ([Motion.heavy]) and is offered it on Home.
         com.tmplayer.ui.theme.Motion.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
-        com.tmplayer.ui.theme.Frost.startsOn = false
-        com.tmplayer.ui.theme.Frost.deviceCapable = runCatching {
-            val peak = (getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
-                .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.supportedModes?.maxOf { it.refreshRate } ?: 60f
-            val perfClass = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) android.os.Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0
-            val lowRam = (getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
-            com.tmplayer.ui.theme.Frost.capableOfBlur(peak, perfClass, lowRam)
-        }.getOrDefault(true)
         com.tmplayer.data.SettingsDefaults.evenVolume = !com.tmplayer.data.FormFactor.isTv(this)
         // The shared code logs through a facade; on Android it goes to logcat as it always has.
         Logger.sink = AndroidLogSink
@@ -216,8 +208,10 @@ class App : Application() {
                     com.tmplayer.player.StreamWarmup.allowed = { !(saving && NetworkMonitor.metered.value) }
                 }
         }
-        // Lighter pictures and Reduce motion (CP68), from the stored choice and whenever it changes.
-        // Before the promo return, so the fixture shows a screen as a low-end device draws it.
+        // Animations and effects and the picture size, from the stored choice and whenever it changes.
+        // Short of memory is read first: it decides the automatic picture size. Before the promo return, so the fixture shows a screen as a low-end device draws it.
+        com.tmplayer.data.DeviceMemory.short =
+            runCatching { com.tmplayer.ui.onboarding.DeviceProbes.fit(this).shortOfMemory }.getOrDefault(false)
         backgroundScope.launch {
             val store = SettingsStore(this@App)
             // First, so the first frame finds the interface size without reading the file itself.
@@ -225,9 +219,8 @@ class App : Application() {
             launch { store.lighterPictures.collect { Thumbnails.light = it } }
             // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
             launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
-            launch { store.reduceMotion.collect { com.tmplayer.ui.theme.Motion.reduced = it } }
-            launch { store.heavyEffectsChoice.collect { com.tmplayer.ui.theme.Motion.heavyChoice = it } }
-            launch { store.blur.collect { com.tmplayer.ui.theme.Frost.wanted = it } }
+            launch { store.effects.collect { com.tmplayer.ui.theme.Motion.level = it } }
+            launch { com.tmplayer.ui.theme.followEffectsNotice(store) }
             // No glass under high contrast, the app's switch or the system's.
             launch {
                 kotlinx.coroutines.flow.combine(store.highContrast, com.tmplayer.ui.theme.systemHighContrast(this@App)) { app, system -> app || system }
@@ -554,16 +547,6 @@ private fun setupDrawable(choice: SetupChoice, tv: Boolean, dark: Boolean): Int 
     }
     SetupChoice.KeepWhilePlaying, SetupChoice.LowStorage, SetupChoice.SaveData, SetupChoice.NoLimits,
     SetupChoice.ApplyRecommended, SetupChoice.NotNow -> 0
-    SetupChoice.FullQuality -> when {
-        tv -> R.drawable.setup_performance_full_tv
-        dark -> R.drawable.setup_performance_full_dark
-        else -> R.drawable.setup_performance_full
-    }
-    SetupChoice.Lighter -> when {
-        tv -> R.drawable.setup_performance_lighter_tv
-        dark -> R.drawable.setup_performance_lighter_dark
-        else -> R.drawable.setup_performance_lighter
-    }
 }
 
 /**

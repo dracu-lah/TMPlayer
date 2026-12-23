@@ -3,10 +3,10 @@ package com.tmplayer.desktop.ui
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
+import com.tmplayer.data.Effects
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.SettingsStore
@@ -27,7 +27,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
@@ -66,46 +65,25 @@ class DesktopEffectsTest {
     fun tearDown() {
         scope.cancel()
         Motion.lowEnd = lowEnd
-        Motion.heavyChoice = null
-        Frost.wanted = null
+        Motion.level = Effects.Full
     }
 
     @Test
-    fun `on a slow renderer both start off, turning one on asks, and it is applied`() = runComposeUiTest {
+    fun `one row picks Full, Subtle or Off and the glass and effects follow, with no question asked`() = runComposeUiTest {
         Motion.lowEnd = true
         SystemDefaults.followEffects(scope, settings)
         setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
         waitForIdle()
+        assertTrue("Full by default on a slow computer too", Frost.on && Motion.heavy)
+
+        onNode(hasText(L.settingsEffectsSubtle)).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Subtle }
         assertFalse(Frost.on)
         assertFalse(Motion.heavy)
+        assertEquals(Effects.Subtle, runBlocking { settings.effectsChoice.first() })
 
-        onNode(hasText(L.messages.text("settings.heavy_effects")) and isToggleable()).performScrollTo().performClick()
-        onNode(hasText(L.settingsSpeedAskKeep)).performClick()
-        waitForIdle()
-        assertNull(runBlocking { settings.heavyEffectsChoice.first() })
-
-        onNode(hasText(L.messages.text("settings.heavy_effects")) and isToggleable()).performScrollTo().performClick()
-        onNode(hasText(L.settingsSpeedAskConfirm)).performClick()
-        waitUntil(timeoutMillis = 5_000) { Motion.heavy }
-
-        onNode(hasText(L.messages.text("settings.frosted_glass")) and isToggleable()).performScrollTo().performClick()
-        onNode(hasText(L.settingsSpeedAskConfirm)).performClick()
-        waitUntil(timeoutMillis = 5_000) { Frost.wanted == true }
-        assertTrue(Frost.on)
-    }
-
-    @Test
-    fun `on a normal renderer both start on and flip without asking`() = runComposeUiTest {
-        Motion.lowEnd = false
-        SystemDefaults.followEffects(scope, settings)
-        setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
-        waitForIdle()
-        assertTrue(Frost.on)
-        assertTrue(Motion.heavy)
-
-        onNode(hasText(L.messages.text("settings.frosted_glass")) and isToggleable()).performScrollTo().performClick()
-        waitUntil(timeoutMillis = 5_000) { Frost.wanted == false }
-        assertEquals(0, onAllNodes(hasText(L.settingsSpeedAskKeep)).fetchSemanticsNodes().size)
-        assertFalse(Frost.on)
+        onNode(hasText(L.settingsEffectsFull)).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Full }
+        assertTrue(Frost.on && Motion.heavy)
     }
 }

@@ -380,14 +380,14 @@ class PhoneLayoutFixesTest {
     // when it starts (App.kt), and that copy could land after a bare write and turn motion back on.
     @Before
     fun still() {
-        runBlocking { settings.setReduceMotion(true) }
+        runBlocking { settings.setEffects(com.tmplayer.data.Effects.Off) }
         Motion.reduced = true
         Snapshot.sendApplyNotifications()
     }
 
     @After
     fun largeTextUnderBarTearDown() {
-        runBlocking { settings.setReduceMotion(false) }
+        runBlocking { settings.setEffects(com.tmplayer.data.Effects.Full) }
         Motion.reduced = false
         FormFactor.override(false)
     }
