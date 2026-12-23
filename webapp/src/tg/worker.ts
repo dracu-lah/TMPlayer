@@ -10,6 +10,7 @@ import { homePage, rowShown } from './home'
 import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
+import { folderPage } from './folderPage'
 import { messageLink, telegramLook, type LinkAnswer } from './links'
 import { findTopics, keepWhole, keptTopics, telegramTopics, topicWords } from './topics'
 import { clickSponsored, reportSponsored, viewSponsored } from './sponsored'
@@ -338,6 +339,10 @@ export const api = {
     /** One folder's chats, for the Chats page narrowed to it. */
     async folderChats(_: Ctx, id: number) {
         return folderChats(tg, id)
+    },
+    /** A folder's own page (folderPage.ts). */
+    async folderPage(ctx: Ctx, id: number, view: ListView, mode: 'open' | 'more' | 'view', unwatched: boolean) {
+        return folderPage(tg, id, view, mode, unwatched, ctx.signal)
     },
     /** Ids of the chats whose names answer `query`, best first. */
     async rankChats(_: Ctx, query: string): Promise<number[]> {

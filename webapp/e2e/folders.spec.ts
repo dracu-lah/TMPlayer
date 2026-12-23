@@ -1,5 +1,5 @@
-// Home's Folders row and the Chats page narrowed to a folder. The fake account's folders are behind the `folders` flag
-// (e2e/fake/mtcute.ts). WRITE_SHOTS=1 also writes design/web-folders-2026-12-23/.
+// Home's Folders row, a folder's own page and the Chats page narrowed to a folder. The fake account's folders are behind the `folders` flag
+// (e2e/fake/mtcute.ts). WRITE_SHOTS=1 also writes design/web-folders-2026-12-24/.
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { fakeCase, noSizeFloor } from './helpers'
@@ -13,11 +13,16 @@ test('Home shows the folders as square tiles, and a tap opens the chats one hold
     await page.goto('/')
     const tiles = row(page).locator('.folder-tile')
     await expect(tiles.locator('.folder-name')).toHaveText(['Shelf', 'Every channel there is in this account', 'Empty'])
-    await expect(tiles.first().locator('.folder-art')).toHaveText('\u{1F3AC}')
+    // The name's clapper emoji becomes the white glyph on the folder's colour.
+    await expect(tiles.first().locator('.folder-art svg')).toBeVisible()
+    await expect(tiles.first().locator('.folder-art')).toHaveAttribute('data-hue', /.+/)
     const art = (await tiles.first().locator('.folder-art').boundingBox())!
     expect(Math.abs(art.width - art.height)).toBeLessThan(1)
-    // Named chats, one of them in the archive.
     await tiles.first().click()
+    await expect(page).toHaveURL(/\/folder\/2$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shelf')
+    // Named chats, one of them in the archive.
+    await page.locator('.folder-head-words a').click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('\u{1F3AC} Shelf')
     await expect(names(page)).toHaveText(['Test Clips', 'Archived Reels'])
     await page.getByRole('link', { name: 'Chats', exact: true }).and(page.locator('.folder-back')).click()
@@ -31,6 +36,27 @@ test('Home shows the folders as square tiles, and a tap opens the chats one hold
     await expect(page.getByText('No chats', { exact: false })).toBeVisible()
     // One Telegram no longer has: the whole list.
     await page.goto('/chats?folder=99')
+    await expect(page).toHaveURL(/\/chats$/)
+})
+
+test("a folder's page shows its videos, plays the newest and takes another icon", async ({ page, context }) => {
+    await fakeCase(context, 'folders')
+    await noSizeFloor(page)
+    await page.goto('/folder/3')
+    await expect(page.locator('.card').first()).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('button', { name: 'Play newest' })).toBeVisible()
+    await page.getByRole('button', { name: 'Change icon' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Change icon' })
+    await dialog.getByRole('button', { name: 'Star' }).click()
+    await dialog.getByRole('button', { name: 'Slate' }).click()
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    await expect(page.locator('.folder-head-art')).toHaveAttribute('data-hue', 'slate')
+    await page.reload()
+    await expect(page.locator('.folder-head-art')).toHaveAttribute('data-hue', 'slate')
+    // An empty folder says so.
+    await page.goto('/folder/4')
+    await expect(page.getByText('No chats', { exact: false })).toBeVisible()
+    await page.goto('/folder/99')
     await expect(page).toHaveURL(/\/chats$/)
 })
 
@@ -48,8 +74,8 @@ test('pictures', async ({ page, context, browserName }) => {
     test.skip(!process.env.WRITE_SHOTS || browserName !== 'chromium', 'pictures, on demand')
     await fakeCase(context, 'folders')
     await noSizeFloor(page)
-    mkdirSync('../design/web-folders-2026-12-23', { recursive: true })
-    const shot = (name: string) => page.screenshot({ path: `../design/web-folders-2026-12-23/${name}.png` })
+    mkdirSync('../design/web-folders-2026-12-24', { recursive: true })
+    const shot = (name: string) => page.screenshot({ path: `../design/web-folders-2026-12-24/${name}.png` })
     for (const [name, width, height, path] of [['phone', 390, 844, '/'], ['desktop', 1280, 800, '/'], ['tv', 1920, 1080, '/?tv=1']] as const) {
         await page.setViewportSize({ width, height })
         await page.goto(path)
@@ -61,8 +87,12 @@ test('pictures', async ({ page, context, browserName }) => {
         } else await first.scrollIntoViewIfNeeded()
         await shot(`${name}-home`)
         await first.click()
-        await expect(names(page).first()).toBeVisible()
+        await expect(page.locator('.folder-head')).toBeVisible({ timeout: 20_000 })
+        await page.waitForTimeout(1500)
         await shot(`${name}-folder`)
+        await page.getByRole('button', { name: 'Change icon' }).click()
+        await page.waitForTimeout(400)
+        await shot(`${name}-icons`)
     }
 })
 
@@ -76,12 +106,12 @@ test('on a TV the remote walks down to a folder, opens it and comes back to it',
     const on = () => page.evaluate(() => document.activeElement?.getAttribute('href') ?? '')
     await expect(async () => {
         await page.keyboard.press('ArrowDown')
-        expect(await on()).toContain('/chats?folder=')
+        expect(await on()).toContain('/folder/')
     }).toPass({ timeout: 20_000 })
     await page.keyboard.press('ArrowRight')
     const href = await on()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every channel there is in this account')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every channel there is in this account', { timeout: 20_000 })
     await page.keyboard.press('Escape')
     await expect.poll(on).toBe(href)
 })

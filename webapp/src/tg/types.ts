@@ -321,6 +321,22 @@ export interface Found {
  * Recently added's See all: the newest videos across Home's chats, read on a page at a time, and
  * grouped as a chat's are. `done` once Telegram has no more, or the page holds as many as it keeps.
  */
+/** A folder's page: its newest videos as far as they are final, and what Play newest plays. */
+export interface FolderPage {
+    folder: { id: number; title: string; icon: string; color: number }
+    /** Its chats the viewer can see here, and its chats added or not. */
+    chats: number
+    held: number
+    tiles: Tile[]
+    play: VideoItem | null
+    /** No chat is left to read. */
+    done: boolean
+    /** Some chat holds older videos than were read. */
+    older: boolean
+    /** Chats that could not be read. */
+    failed: number
+}
+
 export interface RecentPage {
     tiles: Tile[]
     hiddenBySize: number

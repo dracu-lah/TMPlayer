@@ -1209,6 +1209,11 @@
     "title": "Perbaiki video ini"
   },
   "folders": {
+    "play_newest": "Putar terbaru",
+    "add_to_home": "Tambahkan ke Beranda",
+    "no_videos": "Belum ada video",
+    "newest_from": "Terbaru dari {count} chat",
+    "older_in_chats": "Buka chat untuk video yang lebih lama",
     "change_icon": "Ubah ikon",
     "color_blue": "Biru",
     "color_cyan": "Sian",

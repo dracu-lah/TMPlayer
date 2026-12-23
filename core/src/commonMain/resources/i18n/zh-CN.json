@@ -1209,6 +1209,11 @@
     "title": "修正此视频"
   },
   "folders": {
+    "play_newest": "播放最新",
+    "add_to_home": "添加到首页",
+    "no_videos": "还没有视频",
+    "newest_from": "来自 {count} 个聊天的最新内容",
+    "older_in_chats": "打开聊天查看更早的视频",
     "change_icon": "更改图标",
     "color_blue": "蓝色",
     "color_cyan": "青色",

@@ -1209,6 +1209,11 @@
     "title": "Corregir este video"
   },
   "folders": {
+    "play_newest": "Reproducir lo más nuevo",
+    "add_to_home": "Agregar a Inicio",
+    "no_videos": "Aún no hay videos",
+    "newest_from": "Lo más nuevo de {count} chats",
+    "older_in_chats": "Abre un chat para ver videos anteriores",
     "change_icon": "Cambiar icono",
     "color_blue": "Azul",
     "color_cyan": "Cian",

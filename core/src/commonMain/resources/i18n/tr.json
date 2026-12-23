@@ -1209,6 +1209,11 @@
     "title": "Bu videoyu düzelt"
   },
   "folders": {
+    "play_newest": "En yeniyi oynat",
+    "add_to_home": "Ana Sayfaya ekle",
+    "no_videos": "Henüz video yok",
+    "newest_from": "{count} sohbetten en yeniler",
+    "older_in_chats": "Daha eski videolar için bir sohbet açın",
     "change_icon": "Simgeyi değiştir",
     "color_blue": "Mavi",
     "color_cyan": "Camgöbeği",

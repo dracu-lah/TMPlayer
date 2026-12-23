@@ -1010,6 +1010,7 @@ export const PAGE_STRINGS = [
     'grid.filter_subtitles',
     'grid.filter_unknown',
     'grid.filter_unwatched',
+    'browse.chats_count',
     'grid.filter_watched',
     'grid.filter_with_label',
     'grid.play_random',

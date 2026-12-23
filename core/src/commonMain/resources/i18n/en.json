@@ -1209,6 +1209,11 @@
     "title": "Fix this video"
   },
   "folders": {
+    "play_newest": "Play newest",
+    "add_to_home": "Add to Home",
+    "no_videos": "No videos yet",
+    "newest_from": "Newest from {count} chats",
+    "older_in_chats": "Open a chat for older videos",
     "change_icon": "Change icon",
     "color_blue": "Blue",
     "color_cyan": "Cyan",

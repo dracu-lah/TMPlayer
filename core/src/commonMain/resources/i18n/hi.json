@@ -1209,6 +1209,11 @@
     "title": "इस वीडियो को सुधारें"
   },
   "folders": {
+    "play_newest": "नवीनतम चलाएँ",
+    "add_to_home": "होम में जोड़ें",
+    "no_videos": "अभी कोई वीडियो नहीं",
+    "newest_from": "{count} चैट से नवीनतम",
+    "older_in_chats": "पुराने वीडियो के लिए कोई चैट खोलें",
     "change_icon": "आइकन बदलें",
     "color_blue": "नीला",
     "color_cyan": "सियान",

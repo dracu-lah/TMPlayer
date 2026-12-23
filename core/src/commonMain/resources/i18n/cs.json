@@ -1209,6 +1209,11 @@
     "title": "Opravit toto video"
   },
   "folders": {
+    "play_newest": "Přehrát nejnovější",
+    "add_to_home": "Přidat na Domů",
+    "no_videos": "Zatím žádná videa",
+    "newest_from": "Nejnovější z chatů: {count}",
+    "older_in_chats": "Starší videa najdete po otevření chatu",
     "change_icon": "Změnit ikonu",
     "color_blue": "Modrá",
     "color_cyan": "Azurová",

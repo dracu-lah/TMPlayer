@@ -98,7 +98,7 @@ export function FoldersRow(props: { folders: ChatFolder[]; menu: (folder?: ChatF
             <For each={props.folders}>
                 {(folder) => (
                     <li>
-                        <A class="folder-tile" href={`/chats?folder=${folder.id}`} {...holdMenu(() => props.menu(folder))}>
+                        <A class="folder-tile" href={`/folder/${folder.id}`} {...holdMenu(() => props.menu(folder))}>
                             <Show when={marks().get(folder.id)}>{(mark) => <FolderArt mark={mark()} class="folder-art" size={40} />}</Show>
                             <span class="folder-name" dir="auto">{splitName(folder.title).name}</span>
                         </A>

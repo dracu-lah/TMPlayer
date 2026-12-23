@@ -1209,6 +1209,11 @@
     "title": "Sửa video này"
   },
   "folders": {
+    "play_newest": "Phát video mới nhất",
+    "add_to_home": "Thêm vào Trang chủ",
+    "no_videos": "Chưa có video",
+    "newest_from": "Mới nhất từ {count} cuộc trò chuyện",
+    "older_in_chats": "Mở cuộc trò chuyện để xem video cũ hơn",
     "change_icon": "Đổi biểu tượng",
     "color_blue": "Xanh dương",
     "color_cyan": "Lục lam",

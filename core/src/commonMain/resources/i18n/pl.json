@@ -1209,6 +1209,11 @@
     "title": "Popraw to wideo"
   },
   "folders": {
+    "play_newest": "Odtwórz najnowsze",
+    "add_to_home": "Dodaj do ekranu głównego",
+    "no_videos": "Nie ma jeszcze filmów",
+    "newest_from": "Najnowsze z czatów: {count}",
+    "older_in_chats": "Starsze filmy znajdziesz w czatach",
     "change_icon": "Zmień ikonę",
     "color_blue": "Niebieski",
     "color_cyan": "Morski",

@@ -1209,6 +1209,11 @@
     "title": "이 영상 수정"
   },
   "folders": {
+    "play_newest": "최신 영상 재생",
+    "add_to_home": "홈에 추가",
+    "no_videos": "아직 동영상이 없습니다",
+    "newest_from": "채팅 {count}개의 최신 항목",
+    "older_in_chats": "이전 동영상은 채팅을 열어 확인하세요",
     "change_icon": "아이콘 변경",
     "color_blue": "파랑",
     "color_cyan": "청록",

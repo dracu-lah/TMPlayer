@@ -2267,3 +2267,14 @@ html[data-motion="subtle"] :is(.nav-highlight, .switch)::after, html[data-motion
 html[data-motion="subtle"] :is(.toast-icon, .toast-draw, .sponsor-art) { animation: none; stroke-dashoffset: 0; }
 html[data-motion="subtle"] .pc-play-glyph, html[data-motion="subtle"] .pc-panel.opening { animation-name: fade; }
 html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *) { transform: none; }
+/* A folder's own page (screens/Folder.tsx). */
+.folder-head { display: flex; align-items: center; gap: 16px; margin-block: 8px 16px; min-width: 0; }
+.folder-mark-button { flex: none; padding: 0; border: 0; border-radius: var(--r-m); background: none; cursor: pointer; }
+.folder-mark-button:is(:focus-visible, .focused) .folder-mark::before { opacity: 1; }
+.folder-mark-button:focus-visible { outline: none; }
+.folder-head-art { width: 3.5rem; height: 3.5rem; }
+.folder-head-art > svg { width: 1.75rem; height: 1.75rem; }
+.folder-icons .folder-cell > svg { width: 1.5rem; height: 1.5rem; }
+.folder-head-words { min-width: 0; }
+.folder-head-words .page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 16px; }
