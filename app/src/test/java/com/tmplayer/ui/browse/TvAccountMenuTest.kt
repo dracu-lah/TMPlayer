@@ -269,21 +269,15 @@ class TvAccountMenuTest {
             rule.waitForIdle()
             row(b).assertIsFocused()
         }
-        // Down: the version, then Close beside it, the last stop; and once more: nowhere, it does not wrap.
+        // Down: the version, the last stop; and once more: nowhere, it does not wrap. No Close (user, 2026-12-24).
         row(ids.last()).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         version.assertIsFocused()
         version.performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
-        val close = rule.onNodeWithTag(com.tmplayer.ui.components.CLOSE_BUTTON_TAG)
-        close.assertIsFocused()
-        close.performKeyInput { pressKey(Key.DirectionDown) }
-        rule.waitForIdle()
         assertTrue("still in the sheet", menuOpen())
-        close.assertIsFocused()
-        close.performKeyInput { pressKey(Key.DirectionLeft) }
-        rule.waitForIdle()
         version.assertIsFocused()
+        assertTrue("no Close", rule.onAllNodes(hasTestTag(com.tmplayer.ui.components.CLOSE_BUTTON_TAG)).fetchSemanticsNodes().isEmpty())
         // Back up the whole column.
         version.performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
@@ -332,9 +326,10 @@ class TvAccountMenuTest {
             assertTrue("no update source in the description", rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Updates come from", substring = true)).fetchSemanticsNodes().isEmpty())
             val sheet = rule.onNodeWithTag(TV_ACCOUNT_SHEET_TAG).fetchSemanticsNode().boundsInRoot
             assertTrue("the row fits the sheet's width", bounds.right <= sheet.right)
-            // Icon and number are one group, centred in the row the sheet gives it (within 1 dp).
-            val holder = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_ROW_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertEquals("centred", holder.center.x, bounds.center.x, density)
+            // At the start of the foot, not centred in it: the tile on the line of the rows' icons, 20 dp in from a row's edge.
+            val icon = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_ICON_TAG, useUnmergedTree = true).fetchSemanticsNode()
+            val rowLeft = row("favourites").fetchSemanticsNode().positionInRoot.x
+            assertEquals("the tile on the rows' icon line", rowLeft + 20f * density, icon.positionInRoot.x, density)
         } finally {
             com.tmplayer.data.Updates.enabled = true
         }
@@ -361,6 +356,20 @@ class TvAccountMenuTest {
         rule.waitForIdle()
         rule.waitUntil(5_000) { !menuOpen() }
         rule.onNodeWithContentDescription("Asha Rao, @asha", substring = true).assertIsFocused()
+    }
+
+    @Test
+    fun `Menu closes the sheet from the version too`() {
+        open(several = false)
+        openMenu()
+        val version = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_TAG, useUnmergedTree = true)
+        for (id in listOf("favourites", "history", "watch-later", "settings", "switch")) {
+            row(id).performKeyInput { pressKey(Key.DirectionDown) }
+            rule.waitForIdle()
+        }
+        version.assertIsFocused()
+        version.performKeyInput { pressKey(Key.Menu) }
+        rule.waitUntil(5_000) { !menuOpen() }
     }
 
     @Test
@@ -475,7 +484,7 @@ class TvAccountMenuTest {
         // The foot stands under the rows, whole and in the safe area whether or not they scroll.
         assertEquals("the foot is whole", foot.size.height.toFloat(), foot.boundsInRoot.height, 1f)
         assertTrue("the foot is inside the safe area", foot.boundsInRoot.bottom <= safeBottom + 1f)
-        assertTrue("the version is on the rows left edge", kotlin.math.abs(version.x - rows.first().left) < 1.5f)
+        assertEquals("the version pill starts 2 dp in, so its tile is on the rows' icon line", rows.first().left + 2f * density, version.x, 1.5f)
         // Frames: the page, and the sheet's own window.
         val all = rule.onAllNodes(androidx.compose.ui.test.isRoot())
         val count = all.fetchSemanticsNodes().size
@@ -541,7 +550,7 @@ class TvAccountMenuTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `with every row the version and Close stay in view, and the remote reaches them`() {
+    fun `with every row the version stays in view, and the remote reaches them`() {
         open(several = true, refresh = true, counts = Triple(7, 3, 12))
         openMenu()
         val density = rule.activity.resources.displayMetrics.density

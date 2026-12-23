@@ -120,8 +120,9 @@ import kotlinx.coroutines.launch
  * row under them offers the recent searches, or failing those, titles from the starred chats'
  * newest videos; once results are in it holds the filters. Then the chats whose names match, as
  * avatar cards, and the videos three across as posters, each one card however many chats it was
- * posted in. They all scroll as one list, which brings a focused poster in whole. Under it a strip
- * of fixed height says more about the poster the remote is on.
+ * posted in. They all scroll as one list, which brings a focused poster in whole. While the remote
+ * is on a poster a strip over the list's foot says more about it, and the poster stands above the
+ * strip; with no card focused the results run to the screen's safe edge (SR-1).
  */
 @Composable
 internal fun TvSearchScreen(
@@ -338,12 +339,15 @@ internal fun TvSearchScreen(
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp - Tv.FocusClearance)) {
-        WholeCardInView(grid) {
+        // The strip lies over the list's foot rather than under it, so the list never changes size
+        // (nothing jumps) and with no card focused the results run to the safe edge.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        WholeCardInView(grid, foot = STRIP) {
             StepList(grid) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(COLUMNS),
                     state = grid,
-                    modifier = Modifier.weight(1f).fillMaxWidth().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
+                    modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
                         .pageKeys(grid, pageTiles)
                         .testTag("search-results")
                         // Melts into the page while more follows, never a hard line through a card, and at
@@ -351,7 +355,8 @@ internal fun TvSearchScreen(
                         .bottomFade({ grid.canScrollForward }, CARD_CLEARANCE, Tone.background)
                         .softVerticalEdges(Tone.background, CARD_CLEARANCE, atTop = { grid.canScrollBackward }),
                     // Under the top bar, which names the page and carries the clock, the field leads.
-                    contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = CARD_CLEARANCE),
+                    // Room under the last row for the strip it is scrolled clear of.
+                    contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = STRIP),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
@@ -755,7 +760,9 @@ internal fun TvSearchScreen(
                                         progress = progress,
                                         onClick = { onOpenGroup(best) },
                                         onPlay = { onPlayGroup(best) },
-                                        modifier = Modifier.onFocusChanged { if (it.hasFocus) focusedGroup = best },
+                                        modifier = Modifier.onFocusChanged {
+                                            if (it.hasFocus) focusedGroup = best else if (focusedGroup?.key == best.key) focusedGroup = null
+                                        },
                                         // One grid row tall beside the keyboard, so the count and the
                                         // titles over it stay in the list (T3.49 on TV).
                                         sideBySide = true,
@@ -777,6 +784,7 @@ internal fun TvSearchScreen(
                                         // The next page well before the last row.
                                         if (sections.rest.indexOf(group) >= sections.rest.size - COLUMNS * 2) onLoadMore()
                                     },
+                                    onBlurred = { if (focusedGroup?.key == group.key) focusedGroup = null },
                                     onClick = { onOpenGroup(group) },
                                     onHold = { if (!group.isShow) onPlayGroup(group) },
                                 )
@@ -800,10 +808,10 @@ internal fun TvSearchScreen(
                 }
             }
         }
-        // A fixed height, so the list above never moves as the remote does. Nothing found has no
-        // picture and no strip, so its pills are on screen at once (540 dp).
-        if (text.isBlank() || !state.nothingFound) {
-            DetailsStrip(focusedGroup?.takeIf { g -> shown.any { it.key == g.key } }, briefs)
+        // Only while a card holds the remote; a fixed height, the one the card stands clear of.
+        focusedGroup?.takeIf { g -> shown.any { it.key == g.key } }?.let { group ->
+            DetailsStrip(group, briefs, Modifier.align(Alignment.BottomCenter))
+        }
         }
         }
     }
@@ -916,24 +924,25 @@ private fun Modifier.bleed(start: Dp, extra: Dp): Modifier = layout { measurable
  * Where the results' list scrolls for the remote: a poster already wholly in view moves nothing,
  * and one that is not comes in just far enough to show all of it, its focus ring and its grown
  * size included ([CARD_CLEARANCE]), at the top or the foot of the list. The television's own rule
- * stands every focused item a third of the way down, which with the details strip under the
- * list is where a poster's foot was cut. A poster taller than the list (a very large font) is
+ * stands every focused item a third of the way down, which with the details strip over the
+ * list's [foot] is where a poster's foot was cut. A poster taller than the list (a very large font) is
  * shown from its top. Rows inside the list (the pills, the chats) ask with their width and keep
  * the platform's rule.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WholeCardInView(grid: LazyGridState, content: @Composable () -> Unit) {
+private fun WholeCardInView(grid: LazyGridState, foot: Dp, content: @Composable () -> Unit) {
     val platform = LocalBringIntoViewSpec.current
     val clearance = with(LocalDensity.current) { CARD_CLEARANCE.toPx() }
-    val spec = remember(grid, platform, clearance) {
+    val under = with(LocalDensity.current) { foot.toPx() }
+    val spec = remember(grid, platform, clearance, under) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val viewport = grid.layoutInfo.viewportSize.height.toFloat()
                 if (viewport <= 0f || containerSize != viewport) {
                     return platform.calculateScrollDistance(offset, size, containerSize)
                 }
-                return WholeInView.distance(offset, size, containerSize, clearance)
+                return WholeInView.distance(offset, size, containerSize - under, clearance)
             }
         }
     }
@@ -1148,6 +1157,7 @@ private fun PosterCard(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     onHold: () -> Unit,
+    onBlurred: () -> Unit = {},
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -1162,7 +1172,7 @@ private fun PosterCard(
             .border(if (focused) focusStrokeWidth(3.dp) else 0.dp, if (focused) Tone.accent else Color.Transparent, RoundedCornerShape(12.dp))
             .pageTile(pageTiles, group.key)
             .returnTile(tileReturn, group.key)
-            .onFocusChanged { if (it.isFocused) onFocused() }
+            .onFocusChanged { if (it.isFocused) onFocused() else onBlurred() }
             .semantics { contentDescription = title }
             .holdable(interactionSource = interactions, onClick = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item, onClick) }, onHold = onHold),
     ) {
@@ -1181,10 +1191,13 @@ private fun PosterCard(
 
 /** What the remote is on, said in full under the grid: the whole title, its facts, the chats it is in. */
 @Composable
-private fun DetailsStrip(group: ResultGroup?, chats: Map<Long, ChatBrief>) {
+private fun DetailsStrip(group: ResultGroup, chats: Map<Long, ChatBrief>, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
-    Column(Modifier.fillMaxWidth().height(STRIP).padding(start = Tv.FocusClearance, top = 12.dp, end = Tv.SafeH), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (group == null) return@Column
+    Column(
+        modifier.fillMaxWidth().height(STRIP).background(Tone.background).testTag(SEARCH_STRIP_TAG)
+            .padding(start = Tv.FocusClearance, top = 12.dp, end = Tv.SafeH),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Text(GlobalSearch.titleOf(group), style = MaterialTheme.typography.titleLarge, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(resultFacts(group), style = MaterialTheme.typography.bodyLarge, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val names = group.chatIds.mapNotNull { chats[it]?.title }.joinToString(", ") { "⁨$it⁩" }
@@ -1200,7 +1213,9 @@ private const val COLUMNS = 2
 /** The keyboard's column: six keys of about 40 dp across, with their gaps. */
 private val KEYBOARD_WIDTH = 288.dp
 
-/** The details strip's height, fixed so the grid never jumps. */
+internal const val SEARCH_STRIP_TAG = "search-strip"
+
+/** The details strip's height: what a focused card stands clear of at the list's foot. */
 private val STRIP = 96.dp
 
 /** Room kept round a focused poster as the list brings it in: its grown size and its focus ring. */

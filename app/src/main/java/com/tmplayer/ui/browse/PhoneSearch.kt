@@ -390,7 +390,8 @@ internal fun PhoneSearchScreen(
             ) {
                 SearchField(
                     text = text,
-                    placeholder = placeholder,
+                    // Opened from Chats it says what it searches there (CH-1).
+                    placeholder = if (state.chatsFirst) s.searchAllChats else placeholder,
                     onText = onText,
                     onSubmit = { keyboard?.hide(); onSubmit() },
                     onVoice = onVoice,
