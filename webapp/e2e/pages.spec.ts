@@ -248,7 +248,8 @@ test.describe('a video page', () => {
         await page.goto('/video/-1001/1')
         await expect(page.locator('.detail-title')).toHaveText('Big Buck Bunny')
         await expect(page.locator('.detail-genres')).toHaveText('Animation, Comedy · G')
-        await expect(page.getByRole('img', { name: 'TMDB 6.5 out of 10' })).toBeVisible()
+        // The site's name in plain text on a video page (RT-1), the scale read out.
+        await expect(page.getByRole('img', { name: 'TMDB 6.5 out of 10' })).toHaveText('TMDB 6.5')
         await expect(page.locator('.detail-synopsis')).toContainText('A gentle giant of a rabbit')
         await expect(page.getByText('Directed by Sacha Goedegebure')).toBeVisible()
         await expect(page.locator('.cast-person')).toHaveCount(2)
