@@ -11,19 +11,11 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.i18n.Strings
 import kotlinx.coroutines.flow.combine
 
-/** The choice's name. */
-fun Strings.effectsName(level: Effects): String = when (level) {
-    Effects.Full -> settingsEffectsFull
-    Effects.Subtle -> settingsEffectsSubtle
-    Effects.Off -> commonOff
-}
-
-/** The line under the setting: what [level] does, or that the system has animations off, which wins. */
+/** The line under the switch: what [level] does, or that the system has animations off, which wins. */
 fun Strings.effectsDetail(level: Effects, systemStill: Boolean): String = when {
     systemStill -> settingsEffectsSystem
-    level == Effects.Full -> settingsEffectsFullDetail
-    level == Effects.Subtle -> settingsEffectsSubtleDetail
-    else -> settingsEffectsOffDetail
+    level == Effects.Off -> settingsEffectsOffDetail
+    else -> settingsEffectsFullDetail
 }
 
 /**

@@ -2,7 +2,7 @@
 // and down with the page), the card's frame still: the same figures as the apps' ParallaxArt. The
 // picture is enlarged by 1 + `--parallax` x 0.3 (1.12) so it can slide without showing an edge.
 import { onCleanup } from 'solid-js'
-import { subtleMotion, reducedMotion } from './motion'
+import { reducedMotion } from './motion'
 import { parallaxShift, parallaxTravel } from './cardParallaxMath'
 
 const arts = new Set<HTMLElement>()
@@ -14,7 +14,7 @@ const scale = () => 1 + (parseFloat(getComputedStyle(document.documentElement).g
 
 function update() {
     frame = 0
-    const still = reducedMotion() || subtleMotion()
+    const still = reducedMotion()
     const k = still ? 1 : scale()
     for (const art of arts) {
         if (still) {

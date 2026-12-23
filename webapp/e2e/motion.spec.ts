@@ -1,4 +1,4 @@
-// AN-2: the small motion on a button, a switch and a dialog at Full, Subtle, Off and under the system's reduced motion
+// AN-2: the small motion on a button, a switch and a dialog at On, Off and under the system's reduced motion
 // (which wins over Full). WRITE_SHOTS=1 also writes the filmstrip design/motion-2026-12-23/web.png.
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -6,7 +6,7 @@ import { fakeCase, noSizeFloor, openClips } from './helpers'
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'computed values and the filmstrip are read in Chromium')
 
-async function setEffects(page: Page, effects: 'full' | 'subtle' | 'off') {
+async function setEffects(page: Page, effects: 'full' | 'off') {
     await noSizeFloor(page)
     await page.evaluate(
         (effects) =>
@@ -52,7 +52,6 @@ async function measure(page: Page) {
 
 const CASES = [
     { name: 'Full', effects: 'full', reduce: false, sink: '0.98', thumb: '0.2s', dialog: '0.2s' },
-    { name: 'Subtle', effects: 'subtle', reduce: false, sink: '1', thumb: '0.1s', dialog: '0.1s' },
     { name: 'Off', effects: 'off', reduce: false, sink: '1', thumb: '0s', dialog: '0s' },
     { name: 'reduced motion over Full', effects: 'full', reduce: true, sink: '1', thumb: '0s', dialog: '0s' },
 ] as const

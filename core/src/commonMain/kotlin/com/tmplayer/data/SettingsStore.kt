@@ -121,7 +121,7 @@ private val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
 // The phone's floating bar as frosted glass over the page (user, 2026-12-12); absent until pressed.
 private val BLUR = booleanPreferencesKey("blur")
 private val HEAVY_EFFECTS = booleanPreferencesKey("heavy_effects")
-// "Animations and effects" ([Effects]): absent until pressed, then "full", "subtle" or "off".
+// "Animations and effects" ([Effects]): absent until pressed, then "full" (On) or "off".
 private val EFFECTS = stringPreferencesKey("effects")
 // An older setup found this device short and chose the lighter pictures for it: read, never written.
 private val DEVICE_LIGHT = booleanPreferencesKey("device_light")
@@ -4300,7 +4300,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             put(BLUR, snapshot.blur)
             put(HEAVY_EFFECTS, snapshot.heavyEffects)
             put(REDUCE_MOTION, snapshot.reduceMotion)
-            put(EFFECTS, snapshot.effects)
+            put(EFFECTS, snapshot.effects?.let { Effects.of(it).stored })
             put(LIGHTER_PICTURES, snapshot.lighterPictures)
         }
     }

@@ -55,10 +55,9 @@ data class HeroTurnMotion(
     val moves: Boolean get() = wordsLagMs > 0
 
     companion object {
-        /** Full all of it, Subtle one short fade with the tint in it, Off a plain change. */
+        /** On all of it, Off a plain change. */
         fun of(shown: Effects): HeroTurnMotion = when (shown) {
             Effects.Full -> HeroTurnMotion(Motion.Normal, Motion.ArtLeadMs, Motion.Normal, Motion.HeroTintMs)
-            Effects.Subtle -> HeroTurnMotion(Motion.Fast, 0, Motion.Fast, Motion.Fast)
             Effects.Off -> HeroTurnMotion(0, 0, 0, 0)
         }
     }
