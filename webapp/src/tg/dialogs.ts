@@ -7,6 +7,7 @@ import { thumbnails } from './media'
 import { noteChatTitle } from './hints'
 import { forgetTopics, type ForumChat } from './topics'
 import { factsOf, folderSummary, inFolder, parseFolders, wantsArchive, type ChatFolder, type DialogFacts, type FolderRules } from './folders'
+import { restrictions, type Reasons } from './sensitive'
 import type { ChatItem } from './types'
 
 // The chat list
@@ -38,6 +39,7 @@ export function chatItem(peer: Peer, pinned: boolean): ChatItem {
     if (small) thumbnails.set(small.uniqueFileId, small)
     const self = peer.type === 'user' && peer.isSelf
     noteChatTitle(peer.id, peer.displayName)
+    const raw = (peer as { raw?: { creator?: boolean; restrictionReason?: Reasons } }).raw
     return {
         id: peer.id,
         title: peer.displayName,
@@ -46,6 +48,8 @@ export function chatItem(peer: Peer, pinned: boolean): ChatItem {
         kind: peer.type === 'user' ? (peer.isBot ? 'bot' : 'user') : peer.chatType === 'channel' ? 'channel' : 'group',
         forum: peer.type === 'chat' && peer.isForum,
         self,
+        ...(restrictions(raw?.restrictionReason).sensitive ? { sensitive: true } : {}),
+        ...(raw?.creator ? { owned: true } : {}),
     }
 }
 

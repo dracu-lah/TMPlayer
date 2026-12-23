@@ -1371,6 +1371,13 @@ html[data-motion="reduce"] .pop-menu { animation: none; }
 .folder-art { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--r-m); font-size: 2.375rem; line-height: 1; }
 @media (min-width: 840px) { .folder-art { font-size: 3.125rem; } }
 @media (hover: hover) { .folder-tile:hover .folder-art { background: var(--surface-high) !important; } }
+.channel-art { width: 100%; height: auto; overflow: hidden; background: var(--surface-high); }
+.channel-art img, .channel-art .initial { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: grid; place-items: center; }
+.home-edit { display: flex; width: max-content; margin: 8px auto 24px; }
+.channel-art .initial { font-size: 2rem; }
+.chats-videos { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.chats-videos .row-title { margin: 0; }
+.order-toggle { flex: none; min-width: 56px; min-height: 44px; }
 .folder-name { font-size: .875rem; line-height: 1.25rem; min-height: 2.5rem; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .list-head .folder-back { flex: none; margin: 0 -4px 4px -8px; }
 .list-head .folder-back + .page-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
