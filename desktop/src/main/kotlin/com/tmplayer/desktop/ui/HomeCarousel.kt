@@ -1,5 +1,13 @@
 package com.tmplayer.desktop.ui
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import com.tmplayer.ui.browse.rememberHeroTurnMotion
+import com.tmplayer.ui.browse.rememberHeroSource
+import com.tmplayer.ui.browse.rememberHeroPageTint
+import com.tmplayer.ui.browse.heroTintGround
+import com.tmplayer.ui.browse.PrepareHeroPicture
+import com.tmplayer.ui.browse.HeroPictures
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusDrawn
 import com.tmplayer.ui.theme.focusRingColor
@@ -100,10 +108,8 @@ import com.tmplayer.ui.browse.rememberHeroDwellStepMs
 import com.tmplayer.ui.browse.HeroDwell
 import com.tmplayer.ui.browse.seriesPlayLabel
 import com.tmplayer.ui.components.EdgeBackdrop
-import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.pressScale
-import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -183,6 +189,9 @@ internal fun FeaturedCarousel(
         if (active) com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, pager.currentPage)
 
         val still = rememberReducedMotion() || Motion.reduced
+        val motion = rememberHeroTurnMotion()
+        val pictures = remember(picks) { HeroPictures() }
+        val keysOfPages = remember(picks) { picks.map { it.key } }
         val hover = remember { MutableInteractionSource() }
         val hovered by hover.collectIsHoveredAsState()
         val dragged by pager.interactionSource.collectIsDraggedAsState()
@@ -208,7 +217,14 @@ internal fun FeaturedCarousel(
         val scope = rememberCoroutineScope()
         // Counts the turns that were cut short, so the clock starts again on the page they stayed on.
         var cutShort by remember { mutableIntStateOf(0) }
-        LaunchedEffect(settled, paused, auto, count, stepMs, cutShort) {
+        // The page the carousel turns to next by itself, its picture decoded ahead.
+        val nextPick = picks.firstOrNull { it.key == keysOfPages.getOrNull(settled)?.let { at -> pictures.next(keysOfPages, at) } }
+        if (auto && active && nextPick != null) {
+            androidx.compose.runtime.key(nextPick.key) {
+                PrepareHeroPicture(nextPick, chatTitle(nextPick.item.chatId), com.tmplayer.ui.online.rememberFeaturedMetaState(nextPick).value, com.tmplayer.ui.components.edgeDrawnWidth, pictures)
+            }
+        }
+        LaunchedEffect(settled, paused, auto, count, stepMs, cutShort, pictures, motion) {
             if (progressPage != settled || progress.floatValue >= 1f) {
                 progress.floatValue = 0f
                 progressPage = settled
@@ -219,11 +235,16 @@ internal fun FeaturedCarousel(
                 return@LaunchedEffect
             }
             dwell.run(progress, stepMs)
+            // Not until the next picture is in; a page whose picture did not come is passed over.
+            val from = keysOfPages.getOrNull(settled) ?: return@LaunchedEffect
+            val wanted = snapshotFlow { pictures.next(keysOfPages, from)?.takeIf(pictures::isReady) }.filterNotNull().first()
+            val next = keysOfPages.indexOf(wanted)
             // Outside the effect, so a pause part way through the turn lets it land on a whole page.
             scope.launch {
                 try {
                     // Drawn by the processor (RenderCheck), a turn is a cut rather than a slide.
-                    if (Motion.lowEnd) pager.scrollToPage((settled + 1) % count) else pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
+                    // Subtle cuts, the picture's short fade ([HeroTurnMotion]) standing for the slide.
+                    if (Motion.lowEnd || !motion.moves) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = Motion.HeroTurn)
                 } catch (e: CancellationException) {
                     if (pager.settledPage == settled) {
                         progress.floatValue = 0f
@@ -345,9 +366,14 @@ internal fun FeaturedCarousel(
             // than a picture on every page sliding with it: a sliding page showed its picture's
             // end as a hard edge across the frame and the next page's start peeking in beside it.
             val up = latest.getOrNull(pager.currentPage)
+            val tint = rememberHeroPageTint(
+                up?.let { rememberHeroSource(it, chatTitle(it.item.chatId), com.tmplayer.ui.online.rememberFeaturedMetaState(it).value) },
+                com.tmplayer.ui.components.edgeDrawnWidth,
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize().heroTintGround(tint, Tone.background))
             androidx.compose.animation.Crossfade(
                 targetState = up,
-                animationSpec = if (Motion.heavy) Motion.standard(Motion.Slow) else androidx.compose.animation.core.snap(),
+                animationSpec = if (motion.pictureMs > 0) androidx.compose.animation.core.tween(motion.pictureMs, easing = Motion.Standard) else androidx.compose.animation.core.snap(),
                 modifier = Modifier.fillMaxSize(),
                 label = "featuredBackdrop",
             ) { shown ->
@@ -356,7 +382,7 @@ internal fun FeaturedCarousel(
             // The picture keeps its right side; its left side and its foot go into the page's colour
             // under the words, as Netflix's, Plex's and Disney+'s heroes do, so the words read on
             // the faded part and the picture shows on the right even in a small window.
-            HeroScrim(Modifier.fillMaxSize())
+            HeroScrim(tint, Modifier.fillMaxSize())
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
@@ -447,11 +473,7 @@ private fun playTarget(pick: FeaturedPick, watch: SeriesWatch): MediaItem {
 @Composable
 private fun FeaturedBackdrop(pick: FeaturedPick, chatTitle: (Long) -> String, topFade: Dp) {
     val item = pick.item
-    val meta = rememberFeaturedMetaState(pick).value
-    val cover = rememberCover(item, chatTitle(item.chatId))
-    // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
-    val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
-    val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover) { BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item) }
+    val source = rememberHeroSource(pick, chatTitle(item.chatId), rememberFeaturedMetaState(pick).value)
     EdgeBackdrop(source, Modifier.fillMaxSize(), topFade = topFade, overhang = if (BigScreen.on) com.tmplayer.ui.components.EDGE_OVERHANG else 0f, onPictured = com.tmplayer.ui.browse.HomeFirstPaint::markReady)
 }
 
@@ -461,27 +483,34 @@ private fun FeaturedBackdrop(pick: FeaturedPick, chatTitle: (Long) -> String, to
  * picture ends in the page rather than in an edge above the first row.
  */
 @Composable
-private fun HeroScrim(modifier: Modifier = Modifier) {
-    val ground = Tone.background
+private fun HeroScrim(tint: androidx.compose.runtime.State<Color>, modifier: Modifier = Modifier) {
+    val page = Tone.background
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         modifier.drawWithCache {
-            val across = Brush.horizontalGradient(
-                0f to ground,
-                0.22f to ground.copy(alpha = 0.86f),
-                0.40f to ground.copy(alpha = 0.45f),
-                SCRIM_REACH to Color.Transparent,
-                startX = if (rtl) size.width else 0f,
-                endX = if (rtl) 0f else size.width,
-            )
             val foot = Brush.verticalGradient(
                 0f to Color.Transparent,
-                1f to ground,
+                1f to page,
                 startY = (size.height - SCRIM_FOOT.toPx()).coerceAtLeast(0f),
                 endY = size.height,
             )
+            // Under the words, in the page's tint, made again only when that colour moves.
+            var of = Color.Unspecified
+            var across: Brush? = null
             onDrawBehind {
-                drawRect(across)
+                val ground = tint.value
+                if (ground != of) {
+                    of = ground
+                    across = Brush.horizontalGradient(
+                        0f to ground,
+                        0.22f to ground.copy(alpha = 0.86f),
+                        0.40f to ground.copy(alpha = 0.45f),
+                        SCRIM_REACH to Color.Transparent,
+                        startX = if (rtl) size.width else 0f,
+                        endX = if (rtl) 0f else size.width,
+                    )
+                }
+                across?.let { drawRect(it) }
                 drawRect(foot)
             }
         },
