@@ -472,6 +472,41 @@ class AddAccountTest {
     }
 
     @Test
+    fun `pressed before the app lock was read, Add waits with no word of making anything, then shows its page`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val lock = MutableSharedFlow<AppLockSettings?>()
+        k.platform.readable = false
+        k.platform.lockFlow = lock
+        val flow = k.flow()
+        showTv(flow)
+        rule.runOnIdle { flow.add() }
+        rule.waitForIdle()
+        rule.onNode(hasText(L.commonCancel) and hasClickAction()).assertExists()
+        assertFalse("nothing is being made", exists(L.profilesAddingNow))
+        assertFalse(exists(L.profilesAddOwn))
+        rule.runOnIdle { kotlinx.coroutines.runBlocking { lock.emit(AppLockSettings()) } }
+        waitFor("the page") { exists(L.profilesAddOwn) }
+        assertEquals(1, k.book.list.value.profiles.size)
+    }
+
+    @Test
+    fun `Try again after a busy first press shows the page, not the add`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        k.platform.hold = CompletableDeferred()
+        val flow = k.flow()
+        showTv(flow)
+        rule.runOnIdle { flow.signOutOpen(deleteDownloads = false) }
+        waitFor("the sign out to run") { flow.waitCancellable }
+        rule.runOnIdle { flow.add() }
+        waitFor("the busy notice") { exists(L.profilesAddBusy) }
+        rule.runOnIdle { flow.cancelWaiting() }
+        waitFor("the sign out to end") { flow.status == null }
+        rule.onNode(hasText(L.commonTryAgain) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("the page") { exists(L.profilesAddOwn) }
+        assertEquals(1, k.book.list.value.profiles.size)
+    }
+
+    @Test
     fun `Add while a sign out runs says another change is under way, never nothing`() {
         val k = ProfileKit("Asha Rao").also { kit = it }
         val hold = CompletableDeferred<Unit>()

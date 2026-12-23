@@ -521,12 +521,12 @@ class ProfileFlow(
      * stopped until its Continue ([addConfirmed]), which asks what the add has always asked.
      */
     fun add() {
-        if (mayAdd()) stage = Stage.AddIntro
+        if (mayAdd(::add)) stage = Stage.AddIntro
     }
 
     /** Continue on that page: a fresh profile on the normal sign in, the app lock's PIN first, then asking when something runs. */
     fun addConfirmed() {
-        if (!mayAdd()) return
+        if (!mayAdd(::addConfirmed)) return
         if (appLockPin) {
             stage = Stage.AppPin(null, Guarded.Add)
             return
@@ -536,7 +536,7 @@ class ProfileFlow(
     }
 
     /** Whether an add can start now; where it cannot, this says why (or goes to the sign in already under way). */
-    private fun mayAdd(): Boolean {
+    private fun mayAdd(again: () -> Unit): Boolean {
         // Already under way: its line is up (over the shell, or on the picker), nothing to add twice.
         if (adding) return false
         // The open profile is the one being added, still on its sign in: the picker closes onto that
@@ -548,7 +548,8 @@ class ProfileFlow(
         // Another switch or sign out runs: said, never a press that does nothing.
         if (status != null) {
             stage = Stage.Picker
-            notice = Notice(L.profilesAdd, L.profilesAddBusy, retry = ::addAfterWork)
+            // Try again asks for what was asked: a first press still gets the page.
+            notice = Notice(L.profilesAdd, L.profilesAddBusy, retry = { afterWork(again) })
             return false
         }
         return true
@@ -797,9 +798,13 @@ class ProfileFlow(
      * has ended, and a press in that moment must not find it still running and do nothing.
      */
     private fun addAfterWork() {
-        val last = running
         // What it does was said before the first try: Try again goes straight on.
-        if (last == null || last.isCompleted) addConfirmed() else scope.launch { last.join(); addConfirmed() }
+        afterWork(::addConfirmed)
+    }
+
+    private fun afterWork(again: () -> Unit) {
+        val last = running
+        if (last == null || last.isCompleted) again() else scope.launch { last.join(); again() }
     }
 
     private fun addNow() {
@@ -1068,6 +1073,9 @@ fun ProfilesGate(
     val lockKnown = lock != null
     // The app lock's pad is up (in [content] or here), or the lock was not read: fail closed.
     val appShut = lock?.let { it.pinSet && it.onOpen && !appUnlocked } ?: true
+    // The profiles the shell has been asked for since it was made: the first comes up as it is, one
+    // switched to or added after it comes in softly. Kept here, over the picker and the pads.
+    val seenProfiles = remember { hashSetOf(list.activeId) }.apply { add(list.activeId) }
     Box(Modifier.fillMaxSize()) {
         when {
             // The app lock not read yet: nothing of the picker until it is (fail closed).
@@ -1118,11 +1126,10 @@ fun ProfilesGate(
                     val _ = runCatching { if (!shellFocus.restoreFocusedChild()) shellFocus.requestFocus() }
                 }
                 com.tmplayer.ui.browse.CoversHome(overlayUp)
-                // The profile a switch opens comes in softly; the one there at start does not.
-                val firstShown = remember { list.activeId }
                 Box(Modifier.fillMaxSize().focusRequester(shellFocus).focusGroup()) {
                     key(list.activeId) {
-                        Box(Modifier.fillMaxSize().then(if (list.activeId == firstShown) Modifier else Modifier.fadeInOnce())) {
+                        val soft = seenProfiles.size > 1
+                        Box(Modifier.fillMaxSize().then(if (soft) Modifier.fadeInOnce().testTag(SOFT_ENTRY_TAG) else Modifier)) {
                             content()
                         }
                     }
@@ -1173,7 +1180,8 @@ fun ProfilesGate(
                 if (!lockKnown && stage is ProfileFlow.Stage.AppPin && stage.then == ProfileFlow.Guarded.Add && stage.id == null) {
                     AddingPanel(flow, onCancel = { flow.cancelAppPin(null, ProfileFlow.Guarded.Add) })
                 }
-                if (!lockKnown && stage == ProfileFlow.Stage.AddIntro) AddingPanel(flow, onCancel = { flow.back() })
+                // Pressed, not yet confirmed: nothing is being made, so only the wait is drawn.
+                if (!lockKnown && stage == ProfileFlow.Stage.AddIntro) AddingPanel(flow, onCancel = { flow.back() }, line = null)
             }
         }
         // A sign out Telegram is slow to answer: the way out is on screen, not waited for.
@@ -1209,6 +1217,9 @@ fun profileShellShown(flow: ProfileFlow?): Boolean {
     val show = ProfilePicker.atLaunch(list) && (flow.asked || !flow.entered)
     return !show && !ProfileUnlock.needsUnlock(list, unlockedId)
 }
+
+/** The shell of a profile switched to or added, which fades in. */
+const val SOFT_ENTRY_TAG = "profile-soft-entry"
 
 /** Cancel on the sign in of a profile Add account made. */
 const val CANCEL_ADD_TAG = "cancel-add-account"
@@ -1259,8 +1270,11 @@ private fun IntroLine(icon: ImageVector, text: String) {
  * so nothing behind it is pressed while the profile changes under it.
  */
 @Composable
-private fun AddingPanel(flow: ProfileFlow, onCancel: (() -> Unit)? = null) {
-    val line = flow.status ?: L.profilesAddingNow
+private fun AddingPanel(
+    flow: ProfileFlow,
+    onCancel: (() -> Unit)? = null,
+    line: String? = flow.status ?: L.profilesAddingNow,
+) {
     val cancel = onCancel ?: if (flow.waitCancellable) flow::cancelWaiting else null
     val actions = if (cancel != null) listOf(PanelAction(L.commonCancel, cancel)) else emptyList()
     // Back is Cancel while there is one; past that the switch is under way and Back waits with it.
@@ -1395,7 +1409,8 @@ fun ProfileFlowScreen(flow: ProfileFlow, list: AccountList, signInStep: Boolean)
             // Said only of an account that is signed in: not of one whose login ended.
             current = flow.nameOf(list.activeId).takeIf { !signInStep },
             onContinue = flow::addConfirmed,
-            onCancel = { flow.back() },
+            // On the picker the remote goes back to the tile that was pressed.
+            onCancel = { flow.back(ADD_TILE_FOCUS) },
         )
         // Keyed on the stage: one profile's digits or wait never carry over to the next pad.
         is ProfileFlow.Stage.Pin -> key(stage) {
