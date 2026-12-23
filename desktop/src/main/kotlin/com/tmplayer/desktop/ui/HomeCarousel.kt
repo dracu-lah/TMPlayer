@@ -593,7 +593,7 @@ private fun featuredFacts(pick: FeaturedPick, title: String, chat: String, s: co
     val item = pick.item
     val series = pick.series
     val name = SeriesShelf.episodeOf(item)
-    val year = name.year?.takeIf { series == null && it.toString() !in title }?.toString()
+    val year = (item.titleYear ?: name.year)?.takeIf { series == null && it.toString() !in title }?.toString()
     val which = when {
         series != null -> series.seasons.maxOfOrNull { it.number }?.takeIf { it > 0 }?.let { s.seriesSeason(it) }
         com.tmplayer.data.VideoCopies.versionCount(item) > 1 -> s.detailVersions(com.tmplayer.data.VideoCopies.versionCount(item))

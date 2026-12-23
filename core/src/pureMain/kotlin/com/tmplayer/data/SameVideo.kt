@@ -61,12 +61,14 @@ object SameVideo {
             eligible = { corrections[it.id]?.separate != true },
             keyOf = { SeriesShelf.candidateKey(it, corrections) },
         )
-        val keyed = joined.map { item -> item to (cutSiblings[item.id] ?: SeriesShelf.candidateKey(item, corrections)) }
+        val claims = joined.map { TitleMerge.Claim(it, cutSiblings[it.id] ?: SeriesShelf.candidateKey(it, corrections)) }
+        val merged = TitleMerge.merge(claims, corrections)
+        val keyed = claims.map { it.item to merged.key(it) }
         val byKey = keyed.filter { it.second != null }.groupBy({ it.second!! }, { it.first })
         val groupOf = HashMap<String, List<MediaItem>>()
         for ((key, files) in byKey) {
             val dated = key.startsWith("episode:") || key.startsWith("date:") || !key.endsWith("|")
-            videosOf(files.map { it to SeriesShelf.episodeOf(it, corrections) }, dated, durationOf).forEach { video ->
+            videosOf(files.map { it to SeriesShelf.episodeOf(it, corrections) }, dated, durationOf, corrections).forEach { video ->
                 video.members.forEach { groupOf[it.id] = video.members }
             }
         }
@@ -115,6 +117,7 @@ object SameVideo {
         files: List<Pair<MediaItem, ParsedName>>,
         dated: Boolean,
         durationOf: (MediaItem) -> Int = statedLength,
+        corrections: Map<String, VideoCorrection> = VideoCorrections.current,
     ): List<Video> {
         // A file alone is the one video, whatever it is: most keys in a chat have one file.
         if (files.size == 1) return files.first().first.let { listOf(Video(listOf(it), it)) }
@@ -139,15 +142,26 @@ object SameVideo {
         // depends on the files alone, never on the order a caller listed them in. Which part an
         // unmarked copy joins is decided by that order (the newest one it matches); joining every
         // file linked by a chain of matches instead would fold the two parts back into one card.
-        val clusters = ArrayList<MutableList<Candidate>>()
-        for (candidate in candidates) {
-            // One piece on its own is not the film, so it is never a copy of the film either.
-            val lonePiece = !candidate.split && candidate.lead.id in pieceIds
-            val home = if (lonePiece) null else clusters.firstOrNull { cluster ->
-                cluster.none { !it.split && it.lead.id in pieceIds } && cluster.all { sameVideo(it, candidate, dated) }
-            }
-            if (home != null) home += candidate else clusters += mutableListOf(candidate)
+        // Files the viewer joined by hand are one unit, met and placed together whatever they weigh.
+        val units = if (corrections.isEmpty()) {
+            candidates.map { listOf(it) }
+        } else {
+            candidates.groupBy { c -> c.members.firstNotNullOfOrNull { corrections[it.id]?.same } ?: c.lead.id }.values.toList()
         }
+        val joinedUnits = ArrayList<MutableList<List<Candidate>>>()
+        for (unit in units) {
+            // One piece on its own is not the film, so it is never a copy of the film either.
+            val home = if (lonePiece(unit, pieceIds)) {
+                null
+            } else {
+                joinedUnits.firstOrNull { cluster ->
+                    cluster.none { lonePiece(it, pieceIds) } &&
+                        cluster.all { held -> held.any { a -> unit.any { b -> sameVideo(a, b, dated) } } }
+                }
+            }
+            if (home != null) home += unit else joinedUnits += mutableListOf(unit)
+        }
+        val clusters = joinedUnits.map { it.flatten() }
         return clusters.map { cluster ->
             // The recommended copy first, not the newest: the card's badge, its count and the copy Play opens are its (HX38).
             val leads = GlobalSearch.copyOrder(cluster.map { if (it.split) it.lead.copy(parts = it.members).keptReads(it.lead) else it.lead })
@@ -155,6 +169,9 @@ object SameVideo {
             Video(cluster.flatMap { it.members }, lead)
         }
     }
+
+    private fun lonePiece(unit: List<Candidate>, pieceIds: Set<String>): Boolean =
+        unit.size == 1 && unit.any { !it.split && it.lead.id in pieceIds }
 
     /** Whether [item]'s own file name says what it is, rather than only its (possibly borrowed) caption. */
     private fun namedByFile(item: MediaItem): Boolean =

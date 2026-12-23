@@ -243,6 +243,18 @@ focusConfirm = true,
     val matched = shownMatch != null
     // "Fix this video" is a window over the page (or the hold menu), so the focus the row had is
     // where the remote is back to when it closes, and the page stays where it was under it.
+    var joining by remember { mutableStateOf(false) }
+    if (joining) {
+        SameVideoMenu(
+            item,
+            settings,
+            // The card changes under the page, so it goes with the menu.
+            onJoined = { joining = false; if (asMenu) onDismiss() else leave() },
+            onDismiss = { joining = false; if (asMenu) onDismiss() },
+        )
+        // The hold menu gives way to this one; a page stays under it.
+        if (asMenu) return
+    }
     var fixing by remember { mutableStateOf(false) }
     if (fixing) {
         val fixState = com.tmplayer.ui.browse.rememberFixVideoState(
@@ -324,7 +336,9 @@ focusConfirm = true,
             // The demo's ids are made up: nothing that needs a Telegram message is offered (CP35).
             demo = com.tmplayer.data.DataSandbox.active,
             grouped = item.versions.size > 1,
+            joinable = com.tmplayer.data.HandMerge.offered(item),
             separated = correction?.separate == true,
+            unmerged = correction?.unmerged == true,
             matched = matched,
             wrongMatch = correction?.wrongMatch == true,
             comments = comments,
@@ -428,11 +442,15 @@ focusConfirm = true,
             DetailAction.PlayInTmPlayer -> { { if (asMenu) onDismiss(); com.tmplayer.player.ExternalPlayRouter.bypassNext(item); onPlay() } }
             DetailAction.CopyLink -> { { scope.launch { MessageLink.copy(context, item.chatId, item.messageId); if (asMenu) onDismiss() } } }
             DetailAction.OpenChat -> { { onDismiss(); onOpenChat?.invoke() } }
-            DetailAction.SplitCopy, DetailAction.JoinCopies -> { {
-                val apart = action == DetailAction.SplitCopy
-                App.backgroundScope.launch { val _ = runCatching { settings.correct(listOf(item)) { it.copy(separate = apart) } } }
+            DetailAction.SplitCopy -> { {
+                App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HandMerge.split(item, settings::correct) } }
                 leave()
             } }
+            DetailAction.JoinCopies -> { {
+                App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HandMerge.rejoin(item, settings::correct) } }
+                leave()
+            } }
+            DetailAction.SameVideoAs -> { { joining = true } }
             DetailAction.FixVideo -> { { fixing = true } }
             DetailAction.CommentVideos -> { { commentsOpen = true } }
             DetailAction.Report -> { { reporting = ReportTarget(item.chatId, longArrayOf(item.messageId)) } }

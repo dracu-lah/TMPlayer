@@ -123,11 +123,16 @@ object VideoCopies {
     fun versionsAmong(here: MediaItem, found: List<MediaItem>): List<MediaItem> {
         val key = keyOf(whole(here)) ?: return emptyList()
         val playing = here.splitPiece?.let { here.chatId to it.key }
-        return SplitPieces.join(found).filter { item ->
+        val pool = SplitPieces.join(found)
+        val self = whole(here)
+        val claims = (pool + self).map { TitleMerge.Claim(it, keyOf(whole(it))) }
+        val merged = TitleMerge.merge(claims)
+        val wanted = merged.keys[self.id] ?: key
+        return pool.filter { item ->
             item.id != here.id && item.pieces.none { it.id == here.id } &&
                 (playing == null || item.splitPiece?.let { item.chatId to it.key } != playing) &&
                 (item.pieces.isEmpty() || SplitPieces.report(item.pieces).playable > 0) &&
-                keyOf(whole(item)) == key
+                (merged.keys[item.id] ?: keyOf(whole(item))) == wanted
         }
     }
 
@@ -190,6 +195,11 @@ object VideoCopies {
      */
     fun sameVideo(item: MediaItem, record: ResumeRecord): Boolean {
         if (record.chatId == item.chatId && record.messageId == item.messageId) return true
+        // A copy the card already holds, whatever its name says (years apart, joined by hand).
+        if (item.versions.any { it.chatId == record.chatId && it.messageId == record.messageId }) return true
+        val corrections = VideoCorrections.current
+        val joined = corrections[item.id]?.same
+        if (joined != null && corrections["${record.chatId}:${record.messageId}"]?.same == joined) return true
         val name = record.fileName
         // A length on both sides must agree too: two phones' "video.mp4" can share a size.
         val sameLength = item.durationSec <= 0 || record.durationSec <= 0 || item.durationSec == record.durationSec

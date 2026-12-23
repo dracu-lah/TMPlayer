@@ -201,6 +201,7 @@ fun detailRow(
         )
         DetailAction.SplitCopy -> DetailRow(action, s.gridNotSameVideo, TmIcons.Remove, s.gridNotSameVideoDetail, onSelect = onSelect)
         DetailAction.JoinCopies -> DetailRow(action, s.gridSameVideoAgain, TmIcons.Add, onSelect = onSelect)
+        DetailAction.SameVideoAs -> DetailRow(action, s.gridSameVideoAs, TmIcons.Add, s.gridSameVideoAsDetail, onSelect = onSelect)
         DetailAction.FixVideo -> DetailRow(action, s.fixTitle, TmIcons.Edit, s.fixDetail, onSelect = onSelect)
         DetailAction.CommentVideos -> DetailRow(action, s.detailCommentsVideos, TmIcons.Chats, onSelect = onSelect)
         DetailAction.ExportCopy -> DetailRow(action, s.keepExportGallery, TmIcons.Image, s.keepExportGalleryDetail, onSelect = onSelect)
@@ -369,7 +370,7 @@ fun MediaDetailPanel(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FactLine(
                 listOfNotNull(
-                    (parsed.year ?: meta?.year)?.let { Fact(it.toString()) },
+                    (item.titleYear ?: parsed.year ?: meta?.year)?.let { Fact(it.toString()) },
                     item.durationSec.takeIf { it > 0 }?.let { Fact(s.formatter.duration(it.toLong())) },
                     item.sizeBytes.takeIf { it > 0 }?.let { Fact(com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(it))) },
                     chatTitle.takeIf { it.isNotBlank() }?.let { Fact(it) },

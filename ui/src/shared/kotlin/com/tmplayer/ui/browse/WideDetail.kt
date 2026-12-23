@@ -241,7 +241,7 @@ fun WideDetailPanel(
                     )
                 } else {
                     listOfNotNull(
-                        (parsed.year ?: matchYear.takeIf { yearInFacts })?.let { Fact(it.toString()) },
+                        (item.titleYear ?: parsed.year ?: matchYear.takeIf { yearInFacts })?.let { Fact(it.toString()) },
                         item.durationSec.takeIf { it > 0 }?.let { Fact(s.formatter.duration(it.toLong())) },
                         item.sizeBytes.takeIf { it > 0 && item.versions.size <= 1 }?.let { Fact(com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(it))) },
                         chatTitle.takeIf { it.isNotBlank() }?.let { Fact(it) },
