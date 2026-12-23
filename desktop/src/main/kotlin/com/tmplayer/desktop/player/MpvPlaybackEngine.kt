@@ -11,6 +11,7 @@ import com.tmplayer.player.AssMargins
 import com.tmplayer.player.PictureColour
 import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.Stereo3d
+import com.tmplayer.player.SubtitleDirection
 import com.tmplayer.player.SubtitlePick
 import com.tmplayer.player.SubtitlePlan
 import com.tmplayer.player.SubtitleStyle
@@ -20,6 +21,8 @@ import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.player.TrackLanguages
 import com.tmplayer.player.TrackRules
 import com.tmplayer.player.VideoScale
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1227,27 +1230,52 @@ class MpvPlaybackEngine internal constructor(
         _state.update { it.copy(audioDelayMs = ms) }
     }
 
+    /** Where the marked copies of right to left subtitle files go; made when one is first needed. */
+    private var subtitleCopies: File? = null
+
+    /** [path], or the copy of it with its right to left lines embedded ([SubtitleDirection]). */
+    private fun rightToLeftMarked(path: String): String = SubtitleDirection.forPlayer(File(path)) {
+        subtitleCopies ?: Files.createTempDirectory("tmplayer-subtitles").toFile().also { subtitleCopies = it }
+    }.path
+
+    private fun dropSubtitleCopies() {
+        val _ = runCatching { subtitleCopies?.deleteRecursively() }
+        subtitleCopies = null
+    }
+
     override fun addSubtitle(path: String): Boolean {
         if (!_state.value.opened) return false
+        return load(rightToLeftMarked(path))
+    }
+
+    private fun load(path: String): Boolean {
         val ok = runCatching { handle.command("sub-add", path, "select") }.getOrDefault(false)
         tracksDirty = true
         return ok
     }
 
-    /** The growing file loaded last and the track id mpv gave it, so the same file reloads that track only. */
+    /** The growing file loaded last (what mpv reads: it, or its marked copy) and the track id mpv gave it. */
     private var growing: Pair<String, Int>? = null
 
     override fun replaceSubtitle(path: String): Boolean {
         if (!_state.value.opened) return false
-        val known = growing?.takeIf { it.first == path }
+        // Marked again on every call, so a reload reads what the file holds now.
+        val read = rightToLeftMarked(path)
+        val before = growing
+        // A file that gained right to left lines is now read from its copy: the old track goes.
+        if (before != null && before.first == path && read != path) {
+            val _ = runCatching { handle.command("sub-remove", before.second.toString()) }
+            growing = null
+        }
+        val known = growing?.takeIf { it.first == read }
         if (known != null) {
             // `sub-reload <id>` re-reads the file under that track and leaves the selection alone.
             val ok = runCatching { handle.command("sub-reload", known.second.toString()) }.getOrDefault(false)
             if (ok) return true
         }
-        val ok = addSubtitle(path)
+        val ok = load(read)
         // The track just added is the one selected.
-        growing = if (ok) handle.int("sid")?.let { path to it } else null
+        growing = if (ok) handle.int("sid")?.let { read to it } else null
         return ok
     }
 
@@ -1384,6 +1412,7 @@ class MpvPlaybackEngine internal constructor(
         probeId = null
         probedTracks = null
         growing = null
+        dropSubtitleCopies()
         assMarginsTrack = ASS_UNSETTLED
         assOverrides = ""
         picture = ToneMapChoice.Auto to RangeChoice.Auto
@@ -1433,6 +1462,7 @@ class MpvPlaybackEngine internal constructor(
         mpvQueue.closeThen {
             val _ = runCatching { player.close() }
             val _ = runCatching { shader?.delete() }
+            dropSubtitleCopies()
         }
     }
 
