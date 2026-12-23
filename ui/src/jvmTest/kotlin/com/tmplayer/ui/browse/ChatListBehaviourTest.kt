@@ -164,6 +164,8 @@ class ChatListBehaviourTest {
         override val unreadCounts = MutableSharedFlow<Pair<Long, Int>>(extraBufferCapacity = 64)
         override val mutes = MutableSharedFlow<Pair<Long, Boolean>>(extraBufferCapacity = 64)
 
+        override val folderChanges = MutableSharedFlow<Int>(extraBufferCapacity = 64)
+
         /** The source the model reads from; a test swaps it for an account switch. */
         var live: FakeAccount = this
         override suspend fun authorized(): ChatListSession = if (live.signedOut) awaitCancellation() else live
@@ -390,6 +392,23 @@ class ChatListBehaviourTest {
         onMain { model.wantFolders(FolderReader.ChatsPage) }
         val data = model.await { it.chats.any { c -> c.folderIds.isNotEmpty() } }
         assertEquals(listOf(emptyList(), listOf(7)), data.chats.map { it.folderIds })
+    }
+
+    @Test
+    fun `a chat put into a folder or taken out in Telegram follows without a new load`() {
+        val account = FakeAccount(10, folders = listOf(7))
+        account.folderChats[7] = listOf(2L)
+        val model = model(account)
+        model.settled()
+        onMain { model.wantFolders(FolderReader.ChatsPage) }
+        model.await { it.chats.any { c -> c.folderIds == listOf(7) } }
+        eventually { account.folderChanges.subscriptionCount.value > 0 }
+
+        account.folderChats[7] = listOf(5L)
+        onMain { account.folderChanges.tryEmit(7) }
+
+        val data = model.await { it.chats.first { c -> c.id == 5L }.folderIds == listOf(7) }
+        assertEquals(listOf(5L), data.chats.filter { it.folderIds.isNotEmpty() }.map { it.id })
     }
 
     @Test

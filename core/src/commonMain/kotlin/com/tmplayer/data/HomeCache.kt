@@ -236,9 +236,11 @@ object HomeCache {
     // ---- binary format (TMHC v3) --------------------------------------------------------------
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
-    private const val BINARY_VERSION: Byte = 4
-    /** Still read: version 3 has no [MediaItem.largeCoverFileId] after each item. */
-    private const val BINARY_VERSION_BEFORE: Byte = 3
+    private const val BINARY_VERSION: Byte = 5
+    /** Still read: version 4 has no [ChatFolderSummary.color] after each folder. */
+    private const val BINARY_VERSION_NO_COLOR: Byte = 4
+    /** Still read: version 3 also has no [MediaItem.largeCoverFileId] after each item. */
+    private const val BINARY_VERSION_NO_COVER: Byte = 3
     private const val BINARY_HEADER_BYTES = 9 // 4-byte magic + 1-byte version + 4-byte FNV-1a checksum
 
     private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
@@ -408,8 +410,9 @@ object HomeCache {
             val reader = BinReader(bytes)
             if (reader.readInt() != BINARY_MAGIC) return null
             val version = reader.readByte()
-            if (version != BINARY_VERSION && version != BINARY_VERSION_BEFORE) return null
-            reader.largeCovers = version == BINARY_VERSION
+            if (version !in BINARY_VERSION_NO_COVER..BINARY_VERSION) return null
+            reader.largeCovers = version >= BINARY_VERSION_NO_COLOR
+            reader.folderColors = version >= BINARY_VERSION
             val expectedChecksum = reader.readInt()
             val actualChecksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
             if (expectedChecksum != actualChecksum) return null
@@ -704,6 +707,7 @@ object HomeCache {
                         writeInt(folder.id)
                         writeString(folder.title)
                         writeString(folder.icon)
+                        writeInt(folder.color)
                     }
                 }
                 is HomeRow.Listed -> {
@@ -812,6 +816,9 @@ object HomeCache {
 
         /** Whether the file read carries [MediaItem.largeCoverFileId]. */
         var largeCovers = true
+
+        /** Whether the file read carries [ChatFolderSummary.color]. */
+        var folderColors = true
 
         fun readMediaItem(keepIds: Boolean, depth: Int): MediaItem {
             if (depth > MAX_ITEM_DEPTH) throw CorruptBinaryCache
@@ -1050,7 +1057,7 @@ object HomeCache {
                 if (channels.isEmpty()) null else HomeRow.MyChannels(channels, name)
             }
             ROW_FOLDERS -> {
-                val folders = List(readCount(MAX_LIST_ITEMS)) { ChatFolderSummary(readInt(), readString(), readString()) }
+                val folders = List(readCount(MAX_LIST_ITEMS)) { ChatFolderSummary(readInt(), readString(), readString(), if (folderColors) readInt() else -1) }
                 if (folders.isEmpty()) null else HomeRow.Folders(folders)
             }
             else -> throw CorruptBinaryCache

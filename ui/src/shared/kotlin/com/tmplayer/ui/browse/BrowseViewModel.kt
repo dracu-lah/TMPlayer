@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Background
 import com.tmplayer.data.Account
+import com.tmplayer.data.Accounts
+import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.KidsLock
@@ -42,6 +44,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +54,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The chat list plus who is signed in; both are needed before the browser can draw.
@@ -110,6 +114,15 @@ class ChatListViewModel(
 
     /** When the folders' members are read (HX29); declared here for the same reason. */
     private val folderReads = FolderReads()
+
+    /** Folders [ChatListSession.folderChanges] named since the last re-read. */
+    private val dirtyFolders = LinkedHashSet<Int>()
+
+    /** The members the folder book had from an earlier start, until this run reads them itself. */
+    private var remembered: com.tmplayer.data.FolderMembership? = null
+
+    /** One at a time, so the book is written in the order things happened. */
+    private val bookWrites = Dispatchers.IO.limitedParallelism(1)
 
     /** How reading the folders' members is going, for the picker's folder filters (HX29). */
     val folderStatus: StateFlow<FolderStatus> = _folderStatus.asStateFlow()
@@ -262,6 +275,17 @@ class ChatListViewModel(
                                     delay(REORDER_SETTLE_MS)
                                     fetchNewChats(session)
                                     reorder(session)
+                                }
+                        }
+                        launch {
+                            // A chat put into a folder or taken out of it in Telegram: that folder
+                            // is read again once the burst has settled. Local for TDLib.
+                            session.folderChanges
+                                .onEach { dirtyFolders += it }
+                                .conflate()
+                                .collect {
+                                    delay(FOLDER_SETTLE_MS)
+                                    refreshFolders(session)
                                 }
                         }
                         launch {
@@ -628,6 +652,8 @@ class ChatListViewModel(
         load()
         watchChatChanges()
         followKidsLock()
+        followFolderList()
+        paintFolders()
     }
 
     /**
@@ -743,6 +769,8 @@ class ChatListViewModel(
         }
         foldersGaveUp = false
         membership = found
+        remembered = null
+        keepFolders(found)
         folderReads.markRead(asked)
         val current = chats
         if (current != null) {
@@ -754,12 +782,68 @@ class ChatListViewModel(
         if (folderReads.readOnWant(folderIds())) readFolders(session)
     }
 
+    /** Re-reads the folders that changed, among the ones this screen already knows the members of. */
+    private suspend fun refreshFolders(session: ChatListSession) {
+        // A whole read in flight may have asked before the change: this one follows it.
+        foldersJob?.join()
+        val known = membership ?: remembered ?: return
+        val ids = dirtyFolders.filterTo(HashSet()) { it in known.members }
+        dirtyFolders.clear()
+        if (ids.isEmpty()) return
+        val found = runCatching { session.folderMembers(ids) }.getOrNull() ?: return
+        if (!session.isCurrent()) return
+        val next = known.replacedBy(found)
+        if (next == known) return
+        if (membership != null) membership = next else remembered = next
+        keepFolders(found)
+        chats = chats?.let(::foldered)
+        publish()
+    }
+
+    /** Writes [found]'s members, and the folders as they are now, into the folder book. */
+    private fun keepFolders(found: com.tmplayer.data.FolderMembership) {
+        val stamp = Accounts.stamp
+        val infos = source.folderSummaries()
+        viewModelScope.launch(bookWrites) {
+            FolderBooks.update(stamp) { book ->
+                (if (infos.isEmpty()) book else book.withInfo(infos)).withMembers(found.members)
+            }
+        }
+    }
+
+    /** Follows renames, reorders, new and deleted folders into the book, members read or not. */
+    private fun followFolderList() {
+        viewModelScope.launch {
+            source.folderLists.collect { infos ->
+                val stamp = Accounts.stamp
+                viewModelScope.launch(bookWrites) { FolderBooks.update(stamp) { it.withInfo(infos) } }
+            }
+        }
+    }
+
+    /**
+     * The folders of an earlier start, so rows keep their folders and offline shows them all. Read
+     * off the main thread; nothing without a place on disk (the tests).
+     */
+    private fun paintFolders() {
+        if (FolderBooks.file == null) return
+        viewModelScope.launch {
+            val book = withContext(bookWrites) { FolderBooks.load() }
+            val known = book.knownMembers
+            if (membership != null || known.isEmpty()) return@launch
+            val unread = book.folders.filter { it.members == null }.mapTo(HashSet()) { it.id }
+            remembered = com.tmplayer.data.FolderMembership.of(known, unread)
+            chats = chats?.let(::foldered)
+            publish()
+        }
+    }
+
     /**
      * [list] with the folders last read, for rows read since; before they are read, each row keeps
      * the folders the rows on screen (yesterday's snapshot) had, so the folder chips do not empty.
      */
     private fun foldered(list: List<ChatSummary>): List<ChatSummary> {
-        membership?.let { return com.tmplayer.data.ChatListLoad.withFolders(list, it) }
+        (membership ?: remembered)?.let { return com.tmplayer.data.ChatListLoad.withFolders(list, it) }
         val before = chats?.associate { it.id to it.folderIds } ?: return list
         return list.map { chat -> before[chat.id]?.takeIf { it != chat.folderIds }?.let { chat.copy(folderIds = it) } ?: chat }
     }
@@ -978,6 +1062,8 @@ class ChatListViewModel(
         listed = emptyList()
         mainListed = 0
         membership = null
+        remembered = null
+        dirtyFolders.clear()
         foldersGaveUp = false
         folderReads.reset()
         _folderStatus.value = FolderStatus()
@@ -996,6 +1082,8 @@ class ChatListViewModel(
         }
         // And Home's copy of its rows, for the same reason.
         Background.scope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.clear() } }
+        // And the folder book: names of this account's folders and who is in them.
+        Background.scope.launch(bookWrites) { val _ = runCatching { FolderBooks.clear() } }
     }
 
     private companion object {
@@ -1010,6 +1098,9 @@ class ChatListViewModel(
          * Telegram sends one per message, and a chat that is being typed in sends a run of them.
          */
         const val REORDER_SETTLE_MS = 400L
+
+        /** How long a burst of folder updates is left to finish before those folders are read again. */
+        const val FOLDER_SETTLE_MS = 2_000L
 
         /**
          * The most new chats [fetchNewChats] reads in one settle window (HX44): a first sign in

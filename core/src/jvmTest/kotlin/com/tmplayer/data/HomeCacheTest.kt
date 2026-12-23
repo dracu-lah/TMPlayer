@@ -298,16 +298,32 @@ class HomeCacheTest {
         val bytes = frame(large)
         assertEquals(77, HomeCache.decodeBinary(bytes)!!.loaded.getValue(5L).single().largeCoverFileId)
 
-        // Version 3 is version 4 without the id after the item: the one place 77 is written.
-        val marker = byteArrayOf(0, 0, 0, 77)
+        // Version 3 has no id after the item: the one place 77 is written.
+        val back = HomeCache.decodeBinary(olderFrame(bytes, version = 3, without = 77))!!.loaded.getValue(5L).single()
+        assertEquals(0, back.largeCoverFileId)
+        assertEquals(large.title, back.title)
+    }
+
+    @Test
+    fun theFolderColorIsKeptAndAnOlderCacheWithoutItStillReads() {
+        val folder = ChatFolderSummary(3, "Clips", "Custom", color = 77)
+        val snapshot = HomeCache.Snapshot(emptyMap(), null, emptySet(), emptyMap(), 10L, rows = listOf(HomeRow.Folders(listOf(folder))))
+        val bytes = HomeCache.encodeBinary(snapshot)
+        assertEquals(listOf(HomeRow.Folders(listOf(folder))), HomeCache.decodeBinary(bytes)!!.rows)
+
+        val back = HomeCache.decodeBinary(olderFrame(bytes, version = 4, without = 77))!!.rows
+        assertEquals(listOf(HomeRow.Folders(listOf(folder.copy(color = -1)))), back)
+    }
+
+    /** [bytes] as [version] wrote them: the one number [without] taken out and the checksum made anew. */
+    private fun olderFrame(bytes: ByteArray, version: Byte, without: Byte): ByteArray {
+        val marker = byteArrayOf(0, 0, 0, without)
         val at = (9..bytes.size - 4).single { i -> bytes.copyOfRange(i, i + 4).contentEquals(marker) }
         val old = bytes.copyOfRange(0, at) + bytes.copyOfRange(at + 4, bytes.size)
-        old[4] = 3
+        old[4] = version
         var sum = -0x7ee3623b
         for (i in 9 until old.size) sum = (sum xor (old[i].toInt() and 0xFF)) * 0x01000193
         ByteBuffer.wrap(old, 5, 4).putInt(sum)
-        val back = HomeCache.decodeBinary(old)!!.loaded.getValue(5L).single()
-        assertEquals(0, back.largeCoverFileId)
-        assertEquals(large.title, back.title)
+        return old
     }
 }
