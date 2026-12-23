@@ -95,6 +95,18 @@ export function parseFolders(answer: unknown): FolderRules[] {
     return [...out.values()]
 }
 
+/**
+ * The folders in an answer, or a throw when it is not one (nothing like a list, or a list of folders none of which
+ * reads): the folders on screen then stay. An account without folders answers "All chats" alone, which is none.
+ */
+export function readFolders(answer: unknown): FolderRules[] {
+    const raw = Array.isArray(answer) ? answer : field(answer, 'filters')
+    if (!Array.isArray(raw)) throw new Error('bad folder list')
+    const read = parseFolders(raw)
+    if (!read.length && raw.some((f) => field(f, '_') !== 'dialogFilterDefault')) throw new Error('bad folder list')
+    return read
+}
+
 export const folderSummary = ({ id, title, icon, color }: FolderRules): ChatFolder => ({ id, title, icon, color })
 
 /** Whether the folder holds the chat. A chat named in the folder is in whatever the rules say. */
