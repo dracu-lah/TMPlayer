@@ -57,10 +57,15 @@ install_plain() {
 	grep -q Success <<<"$out" || die "install failed: $out"
 }
 
-# The yardstick: the same build compiled with an empty profile.
+# The yardstick: the same build compiled with an empty profile. A television that lets only the
+# system clear a profile (Mi TV, Android 9: SecurityException) gives one with no compiled code instead.
 install_plain
-a cmd package compile --reset "$pkg" >/dev/null
-a cmd package compile -m speed-profile -f "$pkg" >/dev/null
+if a cmd package compile --reset "$pkg" >/dev/null 2>&1; then
+	a cmd package compile -m speed-profile -f "$pkg" >/dev/null
+else
+	echo "the profile cannot be cleared here, measuring against no compiled code"
+	a cmd package compile -m verify -f "$pkg" >/dev/null
+fi
 empty=$(odex_size)
 
 if out=$("$adb" -s "$serial" install-multiple -r "$work/base.apk" "$work/base.dm" 2>&1) && grep -q Success <<<"$out"; then
