@@ -147,8 +147,11 @@ fun rememberHeroSource(pick: FeaturedPick, chat: String, meta: MetaInfo?): Backd
     }
 }
 
-/** How long a picture may take to come before its page is passed over at the turn: under the dwell. */
-const val HERO_PICTURE_WAIT_MS = 6_000L
+/** How long after a turn the next page's picture is asked for. */
+private const val HERO_PREPARE_AFTER_MS = 1_000L
+
+/** How long a picture may then take to come before its page is passed over at the turn: within the dwell. */
+const val HERO_PICTURE_WAIT_MS = 5_000L
 
 /**
  * The pages the carousel may turn to by itself. The one to come is decoded ahead
@@ -185,6 +188,17 @@ fun turnStep(count: Int, current: Int, failed: (Int) -> Boolean): Int =
 /** Fetches and decodes [pick]'s picture ahead of its turn and tells [pictures] how it went. Draws nothing. */
 @Composable
 fun PrepareHeroPicture(pick: FeaturedPick, chat: String, meta: MetaInfo?, drawn: Int, pictures: HeroPictures) {
+    // Not while the turn before is still moving: a fetch and a decode beside it drop its frames on a weak device.
+    var due by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(HERO_PREPARE_AFTER_MS)
+        due = true
+    }
+    if (due) PreparedPicture(pick, chat, meta, drawn, pictures)
+}
+
+@Composable
+private fun PreparedPicture(pick: FeaturedPick, chat: String, meta: MetaInfo?, drawn: Int, pictures: HeroPictures) {
     val source = rememberHeroSource(pick, chat, meta)
     val art = rememberBackdropArt(source, drawn)
     val nothingToFetch = source.wideUrl == null && source.posterUrl == null && source.thumbnailFileId == 0

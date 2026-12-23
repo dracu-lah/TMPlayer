@@ -1,0 +1,143 @@
+package com.tmplayer.ui.browse
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.components.BackdropArt
+import com.tmplayer.ui.components.Cover
+import com.tmplayer.data.FormFactor
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.TmMaterialTheme
+import com.tmplayer.ui.theme.Tone
+import java.io.File
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The television carousel's turn frame by frame: the picture cross-fades and the page's tint glides
+ * at Full, and are over in a short fade at Subtle. With WRITE_SHOTS=1 the frames go to
+ * `design/motion-2026-12-23/carousel/` as one strip per level.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-mdpi")
+class CarouselTurnFilmTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    @After
+    fun tearDown() {
+        FormFactor.override(false)
+        Motion.level = Effects.Full
+    }
+
+    private fun picture(colour: Int): BackdropArt {
+        val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(colour)
+        return BackdropArt(picture = bitmap.asImageBitmap())
+    }
+
+    private var art by mutableStateOf(picture(RED))
+
+    /** The frames at [times] ms after the picture changes. */
+    private fun turn(level: Effects, times: List<Long>): List<Bitmap> {
+        FormFactor.override(true)
+        Motion.level = level
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                val ground = remember { mutableStateOf(androidx.compose.ui.graphics.Color.Black) }
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    TvHeroPicture(art, Cover("Orbit Nine", null, 0), ground, topFade = true, Modifier.fillMaxSize())
+                }
+            }
+        }
+        // The colour is read off the main thread.
+        rule.waitForIdle()
+        Thread.sleep(300)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        val next = picture(BLUE)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            art = next
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        // The new picture's colour is read off the main thread.
+        rule.mainClock.advanceTimeByFrame()
+        Thread.sleep(300)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        var at = 0L
+        return times.map { time ->
+            rule.mainClock.advanceTimeBy(time - at)
+            at = time
+            rule.onRoot().captureToImage().asAndroidBitmap()
+        }
+    }
+
+    private fun write(name: String, frames: List<Bitmap>) {
+        if (System.getenv("WRITE_SHOTS") != "1") return
+        val width = frames.first().width / 3
+        val height = frames.first().height / 3
+        val strip = Bitmap.createBitmap(width, height * frames.size + 4 * (frames.size - 1), Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(strip)
+        frames.forEachIndexed { i, frame ->
+            canvas.drawBitmap(Bitmap.createScaledBitmap(frame, width, height, true), 0f, i * (height + 4f), null)
+        }
+        val dir = File("../design/motion-2026-12-23/carousel").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { strip.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** A pixel of the page's tint: at the start edge, where only the page's colour stands. */
+    private fun Bitmap.tint() = getPixel(4, height / 4)
+
+    /** A pixel of the picture, clear of the fades. */
+    private fun Bitmap.picture() = getPixel(width - 8, height / 3)
+
+    @Test
+    fun `full cross-fades the picture and glides the tint`() {
+        val frames = turn(Effects.Full, listOf(16L, 100, 200, 320, 480))
+        write("tv-full-16-100-200-320-480ms", frames)
+        assertNotEquals(frames[1].picture(), frames[4].picture())
+        assertNotEquals(frames[1].tint(), frames[2].tint())
+        assertNotEquals(frames[2].tint(), frames[4].tint())
+    }
+
+    @Test
+    fun `subtle is over in a short fade`() {
+        val frames = turn(Effects.Subtle, listOf(48L, 300, 480))
+        write("tv-subtle-48-300-480ms", frames)
+        assertNotEquals(frames[0].picture(), frames[1].picture())
+        assertEquals(frames[1].picture(), frames[2].picture())
+        assertEquals(frames[1].tint(), frames[2].tint())
+    }
+
+    private companion object {
+        const val RED = 0xFFC03030.toInt()
+        const val BLUE = 0xFF3040C0.toInt()
+    }
+}

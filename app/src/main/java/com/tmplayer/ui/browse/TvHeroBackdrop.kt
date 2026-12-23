@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -176,30 +179,25 @@ internal fun TvHeroPicture(
     val gliding = rememberGlidingTint(page, motion.tintMs)
 
     Spacer(
-        modifier.drawWithCache {
+        // A layer of its own: a frame of the fade or the glide records this picture and nothing round it.
+        modifier.graphicsLayer { }.drawWithCache {
             val width = size.width
             val boxW = minOf(PICTURE_WIDTH.toPx(), width * PICTURE_SHARE)
             val boxH = boxW * 9f / 16f
             val boxLeft = if (rtl) 0f else width - boxW
             val foot = Brush.verticalGradient(*stops(background, FOOT), startY = boxH * FOOT_START, endY = boxH)
-            // The gradients in the page's colour, made again only when that colour moves.
-            var colour = Color.Unspecified
-            var across: Brush? = null
-            var top: Brush? = null
+            // The fades into the page's colour are made once, in white, and tinted as they are
+            // drawn: a new gradient for every colour of the glide is a texture a frame.
+            val acrossLeft = boxLeft - if (rtl) 0f else 1f
+            val across = startFade(Color.White, ACROSS, acrossLeft, acrossLeft + boxW + 1f, rtl)
+            val top = Brush.verticalGradient(*stops(Color.White, TOP), startY = 0f, endY = TOP_FADE_HEIGHT.toPx())
             var upright: Brush? = null
             var uprightOf: HeroFrame? = null
             onDrawBehind {
                 val ground = gliding.value
+                val tinted = ColorFilter.tint(ground, BlendMode.SrcIn)
                 val frame = if (clear) null else front ?: incoming
                 val shape = frame?.art?.shapeIn()
-                if (ground != colour) {
-                    colour = ground
-                    // The across fade begins a pixel before the picture, so no seam shows.
-                    val left = boxLeft - if (rtl) 0f else 1f
-                    across = startFade(ground, ACROSS, left, left + boxW + 1f, rtl)
-                    top = Brush.verticalGradient(*stops(ground, TOP), startY = 0f, endY = TOP_FADE_HEIGHT.toPx())
-                    uprightOf = null
-                }
                 drawRect(ground, size = Size(width, boxH))
                 fun uprightWidth(art: BackdropArt) = boxH * (art.picture?.width ?: 0) / art.pictureHeight.coerceAtLeast(1)
                 fun DrawScope.picture(of: HeroFrame, alpha: Float) {
@@ -230,20 +228,20 @@ internal fun TvHeroPicture(
                     picture(frame, alpha)
                 }
                 when (shape) {
-                    HeroShape.Wide -> across?.let { drawRect(it, Offset(boxLeft - if (rtl) 0f else 1f, 0f), Size(boxW + 1f, boxH)) }
+                    HeroShape.Wide -> drawRect(across, Offset(acrossLeft, 0f), Size(boxW + 1f, boxH), colorFilter = tinted)
                     HeroShape.Upright -> {
                         val w = uprightWidth(frame.art)
                         val left = if (rtl) 0f else width - w
                         if (uprightOf !== frame) {
                             uprightOf = frame
-                            upright = startFade(ground, UPRIGHT, left, left + w, rtl)
+                            upright = startFade(Color.White, UPRIGHT, left, left + w, rtl)
                         }
-                        upright?.let { drawRect(it, Offset(left, 0f), Size(w, boxH)) }
+                        upright?.let { drawRect(it, Offset(left, 0f), Size(w, boxH), colorFilter = tinted) }
                     }
                     else -> Unit
                 }
                 drawRect(foot, Offset(0f, boxH * FOOT_START), Size(width, boxH * (1f - FOOT_START)))
-                if (topFade) top?.let { drawRect(it, size = Size(width, TOP_FADE_HEIGHT.toPx())) }
+                if (topFade) drawRect(top, size = Size(width, TOP_FADE_HEIGHT.toPx()), colorFilter = tinted)
             }
         },
     )

@@ -79,7 +79,8 @@ per form factor: `design/ux-system/index.html`.
   the main thread from the small decoded picture and kept for it (`rememberHeroTint`), mixed into
   the page's colour no further than the words allow (`heroGround`, 4.5:1), one flat gradient, no blur.
   The next page's picture is decoded ahead (`PrepareHeroPicture`); one that has not come within
-  `HERO_PICTURE_WAIT_MS` (6 s) is passed over, and a turn waits for the one it goes to.
+  `HERO_PICTURE_WAIT_MS` (5 s, from 1 s after the turn so the fetch and decode miss the
+  animation) is passed over, and a turn waits for the one it goes to.
   **Android 9 and before:** a `graphicsLayer` is a View there, and recording one again costs a second
   frame. So the pill's fill is a whole pill slid inside a pill-shaped window: a step changes one
   layer's place and records nothing. Do the same for anything that steps while the screen is at rest.
