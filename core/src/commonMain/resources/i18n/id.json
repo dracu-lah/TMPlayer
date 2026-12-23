@@ -1243,7 +1243,12 @@
     "icon_travel": "Perjalanan",
     "icon_tv": "TV",
     "icon_video": "Video",
-    "icon_work": "Kerja"
+    "icon_work": "Kerja",
+    "videos_in": "Video di {name}",
+    "by_chat": "Per chat",
+    "open_here": "Buka TMPlayer di sini",
+    "hide": "Sembunyikan folder",
+    "hidden": "{name} disembunyikan"
   },
   "format": {
     "eta_almost": "hampir selesai",

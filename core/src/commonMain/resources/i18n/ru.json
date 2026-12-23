@@ -1243,7 +1243,12 @@
     "icon_travel": "Путешествия",
     "icon_tv": "ТВ",
     "icon_video": "Видео",
-    "icon_work": "Работа"
+    "icon_work": "Работа",
+    "videos_in": "Видео в папке {name}",
+    "by_chat": "По чатам",
+    "open_here": "Открывать TMPlayer здесь",
+    "hide": "Скрыть папку",
+    "hidden": "Папка {name} скрыта"
   },
   "format": {
     "eta_almost": "почти готово",

@@ -1243,7 +1243,12 @@
     "icon_travel": "سفر",
     "icon_tv": "تلفزيون",
     "icon_video": "فيديو",
-    "icon_work": "عمل"
+    "icon_work": "عمل",
+    "videos_in": "مقاطع الفيديو في {name}",
+    "by_chat": "حسب المحادثة",
+    "open_here": "افتح TMPlayer هنا",
+    "hide": "إخفاء المجلد",
+    "hidden": "تم إخفاء {name}"
   },
   "format": {
     "eta_almost": "اقترب من الاكتمال",

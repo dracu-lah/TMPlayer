@@ -1243,7 +1243,12 @@
     "icon_travel": "旅行",
     "icon_tv": "電視",
     "icon_video": "影片",
-    "icon_work": "工作"
+    "icon_work": "工作",
+    "videos_in": "{name} 中的影片",
+    "by_chat": "依聊天",
+    "open_here": "開啟 TMPlayer 時顯示這裡",
+    "hide": "隱藏資料夾",
+    "hidden": "已隱藏 {name}"
   },
   "format": {
     "eta_almost": "快好了",

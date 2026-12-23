@@ -1243,7 +1243,12 @@
     "icon_travel": "യാത്ര",
     "icon_tv": "ടിവി",
     "icon_video": "വീഡിയോ",
-    "icon_work": "ജോലി"
+    "icon_work": "ജോലി",
+    "videos_in": "{name}-ലെ വീഡിയോകൾ",
+    "by_chat": "ചാറ്റ് തിരിച്ച്",
+    "open_here": "TMPlayer ഇവിടെ തുറക്കുക",
+    "hide": "ഫോൾഡർ മറയ്ക്കുക",
+    "hidden": "{name} മറച്ചു"
   },
   "format": {
     "eta_almost": "ഏതാണ്ട് കഴിഞ്ഞു",

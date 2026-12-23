@@ -1243,7 +1243,12 @@
     "icon_travel": "旅行",
     "icon_tv": "テレビ",
     "icon_video": "ビデオ",
-    "icon_work": "仕事"
+    "icon_work": "仕事",
+    "videos_in": "{name} の動画",
+    "by_chat": "チャット別",
+    "open_here": "TMPlayer をここで開く",
+    "hide": "フォルダを非表示",
+    "hidden": "{name} を非表示にしました"
   },
   "format": {
     "eta_almost": "まもなく完了",

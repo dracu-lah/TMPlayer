@@ -1243,7 +1243,12 @@
     "icon_travel": "Viaggi",
     "icon_tv": "TV",
     "icon_video": "Video",
-    "icon_work": "Lavoro"
+    "icon_work": "Lavoro",
+    "videos_in": "Video in {name}",
+    "by_chat": "Per chat",
+    "open_here": "Apri TMPlayer qui",
+    "hide": "Nascondi cartella",
+    "hidden": "{name} è nascosta"
   },
   "format": {
     "eta_almost": "quasi finito",

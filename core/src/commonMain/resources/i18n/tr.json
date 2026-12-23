@@ -1243,7 +1243,12 @@
     "icon_travel": "Seyahat",
     "icon_tv": "TV",
     "icon_video": "Video",
-    "icon_work": "İş"
+    "icon_work": "İş",
+    "videos_in": "{name} klasöründeki videolar",
+    "by_chat": "Sohbete göre",
+    "open_here": "TMPlayer burada açılsın",
+    "hide": "Klasörü gizle",
+    "hidden": "{name} gizlendi"
   },
   "format": {
     "eta_almost": "neredeyse bitti",

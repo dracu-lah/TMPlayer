@@ -1243,7 +1243,12 @@
     "icon_travel": "سفر",
     "icon_tv": "تلویزیون",
     "icon_video": "ویدیو",
-    "icon_work": "کار"
+    "icon_work": "کار",
+    "videos_in": "ویدیوهای {name}",
+    "by_chat": "بر اساس گفتگو",
+    "open_here": "TMPlayer اینجا باز شود",
+    "hide": "پنهان کردن پوشه",
+    "hidden": "{name} پنهان شد"
   },
   "format": {
     "eta_almost": "تقریباً تمام شد",

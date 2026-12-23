@@ -1243,7 +1243,12 @@
     "icon_travel": "यात्रा",
     "icon_tv": "टीवी",
     "icon_video": "वीडियो",
-    "icon_work": "काम"
+    "icon_work": "काम",
+    "videos_in": "{name} के वीडियो",
+    "by_chat": "चैट के अनुसार",
+    "open_here": "TMPlayer यहीं खोलें",
+    "hide": "फ़ोल्डर छिपाएँ",
+    "hidden": "{name} छिपा दिया गया"
   },
   "format": {
     "eta_almost": "बस होने ही वाला है",

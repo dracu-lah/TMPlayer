@@ -17,6 +17,12 @@ import { ChatPicture } from './ChatPicture'
 import { SponsorQuiet } from './SponsorCards'
 import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
 import { useVideoSearch } from './videoSearch'
+import { useFolders } from './FoldersRow'
+import { FolderPicker } from './FolderPicker'
+import { FolderMenu } from './FolderMenu'
+import { shownFolders } from './folderActions'
+import { FolderIconDialog } from '../ui/FolderArt'
+import { splitName } from '../ui/folderMark'
 import { DEFAULT_FILTERS, filterTiles, KIND_FILTERS, type KindFilter } from '../ui/searchPalette'
 import type { ChatItem, ChatsEvent, Tile } from '../tg/types'
 
@@ -54,6 +60,8 @@ export function Chats() {
         },
     )
     onBackOnline(() => held.error && refetchHeld())
+    const all = useFolders()
+    const choices = () => shownFolders(all.folders())
     const inFolder = () => (folder() && !held.error ? held.latest : undefined)
     // Refresh (WP-40): the button, a pull on a phone and coming back after 5 minutes hidden are one asked reload; the list on
     // screen stays while it runs (a resource keeps its last value), so the scroll stays.
@@ -135,7 +143,11 @@ export function Chats() {
     // The first read of the list is a status line too (LS-27), merged with the asked refresh's: one region, Failed first.
     const loadingStatus = (): WorkStatus => ((folder() ? held.loading : chats.loading) && !list().length ? { kind: 'loading', what: t('browse.loading_chats') } : idle)
     return (
-        <>
+        <div classList={{ 'folder-layout': choices().length > 0 }}>
+            <Show when={choices().length}>
+                <FolderPicker folders={choices()} chosen={folder()} />
+            </Show>
+            <div class="folder-layout-page">
             <div class="list-head">
                 <Show when={folder()}>
                     <A class="icon-button folder-back" href="/chats" aria-label={t('nav.chats')} title={t('nav.chats')}>
@@ -172,6 +184,9 @@ export function Chats() {
                     <p class="error" role="alert">{errorText(held.error)}</p>
                     <button class="link" type="button" disabled={held.loading} onClick={() => !held.loading && void refetchHeld()}>{t('common.try_again')}</button>
                 </div>
+            </Show>
+            <Show when={folder() && inFolder()}>
+                <A class="folder-videos link" href={`/folder/${folder()}`}>{t('folders.videos_in', { name: splitName(inFolder()!.folder.title).name })}</A>
             </Show>
             <Show when={folder() && !held.loading && !held.error && !list().length}>
                 <p class="muted">{t('browse.no_chats')}</p>
@@ -239,7 +254,10 @@ export function Chats() {
                     </Show>
                 </section>
             </Show>
-        </>
+            </div>
+            <FolderMenu />
+            <FolderIconDialog />
+        </div>
     )
 }
 
