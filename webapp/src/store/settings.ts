@@ -1,6 +1,6 @@
 // The page's settings (the apps' SettingsStore, on the web): the signal every screen reads, the
 // theme and look put on the page, and the write that keeps a change.
-import { effectsOf } from '../ui/effects'
+import { effectsOf, motionMark } from '../ui/effects'
 import { createSignal } from 'solid-js'
 import type { Sort } from '../tg/types'
 import { DEFAULT_THEME, resolveInitialTheme, type StoredTheme } from '../ui/stored'
@@ -108,11 +108,12 @@ function savedTheme(): Theme {
     return DEFAULTS.theme
 }
 
-/** Animations and High contrast on the page: `html[data-motion]` is reduce at Off (else absent, and the system's own query decides), `html[data-contrast]` high or off (styles.css). */
+/** Animations and High contrast on the page: `html[data-motion]` is reduce at Off and subtle at Subtle (else absent, and the system's own query decides), `html[data-contrast]` high or off (styles.css). */
 export function applyLook(s: { effects?: Settings['effects']; reduceMotion?: Settings['reduceMotion']; contrast: Settings['contrast'] }) {
     if (typeof document === 'undefined') return
     const root = document.documentElement
-    if (effectsOf(s) === 'off') root.dataset.motion = 'reduce'
+    const mark = motionMark(effectsOf(s))
+    if (mark) root.dataset.motion = mark
     else delete root.dataset.motion
     if (s.contrast === 'on') root.dataset.contrast = 'high'
     else if (s.contrast === 'off') root.dataset.contrast = 'off'

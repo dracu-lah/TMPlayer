@@ -9,6 +9,9 @@ export const effectsOf = (s: { effects?: string; reduceMotion?: string }): Effec
     return !s.effects && s.reduceMotion === 'on' ? 'off' : 'full'
 }
 
+/** What `html[data-motion]` says for [level]; absent at Full, where the system's own query decides. */
+export const motionMark = (level: Effects): 'subtle' | 'reduce' | undefined => (level === 'full' ? undefined : level === 'off' ? 'reduce' : 'subtle')
+
 /** Whether Home offers the recommended settings: a weak device with everything on by default and moving. */
 export const showEffectsCard = (s: { chosen: boolean; dismissed: boolean; memoryGb: number | undefined; systemStill: boolean }): boolean =>
     !s.chosen && !s.dismissed && !s.systemStill && s.memoryGb !== undefined && s.memoryGb <= 2

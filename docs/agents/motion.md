@@ -36,6 +36,9 @@ per form factor: `design/ux-system/index.html`.
   The hero turns by itself unless Off. A weak device at Full gets one card on Home offering Subtle
   (`EffectsNotice`). The system's animations off wins. Focus, scrolling, page and menu motion never
   read `heavy`.
+  On the web Subtle is `html[data-motion="subtle"]`: no scaling on hover, focus or press, no card
+  parallax, no smooth scroll, no shimmer, fades of `--dur-fast`; the hero still turns (a cross-fade).
+  The web draws no blur.
 - **Input first.** Motion starts on the input frame: open first, fill later.
 - **Pages and the hero** (springs hold no overshoot, every one snaps where motion is not allowed):
 
