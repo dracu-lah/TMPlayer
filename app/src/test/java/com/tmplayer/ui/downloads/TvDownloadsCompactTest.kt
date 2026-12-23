@@ -34,6 +34,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import com.tmplayer.data.DownloadRequest
+import com.tmplayer.data.Effects
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
@@ -200,7 +201,27 @@ class TvDownloadsCompactTest {
     /** P6: the page slides in from the end as Home and Chats do, rather than cutting in. */
     @Test
     fun thePageArrivesFromTheEnd() {
+        val (early, rest) = arrival(Effects.Full)
+        assertTrue("slides in: $early, rests $rest", early - rest > 1f)
+    }
+
+    /** SB-1: at Subtle the page only fades, at Off it is simply there: neither travels. */
+    @Test
+    fun atSubtleThePageDoesNotTravel() {
+        val (early, rest) = arrival(Effects.Subtle)
+        assertEquals(rest, early, 0.5f)
+    }
+
+    @Test
+    fun atOffThePageDoesNotTravel() {
+        val (early, rest) = arrival(Effects.Off)
+        assertEquals(rest, early, 0.5f)
+    }
+
+    /** Where the page's start edge stands on its third frame, and where it rests. */
+    private fun arrival(level: Effects): Pair<Float, Float> {
         FormFactor.override(true)
+        Motion.level = level
         rule.mainClock.autoAdvance = false
         rule.setContent {
             TMPlayerTheme { DownloadsScreen(onPlay = {}, onBack = {}, tdFiles = cache) }
@@ -209,7 +230,7 @@ class TvDownloadsCompactTest {
         rule.mainClock.advanceTimeBy(48)
         val early = left()
         rule.mainClock.advanceTimeBy(1_000)
-        assertTrue("slides in: $early, rests ${left()}", early - left() > 1f)
+        return early to left()
     }
 
     private fun assertWhole(count: Int) {

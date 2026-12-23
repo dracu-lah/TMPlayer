@@ -23,6 +23,7 @@ import androidx.compose.ui.test.down
 import androidx.compose.ui.test.up
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.FocusStyle
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
@@ -205,6 +206,26 @@ class PressFeelTest {
         compose.waitForIdle()
         assertEquals("Reduce motion", rest, redWidth())
     }
+
+    /** SB-1: only Full sinks. Subtle and Off leave the answer to the ripple and the focus fill. */
+    private fun nothingSinks(level: Effects, tv: Boolean) {
+        Motion.level = level
+        show(tv = tv)
+        val rest = redWidth()
+        press()
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(150)
+        assertEquals("$level, tv=$tv", rest, redWidth())
+    }
+
+    @Test
+    fun atSubtleNothingSinks() = nothingSinks(Effects.Subtle, tv = false)
+
+    @Test
+    fun atSubtleATelevisionDoesNotSinkEither() = nothingSinks(Effects.Subtle, tv = true)
+
+    @Test
+    fun atOffATelevisionDoesNotSink() = nothingSinks(Effects.Off, tv = true)
 
     // ---- the buttons themselves ------------------------------------------------------------------
 

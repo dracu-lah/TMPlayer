@@ -2,6 +2,7 @@ package com.tmplayer.player
 
 import android.view.KeyEvent
 import android.view.View
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,6 +50,15 @@ class PressSinkTest {
     @Test
     fun nothingMovesWithMotionOff() {
         Motion.reduced = true
+        val v = button()
+        v.ok(KeyEvent.ACTION_DOWN)
+        idle(100)
+        assertEquals(1f, v.scaleX, 0f)
+    }
+
+    @Test
+    fun nothingMovesAtSubtle() {
+        Motion.level = Effects.Subtle
         val v = button()
         v.ok(KeyEvent.ACTION_DOWN)
         idle(100)

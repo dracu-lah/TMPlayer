@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
+import com.tmplayer.data.Effects
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
@@ -157,6 +158,17 @@ class HomeFoldersRowTest {
         wake()
         press(Key.DirectionDown)
         assertEquals(Motion.TileGrow, growth("Clips"), 0.01f)
+    }
+
+    /** SB-1: focus growth is not the press, so Subtle keeps it. */
+    @Test
+    fun atSubtleTheFocusedTileStillGrows() {
+        Motion.level = Effects.Subtle
+        show()
+        wake()
+        press(Key.DirectionDown)
+        assertEquals(Motion.TileGrow, growth("Clips"), 0.01f)
+        assertEquals(1f, growth("Work"), 0.001f)
     }
 
     @Test

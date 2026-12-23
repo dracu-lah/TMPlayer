@@ -324,7 +324,7 @@ object SettingsMap {
         // How large posters are on a television (user, 2026-12-06): Home, a chat's grid and a video's page.
         row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
         // How much moves and is drawn ([Effects]): one row for motion, effects and glass.
-        row("effects", a, "settings.effects", PTD, listOf("settings.effects_full_detail", "settings.effects_subtle_detail", "settings.effects_off_detail"), keywords = true)
+        row("effects", a, "settings.effects", PTD, listOf("settings.effects_full_detail", "settings.effects_subtle", "settings.effects_subtle_detail", "settings.effects_off_detail"), keywords = true)
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
         row("start_fullscreen", a, "settings.start_fullscreen", D, onOff("settings.start_fullscreen"))
         row("compact_nav", a, "settings.compact_nav", D)
