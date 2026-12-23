@@ -203,7 +203,7 @@ object SeriesShelf {
         if (items.size < 2) return emptyMap()
         val out = HashMap<String, String>()
         for (chat in items.groupBy { it.chatId }.values) {
-            val cuts = chat.filter { it.fileName.length in CUT_MIN..CUT_MAX && eligible(it) }
+            val cuts = chat.filter { maybeCut(it) && eligible(it) }
             if (cuts.isEmpty()) continue
             val sorted = chat.filter { it.fileName.length > CUT_MIN && eligible(it) }
                 .map { it.fileName.lowercase() to it }
@@ -239,6 +239,9 @@ object SeriesShelf {
     /** The shortest and the longest name Telegram leaves of a cut file name: 64 characters, a little less where trailing space went. */
     private const val CUT_MIN = 60
     private const val CUT_MAX = 64
+
+    /** Whether [item]'s file name is as long as one Telegram cut. Says nothing of whether it has its year. */
+    internal fun maybeCut(item: MediaItem): Boolean = item.fileName.length in CUT_MIN..CUT_MAX
 
     /**
      * "harbour notes" for "Harbour.Notes", "Harbour Notes:" and "HARBOUR NOTES": the letters,
