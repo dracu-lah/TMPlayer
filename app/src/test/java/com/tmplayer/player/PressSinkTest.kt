@@ -36,11 +36,13 @@ class PressSinkTest {
     @Test
     fun aShortPressSinksAllTheWayAndComesBack() {
         val v = button()
+        // Robolectric runs a View's animation to its end in one step, so the depth is noted as it goes.
+        var deepest = 1f
+        v.animate().setUpdateListener { deepest = minOf(deepest, v.scaleX) }
         v.ok(KeyEvent.ACTION_DOWN)
         v.ok(KeyEvent.ACTION_UP)
-        idle(100)
-        assertTrue("sank: ${v.scaleX}", v.scaleX < 0.99f)
         idle(1_000)
+        assertTrue("sank: $deepest", deepest < 0.95f)
         assertEquals(1f, v.scaleX, 0.001f)
     }
 

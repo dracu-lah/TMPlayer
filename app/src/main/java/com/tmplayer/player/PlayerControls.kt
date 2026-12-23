@@ -812,6 +812,9 @@ class PlayerControls(
         wire(root.findViewById(R.id.control_back)) { onBack() }
         val more = root.findViewById<View>(R.id.control_more)
         wire(more) { onMore(more) }
+        // Not through [wire]: setEpisodes gives these their clicks, again and again.
+        centerPrevious.pressSinks()
+        centerNext.pressSinks()
         timesDuration.setOnClickListener {
             showRemaining = !showRemaining
             onRemainingToggled(showRemaining)
@@ -1297,8 +1300,6 @@ class PlayerControls(
         // neighbours.
         centerPrevious.visibility = if (previousEpisode != null) View.VISIBLE else View.INVISIBLE
         describe(centerPrevious, previousLabel)
-        centerPrevious.pressSinks()
-        centerNext.pressSinks()
         centerPrevious.setOnClickListener { previousEpisode?.let(onPlayEpisode) }
         caption(centerPreviousCaption, previousCaption.takeIf { previousEpisode != null })
         centerNext.visibility = if (nextEpisode != null) View.VISIBLE else View.INVISIBLE

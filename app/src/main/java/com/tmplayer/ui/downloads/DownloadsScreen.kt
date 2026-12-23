@@ -19,6 +19,8 @@ import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.keepTopInSight
+import com.tmplayer.ui.components.Glide
+import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.components.softVerticalEdges
 import com.tmplayer.ui.components.PageTiles
 import com.tmplayer.ui.components.pageKeys
@@ -2717,6 +2719,9 @@ private fun PhoneDownloads(
     }
 }
 
+/** The television's Downloads page, for a test to find it. */
+internal const val TV_DOWNLOADS_PAGE_TAG = "tv_downloads_page"
+
 /**
  * Downloads on a television, laid out like the app's other full pages there (Settings, a chat's
  * videos): the name in the large heading on the left with the round Back before it, the three
@@ -2811,6 +2816,9 @@ private fun TvDownloads(
     Column(
         Modifier
             .fillMaxSize()
+            // Arrives as Home and Chats do (1.29.12): under the bar, from the end.
+            .arrive(Unit, dx = 48.dp, ms = Glide.PageMs, first = true)
+            .testTag(TV_DOWNLOADS_PAGE_TAG)
             .background(Tone.background)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) pressed = true

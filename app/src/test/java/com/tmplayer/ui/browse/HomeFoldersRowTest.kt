@@ -115,11 +115,8 @@ class HomeFoldersRowTest {
         settle()
     }
 
-    /** The first press wakes the remote onto the first tile. */
-    private fun wake() {
-        press(Key.DirectionDown)
-        assertFocused("Channel 1")
-    }
+    /** Home opens with the remote already on its first tile: no key is spent waking it. */
+    private fun wake() = assertFocused("Channel 1")
 
     private fun tile(name: String): SemanticsNode = rule.onNode(hasClickAction() and hasText(name)).fetchSemanticsNode()
 
@@ -171,8 +168,7 @@ class HomeFoldersRowTest {
 
     private fun notCutAtEitherEnd(rtl: Boolean) {
         show(rtl)
-        // Right to left the waking press lands on whichever tile is leftmost.
-        press(Key.DirectionDown)
+        wake()
         press(Key.DirectionDown)
         repeat(3) { press(if (rtl) Key.DirectionRight else Key.DirectionLeft) }
         assertFocused("Clips")
@@ -213,8 +209,6 @@ class HomeFoldersRowTest {
     @Test
     fun theFirstTileHasTheRemoteBeforeAnyKey() {
         show()
-        rule.waitForIdle()
-        rule.onNode(hasText("Channel 1") and isFocused(), useUnmergedTree = false).assertExists()
+        assertFocused("Channel 1")
     }
-
 }

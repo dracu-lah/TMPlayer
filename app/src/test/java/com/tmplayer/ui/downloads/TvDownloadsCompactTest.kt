@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -193,6 +195,21 @@ class TvDownloadsCompactTest {
         val file = File(dir, "$name.png").absoluteFile
         file.parentFile?.mkdirs()
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** P6: the page slides in from the end as Home and Chats do, rather than cutting in. */
+    @Test
+    fun thePageArrivesFromTheEnd() {
+        FormFactor.override(true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            TMPlayerTheme { DownloadsScreen(onPlay = {}, onBack = {}, tdFiles = cache) }
+        }
+        fun left() = rule.onNodeWithTag(TV_DOWNLOADS_PAGE_TAG).getUnclippedBoundsInRoot().left.value
+        rule.mainClock.advanceTimeBy(48)
+        val early = left()
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue("slides in: $early, rests ${left()}", early - left() > 1f)
     }
 
     private fun assertWhole(count: Int) {

@@ -147,7 +147,7 @@ fun Modifier.secondaryPress(onSecondary: (() -> Unit)?): Modifier {
 fun Modifier.pressable(
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,
-// no-press: the shared wrapper
+    // no-press: the shared wrapper
 ): Modifier = clickable(
     interactionSource = interactionSource,
     indication = if (FormFactor.isTv(LocalContext.current)) null else LocalIndication.current,
