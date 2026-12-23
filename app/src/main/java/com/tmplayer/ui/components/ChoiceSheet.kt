@@ -45,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -281,6 +283,9 @@ private fun ChoiceDivider() {
 /** Material's padding inside a dialog, on a phone. */
 private val PANEL_PAD_TOUCH = 24.dp
 
+/** The fill under a [ChoiceList], for the fade at its foot; set by a panel that is not the dialog's colour. */
+val LocalChoiceGround = compositionLocalOf { Color.Unspecified }
+
 /** Set by a [ChoiceList] whose lines outgrow the panel, so its [ChoiceSheet] draws the dividers. */
 private val LocalListScrolls = compositionLocalOf<MutableState<Boolean>?> { null }
 
@@ -380,10 +385,10 @@ fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) {
     // padding inside themselves, as a Material dialog's list does: the press reaches the edges
     // and the radios still line up with the headline. A television's tiles stay inside it, so a
     // focused tile's fill and ring have the panel's edge around them.
-    val ground = FloatingTone.dialog
+    val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
     CompositionLocalProvider(LocalChoiceInset provides if (touch) PANEL_PAD_TOUCH else 20.dp) {
         // The focused line stands above the fade that says more lines follow.
-        EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch) {
+        EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch, column = scroll) {
             Column(
                 Modifier
                     .weight(1f, fill = false)
@@ -414,7 +419,7 @@ fun ColumnScope.ChoiceLazyList(state: LazyListState, content: LazyListScope.() -
     val scrolls = LocalListScrolls.current
     val outgrown = state.canScrollForward || state.canScrollBackward
     SideEffect { if (scrolls != null && scrolls.value != outgrown) scrolls.value = outgrown }
-    val ground = FloatingTone.dialog
+    val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
     CompositionLocalProvider(LocalChoiceInset provides if (touch) PANEL_PAD_TOUCH else 20.dp) {
         EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch) {
             LazyColumn(

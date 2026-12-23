@@ -1,5 +1,7 @@
 package com.tmplayer.ui.onboarding
 
+import androidx.compose.ui.graphics.takeOrElse
+import com.tmplayer.ui.components.LocalChoiceGround
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.components.moreBelow
@@ -53,7 +55,7 @@ internal fun TvLanguages(
         initialFirstVisibleItemIndex = (chosenAt - 2).coerceAtLeast(0),
     )
     // The focused language stands above the fade that says more follow.
-    val ground = FloatingTone.dialog
+    val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
     EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade) {
         LazyColumn(
             modifier.moreBelow(list, ground, Tone.muted),
