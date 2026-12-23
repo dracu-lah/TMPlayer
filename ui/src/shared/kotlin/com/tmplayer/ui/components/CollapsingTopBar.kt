@@ -1,7 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -58,7 +58,7 @@ object CollapsingTopBarDefaults {
 }
 
 /**
- * Top bar that fades in over [Motion.Fast] once a detail page's art has scrolled past, while the
+ * Top bar that fades in ([Motion.Role.Fade]) once a detail page's art has scrolled past, while the
  * floating Back button stays in its own layer above it.
  *
  * The bar's content band is [FloatingChrome.Bar] (`56.dp`) tall, padded below the status bar and
@@ -81,7 +81,7 @@ fun CollapsingTopBar(
     val targetAlpha = if (visible) 1f else 0f
     val alphaState = animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = if (motionAllowed) Motion.standard(Motion.Fast) else snap(),
+        animationSpec = Motion.enter(Motion.Role.Fade, if (motionAllowed) Effects.Full else Effects.Off),
         label = "collapsingTopBarAlpha",
     )
     val visibleState = rememberUpdatedState(visible)

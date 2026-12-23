@@ -664,6 +664,7 @@ internal fun BrowseScreen(
     // The Chats page's chips: the order, All chats, the viewer's Telegram folders, then TMPlayer's
     // own filters (chatPageChips). A folder chip narrows the chats this page lists to that folder.
     val chatChips: @Composable (BrowseSection) -> Unit = { section ->
+        val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, homeLayout.folderMarks)
         ChipRow(
             insets = insets,
             onFocus = { chipsFocused = it },
@@ -681,7 +682,13 @@ internal fun BrowseScreen(
                 }
                 chatPageChips(folders).forEach { chip ->
                     add(
-                        ChipSpec(chip.key, chip.label, chip.icon, selected = chip.isSelected(section.isChats, chatFilter, chatFolder)) {
+                        ChipSpec(
+                            chip.key,
+                            chip.label,
+                            chip.icon,
+                            selected = chip.isSelected(section.isChats, chatFilter, chatFolder),
+                            mark = (chip as? com.tmplayer.ui.browse.ChatPageChip.Folder)?.let { marks[it.folder.id] },
+                        ) {
                             pickChatChip(chip.choice)
                             onPickTab(BrowseSection.of(BrowseTab.Chats))
                         },
@@ -996,13 +1003,34 @@ internal fun BrowseScreen(
                             }
                             // The top bar names the page; the search line carries its buttons.
                             Spacer(Modifier.height(4.dp))
-                            SearchRow(query = query, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
+                            SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
                             Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
                         }
                         // Up from the top of the list reaches the chips, and Up again the search.
                         if (tab.onChatsPage) chatChips(tab)
 
-                        if (visible.isEmpty()) {
+                        // The Chats page's words find videos too, under the chats (CH-1). A phone's
+                        // Chats search is the search page itself.
+                        val videos = if (!touch && tab.onChatsPage) {
+                            tvChatsVideoRows(
+                                query = query,
+                                filter = chatFilter,
+                                source = videoSearch,
+                                onSearched = onSearched,
+                                chats = data.chats,
+                                watch = homeWatch,
+                                pageOpen = details.top != null || held != null,
+                                onOpenMedia = openMedia,
+                                onPlayMedia = onPlayMedia,
+                                onOpenChat = onOpenChat,
+                                onMessage = onMessage,
+                                onDownloadSeason = downloadFromSearch,
+                            )
+                        } else {
+                            emptyList()
+                        }
+
+                        if (visible.isEmpty() && videos.isEmpty()) {
                             EmptyTab(
                                 tab,
                                 query,
@@ -1022,6 +1050,7 @@ internal fun BrowseScreen(
                             }
                             ChatSection(
                                 chats = visible,
+                                foot = videos,
                                 favorites = favorites,
                                 sort = chatSort,
                                 // Telegram's own list is ordered by recency: when the list below
@@ -2250,6 +2279,8 @@ internal fun HeaderAction(
 @Composable
 private fun SearchRow(
     query: String,
+    /** What the field says it searches: chats, or on the Chats page chats and videos (CH-1). */
+    placeholder: String,
     insets: BrowseInsets,
     onQuery: (String) -> Unit,
     /** The page's own buttons at the end of the line, where the bar has taken the heading's place. */
@@ -2274,7 +2305,7 @@ private fun SearchRow(
         TvSearchField(
             value = query,
             onValueChange = onQuery,
-            placeholder = s.browseSearchChats,
+            placeholder = placeholder,
             modifier = Modifier.weight(1f).focusRequester(searchField),
             editRequests = keyboardRequests,
         )
@@ -2386,6 +2417,8 @@ private class ChipSpec(
     val selected: Boolean,
     /** What a screen reader says instead of [label], when the label alone is unclear. */
     val description: String? = null,
+    /** A Telegram folder's mark, drawn in [icon]'s place. */
+    val mark: com.tmplayer.data.FolderMark? = null,
     val onClick: () -> Unit,
 )
 
@@ -2505,7 +2538,7 @@ private fun ChipRowItems(
 
 @Composable
 private fun TouchChip(chip: ChipSpec) {
-    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.onClick)
+    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.mark, chip.onClick)
 }
 
 /**
@@ -2518,6 +2551,7 @@ internal fun TouchFilterChip(
     icon: ImageVector,
     selected: Boolean,
     description: String? = null,
+    mark: com.tmplayer.data.FolderMark? = null,
     onClick: () -> Unit,
 ) {
     // A pick cross-fades the chip into its chosen colours rather than switching them, and the chip
@@ -2547,7 +2581,11 @@ internal fun TouchFilterChip(
         shape = CircleShape,
         leadingIcon = {
             // The chosen chip's glyph fills in with a drop, as the bar's do.
-            com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+            if (mark != null) {
+                com.tmplayer.ui.components.FolderMarkTile(mark, 20.dp)
+            } else {
+                com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+            }
         },
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
             containerColor = Color.Transparent,
@@ -2611,7 +2649,11 @@ private fun TvChip(chip: ChipSpec) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        com.tmplayer.ui.components.SelectableIcon(chip.icon, selected = chip.selected, tint = foreground, size = 22.dp)
+        if (chip.mark != null) {
+            com.tmplayer.ui.components.FolderMarkTile(chip.mark, 24.dp)
+        } else {
+            com.tmplayer.ui.components.SelectableIcon(chip.icon, selected = chip.selected, tint = foreground, size = 22.dp)
+        }
         Text(
             chip.label,
             style = MaterialTheme.typography.bodyLarge,
@@ -2750,6 +2792,8 @@ internal fun ChatSection(
     onStar: (ChatSummary) -> Unit = {},
     onStarDone: () -> Unit = {},
     listState: LazyListState = com.tmplayer.ui.components.rememberAheadListState(column = true),
+    /** Full width lines under the last chat: the videos of the Chats search (CH-1). */
+    foot: List<FootRow> = emptyList(),
 ) {
     val s = LocalStrings.current
     val rowsAreFullBleed = isTouch()
@@ -2930,6 +2974,7 @@ internal fun ChatSection(
                             MoreChatsFoot(paging, onMoreChats)
                         }
                     }
+                    gridItems(foot, key = { it.key }, span = { GridItemSpan(maxLineSpan) }, contentType = { "foot" }) { it.content() }
                 }
             }
 
@@ -2977,6 +3022,7 @@ internal fun ChatSection(
                             MoreChatsFoot(paging, onMoreChats, Modifier.padding(horizontal = if (rowsAreFullBleed) insets.start else 0.dp))
                         }
                     }
+                    items(foot, key = { it.key }, contentType = { "foot" }) { it.content() }
                 }
             }
 
@@ -3054,7 +3100,7 @@ internal object ChatListReturn {
 }
 
 /** Columns of chat rows on a television, and the gap between them. */
-private const val TV_CHAT_COLUMNS = 2
+internal const val TV_CHAT_COLUMNS = 2
 private val TV_CHAT_COLUMN_GAP = 20.dp
 
 /** How many frames after coming back from a chat its card is held against other claims. */

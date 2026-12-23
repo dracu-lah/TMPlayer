@@ -1,8 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -519,7 +518,7 @@ private fun PartRow(
 
 /**
  * The tick: a 24 dp circle, filled in the part's hue under a white 16 dp check when ticked (a dash
- * when only some of its items are), else a 2 dp ring in the hue. The fill takes [Motion.Fast];
+ * when only some of its items are), else a 2 dp ring in the hue. The fill takes [Motion.Role.Fade];
  * where motion is not allowed it lands at once.
  */
 @Composable
@@ -527,7 +526,7 @@ private fun TickCircle(hue: androidx.compose.ui.graphics.Color, state: Toggleabl
     val on = state != ToggleableState.Off
     val fill by animateFloatAsState(
         if (on) 1f else 0f,
-        if (rememberStorageMotion()) tween(Motion.Fast, easing = Motion.Standard) else snap(),
+        Motion.enter(Motion.Role.Fade, if (rememberStorageMotion()) Effects.Full else Effects.Off),
         label = "tick",
     )
     Box(

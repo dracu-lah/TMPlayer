@@ -26,7 +26,7 @@ dialog.profiles:not([open]) { display: none; }
 .profile-avatar {
   position: relative; display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%;
   border: 2px solid var(--line); background: var(--surface); overflow: visible;
-  transition: transform var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  transition: transform var(--focus-in) var(--settle), border-color var(--focus-in) var(--settle);
 }
 .profile-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .profile-avatar .profile-initial { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; font-size: 2.75rem; font-weight: 500; }

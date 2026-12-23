@@ -1,5 +1,7 @@
 package com.tmplayer.ui.about
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -134,7 +136,8 @@ fun SupportCard(
     val tv = LocalFocusStyle.current.tv
     val lift by animateFloatAsState(
         targetValue = if (!calm && !tv && (hovered || focused)) CARD_LIFT else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
+        // Below Full a focused card has its size at once.
+        animationSpec = Motion.enter(Motion.Role.Focus, rememberMotion().let { if (it == Effects.Full) it else Effects.Off }),
         label = "supportCardLift",
     )
     val shape = RoundedCornerShape(Corner.Large)
@@ -296,11 +299,12 @@ fun SupportDialog(
         onDismissRequest = back,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val motion = rememberMotion()
         CompositionLocalProvider(LocalOnFloating provides true) {
             Box(Modifier.padding(horizontal = 16.dp).widthIn(max = if (touch) 440.dp else 560.dp)) {
                 AnimatedContent(
                     targetState = step,
-                    transitionSpec = { fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast)) },
+                    transitionSpec = { fadeIn(Motion.enter(Motion.Role.Fade, motion)) togetherWith fadeOut(Motion.leave(Motion.Role.Fade, motion)) },
                     label = "supportStep",
                 ) { shown ->
                     Column(

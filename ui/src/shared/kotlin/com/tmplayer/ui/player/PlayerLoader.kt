@@ -455,7 +455,7 @@ private fun Backdrop(bitmap: ImageBitmap, drift: Boolean) {
     val level = rememberMotion()
     LaunchedEffect(bitmap) { alpha.animateTo(1f, Motion.enter(Motion.Role.FadeLarge, level)) }
     LaunchedEffect(drift) {
-        if (drift) scale.animateTo(DRIFT_SCALE, Motion.Loops.steady(DRIFT_MS)) else scale.snapTo(1f)
+        if (drift) scale.animateTo(DRIFT_SCALE, Motion.Loops.own(DRIFT_MS)) else scale.snapTo(1f)
     }
     Image(
         bitmap,
@@ -528,7 +528,7 @@ private fun Overview(text: String, sizeSp: Float, maxLines: Int, modifier: Modif
 @Composable
 private fun Progress(progress: Float, status: String, note: String?, labelSp: Float, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val shown by animateFloatAsState(progress.coerceIn(0f, 1f), Motion.Loops.steady(Motion.Loops.ProgressStepMs))
+    val shown by animateFloatAsState(progress.coerceIn(0f, 1f), Motion.Loops.own(Motion.Loops.ProgressStepMs))
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(4.dp)) {
             val r = CornerRadius(size.height / 2)

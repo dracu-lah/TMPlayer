@@ -1,12 +1,16 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.data.Effects
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,12 +62,10 @@ import androidx.compose.ui.unit.sp
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Tone
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * What a short message is about, which picks its colour, its icon and how the icon moves: a
@@ -127,10 +129,6 @@ object ToastLayout {
     val TvMax: Dp = 720.dp
     val TvText = 18.sp
 
-    /** How long the toast takes to come in, and to go. */
-    const val EnterMs = 150
-    const val ExitMs = 100
-
     /** The width of a phone's toast in a window [window] wide. */
     fun phoneWidth(window: Dp): Dp = min(max(window.value - PhoneMargin.value * 2, 0f), PhoneMax.value).dp
 
@@ -176,16 +174,28 @@ fun Modifier.toastFloor(): Modifier {
     }
 }
 
-/** How a toast comes and goes: up and in over [ToastLayout.EnterMs], a plain fade out; fade only with less motion asked for. */
+/**
+ * How a toast comes and goes ([Motion.Role.Small]): it grows from the edge it stands at and fades,
+ * and leaves the same way. Below Full it only fades; at Off it is there or gone at once.
+ */
 object ToastMotion {
-    fun enter(still: Boolean): EnterTransition =
-        if (still) fadeIn(tween(ToastLayout.EnterMs)) else fadeIn(tween(ToastLayout.EnterMs)) + slideInVertically(tween(ToastLayout.EnterMs)) { it / 2 }
+    fun enter(shown: Effects): EnterTransition = grow(shown, TransformOrigin(0.5f, 1f))
 
-    /** A television notice that stands at the top: down and in from above, fade only with less motion asked for. */
-    fun enterFromTop(still: Boolean): EnterTransition =
-        if (still) fadeIn(tween(ToastLayout.EnterMs)) else fadeIn(tween(ToastLayout.EnterMs)) + slideInVertically(tween(ToastLayout.EnterMs)) { -it / 2 }
+    /** A television notice that stands at the top: it grows down from there. */
+    fun enterFromTop(shown: Effects): EnterTransition = grow(shown, TransformOrigin(0.5f, 0f))
 
-    fun exit(): ExitTransition = fadeOut(tween(ToastLayout.ExitMs))
+    fun exit(shown: Effects, fromTop: Boolean = false): ExitTransition {
+        val fade = fadeOut(Motion.leave(Motion.Role.Small, shown))
+        if (shown != Effects.Full) return fade
+        val edge = TransformOrigin(0.5f, if (fromTop) 0f else 1f)
+        return fade + scaleOut(Motion.leave(Motion.Role.Small, shown), targetScale = Motion.SmallFrom, transformOrigin = edge)
+    }
+
+    private fun grow(shown: Effects, edge: TransformOrigin): EnterTransition {
+        val fade = fadeIn(Motion.enter(Motion.Role.Small, shown))
+        if (shown != Effects.Full) return fade
+        return fade + scaleIn(Motion.enter(Motion.Role.Small, shown), initialScale = Motion.SmallFrom, transformOrigin = edge)
+    }
 }
 
 /** How a toast is sent away by hand: a swipe on a touch screen, a click on a desktop, or not at all. */
@@ -289,7 +299,7 @@ private fun ToastGlyph(kind: ToastKind, tint: Color, animate: Boolean, glyph: Dp
     LaunchedEffect(kind, animate) {
         if (animate) {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(glyphMs(kind), easing = com.tmplayer.ui.theme.Motion.Standard))
+            progress.animateTo(1f, Motion.Loops.own(glyphMs(kind), Motion.Settle))
         } else {
             progress.snapTo(1f)
         }
@@ -317,46 +327,32 @@ private fun ToastGlyph(kind: ToastKind, tint: Color, animate: Boolean, glyph: Dp
             TmIcons.Close,
             contentDescription = null,
             tint = tint,
-            // One shake: a few quick swings that settle.
-            modifier = Modifier.size(glyph).graphicsLayer { translationX = shake(p) * 3.dp.toPx() },
+            modifier = Modifier.size(glyph).graphicsLayer { swapIn(p) },
         )
         ToastKind.Warning -> Icon(
             TmIcons.Warning,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(glyph).graphicsLayer {
-                val s = pulse(p)
-                scaleX = s
-                scaleY = s
-            },
+            modifier = Modifier.size(glyph).graphicsLayer { swapIn(p) },
         )
         ToastKind.Info -> Icon(
             TmIcons.Info,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(glyph).graphicsLayer {
-                val s = 0.6f + 0.4f * p
-                scaleX = s
-                scaleY = s
-                alpha = p.coerceIn(0f, 1f)
-            },
+            modifier = Modifier.size(glyph).graphicsLayer { swapIn(p) },
         )
     }
 }
 
-/** How long each kind's icon takes: the tick about 300 ms, the others a little more. */
-internal fun glyphMs(kind: ToastKind): Int = when (kind) {
-    ToastKind.Success -> 300
-    ToastKind.Error -> 360
-    ToastKind.Warning -> 420
-    ToastKind.Info -> 240
+private fun GraphicsLayerScope.swapIn(p: Float) {
+    val s = Motion.IconSwapScale + (1f - Motion.IconSwapScale) * p
+    scaleX = s
+    scaleY = s
+    alpha = p.coerceIn(0f, 1f)
 }
 
-/** Sideways offset (-1..1) of the error cross at progress [p]: three swings, dying away. */
-internal fun shake(p: Float): Float = (sin(p * 3f * 2f * PI) * (1f - p)).toFloat()
-
-/** The warning's size at progress [p]: up to 1.18 and back, once. */
-internal fun pulse(p: Float): Float = 1f + 0.18f * sin(p * PI).toFloat()
+/** How long each kind's icon takes: the tick draws over the longest length, the others swap in. */
+internal fun glyphMs(kind: ToastKind): Int = if (kind == ToastKind.Success) Motion.Long else Motion.Short
 
 /**
  * What [rememberToast] hands back: called with the words alone it is the plain (String) -> Unit

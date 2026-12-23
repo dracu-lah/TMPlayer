@@ -406,7 +406,7 @@ internal fun HomePane(
     }
     // Recently added's See all page, by the row's key, so a turn of the phone keeps it open.
     var seeAllKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    val seeAllRow = seeAllKey?.let { key -> rows.firstOrNull { it.key == key } as? HomeRow.Recent }
+    val seeAllRow = seeAllKey?.let { key -> rows.firstOrNull { it.key == key && (it is HomeRow.Recent || it is HomeRow.FolderVideos) } }
     // The row whose tiles the remote goes back to once its page closes.
     var returnTo by remember { mutableStateOf<String?>(null) }
     val listState = com.tmplayer.ui.components.rememberAheadListState(column = true)
@@ -909,14 +909,14 @@ internal fun HomePane(
                             // Always: the list's page is also where it is renamed, taken off Home or deleted.
                             is HomeRow.Listed -> { { onSeeList(row.listId) } }
                             is HomeRow.Chat -> { { onOpenChat(row.chatId) } }
-                            is HomeRow.Recent -> { { seeAllKey = row.key } }
+                            is HomeRow.Recent, is HomeRow.FolderVideos -> { { seeAllKey = row.key } }
                             is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> null
                         }?.takeIf { row.hasMore || row is HomeRow.Listed }
                         // On a television "See all" is the row's last tile, where Right past the last
                         // video lands, as a television's rows end (user, 2026-10-28); a phone keeps it
                         // on the heading. On the heading it took a press of its own, Up or Right, and
                         // Up stopping there made going up two presses a row.
-                        val seeAllEnd = if (touch || seeAll == null) null else SeeAllEnd(seeAll, poster = row is HomeRow.Recent || row is HomeRow.Chat, label = title)
+                        val seeAllEnd = if (touch || seeAll == null) null else SeeAllEnd(seeAll, poster = row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos, label = title)
                         // This row's tiles, for the remote to be put back into: back from its See all
                         // page, or from the player.
                         val tilesFocus = remember { FocusRequester() }
@@ -963,7 +963,7 @@ internal fun HomePane(
                                 onHold = edit?.let { { it.open(row.key, title) } }.takeIf { touch },
                             )
                             if (!loaded) {
-                                PlaceholderRow(start, endClearance = rowEndClearance, poster = row is HomeRow.Recent || row is HomeRow.Chat)
+                                PlaceholderRow(start, endClearance = rowEndClearance, poster = row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos)
                                 return@Column
                             }
                             when (row) {
@@ -1051,12 +1051,14 @@ internal fun HomePane(
                                 is HomeRow.Folders -> {
                                     // Back from a folder opened here: the row starts at that tile.
                                     val landingAt = row.folders.indexOfFirst { it.id == landing }.coerceAtLeast(0)
+                                    val marks = com.tmplayer.ui.components.rememberFolderMarks(row.folders, layout.folderMarks)
                                     TileRow(start - HomeTileInset, end, rowTiles, row = rememberLazyListState(landingAt), endClearance = rowEndClearance) {
                                         items(row.folders, key = { "f-${it.id}" }) { folder ->
                                             val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                                             val focused = interactions.collectIsFocusedAsState()
                                             HomeFolderTile(
                                                 folder,
+                                                marks.getValue(folder.id),
                                                 width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
                                                 focused = focused.takeUnless { touch },
                                                 press = com.tmplayer.ui.components.rememberPressSink(interactions, com.tmplayer.ui.components.Micro.PillPressScale),
@@ -1064,7 +1066,7 @@ internal fun HomePane(
                                                     .then(if (isFirst && folder === row.folders.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                     .then(if (folder.id == landing) Modifier.focusRequester(landingFocus) else Modifier)
                                                     .homeTilePlace(touch, focused)
-                                                    .holdable(interactions, onClick = { onOpenFolder(folder.id) }, onHold = { edit?.open(row.key, title) }),
+                                                    .holdable(interactions, onClick = { onOpenFolder(folder.id) }, onHold = { edit?.openFolder(row.key, title, folder, row.folders) }),
                                             )
                                         }
                                     }
@@ -1091,6 +1093,7 @@ internal fun HomePane(
                                         )
                                     }
                                 }
+                                is HomeRow.FolderVideos -> ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 is HomeRow.Chat -> ShelfRows(row.entries, watch, touch, isFirst, first, { row.title }, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 is HomeRow.Recent -> if (row.noneChosen) {
                                     com.tmplayer.ui.browse.HomeNoneChosenCard(
@@ -1493,7 +1496,7 @@ private fun LazyListScope.entries(
  */
 @Composable
 private fun RowSeeAll(
-    row: HomeRow.Recent,
+    row: HomeRow,
     title: String,
     feed: com.tmplayer.ui.browse.RowFeed?,
     watch: SeriesWatch,
@@ -1511,7 +1514,7 @@ private fun RowSeeAll(
     com.tmplayer.ui.nav.BackHandler { onClose() }
     val fed = feed?.state?.collectAsState()?.value
     LaunchedEffect(feed, row) { feed?.reshape(row) }
-    val entries = fed?.entries ?: row.entries
+    val entries = fed?.entries ?: (row as? HomeRow.Recent)?.entries ?: (row as? HomeRow.FolderVideos)?.entries.orEmpty()
     val poster = remember(entries) { SeriesShelf.posterKeys(entries).isNotEmpty() }
     val grid = com.tmplayer.ui.components.rememberAheadGridState()
     if (feed != null) {

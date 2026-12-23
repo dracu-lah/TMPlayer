@@ -120,6 +120,31 @@ sealed interface HomeRow {
     }
 
     /**
+     * The newest videos of one folder the viewer added to Home ([HomeLayout.folders]), as
+     * [FolderFeed] listed them. It tells the whole truth about the folder, so it leaves out nothing
+     * another row shows, and nothing is left out elsewhere for it.
+     *
+     * @param title the viewer's own name for the row, else Telegram's [folderName].
+     * @param chatIds the members Home may show, which See all reads on through.
+     */
+    data class FolderVideos(
+        val folderId: Int,
+        val title: String,
+        val folderName: String,
+        val entries: List<ShelfEntry>,
+        val loaded: Boolean,
+        val chatIds: List<Long> = emptyList(),
+        val more: List<MediaItem> = emptyList(),
+        val complete: Boolean = true,
+        val fetched: Int = 0,
+    ) : HomeRow {
+        override val key: String get() = HomeOrder.folderKey(folderId)
+        override val total: Int get() = fetched
+        override val totalAtLeast: Boolean get() = !complete
+        override val hasMore: Boolean get() = loaded && chatIds.isNotEmpty() && (more.isNotEmpty() || !complete)
+    }
+
+    /**
      * Home's chats' newest videos in one line, newest first, whichever chat they came from.
      *
      * @param starredOnly true when every chat it draws from is starred, which is what its heading
@@ -156,6 +181,7 @@ sealed interface HomeRow {
 fun HomeRow.hasContent(): Boolean = when (this) {
     is HomeRow.Recent -> loaded || noneChosen
     is HomeRow.Chat -> loaded
+    is HomeRow.FolderVideos -> loaded
     else -> true
 }
 
@@ -277,6 +303,56 @@ object HomeRows {
     /** Channels My channels holds at most: a row nobody scrolls past, and an editor that stays light. */
     const val CHANNELS_MAX = 100
 
+    /** Folder video rows Home draws at most; more stay added and are listed in Edit Home. */
+    const val FOLDER_ROWS_MAX = 12
+
+    /** One added folder's videos as read so far ([FolderFeed]). */
+    class FolderRead(val videos: List<MediaItem>, val loaded: Boolean, val complete: Boolean = false)
+
+    /**
+     * A row for each folder in [layout]'s added ones that Telegram still lists and that is switched
+     * on, in the order added. [chats] are the members Home may show, by folder id (the same gate as
+     * every other row, applied by the caller): a folder with none of them has no row. Videos of any
+     * other chat are dropped here again, whatever [reads] holds. A read that found nothing is left
+     * out; one still on its way holds its place.
+     */
+    fun folderRows(
+        layout: HomeLayout,
+        folders: List<ChatFolderSummary>,
+        chats: Map<Int, List<Long>>,
+        reads: Map<Int, FolderRead>,
+        hidden: HideWatched = HideWatched.NONE,
+    ): List<HomeRow.FolderVideos> {
+        val byId = folders.associateBy { it.id }
+        return layout.folders.asSequence().distinct()
+            .mapNotNull { byId[it] }
+            .filter { HomeOrder.folderKey(it.id) !in layout.off }
+            .mapNotNull { folder ->
+                val members = chats[folder.id].orEmpty()
+                if (members.isEmpty()) return@mapNotNull null
+                val name = folder.title
+                val title = layout.rowNames[HomeOrder.folderKey(folder.id)] ?: name
+                val read = reads[folder.id]
+                val ids = members.toHashSet()
+                val videos = read?.videos.orEmpty().filter { it.chatId in ids }
+                val watched = if (layout.hideWatched) hidden else HideWatched.NONE
+                val entries = row(videos, HashSet(), hidden = watched)
+                when {
+                    entries.isNotEmpty() -> {
+                        val all = videos.distinctBy { it.id }
+                        HomeRow.FolderVideos(
+                            folder.id, title, name, entries, loaded = true, chatIds = members,
+                            more = beyond(all, entries), complete = read?.complete == true, fetched = all.size,
+                        )
+                    }
+                    read?.loaded == true -> null
+                    else -> HomeRow.FolderVideos(folder.id, title, name, emptyList(), loaded = false, chatIds = members)
+                }
+            }
+            .take(FOLDER_ROWS_MAX)
+            .toList()
+    }
+
     /** The folders it takes for a Folders row: with one, its chip on Chats says it already. */
     const val FOLDERS_MIN = 2
 
@@ -360,6 +436,8 @@ object HomeRows {
         channels: List<ChatSummary> = emptyList(),
         /** The folders the Chats page shows as chips; the row stands from [FOLDERS_MIN]. */
         folders: List<ChatFolderSummary> = emptyList(),
+        /** [folderRows]' answer: the folders added to Home, under the Folders row. */
+        folderVideos: List<HomeRow.FolderVideos> = emptyList(),
     ): List<HomeRow> {
         val rows = buildDefault(
             if (upNext.isEmpty()) continueWatching else continueWatching + upNext, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
@@ -380,6 +458,15 @@ object HomeRows {
                 rows.indexOfFirst { it is HomeRow.Continue },
             )
             rows.add(after + 1, HomeRow.Folders(own))
+        }
+        if (folderVideos.isNotEmpty()) {
+            val after = maxOf(
+                rows.indexOfFirst { it is HomeRow.Folders },
+                rows.indexOfFirst { it is HomeRow.MyChannels },
+                rows.indexOfFirst { it is HomeRow.Recent },
+                rows.indexOfFirst { it is HomeRow.Continue },
+            )
+            rows.addAll(after + 1, folderVideos)
         }
         rows.addAll(listRows(lists))
         // Carousel, Continue watching and Recently added have switches the build reads above.
@@ -576,6 +663,7 @@ object HomeRows {
         val entries = when (row) {
             is HomeRow.Chat -> row.entries
             is HomeRow.Recent -> row.entries
+            is HomeRow.FolderVideos -> row.entries
             else -> return null
         }
         val own = entries.flatMap { entry ->
@@ -910,6 +998,7 @@ object HomeRows {
             is HomeRow.NewEpisodes -> row.copy(episodes = row.episodes.filter { HomeFeatured.hasArt(it.item) })
             is HomeRow.MyChannels, is HomeRow.Folders -> return row
             is HomeRow.Chat -> if (!row.loaded) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
+            is HomeRow.FolderVideos -> if (!row.loaded) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             // The line saying no chosen chat is there stands as it is.
             is HomeRow.Recent -> if (!row.loaded || row.noneChosen) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
         }
@@ -920,6 +1009,7 @@ object HomeRows {
             is HomeRow.NewEpisodes -> kept.episodes.isEmpty()
             is HomeRow.Chat -> kept.entries.isEmpty()
             is HomeRow.Recent -> kept.entries.isEmpty()
+            is HomeRow.FolderVideos -> kept.entries.isEmpty()
             is HomeRow.MyChannels, is HomeRow.Folders -> false
         }
         return if (empty) null else kept

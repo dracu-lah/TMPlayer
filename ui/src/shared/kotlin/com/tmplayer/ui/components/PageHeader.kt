@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -122,8 +124,8 @@ fun PageHeader(
         }
         AnimatedVisibility(
             visible = scrolled,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(Motion.enter(Motion.Role.Fade, rememberMotion())),
+            exit = fadeOut(Motion.leave(Motion.Role.Fade, rememberMotion())),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             HorizontalDivider(color = Tone.outline, modifier = Modifier.testTag(PAGE_HEADER_HAIRLINE_TAG))

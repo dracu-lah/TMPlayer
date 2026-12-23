@@ -260,6 +260,31 @@ class TvSearchEdgesTest {
         val fade = with(rule.density) { 16.dp.toPx() }
         assertTrue("the focused card is $clear px under the list's top, the fade is $fade", clear >= fade - 0.5f)
     }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun theResultsRunToTheSafeEdge_andTheStripComesOnlyWithAFocusedCard() {
+        open("harbour", resultsState())
+        fun list() = rule.onNodeWithTag("search-results").fetchSemanticsNode().boundsInRoot
+        fun strips() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(SEARCH_STRIP_TAG)).fetchSemanticsNodes()
+        val root = rule.onAllNodes(isRoot())[0].fetchSemanticsNode().boundsInRoot
+        val resting = list()
+        save("search-strip-none.png")
+        assertTrue("no strip with no card focused", strips().isEmpty())
+        assertEquals("the results run to the safe edge", root.bottom - with(rule.density) { Tv.SafeV.toPx() }, resting.bottom, 1.5f)
+        rule.onNodeWithTag("search-results").performScrollToIndex(3)
+        rule.waitForIdle()
+        focus(card(3))
+        save("search-strip-focused.png")
+        assertEquals("the list did not change size", resting, list())
+        val strip = strips().single().boundsInRoot
+        val drawn = drawnAndShown().first
+        assertTrue("the card ($drawn) stands above the strip ($strip)", drawn.bottom <= strip.top + 0.5f)
+        rule.onNodeWithTag("search-results").performScrollToIndex(0)
+        rule.waitForIdle()
+        focus(androidx.compose.ui.test.hasTestTag("search-kind-All"))
+        assertTrue("the strip goes with the focus", strips().isEmpty())
+    }
 }
 
 private val WORDS = listOf(

@@ -1,8 +1,6 @@
 package com.tmplayer.ui.auth
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -291,7 +289,7 @@ fun GuessFade(
     content: @Composable () -> Unit,
 ) {
     val words = LocalStrings.current.loginFindingCountry
-    val spec = if (com.tmplayer.ui.theme.Motion.reduced) snap<Float>() else tween(FADE_MS)
+    val spec = com.tmplayer.ui.theme.Motion.enter<Float>(com.tmplayer.ui.theme.Motion.Role.Fade, com.tmplayer.ui.theme.rememberMotion())
     Crossfade(targetState = waiting, modifier = modifier, animationSpec = spec, label = "country guess") { shimmering ->
         Box(contentAlignment = Alignment.CenterStart) {
             if (shimmering) {
@@ -306,7 +304,6 @@ fun GuessFade(
     }
 }
 
-private const val FADE_MS = 220
 
 /** Enough of the national number for TDLib to tell area codes apart. */
 private const val AREA_DIGITS = 4

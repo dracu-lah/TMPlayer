@@ -37,7 +37,7 @@ test('Subtle differs from Full on the page: its own mark, no scaling, no shimmer
     assert.equal(motionMark('subtle'), 'subtle')
     assert.equal(motionMark('off'), 'reduce')
     const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
-    assert.match(css, /html\[data-motion="subtle"\] \{[^}]*--dur-slow: var\(--dur-fast\)[^}]*--focus-scale: 1;/)
+    assert.match(css, /html\[data-motion="subtle"\] \{[^}]*--dur-normal: var\(--dur-fast\)[^}]*--focus-scale: 1;/)
     assert.match(css, /html\[data-motion="subtle"\] \.card:hover \.card-art[^{]*\{ transform: none; \}/)
     assert.match(css, /html\[data-motion="subtle"\] \.skeleton[^{]*\{[^}]*animation: none/)
 })

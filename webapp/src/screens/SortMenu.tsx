@@ -8,6 +8,8 @@ import { arrowKeys } from '../ui/arrows'
 import { Icon } from '../ui/Icon'
 import { ADDED_WORDS, FILTERS, FILTER_WORDS, languageName, LENGTH_WORDS, PICTURE_WORDS, type ChatFilter, type Facets } from '../ui/videoFilter'
 import type { Sort } from '../tg/types'
+import { presence } from '../ui/linger'
+import { roleMs } from '../ui/motion'
 import './sortMenu.css'
 
 const SORTS: { value: Sort; key: Parameters<typeof t>[0] }[] = [
@@ -60,6 +62,7 @@ export function SortMenu(props: {
     onRandom?: () => void
 }) {
     const [open, setOpen] = createSignal(false)
+    const menu = presence(open, () => roleMs('small-out'))
     let box!: HTMLDivElement
     let trigger!: HTMLButtonElement
     // Escape or a pick that leaves puts the keyboard back on the button that opened the menu, not on a line that is gone.
@@ -103,9 +106,11 @@ export function SortMenu(props: {
                     <span class="nav-label">{t('grid.sort')}</span>
                 </Show>
             </button>
-            <Show when={open()}>
+            <Show when={menu.mounted()}>
                 <div
                     class="pop-menu sort-menu"
+                    classList={{ leaving: menu.leaving() }}
+                    inert={menu.leaving()}
                     role="menu"
                     aria-label={t('grid.sort_label')}
                     // The menu scrolls on its own; whatever takes the focus (the remote's walk too) is brought into view inside it.

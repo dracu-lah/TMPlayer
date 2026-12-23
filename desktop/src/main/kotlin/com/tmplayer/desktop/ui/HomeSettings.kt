@@ -103,4 +103,5 @@ internal fun HomeLayoutRows(state: ShellState, chatList: List<com.tmplayer.data.
         onToggle = { key, on -> scope.launch { settings.setHomeRowOn(key, on, orderRows.map { it.key }.filter { it.startsWith("chat-") }) } },
     )
     com.tmplayer.ui.browse.HomeChannelsSetting(settings, chatList, layout, remote = false, modifier = Modifier.padding(horizontal = SETTING_INSET))
+    com.tmplayer.ui.browse.HomeFoldersSetting(settings, layout, remote = false, modifier = Modifier.padding(horizontal = SETTING_INSET))
 }

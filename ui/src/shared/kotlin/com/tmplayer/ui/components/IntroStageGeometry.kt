@@ -1,6 +1,5 @@
 package com.tmplayer.ui.components
 
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.Color
@@ -78,7 +77,6 @@ object IntroStageGeometry {
     const val GLOSS_PERIOD_MS = 5600L
     const val GLOSS_PASS_MS = 1100L
     const val GLOSS_BAND = 0.45f
-    private val GlossEasing: Easing = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 
     private val InOut: Easing = FastOutSlowInEasing
 
@@ -154,15 +152,15 @@ object IntroStageGeometry {
                 val p = RESTING
                 when {
                     t < 1667f -> out.p = p + (1f - p) * (t / 1667f)
-                    t < 1867f -> { out.p = 1f; out.ka = 1f - Motion.Accelerate.transform((t - 1667f) / 200f) }
-                    t < 2067f -> { out.p = 0f; out.ka = Motion.Decelerate.transform((t - 1867f) / 200f) }
+                    t < 1867f -> { out.p = 1f; out.ka = 1f - Motion.Loops.ArtOut.transform((t - 1667f) / 200f) }
+                    t < 2067f -> { out.p = 0f; out.ka = Motion.Loops.ArtIn.transform((t - 1867f) / 200f) }
                     else -> out.p = p * min(1f, (t - 2067f) / 3333f)
                 }
             }
             1 -> when {
                 t < 3000f -> { out.pp = t / 3000f; out.pb = chunk(t) }
-                t < 3200f -> { out.pp = 1f; out.pb = 1f; out.ka = 1f - Motion.Accelerate.transform((t - 3000f) / 200f) }
-                t < 3400f -> { out.pp = 0f; out.pb = 0f; out.ka = Motion.Decelerate.transform((t - 3200f) / 200f) }
+                t < 3200f -> { out.pp = 1f; out.pb = 1f; out.ka = 1f - Motion.Loops.ArtOut.transform((t - 3000f) / 200f) }
+                t < 3400f -> { out.pp = 0f; out.pb = 0f; out.ka = Motion.Loops.ArtIn.transform((t - 3200f) / 200f) }
                 else -> { out.pp = 0f; out.pb = 0f }
             }
             2 -> {
@@ -173,17 +171,17 @@ object IntroStageGeometry {
                 out.w2 = SUB_W2[state]
                 out.b1 = CHIP_B1[state]
                 out.b2 = CHIP_B2[state]
-                if (u < 180f) out.la = Motion.Decelerate.transform(u / 180f)
-                if (u > 2680f) out.la = 1f - Motion.Accelerate.transform((u - 2680f) / 120f)
-                if (u < 150f) out.sy = Motion.Decelerate.transform(u / 150f)
-                if (u > 2650f) out.sy = 1f - Motion.Accelerate.transform((u - 2650f) / 150f)
+                if (u < 180f) out.la = Motion.Loops.ArtIn.transform(u / 180f)
+                if (u > 2680f) out.la = 1f - Motion.Loops.ArtOut.transform((u - 2680f) / 120f)
+                if (u < 150f) out.sy = Motion.Loops.ArtIn.transform(u / 150f)
+                if (u > 2650f) out.sy = 1f - Motion.Loops.ArtOut.transform((u - 2650f) / 150f)
             }
             else -> when {
                 t < 1200f -> out.k = InOut.transform(t / 1200f)
-                t < 1500f -> { out.k = 1f; out.pulse = 1f + 0.08f * sin(PI.toFloat() * Motion.Standard.transform((t - 1200f) / 300f)) }
+                t < 1500f -> { out.k = 1f; out.pulse = 1f + 0.08f * sin(PI.toFloat() * Motion.Loops.ArtPulse.transform((t - 1200f) / 300f)) }
                 t < 2400f -> out.k = 1f
-                t < 2600f -> { out.k = 1f; out.ka = 1f - Motion.Accelerate.transform((t - 2400f) / 200f) }
-                t < 2800f -> { out.k = 0f; out.ka = Motion.Decelerate.transform((t - 2600f) / 200f) }
+                t < 2600f -> { out.k = 1f; out.ka = 1f - Motion.Loops.ArtOut.transform((t - 2400f) / 200f) }
+                t < 2800f -> { out.k = 0f; out.ka = Motion.Loops.ArtIn.transform((t - 2600f) / 200f) }
                 else -> out.k = 0f
             }
         }
@@ -194,7 +192,7 @@ object IntroStageGeometry {
     private fun chunk(u: Float): Float {
         val step = floor(u / 400f).toInt()
         val done = min(4, step)
-        val part = if (step < 4) Motion.Decelerate.transform(stageClamp((u - 400f * step) / 200f)) else 0f
+        val part = if (step < 4) Motion.Loops.ArtIn.transform(stageClamp((u - 400f * step) / 200f)) else 0f
         return min(1f, 0.25f * done + 0.25f * part)
     }
 
@@ -234,7 +232,7 @@ object IntroStageGeometry {
         if (start > stopAt) return Float.NaN
         val u = since - pass * GLOSS_PERIOD_MS
         if (u >= GLOSS_PASS_MS) return Float.NaN
-        return -1f + 3.22f * GlossEasing.transform(u.toFloat() / GLOSS_PASS_MS)
+        return -1f + 3.22f * Motion.Loops.ArtGloss.transform(u.toFloat() / GLOSS_PASS_MS)
     }
 
     // ---- poses (row 3) ----
