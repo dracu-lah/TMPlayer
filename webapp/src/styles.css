@@ -481,6 +481,8 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 .toast-draw { stroke-dasharray: 24; stroke-dashoffset: 24; animation: toast-draw var(--part-in) var(--settle) var(--fade-in) forwards; }
 @keyframes toast-draw { to { stroke-dashoffset: 0; } }
 .toast-icon { animation: toast-pop var(--small-in) var(--settle); }
+/* The tick draws itself instead. */
+.toast-success .toast-icon { animation: none; }
 @keyframes toast-pop { from { scale: calc(1 - .4 * var(--travel)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .toast-icon, html:not([data-motion="full"]) .toast-draw { animation: none; stroke-dashoffset: 0; }
