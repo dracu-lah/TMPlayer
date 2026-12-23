@@ -579,10 +579,11 @@ dependencies {
     testImplementation(libs.cmp.ui.test.junit4)
 }
 
-// Per-user cache directory for JVM AppCDS dynamic class archives during local Desktop runs.
-// Packaged Linux AppImages resolve the viewer's own cache directory at launch in AppRun.
-// No base CDS archive is generated in the jlink runtime: --generate-cds-archive fails because
-// Compose passes --strip-native-commands, which removes bin/java.
+// Per-user cache directory for JVM AppCDS dynamic class archives during local Desktop runs only.
+// No packaged app uses one. jlink writes no base CDS archive (--generate-cds-archive fails because
+// Compose passes --strip-native-commands, which removes bin/java), and without it the JVM refuses a
+// dynamic one; an AppImage is also mounted at a new path on every start, where no archive of its
+// classes written by an earlier start loads (D6).
 val appCdsCacheDir: File = when {
     hostOs.contains("win") -> {
         val localAppData = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File)
