@@ -356,6 +356,7 @@ internal fun PhoneBrowse(
         refresh = refreshOf(tab),
     ) {
         val order = remember(sections) { navGroups(sections).flatMap { it.entries }.filterIsInstance<NavEntry.Section>().map { it.section } }
+        val moves = com.tmplayer.ui.theme.rememberMotion() == com.tmplayer.data.Effects.Full
         AnimatedContent(
             targetState = tab,
             // Home and Chats are one pager, swiped between; only leaving it for another page fades.
@@ -363,7 +364,7 @@ internal fun PhoneBrowse(
             transitionSpec = {
                 val from = order.indexOf(initialState.navSection)
                 val to = order.indexOf(targetState.navSection)
-                val enter = if (reduced || !Motion.heavy) {
+                val enter = if (reduced || !moves || !Motion.heavy) {
                     fadeIn(Motion.standard(Motion.Fast))
                 } else {
                     fadeIn(Motion.standard(Motion.Normal)) +

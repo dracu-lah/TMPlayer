@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.fromSkeleton
 import com.tmplayer.ui.components.Glide
 import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.theme.rememberFocusScale
@@ -2893,7 +2894,7 @@ internal fun ChatSection(
             }
 
             else -> LazyColumn(
-                Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
+                Modifier.fillMaxSize().fromSkeleton().glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
                 state = listState,
                 // Rows carry their own side padding on a phone so the ripple reaches both edges, and
                 // they sit against each other with no gap: the list is one surface, not a stack of

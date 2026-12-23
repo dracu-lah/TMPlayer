@@ -897,7 +897,8 @@ internal fun BarPill(
             // while Home and Chats are on screen, following the pager (sprung only the first time,
             // coming in from another page, then held to the finger).
             val place = remember { Animatable((index ?: 0).toFloat()) }
-            val spring = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.8f, stiffness = 500f)
+            val slide = com.tmplayer.ui.theme.rememberMotion()
+            val spring = Motion.barSlide<Float>(slide)
             LaunchedEffect(index, position == null) {
                 if (position != null || index == null) return@LaunchedEffect
                 if (reduced) place.snapTo(index.toFloat()) else place.animateTo(index.toFloat(), spring)
@@ -906,7 +907,7 @@ internal fun BarPill(
                 LaunchedEffect(position) {
                     var first = true
                     snapshotFlow { position() }.collectLatest { at ->
-                        val glide = first && !reduced
+                        val glide = first && slide == com.tmplayer.data.Effects.Full
                         first = false
                         if (glide) place.animateTo(at, spring) else place.snapTo(at)
                     }

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.fromSkeleton
 import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.IndeterminateSpinner
@@ -990,7 +991,7 @@ fun MediaGridScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     state = gridState,
-                    modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
+                    modifier = Modifier.fillMaxSize().fromSkeleton().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
                     contentPadding = padding,
                     horizontalArrangement = Arrangement.spacedBy(gap),
                     verticalArrangement = Arrangement.spacedBy(gap),

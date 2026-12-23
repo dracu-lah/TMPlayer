@@ -917,7 +917,7 @@ internal fun HomePane(
                             }
                             .then(if (lostTile?.row == row.key && lostTile.key == entry.key) Modifier.focusRequester(tileStandIn) else Modifier)
                     }
-                    Column(joinMotion().then(rowSpot)) {
+                    Column(joinMotion(few = true).then(rowSpot)) {
                         RowHeading(
                             title,
                             start = start,
@@ -953,7 +953,7 @@ internal fun HomePane(
                                             onHoldMedia(item, chat)
                                         },
                                         needsInternet = offlineHome.offline && !offlineHome.plays(record.chatId, record.messageId),
-                                        modifier = joinMotion().width(continueWidth(touch))
+                                        modifier = joinMotion(few = true).width(continueWidth(touch))
                                             .then(if (isFirst && record === row.records.first()) Modifier.focusRequester(first) else Modifier)
                                             .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier),
                                         meta = { ink -> CaptionLine(factsLine, ink) },

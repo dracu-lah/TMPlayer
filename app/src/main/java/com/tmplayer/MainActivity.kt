@@ -1,5 +1,6 @@
 package com.tmplayer
 
+import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TopMessageHost
@@ -3125,8 +3126,12 @@ private fun Root() {
                         }
                     },
                 ) {
+                    // A chat and About open and close with no travel: the page that lands only fades in.
+                    val moves = com.tmplayer.ui.theme.rememberMotion() == com.tmplayer.data.Effects.Full
+                    val still = TouchScreens.order(screen, pickedTab) == null && !TouchScreens.isPushed(screen)
                     AnimatedContent(
                         targetState = screen,
+                        modifier = Modifier.arrive(if (still) TouchScreens.key(screen) else Unit),
                         contentKey = { TouchScreens.key(it) },
                         transitionSpec = {
                             val from = TouchScreens.order(initialState, pickedTab)
@@ -3136,7 +3141,7 @@ private fun Root() {
                             when {
                                 // Settings, pushed over the page that opened it and popped back off:
                                 // in from the end and out towards it, the way a pushed screen moves.
-                                (push || pop) && reducedMotion -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
+                                (push || pop) && (reducedMotion || !moves) -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
                                 push || pop -> {
                                     val sign = if (push) endSign else -endSign
                                     (
@@ -3150,7 +3155,7 @@ private fun Root() {
                                 // A chat and About open as they always have, at once.
                                 from == null || to == null -> EnterTransition.None togetherWith ExitTransition.None
                                 // Between tabs the slide is a heavy effect; reduced motion is in it.
-                                reducedMotion || !Motion.heavy -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
+                                reducedMotion || !moves || !Motion.heavy -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
                                 else -> (
                                     fadeIn(Motion.standard(Motion.Normal)) +
                                         slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / TouchScreens.SLIDE_PART }
