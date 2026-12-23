@@ -23,7 +23,7 @@ import com.tmplayer.data.AuthState
 import com.tmplayer.data.Country
 import com.tmplayer.i18n.L
 import com.tmplayer.data.FormFactor
-import com.tmplayer.ui.theme.TmMaterialTheme
+import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -75,7 +75,7 @@ class PhoneNumberSentTest {
     private fun show(tv: Boolean) {
         FormFactor.override(tv)
         rule.setContent {
-            TmMaterialTheme(dark = true) {
+            TMPlayerTheme {
                 Surface(Modifier.fillMaxSize(), color = Tone.background, contentColor = Tone.text) {
                     LoginScreen(state = AuthState.Phone(), onSubmitPassword = {}, submitError = null, onSubmitPhoneNumber = { sent += it })
                 }
