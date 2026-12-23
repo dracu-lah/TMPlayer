@@ -118,6 +118,7 @@ class DetailTwoColumnTest {
         val prefix = com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX
         val actions = linkedMapOf(
             "Download" to hasContentDescription("Download"),
+            "Trailer" to hasTestTag(prefix + "trailer"),
             "Watch later" to hasTestTag(prefix + "AddWatchLater"),
             "Watched" to hasTestTag(prefix + "MarkWatched"),
             "More" to hasTestTag(prefix + "more-overflow"),
@@ -140,8 +141,7 @@ class DetailTwoColumnTest {
                 for ((label, matcher) in actions) {
                     runOnUiThread { focusManager.moveFocus(FocusDirection.Right) }
                     waitForIdle()
-                    val held = onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.toString() }
-                    assertTrue("Right walks to $label at $width: $held", onAllNodes(matcher and isFocused()).fetchSemanticsNodes().isNotEmpty())
+                    assertTrue("Right walks to $label at $width", onAllNodes(matcher and isFocused()).fetchSemanticsNodes().isNotEmpty())
                 }
             }
         }

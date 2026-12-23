@@ -101,7 +101,7 @@ internal fun togglesOn(action: DetailAction): Boolean? = when (action) {
  * wear their word as well where all of them fit.
  *
  * Where the row does not fit (a narrow phone, a long translation, a large system font), it first
- * closes the gaps, then says [playShort]; only then does Watched leave, then Watch later, and they
+ * closes the gaps, narrows Play's sides ([LocalSqueezedPill]), then says [playShort]; only then does Watched leave, then Watch later, and they
  * lead More ([onDropped] is told which). Download and Trailer never leave. A last resort keeps
  * Play's triangle alone, named to a screen reader.
  */
@@ -142,6 +142,7 @@ internal fun OneActionRow(
         var gap = if (spread) PORTRAIT_GAP else WIDE_GAP
         var label = playLabel
         var needs = fullNeeds
+        var squeeze = 0.dp
         fun dropped() = listOfNotNull(watchLater.takeIf { later == null }, watched.takeIf { seen == null })
         fun shown() = listOfNotNull(download, trailer, later, seen)
         fun more() = moreAlways || dropped().isNotEmpty()
@@ -155,8 +156,12 @@ internal fun OneActionRow(
         if (!worded) {
             if (!fits()) gap = TIGHT_GAP
             if (!fits()) {
+                squeeze = (HERO_COMPACT_SIDE_PAD - HERO_SQUEEZED_SIDE_PAD) * 2
+                needs -= squeeze
+            }
+            if (!fits()) {
                 label = playShort
-                needs = shortNeeds
+                needs = shortNeeds - squeeze
             }
             if (!fits()) seen = null
             if (!fits()) later = null
@@ -170,7 +175,10 @@ internal fun OneActionRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Weighted either way, so the buttons are measured first and Play is what gives way.
-            play(Modifier.weight(1f, fill = spread), label)
+            val playModifier = Modifier.weight(1f, fill = spread)
+            androidx.compose.runtime.CompositionLocalProvider(LocalSqueezedPill provides (squeeze > 0.dp)) {
+                play(playModifier, label)
+            }
             shown().forEach { row ->
                 val isTrailer = row === trailer
                 androidx.compose.runtime.key(if (isTrailer) "trailer" else slotOf(row)) {

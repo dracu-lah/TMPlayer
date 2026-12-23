@@ -147,7 +147,10 @@ class OneActionRowTest {
             assertTrue("$what inside $it in $row", it.left >= row.left - 1f && it.right <= row.right + 1f)
         }
         val gaps = read.zipWithNext().map { (a, b) -> if (case.rtl) a.left - b.right else b.left - a.right }
-        gaps.forEach { assertEquals("$what equal gaps $gaps", gaps.first(), it, 1f) }
+        // A held place has no tag, so the gap across it is two gaps and the place.
+        val step = gaps.minOrNull()!!
+        val held = if (case.trailer == false) listOf(2 * step + play.height) else emptyList()
+        assertEquals("$what equal gaps $gaps", held, gaps.filter { it > step + 1f }.map { it })
         val words = compose.onAllNodes(
             hasAnyAncestor(hasTestTag(PLAY_PILL_TAG)) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
             useUnmergedTree = true,
