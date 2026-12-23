@@ -148,7 +148,8 @@ object ExternalPlayRouter {
 
     /** Videos whose next press goes to TMPlayer's player, with when that was asked. */
     private val bypass = ConcurrentHashMap<String, Long>()
-    private const val BYPASS_MS = 5_000L
+    /** Long enough for a slow look up of the video between the press and [take] on a weak stick. */
+    private const val BYPASS_MS = 30_000L
 
     private class Note(val key: String, val text: String, val at: Long)
 
@@ -223,6 +224,8 @@ object ExternalPlayRouter {
         forceAsk: Boolean = false,
     ): Boolean {
         val skip = bypass.remove(key(item))
+        // A press on another video means the one asked for never got here: its wish goes with it.
+        bypass.clear()
         if (!forceAsk && skip != null && SystemClock.elapsedRealtime() - skip < BYPASS_MS) return false
         return try {
             takeNow(context, settings, item, chatTitle, forceAsk)
@@ -537,6 +540,9 @@ object ExternalPlayRouter {
                         // At the end there is no place to keep: this forgets it, with its copies'.
                         if (outcome.durationMs > 0) {
                             settings.saveResumePosition(item.chatId, item.messageId, outcome.durationMs, outcome.durationMs, description, owner = record.owner)
+                        } else {
+                            // No length to save an end with (a video sent as a file): forgotten outright.
+                            settings.clearResumePosition(item.chatId, item.messageId, item, owner = record.owner, copies = item.versions)
                         }
                     }
                     is ExternalPlay.Outcome.Place ->
