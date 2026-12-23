@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,7 +49,7 @@ val HomeTileShape = RoundedCornerShape(Corner.Medium)
 /** A channel in My channels: its picture over its name. The caller adds the press and the hold. */
 @Composable
 fun HomeChannelTile(chat: ChatSummary, width: Dp, modifier: Modifier = Modifier, focused: State<Boolean>? = null, press: State<Float>? = null) {
-    HomeSquareTile(chat.title, width, modifier, focused, press) { art ->
+    HomeSquareTile(chat.title, width, modifier, focused, press) { art, _ ->
         ChatAvatar(ChatBrief(chat.id, chat.title, chat.kind, chat.photoFileId, chat.miniThumbnail), art, shape = HomeTileShape)
     }
 }
@@ -57,8 +58,10 @@ fun HomeChannelTile(chat: ChatSummary, width: Dp, modifier: Modifier = Modifier,
 @Composable
 fun HomeFolderTile(folder: ChatFolderSummary, width: Dp, modifier: Modifier = Modifier, focused: State<Boolean>? = null, press: State<Float>? = null) {
     val (emoji, name) = FolderNames.split(folder.title)
-    HomeSquareTile(name, width, modifier, focused, press) { art ->
-        Box(Modifier.size(art).clip(HomeTileShape).background(Tone.surface), contentAlignment = Alignment.Center) {
+    HomeSquareTile(name, width, modifier, focused, press) { art, on ->
+        // Under the remote a folder's dark square is lifted too: the grow alone read weak from the sofa.
+        val ground = if (on) lerp(Tone.surface, Tone.text, FOLDER_FOCUS_LIFT) else Tone.surface
+        Box(Modifier.size(art).clip(HomeTileShape).background(ground), contentAlignment = Alignment.Center) {
             if (emoji != null) {
                 // A mark sized to its square, not text to read larger.
                 val density = LocalDensity.current
@@ -78,7 +81,7 @@ fun HomeFolderTile(folder: ChatFolderSummary, width: Dp, modifier: Modifier = Mo
  *   bold where the others are quiet. With motion off it stands grown at once.
  */
 @Composable
-private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused: State<Boolean>?, press: State<Float>?, art: @Composable (Dp) -> Unit) {
+private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused: State<Boolean>?, press: State<Float>?, art: @Composable (Dp, Boolean) -> Unit) {
     val on = focused?.value == true
     val grown = if (focused == null) {
         null
@@ -95,7 +98,7 @@ private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused:
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        art(width - HomeTileInset * 2)
+        art(width - HomeTileInset * 2, on)
         Text(
             name,
             style = MaterialTheme.typography.labelLarge,
@@ -108,6 +111,9 @@ private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused:
         )
     }
 }
+
+/** How far a focused folder tile's ground moves from the surface towards the text colour. */
+private const val FOLDER_FOCUS_LIFT = 0.18f
 
 /** A tile's own padding round its picture: the room it grows into beside its neighbours. */
 val HomeTileInset = 8.dp

@@ -209,7 +209,11 @@ the `focusScale` modifier were deleted; the television's focus scale is the `foc
 
 | What | Feel | Where |
 | --- | --- | --- |
-| `Modifier.pressScale(interactions, depth)` | sinks to `depth` over `Motion.Fast` 100 ms, comes back on `Micro.release()` (critically damped, no bounce); the ripple stays; Full only | pills (filled, tonal, outlined buttons) `Micro.PillPressScale` 0.98, round icon buttons `Micro.PressScale` 0.92. Phone, tablet, desktop; nothing on a TV (`LocalFocusStyle.tv`) and nothing at Off |
+| `Modifier.pressScale(interactions, depth)` | sinks to `depth` over `Motion.Fast` 100 ms, comes back on `Micro.release()` (critically damped, no bounce); the ripple stays; On only | pills, chips, cards `Micro.PillPressScale` 0.98, round icon buttons `Micro.PressScale` 0.92 on a phone, tablet and desktop. A television: everything sinks to `Motion.PressScale` 0.97 of its focused size. A press and release in one frame plays in full; a held OK comes back after 600 ms. Nothing at Off |
+| `Modifier.tvPressScale(interactions)` | the same on a television only | list rows and switches rows: a finger or pointer has the ripple |
+| `rememberPressSink(interactions, depth)` | the factor alone, to multiply into a tile's own focus grow (one layer) | tiles, the television's bar, See all |
+| `View.pressSinks()` (`app/.../player/PressSink.kt`) | the same for the player's Views | player buttons, Up next, the error sheet |
+| `PressRecipeGuardTest` | fails on a clickable without one of these; `// no-press:` says why not | app, shared screens, desktop |
 | `PressButton`, `PressTonalButton`, `PressOutlinedButton`, `PressIconButton` | Material's own button with `pressScale` on its interaction source; same parameters as Material's | every native button: `TmButton`, `TmSecondaryButton`, the desktop's dialogs, rows and icon buttons. Use these, never a bare Material `Button`, `OutlinedButton`, `FilledTonalButton` or `IconButton` |
 | `Modifier.riseIn(index, enabled)` | a block fades in and rises 12 dp over 200 ms, 40 ms per index (most 6) | a page's blocks on first composition; nothing with less motion or on a TV |
 | `Modifier.jumpTarget(target)` (`JumpTarget.kt`) | the row a Settings search or an "Also in" link landed on wears a 2 dp accent ring for 1.5 s (`FoundRing`), the last 200 ms fading; with Reduce motion it stays full and goes at once. The web's `.set-found` | phone, tablet, desktop; none on a TV, whose focus ring already marks the row |

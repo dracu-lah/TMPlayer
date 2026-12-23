@@ -1305,7 +1305,15 @@ internal fun HomePane(
             // The banner first when there is one: the top of the page is where the remote starts,
             // and a ring on a card under a whole banner was a second thing that looked selected.
             val onBanner = carousel && !featured.isNullOrEmpty() && tvPlayFocus != null && !continueLeads
-            val _ = runCatching { if (onBanner) tvPlayFocus!!.requestFocus() else first.requestFocus() }
+            val target = if (onBanner) tvPlayFocus!! else first
+            val _ = runCatching { target.requestFocus() }
+            // A row of channel or folder tiles is composed a frame after the list: ask again until one
+            // holds the remote, or the first key press only wakes the focus.
+            for (frame in 0 until RESTORE_FRAMES) {
+                if (focusedSpot[0] != null || keyed[0]) break
+                withFrameNanos { }
+                val _ = runCatching { target.requestFocus() }
+            }
             // The focused row asks to be brought into view with room round it, which scrolled the
             // carousel above it half away; Home opens at its top, the carousel whole over the row.
             if (carousel) {

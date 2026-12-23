@@ -1124,8 +1124,10 @@ internal fun BrowseScreen(
         // then jumped back up when the list arrived.
         val homeDrawn = tab.isHome && state is UiState.Loading && homeRows.isNotEmpty()
         val under = if (tab.isHome && state !is UiState.Content && !homeDrawn) LocalUnderStatusBar.current else 0.dp
+        // Left Downloads by the bar: that is a page change too, so the pane arrives.
+        val fromDownloads = remember { returnToRail == RailReturn.Downloads }
         // On a television a tab arrives from its own side: Home from the start, the others from the end.
-        val arrives = if (touch) Modifier else Modifier.arrive(tab, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs)
+        val arrives = if (touch) Modifier else Modifier.arrive(tab, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs, first = fromDownloads)
         Box(Modifier.fillMaxSize().padding(top = under).then(arrives)) { GlideVisit(tab) { paneOf(tab) } }
     }
     // Every way to refresh (the pull, the account menu's row, F5 and Ctrl+R, the TV's menu, the screen

@@ -1,5 +1,7 @@
 package com.tmplayer
 
+import com.tmplayer.ui.components.Glide
+import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TopMessageHost
@@ -2942,40 +2944,43 @@ private fun Root() {
                 // Keyed on the ask, so a second "Not enough space" while the page is up opens the
                 // sheet again rather than finding it already spent.
                 key(downloadsFreeUp, downloadsClear) {
-                    DownloadsScreen(
-                        clearGroups = downloadsClear,
-                        onCleared = { downloadsClear = emptySet(); screen = Screen.Settings },
-                        onPlay = { record -> resumeMedia(record) },
-                        onBack = leaveDownloads,
-                        // The television's storage line: Settings' Storage, and Back comes back here.
-                        // Behind a PIN it opens Free up space here instead, which asks for none.
-                        onOpenStorage = if (com.tmplayer.ui.downloads.storageLineOpensSettings(appLock?.pinSet, settingsUnlocked)) {
-                            {
-                                openSettings()
-                                settingsCameFrom = Screen.Downloads
-                                settingsPage = SettingsPage.Storage
-                            }
-                        } else {
-                            null
-                        },
-                        openFreeUp = downloadsFreeUp > 0,
-                        askedForRoom = downloadsFreeUp > 0 && downloadsAskedForRoom,
-                        onFreeUpClosed = if (downloadsFreeUp > 0 && !downloadsAskedForRoom && downloadsCameFrom is Screen.Settings) {
-                            { screen = Screen.Settings }
-                        } else {
-                            null
-                        },
-                        // An empty Downloads page: to the chats, where Download is.
-                        onBrowse = {
-                            pickedTabKey = BrowseSection.encode(BrowseSection.of(BrowseTab.Chats))
-                            screen = Screen.Chats
-                        },
-                        // Download season is on a show's page, which Home opens.
-                        onDownloadSeason = {
-                            pickedTabKey = BrowseSection.encode(BrowseSection.of(BrowseTab.Home))
-                            screen = Screen.Chats
-                        },
-                    )
+                    // A television's Downloads arrives as Home and Chats do (1.29.12): under the bar, from the end.
+                    Box(if (tvBar) Modifier.arrive(Unit, dx = 48.dp, ms = Glide.PageMs, first = true) else Modifier) {
+                        DownloadsScreen(
+                            clearGroups = downloadsClear,
+                            onCleared = { downloadsClear = emptySet(); screen = Screen.Settings },
+                            onPlay = { record -> resumeMedia(record) },
+                            onBack = leaveDownloads,
+                            // The television's storage line: Settings' Storage, and Back comes back here.
+                            // Behind a PIN it opens Free up space here instead, which asks for none.
+                            onOpenStorage = if (com.tmplayer.ui.downloads.storageLineOpensSettings(appLock?.pinSet, settingsUnlocked)) {
+                                {
+                                    openSettings()
+                                    settingsCameFrom = Screen.Downloads
+                                    settingsPage = SettingsPage.Storage
+                                }
+                            } else {
+                                null
+                            },
+                            openFreeUp = downloadsFreeUp > 0,
+                            askedForRoom = downloadsFreeUp > 0 && downloadsAskedForRoom,
+                            onFreeUpClosed = if (downloadsFreeUp > 0 && !downloadsAskedForRoom && downloadsCameFrom is Screen.Settings) {
+                                { screen = Screen.Settings }
+                            } else {
+                                null
+                            },
+                            // An empty Downloads page: to the chats, where Download is.
+                            onBrowse = {
+                                pickedTabKey = BrowseSection.encode(BrowseSection.of(BrowseTab.Chats))
+                                screen = Screen.Chats
+                            },
+                            // Download season is on a show's page, which Home opens.
+                            onDownloadSeason = {
+                                pickedTabKey = BrowseSection.encode(BrowseSection.of(BrowseTab.Home))
+                                screen = Screen.Chats
+                            },
+                        )
+                    }
                 }
             }
 

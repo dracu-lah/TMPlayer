@@ -208,4 +208,13 @@ class HomeFoldersRowTest {
         assertNull(HomeFolderReturn.landing)
         assertTrue(rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
     }
+
+    /** P7: a Home that starts with channels has its first tile under the remote with no key pressed. */
+    @Test
+    fun theFirstTileHasTheRemoteBeforeAnyKey() {
+        show()
+        rule.waitForIdle()
+        rule.onNode(hasText("Channel 1") and isFocused(), useUnmergedTree = false).assertExists()
+    }
+
 }

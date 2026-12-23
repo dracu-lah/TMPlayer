@@ -2476,7 +2476,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusLighter = findViewById<android.widget.Button>(R.id.status_lighter).apply {
             setOnClickListener { lighterQuality()?.let { switchQuality(it.height) } }
         }
+        listOf(statusRetry, statusReload, statusOpenWith, statusBack, statusLighter).forEach { it?.pressSinks() }
         statusDecoder = findViewById<android.widget.Button>(R.id.status_decoder).apply {
+            pressSinks()
             text = L.playerDecoderOther
             setOnClickListener { tryOtherDecoder() }
         }

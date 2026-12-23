@@ -787,6 +787,8 @@ class PlayerControls(
 
     /** A press does its thing and buys the row more time on screen; so does focus landing. */
     private fun wire(button: View, action: () -> Unit) {
+        // The running time is words, which do not sink.
+        if (button !== timeText) button.pressSinks()
         button.setOnClickListener {
             if (!isTv) onTick(button)
             action()
@@ -1295,6 +1297,8 @@ class PlayerControls(
         // neighbours.
         centerPrevious.visibility = if (previousEpisode != null) View.VISIBLE else View.INVISIBLE
         describe(centerPrevious, previousLabel)
+        centerPrevious.pressSinks()
+        centerNext.pressSinks()
         centerPrevious.setOnClickListener { previousEpisode?.let(onPlayEpisode) }
         caption(centerPreviousCaption, previousCaption.takeIf { previousEpisode != null })
         centerNext.visibility = if (nextEpisode != null) View.VISIBLE else View.INVISIBLE
