@@ -162,6 +162,9 @@ internal object TvBarSignals {
      * the caller does what Menu did before.
      */
     fun askAccountMenu(): Boolean = accountMenuAsked.subscriptionCount.value > 0 && accountMenuAsked.tryEmit(Unit)
+
+    /** The tabs' pill, one for every bar, so a page with a bar of its own takes it over where it stood. */
+    internal val highlight = TabHighlight()
 }
 
 /**
@@ -327,7 +330,7 @@ internal fun TvTopBar(
                     )
                 },
             ) {
-            val highlight = remember { TabHighlight() }
+            val highlight = TvBarSignals.highlight
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Tv.FocusClearance).tabHighlight(highlight, Tone.focusFill),
                 // The width the account's name used to take goes to the gaps, one gap between every item (user, 2026-11-25).
@@ -460,11 +463,8 @@ private fun BarTab(
         label = "barTabScale",
     )
     val ink by animateColorAsState(
-        when {
-            focused -> Tone.onFocusFill
-            selected -> Tone.text
-            else -> Tone.muted
-        },
+        // Off the pill; what the pill covers is drawn dark by [tabInk].
+        if (focused || selected) Tone.text else Tone.muted,
         Motion.standard(Motion.Fast),
         label = "barTabInk",
     )
@@ -498,13 +498,16 @@ private fun BarTab(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = ink, size = 20.dp)
+            Box(Modifier.tabInk(highlight, Tone.onFocusFill)) {
+                com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = ink, size = 20.dp)
+            }
             if (!compact || focused || selected) Text(
                 label,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
                 color = ink,
                 maxLines = 1,
+                modifier = Modifier.tabInk(highlight, Tone.onFocusFill),
             )
             if (badge > 0) {
                 Text(

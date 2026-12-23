@@ -152,7 +152,7 @@ first frame, no key is consumed, draw and layer phase only, no frames at rest.
 | Page or list step | `glideJumps(false)`: 180 ms, 48 dp at most, clipped to the list | slides | cut | Home, Chats, grids, Search, Downloads, Settings, series, Choose chats |
 | Shelf line joins, leaves, moves | `joinMotion()` on the line: fade 120 in, 80 out, place 160 ms. Never on cards: a layer each, at rest too | fades and moves | fades | Home shelf lines |
 | Tab change | `arrive(tab, dx = 48 dp)`: 180 ms from the tab's side, mirrored right to left | slides and fades | fades | the browser's pages |
-| Tab fill | `TabHighlight`: covers the new tab at once, the old end draws in over 120 ms | glides | at once | the top bar |
+| Tab fill | `TabHighlight`: the edge ahead reaches the new tab in 100 ms, the one behind settles at 230 ms (90 and 180 at Subtle); fades in and out over 120 ms entering and leaving the tabs | travels | travels, quicker | the top bar |
 | Page opens | `SlideUpPage` rises 24 dp; `arrive(page, dy = 24 dp)` in Settings, 180 ms | rises and fades | fades | detail, series, Settings pages |
 | Menu, dialog | `FloatingWindow`: `arrive(dy = 16 dp)`, 140 ms; out is a cut | rises and fades | fades | every floating window |
 | Account sheet | slides from the end | slides | fades | television top bar |
