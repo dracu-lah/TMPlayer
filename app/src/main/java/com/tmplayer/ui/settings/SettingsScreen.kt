@@ -2470,7 +2470,7 @@ fun SettingsScreen(
                             }
                         },
                         onChoose = onFreeUpSpace,
-                        landscape = touch && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480,
+                        landscape = !touch || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480,
                         onRetry = { scope.launch { refresh() } },
                         clearFocus = if (landOnClear) landing else null,
                         firstRowFocus = if (landOnRow) landing else null,

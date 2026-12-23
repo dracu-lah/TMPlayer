@@ -400,7 +400,7 @@ private fun NoticesScreen(onBack: () -> Unit) {
                 .padding(horizontal = if (touch) PhonePad.Side + 16.dp else Tv.SafeH),
             contentPadding = PaddingValues(
                 top = if (touch) 8.dp else Tv.SafeV,
-                bottom = if (touch) insets.calculateBottomPadding() + 32.dp else 0.dp,
+                bottom = if (touch) insets.calculateBottomPadding() + 32.dp else Tv.SafeV,
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
