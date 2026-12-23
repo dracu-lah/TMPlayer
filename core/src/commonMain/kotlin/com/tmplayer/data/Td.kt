@@ -1707,6 +1707,17 @@ object Td {
         scope.launch { tellNetworkType(td, force = true) }
     }
 
+    /**
+     * Every connection dropped and opened again, for a download whose bytes stopped (BG-1b). The
+     * network type told again and nothing else: [retryConnecting] also clears the banners.
+     */
+    fun reopenConnections(reason: String) {
+        val td = current ?: return
+        if (_auth.value !is AuthState.Ready) return
+        Logger.i(TAG, "reopening connections: $reason")
+        scope.launch { tellNetworkType(td, force = true) }
+    }
+
     private var lastWakeAtMs = 0L
     private var leftAtMs = 0L
 

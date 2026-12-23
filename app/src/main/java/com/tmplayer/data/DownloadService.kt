@@ -698,13 +698,19 @@ class DownloadService : Service() {
         // against a download that has stopped.
         val ticker = launch {
             var seen = landedAlready
+            val stall = DownloadStall(SystemClock.elapsedRealtime())
             while (isActive) {
                 delay(PROGRESS_INTERVAL_MS)
                 val done = Td.localDownloadedBytes(request.fileId)
                 if (done > seen) {
                     seen = done
                     lastByte[request.fileId] = SystemClock.elapsedRealtime()
+                    stall.byte(SystemClock.elapsedRealtime())
                 }
+                // Never while a video is open from the network: its own nudge rules (BG-1b).
+                val watching = holdReason == null && !TdByteWindow.anyStreaming() &&
+                    OfflineDownloads.active.value[request.fileId]?.stage == OfflineDownloads.Stage.Running
+                if (stall.due(SystemClock.elapsedRealtime(), watching)) Td.reopenConnections("a download is quiet")
                 ownRows { OfflineDownloads.sample(request.fileId, done) }
                 logProgress(done)
                 refresh()
