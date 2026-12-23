@@ -79,11 +79,42 @@ per form factor: `design/ux-system/index.html`.
   - One glide per layer. A new press adds its distance, held to one card (`Glide.RowMax` 138 dp;
     `Glide.PageMax` 48 dp down a page). A held key glides on every other step at most and rests within
     160 ms of the release. A long frame goes on from the time left.
-  - `GlideGate`, one per screen visit: two frames over 50 ms end a glide, three such glides running
-    make every later step a cut.
+  - `GlideGate`, one per screen visit (`GlideVisit`: a tab, a page; else the outermost `StepList`):
+    two frames over 50 ms end a glide, three such glides running make every later step a cut.
   - Reduce motion and the system's animations off make every step a cut. It is not a heavy effect:
     `Motion.heavy` never decides it.
-  - Not wired into the rows yet.
+  - Never wired by hand: `Modifier.glideJumps(horizontal)` (`GlideScroll.kt`) goes on the scrolling
+    component, hears each jump through nested scroll, and is nothing unless the device is a television
+    at Full with the system's animations on. A slow glide is noted in the performance log
+    (`glide cut on slow frames`, then `glide off for this visit`), so it is never off unseen.
+
+## Television: a list steps in one frame (`StepList.kt`)
+
+A `BringIntoViewSpec`'s `snap()` is dropped by `LazyColumn`, `LazyRow` and the lazy grids: they wrap
+the spec for sticky headers and pass on the distance alone (foundation 1.12,
+`LazyLayoutBringIntoViewSpec`), so the list sprang, laid out on every frame. Every lazy list a
+television shows stands in `StepList(state) { ... }` (`StepList { state -> }`, `StepGrid` where it has
+no state of its own), inside `EdgeStep` or its screen's rule: it takes the step itself with `scrollBy`
+and leaves the list's own scroll nothing to do. A list with a sticky header says its height
+(`stuck = { state.stuckSize(key) }`), or it springs again. A plain scrolling `Column` or `Row` needs none.
+
+## Television recipes (AN-1b, 2026-12-23)
+
+One each, in `Motion.kt`, `GlideScroll.kt` and `TabHighlight.kt`. Full: all. Subtle: short fades and
+the focus growth, no slides. Off, or the system's animations off: nothing. Focus is final on the
+first frame, no key is consumed, draw and layer phase only, no frames at rest.
+
+| Move | Recipe | Full | Subtle | Where |
+| --- | --- | --- | --- | --- |
+| Focus growth 1.04 | `rememberFocusScale`, `Motion.focus`: 120 ms in, 80 out | grows | grows | cards, grid tiles, chips, See all, Choose chats, detail discs |
+| Row step | `StepList`, `glideJumps(true)`, `overhang(rememberGlideRoom())`, the same room added to padding and `EdgeStep`: 160 ms, one card at most | slides | cut | Home rows, season chips, More like this, Cast |
+| Page or list step | `glideJumps(false)`: 180 ms, 48 dp at most, clipped to the list | slides | cut | Home, Chats, grids, Search, Downloads, Settings, series, Choose chats |
+| Shelf line joins, leaves, moves | `joinMotion()` on the line: fade 120 in, 80 out, place 160 ms. Never on cards: a layer each, at rest too | fades and moves | fades | Home shelf lines |
+| Tab change | `arrive(tab, dx = 48 dp)`: 180 ms from the tab's side, mirrored right to left | slides and fades | fades | the browser's pages |
+| Tab fill | `TabHighlight`: covers the new tab at once, the old end draws in over 120 ms | glides | at once | the top bar |
+| Page opens | `SlideUpPage` rises 24 dp; `arrive(page, dy = 24 dp)` in Settings, 180 ms | rises and fades | fades | detail, series, Settings pages |
+| Menu, dialog | `FloatingWindow`: `arrive(dy = 16 dp)`, 140 ms; out is a cut | rises and fades | fades | every floating window |
+| Account sheet | slides from the end | slides | fades | television top bar |
 
 ## Controls: press, state change, toggle (AN-1a, 2026-12-23)
 

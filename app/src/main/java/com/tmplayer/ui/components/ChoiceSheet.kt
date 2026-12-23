@@ -422,17 +422,19 @@ fun ColumnScope.ChoiceLazyList(state: LazyListState, content: LazyListScope.() -
     val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
     CompositionLocalProvider(LocalChoiceInset provides if (touch) PANEL_PAD_TOUCH else 20.dp) {
         EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch) {
-            LazyColumn(
-                state = state,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    // A lazy list cannot be measured without a bound: never let one reach past the screen's height.
-                    .heightIn(max = LocalConfiguration.current.screenHeightDp.dp)
-                    .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(state, ground, Tone.muted)),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = if (touch) 0.dp else Tv.FocusClearance),
-                verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
-                content = content,
-            )
+            StepList(state) {
+                LazyColumn(
+                    state = state,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        // A lazy list cannot be measured without a bound: never let one reach past the screen's height.
+                        .heightIn(max = LocalConfiguration.current.screenHeightDp.dp)
+                        .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(state, ground, Tone.muted)),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = if (touch) 0.dp else Tv.FocusClearance),
+                    verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
+                    content = content,
+                )
+            }
         }
     }
 }

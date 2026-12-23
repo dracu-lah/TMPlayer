@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -95,24 +96,28 @@ fun TmSwitch(
         disabledUncheckedBorderColor = Color.Transparent,
     )
     val on = animateFloatAsState(if (checked) 1f else 0f, Motion.fade(motion), label = "switchOn")
-    val track = Modifier.drawBehind {
-        val t = on.value
-        val fill = lerp(
-            if (enabled) colors.uncheckedTrackColor else colors.disabledUncheckedTrackColor,
-            if (enabled) colors.checkedTrackColor else colors.disabledCheckedTrackColor,
-            t,
-        )
-        val edge = lerp(
-            if (enabled) colors.uncheckedBorderColor else colors.disabledUncheckedBorderColor,
-            if (enabled) colors.checkedBorderColor else colors.disabledCheckedBorderColor,
-            t,
-        )
-        val box = Size(SWITCH_WIDTH.toPx(), SWITCH_HEIGHT.toPx())
-        val at = Offset((size.width - box.width) / 2, (size.height - box.height) / 2)
-        val round = CornerRadius(box.height / 2)
-        drawRoundRect(fill, at, box, round)
+    val track = Modifier.drawWithCache {
+        // Made with the size, not on every draw of the fade.
         val line = SWITCH_LINE.toPx()
-        drawRoundRect(edge, at + Offset(line / 2, line / 2), Size(box.width - line, box.height - line), CornerRadius((box.height - line) / 2), Stroke(line))
+        val stroke = Stroke(line)
+        onDrawBehind {
+            val t = on.value
+            val fill = lerp(
+                if (enabled) colors.uncheckedTrackColor else colors.disabledUncheckedTrackColor,
+                if (enabled) colors.checkedTrackColor else colors.disabledCheckedTrackColor,
+                t,
+            )
+            val edge = lerp(
+                if (enabled) colors.uncheckedBorderColor else colors.disabledUncheckedBorderColor,
+                if (enabled) colors.checkedBorderColor else colors.disabledCheckedBorderColor,
+                t,
+            )
+            val box = Size(SWITCH_WIDTH.toPx(), SWITCH_HEIGHT.toPx())
+            val at = Offset((size.width - box.width) / 2, (size.height - box.height) / 2)
+            val round = CornerRadius(box.height / 2)
+            drawRoundRect(fill, at, box, round)
+            drawRoundRect(edge, at + Offset(line / 2, line / 2), Size(box.width - line, box.height - line), CornerRadius((box.height - line) / 2), stroke)
+        }
     }
     val holds = motion != Effects.Full && onCheckedChange != null
     val holder = if (holds) {

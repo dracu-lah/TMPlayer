@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.theme.Motion
 import android.view.WindowManager
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -18,6 +20,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.tmplayer.ui.theme.Floating
 import com.tmplayer.ui.theme.LocalOnFloating
+
+/** How long a menu or a dialog takes to rise in on a television. */
+private const val PANEL_IN_MS = 140
 
 /**
  * The window every panel the app draws itself floats in: the television's prompts, menus and QR
@@ -82,6 +87,8 @@ fun FloatingWindow(
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
+                    // On a television a menu or a dialog rises softly into place; the dim is the window's own, flat.
+                    .then(if (Motion.television) Modifier.arrive(Unit, dy = 16.dp, ms = PANEL_IN_MS, first = true) else Modifier)
                     .then(if (ignoreRelease) Modifier.ignoreStrayRelease() else Modifier),
                 contentAlignment = Alignment.Center,
                 content = content,

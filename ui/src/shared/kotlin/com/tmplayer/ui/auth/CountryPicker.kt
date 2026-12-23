@@ -1,5 +1,6 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -139,25 +140,27 @@ fun CountryPicker(
                 )
             }
 
-            LazyColumn(column.fillMaxSize(), state = list) {
-                itemsIndexed(shown, key = { _, it -> it.iso }) { index, country ->
-                    val interactions = remember { MutableInteractionSource() }
-                    val focused by interactions.collectIsFocusedAsState()
-                    val lit = focused && !touch
-                    ListItem(
-                        leadingContent = {
-                            Text(country.flag, style = MaterialTheme.typography.titleLarge)
-                        },
-                        headlineContent = { Text(country.name, color = if (lit) Tone.onFocusFill else Tone.text) },
-                        trailingContent = { Text("+${country.dialCode}", color = if (lit) Tone.onFocusFill else Tone.muted) },
-                        colors = ListItemDefaults.colors(containerColor = if (lit) Tone.focusFill else Tone.background),
-                        // A row in a list of two hundred is a button whether or not it looks like
-                        // one, and a screen reader is told so here because nothing else says it.
-                        modifier = Modifier
-                            .then(if (index == (if (query.isEmpty()) start else 0)) Modifier.focusRequester(firstRow) else Modifier)
-                            .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { onPick(country) },
-                    )
-                    HorizontalDivider(color = Tone.outline)
+            StepList(list) {
+                LazyColumn(column.fillMaxSize(), state = list) {
+                    itemsIndexed(shown, key = { _, it -> it.iso }) { index, country ->
+                        val interactions = remember { MutableInteractionSource() }
+                        val focused by interactions.collectIsFocusedAsState()
+                        val lit = focused && !touch
+                        ListItem(
+                            leadingContent = {
+                                Text(country.flag, style = MaterialTheme.typography.titleLarge)
+                            },
+                            headlineContent = { Text(country.name, color = if (lit) Tone.onFocusFill else Tone.text) },
+                            trailingContent = { Text("+${country.dialCode}", color = if (lit) Tone.onFocusFill else Tone.muted) },
+                            colors = ListItemDefaults.colors(containerColor = if (lit) Tone.focusFill else Tone.background),
+                            // A row in a list of two hundred is a button whether or not it looks like
+                            // one, and a screen reader is told so here because nothing else says it.
+                            modifier = Modifier
+                                .then(if (index == (if (query.isEmpty()) start else 0)) Modifier.focusRequester(firstRow) else Modifier)
+                                .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { onPick(country) },
+                        )
+                        HorizontalDivider(color = Tone.outline)
+                    }
                 }
             }
         }

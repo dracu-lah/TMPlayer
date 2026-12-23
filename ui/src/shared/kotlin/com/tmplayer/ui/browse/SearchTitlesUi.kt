@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.StepList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,24 +120,27 @@ fun SearchTitlesRow(
 ) {
     if (hits.isEmpty()) return
     val whereToWatch = LocalStrings.current.searchWhereToWatch
-    LazyRow(
-        modifier = modifier.fillMaxWidth().testTag("search-titles-row"),
-        contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(hits, key = { "title-${it.title.onlineKey}" }) { hit ->
-            SearchTitleCard(
-                hit = hit,
-                chats = chats,
-                posterWidth = 44.dp,
-                modifier = Modifier
-                    .width(260.dp)
-                    .clip(RoundedCornerShape(Corner.Medium))
-                    .background(Tone.surface)
-                    // A title with no copy opens Where to watch, and says so to a screen reader.
-                    .clickable(onClickLabel = whereToWatch.takeIf { hit.best == null }) { onPick(hit) }
-                    .testTag("title-${hit.title.onlineKey}"),
-            )
+    StepList { stepState ->
+        LazyRow(
+            modifier = modifier.fillMaxWidth().testTag("search-titles-row"),
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            state = stepState,
+        ) {
+            items(hits, key = { "title-${it.title.onlineKey}" }) { hit ->
+                SearchTitleCard(
+                    hit = hit,
+                    chats = chats,
+                    posterWidth = 44.dp,
+                    modifier = Modifier
+                        .width(260.dp)
+                        .clip(RoundedCornerShape(Corner.Medium))
+                        .background(Tone.surface)
+                        // A title with no copy opens Where to watch, and says so to a screen reader.
+                        .clickable(onClickLabel = whereToWatch.takeIf { hit.best == null }) { onPick(hit) }
+                        .testTag("title-${hit.title.onlineKey}"),
+                )
+            }
         }
     }
 }

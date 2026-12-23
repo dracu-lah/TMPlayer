@@ -1,5 +1,8 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.rememberMotion
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VectorConverter
@@ -60,6 +63,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Tags tests find [SlideUpPage] and its scrim by. */
+/** How far a television's page rises as it opens. */
+private val TvRise = 24.dp
+
 const val SLIDE_UP_PAGE_TAG = "slide-up-page"
 const val SLIDE_UP_SCRIM_TAG = "slide-up-scrim"
 
@@ -486,6 +492,7 @@ fun SlideUpPage(
     state.noteExternalBack(backProgress)
 
     val canDrag = dragEnabled && !tv
+    val rises = tv && rememberMotion() == Effects.Full
     val latestAtTop by rememberUpdatedState(atTop)
     val density = LocalDensity.current
     val closeFlingVelocityPx = with(density) { SlideUpDefaults.CloseFlingVelocity.toPx() }
@@ -654,6 +661,11 @@ fun SlideUpPage(
                     val h = if (size.height > 0f) size.height else state.sheetHeightPx.toFloat()
                     translationY = state.currentTranslationY(h, backProgress)
                     alpha = state.currentSheetAlpha(backProgress)
+                    if (rises) {
+                        // Already open for focus on frame 1; only the layer comes up the last 24 dp.
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        if (!state.isClosing) translationY += TvRise.toPx() * (1f - state.openProgress)
+                    }
                     val cornerFraction = state.currentCornerFraction(h, backProgress)
                     when {
                         cornerFraction <= 0f -> {
@@ -680,7 +692,7 @@ fun SlideUpPage(
                 },
         ) {
             CompositionLocalProvider(LocalSlideUpScope provides slideScope) {
-                slideScope.content()
+                GlideVisit { slideScope.content() }
             }
         }
     }

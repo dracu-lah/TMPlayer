@@ -16,8 +16,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.Effects
+import com.tmplayer.data.PerfLog
 import com.tmplayer.ui.theme.Motion
-import com.tmplayer.ui.theme.rememberMotionAllowed
+import com.tmplayer.ui.theme.rememberMotion
 
 /**
  * "Jump first, glide after" (docs/agents/motion.md, Television). The list or page takes its final
@@ -74,6 +76,8 @@ class GlideGate {
         if (slow < SlowFrames) return false
         slow = 0
         slowRunning++
+        // Said in the performance log, so a glide that stops moving on a weak television is seen.
+        PerfLog.note(if (cut) "glide off for this visit after $slowRunning slow glides running" else "glide cut on slow frames ($slowRunning running)")
         return true
     }
 
@@ -205,7 +209,8 @@ class GlideState(val gate: GlideGate = GlideGate()) {
 @Composable
 fun rememberGlide(gate: GlideGate = remember { GlideGate() }): GlideState {
     val state = remember(gate) { GlideState(gate) }
-    val allowed = rememberMotionAllowed()
+    // A slide, so only at Full: Subtle has short fades and the focus growth alone.
+    val allowed = rememberMotion() == Effects.Full
     SideEffect { state.allowed = allowed }
     LaunchedEffect(state) { state.run() }
     return state
