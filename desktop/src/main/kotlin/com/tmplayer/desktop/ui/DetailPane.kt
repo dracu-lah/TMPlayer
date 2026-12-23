@@ -184,6 +184,7 @@ fun BoxScope.DetailPaneHost(state: ShellState) {
             .background(FloatingTone.scrim)
             .then(
                 if (open) {
+                    // no-press: the scrim behind the pane
                     Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,

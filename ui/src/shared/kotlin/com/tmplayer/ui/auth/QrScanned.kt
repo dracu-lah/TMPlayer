@@ -1,5 +1,7 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -275,6 +277,7 @@ fun QrRefreshButton(onRefresh: () -> Unit, modifier: Modifier = Modifier, onWhit
     androidx.compose.foundation.layout.Row(
         modifier
             .height(44.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(fill)
             .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) {

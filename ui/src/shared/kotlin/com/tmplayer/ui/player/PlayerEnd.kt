@@ -1,5 +1,7 @@
 package com.tmplayer.ui.player
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -302,6 +304,7 @@ private fun EndButton(label: String, onClick: () -> Unit, primary: Boolean, modi
     Box(
         modifier
             .heightIn(min = 48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(fill)
             .focusRingOnTv(focused, shape)
@@ -382,6 +385,7 @@ private fun EndTile(
     Column(
         Modifier
             .width(width)
+            .pressScale(interactions, Micro.PillPressScale)
             .then(if (entry != null) Modifier.focusRequester(entry) else Modifier)
             .testTag(playerEndTileTag(item))
             .clip(shape)

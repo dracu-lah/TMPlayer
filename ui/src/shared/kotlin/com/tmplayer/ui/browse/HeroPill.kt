@@ -149,6 +149,7 @@ fun HeroPill(
     }
     val indication = if (!tv) LocalIndication.current else null
     val clickModifier = if (onLongClick != null) {
+        // press: on the pill below
         Modifier.combinedClickable(
             interactionSource = interactions,
             indication = indication,
@@ -158,6 +159,7 @@ fun HeroPill(
             onLongClick = { play(Haptic.LongPress); onLongClick() },
         )
     } else {
+        // press: on the pill below
         Modifier.clickable(
             interactionSource = interactions,
             indication = indication,
@@ -188,7 +190,7 @@ fun HeroPill(
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .then(widthModifier)
             .heightIn(min = minHeight)
-            .then(if (tv) Modifier else Modifier.pressScale(interactions, Micro.PillPressScale))
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)

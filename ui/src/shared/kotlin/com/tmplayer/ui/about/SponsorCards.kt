@@ -153,6 +153,7 @@ private fun DismissX(label: String, onClick: () -> Unit, tv: Boolean) {
     Box(
         Modifier
             .size(size)
+            .pressScale(interactions)
             .clip(CircleShape)
             .background(if (focused) Tone.focusFill else Color.Transparent)
             .hoverable(interactions)

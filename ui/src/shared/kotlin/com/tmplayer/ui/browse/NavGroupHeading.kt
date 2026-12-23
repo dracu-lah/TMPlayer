@@ -71,6 +71,7 @@ fun NavGroupHeading(
             .then(
                 if (toggleable) {
                     Modifier
+                        // no-press: touch row: the ripple is the recipe
                         .clickable(role = Role.Button, onClickLabel = if (open) s.navFold else s.navUnfold, onClick = onToggle)
                         .semantics { stateDescription = if (open) s.navOpen else s.navFolded }
                 } else {

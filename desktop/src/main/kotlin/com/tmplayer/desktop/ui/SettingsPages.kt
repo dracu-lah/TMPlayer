@@ -344,6 +344,7 @@ internal fun PlaybackRows(
             .padding(top = 12.dp, bottom = 4.dp)
             .clip(foldShape)
             .rowStates(foldInteractions, foldShape, selected = false)
+            // no-press: desktop row: hover and ripple are the recipe
             .clickable(interactionSource = foldInteractions, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleAdvanced)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

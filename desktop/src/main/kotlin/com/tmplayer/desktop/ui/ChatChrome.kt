@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.Micro
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -312,10 +314,12 @@ internal fun RecentPanel(searches: List<String>, onPick: (String) -> Unit, onCle
             // No box round each: the panel already says these go together. The cross takes the one
             // search off the list; Clear takes them all.
             Row(Modifier.clip(CircleShape), verticalAlignment = Alignment.CenterVertically) {
+                val recentPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Row(
                     Modifier
+                        .pressScale(recentPress, Micro.PillPressScale)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button) { onPick(recent) }
+                        .clickable(interactionSource = recentPress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { onPick(recent) }
                         .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -324,12 +328,14 @@ internal fun RecentPanel(searches: List<String>, onPick: (String) -> Unit, onCle
                     Text(recent, style = MaterialTheme.typography.bodyMedium, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val removeLabel = "${s.commonRemove}: $recent"
+                val removePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
                     Modifier
                         .size(RECENT_REMOVE)
+                        .pressScale(removePress)
                         .clip(CircleShape)
                         .testTag("recent-remove")
-                        .clickable(role = Role.Button, onClickLabel = removeLabel) { onRemove(recent) }
+                        .clickable(interactionSource = removePress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = removeLabel) { onRemove(recent) }
                         .semantics { contentDescription = removeLabel },
                     contentAlignment = Alignment.Center,
                 ) {

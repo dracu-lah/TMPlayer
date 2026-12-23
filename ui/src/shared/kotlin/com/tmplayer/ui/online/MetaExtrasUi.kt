@@ -1,5 +1,7 @@
 package com.tmplayer.ui.online
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.overhang
 import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.rememberGlideRoom
@@ -455,6 +457,7 @@ fun TrailerPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .height(if (tv) 48.dp else 40.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(if (focused) Tone.focusFill else Color.Transparent)
             .border(1.dp, if (focused) Color.Transparent else Tone.muted.copy(alpha = 0.6f), CircleShape)
@@ -551,6 +554,7 @@ private fun PersonCard(person: MetaPerson, loadPhoto: Boolean) {
         Modifier
             .width(face + 16.dp)
             // A face is small in a row; a press shows it large, with the name and the part.
+            .pressScale(interactions, Micro.PillPressScale)
             .clickable(
                 interactionSource = interactions,
                 indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
@@ -641,6 +645,7 @@ private fun PersonEnlarged(person: MetaPerson, onClose: () -> Unit) {
                 Box(
                     Modifier
                         .size(40.dp)
+                        .pressScale(interactions)
                         .clip(CircleShape)
                         .background(if (focused) Tone.focusFill else Color.White.copy(alpha = 0.15f))
                         .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClose),
@@ -752,6 +757,7 @@ private fun KnownPoster(known: KnownTitle, onClick: () -> Unit, modifier: Modifi
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(shape)
                 .background(Tone.surfaceHigh)
                 .focusEdge(focused, shape)

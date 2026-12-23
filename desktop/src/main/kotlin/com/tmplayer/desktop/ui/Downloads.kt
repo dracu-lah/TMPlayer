@@ -1018,6 +1018,7 @@ private fun VideoRow(
                 .then(modifier)
                 .then(
                     if (onClick != null) {
+                        // no-press: desktop row: hover and ripple are the recipe
                         Modifier.clickable(interactionSource = interactions, indication = null, role = Role.Button) {
                             if (chorded) chorded = false else onClick()
                         }
@@ -1082,6 +1083,7 @@ private fun Thumb(item: MediaItem, pick: Pick? = null) {
                     .clip(CircleShape)
                     .background(if (pick.picked) Tone.accent else Color.Black.copy(alpha = 0.45f))
                     .border(1.5.dp, if (pick.picked) Tone.accent else Color.White, CircleShape)
+                    // no-press: a tick box on a picture
                     .toggleable(value = pick.picked, role = Role.Checkbox, onValueChange = pick.onPick)
                     .semantics { contentDescription = s.downloadsSelect },
                 contentAlignment = Alignment.Center,

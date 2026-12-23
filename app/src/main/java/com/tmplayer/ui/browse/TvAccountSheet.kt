@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.data.Effects
 import com.tmplayer.ui.components.EdgeStep
 import com.tmplayer.ui.theme.rememberMotion
@@ -429,6 +430,7 @@ private fun SheetRow(
             .fillMaxWidth()
             .height(TV_SHEET_ROW)
             .focusRequester(own)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(background)
             .focusRingOnTv(focused, shape)

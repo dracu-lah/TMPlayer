@@ -33,7 +33,6 @@ import androidx.tv.material3.Button as TvButton
 import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
 import androidx.tv.material3.LocalContentColor as TvContentColor
 import androidx.tv.material3.Text as TvText
-import com.tmplayer.data.Effects
 import com.tmplayer.data.FormFactor
 import com.tmplayer.ui.theme.Danger
 import com.tmplayer.ui.theme.FloatingTone
@@ -132,7 +131,7 @@ fun TmButton(
  *
  * TV Material's button grows 1.1 times under focus, so in a full width list, a dialog or a row of
  * buttons beside the screen's edge it spilled past its column and was cut. Here it never grows
- * ([FocusRole.Button]: no scale, a press sinks it to 0.98) and shows focus the way the recipe says:
+ * ([FocusRole.Button]: no scale, a press sinks it by [pressScale]) and shows focus the way the recipe says:
  * the fill swap alone (`Tone.focusFill`, in the colours the callers pass), plus a ring under High
  * contrast only ([focusRingOnTvButton]). TV Material's own focus border is switched off, so a
  * button never draws a fill and a ring at once.
@@ -157,7 +156,7 @@ private fun TvButtonBase(
     val asked = remember { AskedHeight() }
     TvButton(
         onClick = onClick,
-        modifier = modifier.focusRingOnTvButton(focused).layout { measurable, constraints ->
+        modifier = modifier.pressScale(interactions).focusRingOnTvButton(focused).layout { measurable, constraints ->
             asked.px = constraints.minHeight
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -165,7 +164,8 @@ private fun TvButtonBase(
         enabled = enabled,
         interactionSource = interactions,
         colors = colors,
-        scale = TvButtonDefaults.scale(focusedScale = 1f, pressedScale = if (rememberMotion() == Effects.Full) Motion.ButtonPressScale else 1f),
+        // The press is [pressScale]'s above, not TV Material's: one sink, and it plays on a short press.
+        scale = TvButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         // A control at rest is a step off the page, 1.2:1 in daylight: its edge is what makes it a button there.
         border = TvButtonDefaults.border(
             border = Border(ButtonEdge.stroke(enabled)),

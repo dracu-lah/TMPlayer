@@ -1,5 +1,7 @@
 package com.tmplayer.ui.trailer
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -430,6 +432,7 @@ private fun OverlayButton(icon: ImageVector, label: String, onClick: () -> Unit,
     Row(
         modifier
             .heightIn(min = 48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(if (focused) Tone.focusFill else Color.Black.copy(alpha = 0.6f))
             .clickable(

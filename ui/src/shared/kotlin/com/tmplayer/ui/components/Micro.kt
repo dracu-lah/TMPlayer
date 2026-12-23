@@ -1,5 +1,9 @@
 package com.tmplayer.ui.components
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.State
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -188,29 +192,77 @@ fun Modifier.detailTrailing(hoistedProgress: androidx.compose.runtime.State<Floa
 fun rememberLessMotion(): Boolean = rememberReducedMotion() || Motion.reduced
 
 /**
- * Sinks this to [depth] over [Motion.Fast] while [interactions] holds a press, and comes back up
- * without a bounce ([Micro.release]); the one press feel of the native apps (MI5), matching the web's.
- * [depth] is [Micro.PressScale] for a round icon button and [Micro.PillPressScale] for a pill. Only a
- * scale in the graphics layer, so nothing reflows. Nothing happens on a television (the focus
- * ring and scale say where the remote is, and a press that shrinks the focused tile reads as the
- * focus jumping) or where motion is not allowed ([rememberMotionAllowed]: Reduce motion, the
- * system's animations off). The clickable's ripple stays.
+ * How large a pressed control stands now, as a factor of its own size: [depth] while [interactions]
+ * holds a press, else 1. Down over [Motion.Fast], back on [Micro.release], and a press and release in
+ * one frame still goes all the way down and comes back. On a television the depth is [Motion.PressScale]
+ * for everything, and it also comes back after [TV_HELD_MS], since a held OK may open a menu that keeps
+ * the key up. Always 1 where motion is off. Multiply it into a tile's own focus scale, or use
+ * [pressScale]; read it in `graphicsLayer` only. It never touches the click.
+ */
+@Composable
+fun rememberPressSink(interactions: InteractionSource, depth: Float = Micro.PressScale): State<Float> {
+    val tv = LocalFocusStyle.current.tv || Motion.television
+    val full = rememberMotion() == Effects.Full
+    val to = if (tv) Motion.PressScale else depth
+    val scale = remember(interactions) { Animatable(1f) }
+    LaunchedEffect(interactions, to, full, tv) {
+        if (!full) {
+            scale.snapTo(1f)
+            return@LaunchedEffect
+        }
+        var down: Job? = null
+        var after: Job? = null
+        suspend fun comeBack() {
+            down?.join()
+            scale.animateTo(1f, Micro.release())
+        }
+        interactions.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    after?.cancel()
+                    down = launch { scale.animateTo(to, tween(Motion.Fast, easing = Motion.Standard)) }
+                    if (tv) {
+                        after = launch {
+                            down?.join()
+                            delay(TV_HELD_MS)
+                            comeBack()
+                        }
+                    }
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    after?.cancel()
+                    after = launch { comeBack() }
+                }
+            }
+        }
+    }
+    return scale.asState()
+}
+
+/** How long a television's press stays down with no release before it comes back by itself. */
+private const val TV_HELD_MS = 600L
+
+/**
+ * The one press feel of the native apps (MI5), matching the web's: a button, chip or card sinks to
+ * [depth] ([Micro.PressScale] for a round icon button, [Micro.PillPressScale] for a pill) and comes
+ * back without a bounce ([rememberPressSink]). A television takes [Motion.PressScale] whatever the
+ * depth (1.29.12), from the focused size. Only a scale in the graphics layer, so nothing reflows. Put it
+ * before the clip, fill and ring it is to carry with it. Nothing where motion is off.
  */
 @Composable
 fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.PressScale): Modifier {
-    if (LocalFocusStyle.current.tv) return this
-    val full = rememberMotion() == Effects.Full
-    val pressed by interactions.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = Micro.pressTarget(pressed, reduced = !full, depth = depth),
-        animationSpec = if (!full) snap() else if (pressed) tween(Motion.Fast, easing = Motion.Standard) else Micro.release(),
-        label = "press",
-    )
+    val sink = rememberPressSink(interactions, depth)
+    if (rememberMotion() != Effects.Full) return this
     return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        scaleX = sink.value
+        scaleY = sink.value
     }
 }
+
+/** [pressScale] on a television alone: a list row, which a finger or a pointer answers with its ripple. */
+@Composable
+fun Modifier.tvPressScale(interactions: InteractionSource): Modifier =
+    if (LocalFocusStyle.current.tv || Motion.television) pressScale(interactions) else this
 
 /**
  * An icon that changes in place: the old one shrinks and fades as the new one grows in, for a

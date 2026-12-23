@@ -1,5 +1,6 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -587,6 +588,7 @@ private fun PadKeyBody(
         modifier
             .size(size)
             .heightIn(min = size)
+            .pressScale(interactions)
             .background(if (focused && tv) Tone.focusFill else Tone.surface, shape)
             .focusRing(focused, shape)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button) {

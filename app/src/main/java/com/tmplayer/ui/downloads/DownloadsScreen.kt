@@ -1,5 +1,8 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.glideJumps
 import androidx.compose.foundation.focusGroup
@@ -2088,6 +2091,7 @@ private fun RowCard(
                 } else {
                     Modifier
                         .focusProperties { canFocus = dpadFocusable }
+                        .tvPressScale(interactions)
                         .combinedClickable(
                             interactionSource = interactions,
                             indication = LocalIndication.current,
@@ -2328,6 +2332,7 @@ internal fun DownloadCard(
                 Modifier
                     .weight(1f)
                     .tvFocusRing(interactions, RoundedCornerShape(Corner.Medium))
+                    .pressScale(interactions, Micro.PillPressScale)
                     .clip(RoundedCornerShape(Corner.Medium))
                     .combinedClickable(
                         interactionSource = interactions,
@@ -3011,6 +3016,7 @@ internal fun TvPill(
         Row(
             own
                 .height(Tv.CompactPill)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .background(background)
                 .focusRing(focused && !danger, CircleShape)

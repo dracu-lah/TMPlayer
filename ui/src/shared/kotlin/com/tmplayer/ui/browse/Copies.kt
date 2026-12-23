@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.data.Td
 import com.tmplayer.data.ChatRepository
@@ -284,6 +287,7 @@ internal fun VersionSelectChip(
     }
     Row(
         modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .widthIn(max = 240.dp)
             .semantics {
@@ -342,6 +346,7 @@ private fun CompactVersionsRow(
             .testTag(DETAIL_VERSIONS_ROW_TAG)
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(fill)
             .then(if (focused) Modifier else Modifier.border(1.dp, Tone.outline.copy(alpha = 0.55f), shape))
@@ -838,6 +843,7 @@ private fun CopyOption(
     )
     Row(
         modifier
+            .tvPressScale(interactions)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .clip(shape)
@@ -926,6 +932,7 @@ private fun CopySummary(summary: String, count: String, action: String, onClick:
     Row(
         Modifier
             .fillMaxWidth()
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             // Only the outline: a filled block here read as one more card on a page already made
             // of them. On a television the focus fill takes the outline's place.
@@ -971,6 +978,7 @@ internal fun CopyRow(
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(shape)
             .background(
                 when {

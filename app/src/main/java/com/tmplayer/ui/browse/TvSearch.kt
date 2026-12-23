@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.components.glideJumps
@@ -1015,6 +1017,7 @@ private fun MicOrb(onClick: () -> Unit, modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .size(64.dp)
+                .pressScale(interactions)
                 .clip(CircleShape)
                 .background(fill)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick),
@@ -1059,6 +1062,7 @@ private fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, p
                 scaleY = scale
             }
             .height(48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(fill)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
@@ -1082,6 +1086,7 @@ private fun ChatCard(chat: ChatSummary, reduced: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .width(112.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1125,6 +1130,7 @@ private fun PosterCard(
     Box(
         Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(RoundedCornerShape(12.dp))
             .border(if (focused) focusStrokeWidth(3.dp) else 0.dp, if (focused) Tone.accent else Color.Transparent, RoundedCornerShape(12.dp))
             .pageTile(pageTiles, group.key)

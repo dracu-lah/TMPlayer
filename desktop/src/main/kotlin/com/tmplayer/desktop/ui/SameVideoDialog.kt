@@ -46,6 +46,7 @@ internal fun SameVideoDialog(item: MediaItem, onPick: (MediaItem) -> Unit, onDis
                     found.isEmpty() -> Text(s.gridSameVideoNone, color = Tone.muted)
                     else -> found.forEach { card ->
                         val (label, detail) = sameVideoRow(card, s)
+                        // no-press: desktop row: hover and ripple are the recipe
                         Column(Modifier.fillMaxWidth().clickable { onPick(card) }.padding(vertical = 10.dp)) {
                             Text(label, style = MaterialTheme.typography.bodyLarge)
                             if (detail != null) Text(detail, color = Tone.muted, style = MaterialTheme.typography.bodySmall)

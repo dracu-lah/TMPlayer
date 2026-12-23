@@ -161,6 +161,7 @@ internal fun ChatInfoBody(info: ChatInfo?, title: String, photoFileId: Int, mini
             Modifier
                 .clip(RoundedCornerShape(12.dp))
                 // A thumb's 48 dp, though the words are shorter than that.
+                // no-press: a text link on a phone
                 .then(if (touch) Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = s.chatsInfoCopyUsername) { copy(context, "@$username", L.chatsInfoUsernameCopied) } else Modifier)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

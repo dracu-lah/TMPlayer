@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.joinMotion
 import com.tmplayer.ui.browse.homeSecondaryClick
 import androidx.compose.animation.core.animateFloatAsState
@@ -595,6 +597,7 @@ internal fun HomeRowsView(
                                             chat,
                                             width = 128.dp,
                                             modifier = Modifier
+                                                .pressScale(interactions, Micro.PillPressScale)
                                                 .clip(MaterialTheme.shapes.large)
                                                 .keyboardRing(interactions, MaterialTheme.shapes.large)
                                                 .homeSecondaryClick { edit?.open(row.key, row.title(s, titles)) }
@@ -609,6 +612,7 @@ internal fun HomeRowsView(
                                             folder,
                                             width = 128.dp,
                                             modifier = Modifier
+                                                .pressScale(interactions, Micro.PillPressScale)
                                                 .clip(MaterialTheme.shapes.large)
                                                 .keyboardRing(interactions, MaterialTheme.shapes.large)
                                                 .homeSecondaryClick { edit?.open(row.key, row.title(s, titles)) }
@@ -1139,6 +1143,7 @@ private fun StripArrow(icon: ImageVector, label: String, modifier: Modifier, alp
                 .size(STRIP_ARROW)
                 .graphicsLayer { this.alpha = alpha }
                 .focusProperties { canFocus = false }
+                .pressScale(interactions)
                 .clip(CircleShape)
                 .background(if (hovered) Tone.surfaceHigh else Tone.surfaceHigh.copy(alpha = 0.88f))
                 .border(1.dp, Tone.buttonEdge, CircleShape)
@@ -1272,6 +1277,7 @@ private fun SeeAllLink(label: String, description: String, onClick: () -> Unit) 
                 scaleX = scale
                 scaleY = scale
             }
+            .pressScale(interactions, Micro.PillPressScale)
             .hoverable(interactions)
             .clickable(interactionSource = interactions, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description }

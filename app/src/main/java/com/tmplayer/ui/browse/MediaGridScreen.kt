@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.rememberPressSink
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.fromSkeleton
 import com.tmplayer.ui.theme.rememberFocusScale
@@ -1818,6 +1822,7 @@ internal fun TouchMediaScaffold(
                     .frosted(FloatingTone.menu, CircleShape)
                     .border(floatingBorder(), CircleShape)
                     // The name is the way to the chat's info: its picture, username and description.
+                    // no-press: the header's title
                     .then(if (onChatInfo != null) Modifier.clickable(onClickLabel = LocalStrings.current.chatsInfoAbout, onClick = onChatInfo) else Modifier)
                     // The 36 dp picture 4 dp clear of the 44 dp pill all round its end.
                     .padding(start = 4.dp, end = 16.dp),
@@ -2216,10 +2221,12 @@ private fun TouchRecentSearches(
     ) {
         for (recent in searches) {
             // Plain words on the panel, no box each: the panel already says these go together.
+            val recentPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Row(
                 Modifier
+                    .pressScale(recentPress, Micro.PillPressScale)
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable(role = Role.Button) { onPick(recent) }
+                    .clickable(interactionSource = recentPress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { onPick(recent) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2403,6 +2410,7 @@ private fun SponsoredCard(
                         if (isTouch()) Modifier.weight(TOUCH_ART_SHARE) else Modifier.width(190.dp)
                         )
                         .aspectRatio(16f / 9f)
+                        .pressScale(mediaInteractions, Micro.PillPressScale)
                         .clip(RoundedCornerShape(Corner.Small))
                         .border(
                             3.dp,
@@ -2516,6 +2524,7 @@ private fun SponsoredButton(label: String, primary: Boolean, onClick: () -> Unit
         style = MaterialTheme.typography.bodyLarge,
         color = if (focused) Color.Black else Tone.text,
         modifier = Modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(background)
             .pressable(interactions, onClick)
@@ -2590,6 +2599,7 @@ private fun Pill(
                     scaleY = scale
                 }
                 .height(48.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .background(background)
                 .focusRing(focused, CircleShape)
@@ -2825,23 +2835,23 @@ internal fun VideoTile(
     val muted = Tone.muted
     val shape = RoundedCornerShape(Corner.Medium)
     val grownTo = focusScale
+    // The press, multiplied into the tile's own grow: one layer, one scale.
+    val sink = rememberPressSink(interactions, Motion.PressScale)
     val scale: () -> Float
     val ink: androidx.compose.ui.graphics.ColorProducer
     val ring: Modifier
     if (touch) {
         val focused by focusedState
-        val pressed by interactions.collectIsPressedAsState()
         val grown = animateFloatAsState(
             targetValue = when {
                 still -> 1f
                 focused -> grownTo
-                pressed -> Motion.PressScale
                 else -> 1f
             },
             animationSpec = Motion.standard(PRESS_MS),
             label = "tileScale",
         )
-        scale = { grown.value }
+        scale = { grown.value * sink.value }
         val inkState = animateColorAsState(if (focused) text else muted, Motion.standard(Motion.Fast), label = "tileInk")
         ink = remember(inkState) { androidx.compose.ui.graphics.ColorProducer { inkState.value } }
         val ringColor by animateColorAsState(if (focused) accent else Color.Transparent, Motion.standard(Motion.Fast), label = "tileRing")
@@ -2850,7 +2860,7 @@ internal fun VideoTile(
         // A short grow on a television (2026-12-23, the user asked for motion), read in the tile's own
         // layer alone, so no frame of it composes or lays anything out.
         val grown = rememberFocusScale(focusedState.value && !still, grownTo, "tvTileScale")
-        scale = remember(grown) { { grown.value } }
+        scale = remember(grown, sink) { { grown.value * sink.value } }
         ink = remember(focusedState, text, muted) { androidx.compose.ui.graphics.ColorProducer { if (focusedState.value) text else muted } }
         // Drawn only round the focused tile: a transparent ring was still a rounded stroke drawn
         // on every tile in view.
@@ -3077,6 +3087,7 @@ private fun ListRow(
                         Modifier
                     } else {
                         Modifier
+                            .tvPressScale(interactions)
                             .clip(RoundedCornerShape(Corner.Medium))
                             .background(if (focused) Tone.surfaceHigh else Color.Transparent)
                             .focusEdge(focused, RoundedCornerShape(Corner.Medium))
@@ -3352,7 +3363,9 @@ private fun tileTitle(item: MediaItem): String {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.longPressable(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier =
+    // no-press: the shared wrapper: its callers answer the press
     if (onLongClick == null) clickable(onClick = onClick)
+    // no-press: the shared wrapper
     else secondaryPress(onLongClick).combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
 /**
@@ -3367,7 +3380,9 @@ internal fun Modifier.holdOrPress(
     onClick: () -> Unit,
     onHold: (() -> Unit)?,
 ): Modifier =
+    // no-press: the shared wrapper
     if (onHold == null) pressable(interactions, onClick)
+    // no-press: the shared wrapper
     else holdable(interactions, onClick, onHold)
 
 /**

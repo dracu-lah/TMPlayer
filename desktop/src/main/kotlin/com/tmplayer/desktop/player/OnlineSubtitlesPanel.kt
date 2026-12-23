@@ -344,6 +344,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                             .overlayFocusRing(hitInteractions, RoundedCornerShape(8.dp))
+                            // no-press: desktop row: hover and ripple are the recipe
                             .clickable(interactionSource = hitInteractions, indication = LocalIndication.current, enabled = enabled, role = Role.Button) {
                                 if (hit.translateTo.isNotEmpty()) {
                                     if (online.submakerAsked(hit.translateTo)) begin(hit) else asking = hit

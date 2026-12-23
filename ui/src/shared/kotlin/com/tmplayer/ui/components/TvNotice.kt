@@ -157,6 +157,7 @@ fun TvNoticePill(label: String, kind: ToastKind, onClick: () -> Unit, modifier: 
     Box(
         modifier
             .padding(start = 4.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(RoundedCornerShape(50))
             .background(if (focused) Tone.focusFill else tint.copy(alpha = 0.22f))
             .clickable(interactionSource = interactions, indication = null, onClick = onClick)

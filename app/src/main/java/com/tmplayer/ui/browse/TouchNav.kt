@@ -1133,6 +1133,7 @@ private fun AccountMovedHint(open: Boolean, blocked: Boolean) {
                         .clip(RoundedCornerShape(14.dp))
                         .background(FloatingTone.dialog)
                         .border(floatingBorder(), RoundedCornerShape(14.dp))
+                        // no-press: a hint that goes at a tap
                         .clickable { gone = true }
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag(ACCOUNT_HINT_TAG),
@@ -1738,6 +1739,7 @@ internal fun PopoverRow(
             // The card's 20 dp corner less the 6 dp inset, so a filled row runs parallel to it.
             .clip(RoundedCornerShape(14.dp))
             .background(fill)
+            // press: the icon inside sinks
             .clickable(interactionSource = press, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

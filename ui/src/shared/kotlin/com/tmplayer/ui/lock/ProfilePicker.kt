@@ -1,5 +1,7 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -295,6 +297,7 @@ private fun ProfileTileView(
         modifier
             .width((size + 16.dp) * nameRoom())
             .longOk(enabled, onClick = onOpen, onLong = onOptions)
+            .pressScale(interactions, Micro.PillPressScale)
             .combinedClickable(
                 interactionSource = interactions,
                 indication = null,
@@ -376,6 +379,7 @@ private fun AddTile(size: Dp, enabled: Boolean, modifier: Modifier, onClick: () 
         modifier
             .width((size + 16.dp) * nameRoom())
             .longOk(enabled, onClick = onClick, onLong = onClick)
+            .pressScale(interactions, Micro.PillPressScale)
             .combinedClickable(
                 interactionSource = interactions,
                 indication = null,
@@ -524,6 +528,7 @@ fun ProfileButton(
     androidx.compose.foundation.layout.Row(
         modifier
             .heightIn(min = 48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(fill, shape)
             .focusRing(focused, shape, rest = rest)

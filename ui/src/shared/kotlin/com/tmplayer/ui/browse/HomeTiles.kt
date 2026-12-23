@@ -47,17 +47,17 @@ val HomeTileShape = RoundedCornerShape(Corner.Medium)
 
 /** A channel in My channels: its picture over its name. The caller adds the press and the hold. */
 @Composable
-fun HomeChannelTile(chat: ChatSummary, width: Dp, modifier: Modifier = Modifier, focused: State<Boolean>? = null) {
-    HomeSquareTile(chat.title, width, modifier, focused) { art ->
+fun HomeChannelTile(chat: ChatSummary, width: Dp, modifier: Modifier = Modifier, focused: State<Boolean>? = null, press: State<Float>? = null) {
+    HomeSquareTile(chat.title, width, modifier, focused, press) { art ->
         ChatAvatar(ChatBrief(chat.id, chat.title, chat.kind, chat.photoFileId, chat.miniThumbnail), art, shape = HomeTileShape)
     }
 }
 
 /** A Telegram folder: its emoji, or its icon's glyph, over its name. The caller adds the press and the hold. */
 @Composable
-fun HomeFolderTile(folder: ChatFolderSummary, width: Dp, modifier: Modifier = Modifier, focused: State<Boolean>? = null) {
+fun HomeFolderTile(folder: ChatFolderSummary, width: Dp, modifier: Modifier = Modifier, focused: State<Boolean>? = null, press: State<Float>? = null) {
     val (emoji, name) = FolderNames.split(folder.title)
-    HomeSquareTile(name, width, modifier, focused) { art ->
+    HomeSquareTile(name, width, modifier, focused, press) { art ->
         Box(Modifier.size(art).clip(HomeTileShape).background(Tone.surface), contentAlignment = Alignment.Center) {
             if (emoji != null) {
                 // A mark sized to its square, not text to read larger.
@@ -78,7 +78,7 @@ fun HomeFolderTile(folder: ChatFolderSummary, width: Dp, modifier: Modifier = Mo
  *   bold where the others are quiet. With motion off it stands grown at once.
  */
 @Composable
-private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused: State<Boolean>?, art: @Composable (Dp) -> Unit) {
+private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused: State<Boolean>?, press: State<Float>?, art: @Composable (Dp) -> Unit) {
     val on = focused?.value == true
     val grown = if (focused == null) {
         null
@@ -86,9 +86,11 @@ private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused:
         animateFloatAsState(if (on) Motion.TileGrow else 1f, Motion.focus(on, rememberMotion()), label = "homeTileGrow")
     }
     Column(
-        (if (grown == null) Modifier else Modifier.graphicsLayer {
-            scaleX = grown.value
-            scaleY = grown.value
+        // The grow and the press in one layer ([rememberPressSink]).
+        (if (grown == null && press == null) Modifier else Modifier.graphicsLayer {
+            val scale = (grown?.value ?: 1f) * (press?.value ?: 1f)
+            scaleX = scale
+            scaleY = scale
         }).then(modifier).width(width).padding(HomeTileInset),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),

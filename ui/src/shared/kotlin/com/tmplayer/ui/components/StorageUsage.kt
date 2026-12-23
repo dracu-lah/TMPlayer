@@ -439,7 +439,7 @@ private fun PartRow(
                 if (summary) {
                     Modifier
                 } else {
-                    Modifier.triStateToggleable(
+                    Modifier.tvPressScale(interactions).triStateToggleable(
                         state = state,
                         interactionSource = interactions,
                         indication = androidx.compose.foundation.LocalIndication.current,

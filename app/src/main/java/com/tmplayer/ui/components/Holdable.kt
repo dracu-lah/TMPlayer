@@ -49,6 +49,7 @@ fun Modifier.holdable(
     onHold: () -> Unit,
 ): Modifier {
     if (!FormFactor.isTv(LocalContext.current)) {
+        // no-press: the shared wrapper: its callers answer the press
         return secondaryPress(onHold).combinedClickable(
             interactionSource = interactionSource,
             indication = LocalIndication.current,
@@ -146,6 +147,7 @@ fun Modifier.secondaryPress(onSecondary: (() -> Unit)?): Modifier {
 fun Modifier.pressable(
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,
+// no-press: the shared wrapper
 ): Modifier = clickable(
     interactionSource = interactionSource,
     indication = if (FormFactor.isTv(LocalContext.current)) null else LocalIndication.current,

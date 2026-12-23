@@ -121,6 +121,7 @@ fun TmSwitch(
     }
     val holds = motion != Effects.Full && onCheckedChange != null
     val holder = if (holds) {
+        // no-press: the holder of a control at Off, where nothing moves
         modifier.toggleable(checked, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, holderRipple(), enabled, Role.Switch) { onCheckedChange?.invoke(it) }
             .minimumInteractiveComponentSize()
     } else {
@@ -147,6 +148,7 @@ fun TmCheckbox(
     val motion = rememberMotion()
     val holds = motion != Effects.Full && onCheckedChange != null
     val holder = if (holds) {
+        // no-press: the holder at Off
         modifier.toggleable(checked, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, holderRipple(), enabled, Role.Checkbox) { onCheckedChange?.invoke(it) }
             .minimumInteractiveComponentSize()
     } else {
@@ -168,6 +170,7 @@ fun TmTriStateCheckbox(
     val motion = rememberMotion()
     val holds = motion != Effects.Full && onClick != null
     val holder = if (holds) {
+        // no-press: the holder at Off
         modifier.triStateToggleable(state, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, holderRipple(), enabled, Role.Checkbox) { onClick?.invoke() }
             .minimumInteractiveComponentSize()
     } else {
@@ -189,6 +192,7 @@ fun TmRadioButton(
     val motion = rememberMotion()
     val holds = motion != Effects.Full && onClick != null
     val holder = if (holds) {
+        // no-press: the holder at Off
         modifier.selectable(selected, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, holderRipple(), enabled, Role.RadioButton) { onClick?.invoke() }
             .minimumInteractiveComponentSize()
     } else {

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.ui.components.tvPressScale
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -521,6 +522,7 @@ private fun RailItem(
                     false
                 }
             }
+            .tvPressScale(interactions)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Color.Transparent)
             .drawBehind {

@@ -160,8 +160,10 @@ fun VersionFooter(
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .then(
             if (tv) {
+                // no-press: the version line, text
                 Modifier.clickable(interactionSource = interactions, indication = null, role = Role.Button, onClickLabel = s.aboutVersionCopy, onClick = copier::copy)
             } else {
+                // no-press: the version line, text
                 Modifier.clickable(role = Role.Button, onClickLabel = s.aboutVersionCopy, onClick = copier::copy)
             },
         )
@@ -197,6 +199,7 @@ fun VersionFooter(
                 color = Tone.caution,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
+                    // no-press: the version line, text
                     .then(if (onUpdate != null) Modifier.clickable(role = Role.Button, onClick = onUpdate) else Modifier)
                     .padding(horizontal = 14.dp, vertical = 14.dp),
             )

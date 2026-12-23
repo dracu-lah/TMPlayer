@@ -123,6 +123,7 @@ fun QrEnlarged(
                     .fillMaxSize()
                     .background(GROUND)
                     // Anywhere closes it; the veil's refresh button and the close button take their own taps.
+                    // no-press: the scrim, not a control
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = leave)
                     .safeDrawingPadding(),
             ) {
@@ -133,6 +134,7 @@ fun QrEnlarged(
                         .padding(8.dp)
                         .size(48.dp)
                         .background(CLOSE_DISC, CircleShape)
+                        // no-press: the enlarged code itself
                         .clickable(onClickLabel = null, role = Role.Button, onClick = leave)
                         .semantics { contentDescription = s.commonClose },
                     contentAlignment = Alignment.Center,

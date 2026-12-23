@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
@@ -463,6 +465,7 @@ fun CopyCard(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .pressScale(interactions, Micro.PillPressScale)
                 .then(if (tag != null) Modifier.testTag(tag) else Modifier)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .semantics {
@@ -555,6 +558,7 @@ private fun CopyMoreButton(onClick: () -> Unit, tv: Boolean) {
             .padding(end = 4.dp)
             .size(48.dp)
             .testTag(COPY_MORE_TAG)
+            .pressScale(interactions)
             .clip(CircleShape)
             .background(
                 when {

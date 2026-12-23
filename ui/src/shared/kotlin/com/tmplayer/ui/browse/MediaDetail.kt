@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
 import com.tmplayer.ui.theme.trackedFor
@@ -632,6 +633,7 @@ fun DetailActionRow(row: DetailRow, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(shape)
             .background(background)
             .focusRing(focused, shape)

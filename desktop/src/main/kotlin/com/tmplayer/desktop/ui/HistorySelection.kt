@@ -128,6 +128,7 @@ internal fun TickBox(ticked: Boolean, modifier: Modifier = Modifier, onToggle: (
             .clip(CircleShape)
             .background(if (ticked) Tone.accent else Color.Black.copy(alpha = 0.55f))
             .border(2.dp, Color.White, CircleShape)
+            // no-press: a tick box
             .toggleable(value = ticked, role = Role.Checkbox, onValueChange = { onToggle() }),
         contentAlignment = Alignment.Center,
     ) {

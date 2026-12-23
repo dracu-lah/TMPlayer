@@ -563,6 +563,7 @@ internal fun ChatRow(
                 }
                 true
             }
+            // no-press: desktop row: hover and ripple are the recipe
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(horizontal = ChatRowInset, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

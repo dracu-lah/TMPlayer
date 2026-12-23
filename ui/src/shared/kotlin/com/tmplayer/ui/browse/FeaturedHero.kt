@@ -388,6 +388,7 @@ private fun Dot(
                     Modifier
                         .focusProperties { canFocus = focusable }
                         .clip(CircleShape)
+                        // no-press: a carousel dot
                         .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
                         .semantics {
                             contentDescription = label

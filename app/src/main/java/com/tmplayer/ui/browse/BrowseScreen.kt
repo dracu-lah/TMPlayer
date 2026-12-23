@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.rememberPressSink
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.fromSkeleton
 import com.tmplayer.ui.components.Glide
@@ -2220,6 +2224,7 @@ internal fun HeaderAction(
         if (!showLabel && !isTouch()) com.tmplayer.ui.components.FocusTip(focused, label)
         Row(
             Modifier
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .fadingFill(background, CircleShape)
                 .focusRing(focused, CircleShape)
@@ -2592,6 +2597,7 @@ private fun TvChip(chip: ChipSpec) {
     Row(
         Modifier
             .height(48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .fadingFill(background, CircleShape)
             .semantics {
@@ -2633,6 +2639,7 @@ internal fun PillButton(
         Row(
             Modifier
                 .height(48.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .fadingFill(background, CircleShape)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
@@ -3133,7 +3140,7 @@ internal fun ChatTile(
         Column(
             modifier
                 .height(tileHeight)
-                .focusGrow(focused, focusScale)
+                .focusGrow(focused, focusScale, rememberPressSink(interactions, Micro.PillPressScale))
                 .clip(RoundedCornerShape(Corner.Large))
                 .background(if (focused) Tone.surfaceHigh else Tone.surface)
                 .focusEdge(focused, RoundedCornerShape(Corner.Large))
@@ -3150,12 +3157,12 @@ internal fun ChatTile(
  * animations are off; the ring and the fill still say it.
  */
 @Composable
-private fun Modifier.focusGrow(focused: Boolean, scale: Float): Modifier {
+private fun Modifier.focusGrow(focused: Boolean, scale: Float, press: androidx.compose.runtime.State<Float>): Modifier {
     val still = rememberReducedMotion()
     val grown by rememberFocusScale(focused && !still, scale, "focusGrow")
     return graphicsLayer {
-        scaleX = grown
-        scaleY = grown
+        scaleX = grown * press.value
+        scaleY = grown * press.value
     }
 }
 
@@ -3212,7 +3219,7 @@ private fun ChatRow(
             .height(84.dp)
             // 1.02, not the tiles' 1.05: a row the width of the content grown by that much would
             // reach past the safe area.
-            .focusGrow(focused, ROW_FOCUS_SCALE)
+            .focusGrow(focused, ROW_FOCUS_SCALE, rememberPressSink(interactions, Micro.PillPressScale))
             .clip(RoundedCornerShape(Corner.Large))
             .background(if (focused) Tone.surfaceHigh else Tone.surface)
             .focusEdge(focused, RoundedCornerShape(Corner.Large))
@@ -3339,6 +3346,7 @@ private fun TouchChatRow(
             .heightIn(min = TOUCH_ROW_HEIGHT)
             // No clip and no background: the row sits on the window, so a press ripples across
             // the whole width of the screen the way a phone's list rows do.
+            .tvPressScale(interactions)
             .holdable(interactionSource = interactions, onClick = onClick, onHold = onHold),
         supportingContent = {
             M3Text(
