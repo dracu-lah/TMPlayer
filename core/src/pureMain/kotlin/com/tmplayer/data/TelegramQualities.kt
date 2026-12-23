@@ -94,6 +94,23 @@ object TelegramQualities {
     fun fileFor(fresh: MediaItem, height: Int): Int =
         if (height == 0) fresh.fileId else fresh.qualities.firstOrNull { it.height == height }?.fileId ?: fresh.fileId
 
+    /**
+     * Which file of [fresh], a message just read, a stored row of [storedFileId] and [sizeBytes] is
+     * of. The size is asked first, since an old id can be another copy's number now: the upload or
+     * the copy of that size, the stored id if it is among them. With no copy of that size (or the
+     * size unknown) the stored id if the message has it, else the upload.
+     */
+    fun storedFileOf(fresh: MediaItem, storedFileId: Int, sizeBytes: Long): Int {
+        val held = listOf(fresh.fileId to fresh.sizeBytes) + fresh.qualities.map { it.fileId to it.sizeBytes }
+        val ofSize = held.filter { sizeBytes > 0 && it.second == sizeBytes }
+        return (ofSize.ifEmpty { held }.firstOrNull { it.first == storedFileId } ?: ofSize.firstOrNull())?.first
+            ?: fresh.fileId
+    }
+
+    /** The size of the upload or copy [fileId] of [fresh], 0 when the message does not say. */
+    fun sizeOf(fresh: MediaItem, fileId: Int): Long =
+        if (fileId == fresh.fileId) fresh.sizeBytes else fresh.qualities.firstOrNull { it.fileId == fileId }?.sizeBytes ?: 0
+
     /** Bytes a second the video needs to play as it arrives, from its size and length; 0 unknown. */
     fun rate(sizeBytes: Long, durationSec: Int): Long =
         if (sizeBytes <= 0 || durationSec <= 0) 0 else sizeBytes / durationSec

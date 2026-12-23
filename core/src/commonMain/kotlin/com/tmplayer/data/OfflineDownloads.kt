@@ -471,8 +471,12 @@ object OfflineDownloads {
                 .getOrDefault(LocalFileAvailability.Missing)
             val record = runCatching { settings.downloadRecord(request.chatId, request.messageId) }.getOrNull()
             if (record?.localPath != null) return@mapNotNull null
-            if (availability == LocalFileAvailability.Complete && record != null) return@mapNotNull null
-            val done = runCatching { Td.localDownloadedBytes(request.fileId) }.getOrDefault(0L)
+            // The stored id may name another, whole file in this session: nothing said of it is
+            // believed unless its size is the video's.
+            val proven = runCatching { Td.fileIdProven(request.fileId, request.sizeBytes) }.getOrDefault(false)
+            if (availability == LocalFileAvailability.Complete && proven && record != null) return@mapNotNull null
+            val fits = runCatching { Td.fileIdFits(request.fileId, request.sizeBytes) }.getOrDefault(false)
+            val done = if (fits) runCatching { Td.localDownloadedBytes(request.fileId) }.getOrDefault(0L) else 0L
             request.fileId to Progress(
                 request = request,
                 downloadedBytes = done,

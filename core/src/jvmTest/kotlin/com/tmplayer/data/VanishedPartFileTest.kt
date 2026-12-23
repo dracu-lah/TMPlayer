@@ -1,0 +1,238 @@
+package com.tmplayer.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+
+/**
+ * A stored file id names a file of the run that wrote it. After a restart the same number can name
+ * a thumbnail or somebody else's video, and a record read through it left the real part file with
+ * no name: the sweep deleted a half watched video. With no proof of which file a record means,
+ * nothing is deleted.
+ */
+class VanishedPartFileTest {
+    private val dir = Files.createTempDirectory("tm-vanish").toFile()
+    private val store = SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME))
+    private val settings = SettingsStore(store)
+    private val root = dir.resolve("tdlib").apply { mkdirs() }
+    private val telegram = FakeTelegram()
+
+    @After
+    fun tearDown() {
+        telegram.uninstall()
+        OfflineDownloads.resetForTest()
+    }
+
+    /**
+     * One run of TDLib: what each file id names in this run. [currentFileId] is Td's own rule (any
+     * bytes under the stored id make it right); [provenFileId] answers only for a message it has.
+     */
+    private class Run(val files: Map<Int, File>, val ofMessage: Map<Long, Int>) : TdFiles {
+        override suspend fun currentFileId(chatId: Long, messageId: Long, storedFileId: Int): Int {
+            if (localDownloadedBytes(storedFileId) > 0) return storedFileId
+            return ofMessage[messageId] ?: storedFileId
+        }
+        override suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long) = ofMessage[messageId]
+        override suspend fun deleteFile(fileId: Int) { val _ = files[fileId]?.delete() }
+        override suspend fun localDownloadedBytes(fileId: Int) = files[fileId]?.length() ?: 0L
+        override suspend fun localPathAnyway(fileId: Int) = files[fileId]?.takeIf { it.isFile }?.absolutePath
+    }
+
+    private fun file(path: String, bytes: Int) = File(root, path).apply {
+        parentFile.mkdirs()
+        writeBytes(ByteArray(bytes))
+        setLastModified(System.currentTimeMillis() - 3_600_000)
+    }
+
+    private fun item(id: Int, message: Long, size: Long = 2_000_000) = MediaItem(
+        chatId = 7, messageId = message, fileId = id, title = "Harbour", sizeBytes = size,
+        durationSec = 60, mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+    )
+
+    private fun rules(
+        td: TdFiles,
+        settings: SettingsStore = this.settings,
+        busy: Set<Int> = emptySet(),
+        rule: CacheRule = CacheRule.OneVideo,
+    ) = WatchCacheRules(settings, { root }, td, busy = { busy }, sparePlaying = false, rule = { rule })
+
+    private suspend fun remember(id: Int, message: Long) = settings.rememberCachedVideo(item(id, message), "Chat")
+
+    private suspend fun cached() = settings.cachedVideosNow().map { it.messageId }.toSet()
+
+    @Test
+    fun `a half watched video survives a restart whose file ids name other files`() = runBlocking {
+        val part = file("temp/75", 424_000)
+        rules(Run(mapOf(1425 to part), mapOf(1L to 1425))).claim(item(1425, 1L), "Chat")
+        // The next run gave 1425 to a thumbnail, and the video is 88 now.
+        val thumb = file("thumbnails/75.jpg", 12_000)
+        val _ = rules(Run(mapOf(1425 to thumb, 88 to part), mapOf(1L to 88))).sweep()
+        assertTrue("the part file is still there", part.exists())
+    }
+
+    @Test
+    fun `a paused download survives a sweep that runs before the queue was read`() = runBlocking {
+        val part = file("temp/76", 900_000)
+        settings.saveDownloadQueue(listOf(DownloadRequest.from(item(12, 2L), "Chat")), database = "db")
+        val _ = rules(Run(mapOf(12 to part), mapOf(2L to 12))).sweep()
+        assertTrue("the part file is still there", part.exists())
+    }
+
+    @Test
+    fun `playing another video never deletes the file a stale id names now`() = runBlocking {
+        val part = file("temp/77", 424_000)
+        rules(Run(mapOf(1425 to part), mapOf(1L to 1425))).claim(item(1425, 1L), "Chat")
+        val other = file("videos/kept.mkv", 700_000)
+        val run = Run(mapOf(1425 to other, 88 to part, 90 to file("temp/78", 10)), mapOf(1L to 88, 3L to 90))
+        rules(run).claim(item(90, 3L), "Chat")
+        assertTrue("somebody else's file", other.exists())
+        assertEquals("the old cached video went", false, part.exists())
+    }
+
+    @Test
+    fun `a record whose message does not answer stops the sweep and is kept`() = runBlocking {
+        remember(5, 1L)
+        val part = file("temp/80", 1_000)
+        val old = file("videos/old.mkv", 2_000)
+        assertEquals(0L, rules(Run(mapOf(5 to file("thumbnails/a.jpg", 10), 9 to part), emptyMap())).sweep())
+        assertTrue(part.exists() && old.exists())
+        assertEquals(setOf(1L), cached())
+    }
+
+    @Test
+    fun `a queued video whose message does not answer stops the sweep`() = runBlocking {
+        settings.saveDownloadQueue(listOf(DownloadRequest.from(item(12, 2L), "Chat")), database = "db")
+        val old = file("videos/old.mkv", 2_000)
+        assertEquals(0L, rules(Run(emptyMap(), emptyMap())).sweep())
+        assertTrue(old.exists())
+    }
+
+    /** The settings store, unreadable. */
+    private class Failing(private val real: DataStore<Preferences>) : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow { throw IOException("unreadable") }
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = real.updateData(transform)
+    }
+
+    @Test
+    fun `a store that cannot be read deletes nothing`() = runBlocking {
+        val old = file("videos/old.mkv", 2_000)
+        assertEquals(0L, rules(Run(emptyMap(), emptyMap()), settings = SettingsStore(Failing(store))).sweep())
+        assertTrue(old.exists())
+    }
+
+    @Test
+    fun `a queue that cannot be read deletes nothing`() = runBlocking {
+        val old = file("videos/old.mkv", 2_000)
+        val _ = store.updateData { it.toMutablePreferences().apply { set(intPreferencesKey("download_queue"), 1) } }
+        assertEquals(0L, rules(Run(emptyMap(), emptyMap())).sweep())
+        assertTrue(old.exists())
+    }
+
+    @Test
+    fun `with everything proven a file nobody names still goes`() = runBlocking {
+        val part = file("temp/81", 1_000)
+        remember(5, 1L)
+        settings.saveDownloadQueue(listOf(DownloadRequest.from(item(12, 2L), "Chat")), database = "db")
+        val queued = file("temp/82", 1_000)
+        val old = file("videos/old.mkv", 2_000)
+        assertTrue(rules(Run(mapOf(9 to part, 13 to queued), mapOf(1L to 9, 2L to 13))).sweep() > 0)
+        assertTrue(part.exists() && queued.exists())
+        assertEquals(false, old.exists())
+    }
+
+    @Test
+    fun `an unproven record is forgotten by a claim and a clear without a delete`() = runBlocking {
+        for (clear in listOf(false, true)) {
+            remember(5, 1L)
+            val named = file("videos/named$clear.mkv", 500)
+            val run = Run(mapOf(5 to named, 90 to file("temp/90", 10)), mapOf(3L to 90))
+            if (clear) {
+                val _ = rules(run).evictAllBut(setOf(90))
+            } else {
+                rules(run).claim(item(90, 3L), "Chat")
+            }
+            assertTrue(named.exists())
+            assertTrue(1L !in cached())
+        }
+        // Clear runs the sweep after it, which may take the forgotten bytes once they are old; this
+        // file was just written, so only a delete on the stale id's word could remove it.
+        remember(5, 1L)
+        val named = file("videos/cleared.mkv", 500).apply { setLastModified(System.currentTimeMillis()) }
+        val _ = rules(Run(mapOf(5 to named), emptyMap())).clearAll()
+        assertTrue(named.exists())
+        assertTrue(1L !in cached())
+    }
+
+    @Test
+    fun `an unproven record the queue is fetching is not forgotten`() = runBlocking {
+        remember(5, 1L)
+        rules(Run(emptyMap(), emptyMap()), busy = setOf(5)).evictAllBut(90)
+        val _ = rules(Run(emptyMap(), emptyMap()), busy = setOf(5)).clearAll()
+        assertEquals(setOf(1L), cached())
+    }
+
+    @Test
+    fun `an unproven record is left alone by the cap`() = runBlocking {
+        remember(5, 1L)
+        val named = file("videos/named.mkv", 500)
+        assertEquals(0L, rules(Run(mapOf(5 to named), emptyMap()), rule = CacheRule.UnderCap(1)).evictOverCap(1))
+        assertTrue(named.exists())
+        assertEquals(setOf(1L), cached())
+    }
+
+    private val upload = item(100, 1L, size = 1_000).copy(
+        qualities = listOf(TelegramQuality(101, 854, 480, "h264", 300), TelegramQuality(102, 1280, 720, "h264", 600)),
+    )
+
+    @Test
+    fun `the stored file of a message is the upload or the copy the row was of`() {
+        assertEquals("the upload by id", 100, TelegramQualities.storedFileOf(upload, 100, 1_000))
+        assertEquals("a copy by id", 101, TelegramQualities.storedFileOf(upload, 101, 300))
+        assertEquals("the upload by size", 100, TelegramQualities.storedFileOf(upload, 7, 1_000))
+        assertEquals("a copy by size", 102, TelegramQualities.storedFileOf(upload, 7, 600))
+        assertEquals("an old id that is another copy's now", 101, TelegramQualities.storedFileOf(upload, 100, 300))
+        assertEquals("unknown size", 100, TelegramQualities.storedFileOf(upload, 7, 0))
+        assertEquals("the copy is gone", 100, TelegramQualities.storedFileOf(upload, 7, 450))
+    }
+
+    @Test
+    fun `an id is proven by its size or by the message, and by nothing else`() = runBlocking {
+        val thumb = file("thumbnails/b.jpg", 12_000)
+        telegram.whole(12, thumb)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, file("temp/88", 1_000))
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        assertEquals(88, Td.provenFileId(7, 2, 88, 2_000_000))
+        assertEquals("a stale id naming a small file", 88, Td.provenFileId(7, 2, 12, 2_000_000))
+        assertEquals("size unknown: the message is asked", 88, Td.provenFileId(7, 2, 12, 0))
+        assertNull("no answer", Td.provenFileId(7, 9, 12, 2_000_000))
+        assertNull("no message", Td.provenFileId(0, 0, 12, 0))
+    }
+
+    @Test
+    fun `a restored row whose id names a whole small file is kept, paused and empty`() = runBlocking {
+        for (recorded in listOf(false, true)) {
+            OfflineDownloads.resetForTest()
+            telegram.whole(12, file("thumbnails/c.jpg", 12_000))
+            telegram.install()
+            val video = item(12, 2L)
+            if (recorded) settings.noteDownload(video, "Chat")
+            settings.saveDownloadQueue(listOf(DownloadRequest.from(video, "Chat")), database = "db")
+            OfflineDownloads.restore(settings, database = "db")
+            val row = OfflineDownloads.active.value[12]
+            assertEquals("recorded $recorded", OfflineDownloads.Stage.Paused, row?.stage)
+            assertEquals("recorded $recorded", 0L, row?.downloadedBytes)
+        }
+    }
+}

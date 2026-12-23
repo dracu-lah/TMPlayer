@@ -9,14 +9,14 @@ import java.io.File
  * Telegram, or runs past a switch, takes its session through [Td.sessionFor], bound to its
  * profile; a session taken any other way, or a helper that acts on whatever client is live
  * (`Td.deleteFile`, `Td.cancelDownload...`, `Td.myId`, `Td.logOut`, `Td.localDownloadedBytes`,
- * `Td.currentFileId`, `Td.trimStorage`, `Td.dropStalledDownload`, `Td.clearPicturesAndPreviews`), could be the next profile's.
+ * `Td.currentFileId`, `Td.provenFileId`, `Td.trimStorage`, `Td.dropStalledDownload`, `Td.clearPicturesAndPreviews`), could be the next profile's.
  * Every source set of :core, :ui, :desktop and :app but the tests is scanned; each use left is
  * listed below with how many there are and why they are safe. A new one fails here until it
  * goes through [Td.sessionFor] or is listed with its reason.
  */
 class TdSessionPolicyTest {
 
-    private val uses = Regex("""awaitConnectedSessionOrNull\(|awaitConnectedSession\(\)|awaitAuthorizedSession\(\)|\b[Tt]d\.(deleteFile|cancelDownload\w*|myId|downloadFileInBackground|logOut|localDownloadedBytes|currentFileId|trimStorage|dropStalledDownload|clearPicturesAndPreviews)\(""")
+    private val uses = Regex("""awaitConnectedSessionOrNull\(|awaitConnectedSession\(\)|awaitAuthorizedSession\(\)|\b[Tt]d\.(deleteFile|cancelDownload\w*|myId|downloadFileInBackground|logOut|localDownloadedBytes|currentFileId|provenFileId|trimStorage|dropStalledDownload|clearPicturesAndPreviews)\(""")
 
     private val screenRead = "a read for the screen on screen, in the shell keyed on the open profile"
     private val desktopScreen = "a press or a read on the desktop's screen of the open profile; the window's state is built again on a switch (B2)"
@@ -55,7 +55,7 @@ class TdSessionPolicyTest {
         "core/src/commonMain/kotlin/com/tmplayer/data/StorageLedger.kt" to (1 to "Free up space's clear of pictures, pressed on the screen of the open profile"),
         "core/src/commonMain/kotlin/com/tmplayer/data/SavedMessagesBackup.kt" to (1 to "this account's id, read on the owner's session (sessionFor)"),
         "core/src/commonMain/kotlin/com/tmplayer/data/Td.kt" to (6 to "the waits themselves, and sessionFor over them"),
-        "core/src/commonMain/kotlin/com/tmplayer/data/WatchCacheRules.kt" to (4 to "the watch cache's claims, sweep and clear over the open profile's own folder; a sweep or clear stops when the open profile changes (stamp checked before the walk and each delete)"),
+        "core/src/commonMain/kotlin/com/tmplayer/data/WatchCacheRules.kt" to (5 to "the watch cache's claims, sweep and clear over the open profile's own folder, its ids proven from that client; a sweep or clear stops when the open profile changes (stamp checked before the walk and each delete)"),
         "core/src/commonMain/kotlin/com/tmplayer/player/TdByteWindow.kt" to (2 to "the player's byte window on its own client, a read and fresh-delete cancel that close with the player"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/DesktopDownloads.kt" to (11 to "the desktop's download queue: each request carries its stamp and rows (DownloadStamps), its fetch takes Td.sessionFor, its cancels and byte reads are of rows a switch stops (stopForSwitch), and TDLib's copy is deleted only while its owner may act"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/DesktopStorage.kt" to (1 to "the housekeeping trim after sign in, of the open profile's own cache; a switch builds the window that runs it again"),
@@ -99,7 +99,7 @@ class TdSessionPolicyTest {
     private fun counted(line: String): Boolean {
         val t = line.trim()
         if (t.startsWith("//") || t.startsWith("*")) return false
-        if (listOf("fun await", "fun deleteFile", "fun cancelDownload", "fun myId", "fun logOut", "fun localDownloadedBytes", "fun currentFileId", "fun trimStorage", "fun dropStalledDownload", "fun clearPicturesAndPreviews").any { it in t }) return false
+        if (listOf("fun await", "fun deleteFile", "fun cancelDownload", "fun myId", "fun logOut", "fun localDownloadedBytes", "fun currentFileId", "fun provenFileId", "fun trimStorage", "fun dropStalledDownload", "fun clearPicturesAndPreviews").any { it in t }) return false
         return uses.containsMatchIn(t)
     }
 

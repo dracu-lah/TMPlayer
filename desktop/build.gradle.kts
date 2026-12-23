@@ -144,6 +144,8 @@ if (providers.gradleProperty("tmDevTools").isPresent) kotlin.sourceSets.main { k
 
 // The Android promo build's demo library (plain Kotlin over :core), for the desktop's promo shots.
 kotlin.sourceSets.test { kotlin.srcDir("../app/src/promo/shared") }
+// The fake TDLib client, shared with core and app tests.
+kotlin.sourceSets.test { kotlin.srcDir("../core/src/testShared/kotlin") }
 
 // The tests ask for less motion themselves (Motion.reduced); the machine's own setting stays out
 // of them, since the macOS and Windows CI runners have animations off and Linux has none.
@@ -570,6 +572,7 @@ dependencies {
     implementation(libs.sentry)
     runtimeOnly(libs.slf4j.nop)
 
+    testImplementation(libs.asm)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     // ComposeUiTest: the browse keyboard and the player's mouse driven off screen.

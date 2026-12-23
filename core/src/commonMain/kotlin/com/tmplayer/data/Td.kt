@@ -2007,6 +2007,29 @@ object Td {
         return size == sizeBytes
     }
 
+    /**
+     * The file of a stored row in this session, or null while that cannot be shown. A delete, a
+     * move or "this file is accounted for" decided from a stored id needs this, since the same
+     * number can name a thumbnail or another video after a restart. The stored id is taken on its
+     * own word only when the size is known, it has bytes and [fileIdFits]; else the message is
+     * asked. Null when the message is gone or does not answer in time, and when the size is
+     * unknown and the message holds several copies.
+     */
+    suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long): Int? {
+        if (fileIdProven(storedFileId, sizeBytes) && localDownloadedBytes(storedFileId) > 0) return storedFileId
+        val fresh = (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item ?: return null
+        if (sizeBytes <= 0L && fresh.qualities.isNotEmpty()) return null
+        return TelegramQualities.storedFileOf(fresh, storedFileId, sizeBytes)
+    }
+
+    /** [fileIdFits] with nothing taken on trust: false while the size or the client is missing. */
+    suspend fun fileIdProven(fileId: Int, sizeBytes: Long): Boolean =
+        sizeBytes > 0L && current != null && fileIdFits(fileId, sizeBytes)
+
+    /** Whether a queued row's file may be fetched and moved into Downloads under its stored id. */
+    suspend fun mayFetchAs(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Boolean =
+        fileIdProven(fileId, sizeBytes) || provenFileId(chatId, messageId, fileId, sizeBytes) == fileId
+
     /** How much of a file is already on disk, whether or not the download ever finished. */
     suspend fun localDownloadedBytes(fileId: Int): Long {
         val td = current ?: return 0L
