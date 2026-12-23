@@ -9,7 +9,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -101,13 +100,14 @@ import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.TvChoiceRow
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.keepScrollInSheet
-import com.tmplayer.ui.components.rememberLessMotion
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.LocalOnFloating
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
@@ -209,7 +209,7 @@ interface PlayerMoreHost {
  * television's menu in the middle of the screen.
  *
  * Docked to the end edge (the left in a right-to-left language), full height, 360 dp across and
- * 400 dp on a television, sliding in over [Motion.Fast] (a fade with less motion asked for). A
+ * 400 dp on a television, sliding in in as [Motion.Role.Part] (a fade with less motion asked for). A
  * phone held upright has no room beside the picture, so there it is the phone's bottom sheet at
  * full width, the same pages inside. Turning the phone with it open moves it between the two and
  * keeps the page.
@@ -383,18 +383,21 @@ class PlayerMorePanel(
 
     @Composable
     private fun SidePanel(current: Page, state: MutableTransitionState<Boolean>, room: androidx.compose.ui.unit.Dp) {
-        val still = rememberLessMotion()
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val width = min(if (host.tv) TV_WIDTH else PHONE_WIDTH, room * 0.9f)
-        val fade = tween<Float>(Motion.Fast)
-        val slide = tween<androidx.compose.ui.unit.IntOffset>(Motion.Fast)
+        val level = rememberMotion()
+        val still = level != Effects.Full
+        val fade = Motion.enter<Float>(Motion.Role.Part, level)
+        val fadeAway = Motion.leave<Float>(Motion.Role.Part, level)
+        val slide = Motion.enter<androidx.compose.ui.unit.IntOffset>(Motion.Role.Part, level)
+        val slideAway = Motion.leave<androidx.compose.ui.unit.IntOffset>(Motion.Role.Part, level)
         AnimatedVisibility(visibleState = state, enter = EnterTransition.None, exit = ExitTransition.None) {
             Box(Modifier.fillMaxSize()) {
                 // Outside the panel: a light shade, so the video playing still reads, and a tap there closes.
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .animateEnterExit(enter = fadeIn(fade), exit = fadeOut(fade))
+                        .animateEnterExit(enter = fadeIn(fade), exit = fadeOut(fadeAway))
                         .background(Color.Black.copy(alpha = SCRIM_ALPHA))
                         .pointerInput(Unit) { detectTapGestures { close() } },
                 )
@@ -404,7 +407,7 @@ class PlayerMorePanel(
                         .align(Alignment.CenterEnd)
                         .animateEnterExit(
                             enter = if (still) fadeIn(fade) else slideInHorizontally(slide) { if (rtl) -it else it },
-                            exit = if (still) fadeOut(fade) else slideOutHorizontally(slide) { if (rtl) -it else it },
+                            exit = if (still) fadeOut(fadeAway) else slideOutHorizontally(slideAway) { if (rtl) -it else it },
                         )
                         .width(width)
                         .fillMaxHeight()
@@ -449,11 +452,12 @@ class PlayerMorePanel(
 
     @Composable
     private fun ColumnScope.Pages(current: Page) {
+        val level = rememberMotion()
         AnimatedContent(
             targetState = current,
             modifier = Modifier.weight(1f, fill = false),
             transitionSpec = {
-                val fade = tween<Float>(Motion.Fast)
+                val fade = Motion.enter<Float>(Motion.Role.Fade, level)
                 fadeIn(fade) togetherWith fadeOut(fade)
             },
             label = "morePage",
@@ -997,7 +1001,7 @@ private fun KeyRow(key: String, does: String, modifier: Modifier) {
     val focused by interactions.collectIsFocusedAsState()
     val background by animateColorAsState(
         targetValue = if (focused) Tone.surfaceHigh else Color.Transparent,
-        animationSpec = tween(140),
+        animationSpec = Motion.enter(Motion.Role.Fade, rememberMotion()),
         label = "keyRow",
     )
     Column(

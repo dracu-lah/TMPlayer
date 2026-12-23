@@ -1,7 +1,6 @@
 package com.tmplayer.desktop.player
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,6 +49,7 @@ import com.tmplayer.platform.Logger
 import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -314,10 +314,10 @@ private fun SeekCard(time: String, positionMs: Long, modifier: Modifier) {
     val nearest = picture != null && !picture.exact
     val target = if (nearest) NEAR_ALPHA else 1f
     val fade = remember { Animatable(0f) }
+    val motion = rememberMotion()
     LaunchedEffect(showPicture, target) {
         if (!showPicture) fade.snapTo(0f)
-        else if (Motion.reduced) fade.snapTo(target)
-        else fade.animateTo(target, tween(Motion.Fast))
+        else fade.animateTo(target, Motion.enter(Motion.Role.Fade, motion))
     }
     Box(
         modifier

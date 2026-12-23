@@ -158,6 +158,7 @@ class DownloadJob : JobService() {
         AndroidTransferNotifier.ensureChannel(this)
         return notificationBuilder(this, AndroidTransferNotifier.CHANNEL_ID, OldAndroid.IMPORTANCE_LOW)
             .setSmallIcon(R.drawable.ic_stat_download)
+            // profile-notifications: a fixed sentence, it names no video and no chat
             .setContentTitle(L.notifyDownloadingForLater)
             .setContentIntent(AndroidTransferNotifier.openDownloads(this))
             .setOnlyAlertOnce(true)

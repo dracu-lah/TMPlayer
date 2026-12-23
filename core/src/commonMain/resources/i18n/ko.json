@@ -1515,6 +1515,7 @@
     "shown_toast": "채팅과 저장한 메시지가 다시 표시됩니다"
   },
   "home": {
+    "add_folder": "폴더 추가",
     "channel_recent": "최근 추가됨",
     "choose_channels": "채널 선택",
     "edit": "홈 편집",
@@ -1531,6 +1532,7 @@
     "first_more": "채팅에 별표하면 여기에 줄이 생깁니다. 보기 시작한 동영상은 맨 위에서 기다립니다.",
     "first_open_saved": "저장한 메시지 열기",
     "first_title": "첫 동영상을 넣어 보세요",
+    "folder_in_telegram": "Telegram의 폴더: {name}",
     "loading_rows": "영상을 불러오는 중",
     "migration_backup": "설정 -> 정보 및 도움말 -> 백업에서 설정을 백업한 다음, GitHub에서 새 org.tmplayer 앱을 내려받아 복원하세요.",
     "migration_no_updates": "이 앱은 더 이상 업데이트를 받지 않아요.",
@@ -2830,6 +2832,7 @@
     "pieces_first_missing": "{total}개 중 파트 1이 이 채팅에 없어요. 이 영상은 {total}개 파트로 나뉘어 있고 첫 파트부터만 재생돼요.",
     "pieces_up_to": "{total}개 중 파트 {number}이(가) 이 채팅에 없어서 그 앞까지만 재생돼요.",
     "pip_not_for_this_file": "PIP(화면 속 화면)는 MP4와 MOV 영상에서 쓸 수 있어요",
+    "pip_off_for_app": "시스템 설정에서 TMPlayer의 PIP 모드가 꺼져 있습니다",
     "play": "재생",
     "play_anyway": "그래도 재생",
     "play_from_start": "처음부터 재생",

@@ -138,8 +138,8 @@ service worker stream, and relaying bytes is ruled out by Telegram's terms).
 - `ChoosingEngine.swift` implements `ExternalPlaybackEngine` (`ios/kit/.../VideoEngine.kt`) and answers
   for the engine playing; `NativePlaybackEngine` hands it to `android.app.IosExternalPlayback`
   (`ui/src/iosStandIns`), which the Android player reaches through `hasAirPlay`,
-  `showAirPlayPicker`, `pictureInPictureRefusal` (`LegacyApiCompat.kt`, with iOS twins in
-  `AndroidSystemOnIos.kt`; Android answers false or null) and the activity's
+  `showAirPlayPicker`, `pictureInPictureAllowed`, `pictureInPictureRefusal` (`LegacyApiCompat.kt`, with iOS twins in
+  `AndroidSystemOnIos.kt`; Android has no AirPlay and reads the app's picture in picture switch) and the activity's
   `enterPictureInPictureMode`, `setPictureInPictureParams` (the "Picture in picture when leaving"
   setting reaches `canStartPictureInPictureAutomaticallyFromInline`) and `onPictureInPictureModeChanged`.
 - Rules: the AirPlay line is left out where the chat restricts saving (and until that is known),

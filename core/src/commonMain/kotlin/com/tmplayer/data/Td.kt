@@ -870,9 +870,10 @@ object Td {
             _sensitiveOption.value = AccountSensitive.BLURRED
             speedLimitedAt = 0L
             folders.cancel()
+            // First: an empty list that still reads as an answer would forget the folder rows on Home.
+            _foldersRead.value = false
             _folders.value = emptyList()
             foldersGone.value = emptySet()
-            _foldersRead.value = false
             _mainListPosition.value = 0
             cachedMyId = 0L
             // Cancelled with the rest of the generation: a client closed while the primer is

@@ -24,6 +24,9 @@ class WayOutSourceTest {
         "SponsorThanks.kt" to "SupportButton(s.supportThanksDone, onDone",
         "SupportCards.kt" to "SupportButton(s.commonClose, onClose",
         "EnginePopover.kt" to "ChoicePopover(",
+        "FolderIconDialog.kt" to "HeroPill(s.commonDone, onDone",
+        // A remote only: Back closes it, a Close button was taken out on purpose (AS-1).
+        "TvAccountSheet.kt" to "onDismissRequest = close",
         "QrEnlarged.kt" to "contentDescription = s.commonClose",
         // Pages: a finger gets the round Back or Close, a remote has Back.
         "ListPage.kt" to "FloatingBackButton(",

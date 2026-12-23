@@ -1515,6 +1515,7 @@
     "shown_toast": "Discussions et Messages enregistrés sont de retour"
   },
   "home": {
+    "add_folder": "Ajouter un dossier",
     "channel_recent": "Ajouts récents",
     "choose_channels": "Choisir les chaînes",
     "edit": "Modifier l’accueil",
@@ -1531,6 +1532,7 @@
     "first_more": "Mettez une étoile à une discussion pour lui donner une rangée ici. Les vidéos commencées attendent en haut.",
     "first_open_saved": "Ouvrir Messages enregistrés",
     "first_title": "Ajoutez votre première vidéo",
+    "folder_in_telegram": "Dossier dans Telegram : {name}",
     "loading_rows": "Chargement de vos vidéos",
     "migration_backup": "Sauvegardez vos réglages dans Réglages -> À propos et aide -> Sauvegarder, puis téléchargez la nouvelle appli org.tmplayer depuis GitHub pour les restaurer.",
     "migration_no_updates": "Cette appli ne recevra plus de mises à jour.",
@@ -2830,6 +2832,7 @@
     "pieces_first_missing": "La partie 1 sur {total} n'est pas dans cette discussion. Cette vidéo est découpée en {total} parties et ne se lit qu'à partir de la première.",
     "pieces_up_to": "La partie {number} sur {total} n'est pas dans cette discussion, donc la vidéo se lit jusqu'à elle.",
     "pip_not_for_this_file": "L'image dans l'image fonctionne avec les vidéos MP4 et MOV",
+    "pip_off_for_app": "Picture-in-picture est désactivé pour TMPlayer dans les paramètres du système",
     "play": "Lecture",
     "play_anyway": "Lire quand même",
     "play_from_start": "Lire depuis le début",

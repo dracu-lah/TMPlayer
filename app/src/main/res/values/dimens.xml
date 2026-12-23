@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The words under the player's buttons and discs. -->
+    <dimen name="player_label_text">11sp</dimen>
+    <dimen name="player_caption_text">12sp</dimen>
+</resources>

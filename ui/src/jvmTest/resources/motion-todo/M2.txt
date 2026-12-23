@@ -1,7 +1,2 @@
-# M2: bare motion left before MS-1. Only shrinks; delete with the task.
-webapp/src/screens/series.css 1
-webapp/src/styles.css 41
-webapp/src/tv/tv.css 2
-webapp/src/ui/feedback.css 3
-webapp/src/ui/motion.ts 1
-webapp/src/ui/sponsor.css 1
+# M2: left after the web moved over: the two older curves of styles.css. Only shrinks; delete with them.
+webapp/src/styles.css 2

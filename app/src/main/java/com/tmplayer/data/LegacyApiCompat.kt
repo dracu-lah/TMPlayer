@@ -1,12 +1,15 @@
 package com.tmplayer.data
 
+import android.app.AppOpsManager
 import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
 import androidx.annotation.ChecksSdkIntAtLeast
+import com.tmplayer.i18n.L
 
 // The app installs down to Android 6 (API 23) for the older televisions, the Fire TV Stick 4K on
 // Fire OS 6 among them. These are the Android 7 and 8 calls the app makes in more than one place,
@@ -60,6 +63,17 @@ fun Context.hasPictureInPicture(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
+/**
+ * False where picture in picture is switched off for this app in the system's settings (an app-op,
+ * Android 8 and later), so that nothing offers a gesture the system will refuse.
+ */
+@Suppress("DEPRECATION")
+fun Context.pictureInPictureAllowed(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.O || runCatching {
+        getSystemService(AppOpsManager::class.java)
+            .checkOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(true)
+
 /** AirPlay is iOS's: the More panel's row exists there alone (WP-31, AndroidSystemOnIos.kt has the iOS answer). */
 @Suppress("unused")
 fun Context.hasAirPlay(): Boolean = false
@@ -78,10 +92,10 @@ fun Context.showAirPlayPicker(): Boolean = false
 
 /**
  * Why a refused picture in picture request cannot be done, in words, where the reason is known:
- * only iOS has one (a file of mpv's, not Apple's player's). Android refuses without saying, as before.
+ * switched off for the app here, a file of mpv's on iOS. Any other refusal says nothing.
  */
-@Suppress("unused")
-fun Context.pictureInPictureRefusal(): String? = null
+fun Context.pictureInPictureRefusal(): String? =
+    if (pictureInPictureAllowed()) null else L.playerPipOffForApp
 
 /**
  * Whether a scale or a move set on the views around [videoView] carries the video with it, which

@@ -19,14 +19,63 @@ export const subtleMotion = () => typeof document !== 'undefined' && document.do
 /** `behavior` for a scroll the page starts itself: it glides, or jumps where motion is reduced. */
 export const scrollBehavior = (): ScrollBehavior => (reducedMotion() || subtleMotion() ? 'auto' : 'smooth')
 
+/** A role's length from the CSS ("small-in", "deeper-in"): the television, Subtle and Off set their own under the same name. */
+export function roleMs(name: string): number {
+    if (typeof document === 'undefined') return 0
+    return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--${name}`)) || 0
+}
+
+/** The system's one curve. */
+export const settle = (): string => getComputedStyle(document.documentElement).getPropertyValue('--settle').trim() || 'linear'
+
 /**
  * A part that just changed (a page, a swapped icon) arrives: it fades in and travels from `from`. Subtle fades only, Off and
  * reduced motion do nothing. Nothing is left on the element afterwards, and it never delays a press.
  */
-export function arrive(el: Element, from: Keyframe, ms: number) {
+export function arrive(el: Element, from: Keyframe, role: string) {
     if (reducedMotion() || typeof el.animate !== 'function') return
-    const subtle = subtleMotion()
-    el.animate([subtle ? { opacity: 0 } : { opacity: 0, ...from }, { opacity: 1, translate: '0 0', scale: '1' }], { duration: subtle ? 100 : ms, easing: 'cubic-bezier(0, 0, 0, 1)' })
+    el.animate([subtleMotion() ? { opacity: 0 } : { opacity: 0, ...from }, { opacity: 1, translate: '0 0', scale: '1' }], { duration: roleMs(role), easing: settle() })
+}
+
+/** `Motion.Role`'s spring: critically damped, stiffness 911 (a 220 ms settle). */
+const OMEGA = Math.sqrt(911)
+
+/**
+ * Where a spring that never overshoots stands, `ms` after being let go `from` px short of its place with `velocity` px/s
+ * (towards larger values). Exported for its test.
+ */
+export function springAt(from: number, velocity: number, ms: number): number {
+    const s = ms / 1000
+    return (from + (velocity + OMEGA * from) * s) * Math.exp(-OMEGA * s)
+}
+
+/**
+ * After a finger: `el` goes from `from` px to `to` px down the page, starting at the finger's speed. Nothing moves at Off
+ * or under reduced motion; there the caller's own style is the last word at once.
+ */
+export function letGo(el: Element, from: number, to: number, velocity: number): Animation | null {
+    if (reducedMotion() || !roleMs('let-go-in') || typeof el.animate !== 'function') return null
+    const frames: Keyframe[] = []
+    const away = from - to
+    let ms = 0
+    for (; ms < 600; ms += 16) {
+        // A throw past the place stops on it: no bounce.
+        let left = springAt(away, velocity, ms)
+        if (left * away < 0) left = 0
+        frames.push({ transform: `translateY(${(to + left).toFixed(1)}px)` })
+        if (ms > 0 && Math.abs(left) < 0.5) break
+    }
+    frames.push({ transform: `translateY(${to}px)` })
+    return el.animate(frames, { duration: ms + 16 })
+}
+
+/** A menu in the middle of the window grows out of `owner`, the card or heading it was asked from, and goes back there. */
+export function growFrom(menu: HTMLElement, owner: Element | null | undefined) {
+    if (!owner?.isConnected) return void (menu.style.transformOrigin = '')
+    const r = owner.getBoundingClientRect()
+    const within = (v: number, max: number) => Math.round(Math.max(0, Math.min(max, v)))
+    // offset*: the menu's own place, before the scale it starts at.
+    menu.style.transformOrigin = `${within(r.left + r.width / 2 - menu.offsetLeft, menu.offsetWidth)}px ${within(r.top + r.height / 2 - menu.offsetTop, menu.offsetHeight)}px`
 }
 
 /** How long a hero holds one page before the next (Motion.HeroAdvanceMs): the web's carousel and its television. */

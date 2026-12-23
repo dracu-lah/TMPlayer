@@ -1515,6 +1515,7 @@
     "shown_toast": "Chats y Mensajes guardados volvieron"
   },
   "home": {
+    "add_folder": "Agregar una carpeta",
     "channel_recent": "Agregado recientemente",
     "choose_channels": "Elegir canales",
     "edit": "Editar Inicio",
@@ -1531,6 +1532,7 @@
     "first_more": "Marca un chat con estrella para darle una fila aquí. Los videos que empiezas esperan arriba.",
     "first_open_saved": "Abrir Mensajes guardados",
     "first_title": "Consigue tu primer video",
+    "folder_in_telegram": "Carpeta en Telegram: {name}",
     "loading_rows": "Cargando tus videos",
     "migration_backup": "Haz una copia de seguridad de tus ajustes en Configuración -> Acerca de y ayuda -> Hacer copia de seguridad y luego descarga la nueva app org.tmplayer desde GitHub para restaurarlos.",
     "migration_no_updates": "Esta app ya no recibirá actualizaciones.",
@@ -2830,6 +2832,7 @@
     "pieces_first_missing": "La parte 1 de {total} no está en este chat. Este video está dividido en {total} partes y solo se reproduce desde la primera.",
     "pieces_up_to": "La parte {number} de {total} no está en este chat, así que el video se reproduce hasta ahí.",
     "pip_not_for_this_file": "Imagen en imagen funciona para videos MP4 y MOV",
+    "pip_off_for_app": "La pantalla en pantalla está desactivada para TMPlayer en los ajustes del sistema",
     "play": "Reproducir",
     "play_anyway": "Reproducir de todos modos",
     "play_from_start": "Reproducir desde el inicio",

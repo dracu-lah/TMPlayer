@@ -111,7 +111,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         }
     }
     private val hideVolumeWarning = Runnable {
-        volumeWarning.animate().alpha(0f).setDuration(FADE_MS).withEndAction { volumeWarning.visibility = View.GONE }.start()
+        volumeWarning.moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { volumeWarning.visibility = View.GONE }.start()
     }
     private val warningRule = VolumeWarningRule()
 
@@ -244,7 +244,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         val shown = spinner.visibility == View.VISIBLE
         when {
             !waiting -> spinner.visibility = View.GONE
-            controlsUp -> if (handOver && shown) spinner.postDelayed(hideSpinner, PlayerControls.FADE_IN_MS) else spinner.visibility = View.GONE
+            controlsUp -> if (handOver && shown) spinner.postDelayed(hideSpinner, Motion.length(Motion.Role.Part, spinner.shownMotion(), entering = true).toLong()) else spinner.visibility = View.GONE
             shown -> Unit
             // The disc was spinning here a moment ago: no beat of nothing between the two.
             handOver -> showSpinner.run()
@@ -255,7 +255,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     // ---- text ---------------------------------------------------------------------------------
 
     private val hideNote = Runnable {
-        note.animate().alpha(0f).setDuration(FADE_MS).withEndAction { note.visibility = View.GONE }.start()
+        note.moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { note.visibility = View.GONE }.start()
     }
 
     /**
@@ -416,7 +416,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     // ---- zoom --------------------------------------------------------------------------------
 
     private val hideZoom = Runnable {
-        zoomChip.animate().alpha(0f).setDuration(FADE_MS).withEndAction { zoomChip.visibility = View.GONE }.start()
+        zoomChip.moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { zoomChip.visibility = View.GONE }.start()
     }
 
     /**
@@ -695,7 +695,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         private var pace = 1f
         private var ticker: ValueAnimator? = null
         private val hide = Runnable {
-            animate().alpha(0f).setDuration(FADE_MS).withEndAction {
+            moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction {
                 visibility = GONE
                 stop()
             }.start()
@@ -711,10 +711,9 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             visibility = VISIBLE
             contentDescription = L.playerSeekSeconds(totalSeconds)
             if (ticker == null && !Motion.reduced && systemAnimatorsEnabled(context)) {
-                ticker = ValueAnimator.ofFloat(0f, 1f).apply {
+                ticker = ValueAnimator.ofFloat(0f, 1f).linear().apply {
                     duration = CHEVRON_CYCLE_MS
                     repeatCount = ValueAnimator.INFINITE
-                    interpolator = LinearInterpolator()
                     addUpdateListener { invalidate() }
                     start()
                 }
@@ -781,14 +780,14 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = 12f * density
+            textSize = playerSp(com.tmplayer.data.FormFactor.isTv(context), 12f) * density
             typeface = Typeface.DEFAULT_BOLD
         }
         private val rect = RectF()
         private var fraction = 0f
         private var brightness = true
         private val hide = Runnable {
-            animate().alpha(0f).setDuration(FADE_MS).withEndAction { visibility = GONE }.start()
+            moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { visibility = GONE }.start()
         }
 
         /** The part of the level over 100 per cent: yellow, so a lift above the device's maximum is not read as plain volume. */
@@ -803,13 +802,11 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
         private fun mixTo(target: Float, animate: Boolean) {
             mixAnimator?.cancel()
-            val ms = VolumeWarning.crossfadeMs(Motion.reduced || !systemAnimatorsEnabled(context))
-            if (!animate || ms == 0 || yellowMix == target) {
+            if (!animate || !fullMotion() || yellowMix == target) {
                 yellowMix = target
                 return
             }
-            mixAnimator = ValueAnimator.ofFloat(yellowMix, target).apply {
-                duration = ms.toLong()
+            mixAnimator = ValueAnimator.ofFloat(yellowMix, target).on(this, Motion.Role.Fade).apply {
                 addUpdateListener { yellowMix = it.animatedValue as Float; invalidate() }
                 start()
             }
@@ -888,12 +885,12 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         /** How to scrub finer, or the slower rate the finger is at ([FineScrub]). */
         private val rateLine = TextView(context).apply {
             setTextColor(0xB3FFFFFF.toInt())
-            textSize = 12f
+            textSize = playerSp(com.tmplayer.data.FormFactor.isTv(context), 12f)
             gravity = Gravity.CENTER
         }
         private var shownRate = 1f
         private val hide = Runnable {
-            animate().alpha(0f).setDuration(FADE_MS).withEndAction { visibility = GONE }.start()
+            moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { visibility = GONE }.start()
         }
 
         init {
@@ -914,10 +911,10 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             if (rate != shownRate) {
                 shownRate = rate
                 // A small pop as the rate changes, so the slowing is felt in the eye as well.
-                if (!com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(root.context)) {
+                if (rateLine.fullMotion()) {
                     rateLine.scaleX = 1.15f
                     rateLine.scaleY = 1.15f
-                    rateLine.animate().scaleX(1f).scaleY(1f).setDuration(FADE_MS / 2).start()
+                    rateLine.moveTo(Motion.Role.Small, entering = true).scaleX(1f).scaleY(1f).start()
                 }
                 haptic(confirm = false)
             }
@@ -1002,13 +999,12 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             label.text = text
             tickView.visibility = if (tick) VISIBLE else GONE
             tickView.animate().cancel()
-            // The tick pops in on a small overshoot; with less motion asked for it is just there.
-            val moving = !com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(root.context)
+            // The tick grows into place; with less motion asked for it is just there.
+            val moving = root.fullMotion()
             if (tick && moving) {
-                tickView.scaleX = 0.4f
-                tickView.scaleY = 0.4f
-                tickView.animate().scaleX(1f).scaleY(1f).setDuration(TICK_MS)
-                    .setInterpolator(android.view.animation.OvershootInterpolator(2.5f)).start()
+                tickView.scaleX = Motion.SmallFrom
+                tickView.scaleY = Motion.SmallFrom
+                tickView.moveTo(Motion.Role.Small, entering = true).scaleX(1f).scaleY(1f).start()
             } else {
                 tickView.scaleX = 1f
                 tickView.scaleY = 1f
@@ -1055,12 +1051,11 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
                 if (before?.isAttachedToWindow == true) before.requestFocus() else button.clearFocus()
             }
             if (visibility != VISIBLE) return
-            animate().alpha(0f).setDuration(FADE_MS).withEndAction { visibility = GONE }.start()
+            moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { visibility = GONE }.start()
         }
     }
 
     private companion object {
-        const val FADE_MS = 300L
 
         /** Yellow for the volume above 100 per cent ([VolumeWarning.YELLOW_ARGB]): the bar's upper part, the figure and the icon. */
         const val BOOST_COLOUR = VolumeWarning.YELLOW_ARGB.toInt()
@@ -1075,7 +1070,6 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         const val ZOOM_MS = 1_800L
         const val OFFER_MS = 7_000L
         const val FOCUSED_TEXT = 0xFF111111.toInt()
-        const val TICK_MS = 260L
         const val OFFER_BOTTOM_DP = 148f
 
         /** Under the phone's top bar (its title block ends near 78 dp). */

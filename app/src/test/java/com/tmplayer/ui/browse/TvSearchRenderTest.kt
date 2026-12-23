@@ -47,7 +47,7 @@ import java.io.File
  * the strip. At 720p (960 by 540 dp, and the same at 1080p), a 720p stick at 1:1, and right to left.
  * Drawn to PNGs under `build/device-test/review/` too.
  */
-/** The details strip under the TV list, in dp. */
+/** The details strip over the TV list's foot, in dp. */
 private const val STRIP_DP = 96f
 
 /**

@@ -3,7 +3,6 @@ package com.tmplayer.player
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -18,12 +17,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.components.CloseButton
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.keepScrollInSheet
-import com.tmplayer.ui.components.rememberLessMotion
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.floatingBorder
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -143,7 +143,7 @@ class PlayerEpisodes(
             }
         } else {
             // A television, a tablet and a phone on its side: a panel at the end, about a third of the
-            // width, over the dimmed video. It slides in on 200 ms (none under reduced motion), Back
+            // width, over the dimmed video. It slides in (fades at Subtle), Back
             // closes it, and the remote stays inside it.
             FloatingWindow(onDismiss = ::close, immersive = phone) {
                 SidePanel(state, watch, touch, phone)
@@ -153,11 +153,12 @@ class PlayerEpisodes(
 
     @Composable
     private fun BoxWithConstraintsScope.SidePanel(state: EpisodesState, watch: SeriesWatch, touch: Boolean, phone: Boolean) {
-        val still = rememberLessMotion()
+        val level = rememberMotion()
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val slide = remember { Animatable(if (still) 0f else 1f) }
+        // 1 is away, 0 in place: travel at Full, only alpha at Subtle, there at once at Off.
+        val slide = remember { Animatable(if (level == Effects.Off) 0f else 1f) }
         LaunchedEffect(Unit) {
-            if (slide.value > 0f) slide.animateTo(0f, tween(SLIDE_MS, easing = Motion.Standard))
+            if (slide.value > 0f) slide.animateTo(0f, Motion.enter(Motion.Role.Part, level))
         }
         val width = (maxWidth * PANEL_SHARE).coerceIn(PANEL_MIN, PANEL_MAX).coerceAtMost(maxWidth * 0.92f)
         val shape = RoundedCornerShape(topStart = Corner.ExtraLarge, bottomStart = Corner.ExtraLarge)
@@ -171,7 +172,13 @@ class PlayerEpisodes(
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
-                .graphicsLayer { translationX = slide.value * size.width * (if (rtl) -1f else 1f) }
+                .graphicsLayer {
+                    if (level == Effects.Full) {
+                        translationX = slide.value * size.width * (if (rtl) -1f else 1f)
+                    } else {
+                        alpha = 1f - slide.value
+                    }
+                }
                 .width(width + endInset)
                 .fillMaxHeight()
                 .then(if (tvSafe) Modifier.padding(end = Tv.SafeH, top = Tv.SafeV, bottom = Tv.SafeV) else Modifier),
@@ -217,7 +224,6 @@ class PlayerEpisodes(
         const val PANEL_SHARE = 0.32f
         val PANEL_MIN = 340.dp
         val PANEL_MAX = 480.dp
-        const val SLIDE_MS = 200
 
         /** The phone sheet's height, as a share of the screen. */
         const val SHEET_HEIGHT = 0.82f

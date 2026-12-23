@@ -1515,6 +1515,7 @@
     "shown_toast": "Sohbetler ve Kayıtlı Mesajlar geri geldi"
   },
   "home": {
+    "add_folder": "Klasör ekle",
     "channel_recent": "Yeni eklenenler",
     "choose_channels": "Kanalları seç",
     "edit": "Ana sayfayı düzenle",
@@ -1531,6 +1532,7 @@
     "first_more": "Burada bir satır alması için bir sohbeti yıldızlayın. Başladığınız videolar en üstte bekler.",
     "first_open_saved": "Kayıtlı Mesajlar'ı aç",
     "first_title": "İlk videonuzu ekleyin",
+    "folder_in_telegram": "Telegram'daki klasör: {name}",
     "loading_rows": "Videoların yükleniyor",
     "migration_backup": "Ayarlarını Ayarlar -> Hakkında ve yardım -> Yedekle bölümünden yedekle, sonra geri yüklemek için yeni org.tmplayer uygulamasını GitHub'dan indir.",
     "migration_no_updates": "Bu uygulama artık güncelleme almayacak.",
@@ -2830,6 +2832,7 @@
     "pieces_first_missing": "{total} parçanın 1. parçası bu sohbette yok. Bu video {total} parçaya bölünmüş ve yalnızca ilk parçadan oynar.",
     "pieces_up_to": "{total} parçanın {number}. parçası bu sohbette yok, bu yüzden video o parçaya kadar oynar.",
     "pip_not_for_this_file": "Pencere içinde pencere, MP4 ve MOV videolarında çalışır",
+    "pip_off_for_app": "Pencere içinde pencere, sistem ayarlarında TMPlayer için kapalı",
     "play": "Oynat",
     "play_anyway": "Yine de oynat",
     "play_from_start": "Baştan oynat",

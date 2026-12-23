@@ -86,10 +86,11 @@ class BrandLoaderRenderTest {
             assertEquals(ground, corner(scene.render(100_000_000L)))
             label.value = null
             Snapshot.sendApplyNotifications()
-            for (ms in 120L..300L step 20L) scene.render(ms * 1_000_000L)
-            val midway = corner(scene.render(320_000_000L))
+            // Motion.Role.FadeLarge is 160 ms, begun with the first of these frames.
+            for (ms in 120L..140L step 20L) scene.render(ms * 1_000_000L)
+            val midway = corner(scene.render(160_000_000L))
             assertTrue("partly faded", midway != ground && midway != under.toArgb())
-            for (ms in 340L..980L step 40L) scene.render(ms * 1_000_000L)
+            for (ms in 180L..980L step 40L) scene.render(ms * 1_000_000L)
             assertEquals(under.toArgb(), corner(scene.render(1_000_000_000L)))
         }
     }

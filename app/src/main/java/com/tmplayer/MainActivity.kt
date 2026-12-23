@@ -2574,6 +2574,7 @@ private fun Root() {
         LaunchedEffect(settings, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(settings, watchedStore) } }
         val upNextDismissed by settings.upNextDismissed.collectAsStateWithLifecycle(initialValue = emptyMap())
         ShellHomeRows(
+            onNeedFolders = { chatsViewModel.wantFolders(com.tmplayer.ui.browse.FolderReader.Home) },
             model = homeViewModel,
             chats = chatList,
             favourites = favorites,
@@ -2858,6 +2859,7 @@ private fun Root() {
                         when (row) {
                             is HomeRow.Chat -> homeViewModel.request(row.chatId)
                             is HomeRow.Recent -> homeViewModel.requestRecent()
+                            is HomeRow.FolderVideos -> homeViewModel.folderShown(row.folderId)
                             is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
                         }
                     },
@@ -2865,10 +2867,14 @@ private fun Root() {
                         when (row) {
                             is HomeRow.Chat -> homeViewModel.rowShown(row.chatId)
                             is HomeRow.Recent -> homeViewModel.requestRecent()
+                            is HomeRow.FolderVideos -> homeViewModel.folderShown(row.folderId)
                             is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
                         }
                     },
-                    onHomeRowLeft = { row -> if (row is HomeRow.Chat) homeViewModel.rowGone(row.chatId) },
+                    onHomeRowLeft = { row ->
+                        if (row is HomeRow.Chat) homeViewModel.rowGone(row.chatId)
+                        if (row is HomeRow.FolderVideos) homeViewModel.folderGone(row.folderId)
+                    },
                     onHomeArtWanted = homeViewModel::requestArt,
                     homeFeedOf = homeViewModel::seeAll,
                     chatPaging = chatsViewModel.paging.collectAsStateWithLifecycle().value,
@@ -3568,9 +3574,10 @@ internal fun ShellHomeRows(
     signedIn: Boolean,
     channelsOn: Boolean?,
     into: androidx.compose.runtime.MutableState<List<HomeRow>>,
+    onNeedFolders: () -> Unit = {},
 ) {
     val list = chats.value
-    val rows = rememberHomeRows(model, list, favourites, continueWatching, watchLater, watched, upNextDismissed, recentMinStarred = 1, layout = layout, lists = lists)
+    val rows = rememberHomeRows(model, list, favourites, continueWatching, watchLater, watched, upNextDismissed, recentMinStarred = 1, layout = layout, lists = lists, onNeedFolders = onNeedFolders)
     androidx.compose.runtime.SideEffect { into.value = rows }
     TvHomeChannels(model = model, rows = rows, chats = list, watchProgress = watchProgress, signedIn = signedIn, enabled = channelsOn)
 }

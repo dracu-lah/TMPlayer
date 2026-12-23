@@ -1515,6 +1515,7 @@
     "shown_toast": "Trò chuyện và Tin nhắn đã lưu đã trở lại"
   },
   "home": {
+    "add_folder": "Thêm thư mục",
     "channel_recent": "Mới thêm",
     "choose_channels": "Chọn kênh",
     "edit": "Chỉnh sửa Trang chủ",
@@ -1531,6 +1532,7 @@
     "first_more": "Gắn sao cho một cuộc trò chuyện để nó có một hàng ở đây. Video bạn đã bắt đầu chờ ở trên cùng.",
     "first_open_saved": "Mở Tin nhắn đã lưu",
     "first_title": "Thêm video đầu tiên",
+    "folder_in_telegram": "Thư mục trong Telegram: {name}",
     "loading_rows": "Đang tải video của bạn",
     "migration_backup": "Hãy sao lưu cài đặt tại Cài đặt -> Giới thiệu và trợ giúp -> Sao lưu, rồi tải ứng dụng org.tmplayer mới từ GitHub để khôi phục.",
     "migration_no_updates": "Ứng dụng này sẽ không nhận cập nhật nữa.",
@@ -2830,6 +2832,7 @@
     "pieces_first_missing": "Phần 1 trên {total} không có trong cuộc trò chuyện này. Video này được chia thành {total} phần và chỉ phát từ phần đầu tiên.",
     "pieces_up_to": "Phần {number} trên {total} không có trong cuộc trò chuyện này, nên video chỉ phát tới đó.",
     "pip_not_for_this_file": "Hình trong hình hoạt động với video MP4 và MOV",
+    "pip_off_for_app": "Hình trong hình đang tắt cho TMPlayer trong phần cài đặt hệ thống",
     "play": "Phát",
     "play_anyway": "Vẫn phát",
     "play_from_start": "Phát từ đầu",

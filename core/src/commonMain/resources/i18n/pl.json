@@ -1515,6 +1515,7 @@
     "shown_toast": "Czaty i Zapisane wiadomości wróciły"
   },
   "home": {
+    "add_folder": "Dodaj folder",
     "channel_recent": "Ostatnio dodane",
     "choose_channels": "Wybierz kanały",
     "edit": "Edytuj stronę główną",
@@ -1531,6 +1532,7 @@
     "first_more": "Oznacz czat gwiazdką, aby miał tu swój rząd. Rozpoczęte filmy czekają na górze.",
     "first_open_saved": "Otwórz Zapisane wiadomości",
     "first_title": "Dodaj swój pierwszy film",
+    "folder_in_telegram": "Folder w Telegramie: {name}",
     "loading_rows": "Wczytywanie Twoich wideo",
     "migration_backup": "Utwórz kopię ustawień w Ustawienia -> O aplikacji i pomoc -> Utwórz kopię, a potem pobierz nową aplikację org.tmplayer z GitHuba, aby je przywrócić.",
     "migration_no_updates": "Ta aplikacja nie będzie już dostawać aktualizacji.",
@@ -2830,6 +2832,7 @@
     "pieces_first_missing": "Części 1 z {total} nie ma w tym czacie. To wideo jest podzielone na części ({total}) i odtwarza się tylko od pierwszej.",
     "pieces_up_to": "Części {number} z {total} nie ma w tym czacie, więc wideo odtwarza się do niej.",
     "pip_not_for_this_file": "Obraz w obrazie działa z wideo MP4 i MOV",
+    "pip_off_for_app": "Obraz w obrazie jest wyłączony dla TMPlayer w ustawieniach systemu",
     "play": "Odtwórz",
     "play_anyway": "Odtwórz mimo to",
     "play_from_start": "Odtwórz od początku",
