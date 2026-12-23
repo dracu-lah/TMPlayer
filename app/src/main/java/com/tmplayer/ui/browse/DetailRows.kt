@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -119,12 +121,13 @@ private fun DetailRowFrame(
         Modifier.longPressable(onClick, onLongClick)
     } else {
         // The remote's row: OK opens, a hold of OK is the menu; the ring is drawn only on the focused one.
-        Modifier.holdOrPress(bodyInteractions, onClick, onLongClick).focusDrawn(bodyFocus, Tone.accent, shape, fill = Tone.surfaceHigh)
+        Modifier.tvPressScale(bodyInteractions).holdOrPress(bodyInteractions, onClick, onLongClick).focusDrawn(bodyFocus, Tone.accent, shape, fill = Tone.surfaceHigh)
     }
     val play = if (touch) {
+        // no-press: touch row: the ripple is the recipe
         Modifier.clickable(role = Role.Button) { onPlay?.invoke() }
     } else {
-        Modifier.pressable(playInteractions, { onPlay?.invoke() }).focusDrawn(playFocus, Tone.accent, CircleShape)
+        Modifier.pressScale(playInteractions).pressable(playInteractions, { onPlay?.invoke() }).focusDrawn(playFocus, Tone.accent, CircleShape)
     }
     DetailListRow(
         facts = facts,

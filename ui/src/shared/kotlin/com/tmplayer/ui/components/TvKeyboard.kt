@@ -215,6 +215,7 @@ private fun RowScope.TvKey(
             )
             // Focusable even when it does nothing (an empty Delete): the remote walking down the
             // column must not jump past a key that happens to be idle.
+            .pressScale(interactions, Micro.PillPressScale)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button) { if (enabled) onClick() },
         contentAlignment = Alignment.Center,
     ) {

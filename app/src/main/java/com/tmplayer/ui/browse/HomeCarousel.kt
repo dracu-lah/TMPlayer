@@ -450,6 +450,7 @@ private fun FeaturedPage(
             // Touch only: on a television the page is not a focus stop, Play is (tv-keys.md).
             .then(
                 if (com.tmplayer.ui.components.isTouch()) {
+                    // no-press: the whole hero picture: it pages under the finger
                     Modifier.combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,

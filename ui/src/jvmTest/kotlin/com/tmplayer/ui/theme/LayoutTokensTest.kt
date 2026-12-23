@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The layout tokens of the polish run (Tokens.kt) hold the figures docs/agents/motion.md gives. */
+/** The layout tokens of the polish run (Tokens.kt) hold the figures docs/agents/layout.md gives. */
 class LayoutTokensTest {
 
     @Test

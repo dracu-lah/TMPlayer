@@ -197,7 +197,7 @@ internal fun MediaDetailOpened(
                 removing = true
                 scope.launch {
                     val record = settings.downloadRecord(item.chatId, item.messageId)
-                    val removed = record != null && LocalDownloads.delete(settings, record)
+                    val removed = record != null && LocalDownloads.removeByUser(settings, record)
                     com.tmplayer.ui.components.showMessage(context, if (removed) s.gridRemovedDownload else s.gridRemoveDownloadFailed, if (removed) ToastKind.Success else ToastKind.Error, byPress = true)
                     onRemoved()
                     // The hold menu is gone already; the page goes, back to the one under it.

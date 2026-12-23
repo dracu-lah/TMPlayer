@@ -120,8 +120,7 @@ class HomeTileLeavesFocusTest {
     @Test
     fun `the focused tile leaves, then the last of a row, then the row`() {
         show()
-        // The first press wakes the remote onto the first tile, the second moves along.
-        press(Key.DirectionRight)
+        // Home opens with the remote already on its first tile.
         assertFocused(1)
         press(Key.DirectionRight)
         assertFocused(2)

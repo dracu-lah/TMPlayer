@@ -1,5 +1,8 @@
 package com.tmplayer.ui.player
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.stuckSize
 import com.tmplayer.ui.theme.focusRingOnTv
@@ -411,6 +414,7 @@ private fun PanelButton(
     Row(
         modifier
             .heightIn(min = 48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surfaceHigh)
             .focusRingOnTv(focused, shape)
@@ -452,6 +456,7 @@ private fun SwitchLine(label: String, on: Boolean, onToggle: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = if (tv) 52.dp else 48.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surfaceHigh)
             .focusRingOnTv(focused, shape)

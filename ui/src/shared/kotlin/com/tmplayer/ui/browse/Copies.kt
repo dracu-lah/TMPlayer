@@ -1,19 +1,8 @@
 package com.tmplayer.ui.browse
 
-import com.tmplayer.ui.components.StepList
-import com.tmplayer.data.Td
-import com.tmplayer.data.ChatRepository
-import androidx.compose.runtime.LaunchedEffect
-import com.tmplayer.data.PlayPolicy
-import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
-import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.graphicsLayer
-import com.tmplayer.ui.components.riseIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,10 +11,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,18 +27,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.tmplayer.data.ChatBrief
-import com.tmplayer.data.ChatGate
-import com.tmplayer.data.ChatKind
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,9 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,27 +60,36 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatBrief
+import com.tmplayer.data.ChatGate
+import com.tmplayer.data.ChatKind
+import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.CopyHandoff
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaMapper
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.SeriesShelf
+import com.tmplayer.data.Td
 import com.tmplayer.data.VersionChoices
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.copyQuality
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.i18n.Messages
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.moreBelow
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.rememberCover
+import com.tmplayer.ui.components.riseIn
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
+import kotlinx.coroutines.launch
 
 /**
  * What a "delete this download" confirmation says for [item]. For one version of an episode that has
@@ -284,6 +288,7 @@ internal fun VersionSelectChip(
     }
     Row(
         modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .widthIn(max = 240.dp)
             .semantics {
@@ -342,6 +347,7 @@ private fun CompactVersionsRow(
             .testTag(DETAIL_VERSIONS_ROW_TAG)
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(fill)
             .then(if (focused) Modifier else Modifier.border(1.dp, Tone.outline.copy(alpha = 0.55f), shape))
@@ -405,7 +411,7 @@ private fun CopiesOverlay(
         val wide = meta.value?.wideUrl
         val art = rememberArtItem(item)
         val source = remember(item.id, art, cover, wide) {
-            com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide, gated = art)
+            com.tmplayer.ui.components.BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wide, gated = art, largeFileId = art.largeCoverFileId)
         }
         TvCopiesPage(
             source = source,
@@ -606,7 +612,7 @@ private fun CopiesHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.padding(top = 2.dp))
+            Text(com.tmplayer.ui.components.factsLine(subtitle), style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -685,6 +691,8 @@ internal fun CopyChooser(
         onChoose = { row -> choose(row.lead) },
         focusRequester = chosenFocus,
         leadingCount = if (header) 1 else 0,
+        // The television's page: Close stands under the list, so its foot fades rather than being cut.
+        fadeInto = if (tv && !header) com.tmplayer.ui.theme.FloatingTone.sheet else null,
         leading = {
             if (header) {
                 item(key = "copies-header") {
@@ -723,6 +731,8 @@ fun CopyCardList(
     leadingCount: Int = 0,
     leading: LazyListScope.() -> Unit = {},
     below: (@Composable (VersionChoices.VersionRow) -> Unit)? = null,
+    /** The plain colour the list stands on, where its foot fades while more follows ([moreBelow]); null for none. */
+    fadeInto: Color? = null,
 ) {
     val s = LocalStrings.current
     val touch = !tv
@@ -744,49 +754,54 @@ fun CopyCardList(
             entries.indexOfFirst { e -> e is CopyEntry.Line && e.rows.any { r -> r.same.any { it.id == playingId } } }.coerceAtLeast(0)
         }
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (chosenIndex > 2) chosenIndex - 1 + leadingCount else 0)
-        StepList(listState) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(start = if (touch) 12.dp else 0.dp, end = if (touch) 12.dp else 0.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
-            ) {
-                leading()
-                itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
-                    when (entry) {
-                        is CopyEntry.Header -> CopyGroupHeader(entry.group.label, entry.group.key, entry.group.rows.size)
-                        is CopyEntry.Line -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp)) {
-                            Row(
-                                // Only two side by side need one height; a lone card takes its own, wrapped chips and all.
-                                Modifier.fillMaxWidth().then(if (columns > 1) Modifier.height(IntrinsicSize.Min) else Modifier)
-                                    .riseIn(index, enabled = touch && index < 8),
-                                horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
-                            ) {
-                                entry.rows.forEach { row ->
-                                    val copy = row.lead
-                                    val here = row.same.any { it.id == playingId }
-                                    val model = models[row.lead.id] ?: return@forEach
-                                    CopyCard(
-                                        model = model,
-                                        // A television's card always has its picture: the chat's, else its letter.
-                                        brief = if (tv) {
-                                            ChatBriefs.of(copy.chatId, model.chatName) ?: ChatBrief(copy.chatId, "", ChatKind.Group)
-                                        } else {
-                                            model.chat?.let { ChatBriefs.of(copy.chatId, it) }
-                                        },
-                                        selected = selected(row),
-                                        onClick = { onChoose(row) },
-                                        modifier = Modifier.weight(1f).then(if (columns > 1) Modifier.fillMaxHeight() else Modifier),
-                                        focusRequester = focusRequester?.takeIf { focusOn(row) },
-                                        tv = tv,
-                                        tag = if (here) COPY_PLAYING_TAG else COPY_CARD_TAG,
-                                        onMore = { detailsOf = model.details },
-                                    )
+        // The row the remote is on stays clear of the fade.
+        com.tmplayer.ui.components.EdgeStep(start = 0.dp, end = com.tmplayer.ui.components.MoreBelow.Fade, enabled = fadeInto != null) {
+            StepList(listState) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (fadeInto == null) Modifier else Modifier.moreBelow(listState, fadeInto, Tone.muted),
+                    ),
+                    contentPadding = PaddingValues(start = if (touch) 12.dp else 0.dp, end = if (touch) 12.dp else 0.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
+                ) {
+                    leading()
+                    itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
+                        when (entry) {
+                            is CopyEntry.Header -> CopyGroupHeader(entry.group.label, entry.group.key, entry.group.rows.size)
+                            is CopyEntry.Line -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp)) {
+                                Row(
+                                    // Only two side by side need one height; a lone card takes its own, wrapped chips and all.
+                                    Modifier.fillMaxWidth().then(if (columns > 1) Modifier.height(IntrinsicSize.Min) else Modifier)
+                                        .riseIn(index, enabled = touch && index < 8),
+                                    horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp),
+                                ) {
+                                    entry.rows.forEach { row ->
+                                        val copy = row.lead
+                                        val here = row.same.any { it.id == playingId }
+                                        val model = models[row.lead.id] ?: return@forEach
+                                        CopyCard(
+                                            model = model,
+                                            // A television's card always has its picture: the chat's, else its letter.
+                                            brief = if (tv) {
+                                                ChatBriefs.of(copy.chatId, model.chatName) ?: ChatBrief(copy.chatId, "", ChatKind.Group)
+                                            } else {
+                                                model.chat?.let { ChatBriefs.of(copy.chatId, it) }
+                                            },
+                                            selected = selected(row),
+                                            onClick = { onChoose(row) },
+                                            modifier = Modifier.weight(1f).then(if (columns > 1) Modifier.fillMaxHeight() else Modifier),
+                                            focusRequester = focusRequester?.takeIf { focusOn(row) },
+                                            tv = tv,
+                                            tag = if (here) COPY_PLAYING_TAG else COPY_CARD_TAG,
+                                            onMore = { detailsOf = model.details },
+                                        )
+                                    }
+                                    // An odd last row keeps its column's width, so it never stretches across.
+                                    repeat(columns - entry.rows.size) { Spacer(Modifier.weight(1f)) }
                                 }
-                                // An odd last row keeps its column's width, so it never stretches across.
-                                repeat(columns - entry.rows.size) { Spacer(Modifier.weight(1f)) }
+                                if (below != null) entry.rows.filter { r -> r.same.any { it.id == playingId } }.forEach { below(it) }
                             }
-                            if (below != null) entry.rows.filter { r -> r.same.any { it.id == playingId } }.forEach { below(it) }
                         }
                     }
                 }
@@ -838,6 +853,7 @@ private fun CopyOption(
     )
     Row(
         modifier
+            .tvPressScale(interactions)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .clip(shape)
@@ -926,6 +942,7 @@ private fun CopySummary(summary: String, count: String, action: String, onClick:
     Row(
         Modifier
             .fillMaxWidth()
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             // Only the outline: a filled block here read as one more card on a page already made
             // of them. On a television the focus fill takes the outline's place.
@@ -971,6 +988,7 @@ internal fun CopyRow(
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(shape)
             .background(
                 when {

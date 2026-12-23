@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
@@ -174,6 +176,7 @@ private fun TopicFindField(value: String, onValue: (String) -> Unit, tv: Boolean
                 if (tv) {
                     Modifier
                         .semantics(mergeDescendants = !editing) { contentDescription = s.gridTopicFind }
+                        .pressScale(interactions, Micro.PillPressScale)
                         .clickable(interactionSource = interactions, indication = null) { editing = true }
                 } else {
                     Modifier.semantics { contentDescription = s.gridTopicFind }
@@ -260,6 +263,7 @@ private fun TopicTab(
                 selected = chosen
                 contentDescription = described
             }
+            .pressScale(interactions, Micro.PillPressScale)
             .clickable(interactionSource = interactions, indication = null, onClick = onClick)
             // A finger's 48 dp round a pill that stays 36 dp: the press lands on the taller box.
             .then(if (tv) Modifier else Modifier.minimumInteractiveComponentSize())

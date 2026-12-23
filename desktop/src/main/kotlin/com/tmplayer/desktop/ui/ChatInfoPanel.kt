@@ -82,6 +82,7 @@ internal fun ChatInfoPanel(chat: ChatSummary, onDismiss: () -> Unit) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .pointerHoverIcon(PointerIcon.Hand)
+                        // no-press: a text link
                         .clickable(onClickLabel = s.chatsInfoCopyUsername) { copy("@$username", L.chatsInfoUsernameCopied) }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )

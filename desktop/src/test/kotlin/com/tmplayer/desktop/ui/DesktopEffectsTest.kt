@@ -2,6 +2,9 @@ package com.tmplayer.desktop.ui
 
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -75,37 +78,57 @@ class DesktopEffectsTest {
         Motion.level = Effects.Full
     }
 
+    private fun row() = hasText(L.settingsEffects) and hasClickAction()
+
     @Test
-    fun `one row picks Full, Subtle or Off and the glass and effects follow, with no question asked`() = runComposeUiTest {
+    fun `one switch turns glass and effects off and back, with no question asked`() = runComposeUiTest {
         Motion.lowEnd = true
         SystemDefaults.followEffects(scope, settings)
         setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
         waitForIdle()
         assertTrue("Full by default on a slow computer too", Frost.on && Motion.heavy)
-        onNode(hasText(L.settingsEffectsSubtle)).performScrollTo()
-        File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("row-desktop.png").writeBytes(
-            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
-        )
-
-        onNode(hasText(L.settingsEffectsSubtle)).performScrollTo().performClick()
+        onNode(row()).performScrollTo().assertIsOff().performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Subtle }
         assertFalse(Frost.on)
         assertFalse(Motion.heavy)
         assertEquals(Effects.Subtle, runBlocking { settings.effectsChoice.first() })
+        onNode(row()).performScrollTo().assertIsOn()
+        waitForIdle()
+        File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("row-desktop.png").writeBytes(
+            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
+        )
 
-        onNode(hasText(L.settingsEffectsFull)).performScrollTo().performClick()
+        onNode(row()).performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Full }
         assertTrue(Frost.on && Motion.heavy)
+    }
+
+    @Test
+    fun `a saved word shows on the switch, Off and garbage too`() = runComposeUiTest {
+        SystemDefaults.followEffects(scope, settings)
+        runBlocking { settings.setEffects(Effects.Off) }
+        setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
+        waitForIdle()
+        onNode(row()).performScrollTo().assertIsOn()
+        for ((word, on) in listOf("subtle" to true, "full" to false, "sparkly" to false)) {
+            runBlocking { settings.restoreEntries { mapOf("effects" to word) } }
+            waitForIdle()
+            if (on) onNode(row()).assertIsOn() else onNode(row()).assertIsOff()
+        }
+        runBlocking { settings.setEffects(Effects.Off) }
+        waitForIdle()
+        onNode(row()).performClick()
+        waitUntil(timeoutMillis = 5_000) { runBlocking { settings.effectsChoice.first() } == Effects.Full }
     }
 
     @Test
     fun `the weak device card is drawn for the desktop`() = runComposeUiTest {
         setContent {
             TmMaterialTheme(dark = true) {
-                Surface { com.tmplayer.ui.browse.EffectsCard(onUse = {}, onClose = {}, start = 48.dp, end = 48.dp) }
+                Surface { com.tmplayer.ui.browse.EffectsCard(onReduce = {}, onNotNow = {}, start = 48.dp, end = 48.dp) }
             }
         }
-        onNode(hasText(L.settingsEffectsCardUse)).assertExists()
+        onNode(hasText(L.settingsEffects)).assertExists()
         File("../design/animations-setting-2026-12-23").apply { mkdirs() }.resolve("card-desktop.png").writeBytes(
             Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes,
         )

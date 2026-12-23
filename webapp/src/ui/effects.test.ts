@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { effectsOf, motionMark, showEffectsCard } from './effects.ts'
+import { effectsOf, motionMark, reducing, showEffectsCard } from './effects.ts'
 
 test('older Reduce motion choices carry over, a press of On alone becomes Off', () => {
     assert.equal(effectsOf({ reduceMotion: 'on' }), 'off')
@@ -11,6 +11,17 @@ test('older Reduce motion choices carry over, a press of On alone becomes Off', 
     assert.equal(effectsOf({ effects: '', reduceMotion: 'on' }), 'off')
     assert.equal(effectsOf({ effects: 'subtle', reduceMotion: 'on' }), 'subtle')
     assert.equal(effectsOf({ effects: 'sparkly', reduceMotion: 'on' }), 'full')
+})
+
+test('the switch Reduce animations: on for subtle and off, and it writes subtle or full', () => {
+    const shown = (effects?: string) => effectsOf({ effects }) !== 'full'
+    assert.equal(shown('full'), false)
+    assert.equal(shown('subtle'), true)
+    assert.equal(shown('off'), true)
+    assert.equal(shown('sparkly'), false)
+    assert.equal(shown(undefined), false)
+    assert.equal(reducing(true), 'subtle')
+    assert.equal(reducing(false), 'full')
 })
 
 test('the card is for a weak device that has chosen nothing', () => {

@@ -232,7 +232,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                         DownloadIndex.FileState.Missing -> null
                         DownloadIndex.FileState.Legacy ->
                             if (DownloadIndex.legacyAvailability(record) == LocalFileAvailability.Complete) {
-                                runCatching { Td.localFilePath(Td.currentFileId(record.chatId, record.messageId, record.fileId)) }
+                                runCatching { Td.localFilePath(DownloadIndex.provenOrNone(record)) }
                                     .getOrNull()?.let(::File)
                             } else {
                                 null
@@ -343,7 +343,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                 onShowInFolder = {
                     scope.launch {
                         val file = record.localPath?.let(::File)
-                            ?: runCatching { Td.localFilePath(Td.currentFileId(record.chatId, record.messageId, record.fileId)) }
+                            ?: runCatching { Td.localFilePath(DownloadIndex.provenOrNone(record)) }
                                 .getOrNull()?.let(::File)
                         if (file == null || !file.exists()) toast(s.downloadsFileGone) else OpenExternal.reveal(file)
                     }
@@ -351,11 +351,10 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                 onOpenElsewhere = { record.localPath?.let { OpenExternal.open(File(it)) } },
                 onResume = {
                     scope.launch {
-                        val item = record.toMediaItem().let { item ->
-                            val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
-                                .getOrDefault(record.fileId)
-                            item.copy(fileId = id)
-                        }
+                        // Unproven, the stored id goes in: the queue asks again and moves nothing
+                        // it cannot prove.
+                        val id = DownloadIndex.provenOrNone(record).takeIf { it != 0 } ?: record.fileId
+                        val item = record.toMediaItem().copy(fileId = id)
                         OfflineDownloads.start(state.downloads, item, record.chatTitle)
                     }
                 },
@@ -384,8 +383,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                                 toast(ContentProtection.NOT_SAVABLE)
                                 return@launch
                             }
-                            val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }
-                                .getOrDefault(record.fileId)
+                            val id = DownloadIndex.provenOrNone(record).takeIf { it != 0 } ?: record.fileId
                             // Not said: the row moves up to Downloading.
                             OfflineDownloads.start(state.downloads, record.toMediaItem().copy(fileId = id), record.chatTitle)
                         }
@@ -632,7 +630,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                 confirm = null
                 selection.remove(doomed.map { it.key }.toSet())
                 scope.launch {
-                    val locked = doomed.count { !DownloadIndex.delete(state.settings, it) }
+                    val locked = doomed.count { !DownloadIndex.delete(state.settings, it, byUser = true) }
                     if (locked > 0) toast(s.downloadsLocked(locked))
                 }
             },
@@ -680,7 +678,7 @@ internal fun rememberDownloadSources(state: ShellState): DownloadSources {
     val cachedBytes = remember { mutableStateMapOf<String, Long>() }
     LaunchedEffect(cached) {
         cached.forEach { record ->
-            val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
+            val id = DownloadIndex.provenOrNone(record)
             cachedBytes[record.key] = runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
         }
     }
@@ -776,23 +774,20 @@ internal suspend fun runFreeUp(
                 }
                 com.tmplayer.data.FreeUpReview.Group.Recent -> ticked.forEach { item ->
                     val record = recents.firstOrNull { it.key == item.key } ?: return@forEach
-                    // Only the proven file is deleted; without proof the record goes and the sweep
-                    // takes the bytes later.
-                    val id = runCatching {
-                        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
-                    }.getOrNull()
-                    if (id != null) { val _ = runCatching { Td.deleteFile(id) } }
+                    // Only the proven file is deleted; without proof nothing is, and the record stays.
+                    val id = DownloadIndex.provenOrNone(record)
+                    if (id != 0) { val _ = runCatching { Td.deleteFile(id) } }
                     // Only forgotten once the bytes have gone: TDLib keeps a file a player has open.
-                    if (id != null && runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) > 0) {
+                    if (id == 0 || runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) > 0) {
                         skipped++
                     } else {
                         val _ = runCatching { state.settings.forgetCachedVideo(record.chatId, record.messageId) }
-                        if (id != null) freed += item.bytes else skipped++
+                        freed += item.bytes
                     }
                 }
                 com.tmplayer.data.FreeUpReview.Group.Downloads -> ticked.forEach { item ->
                     val record = records.firstOrNull { it.key == item.key } ?: return@forEach
-                    if (runCatching { DownloadIndex.delete(state.settings, record) }.getOrDefault(false)) freed += item.bytes else skipped++
+                    if (runCatching { DownloadIndex.delete(state.settings, record, byUser = true) }.getOrDefault(false)) freed += item.bytes else skipped++
                 }
                 // What the clear really gave back, measured again after it (Q2).
                 com.tmplayer.data.FreeUpReview.Group.Pictures -> if (com.tmplayer.data.FreeUpReview.wholePicked(picks, section)) {
@@ -1018,6 +1013,7 @@ private fun VideoRow(
                 .then(modifier)
                 .then(
                     if (onClick != null) {
+                        // no-press: desktop row: hover and ripple are the recipe
                         Modifier.clickable(interactionSource = interactions, indication = null, role = Role.Button) {
                             if (chorded) chorded = false else onClick()
                         }
@@ -1082,6 +1078,7 @@ private fun Thumb(item: MediaItem, pick: Pick? = null) {
                     .clip(CircleShape)
                     .background(if (pick.picked) Tone.accent else Color.Black.copy(alpha = 0.45f))
                     .border(1.5.dp, if (pick.picked) Tone.accent else Color.White, CircleShape)
+                    // no-press: a tick box on a picture
                     .toggleable(value = pick.picked, role = Role.Checkbox, onValueChange = pick.onPick)
                     .semantics { contentDescription = s.downloadsSelect },
                 contentAlignment = Alignment.Center,

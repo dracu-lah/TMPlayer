@@ -55,6 +55,10 @@ const SETTINGS = {
     videoLayout: z.enum(['posters', 'details']),
     // The order of Home's rows (HomeOrder.kt) is text; anything else, or an absurd length, is no order.
     homeOrder: z.string().check(z.maxLength(100_000)),
+    homeOff: z.string().check(z.maxLength(100_000)),
+    homeChannelOrder: z.string().check(z.maxLength(100_000)),
+    homeChannelsOff: z.string().check(z.maxLength(100_000)),
+    homeChannelsName: z.string().check(z.maxLength(200)),
     // Preview pictures over the seek bar and on tiles (the apps' Trickplay switch, on by default).
     previewPictures: z.boolean(),
     // The apps' show_sensitive: 18+ pictures shown unblurred (off by default).

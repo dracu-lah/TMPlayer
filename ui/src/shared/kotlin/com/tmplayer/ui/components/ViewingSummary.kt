@@ -92,6 +92,7 @@ private fun Count(value: Int, label: String, onClick: () -> Unit, modifier: Modi
     val formatted = LocalStrings.current.formatter.number(value)
     Column(
         modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(RoundedCornerShape(12.dp))
             .background(fill)
             .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)

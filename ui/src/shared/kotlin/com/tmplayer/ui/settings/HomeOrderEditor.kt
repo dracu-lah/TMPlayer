@@ -1,5 +1,6 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -200,6 +201,7 @@ fun HomeOrderEditor(
                                             else -> false
                                         }
                                     }
+                                    .tvPressScale(interactions)
                                     .clickable(
                                         interactionSource = interactions,
                                         indication = null,

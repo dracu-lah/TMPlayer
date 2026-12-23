@@ -725,6 +725,7 @@ private fun PaletteLine(
         .onPointerEvent(PointerEventType.Enter) { onHover() }
         // The field keeps the keyboard (arrows pick, Enter opens): a row is no Tab stop with nothing to show for it.
         .focusProperties { canFocus = false }
+        // no-press: desktop row: hover and ripple are the recipe
         .clickable(role = Role.Button, onClick = onClick)
     when (row) {
         is PaletteRow.Heading -> Text(

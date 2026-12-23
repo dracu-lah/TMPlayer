@@ -847,6 +847,7 @@ private fun HeadIconButton(icon: ImageVector, label: String, shortcut: String?, 
         Box(
             Modifier
                 .size(POPOVER_ROW)
+                .pressScale(interactions)
                 .clip(CircleShape)
                 .background(if (hovered || focused) Tone.surfaceHigh else Color.Transparent)
                 .then(if (focused) Modifier.border(2.dp, Tone.accent, CircleShape) else Modifier)
@@ -891,6 +892,7 @@ private fun PopoverRow(
             // The card's 20 dp corner less the 8 dp inset, so a lit row runs parallel to it.
             .clip(RoundedCornerShape(12.dp))
             .background(if (focused || hovered) Tone.surfaceHigh else Color.Transparent)
+            // no-press: desktop row: hover and ripple are the recipe
             .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -58,6 +58,7 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.online.RatingLine
 import com.tmplayer.ui.online.rememberMetaExtras
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.boundedRedraw
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
@@ -388,6 +389,7 @@ private fun Dot(
                     Modifier
                         .focusProperties { canFocus = focusable }
                         .clip(CircleShape)
+                        // no-press: a carousel dot
                         .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
                         .semantics {
                             contentDescription = label
@@ -411,7 +413,8 @@ private fun Dot(
  * The page up's fill: a pill-shaped window with a whole pill inside it, slid in from the start as
  * the time passes. A step changes one layer's place and records nothing again, so it redraws
  * neither the marks nor the page round them (on Android 9 a layer recorded again costs a second
- * frame), and the leading end of a short fill keeps the pill's round shape.
+ * frame), and the leading end of a short fill keeps the pill's round shape. The step redraws the pill
+ * alone, not the window ([boundedRedraw]).
  */
 @Composable
 private fun PillFill(width: Dp, height: Dp, fill: () -> Float, ink: () -> Color) {
@@ -422,6 +425,7 @@ private fun PillFill(width: Dp, height: Dp, fill: () -> Float, ink: () -> Color)
             .height(height)
             .testTag(DOT_FILL_TAG)
             .semantics { this[DotFillFraction] = fill }
+            .boundedRedraw()
             .graphicsLayer {
                 shape = CircleShape
                 clip = true

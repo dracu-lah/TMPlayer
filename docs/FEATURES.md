@@ -11,13 +11,12 @@ the streaming works, see [ARCHITECTURE.md](ARCHITECTURE.md).
 Settings, Devices, Link Desktop Device, point it at the screen. No typing an email address with a
 D-pad. On a phone the number comes first, with the country picker and the code boxes Telegram
 itself uses, and the QR route is there for an account that lives on another handset. Two-step
-verification works either way. Once signed in, the setup is one question: "Which chats have your videos?", then Home. It is the chat
-picker (a search box, nothing ticked, Done off until a chat is ticked, Back asks "Leave without choosing?"; with
-no chat holding videos it says to forward a video to Saved Messages). Everything else is decided for you or lives
-in Settings: lighter or full pictures are picked from the device's memory, crash reports are off until you turn
-them on in Settings, and the quick tour is a dismissible Tips card on Home. Settings, Redo setup choices lists
-posters and details, Playing videos (Stream or Download while playing), full quality or lighter pictures and motion, and
-on a phone whether to save mobile data; it can also ask the one question again.
+verification works either way. Once signed in there is nothing to answer about chats:
+videos from all your chats show from the start, a support page appears once where the build has one,
+then Home. Choose chats narrows it to the chats you pick, any time. Lighter or full pictures are
+picked from the device's memory, crash reports stay off until you turn them on in Settings, and the
+quick tour is a Tips card on Home. Settings, Redo setup choices goes through the choices again, and
+there asks "Which chats have your videos?".
 
 **Shows media, not messages.** Browse the chats and channels you already have, then see only their
 playable videos. Text messages never appear. Video documents are included too, so an `.mkv` sent
@@ -64,6 +63,13 @@ read, and the count alone when Telegram states no lengths. A search does not cha
 in Home's rows, in a chat's grid and on a video's page on a television; the columns and row heights follow,
 text and focus stay as they are. The desktop already has its own poster size buttons.
 
+**Folders and your own channels.** Home can show your Telegram folders as a row of tiles, each opening
+that folder's chats, and a My channels row for the channels that are yours. Edit Home sets which rows
+show and in what order.
+
+**Picks several videos at once.** In a chat, hold a video (Menu or a held OK on a remote) and choose
+Select, or use the tick box on a computer, then download or mark them watched together.
+
 **Remembers where you stopped.** Every video gets its own saved position. Hold OK in Continue
 watching to forget one, or clear the whole list at once from its heading or from Settings.
 Starring a chat keeps it in Favourites, and the chat you last watched from reopens on launch.
@@ -75,6 +81,12 @@ screen, move into TMPlayer's own Downloads folder and stay until you delete them
 touches them. Coming back to a video you stopped half way through keeps the half already on disk
 instead of starting the download again, and backing out of one stops the download rather than
 leaving it running in the background.
+
+**Keeps downloading after you leave.** A download goes on when the app is left, and one the system
+stopped resumes the next time the app opens.
+
+**Animations and effects, as much as you like.** One setting on every platform turns them down, and a
+weaker device is offered the lighter choice.
 
 **Downloads is a place of its own.** A tab on the phone's bar (Home, Chats, Search, Downloads, with
 the number running on it), a tab on the television's top bar, a button on the desktop's bar (Ctrl+J)
@@ -210,6 +222,218 @@ any such build that runs it, but the copies already out there are 1.21.0 or olde
 **What it does not do yet.** No voice search (there is no portable speech API). Windows builds are
 not signed yet, so SmartScreen warns when the MSI is opened from a browser download; the
 PowerShell line (`irm https://tmplayer.org/install.ps1 | iex`) installs it with no warning.
+
+## All features
+
+Android phone and tablet, Android TV and Fire TV, the desktop app and the web app.
+
+
+### First run
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Intro pages and theme choice | yes | no | no | partly |
+| Sign in with a number | yes | yes | yes | yes |
+| Sign in with a QR code | yes | yes | yes | yes |
+| Two-step password, forgot, wrong number, new code | yes | yes | yes | yes |
+| Support page after sign in (once) | yes | yes | yes | no |
+| Tips card, quick tour, What's new | yes | yes | yes | partly |
+
+### Home
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Large picture of new videos (carousel) | yes | yes | yes | yes |
+| Continue watching | yes | yes | yes | yes |
+| Recently added | yes | yes | yes | yes |
+| A row for each starred chat | yes | yes | yes | yes |
+| New episodes row | yes | yes | yes | partly |
+| Watch later and own lists as rows | yes | yes | yes | yes |
+| My channels row; Edit Home | yes | yes | yes | no |
+| See all of a row | yes | yes | yes | yes |
+| Hide watched videos, order and choice of rows | yes | yes | yes | partly |
+| On this phone row when offline | yes | yes | yes | no |
+
+### Chats
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| List of chats, sorted by recent or name | yes | yes | yes | yes |
+| Filters: Unread, Channels, Groups, People, Archived | yes | yes | yes | yes |
+| Telegram folders | yes | yes | yes | yes |
+| Search chats by name, by voice | yes | yes | partly | yes |
+| Star a chat | yes | yes | yes | yes |
+| Choose which chats count | yes | yes | yes | yes |
+| Take a chat out of TMPlayer | yes | yes | yes | partly |
+| Chat info, copy the username | yes | yes | yes | yes |
+| Report a chat or a video to Telegram | yes | yes | no | no |
+
+### A chat
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Its videos as posters or as rows with details | yes | yes | yes | yes |
+| Sort 8 ways | yes | yes | yes | partly |
+| Filter: seen, on device, length, picture, subtitles, language, date | yes | yes | yes | partly |
+| Search inside the chat | yes | yes | yes | yes |
+| Topics of a group | yes | yes | yes | yes |
+| Play all, Shuffle, Play random | yes | yes | yes | yes |
+| Count and total length | yes | yes | yes | yes |
+| Small clips hidden, Show them | yes | yes | yes | yes |
+| Course view: 12 of 40 watched, next lesson | yes | yes | yes | yes |
+| Select several: download, mark watched | yes | yes | yes | no |
+| Telegram's sponsored messages | yes | yes | yes | yes |
+| Fast scroll and back to top | yes | yes | yes | yes |
+| Archives and split files explained, played when possible | yes | yes | yes | yes |
+
+### Links
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Open a t.me link (tap, share, paste) | yes | yes | yes | yes |
+| Look first, round videos, pinned post, comments' videos | yes | yes | yes | partly |
+
+### Search
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Search every chat | yes | yes | yes | yes |
+| Search by voice | yes | yes | no | no |
+| Filters: kind, quality, small clips, archived | yes | yes | yes | partly |
+| Hold or Menu on a result | no | no | no | yes |
+| Recent searches, take one off, clear | yes | yes | yes | yes |
+| Titles and where to watch | yes | yes | yes | no |
+
+### Video page
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Play, Resume, start over | yes | yes | yes | yes |
+| Description, facts, cast, more like this | yes | yes | yes | yes |
+| Trailer | yes | yes | yes | yes |
+| Versions of one video, Telegram's lighter copies | yes | yes | yes | yes |
+| Fix this video: name, match, own picture | yes | partly | yes | yes |
+| Not the same video, group again | yes | yes | yes | yes |
+| Go to its chat | yes | yes | yes | yes |
+
+### Shows
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| One card for a show, seasons, episodes | yes | yes | yes | yes |
+| Download a season or the unwatched ones | yes | yes | yes | no |
+| Mark a season, the show, this and earlier | yes | yes | yes | yes |
+| Keep the next episodes ready | yes | yes | yes | no |
+| Missing episodes shown as gaps, only what I have | yes | yes | yes | yes |
+
+### Lists
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Watch later | yes | yes | yes | yes |
+| History: Continue, Watched, by day | yes | yes | yes | yes |
+| Your own named lists | yes | yes | yes | yes |
+| Hold menu on History, Watch later and lists | yes | yes | yes | yes |
+| Select and remove many from History | yes | yes | yes | yes |
+| Favourites (starred chats) | yes | yes | yes | yes |
+
+### Downloads
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Download a video | yes | yes | yes | partly |
+| Running downloads: pause, resume, cancel, pause all | yes | yes | yes | no |
+| Videos on this device, played offline | yes | yes | yes | no |
+| Auto-saved videos and Keep | yes | yes | yes | no |
+| Select and delete or save many | yes | yes | yes | no |
+| Save to the gallery or to a folder | yes | no | yes | yes |
+| Free up space review | yes | yes | yes | partly |
+| Stream or keep while playing, download first | yes | yes | yes | no |
+| Mobile data: ask, never, allow | yes | no | no | partly |
+| Storage location, SD card or USB | yes | yes | yes | no |
+
+### Player
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Play, pause, seek, 10 s jumps | yes | yes | yes | yes |
+| Next and previous episode, automatic next | yes | yes | yes | yes |
+| Episode list | yes | yes | yes | yes |
+| Skip intro, recap, credits | yes | yes | yes | yes |
+| Subtitles: in the file, in the chat, from a file | yes | yes | yes | yes |
+| Subtitles found online | yes | yes | yes | partly |
+| Subtitle look, size, delay | yes | yes | yes | yes |
+| Audio track and delay | yes | yes | yes | yes |
+| Speed, hold for 2x | yes | yes | yes | yes |
+| Sleep timer | yes | yes | yes | yes |
+| Volume boost, quiet loud scenes, even volume | yes | yes | yes | partly |
+| Picture shape, zoom, rotate, 3D | yes | yes | yes | partly |
+| Lock the controls | yes | yes | yes | yes |
+| Chapters, A to B repeat, repeat, frame by frame | yes | yes | yes | yes |
+| Bookmarks with notes | yes | yes | yes | yes |
+| Mark the intro yourself | yes | yes | yes | no |
+| Save the picture on screen | yes | no | yes | yes |
+| Change version or quality while playing | yes | yes | yes | yes |
+| Small window over other apps | yes | yes | yes | partly |
+| Sound with the screen off | yes | no | yes | partly |
+| Cast to a TV (Chromecast, DLNA) | yes | no | yes | no |
+| Play in another app | yes | yes | yes | no |
+| Can't play: reason, retry, other decoder | yes | yes | yes | yes |
+| Slow network: lighter copy, download first | yes | yes | yes | yes |
+| Decoder, details, stats, stutter report | yes | yes | yes | yes |
+| End page: replay, more from this chat | yes | yes | yes | yes |
+| Are you still watching | yes | yes | yes | yes |
+
+### Devices
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Sync places, lists and favourites | yes | yes | yes | yes |
+| Several accounts, Who's watching | yes | yes | yes | yes |
+| Back up and restore | yes | yes | yes | yes |
+| Connected devices, end a session | yes | yes | yes | no |
+| Sign out | yes | yes | yes | yes |
+
+### Privacy
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| PIN, lock on open, allowed chats only | yes | yes | yes | no |
+| Fingerprint or face | yes | no | no | no |
+| 18+ pictures blurred | yes | yes | yes | yes |
+
+### Settings
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Find a setting | yes | yes | yes | yes |
+| Theme, colours, size, type face, contrast | yes | yes | yes | partly |
+| Language (22) | yes | yes | yes | yes |
+| Posters and details on or off, own keys | yes | yes | yes | partly |
+| Player behaviour (38 rows) | yes | yes | yes | partly |
+
+### Outside the app
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Notices: finished, new episode, new video, update | yes | no | yes | no |
+| Continue watching widget; TV launcher rows | yes | yes | no | no |
+| Media keys, lock screen and system controls | yes | yes | yes | yes |
+
+### Help
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Update itself | yes | yes | yes | no |
+| Report a problem, request a feature, save logs | yes | yes | yes | partly |
+| Proxy, own API ID | yes | yes | yes | no |
+| Support TMPlayer, About | yes | yes | yes | yes |
+
+### Desktop only
+
+| Feature | Phone | TV | Computer | Web |
+| --- | --- | --- | --- | --- |
+| Keyboard sheet, always on top, start at login, full screen at start | no | no | yes | partly |
 
 ## What it is not
 

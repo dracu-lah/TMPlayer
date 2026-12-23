@@ -74,7 +74,6 @@ import kotlinx.coroutines.launch
 import com.tmplayer.data.Effects
 import com.tmplayer.desktop.os.SystemAccessibility
 import com.tmplayer.ui.theme.effectsDetail
-import com.tmplayer.ui.theme.effectsName
 import kotlinx.coroutines.withContext
 
 /*
@@ -82,7 +81,7 @@ import kotlinx.coroutines.withContext
  * with the desktop's own rows where the phone has its touch ones.
  */
 
-/** "Animations and effects": Full, Subtle or Off. The system's animations off wins, and the row says so. */
+/** "Reduce animations": one switch. The system's animations off wins, and the row says so. */
 @Composable
 private fun EffectsRow(settings: SettingsStore) {
     val s = LocalStrings.current
@@ -90,8 +89,8 @@ private fun EffectsRow(settings: SettingsStore) {
     val level by settings.effects.collectAsState(initial = Effects.Full)
     val system by SystemAccessibility.reading.collectAsState()
     val still = com.tmplayer.ui.theme.rememberReducedMotion() || system.reduceMotion == true
-    Setting(s.settingsEffects, s.effectsDetail(level, still), icon = TmIcons.Frames) {
-        Segments(Effects.entries, level, { s.effectsName(it) }) { picked -> scope.launch { settings.setEffects(picked) } }
+    Toggle(s.settingsEffects, s.effectsDetail(level, still), level.reduced, icon = TmIcons.Frames) { on ->
+        scope.launch { settings.setEffects(Effects.reducing(on)) }
     }
 }
 
@@ -345,6 +344,7 @@ internal fun PlaybackRows(
             .padding(top = 12.dp, bottom = 4.dp)
             .clip(foldShape)
             .rowStates(foldInteractions, foldShape, selected = false)
+            // no-press: desktop row: hover and ripple are the recipe
             .clickable(interactionSource = foldInteractions, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleAdvanced)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

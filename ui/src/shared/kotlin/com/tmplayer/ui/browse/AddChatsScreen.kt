@@ -2,6 +2,7 @@
 
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.glideJumps
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1545,6 +1546,7 @@ private fun RailEntry(
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(round)
             .background(if (focused) Tone.focusFill else if (chosen) Tone.surface else Color.Transparent)
             .focusRing(focused, round)
@@ -1585,6 +1587,7 @@ private fun FoldRow(label: String, modifier: Modifier, onOpen: () -> Unit) {
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(round)
             .background(if (focused) Tone.focusFill else Color.Transparent)
             .focusRing(focused, round)
@@ -1657,6 +1660,7 @@ private fun AllChatsSwitch(on: Boolean, tv: Boolean, onToggle: () -> Unit, modif
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(round)
             .background(if (focused) Tone.focusFill else Tone.surface)
             .focusRing(focused, round)
@@ -1768,7 +1772,7 @@ private fun PickRow(
             }
             .then(
                 if (enabled) {
-                    Modifier.combinedClickable(
+                    Modifier.tvPressScale(interactions).combinedClickable(
                         interactionSource = interactions,
                         indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
                         role = Role.Checkbox,

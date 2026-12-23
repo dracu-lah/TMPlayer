@@ -219,6 +219,7 @@ private fun MatchRow(label: String, detail: String, selected: Boolean, tag: Stri
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .testTag(tag)
+            // no-press: desktop row: hover and ripple are the recipe
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -185,6 +185,7 @@ internal fun Setting(
     val shape = RoundedCornerShape(Corner.Medium)
     val target = when {
         onClick == null -> Modifier
+        // no-press: desktop row: hover and ripple are the recipe
         toggled != null -> Modifier.toggleable(
             value = toggled,
             interactionSource = interactions,
@@ -192,6 +193,7 @@ internal fun Setting(
             role = Role.Switch,
             onValueChange = { onClick() },
         )
+        // no-press: desktop row: hover and ripple are the recipe
         else -> Modifier.clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
     }
     Box(

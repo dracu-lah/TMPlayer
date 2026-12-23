@@ -194,7 +194,10 @@ object FolderExport {
         withContext(Dispatchers.IO) {
             val withFiles = chosen.map { candidate ->
                 val path = if (candidate.whole) {
-                    runCatching { LocalDownloads.shareablePath(settings, candidate.record.chatId, candidate.record.messageId, candidate.fileId) }.getOrNull()
+                    val record = candidate.record
+                    runCatching {
+                        LocalDownloads.shareablePath(settings, record.chatId, record.messageId, candidate.fileId, record.sizeBytes)
+                    }.getOrNull()
                 } else {
                     null
                 }
@@ -363,14 +366,14 @@ object FolderExport {
                 if (record.localPath != null) {
                     LocalDownloads.delete(settings, record)
                 } else {
-                    // Only the proven file; without proof the record goes and the sweep takes the bytes.
+                    // Only the proven file; without proof nothing is deleted and the record stays.
                     val fileId = runCatching {
                         Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
-                    }.getOrNull()
+                    }.getOrNull() ?: return@runCatching false
                     // Again after the lookup, which suspends: never another profile's file of that id.
                     if (!ProfileJobs.mayWrite(owner)) return@runCatching false
-                    if (fileId != null) { val _ = runCatching { Td.deleteFile(fileId) } }
-                    val left = fileId?.let { id -> runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) } ?: 0L
+                    val _ = runCatching { Td.deleteFile(fileId) }
+                    val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                     if (left > 0) {
                         false
                     } else {

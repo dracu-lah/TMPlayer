@@ -1,46 +1,39 @@
 package com.tmplayer.ui.browse
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.Key
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +42,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -64,12 +62,15 @@ import com.tmplayer.data.ChatBrief
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.MediaItem
-import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.MediaText
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.VersionChoices
 import com.tmplayer.i18n.Messages
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.factsLine
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
@@ -77,6 +78,8 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 
 /*
@@ -359,7 +362,7 @@ private fun CopyChip(spec: CopyChipSpec, tv: Boolean, ink: Color?) {
         val textColour = tone
         if (icon != null) Icon(icon, contentDescription = null, tint = textColour, modifier = Modifier.size(if (tv) 14.dp else 12.dp))
         Text(
-            spec.text,
+            factsLine(spec.text),
             style = if (tv) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = textColour,
@@ -395,7 +398,7 @@ fun CopyGroupHeader(label: String, key: Int, count: Int, modifier: Modifier = Mo
             modifier = Modifier.clip(CircleShape).background(tone.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 3.dp),
         )
         Text(
-            s.detailVersions(count),
+            factsLine(s.detailVersions(count)),
             style = if (tv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
             color = Tone.muted,
         )
@@ -463,6 +466,7 @@ fun CopyCard(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .pressScale(interactions, Micro.PillPressScale)
                 .then(if (tag != null) Modifier.testTag(tag) else Modifier)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .semantics {
@@ -484,7 +488,7 @@ fun CopyCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        model.title,
+                        factsLine(model.title),
                         style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = ink,
@@ -494,7 +498,7 @@ fun CopyCard(
                     )
                     if (model.size != null) {
                         Text(
-                            model.size,
+                            factsLine(model.size),
                             style = if (tv) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = ink,
@@ -525,7 +529,7 @@ fun CopyCard(
                     ) {
                         if (place.isNotEmpty()) {
                             Text(
-                                place,
+                                factsLine(place),
                                 style = if (tv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
                                 color = quiet,
                                 maxLines = 1,
@@ -555,6 +559,7 @@ private fun CopyMoreButton(onClick: () -> Unit, tv: Boolean) {
             .padding(end = 4.dp)
             .size(48.dp)
             .testTag(COPY_MORE_TAG)
+            .pressScale(interactions)
             .clip(CircleShape)
             .background(
                 when {

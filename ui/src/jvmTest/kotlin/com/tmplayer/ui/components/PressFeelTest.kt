@@ -23,6 +23,7 @@ import androidx.compose.ui.test.down
 import androidx.compose.ui.test.up
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.FocusStyle
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
@@ -34,8 +35,9 @@ import org.junit.Test
 
 /**
  * The one native press feel (MI5, owner 2026-12-08): a pill sinks to 0.98 and a round icon button to
- * 0.92 over 100 ms, comes back with no bounce, only on a phone, tablet or desktop and only where motion
- * is allowed, and the layout never changes. Measured on the pixels: a red square's width on its middle row.
+ * 0.92 over 100 ms and comes back with no bounce; on a television everything sinks to
+ * [Motion.PressScale] (1.29.12), only where motion is allowed, and the layout never changes. A press and
+ * release in one frame still plays. Measured on the pixels: a red square's width on its middle row.
  */
 class PressFeelTest {
 
@@ -139,8 +141,56 @@ class PressFeelTest {
     }
 
     @Test
-    fun aTelevisionDoesNotSink() {
+    fun aTelevisionSinksToTheOneTvDepth() {
+        show(tv = true, depth = Micro.PressScale)
+        val rest = redWidth()
+        press()
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(150)
+        assertEquals((rest * Motion.PressScale).toDouble(), redWidth().toDouble(), 1.5)
+        release()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(rest, redWidth())
+    }
+
+    /** A held OK may open a menu in another window, which keeps the key up: the button comes back by itself. */
+    @Test
+    fun aHeldPressOnATelevisionComesBack() {
         show(tv = true)
+        val rest = redWidth()
+        press()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+        assertEquals(rest, redWidth())
+    }
+
+    @Test
+    fun aPressAndReleaseInOneFrameStillSinks() {
+        for (tv in listOf(true)) {
+            show(tv = tv)
+            val rest = redWidth()
+            compose.mainClock.autoAdvance = false
+            compose.runOnIdle {
+                val p = PressInteraction.Press(Offset.Zero)
+                source.tryEmit(p)
+                source.tryEmit(PressInteraction.Release(p))
+            }
+            val widths = List(30) { compose.mainClock.advanceTimeBy(16); redWidth() }
+            assertTrue("it sank: $widths", widths.min() <= rest * Motion.PressScale + 1.5)
+            assertEquals("and came back: $widths", rest, widths.last())
+        }
+    }
+
+    @Test
+    fun aRowSinksOnATelevisionAlone() {
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.size(160.dp).testTag("stage").background(Color.White), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(100.dp).tvPressScale(source).background(Color.Red))
+                }
+            }
+        }
         val rest = redWidth()
         press()
         compose.waitForIdle()
@@ -156,6 +206,26 @@ class PressFeelTest {
         compose.waitForIdle()
         assertEquals("Reduce motion", rest, redWidth())
     }
+
+    /** SB-1: only Full sinks. Subtle and Off leave the answer to the ripple and the focus fill. */
+    private fun nothingSinks(level: Effects, tv: Boolean) {
+        Motion.level = level
+        show(tv = tv)
+        val rest = redWidth()
+        press()
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(150)
+        assertEquals("$level, tv=$tv", rest, redWidth())
+    }
+
+    @Test
+    fun atSubtleNothingSinks() = nothingSinks(Effects.Subtle, tv = false)
+
+    @Test
+    fun atSubtleATelevisionDoesNotSinkEither() = nothingSinks(Effects.Subtle, tv = true)
+
+    @Test
+    fun atOffATelevisionDoesNotSink() = nothingSinks(Effects.Off, tv = true)
 
     // ---- the buttons themselves ------------------------------------------------------------------
 
@@ -186,11 +256,13 @@ class PressFeelTest {
     }
 
     @Test
-    fun theFilledButtonStaysStillOnATelevision() {
+    fun theFilledButtonSinksOnATelevisionToo() {
         showButtons(tv = true)
         val rest = redWidth("filled")
+        compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("filled").performTouchInput { down(center) }
-        compose.waitForIdle()
-        assertEquals(rest, redWidth("filled"))
+        compose.mainClock.advanceTimeBy(150)
+        assertEquals((rest * Motion.PressScale).toDouble(), redWidth("filled").toDouble(), 2.0)
+        compose.onNodeWithTag("filled").performTouchInput { up() }
     }
 }

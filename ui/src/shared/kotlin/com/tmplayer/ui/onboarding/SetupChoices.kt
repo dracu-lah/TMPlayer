@@ -1,5 +1,7 @@
 package com.tmplayer.ui.onboarding
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -259,6 +261,7 @@ private fun PlaceLink(label: String, onClick: () -> Unit) {
     val touch = deviceForm() == DeviceForm.Phone
     Row(
         Modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(if (focused) Tone.focusFill else Color.Transparent)
             .focusRing(focused, CircleShape)

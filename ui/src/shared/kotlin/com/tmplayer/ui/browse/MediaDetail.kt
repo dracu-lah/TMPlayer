@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
 import com.tmplayer.ui.theme.trackedFor
@@ -284,7 +285,7 @@ fun MediaDetailPanel(
     val ownPoster = rememberOwnPosterUrl(item)
     val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
     val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
-    val source = remember(item.id, art, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art) }
+    val source = remember(item.id, art, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art, largeFileId = art.largeCoverFileId) }
     val facts = remember(item) { MediaFacts.of(item) }
     val online = OnlineMetadata.current
     // Collected once here: read behind the conditions below, a collector started and stopped as
@@ -632,6 +633,7 @@ fun DetailActionRow(row: DetailRow, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(shape)
             .background(background)
             .focusRing(focused, shape)

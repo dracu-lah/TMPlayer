@@ -303,7 +303,7 @@ object MetaRules {
      * The title logo to draw for a film or show from TMDB's `logos`: one in the UI language, else
      * English, else one with no words, else one in another language, the UI language's script first
      * (an Indian film's logo is often only in `hi`, `te` or `ml`), wide (`>= 1.2`) before stacked
-     * (`0.75..1.19` fallback when no wide logo exists), PNG or CDN-rasterized SVG (`.svg` rewritten
+     * (`0.75..1.19` when no wide logo exists, `0.5..0.74` after those), PNG or CDN-rasterized SVG (`.svg` rewritten
      * to `.png`), community-voted (`>= 3` votes) before single-vote uploads, then by average, vote
      * count and width. Null when there is none worth drawing, and the carousel sets the name as text.
      */
@@ -323,7 +323,12 @@ object MetaRules {
             .mapNotNull { p ->
                 if (p.width < LOGO_MIN_WIDTH || p.aspect.isNaN() || p.aspect < LOGO_STACKED_MIN_ASPECT) return@mapNotNull null
                 val png = logoPngPath(p.path) ?: return@mapNotNull null
-                val tier = if (p.aspect >= LOGO_MIN_ASPECT) langTier(p) else LOGO_LANGUAGES + langTier(p)
+                val shape = when {
+                    p.aspect >= LOGO_MIN_ASPECT -> 0
+                    p.aspect >= LOGO_UPRIGHT_ASPECT -> 1
+                    else -> 2
+                }
+                val tier = shape * LOGO_LANGUAGES + langTier(p)
                 tier to if (png == p.path) p else p.copy(path = png)
             }
             .sortedWith(
@@ -372,9 +377,10 @@ object MetaRules {
         "ru", "uk", "bg", "sr", "el", "ar", "fa", "he", "hy", "ka",
     )
 
-    /** Wide clearlogos sit at or above this aspect ratio; stacked marks (`0.75..1.19`) are fallback tier 5. */
+    /** Wide clearlogos sit at or above this aspect ratio; stacked marks (`0.75..1.19`) come after, taller ones (`0.5..0.74`) last. */
     const val LOGO_MIN_ASPECT = 1.2
-    const val LOGO_STACKED_MIN_ASPECT = 0.75
+    const val LOGO_UPRIGHT_ASPECT = 0.75
+    const val LOGO_STACKED_MIN_ASPECT = 0.5
 
     /** Logos with at least this many votes outrank single-vote uploads in the same language tier. */
     const val LOGO_MIN_VOTES = 3

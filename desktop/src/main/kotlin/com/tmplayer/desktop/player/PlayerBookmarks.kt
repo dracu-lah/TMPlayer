@@ -111,6 +111,7 @@ internal fun BookmarkLine(mark: Bookmark, onJump: () -> Unit, onEdit: () -> Unit
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp)
                 .overlayFocusRing(jump, RoundedCornerShape(8.dp))
+                // no-press: desktop row: hover and ripple are the recipe
                 .clickable(interactionSource = jump, indication = LocalIndication.current, role = Role.Button, onClick = onJump)
                 .padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

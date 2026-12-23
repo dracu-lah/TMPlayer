@@ -165,6 +165,7 @@ internal fun PosterPickerBody(
                                     }
                                 }
                                 .border(if (focused) 2.dp else 1.dp, if (focused) Tone.accent else Tone.outline, RoundedCornerShape(8.dp))
+                                // no-press: desktop row: hover and ripple are the recipe
                                 .clickable(role = Role.Button) {
                                     if (!chosen) {
                                         chosen = true

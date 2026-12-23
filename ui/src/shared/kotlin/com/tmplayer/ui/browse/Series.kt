@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.overhang
 import com.tmplayer.ui.components.rememberGlideRoom
 import com.tmplayer.ui.components.StepList
@@ -398,6 +401,7 @@ fun SeasonStopTabs(
                         }
                         Row(
                             Modifier
+                                .pressScale(interactions, Micro.PillPressScale)
                                 .then(if (chosen) Modifier.focusRequester(chosenFocus) else Modifier)
                                 .alpha(if (held || focused || chosen) 1f else QUIET_SEASON)
                                 .heightIn(min = 48.dp)
@@ -463,6 +467,7 @@ fun SeasonStopTabs(
                 Modifier
                     .testTag(SERIES_SEASON_MORE_TAG)
                     .size(48.dp)
+                    .pressScale(interactions)
                     .clip(CircleShape)
                     .background(
                         when {
@@ -622,6 +627,7 @@ fun CopyChip(
         },
         maxLines = 1,
         modifier = modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .then(if (enabled) Modifier else Modifier.alpha(0.4f))
             .semantics {
                 contentDescription = description
@@ -742,7 +748,7 @@ private fun EpisodeLine(
                     if (onLongClick != null && tv && holdOk) {
                         Modifier.okHold(interactions, onClick, onLongClick)
                     } else if (onLongClick != null && !tv) {
-                        Modifier.combinedClickable(
+                        Modifier.tvPressScale(interactions).combinedClickable(
                             interactionSource = interactions,
                             indication = androidx.compose.foundation.LocalIndication.current,
                             role = Role.Button,
@@ -750,7 +756,7 @@ private fun EpisodeLine(
                             onLongClick = onLongClick,
                         )
                     } else {
-                        Modifier.clickable(
+                        Modifier.tvPressScale(interactions).clickable(
                             interactionSource = interactions,
                             indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
                             role = Role.Button,
@@ -898,6 +904,7 @@ private fun EpisodeLine(
                     Modifier
                         .testTag(EPISODE_MORE_TAG)
                         .size(width = 40.dp, height = 48.dp)
+                        .pressScale(menuInteractions)
                         .clip(CircleShape)
                         .background(
                             when {
@@ -2013,7 +2020,7 @@ private fun rememberSeriesArt(art: MediaItem, title: String, meta: com.tmplayer.
     val ownPoster = rememberOwnPosterUrl(art)
     val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
     val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
-    val source = remember(art.id, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art) }
+    val source = remember(art.id, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art, largeFileId = art.largeCoverFileId) }
     return cover to source
 }
 
@@ -2187,6 +2194,7 @@ private fun EpisodeRanges(
                         role = Role.Tab
                         this.selected = chosen
                     }
+                    .pressScale(interactions, Micro.PillPressScale)
                     .clickable(interactionSource = interactions, indication = null) { onSelect(index) }
                     .then(if (tv) Modifier else Modifier.minimumInteractiveComponentSize())
                     .clip(shape)
@@ -2237,6 +2245,7 @@ fun PlayButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
         modifier
             // A floor, not a fixed height: at a large font the label's own line is taller than 40 dp.
             .heightIn(min = 48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(Tone.accent)
             .border(if (focused) 2.dp else 0.dp, if (focused) Tone.text else Color.Transparent, CircleShape)

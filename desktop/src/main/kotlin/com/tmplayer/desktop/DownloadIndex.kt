@@ -83,10 +83,14 @@ object DownloadIndex {
      * deletes it there. The record goes even when the file was already missing; that is what
      * Remove on a "File missing" row means.
      *
-     * @return false when the file is still on disk afterwards (locked by another program), and
-     *   then the record is kept, so the bytes stay accounted for.
+     * A legacy one that cannot be proven deletes no file. On the viewer's own Remove ([byUser])
+     * its record goes anyway once Telegram has answered about the message, and the sweep takes the
+     * bytes later.
+     *
+     * @return false when the file is still on disk afterwards (locked by another program), or a
+     *   legacy one cannot be proven and was not forgotten, and then the record is kept.
      */
-    suspend fun delete(settings: SettingsStore, record: ResumeRecord): Boolean = withContext(Dispatchers.IO) {
+    suspend fun delete(settings: SettingsStore, record: ResumeRecord, byUser: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val owner = kotlinx.coroutines.currentCoroutineContext()[com.tmplayer.data.AccountOwner]?.stamp ?: com.tmplayer.data.Accounts.stamp
         val path = record.localPath
         if (path != null) {
@@ -96,11 +100,16 @@ object DownloadIndex {
                 return@withContext false
             }
         } else {
-            // Only the proven file: a stored id can name another video's now. Without proof the
-            // record still goes and the sweep takes the bytes later.
+            // Only the proven file: a stored id can name another video's now. Without proof nothing
+            // is deleted and the record stays.
             val id = runCatching {
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
             }.getOrNull()
+            if (id == null &&
+                (!byUser || Td.lookupMedia(record.chatId, record.messageId) == com.tmplayer.data.MessageLookup.Unreachable)
+            ) {
+                return@withContext false
+            }
             // After the lookup, which suspends (HX88).
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
             if (id != null) { val _ = runCatching { Td.deleteFile(id) } }
@@ -127,16 +136,20 @@ object DownloadIndex {
      */
     suspend fun bytesHeld(record: ResumeRecord): Long = withContext(Dispatchers.IO) {
         record.localPath?.let { path -> return@withContext File(path).takeIf { it.isFile }?.length() ?: 0L }
-        val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
-        runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
+        runCatching { Td.localDownloadedBytes(provenOrNone(record)) }.getOrDefault(0L)
     }
+
+    /** The record's proven file in this run, or 0, which TDLib answers with nothing. */
+    suspend fun provenOrNone(record: ResumeRecord): Int = runCatching {
+        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+    }.getOrNull() ?: 0
 
     /**
      * Where a legacy record's file is in TDLib's cache: complete, part way, or not there. Asked per
      * row, since only TDLib knows.
      */
     suspend fun legacyAvailability(record: ResumeRecord): LocalFileAvailability {
-        val id = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
+        val id = provenOrNone(record)
         return runCatching { Td.localFileAvailability(id) }.getOrDefault(LocalFileAvailability.Missing)
     }
 

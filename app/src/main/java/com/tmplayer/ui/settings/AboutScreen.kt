@@ -317,6 +317,7 @@ private fun Masthead() {
                         if (touch) {
                             Modifier
                                 .heightIn(min = 48.dp)
+                                // no-press: the version line, text
                                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = s.aboutVersionCopy, onClick = copier::copy)
                                 .wrapContentHeight(Alignment.CenterVertically)
                         } else {

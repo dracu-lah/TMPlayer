@@ -1,5 +1,7 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -78,6 +80,7 @@ private fun TvTile(
     val shape = RoundedCornerShape(Corner.Medium)
     Box(
         modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .focusRing(focused, shape)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surface)

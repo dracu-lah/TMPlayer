@@ -6,6 +6,8 @@ import { rules } from '../rules'
 import { thumbnails } from './media'
 import { noteChatTitle } from './hints'
 import { forgetTopics, type ForumChat } from './topics'
+import { factsOf, folderSummary, inFolder, parseFolders, wantsArchive, type ChatFolder, type DialogFacts, type FolderRules } from './folders'
+import { restrictions, type Reasons } from './sensitive'
 import type { ChatItem } from './types'
 
 // The chat list
@@ -21,6 +23,8 @@ export function forgetDialogs() {
     headLoading = null
     archived = null
     archivedLoading = null
+    folders = []
+    facts.clear()
     epoch++
 }
 
@@ -35,6 +39,7 @@ export function chatItem(peer: Peer, pinned: boolean): ChatItem {
     if (small) thumbnails.set(small.uniqueFileId, small)
     const self = peer.type === 'user' && peer.isSelf
     noteChatTitle(peer.id, peer.displayName)
+    const raw = (peer as { raw?: { creator?: boolean; restrictionReason?: Reasons } }).raw
     return {
         id: peer.id,
         title: peer.displayName,
@@ -43,6 +48,8 @@ export function chatItem(peer: Peer, pinned: boolean): ChatItem {
         kind: peer.type === 'user' ? (peer.isBot ? 'bot' : 'user') : peer.chatType === 'channel' ? 'channel' : 'group',
         forum: peer.type === 'chat' && peer.isForum,
         self,
+        ...(restrictions(raw?.restrictionReason).sensitive ? { sensitive: true } : {}),
+        ...(raw?.creator ? { owned: true } : {}),
     }
 }
 
@@ -77,6 +84,7 @@ export async function chatList(tg: TelegramClient, refresh: boolean, onBatch: (c
             for await (const d of tg.iterDialogs({ archived: 'exclude', pinned: 'include' })) {
                 if (seen.has(d.peer.id)) continue
                 seen.add(d.peer.id)
+                facts.set(d.peer.id, factsOf(d))
                 out.push(chatItem(d.peer, d.isPinned))
                 if (out.length % PAGE === 0) {
                     if (mine !== epoch) break
@@ -110,6 +118,7 @@ async function freshenHead(tg: TelegramClient): Promise<ChatItem[]> {
         for await (const d of tg.iterDialogs({ archived: 'exclude', pinned: 'include', limit: PAGE })) {
             if (seen.has(d.peer.id)) continue
             seen.add(d.peer.id)
+            facts.set(d.peer.id, factsOf(d))
             head.push(chatItem(d.peer, d.isPinned))
         }
         if (mine !== epoch) return kept
@@ -144,6 +153,7 @@ export async function archivedList(tg: TelegramClient, onBatch: (chats: ChatItem
             for await (const d of tg.iterDialogs({ archived: 'only', pinned: 'include' })) {
                 if (seen.has(d.peer.id)) continue
                 seen.add(d.peer.id)
+                facts.set(d.peer.id, factsOf(d))
                 out.push({ ...chatItem(d.peer, false), archived: true })
                 if (out.length % PAGE === 0) {
                     if (mine !== epoch) break
@@ -158,6 +168,29 @@ export async function archivedList(tg: TelegramClient, onBatch: (chats: ChatItem
     } finally {
         archivedListeners.delete(onBatch)
     }
+}
+
+/** What each chat's list entry says to a folder's rules. */
+const facts = new Map<number, DialogFacts>()
+let folders: FolderRules[] = []
+
+/** The viewer's Telegram folders, in Telegram's order: one read, nothing else asked. */
+export async function folderList(tg: TelegramClient): Promise<ChatFolder[]> {
+    const mine = epoch
+    const read = parseFolders(await tg.call({ _: 'messages.getDialogFilters' }))
+    if (mine === epoch) folders = read
+    return read.map(folderSummary)
+}
+
+/** A folder and the chats it holds, in the chat list's order, archived ones after; null when there is no such folder. */
+export async function folderChats(tg: TelegramClient, id: number): Promise<{ folder: ChatFolder; chats: ChatItem[] } | null> {
+    if (!folders.some((f) => f.id === id)) await folderList(tg)
+    const folder = folders.find((f) => f.id === id)
+    if (!folder) return null
+    const main = await chatList(tg, false, () => {})
+    const all = wantsArchive(folder, main) ? [...main, ...(await archivedList(tg, () => {}))] : main
+    const unknown = factsOf(null)
+    return { folder: folderSummary(folder), chats: all.filter((c) => inFolder(folder, c, facts.get(c.id) ?? unknown)) }
 }
 
 /** The chat list: whole once it has loaded (`done`), else as far as it has come. */

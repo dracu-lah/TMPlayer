@@ -379,7 +379,9 @@ internal suspend fun shareVideo(context: Context, item: MediaItem, send: Boolean
         com.tmplayer.ui.components.showMessage(context, L.detailProtected, ToastKind.Warning, byPress = true)
         return
     }
-    val path = LocalDownloads.shareablePath(SettingsStore(context), item.chatId, item.messageId, item.fileId)
+    val path = LocalDownloads.shareablePath(
+        SettingsStore(context), item.chatId, item.messageId, item.fileId, item.sizeBytes,
+    )
     if (path.isNullOrBlank()) {
         // Not a state the menu should be able to reach, since these two entries only appear for a
         // file already on the phone. Said out loud anyway: silence here is indistinguishable from

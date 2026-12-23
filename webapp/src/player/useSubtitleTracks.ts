@@ -81,5 +81,7 @@ export function useSubtitleTracks(
         watch.observe(container())
         onCleanup(() => watch.disconnect())
     })
-    return { addSubtitle, loadSubtitle, onControls }
+    /** Cues added by the file's own tracks: where the others sit, and as late. */
+    const place = () => (placeCues(video(), controlsUp), applyDelay(video()))
+    return { addSubtitle, loadSubtitle, onControls, place }
 }

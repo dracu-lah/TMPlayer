@@ -362,21 +362,21 @@ fun KeepPlaceCard(onYes: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, m
 }
 
 /**
- * Home's card on a weak device: animations and effects are all on, and it may run smoother with the
- * recommended settings. Either button ends it; the remote goes on to the row under it.
+ * Home's card on a weak device: animations are all on, and it may run smoother with them reduced.
+ * Either button ends it; the remote goes on to the row under it.
  */
 @Composable
-fun EffectsCard(onUse: () -> Unit, onClose: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier) {
+fun EffectsCard(onReduce: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier) {
     val s = com.tmplayer.ui.i18n.LocalStrings.current
     HomeAskCard(
         icon = TmIcons.Frames,
         title = s.settingsEffectsCardTitle,
         body = s.settingsEffectsCardBody,
         hint = null,
-        yes = s.settingsEffectsCardUse,
-        no = s.commonClose,
-        onYes = onUse,
-        onNo = onClose,
+        yes = s.settingsEffects,
+        no = s.settingsEffectsCardNo,
+        onYes = onReduce,
+        onNo = onNotNow,
         start = start,
         end = end,
         leaveTo = androidx.compose.ui.focus.FocusDirection.Down,
@@ -385,24 +385,24 @@ fun EffectsCard(onUse: () -> Unit, onClose: () -> Unit, start: Dp, end: Dp, modi
 }
 
 /**
- * [EffectsCard] wired to [settings]: "Use recommended" picks Subtle, Close keeps what is set; either
- * ends the card for good. "Use recommended" also dismisses it, so a
+ * [EffectsCard] wired to [settings]: "Reduce animations" turns the switch on, "Not now" keeps what is
+ * set; either ends the card for good. "Reduce animations" also dismisses it, so a
  * reset of the Appearance settings does not bring it back.
  */
 @Composable
 fun EffectsCard(settings: com.tmplayer.data.SettingsStore, start: Dp, end: Dp, modifier: Modifier = Modifier) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     EffectsCard(
-        onUse = {
+        onReduce = {
             scope.launch {
                 // Writing the choice takes the card off the page, and this scope with it.
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    settings.setEffects(com.tmplayer.data.Effects.Subtle)
+                    settings.setEffects(com.tmplayer.data.Effects.reducing(true))
                     settings.dismissCard(com.tmplayer.data.CardIds.EFFECTS_WEAK)
                 }
             }
         },
-        onClose = { scope.launch { settings.dismissCard(com.tmplayer.data.CardIds.EFFECTS_WEAK) } },
+        onNotNow = { scope.launch { settings.dismissCard(com.tmplayer.data.CardIds.EFFECTS_WEAK) } },
         start = start,
         end = end,
         modifier = modifier,

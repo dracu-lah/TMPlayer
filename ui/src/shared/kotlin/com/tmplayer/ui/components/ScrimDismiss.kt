@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 @Composable
 fun Modifier.scrimDismiss(onClose: () -> Unit): Modifier = this
     .focusProperties { canFocus = false }
+    // no-press: the scrim behind a sheet
     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
 
 /**

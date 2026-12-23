@@ -53,6 +53,12 @@ export interface Settings {
     videoLayout: 'posters' | 'details'
     /** The order of Home's rows (the apps' HomeOrder): row keys, comma separated; empty is Home's own order. */
     homeOrder: string
+    /** Home's rows switched off by key, comma separated, for those without a switch above: a chat's row, a list's, My channels, Folders, the tips' cards. */
+    homeOff: string
+    /** My channels in the viewer's order, the channels left out of it (both as "chat-<id>" keys) and the viewer's own name for the row. */
+    homeChannelOrder: string
+    homeChannelsOff: string
+    homeChannelsName: string
     /** Preview pictures (the apps' Trickplay switch, owner 2026-12-08), on by default: frames over the seek bar and a tile's storyboard on hover or focus. Off, the bar shows the time alone and no storyboard is read. */
     previewPictures: boolean
     /** Show 18+ videos as they are (the apps' `show_sensitive`, LG6/LG8): off by default, so their pictures are blurred until tapped. */
@@ -85,6 +91,10 @@ export const DEFAULTS: Settings = {
     groupVersions: true,
     videoLayout: 'posters',
     homeOrder: '',
+    homeOff: '',
+    homeChannelOrder: '',
+    homeChannelsOff: '',
+    homeChannelsName: '',
     previewPictures: true,
     showSensitive: false,
 }

@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.fromSkeleton
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.browse.NeedsInternetCover
@@ -1328,9 +1330,9 @@ internal fun Poster(
             // No hover or press plate: the lift and the ring on the art are the feedback.
             .then(
                 if (detailFirst) {
-                    Modifier.combinedClickable(interactionSource = interaction, indication = null, role = Role.Button, onDoubleClick = play, onClick = click)
+                    Modifier.pressScale(interaction, Micro.PillPressScale).combinedClickable(interactionSource = interaction, indication = null, role = Role.Button, onDoubleClick = play, onClick = click)
                 } else {
-                    Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = play)
+                    Modifier.pressScale(interaction, Micro.PillPressScale).clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = play)
                 },
             )
             .then(speech)
@@ -1339,6 +1341,7 @@ internal fun Poster(
         // the Play button is its own stop beside it. The ring and the hover fill are the row's feedback.
         val facts = com.tmplayer.ui.browse.rememberDetailRowFacts(item, spokenTitle, point, finished)
         val shape = RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium)
+        val playPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         com.tmplayer.ui.browse.DetailListRow(
             facts = facts,
             art = { artModifier ->
@@ -1360,7 +1363,7 @@ internal fun Poster(
                 .background(if (lifted || focused) Tone.surfaceHigh else Color.Transparent)
                 .then(if (focused || selected) Modifier.border(Focus.Ring, Tone.accent, shape) else Modifier),
             onPlay = if (needsInternet) null else ({ state.openPlayer(item, startFromBeginning = false) }),
-            playModifier = Modifier.clickable(role = Role.Button, onClickLabel = s.playerPlay) { state.openPlayer(item, startFromBeginning = false) },
+            playModifier = Modifier.pressScale(playPress).clickable(interactionSource = playPress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = s.playerPlay) { state.openPlayer(item, startFromBeginning = false) },
             large = true,
             selected = selected,
         )
@@ -1539,7 +1542,7 @@ internal fun TileMenu(
             onConfirm = {
                 confirmingRemove = null
                 scope.launch {
-                    if (DownloadIndex.delete(state.settings, doomed)) {
+                    if (DownloadIndex.delete(state.settings, doomed, byUser = true)) {
                         toast(s.downloadsRemoved(item.title))
                     } else {
                         toast(s.downloadsInUse)
@@ -1626,7 +1629,9 @@ internal fun TileMenu(
                         return@launch
                     }
                     val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
-                        ?: runCatching { Td.localFilePath(Td.currentFileId(item.chatId, item.messageId, item.fileId)) }
+                        ?: runCatching {
+                            Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes)?.let { Td.localFilePath(it) }
+                        }
                             .getOrNull()?.let(::File)
                     if (file == null) toast(s.downloadsFileGone) else OpenExternal.open(file)
                 }

@@ -22,6 +22,7 @@ import com.tmplayer.ui.components.TmCheckbox
 @Composable
 internal fun CheckRow(checked: Boolean, onChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier) {
     Row(
+        // no-press: desktop row: hover and ripple are the recipe
         modifier.fillMaxWidth().heightIn(min = 40.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {

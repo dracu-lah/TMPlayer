@@ -11,14 +11,7 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.i18n.Strings
 import kotlinx.coroutines.flow.combine
 
-/** The choice's name. */
-fun Strings.effectsName(level: Effects): String = when (level) {
-    Effects.Full -> settingsEffectsFull
-    Effects.Subtle -> settingsEffectsSubtle
-    Effects.Off -> commonOff
-}
-
-/** The line under the setting: what [level] does, or that the system has animations off, which wins. */
+/** The line under the switch: what [level] does, or that the system has animations off, which wins. */
 fun Strings.effectsDetail(level: Effects, systemStill: Boolean): String = when {
     systemStill -> settingsEffectsSystem
     level == Effects.Full -> settingsEffectsFullDetail
@@ -27,7 +20,7 @@ fun Strings.effectsDetail(level: Effects, systemStill: Boolean): String = when {
 }
 
 /**
- * Home's card on a weak device, "animations and effects are all on". [due] is read from the store at
+ * Home's card on a weak device, "animations are all on". [due] is read from the store at
  * start ([followEffectsNotice]), before Home is composed, so the card stands there from the first
  * frame instead of arriving and pushing the rows.
  */

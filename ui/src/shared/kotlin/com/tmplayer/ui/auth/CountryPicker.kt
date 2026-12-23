@@ -1,5 +1,6 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -156,6 +157,7 @@ fun CountryPicker(
                             // A row in a list of two hundred is a button whether or not it looks like
                             // one, and a screen reader is told so here because nothing else says it.
                             modifier = Modifier
+                                .tvPressScale(interactions)
                                 .then(if (index == (if (query.isEmpty()) start else 0)) Modifier.focusRequester(firstRow) else Modifier)
                                 .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { onPick(country) },
                         )

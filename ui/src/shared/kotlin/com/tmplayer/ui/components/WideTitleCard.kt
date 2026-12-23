@@ -192,6 +192,7 @@ fun WideTitleCard(
 
     val indication = if (tv) null else LocalIndication.current
     val clickMod = if (onLongClick != null) {
+        // press: on the card below
         Modifier.combinedClickable(
             interactionSource = interactions,
             indication = indication,
@@ -201,6 +202,7 @@ fun WideTitleCard(
             onLongClick = { playHaptic(Haptic.LongPress); onLongClick() },
         )
     } else {
+        // press: on the card below
         Modifier.clickable(
             interactionSource = interactions,
             indication = indication,
@@ -221,7 +223,7 @@ fun WideTitleCard(
                 scaleX = outerScale
                 scaleY = outerScale
             }
-            .then(if (tv) Modifier else Modifier.pressScale(interactions, Micro.PillPressScale))
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(TmShape.Poster)
             .background(Tone.surface)
             .focusEdge(focused, TmShape.Poster)
@@ -563,13 +565,13 @@ private fun rememberWideCardLogo(
     }
     LaunchedEffect(meta, explicitUrl, online, enabled) {
         if (answer != null || meta == null || online == null || !enabled) return@LaunchedEffect
-        answer = LogoAnswer(withContext(Dispatchers.IO) { runCatching { online.logo(meta) }.getOrNull() })
+        answer = com.tmplayer.ui.online.settledLogo(online, meta)
     }
     val url = if (explicitUrl != null || enabled) answer?.url else null
     var bitmap by remember(url) { mutableStateOf(url?.let { Thumbnails.peekOnline(it, WIDE_CARD_LOGO_PIXELS) }) }
     LaunchedEffect(url, online) {
         if (url == null || bitmap != null || online == null) return@LaunchedEffect
-        bitmap = Thumbnails.online(url, WIDE_CARD_LOGO_PIXELS, alpha = true) { online.image(url) }
+        bitmap = com.tmplayer.ui.online.retried { Thumbnails.online(url, WIDE_CARD_LOGO_PIXELS, alpha = true) { online.image(url) } }
     }
     val shown = bitmap ?: return null
     var scan by remember(url, shown) { mutableStateOf(url?.let { LogoTone.known(it, shown) }) }

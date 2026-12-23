@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.rememberPressSink
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.fromSkeleton
 import com.tmplayer.ui.components.Glide
@@ -992,13 +996,34 @@ internal fun BrowseScreen(
                             }
                             // The top bar names the page; the search line carries its buttons.
                             Spacer(Modifier.height(4.dp))
-                            SearchRow(query = query, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
+                            SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
                             Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
                         }
                         // Up from the top of the list reaches the chips, and Up again the search.
                         if (tab.onChatsPage) chatChips(tab)
 
-                        if (visible.isEmpty()) {
+                        // The Chats page's words find videos too, under the chats (CH-1). A phone's
+                        // Chats search is the search page itself.
+                        val videos = if (!touch && tab.onChatsPage) {
+                            tvChatsVideoRows(
+                                query = query,
+                                filter = chatFilter,
+                                source = videoSearch,
+                                onSearched = onSearched,
+                                chats = data.chats,
+                                watch = homeWatch,
+                                pageOpen = details.top != null || held != null,
+                                onOpenMedia = openMedia,
+                                onPlayMedia = onPlayMedia,
+                                onOpenChat = onOpenChat,
+                                onMessage = onMessage,
+                                onDownloadSeason = downloadFromSearch,
+                            )
+                        } else {
+                            emptyList()
+                        }
+
+                        if (visible.isEmpty() && videos.isEmpty()) {
                             EmptyTab(
                                 tab,
                                 query,
@@ -1018,6 +1043,7 @@ internal fun BrowseScreen(
                             }
                             ChatSection(
                                 chats = visible,
+                                foot = videos,
                                 favorites = favorites,
                                 sort = chatSort,
                                 // Telegram's own list is ordered by recency: when the list below
@@ -1120,8 +1146,10 @@ internal fun BrowseScreen(
         // then jumped back up when the list arrived.
         val homeDrawn = tab.isHome && state is UiState.Loading && homeRows.isNotEmpty()
         val under = if (tab.isHome && state !is UiState.Content && !homeDrawn) LocalUnderStatusBar.current else 0.dp
+        // Left Downloads by the bar: that is a page change too, so the pane arrives.
+        val fromDownloads = remember { returnToRail == RailReturn.Downloads }
         // On a television a tab arrives from its own side: Home from the start, the others from the end.
-        val arrives = if (touch) Modifier else Modifier.arrive(tab, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs)
+        val arrives = if (touch) Modifier else Modifier.arrive(tab, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs, first = fromDownloads)
         Box(Modifier.fillMaxSize().padding(top = under).then(arrives)) { GlideVisit(tab) { paneOf(tab) } }
     }
     // Every way to refresh (the pull, the account menu's row, F5 and Ctrl+R, the TV's menu, the screen
@@ -2220,6 +2248,7 @@ internal fun HeaderAction(
         if (!showLabel && !isTouch()) com.tmplayer.ui.components.FocusTip(focused, label)
         Row(
             Modifier
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .fadingFill(background, CircleShape)
                 .focusRing(focused, CircleShape)
@@ -2243,6 +2272,8 @@ internal fun HeaderAction(
 @Composable
 private fun SearchRow(
     query: String,
+    /** What the field says it searches: chats, or on the Chats page chats and videos (CH-1). */
+    placeholder: String,
     insets: BrowseInsets,
     onQuery: (String) -> Unit,
     /** The page's own buttons at the end of the line, where the bar has taken the heading's place. */
@@ -2267,7 +2298,7 @@ private fun SearchRow(
         TvSearchField(
             value = query,
             onValueChange = onQuery,
-            placeholder = s.browseSearchChats,
+            placeholder = placeholder,
             modifier = Modifier.weight(1f).focusRequester(searchField),
             editRequests = keyboardRequests,
         )
@@ -2592,6 +2623,7 @@ private fun TvChip(chip: ChipSpec) {
     Row(
         Modifier
             .height(48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .fadingFill(background, CircleShape)
             .semantics {
@@ -2633,6 +2665,7 @@ internal fun PillButton(
         Row(
             Modifier
                 .height(48.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .fadingFill(background, CircleShape)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
@@ -2741,6 +2774,8 @@ internal fun ChatSection(
     onStar: (ChatSummary) -> Unit = {},
     onStarDone: () -> Unit = {},
     listState: LazyListState = com.tmplayer.ui.components.rememberAheadListState(column = true),
+    /** Full width lines under the last chat: the videos of the Chats search (CH-1). */
+    foot: List<FootRow> = emptyList(),
 ) {
     val s = LocalStrings.current
     val rowsAreFullBleed = isTouch()
@@ -2921,6 +2956,7 @@ internal fun ChatSection(
                             MoreChatsFoot(paging, onMoreChats)
                         }
                     }
+                    gridItems(foot, key = { it.key }, span = { GridItemSpan(maxLineSpan) }, contentType = { "foot" }) { it.content() }
                 }
             }
 
@@ -2968,6 +3004,7 @@ internal fun ChatSection(
                             MoreChatsFoot(paging, onMoreChats, Modifier.padding(horizontal = if (rowsAreFullBleed) insets.start else 0.dp))
                         }
                     }
+                    items(foot, key = { it.key }, contentType = { "foot" }) { it.content() }
                 }
             }
 
@@ -3045,7 +3082,7 @@ internal object ChatListReturn {
 }
 
 /** Columns of chat rows on a television, and the gap between them. */
-private const val TV_CHAT_COLUMNS = 2
+internal const val TV_CHAT_COLUMNS = 2
 private val TV_CHAT_COLUMN_GAP = 20.dp
 
 /** How many frames after coming back from a chat its card is held against other claims. */
@@ -3133,7 +3170,7 @@ internal fun ChatTile(
         Column(
             modifier
                 .height(tileHeight)
-                .focusGrow(focused, focusScale)
+                .focusGrow(focused, focusScale, rememberPressSink(interactions, Micro.PillPressScale))
                 .clip(RoundedCornerShape(Corner.Large))
                 .background(if (focused) Tone.surfaceHigh else Tone.surface)
                 .focusEdge(focused, RoundedCornerShape(Corner.Large))
@@ -3150,12 +3187,12 @@ internal fun ChatTile(
  * animations are off; the ring and the fill still say it.
  */
 @Composable
-private fun Modifier.focusGrow(focused: Boolean, scale: Float): Modifier {
+private fun Modifier.focusGrow(focused: Boolean, scale: Float, press: androidx.compose.runtime.State<Float>): Modifier {
     val still = rememberReducedMotion()
     val grown by rememberFocusScale(focused && !still, scale, "focusGrow")
     return graphicsLayer {
-        scaleX = grown
-        scaleY = grown
+        scaleX = grown * press.value
+        scaleY = grown * press.value
     }
 }
 
@@ -3212,7 +3249,7 @@ private fun ChatRow(
             .height(84.dp)
             // 1.02, not the tiles' 1.05: a row the width of the content grown by that much would
             // reach past the safe area.
-            .focusGrow(focused, ROW_FOCUS_SCALE)
+            .focusGrow(focused, ROW_FOCUS_SCALE, rememberPressSink(interactions, Micro.PillPressScale))
             .clip(RoundedCornerShape(Corner.Large))
             .background(if (focused) Tone.surfaceHigh else Tone.surface)
             .focusEdge(focused, RoundedCornerShape(Corner.Large))
@@ -3339,6 +3376,7 @@ private fun TouchChatRow(
             .heightIn(min = TOUCH_ROW_HEIGHT)
             // No clip and no background: the row sits on the window, so a press ripples across
             // the whole width of the screen the way a phone's list rows do.
+            .tvPressScale(interactions)
             .holdable(interactionSource = interactions, onClick = onClick, onHold = onHold),
         supportingContent = {
             M3Text(

@@ -192,14 +192,16 @@ private fun BoxScope.ScrollToTop(
             slideOutVertically(Motion.standard(Motion.Fast)) { it / 2 },
     ) {
         IconTip(s.commonBackToTop) {
+            val topPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Box(
                 Modifier
                     .padding(4.dp)
+                    .pressScale(topPress)
                     .shadow(com.tmplayer.ui.theme.Floating.Shadow, CircleShape)
                     .clip(CircleShape)
                     .background(FloatingTone.menu)
                     .border(floatingBorder(), CircleShape)
-                    .clickable(role = Role.Button) {
+                    .clickable(interactionSource = topPress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) {
                         shown = false
                         returning = true
                         scope.launch {

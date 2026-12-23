@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -204,7 +205,7 @@ fun GapRow(
             }
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(
+                    Modifier.tvPressScale(interactions).clickable(
                         interactionSource = interactions,
                         indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
                         onClick = onClick,
@@ -315,6 +316,7 @@ internal fun PackRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (tv || large) 72.dp else 64.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surface)
             .border(1.dp, if (focused) Color.Transparent else Tone.buttonEdge, shape)

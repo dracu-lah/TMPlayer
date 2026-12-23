@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
+import com.tmplayer.data.Effects
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
@@ -115,11 +116,8 @@ class HomeFoldersRowTest {
         settle()
     }
 
-    /** The first press wakes the remote onto the first tile. */
-    private fun wake() {
-        press(Key.DirectionDown)
-        assertFocused("Channel 1")
-    }
+    /** Home opens with the remote already on its first tile: no key is spent waking it. */
+    private fun wake() = assertFocused("Channel 1")
 
     private fun tile(name: String): SemanticsNode = rule.onNode(hasClickAction() and hasText(name)).fetchSemanticsNode()
 
@@ -162,6 +160,17 @@ class HomeFoldersRowTest {
         assertEquals(Motion.TileGrow, growth("Clips"), 0.01f)
     }
 
+    /** SB-1: focus growth is not the press, so Subtle keeps it. */
+    @Test
+    fun atSubtleTheFocusedTileStillGrows() {
+        Motion.level = Effects.Subtle
+        show()
+        wake()
+        press(Key.DirectionDown)
+        assertEquals(Motion.TileGrow, growth("Clips"), 0.01f)
+        assertEquals(1f, growth("Work"), 0.001f)
+    }
+
     @Test
     fun aChannelTileGrowsToo() {
         show()
@@ -171,8 +180,7 @@ class HomeFoldersRowTest {
 
     private fun notCutAtEitherEnd(rtl: Boolean) {
         show(rtl)
-        // Right to left the waking press lands on whichever tile is leftmost.
-        press(Key.DirectionDown)
+        wake()
         press(Key.DirectionDown)
         repeat(3) { press(if (rtl) Key.DirectionRight else Key.DirectionLeft) }
         assertFocused("Clips")
@@ -207,5 +215,12 @@ class HomeFoldersRowTest {
         show()
         assertNull(HomeFolderReturn.landing)
         assertTrue(rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    /** P7: a Home that starts with channels has its first tile under the remote with no key pressed. */
+    @Test
+    fun theFirstTileHasTheRemoteBeforeAnyKey() {
+        show()
+        assertFocused("Channel 1")
     }
 }

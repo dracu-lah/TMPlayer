@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.AlternativeVideo
 import dev.g000sha256.tdl.dto.Document
 import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.FormattedText
@@ -9,7 +10,9 @@ import dev.g000sha256.tdl.dto.LocalFile
 import dev.g000sha256.tdl.dto.Message
 import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageSenderUser
+import dev.g000sha256.tdl.dto.MessageVideo
 import dev.g000sha256.tdl.dto.RemoteFile
+import dev.g000sha256.tdl.dto.Video
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.objectweb.asm.ClassWriter
@@ -39,6 +42,12 @@ class FakeTelegram {
 
     /** Message id to the file id and size of the video in it. A message not here is not answered. */
     val messages = mutableMapOf<Long, Pair<Int, Long>>()
+
+    /** Message id to Telegram's copies of its video (file id to size, 0 unsized). */
+    val copies = mutableMapOf<Long, List<Pair<Int, Long>>>()
+
+    /** Messages deleted on Telegram: answered, unlike one that is merely not in [messages]. */
+    val gone = mutableSetOf<Long>()
 
     /** The file ids TDLib was told to delete; the bytes under each go with it. */
     val deleted = mutableListOf<Int>()
@@ -123,6 +132,7 @@ class FakeTelegram {
         files[id]?.let { success(tdFile(id, it.size, it.path)) } ?: failure(404, "Not Found")
 
     private fun message(chatId: Long, messageId: Long): Any {
+        if (messageId in gone) return failure(404, "Not Found")
         val (id, size) = messages[messageId] ?: return failure(500, "no answer")
         val video = tdFile(id, size, files[id]?.path)
         return success(
@@ -137,11 +147,21 @@ class FakeTelegram {
                 guestBotCallerId = null, senderBusinessBotUserId = 0, senderBoostCount = 0, senderTag = "",
                 paidMessageStarCount = 0, authorSignature = "", mediaAlbumId = 0, effectId = 0, restrictionInfo = null,
                 summaryLanguageCode = "",
-                content = MessageDocument(Document("Clip.mkv", "video/x-matroska", null, null, video), FormattedText("", emptyArray())),
+                content = copies[messageId]?.let { withCopies(video, it) }
+                    ?: MessageDocument(Document("Clip.mkv", "video/x-matroska", null, null, video), FormattedText("", emptyArray())),
                 ephemeralContent = null, replyMarkup = null, ephemeralMessageId = 0, chatInstance = 0,
             ),
         )
     }
+
+    private fun withCopies(upload: TdFile, held: List<Pair<Int, Long>>) = MessageVideo(
+        Video(60, 1920, 1080, "Clip.mkv", "video/x-matroska", false, true, null, null, upload),
+        held.mapIndexed { index, (id, size) ->
+            val height = 720 - 240 * index
+            AlternativeVideo(index + 1L, height * 16 / 9, height, "h264", tdFile(0, 0, null), tdFile(id, size, null))
+        }.toTypedArray(),
+        emptyArray(), null, 0, FormattedText("", emptyArray()), false, false, false,
+    )
 
     private fun generate(): TdlClient {
         val name = "com/tmplayer/data/GeneratedTdlClient"

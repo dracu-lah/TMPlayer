@@ -759,6 +759,7 @@ object Td {
                             id = folder.id,
                             title = folder.name.text.text.trim().ifBlank { L.chatsUntitledFolder(folder.id.toString()) },
                             icon = folder.icon.name,
+                            color = folder.colorId,
                         )
                     }
                     _foldersRead.value = true
@@ -1134,7 +1135,7 @@ object Td {
             is TdlResult.Failure -> {
                 _auth.value = AuthState.Phone(wrong = true)
                 if (result.message.contains("PHONE_NUMBER_INVALID")) {
-                    L.errorsPhoneCheck
+                    L.errorsPhoneCheck("\u2066$phoneNumber\u2069")
                 } else {
                     Failures.humanise(result.message)
                 }
@@ -2042,14 +2043,28 @@ object Td {
      * number can name a thumbnail or another video after a restart. A size is no proof: the pieces
      * of a cut video are all one size. So the message says which file it holds, asked once in a
      * run of TDLib. Null when the message is gone or does not answer in time, and when the size is
-     * unknown and the message holds several copies.
+     * unknown and the message holds several copies, or a copy of unknown size leaves it open
+     * ([TelegramQualities.storedFileOf]).
      */
     suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long): Int? {
         val fresh = answered(chatId, messageId)
             ?: (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item
             ?: return null
         if (sizeBytes <= 0L && fresh.qualities.isNotEmpty()) return null
-        return TelegramQualities.storedFileOf(fresh, storedFileId, sizeBytes)
+        // A copy the message gave no size for, whose size TDLib has learned since and which is
+        // the recorded one. Never the upload's size: a record from before carries that for a copy.
+        val copies = fresh.qualities.map { copy ->
+            val learned = copy.sizeBytes <= 0 && sizeBytes > 0 && sizeBytes != fresh.sizeBytes &&
+                knownSize(copy.fileId) == sizeBytes
+            if (learned) copy.copy(sizeBytes = sizeBytes) else copy
+        }
+        return TelegramQualities.storedFileOf(fresh.copy(qualities = copies), storedFileId, sizeBytes)
+    }
+
+    /** The size TDLib has for a file, 0 while it does not know. */
+    suspend fun knownSize(fileId: Int): Long {
+        val file = current?.getFile(fileId)?.valueOrNull ?: return 0L
+        return MediaMapper.fileSize(file.size, file.expectedSize)
     }
 
     /** Whether a queued row's file may be fetched and moved into Downloads under its stored id. */

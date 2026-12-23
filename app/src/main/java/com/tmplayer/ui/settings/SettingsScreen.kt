@@ -1,5 +1,7 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.Glide
 import com.tmplayer.ui.components.arrive
@@ -216,7 +218,6 @@ import com.tmplayer.ui.onboarding.SetupChoicesList
 import com.tmplayer.ui.onboarding.SetupPlace
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.theme.effectsDetail
-import com.tmplayer.ui.theme.effectsName
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.components.PressButton
@@ -1600,20 +1601,15 @@ fun SettingsScreen(
                         }
                     }
 
-                    // How much moves and is drawn: one row for motion, effects and glass. The same stepper on
-                    // both devices, Left and Right, OK takes the next one.
-                    item(key = "effects") {
-                        val levels = com.tmplayer.data.Effects.entries
+                    // How much moves and is drawn: one switch for motion, effects and glass.
+                    switchItem(key = "effects") {
                         val still = com.tmplayer.ui.theme.rememberReducedMotion()
-                        StepperRow(
+                        ToggleRow(
                             title = s.settingsEffects,
                             subtitle = s.effectsDetail(effects, still),
-                            value = s.effectsName(effects),
                             icon = TmIcons.Frames,
-                            canDecrease = effects.ordinal > 0,
-                            canIncrease = effects.ordinal < levels.lastIndex,
-                            onStep = { direction -> levels.getOrNull(effects.ordinal + direction)?.let { next -> scope.launch { settings.setEffects(next) } } },
-                            onWrap = { scope.launch { settings.setEffects(levels.first()) } },
+                            checked = effects.reduced,
+                            onToggle = { scope.launch { settings.setEffects(com.tmplayer.data.Effects.reducing(!effects.reduced)) } },
                         )
                     }
                     // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).
@@ -4143,6 +4139,7 @@ internal fun TickRow(label: String, checked: Boolean, onToggle: () -> Unit) {
             .fillMaxWidth()
             // A 48 dp target and focus rect (F-17).
             .heightIn(min = 48.dp)
+            .tvPressScale(interactions)
             .clip(RoundedCornerShape(Corner.Small))
             .focusRing(focused, RoundedCornerShape(Corner.Small), filled = false)
             .toggleable(
@@ -4662,7 +4659,7 @@ private fun FocusRow(
                 .heightIn(min = 56.dp)
                 .then(
                     if (checked != null) {
-                        Modifier.toggleable(
+                        Modifier.tvPressScale(interactions).toggleable(
                             value = checked,
                             enabled = enabled,
                             interactionSource = interactions,
@@ -4672,7 +4669,7 @@ private fun FocusRow(
                             onValueChange = { onClick() },
                         )
                     } else {
-                        Modifier.clickable(
+                        Modifier.tvPressScale(interactions).clickable(
                             interactionSource = interactions,
                             indication = LocalIndication.current,
                             // Named as a button, so a screen reader offers "double tap to activate".
@@ -4701,7 +4698,7 @@ private fun FocusRow(
             .then(if (enabled) Modifier else Modifier.focusProperties { canFocus = false })
             .then(
                 if (checked != null) {
-                    Modifier.toggleable(
+                    Modifier.tvPressScale(interactions).toggleable(
                         value = checked,
                         enabled = enabled,
                         interactionSource = interactions,
@@ -4710,7 +4707,7 @@ private fun FocusRow(
                         onValueChange = { onClick() },
                     )
                 } else {
-                    Modifier.clickable(
+                    Modifier.tvPressScale(interactions).clickable(
                         interactionSource = interactions,
                         indication = null,
                         role = Role.Button,
@@ -4790,13 +4787,15 @@ private fun SubtitleStyleDialog(style: SubtitleStyle, onChange: (SubtitleStyle) 
                 SubtitleStyle.CUSTOM_COLOURS.forEach { argb ->
                     val chosen = style.customColour == argb
                     val hex = "#" + (argb and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
+                    val colourPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Box(
                         Modifier
                             .size(40.dp)
+                            .pressScale(colourPress)
                             .clip(CircleShape)
                             .background(Color(argb))
                             .border(if (chosen) 3.dp else 1.dp, if (chosen) Tone.accent else Tone.outline, CircleShape)
-                            .clickable(role = Role.RadioButton, onClickLabel = hex) { onChange(style.copy(customColour = argb)) }
+                            .clickable(interactionSource = colourPress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.RadioButton, onClickLabel = hex) { onChange(style.copy(customColour = argb)) }
                             .semantics { contentDescription = hex; selected = chosen },
                     )
                 }

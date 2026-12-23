@@ -783,7 +783,7 @@ internal suspend fun measureStorage(state: ShellState): StorageFigures = withCon
     // here and turn up under Pictures instead (Q2).
     val legacy = StorageLedger.oncePerFile(
         records.filter { it.localPath == null }.map { r ->
-            val id = runCatching { Td.currentFileId(r.chatId, r.messageId, r.fileId) }.getOrDefault(r.fileId)
+            val id = DownloadIndex.provenOrNone(r)
             id to runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
         },
         { it.first },
@@ -800,7 +800,7 @@ internal suspend fun measureStorage(state: ShellState): StorageFigures = withCon
     val cached = StorageLedger.oncePerFile(
         runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
             .filter { (it.chatId to it.messageId) !in kept }
-            .map { r -> runCatching { Td.currentFileId(r.chatId, r.messageId, r.fileId) }.getOrDefault(r.fileId) }
+            .map { r -> DownloadIndex.provenOrNone(r) }
             .filter { it !in unfinishedIds }
             .map { id -> id to runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) },
         { it.first },

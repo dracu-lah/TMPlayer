@@ -16,7 +16,8 @@ import { Chrome, variant } from './Chrome'
 import { OpeningLoader } from './loader'
 import { copyDetails, formatLine, type FormatFacts } from './formatline'
 import { readChapters, type Chapter } from './chapters'
-import { setLook, setSubDelay } from './cues'
+import { embedSubtitles, type Embedded } from './embedsubs'
+import { setLook, setSubDelay, subDelay } from './cues'
 import { readLook } from './keep'
 import { SUBTITLE_EXTENSIONS, subtitleFromDrop } from './subtitles'
 import { warmRestore } from './subpick-use'
@@ -184,6 +185,7 @@ export function Player(props: {
 
     const playVideo = () => void video.play().catch(() => {})
     const unload = () => {
+        dropSubs()
         engine?.destroy()
         engine = null
         probed?.input.dispose()
@@ -321,6 +323,7 @@ export function Player(props: {
             setDetails(`${p.container}, ${p.mime.replace(/^[^;]*;\s*/, '')}. ${engine.detail}${hevc}`)
             if (play) playVideo()
             void findChapters(f, gen)
+            void findSubs(f, gen)
             // The storyboard as soon as the video is open, so it is in by the time the bar is touched.
             void addStoryboard()
         } catch (e) {
@@ -449,6 +452,7 @@ export function Player(props: {
         const rate = video.playbackRate
         const play = !video.paused
         console.warn('[player] repack failed, trying movi', err)
+        dropSubs()
         engine.destroy()
         engine = null
         const p = probed
@@ -512,6 +516,34 @@ export function Player(props: {
         setSwitchable(true)
         setDetails(`${container}. ${e.detail}`)
         if (play) playVideo()
+        void findSubs(f, gen)
+    }
+
+    // The text subtitles inside an MKV (embedsubs.ts), for every engine but movi, which reads its own.
+    let embedded: Embedded | null = null
+    /** The source they were last laid for, and the label showing then: a retry or a reload keeps the choice. */
+    let keptSub: { key: string; label: string | null } | null = null
+    const [pictureSubs, setPictureSubs] = createSignal(false)
+    const dropSubs = () => {
+        if (!embedded) return
+        keptSub = { key: source().key, label: embedded.destroy() }
+        embedded = null
+        setPictureSubs(false)
+    }
+    const findSubs = async (f: MediaFile, gen: number) => {
+        const movi = () => (engine as Engine | null)?.name === 'movi'
+        if (movi()) return
+        const made = await embedSubtitles(f, video, () => gen === generation && !closed, {
+            audio: audio()?.languageCode ?? '',
+            kept: keptSub?.key === source().key ? keptSub.label : undefined,
+            mayShow: () => warmRestore(item).then((r) => r.kind === 'none' && gen === generation),
+            delay: subDelay,
+            place: placeSubs,
+        })
+        if (!made) return
+        if (gen !== generation || closed || movi()) return void made.destroy()
+        embedded = made
+        setPictureSubs(made.picture)
     }
 
     /** The file's chapter marks, read from its head or tail, which the opening has fetched already. */
@@ -557,7 +589,7 @@ export function Player(props: {
         }
     }
 
-    const { addSubtitle, loadSubtitle, onControls } = useSubtitleTracks(() => video, () => container, ready, item, () => closed, setNotice)
+    const { addSubtitle, loadSubtitle, onControls, place: placeSubs } = useSubtitleTracks(() => video, () => container, ready, item, () => closed, setNotice)
 
     const pickAudio = async (index: number) => {
         const track = audios()[index]
@@ -873,6 +905,7 @@ export function Player(props: {
                             copyLogs,
                             loadSubtitleFile: () => subtitleInput.click(),
                             addSubtitle,
+                            pictureSubs,
                             frames,
                             ring,
                             framesComing,

@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.flow
 /**
  * How long an empty Home waits for its first rows before it says there is nothing to show
  * ([HomeEmptyCard]). Telegram being slow is never a reason to stop: the placeholders stay, and
- * after 3 s they turn into "Still loading" with Retry (docs/agents/motion.md). Only a device with no
+ * after 3 s they turn into "Still loading" with Retry (docs/agents/layout.md). Only a device with no
  * network at all gives up after [NO_NETWORK_MS], so a first run offline still says what to do.
  *
  * The wait used to end once Telegram was not connected after 10 s. That flag is false from the

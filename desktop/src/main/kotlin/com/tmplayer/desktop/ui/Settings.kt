@@ -893,6 +893,7 @@ private fun KidsChatsDialog(
                     every.forEach { chat ->
                         val ticked = chat.id in chosen
                         Row(
+                            // no-press: desktop row: hover and ripple are the recipe
                             Modifier.fillMaxWidth().clickable {
                                 scope.launch { settings.setKidsChats(if (ticked) chosen - chat.id else chosen + chat.id) }
                             },

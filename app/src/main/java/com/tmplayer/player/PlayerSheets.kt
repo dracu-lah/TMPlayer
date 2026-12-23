@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.Micro
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -625,13 +626,15 @@ private fun ColumnScope.SpeedTiles(current: Float, onPick: (Float) -> Unit) {
                     row.forEach { choice ->
                         val selected = kotlin.math.abs(choice - current) < 0.001f
                         val shape = RoundedCornerShape(Corner.Large)
+                        val speedPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         Column(
                             Modifier
                                 .width(tile)
                                 .height(tall)
+                                .pressScale(speedPress, Micro.PillPressScale)
                                 .clip(shape)
                                 .background(if (selected) Tone.accent else FloatingTone.control)
-                                .selectable(selected = selected, role = Role.RadioButton) { onPick(choice) },
+                                .selectable(interactionSource = speedPress, indication = androidx.compose.foundation.LocalIndication.current, selected = selected, role = Role.RadioButton) { onPick(choice) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
