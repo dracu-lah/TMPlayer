@@ -656,7 +656,10 @@ class DownloadService : Service() {
             }
             return@coroutineScope
         }
-        if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete) {
+        // Only for a file proven to be this video: a stored id can name a whole thumbnail now.
+        if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
+            Td.fileIdProven(request.fileId, request.sizeBytes)
+        ) {
             finishOrHold(request)
             return@coroutineScope
         }
@@ -709,6 +712,10 @@ class DownloadService : Service() {
         // Asking Telegram for the message again hands back a current id and gives TDLib the source
         // it wanted. Once per id, so a video whose number keeps moving cannot become a loop.
         if (resourceAndRequeue(request)) return@coroutineScope
+        if (!Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)) {
+            withContext(NonCancellable) { refuseUnproven(request) }
+            return@coroutineScope
+        }
 
         // Watches the same file TDLib is filling, only so the notification and the row have
         // something to move. The download itself is the call below. A child of this coroutine, so
@@ -807,7 +814,9 @@ class DownloadService : Service() {
         // downloaded. A pause arriving in the same instant the last byte did would otherwise leave
         // a complete file on the disk with nothing anywhere claiming it.
         val finished = withContext(NonCancellable) {
-            val complete = Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete
+            // Asked again: a client made anew under the request numbers its files afresh.
+            val complete = Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
+                Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
             val landed = Td.localDownloadedBytes(request.fileId)
             if (error != null || !complete) {
                 Log.w(TAG, "Download of ${request.title} did not finish: ${error ?: "incomplete"}")
@@ -947,14 +956,20 @@ class DownloadService : Service() {
         if (request.chatId == 0L || request.messageId == 0L) return false
         if (!resourced.add(request.fileId)) return false
         val fresh = runCatching { Td.refreshMedia(request.chatId, request.messageId) }.getOrNull()
-        val id = fresh?.fileId ?: return false
+        // No answer is no verdict: Try again asks once more.
+        if (fresh == null) {
+            resourced.remove(request.fileId)
+            return false
+        }
+        // The file the row was of: a lighter copy stays that copy.
+        val id = TelegramQualities.storedFileOf(fresh, request.fileId, request.sizeBytes)
         if (id <= 0 || id == request.fileId) return false
         Log.i(TAG, "Re-sourced ${request.title}: file ${request.fileId} is now $id")
         val moved = request.copy(
             fileId = id,
             // The old row's size came from the same message, but a re-fetched one is the newer
             // answer and the bar is drawn against it.
-            sizeBytes = fresh.sizeBytes.takeIf { it > 0 } ?: request.sizeBytes,
+            sizeBytes = TelegramQualities.sizeOf(fresh, id).takeIf { it > 0 } ?: request.sizeBytes,
         )
         synchronized(lock) { requests.remove(request.fileId) }
         ownRows { OfflineDownloads.forget(request.fileId) }
@@ -963,6 +978,23 @@ class DownloadService : Service() {
         enqueue(moved)
         persistNow()
         return true
+    }
+
+    /**
+     * The stored file id could not be shown to be this video's and the message gave no other:
+     * nothing is fetched or moved under it. The row fails, its bytes stay, Try again asks again.
+     */
+    private suspend fun refuseUnproven(request: DownloadRequest) {
+        if (holdReason != null) return waitForLine(request)
+        val row = OfflineDownloads.active.value[request.fileId] ?: return
+        if (row.stage != OfflineDownloads.Stage.Running) return
+        val reason = com.tmplayer.data.GoneVideos.failureText(request.chatId, request.messageId) ?: FAILED_TEXT
+        Log.w(TAG, "A download's file could not be checked; nothing fetched")
+        ownRows { OfflineDownloads.note(
+            row.copy(stage = OfflineDownloads.Stage.Failed, failure = reason, bytesPerSecond = 0),
+        ) }
+        settled(request, ok = false, reason = reason)
+        persistNow()
     }
 
     /**
