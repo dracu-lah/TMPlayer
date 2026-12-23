@@ -217,6 +217,9 @@ internal sealed interface Screen {
 
     /** The Add chats picker (HX27), a full screen of its own over whatever opened it. */
     data object AddChats : Screen
+
+    /** A Telegram folder's page ([com.tmplayer.ui.browse.FolderScreen]). */
+    data class Folder(val id: Int) : Screen
 }
 
 /**
@@ -234,6 +237,7 @@ internal val ScreenSaver = listSaver<Screen, Any>(
             is Screen.Downloads -> listOf(SCREEN_DOWNLOADS)
             is Screen.About -> listOf(SCREEN_ABOUT)
             is Screen.AddChats -> listOf(SCREEN_ADD_CHATS)
+            is Screen.Folder -> listOf(SCREEN_FOLDER, screen.id)
             is Screen.Media -> listOf(
                 SCREEN_MEDIA,
                 screen.chat.id,
@@ -258,6 +262,7 @@ internal val ScreenSaver = listSaver<Screen, Any>(
             SCREEN_DOWNLOADS -> Screen.Downloads
             SCREEN_ABOUT -> Screen.About
             SCREEN_ADD_CHATS -> Screen.AddChats
+            SCREEN_FOLDER -> Screen.Folder(saved[1] as Int)
             else -> Screen.Chats
         }
     },
@@ -348,6 +353,7 @@ private const val SCREEN_SETTINGS = "settings"
 private const val SCREEN_DOWNLOADS = "downloads"
 private const val SCREEN_ABOUT = "about"
 private const val SCREEN_ADD_CHATS = "add_chats"
+private const val SCREEN_FOLDER = "folder"
 
 /** The phone's screens as the bar and its transitions see them. */
 private object TouchScreens {
@@ -359,6 +365,7 @@ private object TouchScreens {
         is Screen.Downloads -> SCREEN_DOWNLOADS
         is Screen.About -> SCREEN_ABOUT
         is Screen.AddChats -> SCREEN_ADD_CHATS
+        is Screen.Folder -> SCREEN_FOLDER
     }
 
     /**
@@ -374,7 +381,7 @@ private object TouchScreens {
             else -> 3
         }
         is Screen.Downloads -> 3
-        is Screen.Settings, is Screen.Media, is Screen.About, is Screen.AddChats -> null
+        is Screen.Settings, is Screen.Media, is Screen.About, is Screen.AddChats, is Screen.Folder -> null
     }
 
     /**
@@ -2638,6 +2645,13 @@ private fun Root() {
                 screen = Screen.AddChats
             }
         }
+        val folderAsked by com.tmplayer.ui.browse.FolderPageRequest.pending.collectAsStateWithLifecycle()
+        LaunchedEffect(folderAsked) {
+            folderAsked?.let {
+                screen = Screen.Folder(it)
+                com.tmplayer.ui.browse.FolderPageRequest.taken()
+            }
+        }
         val addChatsAsked by com.tmplayer.ui.browse.AddChatsRequest.pending.collectAsStateWithLifecycle()
         LaunchedEffect(addChatsAsked) {
             if (com.tmplayer.ui.browse.AddChatsRequest.take()) openAddChats()
@@ -2719,6 +2733,7 @@ private fun Root() {
                 Screen.Downloads -> "downloads"
                 Screen.About -> "about"
                 Screen.AddChats -> "addchats"
+                is Screen.Folder -> "folder"
                 Screen.Chats -> null
             }
             if (name != null) com.tmplayer.data.PerfTag.screen(name)
@@ -3037,6 +3052,41 @@ private fun Root() {
                     onPageChange = { settingsPage = it },
                     signOut = signOutState,
                 )
+            }
+
+            is Screen.Folder -> {
+                // Back to where it was pressed, the remote on that folder's tile.
+                val leaveFolder = {
+                    com.tmplayer.ui.browse.HomeFolderReturn.opened = current.id
+                    com.tmplayer.ui.browse.HomeFolderReturn.back()
+                    screen = Screen.Chats
+                }
+                com.tmplayer.ui.components.PredictivePageBack(pageBack, onBack = leaveFolder)
+                androidx.compose.runtime.key(current.id) {
+                    com.tmplayer.ui.browse.FolderRoute(
+                        folderId = current.id,
+                        viewModels = ShellViewModels,
+                        chatsViewModel = chatsViewModel,
+                        settings = settings,
+                        watch = homeWatch,
+                        continuing = continueWatching,
+                        continueArt = homeViewModel.art.collectAsStateWithLifecycle().value,
+                        onArtWanted = homeViewModel::requestArt,
+                        offline = networkStatus == NetworkStatus.Offline && !telegramConnected,
+                        onBack = leaveFolder,
+                        onPlay = { item, chatTitle -> play(item, chatTitle = chatTitle) },
+                        onResume = { resumeMedia(it) },
+                        onSetWatched = { item, chatTitle, watched -> setWatched(item, chatTitle, watched) },
+                        onOpenChat = { openChat(it) },
+                        onOpenChats = { id ->
+                            scope.launch { settings.setChatFilter(com.tmplayer.ui.browse.ChatPageChoice(folder = id).key) }
+                            pickedTabKey = BrowseSection.encode(BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))
+                            screen = Screen.Chats
+                        },
+                        onChooseChats = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
+                        onMessage = toast,
+                    )
+                }
             }
 
             is Screen.About -> {

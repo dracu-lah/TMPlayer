@@ -1209,6 +1209,12 @@
     "title": "この動画を修正"
   },
   "folders": {
+    "play_newest": "最新を再生",
+    "by_chat": "チャット別",
+    "add_to_home": "ホームに追加",
+    "no_videos": "動画はまだありません",
+    "newest_from": "{count}件のチャットの最新",
+    "older_in_chats": "古い動画はチャットを開いて確認してください",
     "change_icon": "アイコンを変更",
     "color_blue": "青",
     "color_cyan": "シアン",

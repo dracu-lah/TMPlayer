@@ -1209,6 +1209,12 @@
     "title": "Corriger cette vidéo"
   },
   "folders": {
+    "play_newest": "Lire la plus récente",
+    "by_chat": "Par discussion",
+    "add_to_home": "Ajouter à l’accueil",
+    "no_videos": "Aucune vidéo pour l’instant",
+    "newest_from": "Les plus récentes de {count} discussions",
+    "older_in_chats": "Ouvrez une discussion pour les vidéos plus anciennes",
     "change_icon": "Changer l’icône",
     "color_blue": "Bleu",
     "color_cyan": "Cyan",

@@ -1,0 +1,184 @@
+package com.tmplayer.ui.browse
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.tmplayer.data.ChatFolderSummary
+import com.tmplayer.data.FolderMarks
+import com.tmplayer.data.FormFactor
+import com.tmplayer.data.MediaItem
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.theme.TMPlayerTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+private const val TV = "w960dp-h540dp-land-television-night-xhdpi"
+private const val PHONE = "w411dp-h891dp-port-night-xhdpi"
+
+/** A folder's page on a television and a phone: where the remote goes, and what each state says. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = TV)
+class FolderScreenTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    @After
+    fun tearDown() = FormFactor.override(false)
+
+    private val played = ArrayList<Long>()
+    private var chatsOpened = 0
+
+    private fun video(id: Int) = MediaItem(
+        chatId = 1, messageId = id.toLong(), fileId = id, title = "Sample clip $id",
+        sizeBytes = 600L * 1024 * 1024, durationSec = 600, mimeType = "video/mp4", thumbnailFileId = 0,
+        miniThumbnail = null, date = 1_000_000 - id, fileName = "Sample clip $id.mp4",
+    )
+
+    private fun page(count: Int) = FolderPage(
+        folder = ChatFolderSummary(1, "Recipes"),
+        chats = listOf(1L, 2L, 3L),
+        names = mapOf(1L to "Sample kitchen", 2L to "Sample garden", 3L to "Sample shed"),
+        videos = (1..count).map(::video),
+        loading = false,
+    )
+
+    private fun show(page: FolderPage, tv: Boolean = true, fontScale: Float = 1f, rtl: Boolean = false) {
+        FormFactor.override(tv)
+        if (tv) {
+            val root = rule.activity.window.decorView.parent
+            for ((method, value) in listOf("ensureTouchMode" to false, "windowFocusChanged" to true)) {
+                org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+                    root, method,
+                    org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, value),
+                )
+            }
+        }
+        val marks = FolderMarks.of(listOf(page.folder!!), emptyMap()) { true }
+        rule.setContent {
+            TMPlayerTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, fontScale),
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    FolderScreen(
+                        page = page,
+                        mark = marks[1],
+                        watch = SeriesWatch(point = { null }, finished = { it.messageId == 1L }),
+                        continuing = emptyList(),
+                        continueArt = emptyMap(),
+                        onArtWanted = {},
+                        onHome = false,
+                        offline = false,
+                        onMore = {},
+                        onRetry = {},
+                        onOrder = {},
+                        onUnwatched = {},
+                        onChatShown = {},
+                        actions = FolderActions(
+                            back = {}, play = { item, _ -> played += item.messageId }, resume = {}, hold = { _, _ -> },
+                            openChats = { chatsOpened++ }, chooseChats = {}, changeIcon = {},
+                        ),
+                    )
+                }
+            }
+        }
+        settle()
+    }
+
+    private fun settle() {
+        rule.mainClock.advanceTimeBy(800)
+        rule.waitForIdle()
+    }
+
+    private fun press(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        settle()
+    }
+
+    private fun assertFocused(text: String) {
+        val focused = rule.onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.toString() }
+        val found = rule.onAllNodes(isFocused() and (hasText(text, substring = true) or hasAnyAncestor(isFocused() and hasText(text, substring = true))))
+        assertTrue("expected $text focused, got $focused", found.fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun theRemoteStartsOnPlayNewest_andPlaysTheNewestNotWatched() {
+        show(page(12))
+        assertFocused("Play newest")
+        press(Key.DirectionCenter)
+        assertEquals(listOf(2L), played)
+    }
+
+    @Test
+    fun alongThePills_downToTheVideos_andUpToThePillLeft() {
+        show(page(12))
+        press(Key.DirectionRight)
+        assertFocused("3 chats")
+        press(Key.DirectionDown)
+        assertFocused("Sample clip")
+        press(Key.DirectionUp)
+        assertFocused("3 chats")
+        press(Key.DirectionCenter)
+        assertEquals(1, chatsOpened)
+    }
+
+    @Test
+    fun aFolderWithNoVideosSaysSo() {
+        show(page(0))
+        rule.onNode(hasText("No videos yet")).fetchSemanticsNode()
+        rule.onNode(hasTestTag(FOLDER_PLAY_TAG)).assertDoesNotExist()
+    }
+
+    private fun picture(name: String, tv: Boolean, fontScale: Float = 1f, rtl: Boolean = false) {
+        show(page(14), tv, fontScale, rtl)
+        val file = File("../build/device-test/review/folder-page", "$name.png").absoluteFile
+        file.parentFile?.mkdirs()
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun pictureTv() = picture("tv", tv = true)
+
+    @Test fun pictureTvLarge() = picture("tv-font2", tv = true, fontScale = 2f)
+
+    @Test fun pictureTvRtl() = picture("tv-rtl", tv = true, rtl = true)
+
+    @Test @Config(qualifiers = PHONE) fun picturePhone() = picture("phone", tv = false)
+
+    @Test @Config(qualifiers = PHONE) fun picturePhoneMedium() = picture("phone-font1.3", tv = false, fontScale = 1.3f)
+
+    @Test @Config(qualifiers = PHONE) fun picturePhoneLarge() = picture("phone-font2", tv = false, fontScale = 2f)
+
+    @Test @Config(qualifiers = PHONE) fun picturePhoneRtl() = picture("phone-rtl", tv = false, rtl = true)
+}
