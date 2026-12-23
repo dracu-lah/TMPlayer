@@ -1,11 +1,6 @@
 package com.tmplayer.desktop.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -21,6 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -78,6 +78,7 @@ internal fun BoxScope.LockShield(
 ) {
     val s = LocalStrings.current
     val wake by rememberUpdatedState(onWake)
+    val motion = rememberMotion()
     Box(
         Modifier
             .matchParentSize()
@@ -96,8 +97,8 @@ internal fun BoxScope.LockShield(
     ) {
         AnimatedVisibility(
             visible = showUnlock,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = PlayerMotion.fadeIn(Motion.Role.Part, motion),
+            exit = PlayerMotion.fadeOut(Motion.Role.Part, motion),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp),
         ) {
             Column(
@@ -122,9 +123,13 @@ internal fun BoxScope.LockShield(
                     fontSize = 13.sp,
                 )
                 if (holding) {
-                    val filled = remember { Animatable(0f) }
-                    LaunchedEffect(Unit) { filled.animateTo(1f, tween(PlayerLock.HOLD_MS.toInt(), easing = LinearEasing)) }
-                    LinearProgressIndicator(progress = { filled.value }, modifier = Modifier.width(120.dp), color = Color.White)
+                    // It shows time, not a change: counted frame by frame, whatever the motion setting.
+                    var filled by remember { mutableFloatStateOf(0f) }
+                    LaunchedEffect(Unit) {
+                        val start = withFrameMillis { it }
+                        while (filled < 1f) filled = withFrameMillis { ((it - start) / PlayerLock.HOLD_MS.toFloat()).coerceAtMost(1f) }
+                    }
+                    LinearProgressIndicator(progress = { filled }, modifier = Modifier.width(120.dp), color = Color.White)
                 }
             }
         }
