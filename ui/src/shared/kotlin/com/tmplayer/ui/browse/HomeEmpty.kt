@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.tmplayer.ui.components.EmptyArt
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.icons.TmIcons
@@ -343,15 +344,89 @@ private fun IconChip(icon: androidx.compose.ui.graphics.vector.ImageVector, size
 @Composable
 fun KeepPlaceCard(onYes: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier, focus: FocusRequester? = null) {
     val s = com.tmplayer.ui.i18n.LocalStrings.current
+    HomeAskCard(
+        icon = TmIcons.History,
+        title = s.syncplaceCardTitle,
+        body = s.syncplaceCardBody,
+        hint = s.syncplaceCardHint,
+        yes = s.syncplaceCardYes,
+        no = s.syncplaceCardNo,
+        onYes = onYes,
+        onNo = onNotNow,
+        start = start,
+        end = end,
+        leaveTo = androidx.compose.ui.focus.FocusDirection.Up,
+        modifier = modifier,
+        focus = focus,
+    )
+}
+
+/**
+ * Home's card on a weak device: animations and effects are all on, and it may run smoother with the
+ * recommended settings. Either button ends it; the remote goes on to the row under it.
+ */
+@Composable
+fun EffectsCard(onUse: () -> Unit, onClose: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier) {
+    val s = com.tmplayer.ui.i18n.LocalStrings.current
+    HomeAskCard(
+        icon = TmIcons.Frames,
+        title = s.settingsEffectsCardTitle,
+        body = s.settingsEffectsCardBody,
+        hint = null,
+        yes = s.settingsEffectsCardUse,
+        no = s.commonClose,
+        onYes = onUse,
+        onNo = onClose,
+        start = start,
+        end = end,
+        leaveTo = androidx.compose.ui.focus.FocusDirection.Down,
+        modifier = modifier,
+    )
+}
+
+/**
+ * [EffectsCard] wired to [settings]: "Use recommended" picks Subtle, Close keeps what is set; either
+ * ends the card for good. The choice is written first: it alone ends the card, and takes the scope
+ * with it once the store reports it.
+ */
+@Composable
+fun EffectsCard(settings: com.tmplayer.data.SettingsStore, start: Dp, end: Dp, modifier: Modifier = Modifier) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    EffectsCard(
+        onUse = { scope.launch { settings.setEffects(com.tmplayer.data.Effects.Subtle) } },
+        onClose = { scope.launch { settings.dismissCard(com.tmplayer.data.CardIds.EFFECTS_WEAK) } },
+        start = start,
+        end = end,
+        modifier = modifier,
+    )
+}
+
+/** A notice card on Home with two answers, shared by [KeepPlaceCard] and [EffectsCard]. */
+@Composable
+private fun HomeAskCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    hint: String?,
+    yes: String,
+    no: String,
+    onYes: () -> Unit,
+    onNo: () -> Unit,
+    start: Dp,
+    end: Dp,
+    leaveTo: androidx.compose.ui.focus.FocusDirection,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
+) {
     val touch = isTouch()
     // The card goes the moment a button is pressed; the remote or the keyboard must not be on it
     // then, or focus is lost with it. It moves up to the row above first (or is let go of).
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     fun leave() {
-        if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) focusManager.clearFocus()
+        if (!focusManager.moveFocus(leaveTo)) focusManager.clearFocus()
     }
-    val yes = { leave(); onYes() }
-    val notNow = { leave(); onNotNow() }
+    val pressYes = { leave(); onYes() }
+    val pressNo = { leave(); onNo() }
     Column(
         modifier
             .fillMaxWidth()
@@ -362,36 +437,38 @@ fun KeepPlaceCard(onYes: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, m
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 18.dp)) {
-            IconChip(TmIcons.History, size = if (touch) 36.dp else 44.dp)
+            IconChip(icon, size = if (touch) 36.dp else 44.dp)
             Text(
-                s.syncplaceCardTitle,
+                title,
                 style = (if (touch) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.SemiBold),
                 color = Tone.text,
                 modifier = Modifier.weight(1f),
             )
         }
         Text(
-            s.syncplaceCardBody,
+            body,
             style = if (touch) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
             color = Tone.muted,
         )
-        Text(
-            s.syncplaceCardHint,
-            style = if (touch) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-            color = Tone.muted,
-        )
+        if (hint != null) {
+            Text(
+                hint,
+                style = if (touch) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                color = Tone.muted,
+            )
+        }
         // Stacked and as wide as the card where it is narrow (a phone upright); side by side where
         // there is room (a television, the desktop, a phone on its side).
         androidx.compose.foundation.layout.BoxWithConstraints {
             if (maxWidth < 480.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeroPill(label = s.syncplaceCardYes, onClick = yes, stretch = true, focus = focus, icon = TmIcons.Check)
-                    HeroPill(label = s.syncplaceCardNo, onClick = notNow, stretch = true, icon = null, calm = true)
+                    HeroPill(label = yes, onClick = pressYes, stretch = true, focus = focus, icon = TmIcons.Check)
+                    HeroPill(label = no, onClick = pressNo, stretch = true, icon = null, calm = true)
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HeroPill(label = s.syncplaceCardYes, onClick = yes, focus = focus, icon = TmIcons.Check)
-                    HeroPill(label = s.syncplaceCardNo, onClick = notNow, icon = null, calm = true)
+                    HeroPill(label = yes, onClick = pressYes, focus = focus, icon = TmIcons.Check)
+                    HeroPill(label = no, onClick = pressNo, icon = null, calm = true)
                 }
             }
         }

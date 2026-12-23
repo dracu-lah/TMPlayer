@@ -196,9 +196,6 @@ enum class SettingsLink(val from: String, val group: SettingsGroup, val row: Str
     /** Setup choices, Storage: Also in Downloads and storage. */
     SetupStorage("setup.choices_body", SettingsGroup.Storage, "low_storage", setOf(DeviceForm.Phone, DeviceForm.Tv, DeviceForm.Desktop)),
 
-    /** Setup choices, Performance: Also in Appearance (Lighter pictures). */
-    SetupPerformance("setup.choices_body", SettingsGroup.Appearance, "lighter_pictures", setOf(DeviceForm.Phone, DeviceForm.Tv)),
-
     /** Setup choices, Mobile data: Also in Downloads and storage (a phone's row). */
     SetupMobileData("setup.choices_body", SettingsGroup.Storage, "mobile_data", setOf(DeviceForm.Phone)),
 

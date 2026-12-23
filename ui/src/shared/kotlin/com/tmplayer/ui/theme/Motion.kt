@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.tmplayer.data.Effects
 
 /**
  * How long things take to move, and how they ease, as one set of figures every screen reads. The
@@ -28,7 +29,7 @@ import androidx.compose.runtime.setValue
  * (`MotionScheme.standard()`), the subtle one: no bounce anywhere.
  *
  * Whether anything moves at all is one answer, [allowed] (in a composition [rememberMotionAllowed]):
- * the viewer's Reduce motion ([reduced]), the system's animations ([rememberReducedMotion], which on
+ * the viewer's setting at Off ([reduced]), the system's animations ([rememberReducedMotion], which on
  * Android is the animator duration scale). A weak GPU ([lowEnd], LowEndProbe in :app) does not decide it.
  * Where it is false, shimmer stands still, nothing scales or slides, and fades land at once.
  */
@@ -101,17 +102,23 @@ object Motion {
     val PillSlide: SpringSpec<Float> = Springs.fastSpatial()
 
     /**
-     * The "Reduce motion" setting (CP68), set by the app from the stored choice: every tween made
-     * by [standard] (pictures fading in, panels opening) lands at once, and the loading shimmer
-     * stands still. Focus scaling stays on the older call sites, since it is how a remote shows
-     * where it is; the press ([com.tmplayer.ui.components.pressScale]) reads [allowed] and keeps
-     * only the ripple.
-     *
-     * Snapshot state, so a screen already open reads the switch again when it changes: as a plain
-     * field, the carousel, the page transitions and the tiles on screen kept moving until
-     * something else happened to redraw them.
+     * The "Animations and effects" setting ([Effects]), set by the app from its settings. Snapshot
+     * state, so a screen already open reads the setting again when it changes.
      */
-    var reduced: Boolean by mutableStateOf(false)
+    var level: Effects by mutableStateOf(Effects.Full)
+
+    /**
+     * [level] is [Effects.Off]: every tween made by [standard] (pictures fading in, panels opening)
+     * lands at once, and the loading shimmer stands still. Focus scaling stays on the older call
+     * sites, since it is how a remote shows where it is; the press
+     * ([com.tmplayer.ui.components.pressScale]) reads [allowed] and keeps only the ripple.
+     * Setting it is Off or Full, for tests and fixtures.
+     */
+    var reduced: Boolean
+        get() = level == Effects.Off
+        set(value) {
+            level = if (value) Effects.Off else Effects.Full
+        }
 
     /**
      * Set by the app on a television: the picture effects that cost a TV stick's GPU or a second
@@ -129,23 +136,24 @@ object Motion {
      */
     var lowEnd: Boolean by mutableStateOf(false)
 
-    /** What the viewer set "Heavy effects" to; null while it follows the device. */
-    var heavyChoice: Boolean? by mutableStateOf(null)
-
     /**
      * The one answer for the costly effects: the slide between tabs, the picture fade-in and the
-     * moving shimmer. A [lowEnd] device starts without them. The hero turns by itself either way.
-     * The system's animations off are asked where each one is drawn ([rememberMotionAllowed]).
+     * moving shimmer. [Effects.Subtle] leaves them out on a [lowEnd] device. The hero turns by
+     * itself unless [reduced]. The system's animations off are asked where each one is drawn
+     * ([rememberMotionAllowed]).
      */
-    val heavy: Boolean get() = heavyAllowed(heavyChoice, lowEnd, reduced)
+    val heavy: Boolean get() = heavyAllowed(level, lowEnd)
 
     /** [heavy], pure, so a test holds every combination. */
-    fun heavyAllowed(choice: Boolean?, lowEnd: Boolean, reduced: Boolean): Boolean =
-        !reduced && (choice ?: !lowEnd)
+    fun heavyAllowed(level: Effects, lowEnd: Boolean): Boolean = when (level) {
+        Effects.Full -> true
+        Effects.Subtle -> !lowEnd
+        Effects.Off -> false
+    }
 
     /**
-     * The one answer to "may this move?": on unless the viewer's Reduce motion or the system's
-     * animations are off. A weak GPU ([lowEnd]) does not decide it: it only drops heavy effects.
+     * The one answer to "may this move?": on unless the setting is Off or the system's animations
+     * are off. A weak GPU ([lowEnd]) does not decide it: it only drops heavy effects.
      * Pure, so a test holds every combination.
      */
     fun allowed(appReduced: Boolean, systemReduced: Boolean): Boolean =
@@ -203,7 +211,7 @@ object Motion {
 }
 
 /**
- * [Motion.allowed] for this composition: the viewer's Reduce motion and the system's animations. Reads snapshot state, so a change in any of them reaches a screen already open.
+ * [Motion.allowed] for this composition: the setting and the system's animations. Reads snapshot state, so a change in any of them reaches a screen already open.
  */
 @Composable
 fun rememberMotionAllowed(): Boolean =

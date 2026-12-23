@@ -374,14 +374,14 @@ class SettingsRowsTvFocusTest {
     @Test
     fun `a switch row is a switch with its state`() {
         show(SettingsPage.Appearance)
-        reveal(row("Reduce motion"))
-        val node = rule.onNode(row("Reduce motion"))
+        reveal(row("High contrast"))
+        val node = rule.onNode(row("High contrast"))
         assertEquals(Role.Switch, node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         node.assertIsOff()
-        focus("Reduce motion")
-        press("Reduce motion", Key.Enter)
-        rule.waitUntil(5_000) { runBlocking { settings.reduceMotion.first() } }
-        rule.onNode(row("Reduce motion")).assertIsOn()
+        focus("High contrast")
+        press("High contrast", Key.Enter)
+        rule.waitUntil(5_000) { runBlocking { settings.highContrast.first() } }
+        rule.onNode(row("High contrast")).assertIsOn()
     }
 
     // ---- nothing moves under Theme -----------------------------------------------------------

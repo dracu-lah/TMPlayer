@@ -44,8 +44,6 @@ data class RecommendationCopy(val title: String, val detail: String)
 fun Strings.recommendationCopy(recommendation: Recommendation): RecommendationCopy = when (recommendation) {
     Recommendation.LowStorageMode -> RecommendationCopy(settingsStreamRecommended, settingsStreamSaveDetail)
     Recommendation.NoSeekThumbnails -> RecommendationCopy(settingsTrickplay, settingsTrickplayOff)
-    Recommendation.LighterPictures -> RecommendationCopy(settingsLighterPictures, settingsLighterPicturesOn)
-    Recommendation.ReduceMotion -> RecommendationCopy(settingsReduceMotion, settingsReduceMotionOn)
 }
 
 /** "This device is short on memory", "on storage", or both. */
@@ -61,12 +59,12 @@ fun rememberRecommendations(settings: SettingsStore, fit: DeviceFit = rememberDe
     val now by settings.lightSettings.collectAsState(initial = null)
     val shown = rememberSeekThumbnailsShown()
     val known = now ?: return emptyList()
-    return remember(fit, known, shown) { DeviceFitRules.recommendations(fit, known, shown, pictures = hasPictureSettings) }
+    return remember(fit, known, shown) { DeviceFitRules.recommendations(fit, known, shown) }
 }
 
 /** For the hint after a stutter or a memory warning, which are proof enough of short memory. */
 fun recommendationsAfterStruggle(fit: DeviceFit, now: LightSettings, seekThumbnailsShown: Boolean): List<Recommendation> =
-    DeviceFitRules.recommendations(fit.copy(shortOfMemory = true), now, seekThumbnailsShown, pictures = hasPictureSettings)
+    DeviceFitRules.recommendations(fit.copy(shortOfMemory = true), now, seekThumbnailsShown)
 
 /**
  * The changes, one line each: the setting's name as its own row says it, and the line that row

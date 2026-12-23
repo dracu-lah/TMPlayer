@@ -1,5 +1,6 @@
 // The page's settings (the apps' SettingsStore, on the web): the signal every screen reads, the
 // theme and look put on the page, and the write that keeps a change.
+import { effectsOf } from '../ui/effects'
 import { createSignal } from 'solid-js'
 import type { Sort } from '../tg/types'
 import { DEFAULT_THEME, resolveInitialTheme, type StoredTheme } from '../ui/stored'
@@ -43,6 +44,7 @@ export interface Settings {
     homeHideWatched: boolean
     /** Recent searches are kept to pick again (the apps' `remember_searches`), on by default. */
     rememberSearches: boolean
+    effects: '' | 'full' | 'subtle' | 'off'
     reduceMotion: 'auto' | 'on' | 'off'
     contrast: 'auto' | 'on' | 'off'
     /** The 1080p and 720p files of one episode are one row with a versions chip (the apps' `group_episode_versions`, issue #43), on by default; off, every file is a row of its own. */
@@ -77,6 +79,7 @@ export const DEFAULTS: Settings = {
     homeStarred: true,
     homeHideWatched: false,
     rememberSearches: true,
+    effects: '',
     reduceMotion: 'auto',
     contrast: 'auto',
     groupVersions: true,
@@ -105,12 +108,11 @@ function savedTheme(): Theme {
     return DEFAULTS.theme
 }
 
-/** Reduce motion and High contrast on the page: `html[data-motion]` is reduce or full, `html[data-contrast]` high or off; Automatic leaves both off the element and the system's own query decides (styles.css). */
-export function applyLook(s: { reduceMotion: Settings['reduceMotion']; contrast: Settings['contrast'] }) {
+/** Animations and High contrast on the page: `html[data-motion]` is reduce at Off (else absent, and the system's own query decides), `html[data-contrast]` high or off (styles.css). */
+export function applyLook(s: { effects?: Settings['effects']; reduceMotion?: Settings['reduceMotion']; contrast: Settings['contrast'] }) {
     if (typeof document === 'undefined') return
     const root = document.documentElement
-    if (s.reduceMotion === 'on') root.dataset.motion = 'reduce'
-    else if (s.reduceMotion === 'off') root.dataset.motion = 'full'
+    if (effectsOf(s) === 'off') root.dataset.motion = 'reduce'
     else delete root.dataset.motion
     if (s.contrast === 'on') root.dataset.contrast = 'high'
     else if (s.contrast === 'off') root.dataset.contrast = 'off'
@@ -146,5 +148,5 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
     setSettings(next)
     write('settings', next)
     if (key === 'theme') applyTheme(value as Theme)
-    if (key === 'reduceMotion' || key === 'contrast') applyLook(next)
+    if (key === 'effects' || key === 'contrast') applyLook(next)
 }

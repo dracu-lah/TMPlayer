@@ -6,6 +6,7 @@ import { online, onBackOnline } from '../net'
 import { t } from '../i18n'
 import { addedIds, addedMode, addedView, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
 import { me } from '../session'
+import { EffectsCard } from './EffectsCard'
 import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
 import { copiesTick } from '../copies'
 import { lastHome, setLastHome } from '../store/homeSeen'
@@ -188,6 +189,7 @@ export function Home() {
                     <TvHero rows={page()?.rows} />
                 </Show>
             </Show>
+            <EffectsCard />
             {/* Offline with nothing to show: the Reload card says so (R4), instead of a row of cards that cannot load. */}
             <Show when={!online() && !page()?.rows.length}>
                 <div class="notice error-notice">

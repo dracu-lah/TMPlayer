@@ -20,7 +20,7 @@ class SetupTest {
     @Test
     fun `every step, in order`() {
         assertEquals(
-            listOf(SetupStep.Posters, SetupStep.Storage, SetupStep.Performance),
+            listOf(SetupStep.Posters, SetupStep.Storage),
             Setup.steps(posters = true, storage = true),
         )
     }
@@ -28,10 +28,10 @@ class SetupTest {
     @Test
     fun `a build without online lookups has no posters step`() {
         assertEquals(
-            listOf(SetupStep.Storage, SetupStep.Performance),
+            listOf(SetupStep.Storage),
             Setup.steps(posters = false, storage = true),
         )
-        assertEquals(listOf(SetupStep.Performance), Setup.steps(posters = false, storage = false))
+        assertEquals(emptyList<SetupStep>(), Setup.steps(posters = false, storage = false))
     }
 
     @Test
@@ -45,37 +45,13 @@ class SetupTest {
     }
 
     @Test
-    fun `a Device step with only Low storage mode to offer leaves Performance to ask`() {
-        assertEquals(
-            listOf(SetupStep.Posters, SetupStep.Device, SetupStep.Performance),
-            Setup.steps(posters = true, device = true, devicePerformance = false),
-        )
-    }
-
-    @Test
     fun `Mobile data is asked on a phone only, last`() {
         assertEquals(
-            listOf(SetupStep.Posters, SetupStep.Storage, SetupStep.Performance, SetupStep.MobileData),
+            listOf(SetupStep.Posters, SetupStep.Storage, SetupStep.MobileData),
             Setup.steps(posters = true, phone = true),
         )
         assertFalse(SetupStep.MobileData in Setup.steps(posters = true, phone = false))
         assertEquals(SetupStep.MobileData, Setup.steps(posters = false, device = true, phone = true).last())
-    }
-
-    @Test
-    fun `Performance is pictured with shots, Mobile data is drawn`() {
-        assertEquals(listOf(SetupChoice.FullQuality, SetupChoice.Lighter), SetupStep.Performance.choices)
-        assertTrue(SetupChoice.FullQuality.screenshot && SetupChoice.Lighter.screenshot)
-        assertEquals(listOf(SetupChoice.SaveData, SetupChoice.NoLimits), SetupStep.MobileData.choices)
-        assertFalse(SetupChoice.SaveData.screenshot || SetupChoice.NoLimits.screenshot)
-    }
-
-    @Test
-    fun `Performance starts on what is set, Mobile data on saving`() {
-        val lighter = SetupValues(posters = true, lowStorage = false, lighter = true, saveData = false)
-        assertEquals(SetupChoice.Lighter, lighter.current(SetupStep.Performance))
-        assertEquals(SetupChoice.SaveData, lighter.current(SetupStep.MobileData))
-        assertEquals(SetupChoice.FullQuality, lighter.copy(lighter = false).current(SetupStep.Performance))
     }
 
     @Test
@@ -129,21 +105,21 @@ class SetupTest {
     fun `Settings Setup choices list what the setup no longer asks, per form`() {
         val none = emptyList<com.tmplayer.data.Recommendation>()
         assertEquals(
-            listOf(SetupStep.Posters, SetupStep.Storage, SetupStep.Performance, SetupStep.MobileData),
+            listOf(SetupStep.Posters, SetupStep.Storage, SetupStep.MobileData),
             Setup.stepsFor(com.tmplayer.data.DeviceForm.Phone, posters = true, recommendations = none),
         )
         assertEquals(
-            listOf(SetupStep.Posters, SetupStep.Storage, SetupStep.Performance),
+            listOf(SetupStep.Posters, SetupStep.Storage),
             Setup.stepsFor(com.tmplayer.data.DeviceForm.Tv, posters = true, recommendations = none),
         )
         assertEquals(
-            listOf(SetupStep.Storage, SetupStep.Performance),
+            listOf(SetupStep.Storage),
             Setup.stepsFor(com.tmplayer.data.DeviceForm.Desktop, posters = false, recommendations = none),
         )
         // A device with settings to recommend gets the Device step in Storage's place.
         assertTrue(
             SetupStep.Device in Setup.stepsFor(
-                com.tmplayer.data.DeviceForm.Phone, posters = true, recommendations = listOf(com.tmplayer.data.Recommendation.LighterPictures),
+                com.tmplayer.data.DeviceForm.Phone, posters = true, recommendations = listOf(com.tmplayer.data.Recommendation.NoSeekThumbnails),
             ),
         )
     }
@@ -167,11 +143,10 @@ class SetupTest {
     }
 
     @Test
-    fun `screenshots for posters and performance, drawings for storage and mobile data`() {
+    fun `screenshots for posters, drawings for storage and mobile data`() {
         assertEquals(
             setOf(
                 SetupChoice.PostersOn, SetupChoice.PostersOff,
-                SetupChoice.FullQuality, SetupChoice.Lighter,
             ),
             SetupChoice.entries.filter { it.screenshot }.toSet(),
         )

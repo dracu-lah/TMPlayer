@@ -1,5 +1,6 @@
 package com.tmplayer.ui.theme
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
@@ -20,28 +21,27 @@ import org.junit.Test
 class MotionRulesTest {
 
     @Test
-    fun `heavy effects follow the device until the viewer chooses, and stop under reduced motion`() {
-        for (choice in listOf(null, true, false)) {
-            for (lowEnd in listOf(false, true)) {
-                for (reduced in listOf(false, true)) {
-                    val expected = !reduced && (choice ?: !lowEnd)
-                    assertEquals("$choice $lowEnd $reduced", expected, Motion.heavyAllowed(choice, lowEnd, reduced))
-                }
-            }
+    fun `heavy effects at Full everywhere, at Subtle on a strong device only, never at Off`() {
+        for (lowEnd in listOf(false, true)) {
+            assertEquals(true, Motion.heavyAllowed(Effects.Full, lowEnd))
+            assertEquals(!lowEnd, Motion.heavyAllowed(Effects.Subtle, lowEnd))
+            assertEquals(false, Motion.heavyAllowed(Effects.Off, lowEnd))
         }
     }
 
     @Test
-    fun `an untouched low-end device keeps motion and drops only the heavy effects`() {
+    fun `a low-end device at Subtle keeps motion and drops only the heavy effects`() {
         val before = Motion.lowEnd
         try {
             Motion.lowEnd = true
+            Motion.level = Effects.Subtle
             assertEquals(false, Motion.reduced)
             assertEquals(false, Motion.heavy)
             assertEquals(Motion.Fast, Motion.duration(Motion.Fast))
             assertTrue(Motion.allowed(appReduced = Motion.reduced, systemReduced = false))
         } finally {
             Motion.lowEnd = before
+            Motion.level = Effects.Full
         }
     }
 
@@ -187,15 +187,17 @@ class MotionRulesTest {
         compose.waitForIdle()
         Motion.reduced = false
         Motion.lowEnd = true
+        Motion.level = Effects.Subtle
         phase.value = 2
         compose.waitForIdle()
         Motion.lowEnd = false
+        Motion.level = Effects.Full
         Motion.television = true
         phase.value = 3
         compose.waitForIdle()
         assertTrue(moving.first())
         assertFalse(moving[1])
-        // A weak device stands still (a heavy effect); a television that is not one pulses.
+        // A weak device at Subtle stands still (a heavy effect); a television that is not one pulses.
         assertFalse(moving[2])
         assertTrue(moving.last())
         assertEquals(1_600, SHIMMER_SWEEP_MS)

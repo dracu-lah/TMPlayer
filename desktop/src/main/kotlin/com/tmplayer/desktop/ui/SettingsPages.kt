@@ -1,8 +1,6 @@
 package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.SettingsStore
-import com.tmplayer.data.SpeedNote
-import com.tmplayer.data.SpeedRules
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,6 +71,10 @@ import com.tmplayer.ui.theme.rememberUiScale
 import kotlinx.coroutines.Dispatchers
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.launch
+import com.tmplayer.data.Effects
+import com.tmplayer.desktop.os.SystemAccessibility
+import com.tmplayer.ui.theme.effectsDetail
+import com.tmplayer.ui.theme.effectsName
 import kotlinx.coroutines.withContext
 
 /*
@@ -80,60 +82,16 @@ import kotlinx.coroutines.withContext
  * with the desktop's own rows where the phone has its touch ones.
  */
 
-/**
- * The two looks a computer that draws its window without a graphics card starts without
- * ([Motion.lowEnd]). Turning one on there asks first.
- */
+/** "Animations and effects": Full, Subtle or Off. The system's animations off wins, and the row says so. */
 @Composable
-private fun EffectRows(settings: SettingsStore) {
+private fun EffectsRow(settings: SettingsStore) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
-    val slow = Motion.lowEnd
-    val blurChoice by settings.blur.collectAsState(initial = null)
-    val heavyChoice by settings.heavyEffectsChoice.collectAsState(initial = null)
-    var asking by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
-    fun press(turningOn: Boolean, question: String, write: suspend () -> Unit) {
-        if (SpeedRules.asks(slow, turningOn)) asking = question to write else scope.launch { write() }
-    }
-    fun note(choice: Boolean?, on: Boolean, plain: String): String = when (SpeedRules.note(slow, choice, drawn = on)) {
-        SpeedNote.DeviceHolds -> s.settingsBlurLowEnd
-        SpeedNote.ChoseAgainst -> s.settingsSpeedChosenOn
-        SpeedNote.None -> plain
-    }
-
-    val contrast = Frost.highContrast
-    val glass = (blurChoice ?: Frost.deviceDefault) && !contrast
-    Toggle(
-        s.settingsFrostedGlass,
-        if (contrast) s.settingsBlurContrast else note(blurChoice, glass, s.settingsFrostedGlassDetail),
-        glass,
-        icon = TmIcons.Layers,
-        enabled = !contrast,
-    ) { on -> press(on, s.settingsSpeedAskGlass) { settings.setBlur(on.takeUnless { !it && slow }) } }
-
-    val reduced = Motion.reduced
-    val heavy = Motion.heavyAllowed(heavyChoice, slow, reduced)
-    Toggle(
-        s.settingsHeavyEffects,
-        if (reduced) s.settingsHeavyEffectsReduced else note(heavyChoice, heavy, s.settingsHeavyEffectsDetail),
-        heavy,
-        icon = TmIcons.Frames,
-        enabled = !reduced,
-    ) { on -> press(on, s.settingsSpeedAskHeavy) { settings.setHeavyEffects(on.takeUnless { !it && slow }) } }
-
-    asking?.let { (question, write) ->
-        ConfirmDialog(
-            title = question,
-            message = s.settingsSpeedAskBody,
-            confirmLabel = s.settingsSpeedAskConfirm,
-            cancelLabel = s.settingsSpeedAskKeep,
-            destructive = false,
-            onConfirm = {
-                asking = null
-                scope.launch { write() }
-            },
-            onDismiss = { asking = null },
-        )
+    val level by settings.effects.collectAsState(initial = Effects.Full)
+    val system by SystemAccessibility.reading.collectAsState()
+    val still = com.tmplayer.ui.theme.rememberReducedMotion() || system.reduceMotion == true
+    Setting(s.settingsEffects, s.effectsDetail(level, still), icon = TmIcons.Frames) {
+        Segments(Effects.entries, level, { s.effectsName(it) }) { picked -> scope.launch { settings.setEffects(picked) } }
     }
 }
 
@@ -195,7 +153,6 @@ internal fun AppearanceRows(state: ShellState) {
     }
     // Follow the system, On or Off (WP-50): the choice wins; a stored on counts as On. Choosing On or
     // Off also writes the shared flag, so a backup and the phone's row say the same; Follow leaves it.
-    val reduceMotion by settings.reduceMotion.collectAsState(initial = false)
     val systemChoices = listOf<Boolean?>(null, true, false)
     val systemLabel: @Composable (Boolean?) -> String = { if (it == null) s.themeSystem else if (it) s.commonOn else s.commonOff }
     Setting(s.settingsHighContrast, s.settingsHighContrastDetail, icon = TmIcons.Visibility) {
@@ -204,13 +161,7 @@ internal fun AppearanceRows(state: ShellState) {
             if (picked != null) scope.launch { settings.setHighContrast(picked) }
         }
     }
-    Setting(s.settingsReduceMotion, if (SystemDefaults.effective(desktop.reduceMotion, reduceMotion, null)) s.settingsReduceMotionOn else s.settingsReduceMotionOff, icon = TmIcons.Visibility) {
-        Segments(systemChoices, SystemDefaults.shown(desktop.reduceMotion, reduceMotion), systemLabel) { picked ->
-            state.extras.prefs.update { it.copy(reduceMotion = picked) }
-            if (picked != null) scope.launch { settings.setReduceMotion(picked) }
-        }
-    }
-    EffectRows(settings)
+    EffectsRow(settings)
     Action(s.settingsLanguage, s.languageRowDetail(language), TmIcons.Language) { pickingLanguage = true }
     // The big-screen mode for a computer on a television (plan 8.7). Desktop or TV, no Auto: a
     // computer cannot tell a television from a monitor, so the viewer, or `--tv`, says so.

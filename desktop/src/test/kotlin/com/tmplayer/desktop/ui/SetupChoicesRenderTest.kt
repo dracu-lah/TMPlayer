@@ -41,7 +41,6 @@ import com.tmplayer.ui.onboarding.SetupChoicesList
 import com.tmplayer.ui.onboarding.SetupPlace
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.onboarding.applyTo
-import com.tmplayer.ui.onboarding.hasPictureSettings
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.first
@@ -95,7 +94,7 @@ class SetupChoicesRenderTest {
                 fit = case
                 waitForIdle()
                 val light = runBlocking { settings.lightSettings.first() }
-                val recommendations = DeviceFitRules.recommendations(case, light, seekThumbnailsShown = false, pictures = hasPictureSettings)
+                val recommendations = DeviceFitRules.recommendations(case, light, seekThumbnailsShown = false)
                 val expected = Setup.stepsFor(f, posters = true, recommendations = recommendations)
                 waitUntil(timeoutMillis = WAIT_MS) {
                     onAllNodes(hasTestTag("setup-choice-${expected.first().name}")).fetchSemanticsNodes().isNotEmpty()
@@ -200,7 +199,7 @@ class SetupChoicesRenderTest {
                             Box(Modifier.padding(24.dp)) {
                                 SetupChoicesList(
                                     settings,
-                                    place = { step -> if (step == SetupStep.Performance) null else SetupPlace("Playback") {} },
+                                    place = { SetupPlace("Playback") {} },
                                     onRunSetupAgain = {},
                                     form = form,
                                     fit = DeviceFit(shortOfMemory = false, shortOfStorage = form != DeviceForm.Phone),
@@ -226,7 +225,7 @@ class SetupChoicesRenderTest {
         listOf(
             settings.lowStorageMode.first(),
             settings.lighterPictures.first(),
-            settings.reduceMotion.first(),
+            settings.effects.first() == com.tmplayer.data.Effects.Off,
             settings.trickplay.first(),
             settings.saveMobileData.first(),
             settings.wifiOnlyDownloads.first(),

@@ -1,6 +1,7 @@
 package com.tmplayer.ui.theme
 
 import com.tmplayer.data.DeviceForm
+import com.tmplayer.data.Effects
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,78 +21,32 @@ class FrostRulesTest {
     fun tearDown() = reset()
 
     private fun reset() {
-        Frost.wanted = null
+        Motion.level = Effects.Full
         Frost.highContrast = false
         Motion.lowEnd = false
         Motion.television = false
-        Frost.deviceCapable = true
-        Frost.startsOn = true
     }
 
     @Test
-    fun `untouched follows the device, a choice wins over it`() {
-        Frost.deviceCapable = false
-        assertFalse("automatic on a slow phone", Frost.allowed)
-        Frost.wanted = true
-        assertTrue("turned on by hand", Frost.allowed)
-        Frost.highContrast = true
-        assertFalse("high contrast still wins", Frost.allowed)
-        reset()
-        Motion.lowEnd = true
-        assertFalse("automatic on a low-end device", Frost.allowed)
-        Frost.wanted = true
-        assertTrue(Frost.allowed)
-        Frost.wanted = null
-        Motion.lowEnd = false
-        assertTrue("back to automatic", Frost.allowed)
-    }
-
-    @Test
-    fun `where it starts off, a capable phone draws none until pressed, and nothing calls it slow`() {
-        Frost.startsOn = false
-        assertFalse(Frost.allowed)
-        assertTrue("turning it on needs no warning", Frost.canCope)
-        Frost.wanted = true
-        assertTrue(Frost.allowed)
-        Frost.deviceCapable = false
-        assertFalse(Frost.canCope)
-        assertTrue("the choice wins", Frost.allowed)
-    }
-
-    @Test
-    fun `glass where the viewer wants it and the platform draws it`() {
+    fun `glass at Full on every device the platform can draw on, a weak one too`() {
         assertTrue("the desktop draws a blur", Frost.supported)
         assertTrue(Frost.allowed)
+        Motion.lowEnd = true
+        assertTrue(Frost.allowed)
     }
 
     @Test
-    fun `no glass with the switch off, under high contrast, on a low-end device or a television`() {
-        Frost.wanted = false
-        assertFalse("switched off", Frost.allowed)
+    fun `no glass at Subtle or Off, under high contrast or on a television`() {
+        for (level in listOf(Effects.Subtle, Effects.Off)) {
+            Motion.level = level
+            assertFalse("$level", Frost.allowed)
+        }
         reset()
         Frost.highContrast = true
         assertFalse("high contrast", Frost.allowed)
         reset()
-        Motion.lowEnd = true
-        assertFalse("low-end", Frost.allowed)
-        reset()
         Motion.television = true
         assertFalse("television", Frost.allowed)
-    }
-
-    @Test
-    fun `no glass on a phone the tier rule turns away`() {
-        Frost.deviceCapable = false
-        assertFalse(Frost.allowed)
-    }
-
-    @Test
-    fun `the tier rule lets a fast display with performance class 12 blur and no other`() {
-        assertTrue(Frost.capableOfBlur(120f, 12, false))
-        assertFalse("60 Hz", Frost.capableOfBlur(60f, 12, false))
-        assertFalse("class 11", Frost.capableOfBlur(120f, 11, false))
-        assertFalse("no class", Frost.capableOfBlur(120f, 0, false))
-        assertFalse("low RAM", Frost.capableOfBlur(120f, 33, true))
     }
 
     @Test

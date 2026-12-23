@@ -1,9 +1,9 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.Effects
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.desktop.DesktopPrefs
 import com.tmplayer.desktop.os.SystemAccessibility
-import com.tmplayer.ui.theme.Frost
 import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -28,18 +28,13 @@ internal object SystemDefaults {
         { stored, chosen, system -> effective(chosen, stored, system) },
     ).distinctUntilChanged()
 
-    /** Reduce motion as the app animates, the same way. */
-    fun reduceMotion(settings: SettingsStore, prefs: DesktopPrefs): Flow<Boolean> = combine(
-        settings.reduceMotion,
-        prefs.state.map { it.reduceMotion }.distinctUntilChanged(),
-        SystemAccessibility.reading.map { it.reduceMotion }.distinctUntilChanged(),
-        { stored, chosen, system -> effective(chosen, stored, system) },
-    ).distinctUntilChanged()
-
-    /** The stored Frosted glass and Heavy effects choices, handed to what draws them. */
+    /** The level the app draws at: the stored setting, and Off while the OS has animations off. */
     fun followEffects(scope: CoroutineScope, settings: SettingsStore) {
-        scope.launch { settings.blur.collect { Frost.wanted = it } }
-        scope.launch { settings.heavyEffectsChoice.collect { Motion.heavyChoice = it } }
+        scope.launch {
+            combine(settings.effects, SystemAccessibility.reading.map { it.reduceMotion }.distinctUntilChanged()) { stored, system ->
+                if (system == true) Effects.Off else stored
+            }.distinctUntilChanged().collect { Motion.level = it }
+        }
     }
 
     /** What is shown selected on the row: the choice, else on for a stored on, else "follow the system" (null). */

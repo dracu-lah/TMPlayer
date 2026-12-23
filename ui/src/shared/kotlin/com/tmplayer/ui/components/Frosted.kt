@@ -53,7 +53,7 @@ val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 /** A [Backdrop] while [Frost.allowed] (and [enabled]), else null. */
 @Composable
 fun rememberBackdrop(enabled: Boolean = true): Backdrop? {
-    if (!enabled || !Frost.allowed) return null
+    if (!enabled || !Frost.allowed || com.tmplayer.ui.theme.rememberReducedMotion()) return null
     val layer = rememberGraphicsLayer()
     return remember(layer) { Backdrop(layer) }
 }

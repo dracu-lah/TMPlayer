@@ -269,13 +269,17 @@ internal fun HomePane(
     // as that week's ask. Its X is Remind me; a press opens the sheet. A television has none here.
     val sponsor = if (touch) com.tmplayer.ui.sponsor.LocalSponsor.current else null
     val homeHasRows = rows.isNotEmpty()
+    // The weak device's card comes first: the other Home cards wait until it is answered.
+    val effectsCard = com.tmplayer.ui.theme.EffectsNotice.shown() && topNotice == null &&
+        !migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK) &&
+        rows.none { it is HomeRow.Recent && it.noneChosen }
     if (sponsor != null) {
-        LaunchedEffect(sponsor, homeHasRows, rowsReady) {
-            if (homeHasRows && rowsReady) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
+        LaunchedEffect(sponsor, homeHasRows, rowsReady, effectsCard) {
+            if (homeHasRows && rowsReady && !effectsCard) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
         }
     }
     val hintsOn = layout.isOn(com.tmplayer.data.HomeOrder.HINTS)
-    val sponsorCard = hintsOn && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
+    val sponsorCard = hintsOn && !effectsCard && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
     if (rows.isEmpty() && allOff) {
         LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
         val focus = remember { FocusRequester() }
@@ -830,6 +834,11 @@ internal fun HomePane(
                     }
                 }
 
+                // Right below the carousel, or at the top of the rows without one.
+                if (effectsCard && !movedHero) {
+                    item(key = EFFECTS_KEY, contentType = EFFECTS_KEY) { HomeEffectsCard(start, if (touch) rowEnd else end) }
+                }
+
                 if (touch && topNotice != null) {
                     item(key = NOTICE_KEY, contentType = NOTICE_KEY) {
                         // On Home's gutters, where the migration card sits in the GitHub build.
@@ -1089,6 +1098,9 @@ internal fun HomePane(
                         )
                     }
                 }
+                if (effectsCard && movedHero) {
+                    item(key = EFFECTS_KEY, contentType = EFFECTS_KEY) { HomeEffectsCard(start, if (touch) rowEnd else end) }
+                }
                 rowsOf(listed.subList(cut, listed.size))
                 // Rows that could not be read, or a Telegram slow enough that rows are still out,
                 // said under the last row with Try again (WP-93, LS-06): before this a failed row
@@ -1159,7 +1171,7 @@ internal fun HomePane(
                 }
                 // Asked once, last: "Keep my place on all my devices?" (FQ12). Counted as shown when
                 // its item comes into the list, so it is one showing and never again.
-                if (hintsOn && keepPlace?.visible == true) {
+                if (hintsOn && !effectsCard && keepPlace?.visible == true) {
                     item(key = "keep-place", contentType = "keep-place") {
                         LaunchedEffect(Unit) { keepPlace.shown() }
                         KeepPlaceCard(onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd, modifier = Modifier.padding(top = 16.dp))
@@ -1932,6 +1944,15 @@ private const val FEATURED_KEY = "featured"
 private val CHANNEL_TILE_TOUCH = 96.dp
 private val CHANNEL_TILE_TV = 128.dp
 private val CHANNEL_INSET = 8.dp
+
+private const val EFFECTS_KEY = "effects-card"
+
+@Composable
+private fun HomeEffectsCard(start: Dp, end: Dp) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = remember { SettingsStore(context.applicationContext) }
+    com.tmplayer.ui.browse.EffectsCard(settings, start, end, Modifier.padding(vertical = 4.dp))
+}
 
 /** The list key of Home's [HomePane] topNotice. */
 private const val NOTICE_KEY = "top-notice"
