@@ -175,6 +175,8 @@ internal fun HomePane(
     onHoldMedia: (MediaItem, String) -> Unit,
     onSeeContinue: () -> Unit,
     onOpenChat: (Long) -> Unit,
+    /** A tile of the Folders row: Chats, on that folder. */
+    onOpenFolder: (Int) -> Unit = {},
     /**
      * True when no chat is starred, so Home has no chat rows to show and says how to get them.
      * Not needed when [rows] is empty: the empty state already says the same.
@@ -457,9 +459,12 @@ internal fun HomePane(
     // Whether the remote has been in Home in this composition, so the first "no focus" report a
     // freshly built Home makes is not taken for the remote leaving it.
     val homeHad = remember { booleanArrayOf(false) }
+    // Back from a folder opened from this Home: its tile takes the remote again.
+    val landing = remember { HomeFolderReturn.landing }
+    val landingFocus = remember { FocusRequester() }
     // Set once the remote has been put back after the player, which the first row's own focus
     // grab below then leaves alone.
-    val restored = remember { booleanArrayOf(false) }
+    val restored = remember { booleanArrayOf(landing != null) }
     // Each row's tiles, by row key, for putting the remote back into the row it was in.
     val rowFocus = remember { HashMap<String, FocusRequester>() }
     // A row taken off from a hold menu, or put back: the remote goes to the row now in its place.
@@ -905,7 +910,7 @@ internal fun HomePane(
                             is HomeRow.Listed -> { { onSeeList(row.listId) } }
                             is HomeRow.Chat -> { { onOpenChat(row.chatId) } }
                             is HomeRow.Recent -> { { seeAllKey = row.key } }
-                            is HomeRow.NewEpisodes, is HomeRow.MyChannels -> null
+                            is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> null
                         }?.takeIf { row.hasMore || row is HomeRow.Listed }
                         // On a television "See all" is the row's last tile, where Right past the last
                         // video lands, as a television's rows end (user, 2026-10-28); a phone keeps it
@@ -1027,27 +1032,39 @@ internal fun HomePane(
                                 }
                                 }
                                 // The tile's own inset is taken back, so the pictures line up with the heading.
-                                is HomeRow.MyChannels -> TileRow(start - CHANNEL_INSET, end, rowTiles, endClearance = rowEndClearance) {
+                                is HomeRow.MyChannels -> TileRow(start - HomeTileInset, end, rowTiles, endClearance = rowEndClearance) {
                                     items(row.channels, key = { "c-${it.id}" }) { chat ->
                                         val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                                        // Read where the ring is drawn: a press composes no tile, and only
-                                        // the focused one draws a ring.
                                         val focused = interactions.collectIsFocusedAsState()
                                         HomeChannelTile(
                                             chat,
                                             width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
+                                            focused = focused.takeUnless { touch },
                                             modifier = Modifier
                                                 .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
-                                                .clip(RoundedCornerShape(Corner.Large))
-                                                .then(
-                                                    if (touch) {
-                                                        Modifier.border(2.dp, Color.Transparent, RoundedCornerShape(Corner.Large))
-                                                    } else {
-                                                        Modifier.focusDrawn(focused, Tone.accent, RoundedCornerShape(Corner.Large))
-                                                    },
-                                                )
+                                                .homeTilePlace(touch, focused)
                                                 .holdable(interactions, onClick = { onOpenChat(chat.id) }, onHold = { edit?.open(row.key, title) }),
                                         )
+                                    }
+                                }
+                                is HomeRow.Folders -> {
+                                    // Back from a folder opened here: the row starts at that tile.
+                                    val landingAt = row.folders.indexOfFirst { it.id == landing }.coerceAtLeast(0)
+                                    TileRow(start - HomeTileInset, end, rowTiles, row = rememberLazyListState(landingAt), endClearance = rowEndClearance) {
+                                        items(row.folders, key = { "f-${it.id}" }) { folder ->
+                                            val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                            val focused = interactions.collectIsFocusedAsState()
+                                            HomeFolderTile(
+                                                folder,
+                                                width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
+                                                focused = focused.takeUnless { touch },
+                                                modifier = Modifier
+                                                    .then(if (isFirst && folder === row.folders.firstOrNull()) Modifier.focusRequester(first) else Modifier)
+                                                    .then(if (folder.id == landing) Modifier.focusRequester(landingFocus) else Modifier)
+                                                    .homeTilePlace(touch, focused)
+                                                    .holdable(interactions, onClick = { onOpenFolder(folder.id) }, onHold = { edit?.open(row.key, title) }),
+                                            )
+                                        }
                                     }
                                 }
                                 is HomeRow.NewEpisodes -> TileRow(start, end, rowTiles, endClearance = rowEndClearance) {
@@ -1281,7 +1298,7 @@ internal fun HomePane(
     LaunchedEffect(firstKey, firstReady) {
         // Back from the player the remote goes back where it was (below), and a row arriving
         // above afterwards (Continue watching after a first play) does not move it.
-        if (!touch && (HomeFocusMemory.away || (restored[0] && focusedSpot[0] != null))) return@LaunchedEffect
+        if (!touch && (HomeFocusMemory.away || HomeFolderReturn.landing != null || (restored[0] && focusedSpot[0] != null))) return@LaunchedEffect
         if (!touch && firstReady && mayTakeFocus()) {
             // The banner first when there is one: the top of the page is where the remote starts,
             // and a ring on a card under a whole banner was a second thing that looked selected.
@@ -1348,6 +1365,28 @@ internal fun HomePane(
         }
         // The place is gone (the row emptied or the carousel left): the first row, as Home opens.
         if (focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
+    }
+
+    LaunchedEffect(landing, firstReady) {
+        if (landing == null || !firstReady) return@LaunchedEffect
+        val at = listed.indexOfFirst { it.key == com.tmplayer.data.HomeOrder.FOLDERS }
+        if (!touch && at >= 0) {
+            val index = at + if (carousel || (movedHero && at >= heroSlot)) 1 else 0
+            listState.scrollToItem(index)
+            var settled = 0
+            for (frame in 0 until RESTORE_FRAMES) {
+                withFrameNanos { }
+                if (focusedSpot[0] == com.tmplayer.data.HomeOrder.FOLDERS) {
+                    if (++settled >= RESTORE_SETTLED_FRAMES) break
+                } else {
+                    settled = 0
+                    val _ = runCatching { landingFocus.requestFocus() }
+                }
+            }
+        }
+        HomeFolderReturn.landing = null
+        // The folder is gone: the first row, as Home opens.
+        if (!touch && focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
     seeAllRow?.let { row ->
@@ -1994,7 +2033,6 @@ private const val FEATURED_KEY = "featured"
 /** A My channels tile: the picture and two lines of name. */
 private val CHANNEL_TILE_TOUCH = 96.dp
 private val CHANNEL_TILE_TV = 128.dp
-private val CHANNEL_INSET = 8.dp
 
 private const val EFFECTS_KEY = "effects-card"
 
@@ -2202,6 +2240,23 @@ internal object HomeFocusMemory {
     }
 }
 
+/**
+ * A folder opened from Home's Folders row: Back from Chats on it comes back to Home, with the
+ * remote on that tile.
+ */
+internal object HomeFolderReturn {
+    /** The folder Chats was opened on from Home, until the viewer chooses something else there. */
+    var opened by mutableStateOf<Int?>(null)
+
+    /** The folder whose tile takes the remote as Home is built again. */
+    var landing: Int? = null
+
+    fun back() {
+        landing = opened
+        opened = null
+    }
+}
+
 /** How many frames after coming back the remote's place on Home is held against other claims. */
 private const val RESTORE_FRAMES = 12
 
@@ -2315,3 +2370,17 @@ internal fun MigrationCard(modifier: Modifier = Modifier) {
 
 /** The "moving to org.tmplayer" card is for GitHub build users only: Play and F-Droid (UPDATE_CHECK false) never draw it. */
 internal fun migrationBannerShown(touch: Boolean, updateCheck: Boolean): Boolean = SHOW_ORG_MIGRATION_BANNER && touch && updateCheck
+
+/**
+ * A square tile's shape for a press. On a television nothing is drawn round the focused one (it
+ * grows and its name lights, [HomeChannelTile]), except with High contrast focus on.
+ */
+@Composable
+private fun Modifier.homeTilePlace(touch: Boolean, focused: androidx.compose.runtime.State<Boolean>): Modifier {
+    val shape = RoundedCornerShape(Corner.Large)
+    return when {
+        touch -> clip(shape).border(2.dp, Color.Transparent, shape)
+        com.tmplayer.ui.theme.LocalFocusStyle.current.highContrast -> focusDrawn(focused, Tone.accent, shape)
+        else -> this
+    }
+}

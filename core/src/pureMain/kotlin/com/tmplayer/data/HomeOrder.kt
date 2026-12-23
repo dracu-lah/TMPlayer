@@ -3,7 +3,7 @@ package com.tmplayer.data
 /**
  * The order of Home's rows, as the viewer arranged it in Settings, Home (EG-F7, EG-F23, EG-F27).
  * A row is named by its [HomeRow.key] ("continue", "recent", "watch-later", "new-episodes",
- * "chat-<id>", "list-<id>" for a named list), and the order is the list of those keys, stored as one text setting
+ * "my-channels", "folders", "chat-<id>", "list-<id>" for a named list), and the order is the list of those keys, stored as one text setting
  * (`home_order`, comma separated). The one list serves Home on every platform and Settings' own
  * list of rows.
  *
@@ -25,6 +25,9 @@ object HomeOrder {
 
     /** The viewer's own channels ([HomeRow.MyChannels]). */
     const val MY_CHANNELS = "my-channels"
+
+    /** The viewer's Telegram folders ([HomeRow.Folders]). */
+    const val FOLDERS = "folders"
 
     /** The big carousel and the hint cards: not rows of [HomeRows.build], placed by [slot]. */
     const val CAROUSEL = "carousel"
@@ -138,16 +141,22 @@ object HomeOrder {
 
     /**
      * What Edit Home lists: all Home can draw, in the order Home draws it. The carousel, Continue
-     * watching, Recently added and My channels, then a row for each starred chat in the chat list's order
+     * watching, Recently added and My channels, Folders ([folders]: there is a row of them to show), then a row for each starred chat in the chat list's order
      * ([HomeRows.favouriteChats]); Watch later and New episodes are on the History page, not Home
      * (Home fills itself, [HomeRows]). Each [Entry]'s [Entry.chatTitle] is set for a chat's row only.
      */
-    fun editorRows(starred: List<ChatSummary>, stored: List<String>, lists: List<ListInfo> = emptyList()): List<Entry> {
+    fun editorRows(
+        starred: List<ChatSummary>,
+        stored: List<String>,
+        lists: List<ListInfo> = emptyList(),
+        folders: Boolean = false,
+    ): List<Entry> {
         val defaults = buildList {
             add(Entry(CAROUSEL))
             add(Entry(CONTINUE))
             add(Entry(RECENT))
             add(Entry(MY_CHANNELS))
+            if (folders) add(Entry(FOLDERS))
             starred.distinctBy { it.id }.forEach { add(Entry(chatKey(it.id), it.title)) }
             // The named lists on Home (HX43), after the chats, as Home builds them.
             lists.distinctBy { it.id }.forEach { add(Entry(NamedListRules.homeKey(it.id), listName = it.name)) }

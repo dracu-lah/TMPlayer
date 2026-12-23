@@ -495,7 +495,7 @@ fun home(
                 "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
             )
             // Not built where Home fills itself; the page builds its own lists' rows (lists.ts).
-            is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed, is HomeRow.MyChannels -> null
+            is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> null
         }
     }.toTypedArray()
 }

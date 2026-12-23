@@ -267,6 +267,10 @@ object Td {
      */
     private val _folders = MutableStateFlow<List<ChatFolderSummary>>(emptyList())
     val folders: StateFlow<List<ChatFolderSummary>> = _folders.asStateFlow()
+    private val _foldersRead = MutableStateFlow(false)
+
+    /** True once Telegram has said which folders there are: until then [folders] is empty, not an answer. */
+    val foldersRead: StateFlow<Boolean> = _foldersRead.asStateFlow()
 
     /**
      * Where Telegram puts "All chats" among [folders]: 0 is first, which is where it is unless
@@ -757,6 +761,7 @@ object Td {
                             icon = folder.icon.name,
                         )
                     }
+                    _foldersRead.value = true
                 }
             }
             val posted = launch {
@@ -859,6 +864,7 @@ object Td {
             speedLimitedAt = 0L
             folders.cancel()
             _folders.value = emptyList()
+            _foldersRead.value = false
             _mainListPosition.value = 0
             cachedMyId = 0L
             // Cancelled with the rest of the generation: a client closed while the primer is

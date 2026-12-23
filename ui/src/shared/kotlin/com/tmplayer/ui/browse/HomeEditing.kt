@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.tmplayer.data.ChatBrief
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
@@ -330,27 +329,6 @@ fun HomeChannelsSetting(
         TextButton(onClick = { open = true }, modifier = modifier) { Text(s.homeChooseChannels) }
     }
     if (open) HomeChannelsDialog(settings, channels, layout, remote) { open = false }
-}
-
-/** A channel in My channels: its picture over its name. The caller adds the press and the hold. */
-@Composable
-fun HomeChannelTile(chat: ChatSummary, width: Dp, modifier: Modifier = Modifier) {
-    Column(
-        modifier.width(width).padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ChatAvatar(ChatBrief(chat.id, chat.title, chat.kind, chat.photoFileId, chat.miniThumbnail), width - 16.dp)
-        Text(
-            chat.title,
-            style = MaterialTheme.typography.labelLarge,
-            color = Tone.text,
-            textAlign = TextAlign.Center,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 /** The foot of Home: the way to Edit Home. */

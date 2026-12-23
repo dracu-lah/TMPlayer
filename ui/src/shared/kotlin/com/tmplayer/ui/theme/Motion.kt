@@ -68,6 +68,9 @@ object Motion {
      */
     const val FocusScale = 1.05f
 
+    /** A television's Home tile with no outline (a channel, a folder): growth is half of what marks it. */
+    const val TileGrow = 1.08f
+
     /** How far a tile sinks under a finger. */
     const val PressScale = 0.97f
 

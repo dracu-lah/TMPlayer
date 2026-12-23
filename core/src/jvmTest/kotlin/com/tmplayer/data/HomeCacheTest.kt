@@ -117,6 +117,7 @@ class HomeCacheTest {
             series = "harbournotes",
         )
         val builtRows = listOf(
+            HomeRow.Folders(listOf(ChatFolderSummary(3, "🎬 Clips", "Custom"), ChatFolderSummary(4, "Work"))),
             HomeRow.Continue(records = listOf(resumeRec)),
             HomeRow.Recent(
                 entries = listOf(ShelfEntry.Show(series), ShelfEntry.File(film)),
@@ -166,7 +167,7 @@ class HomeCacheTest {
         // Pool deduplication shares identical MediaItem instances across loaded, recent, art, and built rows.
         val fromLoaded = loadedBack.loaded.getValue(8L).first()
         val fromRecent = loadedBack.recent!!.first()
-        val fromRow = ((loadedBack.rows[1] as HomeRow.Recent).entries[1] as ShelfEntry.File).item
+        val fromRow = ((loadedBack.rows[2] as HomeRow.Recent).entries[1] as ShelfEntry.File).item
         assertTrue(fromLoaded === fromRecent && fromLoaded === fromRow)
     }
 

@@ -201,7 +201,7 @@ object HomeCache {
                     } else {
                         row
                     }
-                    is HomeRow.Listed, is HomeRow.MyChannels -> row
+                    is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> row
                     is HomeRow.NewEpisodes -> row
                     is HomeRow.Recent -> if (row.chatIds.size > MAX_LIST_ITEMS) {
                         row.copy(chatIds = row.chatIds.take(MAX_LIST_ITEMS))
@@ -254,6 +254,7 @@ object HomeCache {
     private const val ROW_NEW_EPISODES = 5
     private const val ROW_RECENT = 6
     private const val ROW_MY_CHANNELS = 7
+    private const val ROW_FOLDERS = 8
 
     private const val ENTRY_FILE = 1
     private const val ENTRY_SHOW = 2
@@ -309,7 +310,7 @@ object HomeCache {
                 }
                 is HomeRow.Recent -> row.entries.forEach(::internEntry)
                 is HomeRow.NewEpisodes -> row.episodes.forEach { val _ = intern(it.item) }
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
             }
         }
 
@@ -691,6 +692,15 @@ object HomeCache {
                         writeBoolean(chat.isOwned)
                     }
                 }
+                is HomeRow.Folders -> {
+                    writeByte(ROW_FOLDERS)
+                    writeCount(row.folders.size, MAX_LIST_ITEMS)
+                    for (folder in row.folders) {
+                        writeInt(folder.id)
+                        writeString(folder.title)
+                        writeString(folder.icon)
+                    }
+                }
                 is HomeRow.Listed -> {
                     writeByte(ROW_LISTED)
                     writeString(row.listId)
@@ -1028,6 +1038,10 @@ object HomeCache {
                     ChatSummary(id, title, miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel, isOwned = readBoolean())
                 }
                 if (channels.isEmpty()) null else HomeRow.MyChannels(channels, name)
+            }
+            ROW_FOLDERS -> {
+                val folders = List(readCount(MAX_LIST_ITEMS)) { ChatFolderSummary(readInt(), readString(), readString()) }
+                if (folders.isEmpty()) null else HomeRow.Folders(folders)
             }
             else -> throw CorruptBinaryCache
         }

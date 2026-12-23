@@ -333,6 +333,10 @@ fun chatPageChips(folders: List<ChatFolderSummary>): List<ChatPageChip> = buildL
     ChatFilter.entries.filter { it != ChatFilter.All }.forEach { add(ChatPageChip.Filter(it)) }
 }
 
+/** The folders the Chats page shows as chips, in their order: Home's Folders row lists the same. */
+fun chipFolders(folders: List<ChatFolderSummary>): List<ChatFolderSummary> =
+    chatPageChips(folders).mapNotNull { (it as? ChatPageChip.Folder)?.folder }
+
 /**
  * The glyph for a Telegram folder's icon name: the four Telegram suggests for its own folders
  * (Unread, Channels, Groups, Private) and a star for Favorite get the app's own icons for the same
