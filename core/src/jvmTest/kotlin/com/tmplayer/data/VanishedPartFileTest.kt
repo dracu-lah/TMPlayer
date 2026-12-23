@@ -207,7 +207,7 @@ class VanishedPartFileTest {
     }
 
     @Test
-    fun `an id is proven by its size or by the message, and by nothing else`() = runBlocking {
+    fun `an id is proven by the message and by nothing else`() = runBlocking {
         val thumb = file("thumbnails/b.jpg", 12_000)
         telegram.whole(12, thumb)
         telegram.files[88] = FakeTelegram.Held(2_000_000, file("temp/88", 1_000))
@@ -234,5 +234,61 @@ class VanishedPartFileTest {
             assertEquals("recorded $recorded", OfflineDownloads.Stage.Paused, row?.stage)
             assertEquals("recorded $recorded", 0L, row?.downloadedBytes)
         }
+    }
+
+    private val piece = 2_000_000L
+
+    /**
+     * A video cut in two equal pieces: piece 1 was file 11 in the run that wrote its row, and in
+     * this run 11 is piece 2 and piece 1 is 12.
+     */
+    private fun swappedPieces(): Pair<File, File> {
+        val first = file("temp/101", 1_000)
+        val second = file("temp/102", 2_000_000)
+        telegram.files[12] = FakeTelegram.Held(piece, first)
+        telegram.files[11] = FakeTelegram.Held(piece, second)
+        telegram.messages[1L] = 12 to piece
+        telegram.messages[2L] = 11 to piece
+        telegram.install()
+        return first to second
+    }
+
+    @Test
+    fun `a piece of the same size is not proof of which piece an id names`() = runBlocking {
+        val _ = swappedPieces()
+        assertEquals(12, Td.provenFileId(7, 1, 11, piece))
+        assertEquals(false, Td.mayFetchAs(7, 1, 11, piece))
+        assertTrue(Td.mayFetchAs(7, 1, 12, piece))
+    }
+
+    @Test
+    fun `the sweep keeps a piece's part file when its old id names the other piece`() = runBlocking {
+        val (first, _) = swappedPieces()
+        settings.rememberCachedVideo(item(11, 1L), "Chat")
+        val _ = rules(TdFiles.Live).sweep()
+        assertTrue(first.exists())
+    }
+
+    @Test
+    fun `a restored row is not dropped as complete because the other piece is whole`() = runBlocking {
+        val _ = swappedPieces()
+        settings.noteDownload(item(11, 1L), "Chat")
+        settings.saveDownloadQueue(listOf(DownloadRequest.from(item(11, 1L), "Chat")), database = "db")
+        OfflineDownloads.restore(settings, database = "db")
+        val row = OfflineDownloads.active.value[11]
+        assertEquals(OfflineDownloads.Stage.Paused, row?.stage)
+        assertEquals(0L, row?.downloadedBytes)
+    }
+
+    @Test
+    fun `an answer is reused for this client only, and no answer proves nothing`() = runBlocking {
+        val _ = swappedPieces()
+        assertEquals("right size, unasked", null, Td.provenFileId(7, 9, 11, piece))
+        assertEquals(12, Td.provenFileId(7, 1, 11, piece))
+        telegram.messages.clear()
+        assertEquals("handed out in this run", 12, Td.provenFileId(7, 1, 11, piece))
+        telegram.uninstall()
+        telegram.install()
+        assertNull("another client", Td.provenFileId(7, 1, 11, piece))
     }
 }

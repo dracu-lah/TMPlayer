@@ -37,6 +37,9 @@ class FakeTelegram {
     /** Message id to the file id and size of the video in it. A message not here is not answered. */
     val messages = mutableMapOf<Long, Pair<Int, Long>>()
 
+    /** The file ids TDLib was told to delete; the bytes under each go with it. */
+    val deleted = mutableListOf<Int>()
+
     fun whole(id: Int, file: File) {
         files[id] = Held(file.length(), file)
     }
@@ -67,6 +70,12 @@ class FakeTelegram {
     private fun answer(method: String, args: Array<Any?>): Any? = when (method) {
         "getFile" -> file(args[0] as Int)
         "getMessage" -> message(args[0] as Long, args[1] as Long)
+        "deleteFile" -> {
+            val id = args[0] as Int
+            deleted += id
+            val _ = files[id]?.path?.delete()
+            failure(404, "Not Found")
+        }
         else -> failure(404, "Not Found")
     }
 

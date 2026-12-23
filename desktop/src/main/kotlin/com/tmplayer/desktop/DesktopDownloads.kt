@@ -347,7 +347,9 @@ class DesktopDownloadRunner(
         for (row in OfflineDownloads.ordered) {
             if (row.busy) continue
             if (runCatching { Td.localFileAvailability(row.fileId) }.getOrNull() == LocalFileAvailability.Complete &&
-                runCatching { Td.fileIdProven(row.fileId, row.request.sizeBytes) }.getOrDefault(false)
+                runCatching {
+                    Td.mayFetchAs(row.request.chatId, row.request.messageId, row.fileId, row.request.sizeBytes)
+                }.getOrDefault(false)
             ) {
                 OfflineDownloads.resume(this, row.fileId)
                 moved++
@@ -402,7 +404,7 @@ class DesktopDownloadRunner(
     private suspend fun fetch(request: DownloadRequest) = coroutineScope {
         // Only for a file proven to be this video: a stored id can name a whole thumbnail now.
         if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
-            Td.fileIdProven(request.fileId, request.sizeBytes)
+            Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
         ) {
             withContext(NonCancellable) { startMove(request, kotlinx.coroutines.currentCoroutineContext()) }
             return@coroutineScope
@@ -497,7 +499,9 @@ class DesktopDownloadRunner(
         }
 
         withContext(NonCancellable) {
-            val complete = Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete
+            // Asked again: a client made anew under the request numbers its files afresh.
+            val complete = Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
+                Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
             if (error == null && complete) {
                 notifier.cancel(request.fileId.toLong())
                 startMove(request, kotlinx.coroutines.currentCoroutineContext())

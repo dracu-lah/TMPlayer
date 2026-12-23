@@ -78,4 +78,17 @@ class DownloadServiceVanishedPartFileTest {
         assertEquals(OfflineDownloads.Stage.Failed, OfflineDownloads.active.value[12]?.stage)
         assertTrue(thumb.isFile)
     }
+
+    @Test
+    fun `a whole piece of the same size is not moved in as the other piece`() {
+        val second = dir.resolve("piece2").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.files[12] = FakeTelegram.Held(2_000_000, second)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        start(request(7, 2))
+        await(88)
+        assertEquals(setOf(88), OfflineDownloads.active.value.keys)
+        assertTrue(second.isFile)
+    }
 }

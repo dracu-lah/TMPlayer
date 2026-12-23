@@ -658,7 +658,7 @@ class DownloadService : Service() {
         }
         // Only for a file proven to be this video: a stored id can name a whole thumbnail now.
         if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
-            Td.fileIdProven(request.fileId, request.sizeBytes)
+            Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
         ) {
             finishOrHold(request)
             return@coroutineScope

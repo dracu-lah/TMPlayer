@@ -23,7 +23,10 @@ class DesktopVanishedPartFileTest {
     @After
     fun tearDown() {
         telegram.uninstall()
-        OfflineDownloads.active.value.keys.toList().forEach(OfflineDownloads::forget)
+        // The rows of a process that just started, or the next test's restore reads nothing
+        // (core's own reset is internal).
+        OfflineDownloads::class.java.declaredMethods.first { it.name.startsWith("dropRowsQuietly") }
+            .apply { isAccessible = true }.invoke(OfflineDownloads)
     }
 
     @Test
@@ -55,5 +58,25 @@ class DesktopVanishedPartFileTest {
         // The fake refuses the fetch: what matters is which file was asked for.
         assertEquals(setOf(88), OfflineDownloads.active.value.keys)
         assertTrue(thumb.isFile)
+    }
+
+    @Test
+    fun `a whole piece of the same size is not moved in as the other piece`() = runBlocking {
+        val second = dir.resolve("piece2").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.files[12] = FakeTelegram.Held(2_000_000, second)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val request = DownloadRequest(
+            fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+            durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+        )
+        settings.saveDownloadQueue(listOf(request), database = "db")
+        OfflineDownloads.restore(settings, database = "db")
+        DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).restore()
+        Thread.sleep(500)
+        assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
+        assertTrue("the other piece stays where it is", second.isFile)
+        assertNull(settings.downloadRecord(7, 2)?.localPath)
     }
 }

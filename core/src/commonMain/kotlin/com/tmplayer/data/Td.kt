@@ -46,6 +46,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -1904,7 +1905,8 @@ object Td {
      */
     suspend fun refreshMedia(chatId: Long, messageId: Long): MediaItem? {
         val td = current ?: return null
-        return (ChatRepository(td).lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item
+        return (ChatRepository(td).lookupMedia(chatId, messageId).also { noteAnswer(td, chatId, messageId, it) }
+            as? MessageLookup.Found)?.item
     }
 
     /**
@@ -1916,7 +1918,10 @@ object Td {
     suspend fun lookupMedia(chatId: Long, messageId: Long, timeoutMs: Long = LOOKUP_TIMEOUT_MS): MessageLookup {
         val td = current ?: return MessageLookup.Unreachable
         return try {
-            withTimeoutOrNull(timeoutMs) { ChatRepository(td).lookupMedia(chatId, messageId) } ?: MessageLookup.Unreachable
+            val answer = withTimeoutOrNull(timeoutMs) { ChatRepository(td).lookupMedia(chatId, messageId) }
+                ?: MessageLookup.Unreachable
+            noteAnswer(td, chatId, messageId, answer)
+            answer
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -2008,27 +2013,42 @@ object Td {
     }
 
     /**
+     * What each message held when Telegram last answered, for one client alone: the file ids it
+     * named are that run's and that account's, so they need no second question.
+     */
+    private val answers = MutableStateFlow<Pair<TdlClient, Map<Pair<Long, Long>, MediaItem>>?>(null)
+
+    private fun noteAnswer(td: TdlClient, chatId: Long, messageId: Long, answer: MessageLookup) {
+        if (answer == MessageLookup.Unreachable) return
+        val item = (answer as? MessageLookup.Found)?.item
+        answers.update { held ->
+            val before = held?.takeIf { it.first === td }?.second.orEmpty()
+            td to if (item != null) before + ((chatId to messageId) to item) else before - (chatId to messageId)
+        }
+    }
+
+    private fun answered(chatId: Long, messageId: Long): MediaItem? =
+        answers.value?.takeIf { it.first === current }?.second?.get(chatId to messageId)
+
+    /**
      * The file of a stored row in this session, or null while that cannot be shown. A delete, a
      * move or "this file is accounted for" decided from a stored id needs this, since the same
-     * number can name a thumbnail or another video after a restart. The stored id is taken on its
-     * own word only when the size is known, it has bytes and [fileIdFits]; else the message is
-     * asked. Null when the message is gone or does not answer in time, and when the size is
+     * number can name a thumbnail or another video after a restart. A size is no proof: the pieces
+     * of a cut video are all one size. So the message says which file it holds, asked once in a
+     * run of TDLib. Null when the message is gone or does not answer in time, and when the size is
      * unknown and the message holds several copies.
      */
     suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long): Int? {
-        if (fileIdProven(storedFileId, sizeBytes) && localDownloadedBytes(storedFileId) > 0) return storedFileId
-        val fresh = (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item ?: return null
+        val fresh = answered(chatId, messageId)
+            ?: (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item
+            ?: return null
         if (sizeBytes <= 0L && fresh.qualities.isNotEmpty()) return null
         return TelegramQualities.storedFileOf(fresh, storedFileId, sizeBytes)
     }
 
-    /** [fileIdFits] with nothing taken on trust: false while the size or the client is missing. */
-    suspend fun fileIdProven(fileId: Int, sizeBytes: Long): Boolean =
-        sizeBytes > 0L && current != null && fileIdFits(fileId, sizeBytes)
-
     /** Whether a queued row's file may be fetched and moved into Downloads under its stored id. */
     suspend fun mayFetchAs(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Boolean =
-        fileIdProven(fileId, sizeBytes) || provenFileId(chatId, messageId, fileId, sizeBytes) == fileId
+        provenFileId(chatId, messageId, fileId, sizeBytes) == fileId
 
     /** How much of a file is already on disk, whether or not the download ever finished. */
     suspend fun localDownloadedBytes(fileId: Int): Long {
