@@ -30,15 +30,13 @@ per form factor: `design/ux-system/index.html`.
   off: it only drops heavy effects (blur, large zooms, second downloads). When false:
   no shimmer sweep, no scale, no slide, fades land at once. A garbage animator scale (negative, NaN,
   infinite) reads as off (`Motion.scaleAllowsMotion`).
-- **One setting.** "Animations and effects" (`Effects`, `Motion.level`): Full (the default on every
-  device, weak ones too), Subtle, Off. `Motion.heavy` is the one answer for the costly effects (the
-  slide between tabs, the picture fade-in, the moving shimmer): on at Full, on at Subtle except on a
-  `Motion.lowEnd` device, never at Off. Glass (`Frost.allowed`) is Full only, never on a television.
-  The hero turns by itself unless Off. A weak device at Full gets one card on Home offering Subtle
-  (`EffectsNotice`). The system's animations off wins. Focus, scrolling, page and menu motion never
-  read `heavy`.
-  On the web Subtle is `html[data-motion="subtle"]`: no scaling on hover, focus or press, no card
-  parallax, no smooth scroll, no shimmer, fades of `--dur-fast`; the hero still turns (a cross-fade).
+- **One switch.** "Animations and effects" (`Effects`, `Motion.level`): On (`Effects.Full`, stored
+  "full", the default on every device, weak ones too) or Off. `Motion.heavy` is the one answer for the
+  costly effects (the slide between tabs, the picture fade-in, the moving shimmer): on at On, never at
+  Off. Glass (`Frost.allowed`) is On only, never on a television. The hero turns by itself unless Off.
+  A weak device with it on gets one card on Home offering to turn it off (`EffectsNotice`). The
+  system's animations off wins. Focus, scrolling, page and menu motion never read `heavy`. A "subtle"
+  stored or restored from a 1.29.12 test build reads as On.
   The web draws no blur.
 - **Input first.** Motion starts on the input frame: open first, fill later.
 - **Pages and the hero** (springs hold no overshoot, every one snaps where motion is not allowed):
@@ -69,12 +67,11 @@ per form factor: `design/ux-system/index.html`.
 
   | Level | Picture | Words | Tint |
   | --- | --- | --- | --- |
-  | Full | cross-fade `Motion.Normal` | TV: after the picture's fade; else 50 ms behind. Fade in `Motion.Normal` | TV: with the fade, same draw; else glides `Motion.HeroTintMs` |
-  | Subtle | fade `Motion.Fast` | with it | with the fade |
+  | On | cross-fade `Motion.Normal` | TV: after the picture's fade; else 50 ms behind. Fade in `Motion.Normal` | TV: with the fade, same draw; else glides `Motion.HeroTintMs` |
   | Off, system animations off | plain change | plain change | plain change |
 
   The television cross-fades the picture and brings the words after it, composed once the fade is over. Phone and tablet keep the
-  sliding pager at Full (the finger moves it) and cut with a short fade at Subtle and on a weak
+  sliding pager at On (the finger moves it) and cut with a short fade on a weak
   device; the desktop cross-fades its one picture. The tint is the picture's mean colour, read off
   the main thread from the small decoded picture and kept for it (`rememberHeroTint`), mixed into
   the page's colour no further than the words allow (`heroGround`, 4.5:1), one flat gradient, no blur.
@@ -108,7 +105,7 @@ per form factor: `design/ux-system/index.html`.
     `Motion.heavy` never decides it.
   - Never wired by hand: `Modifier.glideJumps(horizontal)` (`GlideScroll.kt`) goes on the scrolling
     component, hears each jump through nested scroll, and is nothing unless the device is a television
-    at Full with the system's animations on. A slow glide is noted in the performance log
+    at On with the system's animations on. A slow glide is noted in the performance log
     (`glide cut on slow frames`, then `glide off for this visit`), so it is never off unseen.
 
 ## Television: a list steps in one frame (`StepList.kt`)
@@ -141,21 +138,20 @@ is only the room that lets the last row come up to the bar. A step under 1 px is
 
 ## Television recipes (AN-1b, 2026-12-23)
 
-One each, in `Motion.kt`, `GlideScroll.kt` and `TabHighlight.kt`. Full: all. Subtle: short fades and
-the focus growth, no slides. Off, or the system's animations off: nothing. Focus is final on the
+One each, in `Motion.kt`, `GlideScroll.kt` and `TabHighlight.kt`. On: all. Off, or the system's animations off: nothing. Focus is final on the
 first frame, no key is consumed, draw and layer phase only, no frames at rest.
 
-| Move | Recipe | Full | Subtle | Where |
-| --- | --- | --- | --- | --- |
-| Focus growth 1.04 | `rememberFocusScale`, `Motion.focus`: 120 ms in, 80 out | grows | grows | cards, grid tiles, chips, See all, Choose chats, detail discs |
-| Row step | `StepList`, `glideJumps(true)`, `overhang(rememberGlideRoom())`, the same room added to padding and `EdgeStep`: 160 ms, one card at most | slides | cut | Home rows, season chips, More like this, Cast |
-| Page or list step | `glideJumps(false)`: 180 ms, 48 dp at most, clipped to the list | slides | cut | Home, Chats, grids, Search, Downloads, Settings, series, Choose chats |
-| Shelf line joins, leaves, moves | `joinMotion()` on the line: fade 120 in, 80 out, place 160 ms. Never on cards: a layer each, at rest too | fades and moves | fades | Home shelf lines |
-| Tab change | `arrive(tab, dx = 48 dp)`: 180 ms from the tab's side, mirrored right to left | slides and fades | fades | the browser's pages |
-| Tab fill | `TabHighlight`: the edge ahead reaches the new tab in 100 ms, the one behind settles at 230 ms (90 and 180 at Subtle); fades in and out over 120 ms entering and leaving the tabs | travels | travels, quicker | the top bar |
-| Page opens | `SlideUpPage` rises 24 dp; `arrive(page, dy = 24 dp)` in Settings, 180 ms | rises and fades | fades | detail, series, Settings pages |
-| Menu, dialog | `FloatingWindow`: `arrive(dy = 16 dp)`, 140 ms; out is a cut | rises and fades | fades | every floating window |
-| Account sheet | slides from the end | slides | fades | television top bar |
+| Move | Recipe | On | Where |
+| --- | --- | --- | --- |
+| Focus growth 1.04 | `rememberFocusScale`, `Motion.focus`: 120 ms in, 80 out | grows | cards, grid tiles, chips, See all, Choose chats, detail discs |
+| Row step | `StepList`, `glideJumps(true)`, `overhang(rememberGlideRoom())`, the same room added to padding and `EdgeStep`: 160 ms, one card at most | slides | Home rows, season chips, More like this, Cast |
+| Page or list step | `glideJumps(false)`: 180 ms, 48 dp at most, clipped to the list | slides | Home, Chats, grids, Search, Downloads, Settings, series, Choose chats |
+| Shelf line joins, leaves, moves | `joinMotion()` on the line: fade 120 in, 80 out, place 160 ms. Never on cards: a layer each, at rest too | fades and moves | Home shelf lines |
+| Tab change | `arrive(tab, dx = 48 dp)`: 180 ms from the tab's side, mirrored right to left | slides and fades | the browser's pages |
+| Tab fill | `TabHighlight`: the edge ahead reaches the new tab in 100 ms, the one behind settles at 230 ms; fades in and out over 120 ms entering and leaving the tabs | travels | the top bar |
+| Page opens | `SlideUpPage` rises 24 dp; `arrive(page, dy = 24 dp)` in Settings, 180 ms | rises and fades | detail, series, Settings pages |
+| Menu, dialog | `FloatingWindow`: `arrive(dy = 16 dp)`, 140 ms; out is a cut | rises and fades | every floating window |
+| Account sheet | slides from the end | slides | television top bar |
 
 ## Controls: press, state change, toggle (AN-1a, 2026-12-23)
 
@@ -164,24 +160,24 @@ gives way a little and comes back with no bounce, and a change of state is a sho
 travel, never both a wait and a flourish. The looks stay ours.
 
 What a control may do is one answer, `rememberMotion()` (pure: `Motion.shown(level, systemStill)`):
-the setting, or Off where the system's animations are off, which wins. **Full** moves (press, slide,
-draw), **Subtle** only fades (100 ms), **Off** snaps. All three settle on the same picture. Fades are
+the setting, or Off where the system's animations are off, which wins. **On** moves (press, slide,
+draw) and fades, **Off** snaps. Both settle on the same picture. Fades are
 `Motion.fade(shown)`: 100 ms on `Motion.Standard`. Draw or layer phase, no frames at rest, layout
 never moves, a click acts at once.
 
-| Part | Component | Full | Subtle |
-| --- | --- | --- | --- |
-| Button press | `PressButton`, `PressTonalButton`, `PressOutlinedButton` (`TmButton` on touch); TV `TmButton` | sinks to `Motion.ButtonPressScale` 0.98 (100 ms down, `Motion.release()` back) | no sink (the ripple or focus fill stays) |
-| Round icon press | `PressIconButton`, round detail actions (`pressScale`) | `Motion.IconPressScale` 0.92 | no sink |
-| Button busy face | `TmButton` | the two faces cross-fade | same |
-| Fill between states | `Modifier.fadingFill` (detail actions, TV chips, pills, header actions) | fades | same |
-| Icon swap (Play and Resume, Watch later, Watched) | `SwapIcon` | cross-fade with `Motion.IconSwapScale` 0.6 | cross-fade |
-| Favourite star | `StarIcon` | small pop on `release()`, ink fades | ink fades |
-| Chosen glyph | `SelectableIcon` | fill rises, a dip with no bounce | fill fades in |
-| Switch | `TmSwitch` (`Toggles.kt`) | Material's thumb slides, track colour fades | the old cross-fades to the new |
-| TV settings switch | `PillSwitch` | knob slides on `Motion.ThumbSlide`, colours fade | knob fades in at its new end, colours fade |
-| Tick, radio | `TmCheckbox`, `TmTriStateCheckbox`, `TmRadioButton` | Material's tick draws in, dot grows | cross-fade |
-| Chip | `TmFilterChip` | chosen fill fades, press sinks; the phone's sliding pill moves on `Motion.PillSlide` | fill fades, pill fades in place |
+| Part | Component | On |
+| --- | --- | --- |
+| Button press | `PressButton`, `PressTonalButton`, `PressOutlinedButton` (`TmButton` on touch); TV `TmButton` | sinks to `Motion.ButtonPressScale` 0.98 (100 ms down, `Motion.release()` back) |
+| Round icon press | `PressIconButton`, round detail actions (`pressScale`) | `Motion.IconPressScale` 0.92 |
+| Button busy face | `TmButton` | the two faces cross-fade |
+| Fill between states | `Modifier.fadingFill` (detail actions, TV chips, pills, header actions) | fades |
+| Icon swap (Play and Resume, Watch later, Watched) | `SwapIcon` | cross-fade with `Motion.IconSwapScale` 0.6 |
+| Favourite star | `StarIcon` | small pop on `release()`, ink fades |
+| Chosen glyph | `SelectableIcon` | fill rises, a dip with no bounce |
+| Switch | `TmSwitch` (`Toggles.kt`) | Material's thumb slides, track colour fades |
+| TV settings switch | `PillSwitch` | knob slides on `Motion.ThumbSlide`, colours fade |
+| Tick, radio | `TmCheckbox`, `TmTriStateCheckbox`, `TmRadioButton` | Material's tick draws in, dot grows |
+| Chip | `TmFilterChip` | chosen fill fades, press sinks; the phone's sliding pill moves on `Motion.PillSlide` |
 
 Never a bare Material `Switch`, `Checkbox`, `RadioButton` or `FilterChip`: `PressButtonGuardTest` fails
 (every screen is moved over). Filmstrips: `design/motion-2026-12-23/`
@@ -189,18 +185,18 @@ Never a bare Material `Switch`, `Checkbox`, `RadioButton` or `FilterChip`: `Pres
 
 ## Phone, tablet and desktop (AN-2, 2026-12-23)
 
-The same rules: Full moves, Subtle only fades, Off and the system's switch do nothing, a click acts at
+The same rules: On moves, Off and the system's switch do nothing, a click acts at
 once, layout never moves, no frames at rest, nothing moves on first show or when a row is recycled.
 
-| Move | Recipe | Full | Subtle | Where |
-| --- | --- | --- | --- | --- |
-| Grey tiles give way | `fromSkeleton()` under a state box (`LocalFromSkeleton`) | fades | fades | chat lists and grids, once; never one that was there at once, never on a TV |
-| A whole Home row joins, leaves, moves | `joinMotion(few = true)` on the line | fades and moves | fades | Home; cards jump into place: a layer each, at rest too |
-| Bar or rail highlight | `Motion.barSlide` | glides, no bounce | at once | phone bar and rail, desktop bar |
-| Progress bar | `rememberEvenProgress` | moves evenly | same | Downloads |
-| Tab change | phone: `AnimatedContent` slide; desktop: `arrive`, no travel | slides (phone) | fades | |
-| Page opens and back | phone: Settings pushes, a chat fades; desktop: a chat rises 12 dp; panels scale from 0.97 | travels | fades | predictive Back unchanged |
-| Notices | `arrive(dy = 12 dp, first = true)` | rises and fades | fades | desktop corner cards |
+| Move | Recipe | On | Where |
+| --- | --- | --- | --- |
+| Grey tiles give way | `fromSkeleton()` under a state box (`LocalFromSkeleton`) | fades | chat lists and grids, once; never one that was there at once, never on a TV |
+| A whole Home row joins, leaves, moves | `joinMotion(few = true)` on the line | fades and moves | Home; cards jump into place: a layer each, at rest too |
+| Bar or rail highlight | `Motion.barSlide` | glides, no bounce | phone bar and rail, desktop bar |
+| Progress bar | `rememberEvenProgress` | moves evenly | Downloads |
+| Tab change | phone: `AnimatedContent` slide; desktop: `arrive`, no travel | slides (phone) | |
+| Page opens and back | phone: Settings pushes, a chat fades; desktop: a chat rises 12 dp; panels scale from 0.97 | travels | predictive Back unchanged |
+| Notices | `arrive(dy = 12 dp, first = true)` | rises and fades | desktop corner cards |
 
 Menus, sheets and dialogs keep the platform's own short entrance. A desktop has no sideways slides.
 Filmstrips: `design/motion-2026-12-23/phone` and `desktop` (`WRITE_SHOTS=1`, `AppMotionTest`).
@@ -213,7 +209,7 @@ the `focusScale` modifier were deleted; the television's focus scale is the `foc
 
 | What | Feel | Where |
 | --- | --- | --- |
-| `Modifier.pressScale(interactions, depth)` | sinks to `depth` over `Motion.Fast` 100 ms, comes back on `Micro.release()` (critically damped, no bounce); the ripple stays; Full only | pills (filled, tonal, outlined buttons) `Micro.PillPressScale` 0.98, round icon buttons `Micro.PressScale` 0.92. Phone, tablet, desktop; nothing on a TV (`LocalFocusStyle.tv`) and nothing below Full |
+| `Modifier.pressScale(interactions, depth)` | sinks to `depth` over `Motion.Fast` 100 ms, comes back on `Micro.release()` (critically damped, no bounce); the ripple stays; Full only | pills (filled, tonal, outlined buttons) `Micro.PillPressScale` 0.98, round icon buttons `Micro.PressScale` 0.92. Phone, tablet, desktop; nothing on a TV (`LocalFocusStyle.tv`) and nothing at Off |
 | `PressButton`, `PressTonalButton`, `PressOutlinedButton`, `PressIconButton` | Material's own button with `pressScale` on its interaction source; same parameters as Material's | every native button: `TmButton`, `TmSecondaryButton`, the desktop's dialogs, rows and icon buttons. Use these, never a bare Material `Button`, `OutlinedButton`, `FilledTonalButton` or `IconButton` |
 | `Modifier.riseIn(index, enabled)` | a block fades in and rises 12 dp over 200 ms, 40 ms per index (most 6) | a page's blocks on first composition; nothing with less motion or on a TV |
 | `Modifier.jumpTarget(target)` (`JumpTarget.kt`) | the row a Settings search or an "Also in" link landed on wears a 2 dp accent ring for 1.5 s (`FoundRing`), the last 200 ms fading; with Reduce motion it stays full and goes at once. The web's `.set-found` | phone, tablet, desktop; none on a TV, whose focus ring already marks the row |
@@ -263,7 +259,7 @@ layers `--hover-layer`, `--press-layer`), the radii (`--r-*`, `--r-poster`), `--
 animation names its duration from these (or a literal on the same scale) and its curve from `--ease*`:
 never a keyword (`ease`, `ease-out`), never an overshoot. Looping spinners and sweeps stay `linear`.
 `motionTokens.test.ts` fails on a keyword easing or an off-scale duration. Under
-`prefers-reduced-motion: reduce` (unless Settings says Full) or `html[data-motion="reduce"]` the
+`prefers-reduced-motion: reduce` (unless the page says `data-motion="full"`) or `html[data-motion="reduce"]` the
 durations become 0 and `.skeleton` stops sweeping. The bar highlight slides 300 ms on the standard
 curve. The home carousel has no arrow buttons on any form (HX65). Logical properties only
 (`margin-inline`, `padding-block`, `inset-inline-start`) so RTL mirrors. The site (tmplayer.org) has its own layer
@@ -272,17 +268,17 @@ curve. The home carousel has no arrow buttons on any form (HX65). Logical proper
 
 ### Web controls (AN-2, 2026-12-23)
 
-One recipe per part, the block at the end of `styles.css`; a screen adds nothing of its own. `--travel` (1 at Full, 0 at
-Subtle, Off and under the system's reduced motion, which wins) turns every slide, rise and sink into a plain fade; the
+One recipe per part, the block at the end of `styles.css`; a screen adds nothing of its own. `--travel` (1 at On, 0 at
+Off and under the system's reduced motion, which wins) turns every slide, rise and sink into a plain fade; the
 duration tokens are 0 at Off. Only transform, `scale`, `translate`, opacity and colours move.
 
-| Part | Full | Subtle |
-| --- | --- | --- |
-| Pills, chips, tiles / round icon buttons | press `--sink` 0.98 / `--sink-icon` 0.92, fills fade (no sink on a TV) | fills fade |
-| Switch, tick, radio | thumb slides by `transform`, the tick and the dot grow in | they fade |
-| Icon swap, a page opening | `arrive()` (`ui/motion.ts`, `ui/pageEnter.ts`): fade with a small scale or slide; never on first paint | fade |
-| Dialogs, sheets | `@starting-style` and `allow-discrete`: rise or slide up, leave faster; a closing one takes no click. Without `allow-discrete` they close at once. What a closing one shows stays until the fade ends (`linger()`, `ui/linger.ts`). The lock cover and profile picker never fade | fade |
-| Menus, in-page sheets | `menu-rise` | fade |
+| Part | On |
+| --- | --- |
+| Pills, chips, tiles / round icon buttons | press `--sink` 0.98 / `--sink-icon` 0.92, fills fade (no sink on a TV) |
+| Switch, tick, radio | thumb slides by `transform`, the tick and the dot grow in |
+| Icon swap, a page opening | `arrive()` (`ui/motion.ts`, `ui/pageEnter.ts`): fade with a small scale or slide; never on first paint |
+| Dialogs, sheets | `@starting-style` and `allow-discrete`: rise or slide up, leave faster; a closing one takes no click. Without `allow-discrete` they close at once. What a closing one shows stays until the fade ends (`linger()`, `ui/linger.ts`). The lock cover and profile picker never fade |
+| Menus, in-page sheets | `menu-rise` |
 
 A `:hover` rule sits inside `@media (hover: hover)`, so a tap leaves nothing lit. Filmstrip:
 `design/motion-2026-12-23/web.png` (`WRITE_SHOTS=1`, `webapp/e2e/motion.spec.ts`).

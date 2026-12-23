@@ -46,7 +46,7 @@ import kotlin.math.abs
  * out, no bounce, mirrored right to left by the geometry itself. A key pressed mid travel starts the
  * next one from where the pill is now. Coming into the tabs (from the page or the account picture)
  * it fades in on the tab, and leaving them it fades out there. A tab that moves or changes width
- * under it is followed the same soft way. Subtle travels a little quicker; only Off (and the
+ * under it is followed the same soft way. Only Off (and the
  * system's animations off) puts it there at once. Focus is final on the first frame and no key is
  * consumed.
  *
@@ -88,9 +88,6 @@ internal class TabHighlight(private val now: () -> Long = SystemClock::uptimeMil
 
     private var goneAt: Long? = null
 
-    private val lead: Int get() = if (shown == Effects.Full) LEAD_MS else SUBTLE_LEAD_MS
-    private val trail: Int get() = if (shown == Effects.Full) TRAIL_MS else SUBTLE_TRAIL_MS
-
     fun placeRow(coordinates: LayoutCoordinates) {
         row = coordinates
     }
@@ -102,7 +99,7 @@ internal class TabHighlight(private val now: () -> Long = SystemClock::uptimeMil
         val was = target
         if (to == was) return
         target = to
-        val settled = start == null || time >= trail
+        val settled = start == null || time >= TRAIL_MS
         if (was != null && settled && alpha > 0f && shown != Effects.Off) {
             start = was
             time = 0f
@@ -159,7 +156,7 @@ internal class TabHighlight(private val now: () -> Long = SystemClock::uptimeMil
         target // Read so that a tab placed elsewhere redraws the pill.
         val to = bounds(tab) ?: return null
         val from = start ?: return to
-        return travel(from, to, time, lead, trail)
+        return travel(from, to, time, LEAD_MS, TRAIL_MS)
     }
 
     /** The pill in the coordinates of [node], inside the row; null while the ink on it stays light. */
@@ -182,10 +179,10 @@ internal class TabHighlight(private val now: () -> Long = SystemClock::uptimeMil
             alpha = end
             return@coroutineScope
         }
-        if (start != null && time < trail) {
+        if (start != null && time < TRAIL_MS) {
             launch {
-                val left = tween<Float>((trail - time).toInt(), easing = LinearEasing)
-                animate(time, trail.toFloat(), animationSpec = left) { value, _ -> time = value }
+                val left = tween<Float>((TRAIL_MS - time).toInt(), easing = LinearEasing)
+                animate(time, TRAIL_MS.toFloat(), animationSpec = left) { value, _ -> time = value }
             }
         }
         if (alpha != end) {
@@ -197,8 +194,6 @@ internal class TabHighlight(private val now: () -> Long = SystemClock::uptimeMil
     companion object {
         const val LEAD_MS = 100
         const val TRAIL_MS = 230
-        const val SUBTLE_LEAD_MS = 90
-        const val SUBTLE_TRAIL_MS = 180
 
         /** Past this the pill is light enough that the ink on it is the dark one. */
         const val INK_AT = 0.5f

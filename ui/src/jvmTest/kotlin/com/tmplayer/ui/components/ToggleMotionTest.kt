@@ -45,7 +45,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * AN-1a: a button, a switch and a tick at Full, Subtle and Off. Full moves, Subtle only fades, Off
+ * AN-1a: a button, a switch and a tick at Full and Off. Full moves, Off
  * is there on the next frame; all three settle on the same picture, ask for no frames at rest, and a
  * press answers before any frame is drawn. With `WRITE_SHOTS=1` it also writes the filmstrips of
  * design/motion-2026-12-23.
@@ -108,12 +108,9 @@ class ToggleMotionTest {
 
     private fun states(content: @Composable () -> Unit) {
         val full = toggle(Effects.Full, content)
-        val subtle = toggle(Effects.Subtle, content)
         val off = toggle(Effects.Off, content)
         assertTrue("Full moves", full.inBetween())
-        assertTrue("Subtle fades", subtle.inBetween())
         assertTrue("Off is there by the second frame", off.frames[1].contentEquals(off.end))
-        assertTrue("Full and Subtle settle alike", full.end.contentEquals(subtle.end))
         assertTrue("Full and Off settle alike", full.end.contentEquals(off.end))
     }
 
@@ -148,14 +145,14 @@ class ToggleMotionTest {
     }
 
     @Test
-    fun theKnobSlidesAtFullAndOnlyFadesAtSubtle() {
+    fun theKnobSlidesAtFullAndJumpsAtOff() {
         val content: @Composable () -> Unit = { PillSwitch(checked = on, track = Color.Black, knob = Color.Red) }
         val full = toggle(Effects.Full, content)
         val (from, to) = knobAt(full.start) to knobAt(full.end)
         assertTrue("the knob crosses", to - from > 20)
         assertTrue("on its way at Full", full.frames.map(::knobAt).any { it > from + 3 && it < to - 3 })
-        val subtle = toggle(Effects.Subtle, content)
-        assertTrue("never on its way at Subtle", subtle.frames.map(::knobAt).none { it > from + 3 && it < to - 3 })
+        val off = toggle(Effects.Off, content)
+        assertTrue("never on its way at Off", off.frames.map(::knobAt).none { it > from + 3 && it < to - 3 })
     }
 
     @Test
@@ -185,7 +182,6 @@ class ToggleMotionTest {
             rest += before
         }
         assertTrue(rest.all { it.contentEquals(rest.first()) })
-        assertTrue("Subtle and Off hold a press alike", held[Effects.Subtle]!!.contentEquals(held[Effects.Off]!!))
         assertNotEquals("Full sinks under it", held[Effects.Full]!!.toList(), held[Effects.Off]!!.toList())
     }
 

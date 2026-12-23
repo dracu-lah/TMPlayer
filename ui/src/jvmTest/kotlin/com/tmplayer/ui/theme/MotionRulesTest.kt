@@ -21,24 +21,15 @@ import org.junit.Test
 class MotionRulesTest {
 
     @Test
-    fun `heavy effects at Full everywhere, at Subtle on a strong device only, never at Off`() {
-        for (lowEnd in listOf(false, true)) {
-            assertEquals(true, Motion.heavyAllowed(Effects.Full, lowEnd))
-            assertEquals(!lowEnd, Motion.heavyAllowed(Effects.Subtle, lowEnd))
-            assertEquals(false, Motion.heavyAllowed(Effects.Off, lowEnd))
-        }
-    }
-
-    @Test
-    fun `a low-end device at Subtle keeps motion and drops only the heavy effects`() {
+    fun `heavy effects and motion on a weak device too with the switch on, neither at Off`() {
         val before = Motion.lowEnd
         try {
             Motion.lowEnd = true
-            Motion.level = Effects.Subtle
-            assertEquals(false, Motion.reduced)
+            Motion.level = Effects.Full
+            assertEquals(true, Motion.heavy)
+            Motion.level = Effects.Off
             assertEquals(false, Motion.heavy)
-            assertEquals(Motion.Fast, Motion.duration(Motion.Fast))
-            assertTrue(Motion.allowed(appReduced = Motion.reduced, systemReduced = false))
+            assertEquals(true, Motion.reduced)
         } finally {
             Motion.lowEnd = before
             Motion.level = Effects.Full
@@ -186,18 +177,16 @@ class MotionRulesTest {
         phase.value = 1
         compose.waitForIdle()
         Motion.reduced = false
-        Motion.lowEnd = true
-        Motion.level = Effects.Subtle
+        Motion.level = Effects.Off
         phase.value = 2
         compose.waitForIdle()
-        Motion.lowEnd = false
         Motion.level = Effects.Full
         Motion.television = true
         phase.value = 3
         compose.waitForIdle()
         assertTrue(moving.first())
         assertFalse(moving[1])
-        // A weak device at Subtle stands still (a heavy effect); a television that is not one pulses.
+        // Off stands still (a heavy effect); a television pulses.
         assertFalse(moving[2])
         assertTrue(moving.last())
         assertEquals(1_600, SHIMMER_SWEEP_MS)

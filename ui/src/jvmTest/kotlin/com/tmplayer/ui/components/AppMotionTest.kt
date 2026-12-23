@@ -42,7 +42,7 @@ import org.junit.Test
 
 /**
  * AN-2: what a phone and a desktop move. A listing taking the place of its grey tiles, a progress
- * bar moving on, a bar's highlight and a page's few rows, at Full, Subtle and Off, with no frames at
+ * bar moving on, a bar's highlight and a page's few rows, at Full and Off, with no frames at
  * rest and nothing moving on first show. With `WRITE_SHOTS=1` it writes the filmstrips of
  * design/motion-2026-12-23/phone and desktop.
  */
@@ -109,8 +109,8 @@ class AppMotionTest {
     }
 
     @Test
-    fun whatTakesTheGreyTilesPlaceFadesInAtFullAndSubtleOnly() {
-        for (level in listOf(Effects.Full, Effects.Subtle)) {
+    fun whatTakesTheGreyTilesPlaceFadesInAtFullOnly() {
+        for (level in listOf(Effects.Full)) {
             val (first, rest) = change(level, fromSkeleton = true) { listed = true }
             assertFalse("$level: no fade", first.contentEquals(rest))
         }
@@ -128,7 +128,7 @@ class AppMotionTest {
 
     @Test
     fun aProgressBarMovesEvenlyAndSnapsAtOff() {
-        for (level in listOf(Effects.Full, Effects.Subtle)) {
+        for (level in listOf(Effects.Full)) {
             val (first, rest) = change(level, fromSkeleton = false) { fraction = 0.9f }
             assertFalse("$level jumped", first.contentEquals(rest))
         }
@@ -140,9 +140,8 @@ class AppMotionTest {
     fun theBarHighlightGlidesAtFullWithNoBounceAndIsThereAtOnceElse() {
         val full = Motion.barSlide<Float>(Effects.Full) as SpringSpec<Float>
         assertTrue(full.dampingRatio >= Motion.Springs.SpatialDamping)
-        assertTrue(Motion.barSlide<Float>(Effects.Subtle) is SnapSpec<Float>)
         assertTrue(Motion.barSlide<Float>(Effects.Off) is SnapSpec<Float>)
-        assertTrue(Motion.progress<Float>(Effects.Subtle) is TweenSpec<Float>)
+        assertTrue(Motion.progress<Float>(Effects.Full) is TweenSpec<Float>)
         assertTrue(Motion.progress<Float>(Effects.Off) is SnapSpec<Float>)
     }
 
@@ -165,7 +164,7 @@ class AppMotionTest {
             film.scene.close()
             return every to few
         }
-        for (level in listOf(Effects.Full, Effects.Subtle)) {
+        for (level in listOf(Effects.Full)) {
             val (every, few) = modifiers(level)
             assertEquals(Modifier, every)
             assertFalse(few == Modifier)
