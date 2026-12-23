@@ -3,7 +3,7 @@
 // from history, which the toast's Undo takes back; on a card of a video posted more than once, Not
 // the same video (and Group with its copies again on a file kept apart, HX38). One menu for the whole page. The browser's own
 // right click menu is turned off page wide (blockBrowserMenu) so a right click feels like the app's.
-import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { useNavigate } from '@solidjs/router'
 import { Clock01Icon, Copy01Icon, Download04Icon, Delete02Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, Link04Icon, MoreVerticalIcon, PlayIcon, Share08Icon, TelegramIcon, Tick02Icon, Unlink04Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
@@ -12,6 +12,7 @@ import { laterIds, settings, setLater, setWatched, watchedIds, watchedTick } fro
 import { Icon } from './Icon'
 import { clipName } from './optionsName'
 import { openFix } from './fixTarget'
+import { linger } from './linger'
 import { FixSheet } from './FixSheet'
 import { showToast } from './Toast'
 import { copyLink, isTgLink, linkOf, linkOffered } from './tgLinks'
@@ -158,6 +159,10 @@ export function CardMenu() {
         if (target() && !dialog.open) dialog.showModal()
         else if (!target() && dialog.open) dialog.close()
     })
+    // What the menu shows: the card's, kept while the closed menu fades. The lines a press has just changed hold still too.
+    const view = linger(target)
+    const later = createMemo((was: boolean) => (target() ? laterIds().has(historyId(target()!.item)) : was), false)
+    const apartNow = createMemo((was: boolean) => (target() ? isApart(target()!.item) : was), false)
     // Watched or not, read when the menu opens and again after a change (the tick).
     const [watched, setWatchedNow] = createSignal(false)
     createEffect(() => {
@@ -182,7 +187,7 @@ export function CardMenu() {
     const [blocked, setBlocked] = createSignal(false)
     let copying = false
     createEffect(
-        on(target, (now) => {
+        on(view, (now) => {
             setLink(undefined)
             setManual(null)
             setBlocked(false)
@@ -263,7 +268,7 @@ export function CardMenu() {
     return (
         <>
         <dialog class="confirm card-menu" ref={dialog} aria-label={t('detail.open_details')} onClose={close} onClick={(e) => e.target === dialog && close()}>
-            <Show when={target()}>
+            <Show when={view()}>
                 {(now) => (
                     <>
                         <h2>{now().item.name}</h2>
@@ -281,7 +286,7 @@ export function CardMenu() {
                         </button>
                         <button class="menu-row" type="button" onClick={toggleLater}>
                             <Icon icon={Clock01Icon} size={22} />
-                            <span>{laterIds().has(historyId(now().item)) ? t('detail.watch_later_remove') : t('detail.watch_later_add')}</span>
+                            <span>{later() ? t('detail.watch_later_remove') : t('detail.watch_later_add')}</span>
                         </button>
                         <button class="menu-row" type="button" onClick={pickList}>
                             <Icon icon={LeftToRightListBulletIcon} size={22} />
@@ -331,13 +336,13 @@ export function CardMenu() {
                             </Show>
                         </Show>
                         {/* Repairs, last as in the apps' menu: a wrong group split, and put back. */}
-                        <Show when={isApart(now().item)}>
+                        <Show when={apartNow()}>
                             <button class="menu-row" type="button" onClick={() => apart(false)}>
                                 <Icon icon={Link04Icon} size={22} />
                                 <span>{t('grid.same_video_again')}</span>
                             </button>
                         </Show>
-                        <Show when={!isApart(now().item) && now().versions > 1}>
+                        <Show when={!apartNow() && now().versions > 1}>
                             <button class="menu-row" type="button" onClick={() => apart(true)}>
                                 <Icon icon={Unlink04Icon} size={22} />
                                 <span>

@@ -63,10 +63,23 @@ class TvDetailRowTest {
     @get:Rule
     val dir = org.junit.rules.TemporaryFolder()
 
+    private var metadata: com.tmplayer.online.OnlineMetadata? = null
+
+    /**
+     * No lookups unless a test brings its own: with a TMDB key in local.properties the app's real one
+     * holds a trailer's place in the row while it waits on the network.
+     */
+    @org.junit.Before
+    fun noLookups() {
+        metadata = com.tmplayer.online.OnlineMetadata.current
+        com.tmplayer.online.OnlineMetadata.current = null
+    }
+
     @After
     fun tearDown() {
         FormFactor.override(false)
         Motion.reduced = false
+        com.tmplayer.online.OnlineMetadata.current = metadata
     }
 
     private val clip = MediaItem(

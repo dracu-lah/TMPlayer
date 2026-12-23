@@ -3,7 +3,8 @@
 // which takes the choice and writes it with the rest of the sheet on Save. Keyboard and remote: the
 // first title takes focus, Up and Down walk the list, Enter picks, Escape (Back) closes this list
 // only and the focus goes back to the line that opened it; a failure says so with Try again.
-import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
+import { linger } from './linger'
+import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { t } from '../i18n'
 import { pickOf, setPick, settings } from '../store'
 import { sameTitle, type PickedAsk } from '../pick'
@@ -97,12 +98,19 @@ export function PosterPicker() {
     // A second press while the first is being written is the same press again.
     let chosen = false
 
+    // What the sheet shows, kept while the closed one fades.
+    const view = linger(target)
+    const canReset = createMemo((was: boolean) => {
+        const now = target()
+        return now ? !!(now.draft ? now.draft.onReset : pickOf(now.item.chatId, now.item.messageId)) : was
+    }, false)
     createEffect(() => {
         if (target() && !dialog.open) dialog.showModal()
         else if (!target() && dialog.open) dialog.close()
     })
     createEffect(
-        on(target, () => {
+        on(target, (now) => {
+            if (!now) return
             setAttempt(0)
             setAlsoOthers(false)
             chosen = false
@@ -136,7 +144,7 @@ export function PosterPicker() {
         },
     )
     const isCurrent = (c: Choice) => {
-        const item = target()?.item
+        const item = view()?.item
         const pick = item ? pickOf(item.chatId, item.messageId) : undefined
         if (pick) return pick.id === c.id && pick.kind === c.kind
         const s = shown()
@@ -160,17 +168,20 @@ export function PosterPicker() {
         const now = target()
         if (!now || chosen) return
         chosen = true
-        if (now.draft) now.draft.onChoose({ pick: { id: c.id, kind: c.kind }, label: c.year ? `${c.title} (${c.year})` : c.title, others: alsoOthers() ? now.others : [] })
-        else setPick(files(now.item), { id: c.id, kind: c.kind })
+        const to = files(now.item)
+        const others = alsoOthers() ? now.others : []
         close()
+        if (now.draft) now.draft.onChoose({ pick: { id: c.id, kind: c.kind }, label: c.year ? `${c.title} (${c.year})` : c.title, others })
+        else setPick(to, { id: c.id, kind: c.kind })
     }
     const reset = () => {
         const now = target()
         if (!now || chosen) return
         chosen = true
-        if (now.draft) now.draft.onReset?.()
-        else setPick(files(now.item), null)
+        const to = files(now.item)
         close()
+        if (now.draft) now.draft.onReset?.()
+        else setPick(to, null)
     }
     const walk = (e: KeyboardEvent) => {
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -192,7 +203,7 @@ export function PosterPicker() {
             onClick={(e) => e.target === dialog && close()}
             onKeyDown={walk}
         >
-            <Show when={target()}>
+            <Show when={view()}>
                 {(now) => (
                     <>
                         <h2 id="poster-picker-title">{t('fix.picked')}</h2>
@@ -243,7 +254,7 @@ export function PosterPicker() {
                             </Show>
                         </div>
                         <div class="confirm-buttons">
-                            <Show when={now().draft ? now().draft!.onReset : pickOf(now().item.chatId, now().item.messageId)}>
+                            <Show when={canReset()}>
                                 <button class="link" type="button" onClick={reset}>{t('poster.reset')}</button>
                             </Show>
                             <button class="link" type="button" onClick={close}>{t('common.cancel')}</button>

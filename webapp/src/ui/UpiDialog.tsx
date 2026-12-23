@@ -3,6 +3,7 @@
 // there for when the wrong app opened or none did, and a computer has nothing to answer the link,
 // so the window is all it gets. Nothing is checked afterwards and nothing is unlocked. Drawn into
 // the body on the first ask, like Confirm.tsx, so any screen can open it and there is only one.
+import { linger } from './linger'
 import { createEffect, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { renderSVG } from 'uqr'
@@ -29,8 +30,9 @@ function UpiDialog() {
     const [copied, setCopied] = createSignal(false)
     const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
     // The code is redrawn for each link (the sheet's amount changes it).
+    const view = linger(request)
     const qr = () => {
-        const r = request()
+        const r = view()
         return r ? renderSVG(r.link, { pixelSize: 6, border: 2, whiteColor: '#fff', blackColor: '#0e0f13' }) : ''
     }
     const sync = () => {

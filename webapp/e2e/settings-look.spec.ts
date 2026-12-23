@@ -1,5 +1,5 @@
-// WP-60: Reduce motion and High contrast (Automatic follows the system, On and Off are the viewer's
-// word), forced colours, the field edge token, and the Subtitles and audio page with the player's look.
+// WP-60: Animations and effects (Full, Subtle, Off; the system's animations off wins), High contrast
+// (Automatic follows the system, On and Off are the viewer's word), forced colours, the field edge token, and the Subtitles and audio page with the player's look.
 import { expect, test, type Page } from '@playwright/test'
 
 const root = (page: Page, name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
@@ -9,25 +9,36 @@ async function choose(page: Page, group: RegExp | string, word: string) {
     await page.getByRole('radiogroup', { name: group }).locator('label', { hasText: new RegExp(`^${word}$`) }).click()
 }
 
-test('Reduce motion: On stills the transitions, Off keeps them over a system that reduces, Automatic follows it', async ({ page }) => {
+test('Animations and effects: Off and Subtle mark the page, Full leaves it to the system, whose stillness wins', async ({ page }) => {
+    const effects = 'Animations and effects'
+    const mark = () => page.evaluate(() => document.documentElement.dataset.motion ?? '')
+    const chosen = page.getByRole('radiogroup', { name: effects }).locator('label.on')
     await page.goto('/settings/appearance')
-    await expect(page.getByRole('radiogroup', { name: 'Reduce motion' })).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.dataset.motion ?? '')).toBe('')
+    await expect(page.getByRole('radiogroup', { name: effects })).toBeVisible()
+    await expect(chosen).toHaveText('Full')
+    expect(await mark()).toBe('')
     expect(await navTransition(page)).not.toBe('0s')
 
-    await choose(page, 'Reduce motion', 'On')
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.motion)).toBe('reduce')
+    await choose(page, effects, 'Off')
+    await expect.poll(mark).toBe('reduce')
     expect(await navTransition(page)).toBe('0s')
 
-    await choose(page, 'Reduce motion', 'Automatic')
+    await choose(page, effects, 'Subtle')
+    await expect.poll(mark).toBe('subtle')
+    expect(await navTransition(page)).not.toBe('0s')
+
+    await choose(page, effects, 'Full')
+    await expect.poll(mark).toBe('')
+    expect(await navTransition(page)).not.toBe('0s')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect.poll(() => navTransition(page)).toBe('0s')
-    await choose(page, 'Reduce motion', 'Off')
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.motion)).toBe('full')
-    expect(await navTransition(page)).not.toBe('0s')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect.poll(() => navTransition(page)).not.toBe('0s')
     // The choice is kept over a reload.
+    await choose(page, effects, 'Off')
     await page.reload()
-    await expect(page.getByRole('radiogroup', { name: 'Reduce motion' }).locator('label.on')).toHaveText('Off')
+    await expect(chosen).toHaveText('Off')
+    await expect.poll(mark).toBe('reduce')
 })
 
 test('High contrast: Automatic follows prefers-contrast, On forces it, Off beats the system', async ({ page }) => {

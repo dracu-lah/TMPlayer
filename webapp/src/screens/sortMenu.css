@@ -6,7 +6,8 @@
   justify-content: center; font-size: 0.875rem; line-height: 1.25rem; white-space: nowrap;
 }
 .pop-menu .sort-chips .sort-chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); font-weight: 500; }
-.pop-menu .sort-chips .sort-chip.on:hover, .pop-menu .sort-chips .sort-chip.on:focus-visible { background: var(--accent); }
+.pop-menu .sort-chips .sort-chip.on:focus-visible { background: var(--accent); }
+@media (hover: hover) { .pop-menu .sort-chips .sort-chip.on:hover { background: var(--accent); } }
 .pop-menu .sort-clear { color: var(--accent); }
 /* The Sort button says a filter is on with a dot on its glyph. */
 .sort-on { position: relative; }

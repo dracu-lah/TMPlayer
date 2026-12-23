@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For } from 'solid-js'
+import { LEAVE_MS } from '../../ui/linger'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { t } from '../../i18n'
 import { Icon } from '../../ui/Icon'
@@ -17,7 +18,7 @@ export function CountryPicker(props: { ref: (d: HTMLDialogElement) => void; coun
                 dialog = d
                 props.ref(d)
             }}
-            onClose={() => setQuery('')}
+            onClose={() => setTimeout(() => !dialog.open && setQuery(''), LEAVE_MS)}
             aria-label={t('login.choose_country')}
         >
             <div class="countries-head">

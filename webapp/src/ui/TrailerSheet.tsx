@@ -6,6 +6,7 @@
 // plain message and the link to YouTube, as the page had before. Keyboard: the focus goes to Close
 // when it opens, Escape or a press on the dimmed page closes it, and the focus returns to the
 // Trailer button.
+import { linger } from './linger'
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
 import { useLocation } from '@solidjs/router'
 import { t } from '../i18n'
@@ -31,6 +32,8 @@ export function TrailerSheet() {
     let closeButton: HTMLButtonElement | undefined
     const location = useLocation()
     const [state, setState] = createSignal<State>(LOADING)
+    // What the sheet shows, kept while the closed one fades.
+    const view = linger(target)
 
     createEffect(() => {
         if (target() && !dialog.open) dialog.showModal()
@@ -56,8 +59,8 @@ export function TrailerSheet() {
     // them, and the wait for `ready`. Each is only for this trailer and ends with it.
     createEffect(
         on(target, (now) => {
-            setState(LOADING)
             if (!now) return
+            setState(LOADING)
             const hear = (e: MessageEvent) => {
                 if (e.origin !== HOST || !frame || e.source !== frame.contentWindow) return
                 const message = parseWidgetMessage(e.data)
@@ -86,7 +89,7 @@ export function TrailerSheet() {
 
     return (
         <dialog class="confirm trailer-sheet" ref={dialog} aria-labelledby="trailer-title" onClose={close} onClick={(e) => e.target === dialog && close()}>
-            <Show when={target()} keyed>
+            <Show when={view()} keyed>
                 {(now) => (
                     <div class="trailer-body">
                         <h2 id="trailer-title">{t('trailer.title')}</h2>

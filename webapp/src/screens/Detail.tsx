@@ -378,7 +378,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                             </Show>
                             <Show when={extras()?.rating}>
                                 <p class="detail-scores">
-                                    <span class="detail-score" aria-label={t('metadata.score_out_of_ten', { site: provider(), score: extras()!.rating! })}>
+                                    <span class="detail-score" role="img" aria-label={t('metadata.score_out_of_ten', { site: provider(), score: extras()!.rating! })}>
                                         {provider()} {extras()!.rating!.toFixed(1)}
                                     </span>
                                 </p>
