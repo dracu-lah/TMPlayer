@@ -1699,7 +1699,8 @@ object Td {
      * wait out its 60 s ([com.tmplayer.player.DownloadWindow.wakeNeedsReconnect]).
      */
     fun onWake(awayMs: Long, nowMs: Long = System.currentTimeMillis()) {
-        if (!com.tmplayer.player.DownloadWindow.wakeNeedsReconnect(awayMs, nowMs - lastWakeAtMs)) return
+        val flowing = StreamPulse.flowing(nowMs, Accounts.stamp)
+        if (!com.tmplayer.player.DownloadWindow.wakeNeedsReconnect(awayMs, nowMs - lastWakeAtMs, flowing)) return
         val td = current ?: return
         if (_auth.value !is AuthState.Ready) return
         lastWakeAtMs = nowMs

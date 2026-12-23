@@ -703,6 +703,8 @@ class DownloadService : Service() {
                 val done = Td.localDownloadedBytes(request.fileId)
                 if (done > seen) {
                     seen = done
+                    // A download's bytes prove the line too: no new client and no reconnect under it (BG-1d).
+                    StreamPulse.note(System.currentTimeMillis(), owner)
                     lastByte[request.fileId] = SystemClock.elapsedRealtime()
                     stall.byte(SystemClock.elapsedRealtime())
                 }
