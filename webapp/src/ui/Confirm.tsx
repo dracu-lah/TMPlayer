@@ -9,6 +9,7 @@ import { render } from 'solid-js/web'
 import { t } from '../i18n'
 import { locked } from '../accounts'
 import { closeModal, holdClose, isOpen, onlyOne, openModal } from './confirmCore'
+import { LEAVE_MS } from './linger'
 import './confirm.css'
 
 export interface ConfirmOptions {
@@ -40,8 +41,6 @@ interface Pending {
 }
 
 const [pending, setPending] = createSignal<Pending | null>(null)
-/** As long as a closing dialog's fade, --dur-fast. */
-const LEAVE_MS = 100
 const [working, setWorking] = createSignal(false)
 let drawn = false
 

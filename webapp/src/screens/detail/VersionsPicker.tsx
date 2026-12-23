@@ -5,6 +5,7 @@
 // chip that opened it. The focus lands on the version playing the moment it opens. Choosing one
 // remembers it for this browser (the same choice the copies list of a video's page keeps) and the row
 // plays it from then on; choosing the one playing only closes.
+import { linger } from '../../ui/linger'
 import { createEffect, createSignal, For, Show } from 'solid-js'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { t } from '../../i18n'
@@ -54,8 +55,10 @@ export function VersionsPicker(props: { target: PickerTarget | null; onClose: ()
         ;(mine ?? options?.[0])?.focus()
     }
 
-    const count = () => props.target?.episode.versions.length ?? 0
-    const detail = (v: EpisodeVersionRef) => [size(v.item.size), shortLength(v.item.duration), props.target?.watched ? t('series.watched_label') : ''].filter(Boolean).join(dot)
+    // What the sheet shows, kept while the closed one fades.
+    const view = linger(() => props.target)
+    const count = () => view()?.episode.versions.length ?? 0
+    const detail = (v: EpisodeVersionRef) => [size(v.item.size), shortLength(v.item.duration), view()?.watched ? t('series.watched_label') : ''].filter(Boolean).join(dot)
     const pick = (v: EpisodeVersionRef) => {
         const now = props.target
         if (!now) return
@@ -81,7 +84,7 @@ export function VersionsPicker(props: { target: PickerTarget | null; onClose: ()
             onCancel={() => props.onClose()}
             onClick={(e) => e.target === dialog && props.onClose()}
         >
-            <Show when={props.target}>
+            <Show when={view()}>
                 {(now) => (
                     <>
                         <span class="versions-grip" aria-hidden="true" />

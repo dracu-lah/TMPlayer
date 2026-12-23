@@ -1325,7 +1325,9 @@ input.chat-tick[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 
   width: min(400px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: var(--r-xl);
   background: var(--dialog); color: var(--fg);
 }
-.confirm[open] { display: flex; flex-direction: column; gap: 16px; }
+/* Direction and gap stay while a closed one fades: only the display is transitioned. */
+.confirm { flex-direction: column; gap: 16px; }
+.confirm[open] { display: flex; }
 .confirm::backdrop { background: rgb(0 0 0 / .5); }
 .confirm h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; }
 .upi-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
@@ -1822,7 +1824,7 @@ a, button, summary, [role=button], [role=switch], label, input[type=radio], inpu
 
 /* Choose the right poster (ui/PosterPicker.tsx): the titles TMDB has for a name, one to press. */
 .poster-picker { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
-.poster-picker[open] { overflow: hidden; }
+.poster-picker { overflow: hidden; }
 .poster-picker .choice-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .choice-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 8px; background: none; border: 1px solid var(--line); border-radius: var(--r-md, 12px); color: inherit; text-align: start; cursor: pointer; }
 .choice-row:focus-visible { background: var(--surface-high); }
@@ -2175,6 +2177,8 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-o
  * (no allow-discrete) closes it at once. A closing one takes no click. The lock cover and the profile picker are left out:
  * they must cover at once.
  */
+/* A closing dialog can stop being modal mid fade (no `overlay`: Safari), which would move and resize it: its place is the page's own. */
+:where(dialog.confirm, dialog.countries, dialog.versions-picker) { position: fixed; inset: 0; margin: auto; height: fit-content; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); overflow: auto; }
 :is(dialog.confirm, dialog.countries, dialog.you-sheet, dialog.versions-picker) {
   --from: 0 calc(8px * var(--travel));
   opacity: 0; translate: var(--from);

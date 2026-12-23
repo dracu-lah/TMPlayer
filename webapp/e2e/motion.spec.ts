@@ -2,7 +2,7 @@
 // (which wins over Full). WRITE_SHOTS=1 also writes the filmstrip design/motion-2026-12-23/web.png.
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { fakeCase, noSizeFloor } from './helpers'
+import { fakeCase, noSizeFloor, openClips } from './helpers'
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'computed values and the filmstrip are read in Chromium')
 
@@ -108,4 +108,56 @@ test('the filmstrip', async ({ page, context }) => {
     await page.setContent(`<style>body{margin:0;padding:12px;background:#111;color:#eee;font:14px sans-serif;display:grid;grid-template-columns:repeat(${at.length},1fr);gap:8px;align-content:start}figure{margin:0}img{width:100%;display:block}</style>${cells}`)
     mkdirSync('../design/motion-2026-12-23', { recursive: true })
     await page.screenshot({ path: '../design/motion-2026-12-23/web.png', fullPage: true })
+})
+
+/** Presses the open dialog's Cancel and reads the dialog open and 10 and 60 ms into its fade. */
+const closing = (dialog: Locator) =>
+    dialog.evaluate(async (el) => {
+        const read = () => {
+            const box = el.getBoundingClientRect()
+            const s = getComputedStyle(el)
+            return { shown: s.display, direction: s.flexDirection, gap: s.rowGap, position: s.position, text: el.textContent, width: Math.round(box.width), height: Math.round(box.height), x: Math.round(box.x), y: box.y }
+        }
+        await Promise.all(el.getAnimations().map((a) => a.finished))
+        const open = read()
+        const buttons = [...el.querySelectorAll<HTMLButtonElement>('.confirm-buttons button')]
+        buttons.find((b) => b.textContent === 'Cancel')!.click()
+        const faded = []
+        for (const ms of [10, 50]) {
+            await new Promise((r) => setTimeout(r, ms))
+            faded.push(read())
+        }
+        return { open, faded }
+    })
+
+function holds({ open, faded }: Awaited<ReturnType<typeof closing>>) {
+    expect(open.direction).toBe('column')
+    for (const now of faded) {
+        const { y, ...rest } = now
+        const { y: was, ...before } = open
+        expect(rest).toEqual(before)
+        // It drops by the 8 px it rose, no further.
+        expect(Math.abs(y - was)).toBeLessThanOrEqual(9)
+    }
+}
+
+test('a closing question and card menu keep their shape, words and place', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1000, height: 500 })
+    await fakeCase(context)
+    await setEffects(page, 'full')
+    await page.goto('/settings')
+    const out = page.getByRole('button', { name: /^Sign out/ })
+    await out.click()
+    holds(await closing(page.locator('dialog.confirm[open]')))
+    await openClips(page)
+    const card = page.locator('.card').first()
+    await expect(card).toBeVisible({ timeout: 20_000 })
+    await page.evaluate(() => window.scrollBy(0, 120))
+    await card.click({ button: 'right' })
+    const menu = page.locator('dialog.card-menu[open]')
+    await expect(menu.locator('.menu-row').first()).toBeVisible()
+    // Copy link's rows arrive once Telegram has answered.
+    await page.waitForTimeout(500)
+    holds(await closing(menu))
+    await expect(page.locator('dialog.card-menu .menu-row')).toHaveCount(0)
 })

@@ -191,7 +191,7 @@ duration tokens are 0 at Off. Only transform, `scale`, `translate`, opacity and 
 | Pills, chips, tiles / round icon buttons | press `--sink` 0.98 / `--sink-icon` 0.92, fills fade (no sink on a TV) | fills fade |
 | Switch, tick, radio | thumb slides by `transform`, the tick and the dot grow in | they fade |
 | Icon swap, a page opening | `arrive()` (`ui/motion.ts`, `ui/pageEnter.ts`): fade with a small scale or slide; never on first paint | fade |
-| Dialogs, sheets | `@starting-style` and `allow-discrete`: rise or slide up, leave faster; a closing one takes no click. Without `allow-discrete` they close at once. The lock cover and profile picker never fade | fade |
+| Dialogs, sheets | `@starting-style` and `allow-discrete`: rise or slide up, leave faster; a closing one takes no click. Without `allow-discrete` they close at once. What a closing one shows stays until the fade ends (`linger()`, `ui/linger.ts`). The lock cover and profile picker never fade | fade |
 | Menus, in-page sheets | `menu-rise` | fade |
 
 A `:hover` rule sits inside `@media (hover: hover)`, so a tap leaves nothing lit. Filmstrip:

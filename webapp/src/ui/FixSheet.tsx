@@ -7,6 +7,7 @@
 // carried by the sync file in the apps' lines). Keyboard and remote: the field takes focus with its
 // text selected, Tab and the arrows walk the parts, Enter saves, Escape (Back) closes the title list
 // first, then the sheet, and focus goes back to where it was.
+import { linger } from './linger'
 import { createEffect, createSignal, For, Show } from 'solid-js'
 import { t } from '../i18n'
 import { renamedTitle, renameVideo } from '../copies'
@@ -38,7 +39,9 @@ export function FixSheet() {
     const [ownWhy, setOwnWhy] = createSignal<Refusal | null>(null)
     const [ownBusy, setOwnBusy] = createSignal(false)
     let picker: HTMLInputElement | undefined
-    const ownKept = () => !!target() && hasOwnPoster(target()!.item.chatId, target()!.item.messageId)
+    // What the sheet shows, kept while the closed one fades.
+    const view = linger(target)
+    const ownKept = () => !!view() && hasOwnPoster(view()!.item.chatId, view()!.item.messageId)
     const hasPicture = () => !ownGone() && (ownNew() !== null || ownKept())
     const ownChanged = () => ownNew() !== null || (ownGone() && ownKept())
     // A preview of a file chosen here is this sheet's own blob URL (revoked when replaced); a kept picture's is the store's.
@@ -83,9 +86,9 @@ export function FixSheet() {
         } else if (!now && dialog.open) dialog.close()
     })
 
-    const fileTitle = () => target()?.item.title ?? ''
+    const fileTitle = () => view()?.item.title ?? ''
     const plan = () => {
-        const now = target()
+        const now = view()
         return now ? planOf(value(), now.shown, fileTitle(), renamedTitle(now.item), start(), match()) : null
     }
     const reportable = () => canReportTitle() && canReport(value(), fileTitle())
@@ -135,6 +138,8 @@ export function FixSheet() {
                     return
                 }
             } else if (ownGone() && ownKept()) removeOwnPosters(files)
+            // Closed first, so the fading sheet does not redraw with what was just written.
+            close()
             if (p.rename) renameVideo(now.item, p.rename === 'reset' ? null : cleanTitle(value()), others ?? [])
             if (p.match?.kind === 'pick') setPick([...files, ...pickOthers()], p.match.pick)
             else if (p.match?.kind === 'none') setNoMatch(files, true)
@@ -219,7 +224,7 @@ export function FixSheet() {
             onClick={(e) => e.target === dialog && close()}
             onKeyDown={walk}
         >
-            <Show when={target()}>
+            <Show when={view()}>
                 <form onSubmit={save}>
                     <h2 id="fix-title">{t('fix.title')}</h2>
                     <h3 class="fix-heading">{t('fix.name')}</h3>
@@ -247,7 +252,7 @@ export function FixSheet() {
                         </p>
                     </Show>
                     <div class="fix-name-foot">
-                        <Show when={renamedTitle(target()!.item)}>
+                        <Show when={renamedTitle(view()!.item)}>
                             <button class="link rename-reset" type="button" onClick={() => setValue(fileTitle())}>{t('fix.file_name')}</button>
                         </Show>
                         <p class="rename-count muted small" aria-live="polite">{`${countOf(value())} / ${RENAME_MAX}`}</p>
@@ -316,7 +321,7 @@ export function FixSheet() {
                             <span>{t('fix.report_tick')}</span>
                         </label>
                         <p class="muted small">
-                            {reportable() ? `${t('titles.file_name')}: ${target()!.item.fileName ?? ''}\n${t('titles.title_chosen')}: ${cleanTitle(value()) ?? ''}\n${t('fix.report_tick_detail')}` : t('fix.report_name_first')}
+                            {reportable() ? `${t('titles.file_name')}: ${view()!.item.fileName ?? ''}\n${t('titles.title_chosen')}: ${cleanTitle(value()) ?? ''}\n${t('fix.report_tick_detail')}` : t('fix.report_name_first')}
                         </p>
                     </Show>
 

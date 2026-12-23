@@ -9,6 +9,7 @@
 // (nothing ticked for them), made from the head of the list counted first (core's ChatSuggestions).
 // The counts have a budget (ui/pickCount.ts): the head, then the rows the viewer stays on, then more
 // only when they ask for it, and none once Telegram refuses.
+import { linger } from '../ui/linger'
 import { onGlobal } from '../ui/globalInput'
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { useBeforeLeave, useNavigate, useSearchParams } from '@solidjs/router'
@@ -354,6 +355,8 @@ export function AddChats() {
     // Select all over the rows shown, with a word first when it is a lot; Clear once all are ticked. Ctrl+A runs the same.
     let confirmAll!: HTMLDialogElement
     const [asking, setAsking] = createSignal(0)
+    // The count the question says, kept while the closed one fades.
+    const askedCount = linger(() => asking() || null)
     const selectAllNow = () => {
         touched = true
         // Ctrl+A and the button do nothing while every chat counts.
@@ -519,7 +522,7 @@ export function AddChats() {
                 <button class="primary" type="button" ref={(el) => { doneButton = el; fromDone(el) }} disabled={saving() || blocked()} onClick={done}>{doneLabel()}</button>
             </div>
             <dialog class="confirm" ref={confirmAll} aria-labelledby="select-all-title" onClose={() => setAsking(0)}>
-                <h2 id="select-all-title">{t('picker.confirm_title', { count: asking() })}</h2>
+                <h2 id="select-all-title">{t('picker.confirm_title', { count: askedCount() ?? 0 })}</h2>
                 <p>{t('picker.confirm_body')}</p>
                 <div class="confirm-buttons">
                     <button class="link" type="button" onClick={() => confirmAll.close()}>{t('common.cancel')}</button>
