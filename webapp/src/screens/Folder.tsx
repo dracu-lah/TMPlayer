@@ -67,7 +67,8 @@ export function Folder() {
     const empty = () => !!page()?.done && !page()!.tiles.length
     return (
         <>
-            <PageBar title={name()} />
+            {/* The heading below names the page: the bar scrolls away with it, so its pill would only say the name twice. */}
+            <PageBar title="" />
             <Show when={page()}>
                 {(p) => (
                     <div class="folder-head">
@@ -89,8 +90,10 @@ export function Folder() {
                                 <button type="button" class="primary" data-tv-first onClick={() => navigate(watchPath(item()), { state: { video: item() } })}>{t('folders.play_newest')}</button>
                             )}
                         </Show>
-                        <button type="button" class="history-tab" aria-pressed={!unwatched()} onClick={() => setUnwatched(false)}>{t('grid.sort_newest')}</button>
-                        <button type="button" class="history-tab" aria-pressed={unwatched()} onClick={() => setUnwatched(true)}>{t('grid.filter_unwatched')}</button>
+                        <div class="picker-scopes" role="group" aria-label={t('search.filters')}>
+                            <button type="button" class="history-tab" aria-pressed={!unwatched()} onClick={() => setUnwatched(false)}>{t('grid.sort_newest')}</button>
+                            <button type="button" class="history-tab" aria-pressed={unwatched()} onClick={() => setUnwatched(true)}>{t('grid.filter_unwatched')}</button>
+                        </div>
                     </div>
                 </Show>
             }>

@@ -2278,5 +2278,7 @@ html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *
 .folder-head-art > svg { width: 1.75rem; height: 1.75rem; }
 .folder-icons .folder-cell > svg { width: 1.5rem; height: 1.5rem; }
 .folder-head-words { min-width: 0; }
-.folder-head-words .page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-head-words .page-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-head-words .link { min-height: 0; padding-block: 0; }
+.folder-actions .picker-scopes { margin: 0; }
 .folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 16px; }

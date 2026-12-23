@@ -253,6 +253,13 @@ html[data-form=tv] .strip {
 }
 
 /* A folder tile (the apps' HomeTiles): under the remote it grows with no outline, and its name says which it is too. */
+html[data-form=tv] .folder-actions .picker-scopes { gap: calc(var(--dp) * 8); }
+html[data-form=tv] .folder-actions .history-tab { height: calc(var(--dp) * 40); border-radius: 999px; padding-inline: calc(var(--dp) * 16); }
+html[data-form=tv] .folder-head { gap: calc(var(--dp) * 16); margin-block: 0 calc(var(--dp) * 16); }
+html[data-form=tv] .folder-head-art { width: calc(var(--dp) * 64); height: calc(var(--dp) * 64); border-radius: calc(var(--dp) * 16); }
+html[data-form=tv] .folder-head-art > svg { width: calc(var(--dp) * 32); height: calc(var(--dp) * 32); }
+html[data-form=tv] .folder-head .page-title { margin: 0; }
+html[data-form=tv] .folder-head .link { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); }
 html[data-form=tv] .strip.folder-strip { grid-auto-columns: calc(var(--dp) * 128); }
 html[data-form=tv] .folder-tile { padding: calc(var(--dp) * 8); gap: calc(var(--dp) * 8); color: var(--muted); transition: transform var(--focus-in) var(--settle); }
 html[data-form=tv] .folder-art { border-radius: calc(var(--dp) * 12); color: var(--fg); font-size: calc(var(--dp) * 45); }
@@ -307,7 +314,7 @@ html[data-form=tv][data-tv-keys] .star.on:focus { color: var(--on-focus-fill); }
 html[data-form=tv] .picker-actions { gap: calc(var(--dp) * 10); margin-bottom: calc(var(--dp) * 6); }
 html[data-form=tv] .picker-actions > .link { order: -1; margin-inline-start: 0; }
 html[data-form=tv] .picker-scopes { gap: calc(var(--dp) * 6); }
-html[data-form=tv] .picker-scopes .history-tab { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); padding: calc(var(--dp) * 4) calc(var(--dp) * 12); }
+html[data-form=tv] .picker-scopes .history-tab { height: calc(var(--dp) * 32); border-radius: calc(var(--dp) * 8); font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); padding: calc(var(--dp) * 4) calc(var(--dp) * 12); }
 html[data-form=tv][data-tv-keys] .picker-scopes .history-tab:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); border-color: transparent; transform: scale(var(--focus-scale)); }
 html[data-form=tv] .picker-count-more { gap: calc(var(--dp) * 4) calc(var(--dp) * 12); margin-bottom: calc(var(--dp) * 6); }
 html[data-form=tv] .picker-count-more > .link { order: -1; }

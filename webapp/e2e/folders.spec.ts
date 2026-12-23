@@ -21,6 +21,8 @@ test('Home shows the folders as square tiles, and a tap opens the chats one hold
     await tiles.first().click()
     await expect(page).toHaveURL(/\/folder\/2$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shelf')
+    // The heading names the page once: no pill beside Back says it again.
+    await expect(page.locator('.title-pill')).toBeHidden()
     // Named chats, one of them in the archive.
     await page.locator('.folder-head-words a').click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('\u{1F3AC} Shelf')
@@ -90,6 +92,9 @@ test('pictures', async ({ page, context, browserName }) => {
         await expect(page.locator('.folder-head')).toBeVisible({ timeout: 20_000 })
         await page.waitForTimeout(1500)
         await shot(`${name}-folder`)
+        await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+        await shot(`${name}-folder-rtl`)
+        await page.evaluate(() => (document.documentElement.dir = 'ltr'))
         await page.getByRole('button', { name: 'Change icon' }).click()
         await page.waitForTimeout(400)
         await shot(`${name}-icons`)
