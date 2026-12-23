@@ -50,7 +50,7 @@ class DownloadQueueModelTest {
 
     private enum class Kind {
         Enqueue, Start, LateUpdate, PauseAll, Persist, PersistAcrossSwitch, PersistAcrossRenew, Switch, FailedSwitch,
-        StrayCancelSwitch, Cancel, CancelThenRestore, RestoreAcrossSwitch, RestoreAcrossRenew, SignOutLast, SignOutNotLast, SessionEnded, SignInAgain,
+        StrayCancelSwitch, Cancel, Timeout, Reopen, CancelThenRestore, RestoreAcrossSwitch, RestoreAcrossRenew, SignOutLast, SignOutNotLast, SessionEnded, SignInAgain,
         RestoreBackup, RemoveAll, Restart, RunnerCatchesUp, MarkerUnreadable,
     }
 
@@ -67,7 +67,7 @@ class DownloadQueueModelTest {
 
     private val singleProfileKinds = listOf(
         Kind.Enqueue, Kind.Start, Kind.LateUpdate, Kind.PauseAll, Kind.Persist, Kind.Cancel, Kind.CancelThenRestore,
-        Kind.RestoreBackup, Kind.Restart, Kind.RunnerCatchesUp, Kind.MarkerUnreadable,
+        Kind.RestoreBackup, Kind.Restart, Kind.RunnerCatchesUp, Kind.MarkerUnreadable, Kind.Timeout, Kind.Reopen,
     )
 
     private class Violation(message: String) : Exception(message)
@@ -83,6 +83,9 @@ class DownloadQueueModelTest {
         val waiting = ArrayList<Int>()
         val jobs = ArrayList<Job>()
         var held: SwitchPause.Held? = null
+
+        /** Videos (chat, message) the viewer paused and has not asked for again: never resumed by itself. */
+        val viewerPaused = HashSet<Pair<Long, Long>>()
 
         /** Which profile and database each marker ever seen is. */
         val markers = HashMap<String, Pair<Int, Int>>()
@@ -184,6 +187,7 @@ class DownloadQueueModelTest {
             for (id in SwitchPause.toResume(was, Accounts.stamp, OfflineDownloads.rowsGeneration, rows)) {
                 val row = OfflineDownloads.active.value[id] ?: continue
                 isOpenVideo(row.request, "resumed")
+                viewerPaused -= row.request.chatId to row.request.messageId
                 requests[id] = row.request
                 stamps.queued(id)
                 waiting += id
@@ -198,6 +202,7 @@ class DownloadQueueModelTest {
                     val id = 1 + pick % 3
                     if (OfflineDownloads.active.value.containsKey(id)) return
                     val request = request(open, epoch[open], id)
+                    viewerPaused -= request.chatId to request.messageId
                     requests[id] = request
                     stamps.queued(id)
                     waiting += id
@@ -228,6 +233,7 @@ class DownloadQueueModelTest {
                     val job = jobs.getOrNull(pick % (jobs.size.coerceAtLeast(1))) ?: return
                     // As the runner does: onto the row of its id, when there is one (another video's, after a new database).
                     OfflineDownloads.ifRows(job.rows) {
+                        viewerPaused -= job.request.chatId to job.request.messageId
                         if (OfflineDownloads.active.value.containsKey(job.request.fileId)) {
                             OfflineDownloads.note(OfflineDownloads.Progress(job.request, 500, job.request.sizeBytes, OfflineDownloads.Stage.Running))
                         }
@@ -235,7 +241,29 @@ class DownloadQueueModelTest {
                     persist()
                 }
                 Kind.PauseAll -> {
+                    OfflineDownloads.active.value.values.forEach { viewerPaused += it.request.chatId to it.request.messageId }
                     pauseAll()
+                    persist()
+                }
+                // As DownloadService.onDestroy: the system stops what moves, and nothing is written.
+                Kind.Timeout -> {
+                    for (row in OfflineDownloads.active.value.values.filter { it.busy }) {
+                        OfflineDownloads.stage(row.fileId, OfflineDownloads.Stage.Paused, interrupted = true)
+                    }
+                    waiting.clear()
+                    requests.clear()
+                }
+                // The app on screen again: what the system stopped goes back on.
+                Kind.Reopen -> {
+                    for (id in OfflineDownloads.takeInterrupted()) {
+                        val row = OfflineDownloads.active.value.getValue(id)
+                        isOpenVideo(row.request, "resumed by itself")
+                        check((row.request.chatId to row.request.messageId) !in viewerPaused) { "a paused download $id resumed by itself" }
+                        requests[id] = row.request
+                        stamps.queued(id)
+                        waiting += id
+                        OfflineDownloads.stage(id, OfflineDownloads.Stage.Queued)
+                    }
                     persist()
                 }
                 Kind.Persist -> persist()

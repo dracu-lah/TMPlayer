@@ -348,6 +348,7 @@ private val DOWNLOAD_QUEUE = stringPreferencesKey("download_queue")
 
 /** The TDLib database the stored queue's file ids belong to ([DatabaseMarker], HX88). */
 private val DOWNLOAD_QUEUE_DB = stringPreferencesKey("download_queue_db")
+private val DOWNLOAD_QUEUE_BUSY = stringPreferencesKey("download_queue_busy")
 
 /** Set once the downloads recorded before they had a folder of their own have been moved into it. */
 private val DOWNLOADS_MIGRATED = booleanPreferencesKey("downloads_migrated")
@@ -4691,6 +4692,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         owner: AccountStamp? = null,
         database: String? = DATABASE_OF_STORE,
         rowsGeneration: Long? = null,
+        busy: DownloadBusy = DownloadBusy.NONE,
     ) = owned(owner) {
         // The database of the profile this store writes for (its owner, else the open one), read
         // from that profile's own folder (HX88): never from the folder a switch points at first.
@@ -4709,7 +4711,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (requests.isEmpty()) {
                 prefs.remove(DOWNLOAD_QUEUE)
                 prefs.remove(DOWNLOAD_QUEUE_DB)
+                prefs.remove(DOWNLOAD_QUEUE_BUSY)
             } else {
+                if (busy.ids.isEmpty()) prefs.remove(DOWNLOAD_QUEUE_BUSY) else prefs[DOWNLOAD_QUEUE_BUSY] = busy.encode()
                 prefs[DOWNLOAD_QUEUE] = DownloadRequest.encodeAll(requests)
                 // Its file ids are this database's: a queue of another one is never resumed. A
                 // marker that could not be read keeps the tag there was: a tagged queue is never
@@ -4718,6 +4722,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
     }
+
+    /** What was on its way at the last write of the queue ([DownloadBusy]). */
+    suspend fun downloadBusyNow(): DownloadBusy = DownloadBusy.decode(prefs.data.first()[DOWNLOAD_QUEUE_BUSY])
 
     /** The database the stored queue was written for, or null for one from before markers. */
     suspend fun downloadQueueDatabaseNow(): String? = prefs.data.first()[DOWNLOAD_QUEUE_DB]
