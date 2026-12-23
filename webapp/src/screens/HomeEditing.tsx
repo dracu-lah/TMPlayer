@@ -8,6 +8,7 @@ import { setSetting, settings } from '../store'
 import { Icon } from '../ui/Icon'
 import { showToast } from '../ui/Toast'
 import { linger } from '../ui/linger'
+import { growFrom } from '../ui/motion'
 import { form } from '../form'
 import { CAROUSEL, chatKey, CONTINUE, encodeOrder, HINTS, mergeOrder, moveKey, MY_CHANNELS, NAME_MAX, orderedChannels, parseOrder, RECENT, rowName } from '../ui/homeOrder'
 import type { ChatItem } from '../tg/types'
@@ -51,7 +52,12 @@ interface RowTarget {
 const [menu, setMenu] = createSignal<RowTarget | null>(null)
 const [channelsOpen, setChannelsOpen] = createSignal(false)
 
-export const openRowMenu = (key: string, title: string) => setMenu({ key, title })
+/** The heading that was held, which the menu grows out of. */
+let held: Element | null = null
+export const openRowMenu = (key: string, title: string, from?: Element) => {
+    held = from ?? null
+    setMenu({ key, title })
+}
 
 export function removeRow(row: RowTarget) {
     setRowOn(row.key, false)
@@ -63,7 +69,10 @@ export function HomeRowMenu(props: { channels: ChatItem[] }) {
     let dialog!: HTMLDialogElement
     const navigate = useNavigate()
     createEffect(() => {
-        if (menu() && !dialog.open) dialog.showModal()
+        if (menu() && !dialog.open) {
+            dialog.showModal()
+            growFrom(dialog, held)
+        }
         else if (!menu() && dialog.open) dialog.close()
     })
     const view = linger(menu)

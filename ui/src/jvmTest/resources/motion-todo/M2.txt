@@ -1,9 +1,4 @@
-# M2: bare motion left before MS-1. Only shrinks; delete with the task.
-webapp/src/screens/series.css 1
-webapp/src/styles.css 41
+# M2: left after the web moved over. styles.css: the two older curves the player sheets still use (goes with M9). media.ts and worker.ts: a video duration, not motion.
+webapp/src/styles.css 2
 webapp/src/tg/media.ts 2
 webapp/src/tg/worker.ts 1
-webapp/src/tv/tv.css 2
-webapp/src/ui/feedback.css 3
-webapp/src/ui/motion.ts 1
-webapp/src/ui/sponsor.css 1

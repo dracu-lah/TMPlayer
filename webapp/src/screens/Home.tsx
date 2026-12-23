@@ -462,7 +462,7 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
     return (
         // Focus counts as on screen: the TV's remote moves it row to row, and a browser without an observer asks on it.
         <section class="home-row" aria-labelledby={id} data-row={props.row.key} data-row-title={rowTitle(props.row, props.selfId)} ref={section} onFocusIn={enter} onFocusOut={focusLeft} onPointerEnter={() => noObserver && enter()}>
-            <div class="row-head" {...holdMenu(() => openRowMenu(props.row.key, rowTitle(props.row, props.selfId)))}>
+            <div class="row-head" {...holdMenu((head) => openRowMenu(props.row.key, rowTitle(props.row, props.selfId), head))}>
                 <h2 class="row-title" id={id}>
                     <Show when={props.row.kind === 'chat' && props.row.chatId != null} fallback={rowTitle(props.row, props.selfId)}>
                         <A class="row-link" href={`/chat/${props.row.chatId}`}>{rowTitle(props.row, props.selfId)}</A>

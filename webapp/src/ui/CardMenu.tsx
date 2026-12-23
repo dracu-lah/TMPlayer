@@ -13,6 +13,7 @@ import { Icon } from './Icon'
 import { clipName } from './optionsName'
 import { openFix } from './fixTarget'
 import { linger } from './linger'
+import { growFrom } from './motion'
 import { FixSheet } from './FixSheet'
 import { showToast } from './Toast'
 import { copyLink, isTgLink, linkOf, linkOffered } from './tgLinks'
@@ -136,6 +137,8 @@ export function holdMenu(open: (card: Element) => void) {
             const card = e.currentTarget as Element
             timer = window.setTimeout(() => {
                 held = true
+                // A finger's hold opens the menu: a short buzz on the same frame, where the phone has one.
+                navigator.vibrate?.(10)
                 open(card)
             }, HOLD_MS)
         },
@@ -172,7 +175,10 @@ export function CardMenu() {
     let dialog!: HTMLDialogElement
     const navigate = useNavigate()
     createEffect(() => {
-        if (target() && !dialog.open) dialog.showModal()
+        if (target() && !dialog.open) {
+            dialog.showModal()
+            growFrom(dialog, opener)
+        }
         else if (!target() && dialog.open) dialog.close()
     })
     // What the menu shows: the card's, kept while the closed menu fades. The lines a press has just changed hold still too.
