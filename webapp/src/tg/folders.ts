@@ -107,7 +107,20 @@ export function readFolders(answer: unknown): FolderRules[] {
     return read
 }
 
-export const folderSummary = ({ id, title, icon, color }: FolderRules): ChatFolder => ({ id, title, icon, color })
+/** The icon Telegram's own apps give a folder nobody picked one for, from its rules (TDLib's get_default_icon_name); '' for none. */
+function ruleIcon(f: FolderRules): string {
+    if (f.include.size || f.exclude.size) return ''
+    const people = f.contacts || f.nonContacts
+    if (people && !f.bots && !f.groups && !f.channels) return '\u{1F464}'
+    if (!people && !f.bots && !f.channels && f.groups) return '\u{1F465}'
+    if (!people && !f.bots && !f.groups && f.channels) return '\u{1F4E2}'
+    if (!people && !f.groups && !f.channels && f.bots) return '\u{1F916}'
+    if (f.excludeRead && !f.excludeMuted) return '\u2705'
+    if (f.excludeMuted && !f.excludeRead) return '\u{1F514}'
+    return ''
+}
+
+export const folderSummary = (f: FolderRules): ChatFolder => ({ id: f.id, title: f.title, icon: f.icon || ruleIcon(f), color: f.color })
 
 /** Whether the folder holds the chat. A chat named in the folder is in whatever the rules say. */
 export function inFolder(f: FolderRules, chat: ChatItem, facts: DialogFacts): boolean {

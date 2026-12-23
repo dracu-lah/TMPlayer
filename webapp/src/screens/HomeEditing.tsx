@@ -47,6 +47,8 @@ export const putOrder = (keys: string[]) => setSetting('homeOrder', keys.length 
 interface RowTarget {
     key: string
     title: string
+    /** A folder's tile was held: its Change icon stands first in the menu. */
+    icon?: () => void
 }
 
 const [menu, setMenu] = createSignal<RowTarget | null>(null)
@@ -54,9 +56,9 @@ const [channelsOpen, setChannelsOpen] = createSignal(false)
 
 /** The heading that was held, which the menu grows out of. */
 let held: Element | null = null
-export const openRowMenu = (key: string, title: string, from?: Element) => {
+export const openRowMenu = (key: string, title: string, from?: Element, icon?: () => void) => {
     held = from ?? null
-    setMenu({ key, title })
+    setMenu({ key, title, icon })
 }
 
 export function removeRow(row: RowTarget) {
@@ -88,6 +90,9 @@ export function HomeRowMenu(props: { channels: ChatItem[] }) {
                     {(row) => (
                         <>
                             <h2 dir="auto">{row().title}</h2>
+                            <Show when={row().icon}>
+                                <button type="button" class="menu-row" onClick={() => (close(), row().icon!())}>{t('folders.change_icon')}</button>
+                            </Show>
                             <button type="button" class="menu-row" onClick={() => (close(), removeRow(row()))}>{t('home.remove_row')}</button>
                             <Show when={row().key === MY_CHANNELS}>
                                 <button type="button" class="menu-row" onClick={editChannels}>{t('home.choose_channels')}</button>

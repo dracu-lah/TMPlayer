@@ -1369,7 +1369,32 @@ html[data-motion="reduce"] .round-button.spinning .icon { animation-duration: va
 .folder-tile { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; text-align: center; }
 .folder-art { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--r-m); font-size: 2.375rem; line-height: 1; }
 @media (min-width: 840px) { .folder-art { font-size: 3.125rem; } }
-@media (hover: hover) { .folder-tile:hover .folder-art { background: var(--surface-high) !important; } }
+/* A folder's mark (ui/FolderArt.tsx): a dark shade of its colour with a white glyph, the plain colour under the pointer or the remote (the focus role, no outline). */
+.folder-mark { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-m); color: #fff; isolation: isolate; background: linear-gradient(135deg, color-mix(in srgb, var(--tile-fill) 72%, #000), color-mix(in srgb, var(--tile-fill) 54%, #000)); }
+.folder-mark::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--tile-fill); opacity: 0; transition: opacity var(--focus-out) var(--settle); }
+.folder-tile:is(:focus-visible, .focused) .folder-mark::before { opacity: 1; transition: opacity var(--focus-in) var(--settle); }
+@media (hover: hover) { .folder-tile:hover .folder-mark::before { opacity: 1; transition: opacity var(--focus-in) var(--settle); } }
+.folder-tile:focus-visible { outline: none; }
+.folder-letter { position: absolute; top: 58%; translate: 0 -50%; font-size: .75rem; line-height: 1; font-weight: 700; }
+:is(.folder-mark, .folder-dot)[data-hue="red"] { --tile-fill: var(--hue-red); }
+:is(.folder-mark, .folder-dot)[data-hue="orange"] { --tile-fill: var(--hue-orange); }
+:is(.folder-mark, .folder-dot)[data-hue="violet"] { --tile-fill: var(--hue-violet); }
+:is(.folder-mark, .folder-dot)[data-hue="green"] { --tile-fill: var(--hue-green); }
+:is(.folder-mark, .folder-dot)[data-hue="cyan"] { --tile-fill: var(--hue-cyan); }
+:is(.folder-mark, .folder-dot)[data-hue="blue"] { --tile-fill: var(--hue-blue); }
+:is(.folder-mark, .folder-dot)[data-hue="pink"] { --tile-fill: var(--hue-pink); }
+:is(.folder-mark, .folder-dot)[data-hue="slate"] { --tile-fill: var(--hue-slate); }
+.folder-icons { width: min(30rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.folder-icons .folder-preview { width: 96px; height: 96px; margin-inline: auto; }
+.folder-preview-name { text-align: center; margin: 0; }
+.folder-glyphs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.folder-hues { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+@media (max-width: 599px) { .folder-glyphs { grid-template-columns: repeat(6, 1fr); } .folder-hues { grid-template-columns: repeat(4, 1fr); } }
+.folder-cell { display: grid; place-items: center; min-height: 44px; min-width: 0; padding: 0; border: 0; border-radius: var(--r-m); background: none; color: inherit; cursor: pointer; }
+.folder-cell[aria-pressed="true"] { background: var(--surface-high); }
+.folder-glyphs .folder-cell:is(:focus-visible, .focused) { background: var(--text); color: var(--bg); outline: none; }
+.folder-hues .folder-cell:is(:focus-visible, .focused) { background: var(--text); outline: none; }
+.folder-dot { width: 26px; height: 26px; border-radius: 50%; background: var(--tile-fill); }
 .channel-art { width: 100%; height: auto; overflow: hidden; background: var(--surface-high); }
 .channel-art img, .channel-art .initial { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: grid; place-items: center; }
 .home-edit { display: flex; width: max-content; margin: 8px auto 24px; }

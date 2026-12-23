@@ -19,6 +19,7 @@ import { PullToRefresh, RefreshButton, useAskedRefresh } from '../ui/RefreshCont
 import { WorkStatusLine } from '../ui/WorkStatusLine'
 import { keptFailure, rowsFailure } from '../ui/loadStates'
 import { idle, mergeStatus, type WorkStatus } from '../ui/workStatus'
+import { changeFolderIcon, FolderIconDialog } from '../ui/FolderArt'
 import { ChannelsRow, FoldersRow, shownChannels, useChannels, useFolders } from './FoldersRow'
 import { useStripArrows } from './StripArrows'
 import { KeepPlaceCard } from './KeepPlaceCard'
@@ -281,7 +282,7 @@ export function Home() {
                                 <ChannelsRow channels={channels()} title={channelsTitle()} menu={() => openRowMenu(MY_CHANNELS, channelsTitle())} />
                             </Match>
                             <Match when={row().kind === 'folders'}>
-                                <FoldersRow folders={folders.folders()} menu={() => openRowMenu(FOLDERS, t('home.row_folders'))} />
+                                <FoldersRow folders={folders.folders()} menu={(folder) => openRowMenu(FOLDERS, folder?.title ?? t('home.row_folders'), undefined, folder && (() => changeFolderIcon(folder, folders.folders())))} />
                             </Match>
                             {/* Recently added kept for the carousel alone: its row is off. */}
                             <Match when={row().kind === 'recent' && !row().asRow}>{null}</Match>
@@ -315,6 +316,7 @@ export function Home() {
                 <A class="outline-button home-edit" href="/settings/home">{t('home.edit')}</A>
             </Show>
             <HomeRowMenu channels={mine.channels()} />
+            <FolderIconDialog />
             <WorkStatusLine status={footStatus()} onRetry={refresh.ask} />
             {/* The one question about keeping the place on every device: after a Home that has rows, never over a first run or an empty page. */}
             {/* Safari clears a tab's storage after 7 days unused: said once to a signed in iPhone tab (WP-56). */}

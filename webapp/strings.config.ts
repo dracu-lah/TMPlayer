@@ -8,6 +8,12 @@ export const PAGE_STRINGS = [
     'auth',
     'common',
     'errors',
+    // Telegram folders: the mark's names and the folder's pages (ui/FolderArt.tsx).
+    'folders',
+    'accent.red',
+    'accent.orange',
+    'accent.violet',
+    'accent.pink',
     // The named lists (HX43): the picker, the lists' page and their lines.
     'lists',
     'format',
