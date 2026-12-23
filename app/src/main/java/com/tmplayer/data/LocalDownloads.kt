@@ -94,11 +94,19 @@ object LocalDownloads {
      * [com.tmplayer.player.ExternalPlayer] hand over as it is), otherwise TDLib's complete cached
      * copy, resolved against this session first. Null when neither has the whole video.
      */
-    suspend fun shareablePath(settings: SettingsStore, chatId: Long, messageId: Long, fileId: Int): String? {
+    suspend fun shareablePath(
+        settings: SettingsStore,
+        chatId: Long,
+        messageId: Long,
+        fileId: Int,
+        sizeBytes: Long,
+    ): String? {
         videoFor(settings, chatId, messageId)?.let { video ->
             return video.file?.absolutePath ?: video.uri().toString()
         }
-        val current = runCatching { Td.currentFileId(chatId, messageId, fileId) }.getOrDefault(fileId)
+        // Proven, or nothing is handed over: the number can name another video now.
+        val current = runCatching { Td.provenFileId(chatId, messageId, fileId, sizeBytes) }.getOrNull()
+            ?: return null
         return runCatching { Td.localFilePath(current) }.getOrNull()
     }
 
@@ -129,7 +137,8 @@ object LocalDownloads {
     /**
      * Deletes one download of either kind, for "Remove after watching": a file in the Downloads
      * folder through [delete], and one from before downloads had a folder through TDLib, the way
-     * the Downloads screen removes it. The record goes only once the bytes have.
+     * the Downloads screen removes it. The record goes only once the bytes have, so one whose file
+     * cannot be proven is kept and said to have failed.
      *
      * @return whether it went.
      */
@@ -137,18 +146,16 @@ object LocalDownloads {
         if (record.localPath != null) return delete(settings, record)
         return withContext(Dispatchers.IO) {
             val owner = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
-            // Only the proven file: a stored id can name another video's now. Without proof the
-            // record still goes and the sweep takes the bytes later.
+            // Only the proven file: a stored id can name another video's now. Without proof nothing
+            // is deleted and the record stays.
             val fileId = runCatching {
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
-            }.getOrNull()
+            }.getOrNull() ?: return@withContext false
             // After the lookup, which suspends (HX88): never another profile's file of that id. A
             // job of a profile no longer open stops here with its record kept.
             if (runCatching { OwnedSessions.ensure() }.isFailure) return@withContext false
-            if (fileId != null) {
-                val _ = runCatching { Td.deleteFile(fileId) }
-                if (runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return@withContext false
-            }
+            val _ = runCatching { Td.deleteFile(fileId) }
+            if (runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return@withContext false
             runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
         }
     }

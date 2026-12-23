@@ -8,6 +8,8 @@ import com.tmplayer.data.SettingsStore
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +83,16 @@ class DesktopVanishedPartFileTest {
         assertNull(settings.downloadRecord(7, 2)?.localPath)
     }
 
+    @Test
+    fun `an old download whose message does not answer is neither measured nor shown complete`() = runBlocking {
+        val others = dir.resolve("another").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.whole(12, others)
+        telegram.install()
+        val record = com.tmplayer.data.ResumeRecord(7, 2, 12, "Harbour", "c", 2_000_000, 60, positionMs = 0, durationMs = 0, updatedAt = 1)
+        assertEquals(0L, DownloadIndex.bytesHeld(record))
+        assertEquals(com.tmplayer.data.LocalFileAvailability.Missing, DownloadIndex.legacyAvailability(record))
+    }
+
     /** A download from before the folder: stored as file 12, which is another video's in this run. */
     private suspend fun oldDownload(): Pair<File, File> {
         val others = dir.resolve("others").apply { writeBytes(ByteArray(2_000_000)) }
@@ -104,12 +116,12 @@ class DesktopVanishedPartFileTest {
     }
 
     @Test
-    fun `removing an old download with no answer deletes nothing and drops the row`() = runBlocking {
+    fun `removing an old download with no answer deletes nothing, keeps the row and says so`() = runBlocking {
         val (others, own) = oldDownload()
         telegram.messages.clear()
-        assertTrue(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!))
+        assertFalse(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!))
         assertTrue(others.isFile && own.isFile)
-        assertNull(settings.downloadRecord(7, 2))
+        assertNotNull(settings.downloadRecord(7, 2))
     }
 
     @Test

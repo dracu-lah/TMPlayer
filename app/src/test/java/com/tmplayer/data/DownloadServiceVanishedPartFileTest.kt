@@ -4,6 +4,9 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -114,6 +117,40 @@ class DownloadServiceVanishedPartFileTest {
         assertTrue(LocalDownloads.deleteAnyKind(settings, settings.downloadRecord(7, 2)!!))
         assertTrue(others.isFile)
         assertEquals(false, own.isFile)
+    }
+
+    @Test
+    fun `removing an old download with no answer deletes nothing and keeps the row`() = runBlocking {
+        val settings = store()
+        val (others, own) = oldDownload(settings)
+        assertFalse(LocalDownloads.deleteAnyKind(settings, settings.downloadRecord(7, 2)!!))
+        assertTrue(others.isFile && own.isFile)
+        assertNotNull(settings.downloadRecord(7, 2))
+    }
+
+    @Test
+    fun `an old download whose message does not answer is not handed to another app`() = runBlocking {
+        val settings = store()
+        val (others, _) = oldDownload(settings)
+        assertNull(LocalDownloads.shareablePath(settings, 7, 2, 12, 2_000_000))
+        assertTrue(others.isFile)
+    }
+
+    @Test
+    fun `with an old download unproven no file on the disk is offered as unmatched`() = runBlocking {
+        val settings = SettingsStore(context)
+        val part = File(AndroidPaths.cacheDir(context), "temp/88")
+        part.parentFile!!.mkdirs()
+        // Part way, so no size tells it is the old download's.
+        part.writeBytes(ByteArray(900_000))
+        telegram.install()
+        settings.noteDownload(MediaItem(7, 2, 12, "Harbour", 2_000_000, 60, "video/x-matroska", 0, null, 0), "c")
+        try {
+            assertTrue(StorageSplit.measure(context).strays.isEmpty())
+        } finally {
+            settings.forgetDownload(7, 2)
+            part.delete()
+        }
     }
 
     @Test
