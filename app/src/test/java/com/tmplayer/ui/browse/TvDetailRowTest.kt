@@ -365,4 +365,30 @@ class TvDetailRowTest {
         rule.onNode(hasText("Ann Lee") and hasClickAction()).assertIsFocused()
     }
 
+    @Test
+    fun `The cast row opens at its first face where rows glide`() {
+        FormFactor.override(true)
+        val television = Motion.television
+        val level = Motion.level
+        Motion.television = true
+        Motion.level = com.tmplayer.data.Effects.Full
+        try {
+            val cast = List(12) { com.tmplayer.online.MetaPerson("Face $it", "Role") }
+            rule.setContent {
+                TMPlayerTheme {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        com.tmplayer.ui.online.MetaCastRow(cast)
+                    }
+                }
+            }
+            rule.waitForIdle()
+            val first = rule.onNode(hasText("Face 0") and hasClickAction()).fetchSemanticsNode()
+            val density = rule.activity.resources.displayMetrics.density
+            // Six dp in from the row's edge, the space a focused face grows into.
+            assertEquals(6f, first.positionInRoot.x / density, 1f)
+        } finally {
+            Motion.television = television
+            Motion.level = level
+        }
+    }
 }
