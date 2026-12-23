@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.joinMotion
+import com.tmplayer.ui.components.overhang
+import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.secondaryPress
 import com.tmplayer.ui.components.holdable
 import androidx.compose.ui.semantics.onLongClick
@@ -699,7 +702,7 @@ internal fun HomePane(
                 // No keepTopInSight here: with one row it scrolled the page back to the top after `held` had
                 // put the row under the bar, so every Left or Right moved the page up and down (2026-12-21).
                 // The carousel comes back whole by scrollToItem(0) and FEATURED_KEY in `held`.
-                modifier = Modifier.fillMaxSize().then(
+                modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).then(
                     if (touch) {
                         Modifier
                     } else {
@@ -914,7 +917,7 @@ internal fun HomePane(
                             }
                             .then(if (lostTile?.row == row.key && lostTile.key == entry.key) Modifier.focusRequester(tileStandIn) else Modifier)
                     }
-                    Column(rowSpot) {
+                    Column(joinMotion().then(rowSpot)) {
                         RowHeading(
                             title,
                             start = start,
@@ -950,7 +953,7 @@ internal fun HomePane(
                                             onHoldMedia(item, chat)
                                         },
                                         needsInternet = offlineHome.offline && !offlineHome.plays(record.chatId, record.messageId),
-                                        modifier = Modifier.width(continueWidth(touch))
+                                        modifier = joinMotion().width(continueWidth(touch))
                                             .then(if (isFirst && record === row.records.first()) Modifier.focusRequester(first) else Modifier)
                                             .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier),
                                         meta = { ink -> CaptionLine(factsLine, ink) },
@@ -985,7 +988,7 @@ internal fun HomePane(
                                         },
                                         dense = touch,
                                         needsInternet = !record.isShow && offlineHome.offline && !offlineHome.plays(item),
-                                        modifier = Modifier.width(wideWidth(touch))
+                                        modifier = joinMotion().width(wideWidth(touch))
                                             .then(if (isFirst && record === laterRecords.first()) Modifier.focusRequester(first) else Modifier),
                                     )
                                 }
@@ -999,7 +1002,7 @@ internal fun HomePane(
                                     HomeChannelTile(
                                         chat,
                                         width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
-                                        modifier = Modifier
+                                        modifier = joinMotion()
                                             .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                             .clip(RoundedCornerShape(Corner.Large))
                                             .border(2.dp, if (focused && !touch) Tone.accent else Color.Transparent, RoundedCornerShape(Corner.Large))
@@ -1024,7 +1027,7 @@ internal fun HomePane(
                                         badge = { NewBadge(compact = touch) },
                                         needsInternet = offlineHome.needsInternet(item),
                                         meta = { ink -> CaptionLine(telegramFacts(chat, item), ink) },
-                                        modifier = Modifier.width(wideWidth(touch))
+                                        modifier = joinMotion().width(wideWidth(touch))
                                             .then(if (isFirst && episode === row.episodes.first()) Modifier.focusRequester(first) else Modifier),
                                     )
                                 }
@@ -1389,7 +1392,7 @@ private fun LazyListScope.entries(
     items(entries, key = { it.key }, contentType = { if (poster) "poster-${it::class.simpleName}" else it::class }) { entry ->
         val focus = if (entry === lead) Modifier.focusRequester(first) else Modifier
         val width = if (poster) posterWidth(touch) else wideWidth(touch)
-        ShelfTile(entry, poster, watch, touch, chatTitle, onPlay, onHold, onOpenSeries, Modifier.width(width).then(focus).then(tileFocus(entry, entries.indexOf(entry))))
+        ShelfTile(entry, poster, watch, touch, chatTitle, onPlay, onHold, onOpenSeries, joinMotion().width(width).then(focus).then(tileFocus(entry, entries.indexOf(entry))))
     }
 }
 
@@ -1609,13 +1612,16 @@ private fun TileRow(
             moved[0] = true
             false
         }
-        EdgeStep(start, end) {
+        // Laid out one card wider on each side where the row glides, every tile standing where it did.
+        val room = com.tmplayer.ui.components.rememberGlideRoom()
+        EdgeStep(start + room, end + room) {
             LazyRow(
                 state = row,
                 // Coming back down into a row lands on the tile it was left on, not whichever is nearest.
-                modifier = modifier.then(stepping).fillMaxWidth().focusRestorer().edgeFade(row, start, end, ground = Tone.background),
+                modifier = modifier.then(stepping).fillMaxWidth().focusRestorer().edgeFade(row, start, end, ground = Tone.background)
+                    .glideJumps(horizontal = true).overhang(room),
                 // Room above and below for a focused tile to grow into without being clipped by the row.
-                contentPadding = PaddingValues(start = start, end = end, top = Tv.FocusClearance, bottom = Tv.FocusClearance),
+                contentPadding = PaddingValues(start = start + room, end = end + room, top = Tv.FocusClearance, bottom = Tv.FocusClearance),
                 horizontalArrangement = Arrangement.spacedBy(TILE_GAP_TV),
             ) {
                 content()
@@ -2063,15 +2069,10 @@ private fun SeeAllLink(label: String, onClick: () -> Unit, modifier: Modifier = 
     val pressed by interactions.collectIsPressedAsState()
     val lit = focused || pressed
     val still = com.tmplayer.ui.theme.rememberReducedMotion() || com.tmplayer.ui.theme.Motion.reduced
-    val scale by androidx.compose.animation.core.animateFloatAsState(
-        when {
-            still -> 1f
-            pressed -> com.tmplayer.ui.theme.Motion.PressScale
-            focused -> com.tmplayer.ui.theme.focusScale
-            else -> 1f
-        },
-        com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-        label = "seeAllScale",
+    val scale by com.tmplayer.ui.theme.rememberFocusScale(
+        !still && (focused || pressed),
+        if (pressed) com.tmplayer.ui.theme.Motion.PressScale else com.tmplayer.ui.theme.focusScale,
+        "seeAllScale",
     )
     val ink by androidx.compose.animation.animateColorAsState(
         if (lit) Tone.accent else Tone.muted,

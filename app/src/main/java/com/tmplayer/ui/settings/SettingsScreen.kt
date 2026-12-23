@@ -1,5 +1,8 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.ui.components.Glide
+import com.tmplayer.ui.components.arrive
+import com.tmplayer.ui.components.glideJumps
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import com.tmplayer.player.SyncDelays
@@ -1089,10 +1092,15 @@ fun SettingsScreen(
         state = shownState,
         modifier = Modifier
             .fillMaxSize()
+            // A television: a page of Settings rises in as it opens.
+            .then(if (touch) Modifier else Modifier.arrive(page, dy = 24.dp, ms = Glide.PageMs))
+            // A television: more below shows as a peeking row and a bar; nothing cut under the header.
+            .then(if (touch) Modifier else Modifier.moreBelow(shownState, Tone.background, Tone.muted))
+            // Outside the two that read where rows stand, so a glide never moves what they measure.
+            .glideJumps(horizontal = false)
             // The heading at the top takes no focus: back on the first row, it comes back whole.
             .keepTopInSight(shownState, enabled = !touch, footRoom = PANE_FOOT_ROOM, focusedRow = { crumb?.focusedItem })
-            // A television: more below shows as a peeking row and a bar; nothing cut under the header.
-            .then(if (touch) Modifier else Modifier.moreBelow(shownState, Tone.background, Tone.muted).wholeItemsAtHead(shownState, crumb))
+            .then(if (touch) Modifier else Modifier.wholeItemsAtHead(shownState, crumb))
             .dropStaleArrowRepeats()
             .then(
                 if (touch) {

@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.rememberFocusScale
+import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.theme.focusScale
 import com.tmplayer.ui.theme.focusStrokeWidth
 import com.tmplayer.ui.components.dropStaleArrowRepeats
@@ -7,7 +9,6 @@ import com.tmplayer.ui.components.keepTopInSight
 import com.tmplayer.ui.components.pageKeys
 import com.tmplayer.ui.components.pageTile
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -334,7 +335,7 @@ internal fun TvSearchScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(COLUMNS),
                 state = grid,
-                modifier = Modifier.weight(1f).fillMaxWidth().keepTopInSight(grid).dropStaleArrowRepeats()
+                modifier = Modifier.weight(1f).fillMaxWidth().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
                     .pageKeys(grid, pageTiles)
                     .testTag("search-results"),
                 // Under the top bar, which names the page and carries the clock, the field leads.
@@ -1026,7 +1027,7 @@ private fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, p
     }
     // The pill the remote lands on grows as every control does on a television (one scale, FocusStyle), so nothing draws past its bounds.
     val lessMotion = rememberReducedMotion() || Motion.reduced
-    val scale by animateFloatAsState(if (focused && !lessMotion) focusScale else 1f, Motion.standard(Motion.Fast), label = "tvPillScale")
+    val scale by rememberFocusScale(focused && !lessMotion, focusScale, "tvPillScale")
     Row(
         modifier
             .graphicsLayer {
@@ -1053,7 +1054,7 @@ private fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, p
 private fun ChatCard(chat: ChatSummary, reduced: Boolean, onClick: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused && !reduced) focusScale else 1f, Motion.standard(Motion.Fast), label = "chatCard")
+    val scale by rememberFocusScale(focused && !reduced, focusScale, "chatCard")
     Column(
         Modifier
             .width(112.dp)
@@ -1094,7 +1095,7 @@ private fun PosterCard(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused && !reduced) focusScale else 1f, Motion.standard(Motion.Fast), label = "poster")
+    val scale by rememberFocusScale(focused && !reduced, focusScale, "poster")
     val item = remember(group) { group.asItem() }
     val title = remember(group) { GlobalSearch.titleOf(group) }
     Box(
