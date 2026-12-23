@@ -475,7 +475,7 @@ class DownloadService : Service() {
             Td.cancelDownloadInBackground(id)
             notifier().cancel(id.notificationId())
         }
-        persist()
+        persistQueueBeyondService(this)
     }
 
     /**
@@ -501,10 +501,8 @@ class DownloadService : Service() {
         }
         // A row still waiting to be resumed by itself (BG-1e) is the viewer's to hold too.
         idsFor(fileId) { it.interrupted }.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused) }
-        // Written down before the service can stop, so a kill right after never resumes it: in the
-        // app's scope, not this service's, which a pause of the last download ends.
-        val app = applicationContext
-        com.tmplayer.App.backgroundScope.launch { OfflineDownloads.persistQueue(SettingsStore(app)) }
+        // Written down before the service can stop, so a kill right after never resumes it.
+        persistQueueBeyondService(this)
     }
 
     /**
@@ -974,9 +972,13 @@ class DownloadService : Service() {
      */
     private suspend fun waitForLine(request: DownloadRequest) {
         val id = request.fileId
-        if (OfflineDownloads.active.value[id]?.stage != OfflineDownloads.Stage.Running) return
+        var waits = false
+        ownRows {
+            waits = OfflineDownloads.stage(id, holdReason ?: OfflineDownloads.Stage.Offline, onlyFrom = OfflineDownloads.Stage.Running)
+        }
+        // A pause or cancel got there first: the row is the viewer's.
+        if (!waits) return
         Log.w(TAG, "No connection to Telegram; the download waits for it")
-        ownRows { OfflineDownloads.stage(id, holdReason ?: OfflineDownloads.Stage.Offline) }
         persistNow()
         // With no signal at all the network watcher puts it back.
         if (holdReason != null) return
@@ -1140,7 +1142,7 @@ class DownloadService : Service() {
                     AndroidDownloadRunner.REFUSED,
                 )
             }
-        persist()
+        persistQueueBeyondService(this)
     }
 
     /**

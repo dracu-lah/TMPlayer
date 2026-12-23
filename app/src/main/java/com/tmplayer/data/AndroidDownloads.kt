@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 // The Android half of downloads: how a [DownloadRequest] crosses an intent to reach
 // [DownloadService], and the service as the [DownloadRunner] behind [OfflineDownloads]. The queue,
@@ -62,6 +63,8 @@ class AndroidDownloadRunner(private val context: Context) : DownloadRunner {
 
     override fun pause(fileId: Int) = send(DownloadService.ACTION_PAUSE, fileId)
 
+    override fun saveQueue() = persistQueueBeyondService(context)
+
     private fun send(action: String, fileId: Int) {
         val intent = Intent(context, DownloadService::class.java).apply {
             this.action = action
@@ -81,6 +84,16 @@ class AndroidDownloadRunner(private val context: Context) : DownloadRunner {
          */
         val REFUSED: String get() = L.downloadsRefused
     }
+}
+
+/**
+ * Writes the queue in the app's scope. For a row that ends or is held: the service's own scope goes
+ * when its last row does, and a write lost with it leaves the busy mark, so the video would download
+ * again after a restart.
+ */
+internal fun persistQueueBeyondService(context: Context) {
+    val app = context.applicationContext
+    com.tmplayer.App.backgroundScope.launch { OfflineDownloads.persistQueue(SettingsStore(app)) }
 }
 
 // The calls the screens have always made, with a context, over the shared queue in `:core`.

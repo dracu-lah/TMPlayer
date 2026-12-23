@@ -421,6 +421,7 @@ object OfflineDownloads {
                 Action.Cancel -> touched.forEach(::forget)
                 Action.Pause -> touched.forEach { stage(it, Stage.Paused) }
             }
+            runner.saveQueue()
         }
     }
 
@@ -526,10 +527,23 @@ object OfflineDownloads {
         }
     }
 
-    /** Moves one entry to another stage, leaving its figures alone. Absent ids are ignored. */
-    fun stage(fileId: Int, stage: Stage, failure: String? = null, interrupted: Boolean = false) {
+    /**
+     * Moves one entry to another stage, leaving its figures alone. Absent ids are ignored, and with
+     * [onlyFrom] a row that is in another stage by now: the check and the change are one step, so a
+     * pause that got there first stands. True when the row moved.
+     */
+    fun stage(
+        fileId: Int,
+        stage: Stage,
+        failure: String? = null,
+        interrupted: Boolean = false,
+        onlyFrom: Stage? = null,
+    ): Boolean {
+        var moved = false
         _active.update { map ->
-            val previous = map[fileId] ?: return@update map
+            val previous = map[fileId]?.takeIf { onlyFrom == null || it.stage == onlyFrom }
+            moved = previous != null
+            if (previous == null) return@update map
             map + (
                 fileId to previous.copy(
                     stage = stage,
@@ -544,6 +558,7 @@ object OfflineDownloads {
                 )
                 )
         }
+        return moved
     }
 
     /**
@@ -655,6 +670,9 @@ interface DownloadRunner {
 
     /** Holds [fileId], or everything when it is [OfflineDownloads.EVERYTHING], where it is. */
     fun pause(fileId: Int)
+
+    /** Writes the queue down after a cancel or pause that [OfflineDownloads] had to carry out itself. */
+    fun saveQueue() = Unit
 
     companion object {
         /** The fallback for a runner that has nothing more particular to say. */
