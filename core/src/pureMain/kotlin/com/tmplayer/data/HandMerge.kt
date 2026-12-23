@@ -66,13 +66,15 @@ object HandMerge {
     suspend fun split(item: MediaItem, correct: suspend (List<MediaItem>, (VideoCorrection) -> VideoCorrection) -> Unit) {
         val files = VideoCorrections.filesOf(item)
         val held = VideoCorrections.current
-        if (files.any { held[it.id]?.same != null }) {
-            correct(files) { it.copy(same = null) }
-            val plain = files.mapNotNull { file -> held[file.id]?.let { file.id to it.copy(same = null) } }.toMap()
-            val alone = files.map { it.copy(versions = emptyList(), parts = emptyList()).keptReads(it) }
-            if (SameVideo.group(alone, held + plain).size > 1) return
-        }
-        if (files.map { SeriesShelf.episodeOf(it, held).year }.toSet().size > 1) {
+        val joined = files.any { held[it.id]?.same != null }
+        if (joined) correct(files) { it.copy(same = null) }
+        val now = held + files.mapNotNull { file -> held[file.id]?.let { file.id to it.copy(same = null) } }
+        val alone = files.map { it.copy(versions = emptyList(), parts = emptyList()).keptReads(it) }
+        val cards = SameVideo.group(alone, now).size
+        if (joined && cards > 1) return
+        // Only where the years are what holds the card together does keeping them apart do anything.
+        val apart = now + files.map { it.id to (now[it.id] ?: VideoCorrection()).copy(unmerged = true) }
+        if (SameVideo.group(alone, apart).size > cards) {
             correct(files) { it.copy(unmerged = true) }
         } else {
             correct(listOf(item)) { it.copy(separate = true) }

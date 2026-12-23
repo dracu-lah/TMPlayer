@@ -141,6 +141,13 @@ class DetailActionsTest {
     }
 
     @Test
+    fun `a card still grouped after its years were kept apart can be split again`() {
+        val base = DetailContext(canBeSaved = false, canCorrect = true)
+        assertEquals(listOf(JoinCopies, SplitCopy, FixVideo), DetailActions.of(base.copy(grouped = true, unmerged = true, matched = true)).takeLast(3))
+        assertEquals(listOf(JoinCopies, FixVideo), DetailActions.of(base.copy(unmerged = true, matched = true)).takeLast(2))
+    }
+
+    @Test
     fun `corrections come last, Fix this video after Not the same video, and none of them keeps a copy`() {
         val base = DetailContext(canBeSaved = false, canCorrect = true)
         assertEquals(listOf(Play, MarkWatched, FixVideo), DetailActions.of(base))

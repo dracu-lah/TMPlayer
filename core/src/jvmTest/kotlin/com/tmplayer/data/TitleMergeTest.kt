@@ -138,6 +138,19 @@ class TitleMergeTest {
     }
 
     @Test
+    fun `not the same video on a one year card with a cut name sets the lead apart`() = kotlinx.coroutines.runBlocking {
+        val full = "The Quiet Orchard Of The Far Northern Valley Extended Cut (2019) 1080p.mkv"
+        val cut = full.take(full.indexOf("(2019") + 4)
+        val list = listOf(file(1, full), file(2, cut))
+        val card = cards(list).single()
+        HandMerge.split(card, write)
+        assertEquals(2, cards(list).size)
+        HandMerge.rejoin(card, write)
+        assertEquals(1, cards(list).size)
+        assertEquals(emptyMap<String, VideoCorrection>(), VideoCorrections.current)
+    }
+
+    @Test
     fun `a join binds the picked files and sweeps in no others`() = kotlinx.coroutines.runBlocking {
         val lectures = (1L..3L).map { file(it, "Night Lecture 1 1080p.mkv", size = it * 500 * mb) }
         val other = file(9, "Daybreak 1080p.mkv", 7000)
