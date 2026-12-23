@@ -244,7 +244,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         val shown = spinner.visibility == View.VISIBLE
         when {
             !waiting -> spinner.visibility = View.GONE
-            controlsUp -> if (handOver && shown) spinner.postDelayed(hideSpinner, Motion.Role.Part.inMs.toLong()) else spinner.visibility = View.GONE
+            controlsUp -> if (handOver && shown) spinner.postDelayed(hideSpinner, Motion.length(Motion.Role.Part, spinner.shownMotion(), entering = true).toLong()) else spinner.visibility = View.GONE
             shown -> Unit
             // The disc was spinning here a moment ago: no beat of nothing between the two.
             handOver -> showSpinner.run()
@@ -911,7 +911,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             if (rate != shownRate) {
                 shownRate = rate
                 // A small pop as the rate changes, so the slowing is felt in the eye as well.
-                if (!com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(root.context)) {
+                if (rateLine.fullMotion()) {
                     rateLine.scaleX = 1.15f
                     rateLine.scaleY = 1.15f
                     rateLine.moveTo(Motion.Role.Small, entering = true).scaleX(1f).scaleY(1f).start()

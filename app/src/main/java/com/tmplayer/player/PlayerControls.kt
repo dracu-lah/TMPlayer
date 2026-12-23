@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import com.tmplayer.R
+import com.tmplayer.data.Effects
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.recommendedControlsTimeout
@@ -560,7 +561,7 @@ class PlayerControls(
     var previewsOff = !com.tmplayer.data.Trickplay.ANDROID_PICTURES_SHOWN
 
     private val scrubCard = ScrubPreviewCard(root as android.view.ViewGroup, isTv, { Translator.messages.formatter.clock(it) }) {
-        com.tmplayer.ui.theme.Motion.reduced || !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
+        !container.fullMotion()
     }
 
     /** The card over the bar, for the screenshot fixture and its test. */
@@ -690,8 +691,8 @@ class PlayerControls(
         )
     }
 
-    private fun hintMoves(): Boolean =
-        !com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
+    /** Whether the scrub hint fades: only Off snaps it, and only Full grows it too. */
+    private fun hintFades(): Boolean = container.shownMotion() != Effects.Off
 
     /** [rate] the finger is scrubbing at, or null once it lifts. */
     fun showScrubRate(rate: Float?) {
@@ -699,7 +700,7 @@ class PlayerControls(
         hint.animate().cancel()
         if (rate == null) {
             if (hint.visibility != View.VISIBLE) return
-            if (!hintMoves()) {
+            if (!hintFades()) {
                 hint.visibility = View.GONE
                 return
             }
@@ -712,14 +713,14 @@ class PlayerControls(
         val wasShown = hint.visibility == View.VISIBLE
         hint.visibility = View.VISIBLE
         placeScrubHint()
-        if (!hintMoves()) {
+        if (!hintFades()) {
             hint.alpha = 1f
             hint.scaleX = 1f
             hint.scaleY = 1f
             return
         }
         if (!wasShown) hint.alpha = 0f
-        hint.scaleX = if (wasShown) 0.9f else 1f
+        hint.scaleX = if (wasShown) hint.growFrom(0.9f) else 1f
         hint.scaleY = hint.scaleX
         hint.moveTo(Motion.Role.Small, entering = true).alpha(1f).scaleX(1f).scaleY(1f).start()
         // Its width is known after the next layout, for the centring.
@@ -1077,7 +1078,7 @@ class PlayerControls(
         wire(centerPlay) { onTogglePlay(); renderPlayPause(animate = true) }
         centerPlay.nextFocusDownId = R.id.controls_timebar
         timeBar.nextFocusUpId = R.id.center_play_pause
-        // Down from the bar lands on the first button the row has.
+        // Down from the bar lands on Subtitles, past the episode buttons that stand left of it.
         timeBar.nextFocusDownId = R.id.control_subtitles
         val more = root.findViewById<View>(R.id.control_tv_more)
         more.visibility = View.VISIBLE
@@ -1419,8 +1420,7 @@ class PlayerControls(
      * The picture shape button carries the shape in force: its glyph (the video inside the
      * screen, cropped, pulled to the edges) and its name ("Picture shape: Crop"). [animate] is a
      * press: the glyph gives a small pop as it changes, so the button answers even before the
-     * shape's name shows over the picture. Reduce motion and the system's animations off keep the
-     * plain swap.
+     * shape's name shows over the picture. Below Full it is the plain swap.
      */
     fun setShape(scale: VideoScale, animate: Boolean = false) {
         val glyph = shapeGlyph(scale)
@@ -1429,9 +1429,7 @@ class PlayerControls(
         shapeButton.setImageResource(glyph)
         describe(shapeButton, L.playerPictureShapeNow(scale.label))
         labelViews[shapeButton]?.text = scale.label
-        if (!animate || !visible || com.tmplayer.ui.theme.Motion.reduced ||
-            !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
-        ) return
+        if (!animate || !visible || !container.fullMotion()) return
         for (button in listOf(shapeButton, topShapeButton)) {
             button.animate().cancel()
             button.scaleX = SHAPE_POP

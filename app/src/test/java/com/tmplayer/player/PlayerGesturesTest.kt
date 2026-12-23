@@ -128,6 +128,33 @@ class PlayerGesturesTest {
     }
 
     @Test
+    fun aSecondFingerEndsThePullAndItDoesNotStartAgain() {
+        pullAllowed = true
+        val x = width * 0.5f
+        send(MotionEvent.ACTION_DOWN, x, 300f)
+        for (i in 1..10) send(MotionEvent.ACTION_MOVE, x, 300f + 40f * i)
+        secondFinger(x, 700f)
+        val pulled = pulls.size
+        assertTrue(pulled > 0)
+        for (i in 1..10) send(MotionEvent.ACTION_MOVE, x, 700f + 40f * i)
+        send(MotionEvent.ACTION_UP, x, 1100f)
+        assertEquals(pulled, pulls.size)
+        assertEquals("ended once, as taken away", listOf(true), pullEnds.map { it.second })
+        assertTrue(levels.isEmpty())
+    }
+
+    /** A second finger lands beside the first, which stays at [x], [y]. */
+    private fun secondFinger(x: Float, y: Float) {
+        clock += STEP_MS
+        val props = Array(2) { n -> MotionEvent.PointerProperties().also { it.id = n; it.toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val coords = Array(2) { n -> MotionEvent.PointerCoords().also { it.x = x + 100f * n; it.y = y; it.pressure = 1f; it.size = 1f } }
+        val action = MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        val event = MotionEvent.obtain(downTime, clock, action, 2, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        gestures.onTouchEvent(event, width, height)
+        event.recycle()
+    }
+
+    @Test
     fun noPullUpwardsFromASideOrFromTheTopEdge() {
         pullAllowed = true
         dragUp(x = width * 0.5f)

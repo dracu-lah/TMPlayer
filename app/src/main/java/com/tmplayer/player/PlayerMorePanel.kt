@@ -100,7 +100,6 @@ import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.TvChoiceRow
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.keepScrollInSheet
-import com.tmplayer.ui.components.rememberLessMotion
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
@@ -108,6 +107,7 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.LocalOnFloating
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
@@ -383,10 +383,10 @@ class PlayerMorePanel(
 
     @Composable
     private fun SidePanel(current: Page, state: MutableTransitionState<Boolean>, room: androidx.compose.ui.unit.Dp) {
-        val still = rememberLessMotion()
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val width = min(if (host.tv) TV_WIDTH else PHONE_WIDTH, room * 0.9f)
         val level = rememberMotion()
+        val still = level != Effects.Full
         val fade = Motion.enter<Float>(Motion.Role.Part, level)
         val fadeAway = Motion.leave<Float>(Motion.Role.Part, level)
         val slide = Motion.enter<androidx.compose.ui.unit.IntOffset>(Motion.Role.Part, level)

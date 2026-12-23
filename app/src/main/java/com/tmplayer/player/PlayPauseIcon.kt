@@ -9,8 +9,8 @@ import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.graphics.PathParser
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
-import com.tmplayer.ui.theme.systemAnimatorsEnabled
 
 /**
  * The player's big centre play and pause: Hugeicons' own Play and Pause, filled with their
@@ -42,6 +42,9 @@ class PlayPauseIcon @JvmOverloads constructor(
     private var progress = 0f
     private var animator: ValueAnimator? = null
 
+    /** Whether the swap grows as well as fades; only at Full. */
+    private var grows = true
+
     /** What the glyph currently shows: true for play. */
     var showsPlay: Boolean = false
         private set
@@ -56,7 +59,8 @@ class PlayPauseIcon @JvmOverloads constructor(
         val target = if (play) 1f else 0f
         animator?.cancel()
         animator = null
-        if (!animate || !isAttachedToWindow || Motion.reduced || !systemAnimatorsEnabled(context)) {
+        grows = fullMotion()
+        if (!animate || !isAttachedToWindow || shownMotion() == Effects.Off) {
             progress = target
             invalidate()
             return
@@ -85,7 +89,7 @@ class PlayPauseIcon @JvmOverloads constructor(
 
     private fun draw(canvas: Canvas, glyph: Path, share: Float, scale: Float, dx: Float, dy: Float) {
         if (share <= 0f) return
-        val grow = MIN_SCALE + (1f - MIN_SCALE) * share
+        val grow = if (grows) MIN_SCALE + (1f - MIN_SCALE) * share else 1f
         val save = canvas.save()
         canvas.translate(dx, dy)
         canvas.scale(scale, scale)

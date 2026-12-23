@@ -2792,6 +2792,7 @@
     "pieces_first_missing": "Teil 1 von {total} ist nicht in diesem Chat. Dieses Video ist in {total} Teile geteilt und läuft nur ab dem ersten.",
     "pieces_up_to": "Teil {number} von {total} ist nicht in diesem Chat, deshalb läuft das Video bis dorthin.",
     "pip_not_for_this_file": "Bild-in-Bild funktioniert für MP4- und MOV-Videos",
+    "pip_off_for_app": "Bild-im-Bild ist für TMPlayer in den Systemeinstellungen ausgeschaltet",
     "play": "Abspielen",
     "play_anyway": "Trotzdem abspielen",
     "play_from_start": "Von vorn abspielen",

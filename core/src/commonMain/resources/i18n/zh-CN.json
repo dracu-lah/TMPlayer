@@ -2792,6 +2792,7 @@
     "pieces_first_missing": "共 {total} 部分中的第 1 部分不在此聊天中。此视频被分成 {total} 部分，只能从第一部分开始播放。",
     "pieces_up_to": "共 {total} 部分中的第 {number} 部分不在此聊天中，因此视频只能播放到它之前。",
     "pip_not_for_this_file": "画中画适用于 MP4 和 MOV 视频",
+    "pip_off_for_app": "系统设置中已关闭 TMPlayer 的画中画",
     "play": "播放",
     "play_anyway": "仍然播放",
     "play_from_start": "从头播放",

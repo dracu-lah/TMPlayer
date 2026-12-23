@@ -371,6 +371,9 @@ fun Context.startForegroundServiceCompat(intent: Intent) {
  */
 fun Context.hasPictureInPicture(): Boolean = android.app.IosExternalPlayback.pictureInPictureSupported
 
+/** iOS has no per app switch the player could read: a refused request says why itself. */
+fun Context.pictureInPictureAllowed(): Boolean = true
+
 /** The AirPlay row is always on iOS; for a file of mpv's it says [com.tmplayer.i18n.L.playerAirplayNotForThisFile] when pressed. */
 fun Context.hasAirPlay(): Boolean = true
 

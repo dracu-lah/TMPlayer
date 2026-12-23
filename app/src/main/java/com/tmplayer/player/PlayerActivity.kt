@@ -80,6 +80,7 @@ import com.tmplayer.data.copyQuality
 import com.tmplayer.data.hasAirPlay
 import com.tmplayer.data.setExternalPlaybackAllowed
 import com.tmplayer.data.hasPictureInPicture
+import com.tmplayer.data.pictureInPictureAllowed
 import com.tmplayer.data.pictureInPictureRefusal
 import com.tmplayer.data.showAirPlayPicker
 import com.tmplayer.data.videoFollowsTransforms
@@ -4256,7 +4257,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onPan = ::panZoom,
                 offFit = { zoom.changed },
                 onResetZoom = { resetZoom() },
-                pullAllowed = { hasPictureInPicture() },
+                pullAllowed = { hasPictureInPicture() && pictureInPictureAllowed() },
                 onPull = pull::drag,
                 onPullEnd = pull::release,
                 positionMs = { playing?.currentPosition ?: 0L },
@@ -10077,7 +10078,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun enterPictureInPictureNow() {
         if (!hasPictureInPicture()) return
         val entered = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false)
-        // Where the reason is known (iOS: a file of mpv's has no corner window) it is said, not dropped.
+        // Where the reason is known (switched off for the app; iOS: a file of mpv's) it is said, not dropped.
         if (!entered) pictureInPictureRefusal()?.let { showGestureFeedback(it) }
     }
 
@@ -12055,9 +12056,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // After the next layout, so an offer that has only just been shown has a height.
             offer.doOnPreDraw {
                 val lift = NextUpCard.liftOverRow(root, cluster, offer, controlsUp)
-                offer.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = lift > 0)
-                    .translationY(-lift.toFloat())
-                    .start()
+                offer.riseTo(-lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = lift > 0)
             }
         }
     }
@@ -12082,9 +12081,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 tv = tv,
             )
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
+                view.riseTo(-place.lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                 view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                     .alpha(if (place.hidden) 0f else 1f)
-                    .translationY(-place.lift.toFloat())
                     .start()
             }
         }
@@ -12310,7 +12309,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         if (poster != null && poster.visibility != View.VISIBLE) {
             poster.alpha = 0f
-            poster.translationY = POSTER_RISE_PX * resources.displayMetrics.density
+            poster.translationY = poster.travel(POSTER_RISE_PX * resources.displayMetrics.density)
             poster.visibility = View.VISIBLE
             poster.clipToOutline = true
             poster.moveTo(com.tmplayer.ui.theme.Motion.Role.FadeLarge, entering = true).alpha(1f).translationY(0f).start()
@@ -13353,6 +13352,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         stoppedAtMs = System.currentTimeMillis()
         steadyRate()
         controls?.cancelLiveScrub()
+        // A pull left half way by a screen going off or a call over it: back in place.
+        pull.reset()
         // The pause timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()

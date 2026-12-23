@@ -2792,6 +2792,7 @@
     "pieces_first_missing": "Phần 1 trên {total} không có trong cuộc trò chuyện này. Video này được chia thành {total} phần và chỉ phát từ phần đầu tiên.",
     "pieces_up_to": "Phần {number} trên {total} không có trong cuộc trò chuyện này, nên video chỉ phát tới đó.",
     "pip_not_for_this_file": "Hình trong hình hoạt động với video MP4 và MOV",
+    "pip_off_for_app": "Hình trong hình đang tắt cho TMPlayer trong phần cài đặt hệ thống",
     "play": "Phát",
     "play_anyway": "Vẫn phát",
     "play_from_start": "Phát từ đầu",

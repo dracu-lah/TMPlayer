@@ -10,6 +10,7 @@ import android.widget.TextView
 import com.tmplayer.R
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 
 /**
@@ -22,7 +23,7 @@ import com.tmplayer.ui.theme.Motion
  * the second line says so. Left, Right and OK keep their meanings.
  *
  * It slides in from its edge, sinks a little under a finger and goes once taken or after a few
- * seconds; with reduced motion it only fades.
+ * seconds; under Subtle it only fades.
  */
 class UndoSeekChip(
     root: FrameLayout,
@@ -61,7 +62,7 @@ class UndoSeekChip(
             setOnClickListener { onUndo() }
             setOnTouchListener { v, event ->
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> if (moving()) v.moveTo(Motion.Role.Press, entering = true).scaleX(PRESSED).scaleY(PRESSED).start()
+                    MotionEvent.ACTION_DOWN -> if (v.fullMotion()) v.moveTo(Motion.Role.Press, entering = true).scaleX(PRESSED).scaleY(PRESSED).start()
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.moveTo(Motion.Role.Press, entering = false).scaleX(1f).scaleY(1f).start()
                 }
                 false
@@ -101,9 +102,9 @@ class UndoSeekChip(
         view.animate().cancel()
         view.scaleX = 1f
         view.scaleY = 1f
-        if (moving()) {
+        if (fades()) {
             view.alpha = 0f
-            view.translationX = -px(SLIDE_DP).toFloat() * if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
+            view.translationX = view.travel(-px(SLIDE_DP).toFloat()) * if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
             view.moveTo(Motion.Role.Small, entering = true).alpha(1f).translationX(0f).start()
         } else {
             view.alpha = 1f
@@ -115,11 +116,11 @@ class UndoSeekChip(
     fun hide(taken: Boolean = false) {
         if (!isShown) return
         view.animate().cancel()
-        if (!moving()) {
+        if (!fades()) {
             view.visibility = View.GONE
             return
         }
-        val shrink = if (taken) PRESSED else 1f
+        val shrink = if (taken) view.growFrom(PRESSED) else 1f
         view.moveTo(Motion.Role.Small, entering = false).alpha(0f).scaleX(shrink).scaleY(shrink)
             .withEndAction {
                 view.visibility = View.GONE
@@ -130,7 +131,7 @@ class UndoSeekChip(
             .start()
     }
 
-    private fun moving(): Boolean = !Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(context)
+    private fun fades(): Boolean = view.shownMotion() != Effects.Off
 
     private companion object {
         const val SLIDE_DP = 24

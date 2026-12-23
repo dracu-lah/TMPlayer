@@ -484,15 +484,15 @@ private fun SwitchLine(label: String, on: Boolean, onToggle: () -> Unit) {
         // desktop, and nothing in it that takes focus away from the line. The knob slides and the
         // track fades on the Fast token (they jumped before, R8); with less motion asked for, both
         // snap. The slide is read in the layout phase, so it composes nothing per frame.
-        val still = com.tmplayer.ui.components.rememberLessMotion()
+        val level = rememberMotion()
         val knobX by animateDpAsState(
             if (on) KNOB_ON else KNOB_OFF,
-            if (still) snap() else Motion.enter(Motion.Role.Small, rememberMotion()),
+            if (level != com.tmplayer.data.Effects.Full) snap() else Motion.enter(Motion.Role.Small, level),
             label = "knob",
         )
         val track by animateColorAsState(
             if (on) Tone.accent else Tone.muted.copy(alpha = 0.45f),
-            if (still) snap() else Motion.enter(Motion.Role.Small, rememberMotion()),
+            Motion.enter(Motion.Role.Small, level),
             label = "track",
         )
         Box(

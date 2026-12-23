@@ -37,6 +37,20 @@ fun View.moveTo(role: Motion.Role, entering: Boolean, shown: Effects = shownMoti
 /** Whether this view may travel, grow or sink, rather than only fade. */
 fun View.fullMotion(): Boolean = shownMotion() == Effects.Full
 
+/** [offset] where this view may travel, else 0: under Subtle and Off it stands in its place at once. */
+fun View.travel(offset: Float): Float = if (fullMotion()) offset else 0f
+
+/** [scale] where this view may grow or sink, else its own size at once. */
+fun View.growFrom(scale: Float): Float = if (fullMotion()) scale else 1f
+
+/**
+ * To the height [y]: on [role] at Full, at once elsewhere. Alpha, where it changes too, is named on
+ * [moveTo] by the caller.
+ */
+fun View.riseTo(y: Float, role: Motion.Role, entering: Boolean) {
+    if (fullMotion()) moveTo(role, entering).translationY(y).start() else translationY = y
+}
+
 /** An animator of a figure drawn by hand, on [role]'s length and the one curve. */
 fun <T : ValueAnimator> T.on(view: View, role: Motion.Role, entering: Boolean = true): T {
     duration = Motion.length(role, view.shownMotion(), entering).toLong()

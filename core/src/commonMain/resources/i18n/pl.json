@@ -2792,6 +2792,7 @@
     "pieces_first_missing": "Części 1 z {total} nie ma w tym czacie. To wideo jest podzielone na części ({total}) i odtwarza się tylko od pierwszej.",
     "pieces_up_to": "Części {number} z {total} nie ma w tym czacie, więc wideo odtwarza się do niej.",
     "pip_not_for_this_file": "Obraz w obrazie działa z wideo MP4 i MOV",
+    "pip_off_for_app": "Obraz w obrazie jest wyłączony dla TMPlayer w ustawieniach systemu",
     "play": "Odtwórz",
     "play_anyway": "Odtwórz mimo to",
     "play_from_start": "Odtwórz od początku",

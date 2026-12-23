@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.tmplayer.R
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 
 /**
@@ -97,7 +98,7 @@ internal class ScrubPreviewCard(
     private val isTv: Boolean,
     /** The time a moment is written as, for the hint over a nearest frame. */
     private val clock: (Long) -> String,
-    /** True where motion is to stand still: the app's Reduce motion, or the system's animations off. */
+    /** True below Full: the shimmer stands still. A fresh frame still fades in, except at Off. */
     private val lessMotion: () -> Boolean,
 ) {
     private enum class Face { Skeleton, Frame, Nearest, TimeOnly }
@@ -383,7 +384,7 @@ internal class ScrubPreviewCard(
             hint.visibility = View.VISIBLE
         }
         frame.animate().cancel()
-        if (fresh && !lessMotion()) {
+        if (fresh && view.shownMotion() != Effects.Off) {
             frame.alpha = 0f
             frame.moveTo(Motion.Role.Small, entering = true).alpha(target).withEndAction { afterFrameIn() }.start()
         } else {

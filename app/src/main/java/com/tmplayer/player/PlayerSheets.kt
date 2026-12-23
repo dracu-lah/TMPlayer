@@ -489,8 +489,8 @@ private fun fineDetail(): String {
  */
 @Composable
 private fun SpeedFigure(speed: Float, modifier: Modifier = Modifier) {
-    val still = com.tmplayer.ui.components.rememberLessMotion()
     val level = com.tmplayer.ui.theme.rememberMotion()
+    val still = level != com.tmplayer.data.Effects.Full
     androidx.compose.animation.AnimatedContent(
         targetState = speed,
         modifier = modifier,
