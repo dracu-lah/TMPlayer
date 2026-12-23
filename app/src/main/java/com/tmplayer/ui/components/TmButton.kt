@@ -147,13 +147,14 @@ private fun TvButtonBase(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    // The height the caller forces on the button (a 48 dp header button), seen at the button's own edge while it is
-    // measured, and read by the face inside it in the same pass: no state, no recomposition.
-    val forced = remember { ForcedHeight() }
+    // The height the caller asks of the button (a 48 dp header button, a prompt's `heightIn(min = 48.dp)`), seen at
+    // the button's own edge while it is measured, and read by the face inside it in the same pass: no state, no
+    // recomposition.
+    val asked = remember { AskedHeight() }
     TvButton(
         onClick = onClick,
         modifier = modifier.focusRingOnTvButton(focused).layout { measurable, constraints ->
-            forced.px = if (constraints.minHeight == constraints.maxHeight) constraints.minHeight else 0
+            asked.px = constraints.minHeight
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         },
@@ -169,12 +170,12 @@ private fun TvButtonBase(
             disabledBorder = Border.None,
             focusedDisabledBorder = Border.None,
         ),
-        content = { TvFace(loading, busyLabel, forced, content) },
+        content = { TvFace(loading, busyLabel, asked, content) },
     )
 }
 
-/** The height a caller forced on a TV button, in pixels, 0 when the button wraps its content. */
-private class ForcedHeight {
+/** The least height a caller asks of a TV button, in pixels, 0 when the button wraps its content. */
+private class AskedHeight {
     var px = 0
 }
 
@@ -294,11 +295,11 @@ private fun Face(hidden: Boolean, content: @Composable RowScope.() -> Unit) {
  * and a spinner drawn in the other library's default is black on a dark button.
  */
 @Composable
-private fun TvFace(loading: Boolean, busyLabel: String?, forced: ForcedHeight, content: @Composable RowScope.() -> Unit) {
+private fun TvFace(loading: Boolean, busyLabel: String?, asked: AskedHeight, content: @Composable RowScope.() -> Unit) {
     // TV Material lays its content row at the top of the button's box: given a height taller than the row's own
-    // 40 dp (a 48 dp header button) the words sat 4 dp above the middle (Find a setting, Mi TV, 2026-11-25). When the
-    // caller forces a height, the face asks for as much (up to what the row may take), so the row is as tall as the
-    // button and the face is centred in it. A button that wraps its content (no forced height) is left alone.
+    // 40 dp (a 48 dp header button, a prompt's buttons) the words sat 4 dp above the middle (Mi TV, 2026-11-25, and
+    // every prompt, 2026-12-23). When the caller asks for a height, the face fills it less the row's own padding (up
+    // to what the row may take), so the row is as tall as the button and the face is centred in it.
     ButtonFace(
         loading = loading,
         busy = {
@@ -308,7 +309,8 @@ private fun TvFace(loading: Boolean, busyLabel: String?, forced: ForcedHeight, c
         content = content,
         modifier = Modifier.layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
-            val height = maxOf(placeable.height, forced.px.coerceAtMost(constraints.maxHeight))
+            val padding = TvButtonDefaults.ContentPadding.let { it.calculateTopPadding() + it.calculateBottomPadding() }
+            val height = maxOf(placeable.height, (asked.px - padding.roundToPx()).coerceAtMost(constraints.maxHeight))
             layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
         },
     )

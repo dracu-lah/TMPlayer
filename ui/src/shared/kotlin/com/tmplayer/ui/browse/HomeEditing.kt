@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.tmplayer.ui.components.TmAlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -155,7 +155,8 @@ fun HomeEditHost(
         val focus = remember { FocusRequester() }
         // The offline "on this phone" row is not a row of Home's layout: there is nothing to remove.
         val removable = menu.key != ON_PHONE_KEY
-        AlertDialog(
+        TmAlertDialog(
+            textTakesFocus = true,
             modifier = LocalHeldWindow.current(),
             onDismissRequest = { edit.menu = null },
             title = { Text(menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -192,7 +193,8 @@ fun HomeEditHost(
     }
     if (removed != null) {
         val focus = remember { FocusRequester() }
-        AlertDialog(
+        TmAlertDialog(
+            textTakesFocus = true,
             onDismissRequest = {
                 edit.removed = null
                 HomeRowAsk.settled++
@@ -267,7 +269,8 @@ fun HomeChannelsDialog(
     // A dialog opens with nothing focused: a remote starts on Done, Up goes into the list.
     val first = remember { FocusRequester() }
     val nameField = LocalHomeNameField.current
-    AlertDialog(
+    TmAlertDialog(
+        textTakesFocus = true,
         onDismissRequest = ::done,
         title = { Text(s.homeChooseChannels) },
         text = {

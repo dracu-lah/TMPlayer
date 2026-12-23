@@ -49,21 +49,28 @@ fun TmAlertDialog(
     // as it opens, on the button that changes nothing (else the only one), and its arrows walk
     // the buttons, which a desktop dialog leaves to Tab.
     val remote = LocalRemoteArrows.current
+    val confirm: @Composable () -> Unit = if (remote) {
+        { DialogRemotePart(onDismissRequest, takeFocus = dismissButton == null && !textTakesFocus, content = confirmButton) }
+    } else {
+        confirmButton
+    }
+    val dismiss: (@Composable () -> Unit)? = if (remote && dismissButton != null) {
+        { DialogRemotePart(onDismissRequest, takeFocus = !textTakesFocus, content = dismissButton) }
+    } else {
+        dismissButton
+    }
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = if (remote) {
-            { DialogRemotePart(onDismissRequest, takeFocus = dismissButton == null && !textTakesFocus, content = confirmButton) }
-        } else {
-            confirmButton
+        // Both in the one slot, so they are one height on one line, or stacked at full width together.
+        confirmButton = {
+            PromptButtons {
+                dismiss?.invoke()
+                confirm()
+            }
         },
         // Drawn over the dialog's own surface, which is the same size and shape, so the hairline
         // sits exactly on its edge.
         modifier = modifier.border(floatingBorder(), Floating.DialogShape).escapeCloses(onDismissRequest),
-        dismissButton = if (remote && dismissButton != null) {
-            { DialogRemotePart(onDismissRequest, takeFocus = !textTakesFocus, content = dismissButton) }
-        } else {
-            dismissButton
-        },
         icon = icon,
         title = title,
         text = if (remote && text != null) {
@@ -109,7 +116,8 @@ private fun DialogRemotePart(onDismiss: () -> Unit, takeFocus: Boolean, content:
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val first = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.foundation.layout.Box(
-        Modifier
+        propagateMinConstraints = true,
+        modifier = Modifier
             .then(if (takeFocus) Modifier.focusRequester(first) else Modifier)
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false

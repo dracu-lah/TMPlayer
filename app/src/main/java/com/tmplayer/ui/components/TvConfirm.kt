@@ -202,10 +202,7 @@ fun TvConfirm(
             // Cancel is the quiet one and confirm the loud one, stated by which button is used
             // rather than by a colour table each caller passes in. At the bottom end, where a
             // Material dialog keeps its actions and the pickers keep Close.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            ) {
+            PromptButtons(Modifier.fillMaxWidth().padding(top = 4.dp), spacing = 12.dp) {
                 // 48 dp targets: the buttons alone are 40 dp (F-17).
                 TmSecondaryButton(
                     onClick = onDismiss,
@@ -213,7 +210,9 @@ fun TvConfirm(
                 ) {
                     Text(cancelLabel)
                 }
-                TmButton(onClick = onConfirm, destructive = destructive, modifier = Modifier.heightIn(min = 48.dp).focusRequester(confirmFocus)) {
+                // Red only while the remote is on it: at rest both buttons look alike, so the filled one is the one
+                // that OK presses, plain from the sofa.
+                TmButton(onClick = onConfirm, destructive = destructive, quietAtRest = true, modifier = Modifier.heightIn(min = 48.dp).focusRequester(confirmFocus)) {
                     Text(confirmLabel)
                 }
             }
