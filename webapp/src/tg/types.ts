@@ -335,6 +335,9 @@ export interface FolderPage {
     older: boolean
     /** Chats that could not be read. */
     failed: number
+    /** Its chats shown here, in Telegram's order, and its videos part way. */
+    list: ChatItem[]
+    continues: Tile[]
 }
 
 export interface RecentPage {
@@ -379,9 +382,11 @@ export interface HomeView extends ListView {
 export interface HomeRow {
     key: string
     /** 'list': one of the viewer's named lists (HX43), built in the page from the lists it keeps; 'folders', 'channels' and 'carousel' are the page's too. */
-    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folders' | 'channels' | 'carousel'
+    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folder' | 'folders' | 'channels' | 'carousel'
     /** A named list's row: the list's id. */
     listId?: string
+    /** A folder's video row: the folder. */
+    folderId?: number
     /** A starred chat's row: the chat, and its name. */
     chatId: number | null
     title: string | null

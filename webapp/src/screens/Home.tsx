@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createResource, createRoot, createSignal, For, Index, lazy, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js'
-import { A } from '@solidjs/router'
+import { A, useNavigate } from '@solidjs/router'
 import { ArrowRight01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText, onWorkerRestart } from '../tg/rpc'
 import { online, onBackOnline } from '../net'
@@ -19,9 +19,13 @@ import { PullToRefresh, RefreshButton, useAskedRefresh } from '../ui/RefreshCont
 import { WorkStatusLine } from '../ui/WorkStatusLine'
 import { keptFailure, rowsFailure } from '../ui/loadStates'
 import { idle, mergeStatus, type WorkStatus } from '../ui/workStatus'
-import { changeFolderIcon, FolderIconDialog } from '../ui/FolderArt'
+import { FolderArt, FolderIconDialog, marksOf } from '../ui/FolderArt'
 import { ChannelsRow, FoldersRow, shownChannels, useChannels, useFolders } from './FoldersRow'
 import { useStripArrows } from './StripArrows'
+import type { ChatFolder } from '../tg/folders'
+import { FolderMenu, openFolderMenu } from './FolderMenu'
+import { folderView, homeFolderIds, shownFolders } from './folderActions'
+import { splitName } from '../ui/folderMark'
 import { KeepPlaceCard } from './KeepPlaceCard'
 import { SponsorHomeCard } from './SponsorCards'
 import { SafariClearsCard } from './SafariClearsCard'
@@ -163,6 +167,15 @@ export function Home() {
     const [anyWatched, setAnyWatched] = createSignal(false)
     const allWatched = () => settings().homeHideWatched && anyWatched()
     const [listRows, listsLoading] = useListRows()
+    const visible = createMemo(() => shownFolders(folders.folders()))
+    const folderRows = useFolderRows(visible)
+    // "Open TMPlayer here": once a start, pushed, so Back comes to Home.
+    const navigate = useNavigate()
+    createEffect(() => {
+        if (openedOn || !visible().length) return
+        openedOn = true
+        if (visible().some((f) => f.id === settings().openOn)) navigate(`/folder/${settings().openOn}`)
+    })
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.
     const rows = createMemo(() => {
         const all = [...(page()?.rows ?? []), ...listRows()]
@@ -172,7 +185,8 @@ export function Home() {
             all.splice(after + 1, 0, row)
         }
         if (page() && channels().length) put(CHANNELS_ROW, 'recent', 'continue')
-        if (page() && folders.folders().length >= FOLDERS_MIN) put(FOLDERS_ROW, 'channels', 'recent', 'continue')
+        if (page() && visible().length >= FOLDERS_MIN) put(FOLDERS_ROW, 'channels', 'recent', 'continue')
+        for (const row of folderRows()) put(row, 'folder', 'folders', 'channels', 'recent', 'continue')
         all.unshift(CAROUSEL_ROW)
         const byKey = new Map(all.map((r) => [r.key, r]))
         // Continue watching and Recently added have switches the worker reads; a chat's row follows the starred rows' too.
@@ -282,7 +296,7 @@ export function Home() {
                                 <ChannelsRow channels={channels()} title={channelsTitle()} menu={() => openRowMenu(MY_CHANNELS, channelsTitle())} />
                             </Match>
                             <Match when={row().kind === 'folders'}>
-                                <FoldersRow folders={folders.folders()} menu={(folder) => openRowMenu(FOLDERS, folder?.title ?? t('home.row_folders'), undefined, folder && (() => changeFolderIcon(folder, folders.folders())))} />
+                                <FoldersRow folders={visible()} menu={(folder) => (folder ? openFolderMenu(folder, folders.folders()) : openRowMenu(FOLDERS, t('home.row_folders')))} />
                             </Match>
                             {/* Recently added kept for the carousel alone: its row is off. */}
                             <Match when={row().kind === 'recent' && !row().asRow}>{null}</Match>
@@ -299,6 +313,9 @@ export function Home() {
                                         </A>
                                     </div>
                                 </section>
+                            </Match>
+                            <Match when={row().kind === 'folder'}>
+                                <Row row={row()} index={index()} selfId={null} folders={folders.folders()} />
                             </Match>
                             <Match when={true}>
                                 <Row row={row()} index={index()} selfId={page()?.selfId ?? null} />
@@ -317,6 +334,7 @@ export function Home() {
             </Show>
             <HomeRowMenu channels={mine.channels()} />
             <FolderIconDialog />
+            <FolderMenu />
             <WorkStatusLine status={footStatus()} onRetry={refresh.ask} />
             {/* The one question about keeping the place on every device: after a Home that has rows, never over a first run or an empty page. */}
             {/* Safari clears a tab's storage after 7 days unused: said once to a signed in iPhone tab (WP-56). */}
@@ -338,6 +356,31 @@ const FOLDERS_ROW = pageRow(FOLDERS, 'folders')
 function homeLayout(): HomeView['layout'] {
     const s = settings()
     return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, hideWatched: s.homeHideWatched, order: s.homeOrder }
+}
+
+let openedOn = false
+
+/** A row for each folder added to Home, its first cards as its own page reads them; a folder with none has no row. */
+function useFolderRows(folders: () => ChatFolder[]) {
+    const wanted = () => homeFolderIds().flatMap((id) => folders().find((f) => f.id === id) ?? [])
+    const [rows] = createResource(
+        () => ({ list: wanted(), sizes: `${settings().sizeMin}:${settings().sizeMax}`, seen: watchedTick() }),
+        async ({ list }) => {
+            const view = list.length ? await folderView() : null
+            return Promise.all(
+                list.map(async (f): Promise<HomeRow> => {
+                    const page = await call('folderPage', [f.id, view!, 'open', false]).catch(() => null)
+                    return { ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: splitName(f.title).name, tiles: page?.tiles.slice(0, ROW_CARDS) ?? [], hasMore: true }
+                }),
+            )
+        },
+    )
+    // Heading and grey tiles keep the place until the first answer.
+    return createMemo(() => wanted().flatMap((f) => {
+        const row = rows.latest?.find((r) => r.folderId === f.id)
+        if (!row) return [{ ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: splitName(f.title).name, loaded: false }]
+        return row.tiles.length ? [row] : []
+    }))
 }
 
 /** Lines read for a list's row: its first cards are among them however its shows fold. */
@@ -371,7 +414,7 @@ function useListRows() {
 
 function rowTitle(row: HomeRow, selfId: number | null): string {
     if (row.kind === 'continue') return t('home.row_continue')
-    if (row.kind === 'list') return row.title ?? ''
+    if (row.kind === 'list' || row.kind === 'folder') return row.title ?? ''
     if (row.kind === 'recent') return row.starredOnly ? t('home.row_recent') : t('home.row_recent_all')
     return row.chatId === selfId ? t('chats.saved_messages') : (row.title ?? '')
 }
@@ -381,6 +424,7 @@ function seeAllOf(row: HomeRow): string | null {
     // Always for a list: its page is where it is renamed, taken off Home or deleted.
     if (row.kind === 'list' && row.listId) return `/lists/${row.listId}`
     if (!row.hasMore) return null
+    if (row.kind === 'folder') return `/folder/${row.folderId}`
     if (row.kind === 'chat' && row.chatId != null) return `/chat/${row.chatId}`
     if (row.kind === 'recent') return '/recent'
     return null
@@ -388,7 +432,7 @@ function seeAllOf(row: HomeRow): string | null {
 
 /** A row's cards, the same objects for a tile that did not change, so a page of answers does not draw every card again. */
 function useRowCards(row: () => HomeRow): () => CardData[] {
-    const make = stableCards((tile: Tile) => (row().kind === 'continue' ? videoCard(tile.item) : tileCard(tile, row().kind === 'recent' || row().kind === 'list')))
+    const make = stableCards((tile: Tile) => (row().kind === 'continue' ? videoCard(tile.item) : tileCard(tile, row().kind !== 'chat')))
     return createMemo(() => make(row().tiles))
 }
 
@@ -411,7 +455,9 @@ function tellWorker(key: string, on: boolean) {
 const rowDwell = createDwell({ ms: ROW_DWELL_MS, grace: 600, confirm: (k) => tellWorker(k, true), release: (k) => tellWorker(k, false) })
 
 /** One row: its heading (a starred chat's opens the chat), and its cards in a strip that scrolls sideways. */
-function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
+function Row(props: { row: HomeRow; index: number; selfId: number | null; folders?: ChatFolder[] }) {
+    const folder = () => props.folders?.find((f) => f.id === props.row.folderId)
+    const mark = () => folder() && marksOf(props.folders!).get(folder()!.id)
     let section!: HTMLElement
     // A row asks for its content only after it has stayed on screen (HX54). Its cards ask for their
     // pictures once it has; the first rows, and the rows that are not a chat's, need no such wait.
@@ -464,7 +510,8 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
     return (
         // Focus counts as on screen: the TV's remote moves it row to row, and a browser without an observer asks on it.
         <section class="home-row" aria-labelledby={id} data-row={props.row.key} data-row-title={rowTitle(props.row, props.selfId)} ref={section} onFocusIn={enter} onFocusOut={focusLeft} onPointerEnter={() => noObserver && enter()}>
-            <div class="row-head" {...holdMenu((head) => openRowMenu(props.row.key, rowTitle(props.row, props.selfId), head))}>
+            <div class="row-head" {...holdMenu((head) => (folder() ? openFolderMenu(folder()!, props.folders!) : openRowMenu(props.row.key, rowTitle(props.row, props.selfId), head)))}>
+                <Show when={mark()}>{(m) => <FolderArt mark={m()} class="folder-chip-mark" size={16} />}</Show>
                 <h2 class="row-title" id={id}>
                     <Show when={props.row.kind === 'chat' && props.row.chatId != null} fallback={rowTitle(props.row, props.selfId)}>
                         <A class="row-link" href={`/chat/${props.row.chatId}`}>{rowTitle(props.row, props.selfId)}</A>

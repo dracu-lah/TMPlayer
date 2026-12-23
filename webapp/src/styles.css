@@ -2282,3 +2282,20 @@ html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *
 .folder-head-words .link { min-height: 0; padding-block: 0; }
 .folder-actions .picker-scopes { margin: 0; }
 .folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 16px; }
+
+/* Chats' folders (FolderPicker.tsx): chips above the list, a side list where there is room. */
+.folder-picker { margin-block: 0 12px; }
+.folder-picker .history-tab, .folder-sheet .history-tab { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }
+.folder-chip-mark { width: 20px; height: 20px; border-radius: 6px; }
+.folder-sheet { width: min(24rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.folder-sheet[open] { display: flex; flex-direction: column; gap: 4px; }
+.folder-menu[open] { display: flex; flex-direction: column; gap: 8px; }
+.folder-videos { display: flex; align-items: center; min-height: 64px; }
+.folder-layout-page { min-width: 0; }
+@media (min-width: 900px) {
+  .folder-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .folder-layout .folder-picker { flex-direction: column; margin: 0; }
+  .folder-layout .folder-picker .history-tab { height: 44px; overflow: hidden; }
+}
+.folder-picker .history-tab > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.folder-sheet .history-tab { flex: none; min-height: 44px; }

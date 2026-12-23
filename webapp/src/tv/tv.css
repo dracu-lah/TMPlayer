@@ -558,3 +558,10 @@ html[data-form=tv] .empty-actions .link { margin-inline-start: 0; align-self: au
 html[data-form=tv] .empty-actions .button { font-size: calc(var(--dp) * 16); }
 /* The remote's place on an outline button is the fill (the primary one is already the accent, and grows). */
 html[data-form=tv][data-tv-keys] .empty-actions .outline-button:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); border-color: transparent; }
+
+/* Chats' folders as the TV's rail. */
+html[data-form=tv] .folder-layout { grid-template-columns: calc(var(--dp) * 210) minmax(0, 1fr); gap: calc(var(--dp) * 24); }
+html[data-form=tv] .folder-layout .folder-picker .history-tab { height: calc(var(--dp) * 48); gap: calc(var(--dp) * 10); }
+html[data-form=tv] .folder-chip-mark { width: calc(var(--dp) * 28); height: calc(var(--dp) * 28); }
+html[data-form=tv] .folder-videos { font-size: calc(var(--dp) * 16); }
+html[data-form=tv] .folder-chip-mark > svg { width: calc(var(--dp) * 16); height: calc(var(--dp) * 16); }
