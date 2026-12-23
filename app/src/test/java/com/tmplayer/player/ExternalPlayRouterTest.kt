@@ -408,4 +408,15 @@ class ExternalPlayRouterTest {
         ExternalPlayRouter.onResult(context, settings, Intent().putExtra("end_by", "playback_completion"))
         rule.waitUntil(5_000) { runBlocking { settings.resumeRecord(video.chatId, video.messageId) == null } }
     }
+
+    @Test
+    fun `play in TMPlayer holds for whichever copy plays, once`() {
+        val other = item(message = 3L)
+        val shown = item().copy(versions = listOf(item(), other))
+        ExternalPlayRouter.bypassNext(shown)
+        assertFalse(press(other))
+        assertTrue(press(other))
+        assertTrue(press())
+        assertEquals(2, launched.size)
+    }
 }

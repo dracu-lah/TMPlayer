@@ -202,7 +202,8 @@ object ExternalPlayRouter {
 
     /** The next [take] for this video lets TMPlayer's player have it ("Play in TMPlayer"). */
     fun bypassNext(item: MediaItem) {
-        bypass[key(item)] = SystemClock.elapsedRealtime()
+        // Every copy: the press may go on with another one than the page showed (copyToPlay).
+        (item.versions + item).forEach { bypass[key(it)] = SystemClock.elapsedRealtime() }
     }
 
     /** Plays [item] in TMPlayer's own player whatever the default says. */
@@ -224,7 +225,8 @@ object ExternalPlayRouter {
         forceAsk: Boolean = false,
     ): Boolean {
         val skip = bypass.remove(key(item))
-        // A press on another video means the one asked for never got here: its wish goes with it.
+        // Used up, for all its copies. A press on another video means the one asked for never got
+        // here: its wish goes with it too.
         bypass.clear()
         if (!forceAsk && skip != null && SystemClock.elapsedRealtime() - skip < BYPASS_MS) return false
         return try {

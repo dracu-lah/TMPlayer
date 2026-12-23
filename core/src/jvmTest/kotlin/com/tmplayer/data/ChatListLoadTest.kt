@@ -163,6 +163,19 @@ class ChatListLoadTest {
     }
 
     @Test
+    fun `a row without its 18+ mark is read again once, and kept when that fails`() = runTest {
+        val calls = Calls(main = 3, archive = 0)
+        calls.missing += 3L
+        val old = (1L..3L).map { ChatSummary(it, "Old $it", null, 0, ChatKind.Channel, sensitiveKnown = it == 1L) }
+        val first = ChatListLoad.sync(calls, limit = 300, known = old, archiveLimit = 4_000)
+        assertEquals(listOf("Old 1", "Chat 2", "Old 3"), first.chats.map { it.title })
+        calls.missing.clear()
+        val second = ChatListLoad.sync(calls, limit = 300, known = first.chats, archiveLimit = 4_000)
+        assertEquals(listOf("Old 1", "Chat 2", "Chat 3"), second.chats.map { it.title })
+        assertTrue(second.chats.all { it.sensitiveKnown })
+    }
+
+    @Test
     fun `a chat that cannot be described is counted, not silently dropped`() = runTest {
         val calls = Calls(main = 40, archive = 0)
         calls.mainLoaded = 40
