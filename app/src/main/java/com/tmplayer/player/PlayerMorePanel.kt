@@ -423,6 +423,8 @@ class PlayerMorePanel(
                         )
                         .width(width)
                         .fillMaxHeight()
+                        // Pushed off its edge by a finger; a television's panel stays.
+                        .then(if (host.tv) Modifier else Modifier.pushAway(state.targetState, ::close))
                         .clip(shape)
                         .background(FloatingTone.sheet)
                         .border(floatingBorder(), shape)

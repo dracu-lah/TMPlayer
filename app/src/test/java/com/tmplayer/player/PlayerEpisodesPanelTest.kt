@@ -18,6 +18,8 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.fragment.app.FragmentActivity
@@ -228,6 +230,26 @@ class PlayerEpisodesPanelTest {
         rule.onNodeWithText("Episode 150").assertIsDisplayed()
         back()
         assertFalse(panel.isOpen)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
+    fun `a finger pushes the side panel off its edge, and a small push springs back`() {
+        val panel = open(tv = false, playing = items[149])
+        rule.onNodeWithTag(EPISODES_SIDE_PANEL).performTouchInput { swipe(centerLeft, centerLeft + androidx.compose.ui.geometry.Offset(width * 0.15f, 0f), 600) }
+        idle()
+        assertTrue(panel.isOpen)
+        rule.onNodeWithTag(EPISODES_SIDE_PANEL).performTouchInput { swipe(centerLeft, centerRight, 300) }
+        idle()
+        assertFalse(panel.isOpen)
+    }
+
+    @Test
+    fun `where the throw is heading decides`() {
+        assertFalse(pushedAway(0.2f, 0f))
+        assertTrue(pushedAway(0.6f, 0f))
+        assertTrue(pushedAway(0.1f, 3f))
+        assertFalse(pushedAway(0.6f, -2f))
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAndIdle() {
