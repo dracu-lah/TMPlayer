@@ -896,12 +896,12 @@ private class PlayerSession(
         val at = System.currentTimeMillis()
         val session = here.sessionFor(forget)
         // Forgotten once already: a repeat must not date the removal anew over a rewatch elsewhere.
-        val again = forget && here.forgetAgain()
+        val repeatOf = if (forget) here.forgetAgain() else null
         playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val flushed = runCatching {
                 when {
                     forget -> {
-                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = copiesNow(), onlyIfStored = again)
+                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = copiesNow(), repeatOf = repeatOf)
                         true
                     }
                     heartbeat && !leaving ->

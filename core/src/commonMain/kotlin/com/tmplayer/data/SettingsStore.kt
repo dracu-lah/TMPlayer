@@ -2250,7 +2250,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(chatId, messageId)]) ?: return@edit
             // A time far ahead is a wrong clock, read as now, as the merge reads it.
             if ((if (local >= now + SyncDocuments.MAX_SKEW_MS) now else local) > at) return@edit
-            noteRemovedElsewhere(progressKey(chatId, messageId), at, now)
+            noteRemovedElsewhere(prefs, progressKey(chatId, messageId), at, now)
             prefs.remove(resumeKey(chatId, messageId))
             prefs.remove(durationKey(chatId, messageId))
             prefs.remove(metaKey(chatId, messageId))
@@ -2311,7 +2311,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(tomb.chatId, tomb.messageId)]) ?: return@edit
             if (local >= tomb.at) return@edit
-            noteRemovedElsewhere(progressKey(tomb.chatId, tomb.messageId), tomb.at)
+            noteRemovedElsewhere(prefs, progressKey(tomb.chatId, tomb.messageId), tomb.at)
             prefs.remove(resumeKey(tomb.chatId, tomb.messageId))
             prefs.remove(durationKey(tomb.chatId, tomb.messageId))
             prefs.remove(metaKey(tomb.chatId, tomb.messageId))
@@ -5218,10 +5218,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     private fun removedSince(ids: String, sessionAt: Long): Boolean = (removedHere[ids] ?: Long.MIN_VALUE) > sessionAt
 
     /**
-     * A removal made at [at] elsewhere and taken in here: a viewing begun before it writes no place back.
+     * A removal made at [at] elsewhere and taken in here: its line is kept, as for one made here (a
+     * restore dates the place past it), and a viewing begun before it writes no place back.
      * Dated by the removal, not by its arrival, so a rewatch opened since is kept.
      */
-    private fun noteRemovedElsewhere(ids: String, at: Long, now: Long = System.currentTimeMillis()) {
+    private fun noteRemovedElsewhere(prefs: MutablePreferences, ids: String, at: Long, now: Long = System.currentTimeMillis()) {
+        val noted = prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)] ?: at
+        SyncRemovals.resume(prefs, ids, minOf(maxOf(at, noted), now + SyncDocuments.MAX_SKEW_MS))
         removedHere.merge(ids, minOf(at, now), ::maxOf)
     }
 
@@ -5244,7 +5247,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         com.tmplayer.platform.Logger.i("Continue", what)
     }
 
-    private fun forgetCopies(prefs: MutablePreferences, played: MediaItem) {
+    private fun savedAfter(prefs: Preferences, chatId: Long, messageId: Long, at: Long): Boolean =
+        (ResumeRecord.updatedAtOf(prefs[metaKey(chatId, messageId)]) ?: Long.MIN_VALUE) > at
+
+    private fun forgetCopies(prefs: MutablePreferences, played: MediaItem, repeatOf: Long? = null) {
         val copies = prefs.asMap().keys.mapNotNull { key ->
             val ids = key.name.removePrefixOrNull("meta_") ?: return@mapNotNull null
             ResumeRecord.decode(ids, prefs[stringPreferencesKey(key.name)], 0L, 0L)
@@ -5252,6 +5258,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             .filter { VideoCopies.sameVideo(played, it) }
         for (copy in copies) {
             // A removal only for a place that was there, as the finished copy's own (HX96 review).
+            if (repeatOf != null && savedAfter(prefs, copy.chatId, copy.messageId, repeatOf)) continue
             if (prefs[resumeKey(copy.chatId, copy.messageId)] != null) noteRemoved(prefs, progressKey(copy.chatId, copy.messageId))
             prefs.remove(resumeKey(copy.chatId, copy.messageId))
             prefs.remove(durationKey(copy.chatId, copy.messageId))
@@ -5366,6 +5373,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Writes what [writes] returns for the store as it is at that moment, in one edit, so nothing
      * written between reading the file and confirming the restore is overwritten by a stale merge.
      * The history cap is applied after, as after any other resume point.
+     * A fresh install holds no removal line, so a place restored there from before a removal made
+     * elsewhere is still taken by the next sync.
      */
     suspend fun restoreEntries(writes: (Map<String, Any>) -> Map<String, Any>) {
         liveResume.awaitFolded()
@@ -5411,11 +5420,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Forgets where one video was left: this copy's place, and the place of any other copy of the
      * same video ([VideoCopies.sameVideo]), so Start over or Mark as watched on one copy does not
      * leave another's older place to resume from. [item] names the video when this copy has no
-     * place of its own to read it from (Start over on a copy never played). [onlyIfStored] is for a
-     * player forgetting again what it has forgotten ([FinishedHere.forgetAgain]): a removal is
-     * noted only for a place really there.
+     * place of its own to read it from (Start over on a copy never played). [repeatOf] is for a
+     * player forgetting again what it forgot at that time ([FinishedHere.forgetAgain]): a removal is
+     * noted only for a place really there, and a place saved since (a rewatch elsewhere) stays.
      */
-    suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null, copies: List<MediaItem> = emptyList(), onlyIfStored: Boolean = false) = owned(owner) {
+    suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null, copies: List<MediaItem> = emptyList(), repeatOf: Long? = null) = owned(owner) {
         val folder = activeWriteFolder(owner)
         liveResume.awaitFolded(folder)
         val ownerCheck = owner ?: currentCoroutineContext()[AccountOwner]?.stamp
@@ -5425,18 +5434,20 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit {
             val played = item ?: recordOf(it, chatId, messageId, null)?.toMediaItem()
             playedItem = played
-            if (!onlyIfStored || it[resumeKey(chatId, messageId)] != null) noteRemoved(it, progressKey(chatId, messageId))
-            it.remove(resumeKey(chatId, messageId))
-            it.remove(durationKey(chatId, messageId))
-            it.remove(metaKey(chatId, messageId))
-            if (played != null) forgetCopies(it, played)
+            fun forget(chat: Long, message: Long) {
+                val stored = it[resumeKey(chat, message)] != null
+                if (repeatOf != null && stored && savedAfter(it, chat, message, repeatOf)) return
+                if (repeatOf == null || stored) noteRemoved(it, progressKey(chat, message))
+                it.remove(resumeKey(chat, message))
+                it.remove(durationKey(chat, message))
+                it.remove(metaKey(chat, message))
+            }
+            forget(chatId, messageId)
+            if (played != null) forgetCopies(it, played, repeatOf)
             // Copies the caller names, found by code or id where sameVideo cannot tell (a bare-code copy).
             for (copy in copies) {
                 if (copy.chatId == chatId && copy.messageId == messageId) continue
-                if (!onlyIfStored || it[resumeKey(copy.chatId, copy.messageId)] != null) noteRemoved(it, progressKey(copy.chatId, copy.messageId))
-                it.remove(resumeKey(copy.chatId, copy.messageId))
-                it.remove(durationKey(copy.chatId, copy.messageId))
-                it.remove(metaKey(copy.chatId, copy.messageId))
+                forget(copy.chatId, copy.messageId)
             }
             SyncRemovals.prune(it)
         }

@@ -13599,11 +13599,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val at = System.currentTimeMillis()
         val session = finishedHere.sessionFor(forget)
         // Forgotten once already: a repeat must not date the removal anew over a rewatch elsewhere.
-        val again = forget && finishedHere.forgetAgain()
+        val repeatOf = if (forget) finishedHere.forgetAgain() else null
         val write = App.backgroundScope.launch {
             val _ = runCatching {
                 when {
-                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies, onlyIfStored = again)
+                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies, repeatOf = repeatOf)
                     heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
                     else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
                 }

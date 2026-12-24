@@ -216,7 +216,7 @@ class GoneMeansGoneTest {
     /** One tick of a finished viewing, as both players make it. */
     private suspend fun forgetTick(here: FinishedHere) {
         here.sessionFor(true)
-        settings.clearResumePosition(-100L, 5L, onlyIfStored = here.forgetAgain())
+        settings.clearResumePosition(-100L, 5L, repeatOf = here.forgetAgain())
     }
 
     @Test
@@ -231,21 +231,42 @@ class GoneMeansGoneTest {
         forgetTick(here)
         assertEquals(first, removalAt(settings.rawEntries()))
         assertEquals(true, first < rewatched)
-        // A place really there is noted again.
-        save(600_000, session = System.currentTimeMillis() + 1)
+    }
+
+    @Test
+    fun `a rewatch taken in from another device outlives the close of the finished viewing`() = runBlocking {
+        val here = FinishedHere(System::currentTimeMillis)
         forgetTick(here)
-        assertEquals(true, removalAt(settings.rawEntries()) >= rewatched)
+        Thread.sleep(5)
+        val record = place(System.currentTimeMillis(), 600_000)
+        settings.importSyncedResume(record, 1, record.title, "Show")
+        forgetTick(here)
+        assertEquals(listOf(600_000L), places())
+        assertEquals(false, removalNoted(settings.rawEntries()))
+    }
+
+    @Test
+    fun `a place restored after a removal from another device is dated now`() = runBlocking {
+        save(1_000_000)
+        settings.dropSyncedResume("-100_5", System.currentTimeMillis())
+        assertEquals(true, removalNoted(settings.rawEntries()))
+        val before = System.currentTimeMillis()
+        settings.restoreEntries {
+            mapOf("resume_-100_5" to 900_000L, "duration_-100_5" to length, "meta_-100_5" to line(before - 86_400_000L))
+        }
+        assertEquals(false, removalNoted(settings.rawEntries()))
+        assertEquals(true, settings.continueWatching.first().single().updatedAt >= before)
     }
 
     @Test
     fun `a finish after a kept place is a first finish again`() {
         val here = FinishedHere { 1L }
-        assertEquals(false, here.forgetAgain())
-        assertEquals(true, here.forgetAgain())
+        assertEquals(null, here.forgetAgain())
+        assertEquals(1L, here.forgetAgain())
         here.sessionFor(false)
-        assertEquals(false, here.forgetAgain())
+        assertEquals(null, here.forgetAgain())
         here.clear()
-        assertEquals(false, here.forgetAgain())
+        assertEquals(null, here.forgetAgain())
     }
 
     @Test
