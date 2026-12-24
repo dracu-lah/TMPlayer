@@ -80,6 +80,13 @@ object FolderFeed {
     }
 
     /**
+     * [next] with every one of [before] still in it, newest first: a video once shown is not taken back because
+     * a chat read after it might hold newer ones.
+     */
+    fun keeping(before: List<MediaItem>, next: List<MediaItem>, wanted: Int): List<MediaItem> =
+        if (before.isEmpty()) next else (next + before).distinctBy { it.id }.sortedWith(FeedMerge.newestFirst).take(wanted)
+
+    /**
      * [videos], newest first, as a folder's page lists them: one card a video with its other versions behind it, by
      * the rule Home and a chat's grid group with. A show is no tile here, so its episodes stand one card each.
      */
