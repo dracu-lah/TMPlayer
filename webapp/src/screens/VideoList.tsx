@@ -263,7 +263,7 @@ export interface CardData {
 
 
 /** The facts a card gives up first where its line does not fit. */
-const leastFirst = (v: VideoItem) => [size(v.size), length(v.duration)].filter(Boolean)
+const leastFirst = (v: VideoItem, versions = 1) => [size(v.size), length(v.duration), versions > 1 ? t('detail.versions', { count: versions }) : ''].filter(Boolean)
 
 /** A video on its own: its chat (where cards come from several), size and length. */
 export function videoCard(v: VideoItem, showChat = true): CardData {
@@ -347,7 +347,7 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
             <CardArt own={props.card.item} storyboard={props.card.item.storyboard} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
             {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
             <div class="card-name">{props.card.title}</div>
-            <div class="card-facts" ref={(el) => fitFacts(el, () => props.card.facts, () => leastFirst(props.card.item))} />
+            <div class="card-facts" ref={(el) => fitFacts(el, () => props.card.facts, () => leastFirst(props.card.item, props.card.versions))} />
             {/* A row's length, on the foot of its small picture (the compact list, CSS .compact-list). */}
             <Show when={props.row && props.card.item.duration > 0}>
                 <span class="row-duration">{clock(props.card.item.duration)}</span>
