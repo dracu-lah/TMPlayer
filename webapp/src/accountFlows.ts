@@ -55,6 +55,7 @@ import { forgetSubmaker } from './submakerBase'
 import { askConfirm } from './ui/Confirm'
 import { boundedLogOut } from './ui/boundedLogOut'
 import { leavingPage } from './ui/modalHistory'
+import { resetLimit, type ResetLimit } from './ui/resetLimit'
 import { showToast } from './ui/Toast'
 import { failure } from './errors'
 import { t } from './i18n'
@@ -100,14 +101,15 @@ async function leave() {
     closeWrites()
 }
 
-/** Asks before leaving a video that plays; true to go on. */
-async function okToLeave(): Promise<boolean> {
+/** Asks before leaving a video that plays; true to go on. `closeWhen` takes the question back. */
+async function okToLeave(closeWhen?: () => boolean): Promise<boolean> {
     if (!playing()) return true
     return askConfirm({
         title: t('accounts.switch_playing_title'),
         message: t('accounts.switch_playing_message'),
         confirm: t('accounts.switch_confirm'),
         danger: false,
+        closeWhen,
     })
 }
 
@@ -657,14 +659,30 @@ async function noteTwoStepNow() {
 export async function forgotPin(id: string) {
     if (!B.find(freshBook(), id)?.pin) return
     verified.clear()
+    const run: ResetRun = { from: tabChose() ? activeId : null, torn: false, handed: false }
+    setGoing(run)
     // This page's own client holds the profile's lock; any other holder is another tab.
     if (!(id === activeId && sessionOpen()) && (await heldElsewhere(id, true))) return showToast({ kind: 'warning', text: t('accounts.open_elsewhere') })
-    if (!(await okToLeave())) return
+    if (going() !== run) return
+    if (!(await okToLeave(() => going() !== run))) return
+    if (going() !== run) return
+    run.torn = true
     await leave()
-    setPending({ kind: 'pinReset', id })
+    // Left meanwhile: the page is already on its way back.
+    if (going() !== run) return
+    setPending({ kind: 'pinReset', id, ...(run.from ? { from: run.from } : {}) })
     relock()
+    run.handed = true
     goHome()
 }
+
+/** A "Forgot the PIN?" this page is on its way to: `torn` once it lets go of its profile, `handed` once the next page is asked for. */
+interface ResetRun {
+    from: string | null
+    torn: boolean
+    handed: boolean
+}
+const [going, setGoing] = createSignal<ResetRun | null>(null)
 
 /** How long the reset waits for Telegram before saying it cannot be reached. */
 const RESET_WAIT_MS = 20_000
@@ -675,8 +693,35 @@ export const pinResetting = resetting
 /** A right password, for this page's profile and one new PIN: in memory only. */
 let pass: string | null = null
 export const dropPass = () => void (pass = null)
+/** How long that lasts (ui/resetLimit.ts), and the timer that ends it on screen. */
+let limit: ResetLimit | null = null
+let limitTimer: ReturnType<typeof setTimeout> | undefined
+
+/** False once the time a right password gave is over: the reset is left then. */
+function inTime(): boolean {
+    if (!limit || limit.left()) return true
+    leaveReset()
+    return false
+}
+function watchLimit() {
+    clearTimeout(limitTimer)
+    if (limit && inTime()) limitTimer = setTimeout(watchLimit, limit.left())
+}
+function startLimit() {
+    limit = resetLimit()
+    watchLimit()
+}
+/** Read before the page takes a key, a click or a touch: one after the time is over does nothing. */
+function onResetInput(e: Event) {
+    if (!limit) return
+    if (limit.input()) return watchLimit()
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    leaveReset()
+}
 
 function showPinReset(signedIn: boolean) {
+    if (resetOver) return
     // The PIN went meanwhile (another tab): nothing to reset.
     if (!B.find(freshBook(), activeId)?.pin) return cancelPinReset()
     setResetting({ signedIn })
@@ -688,12 +733,40 @@ let resetOver = false
 /** Back to the picker's locked pad: the old PIN stays. */
 export function cancelPinReset() {
     if (resetOver) return
+    dropReset(null)
+    goHome()
+}
+
+/** The reset given up: nothing of it stays, and the tab's next page is on `from` (null: the picker). */
+function dropReset(from: string | null) {
     resetOver = true
     dropPass()
+    verified.clear()
+    clearTimeout(limitTimer)
     setPending(null)
     relock()
-    chooseInTab(null)
-    goHome()
+    // A PIN profile opens locked, whichever it is: the unlock went above.
+    chooseInTab(from)
+}
+
+/**
+ * The reset was left rather than cancelled (the tab hidden, the page closed or reloaded, its time
+ * over): the question goes, and the profile that was live before is live again. `gone`: the page is
+ * unloading, so no other one is asked for.
+ */
+function leaveReset(gone = false) {
+    const run = going()
+    const here = pendingWork?.kind === 'pinReset'
+    if (!here && !run) return
+    if (!here && run) {
+        // This page's own step to the reset page is not the viewer leaving.
+        if (gone && run.handed) return
+        setGoing(null)
+        // Still on its profile (the question before the switch): it just stays.
+        if (!run.torn) return
+    } else if (resetOver) return
+    dropReset(here ? (pendingWork?.from ?? null) : run!.from)
+    if (!gone) goHome()
 }
 
 export type ResetNo = 'off' | 'ended' | 'offline' | { problem: string }
@@ -721,6 +794,9 @@ export async function askPinReset(): Promise<'ask' | ResetNo> {
     if (navigator.onLine === false) return 'offline'
     try {
         const answer = await within(api.twoStepOn())
+        // Off is saved as soon as it is seen, so that the right PIN is needed again: left noted as on,
+        // a password someone else switches on later would reset this PIN.
+        if (answer && !answer.on) noteOff(answer.id)
         const p = B.find(freshBook(), activeId)
         if (!answer || !p?.pin) return 'offline'
         if (answer.id !== p.userId) return 'ended'
@@ -730,6 +806,8 @@ export async function askPinReset(): Promise<'ask' | ResetNo> {
     }
 }
 
+const noteOff = (userId: number) => saveBook(B.noteTwoStep(freshBook(), activeId, false, userId))
+
 /** Checks the password with Telegram; 'right' lets this page set one new PIN. */
 export async function proveForPinReset(password: string): Promise<'right' | 'wrong' | ResetNo> {
     dropPass()
@@ -738,11 +816,15 @@ export async function proveForPinReset(password: string): Promise<'right' | 'wro
     if (navigator.onLine === false) return 'offline'
     try {
         const proof = await within(api.provePassword(password, p.userId!))
+        if (proof === 'notOn') noteOff(p.userId!)
         const now = B.find(freshBook(), activeId)
         if (!now?.pin || now.userId !== p.userId || !B.canReset(now)) return 'off'
         if (proof === 'wrong') return 'wrong'
         if (proof !== 'right') return proof === 'other' ? 'ended' : 'off'
+        // Given up while Telegram was asked: the answer allows nothing.
+        if (resetOver) return 'off'
         pass = activeId
+        startLimit()
         return 'right'
     } catch (e) {
         return resetFailed(e)
@@ -751,18 +833,42 @@ export async function proveForPinReset(password: string): Promise<'right' | 'wro
 
 /** The new PIN, taken only with the pass of a right password; the profile then opens. */
 export async function resetPin(pin: string): Promise<boolean> {
-    if (pass !== activeId || pendingWork?.kind !== 'pinReset') return false
+    if (!inTime() || pass !== activeId || pendingWork?.kind !== 'pinReset') return false
     const made = await B.makePin(pin, crypto)
     const book = freshBook()
     const p = B.find(book, activeId)
-    // The pass ended while the PIN was hashed, or the profile went.
-    if (pass !== activeId || !p?.pin || p.userId === null) return false
+    // The pass ended while the PIN was hashed, the profile went, or another tab saw two-step verification off.
+    if (!inTime() || pass !== activeId || !p?.pin || p.userId === null || !B.canReset(p)) return false
     saveBook(B.setActive(B.noteTwoStep(B.setPin(book, activeId, made), activeId, true, p.userId), activeId))
     resetOver = true
     dropPass()
+    limit = null
+    clearTimeout(limitTimer)
     setPending(null)
     unlock(activeId)
     leaveIntent({ kind: 'notice', text: 'pinSet' })
     reloadInto(activeId)
     return true
+}
+
+// ---- Leaving a reset: a child or a guest may be the next one at this browser ----
+
+if (typeof document !== 'undefined') {
+    // The unload hides the tab after `pagehide`: that is not the viewer switching away.
+    let unloading = false
+    window.addEventListener('pagehide', () => {
+        unloading = true
+        leaveReset(true)
+    })
+    window.addEventListener('pageshow', (event) => {
+        unloading = false
+        // Back from the back/forward cache with a reset that was dropped as the page went.
+        if (event.persisted && resetOver) goHome()
+    })
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && !unloading) leaveReset()
+    })
+    // The reset's own page loaded in a hidden tab: it was left during the switch.
+    if (document.visibilityState === 'hidden') leaveReset()
+    for (const type of ['keydown', 'pointerdown', 'touchstart', 'click']) window.addEventListener(type, onResetInput, { capture: true, passive: false })
 }
