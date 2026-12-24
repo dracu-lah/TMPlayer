@@ -265,6 +265,27 @@ class SplitPiecesTest {
     }
 
     @Test
+    fun `a set posted again at another part size plays one cut and never mixes them`() {
+        val small = (1..4).map { file("Holiday.2019.mkv.%03d".format(it), size = if (it == 4) 1_500 * MB else 2_000 * MB) }
+        val large = listOf(
+            file("Holiday.2019.mkv.001", size = 4_000 * MB),
+            file("Holiday.2019.mkv.002", size = 3_500 * MB),
+        )
+        // Both whole and of one length: the newest.
+        assertEquals(large.map { it.id }, SplitPieces.ordered(small + large).map { it.id })
+        assertEquals(large.map { it.id }, SplitPieces.join((small + large).reversed()).single().pieces.map { it.id })
+        assertEquals(large.map { it.id }, SplitPieces.forPlayer(small + large).map { it.id })
+        // The later one short of its last piece: the whole one, though older.
+        val cut = SplitPieces.join(small + large.first()).single()
+        assertEquals(small.map { it.id }, cut.pieces.map { it.id })
+        assertTrue(SplitPieces.report(cut)!!.complete)
+        // Parts 3 and 4 of the small cut never follow 1 and 2 of the large one.
+        val partly = listOf(large.first(), file("Holiday.2019.mkv.002", size = 4_000 * MB)) + small.drop(1)
+        val sizes = SplitPieces.ordered(partly).map { it.sizeBytes }
+        assertEquals(listOf(4_000 * MB, 4_000 * MB), sizes)
+    }
+
+    @Test
     fun `a splitter that counts from zero`() {
         val pieces = (0..2).map { file("Holiday.2019.mkv.%02d".format(it), size = if (it == 2) 10 * MB else 50 * MB) }
         val video = SplitPieces.join(pieces).single()

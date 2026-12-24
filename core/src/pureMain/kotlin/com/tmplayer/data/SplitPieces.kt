@@ -328,13 +328,61 @@ object SplitPieces {
 
     /**
      * [pieces] of one cut video in order of their number, a number posted twice taking its newest
-     * post. See [duplicates] for the posts left out.
+     * post. A set posted again with other part sizes is one cut per size of its first piece, and only
+     * one cut is taken ([bestCut]). See [duplicates] for the posts left out.
      */
-    fun ordered(pieces: List<MediaItem>): List<MediaItem> =
-        pieces.groupBy { numberOf(it) ?: 0 }
-            .sortedByKey()
-            .values
-            .map { same -> same.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId }) }
+    fun ordered(pieces: List<MediaItem>): List<MediaItem> {
+        val numbered = pieces.groupBy { numberOf(it) ?: 0 }.sortedByKey()
+        bestCut(numbered)?.let { return it }
+        return numbered.values.map { same -> same.maxWith(NEWEST) }
+    }
+
+    private val NEWEST = compareBy<MediaItem> { it.date }.thenBy { it.messageId }
+
+    /**
+     * Where the first piece of [numbered] was posted at more than one size (2 GB parts, later 4 GB
+     * parts by a Premium account), the pieces of the best of those cuts: the whole one, then the one
+     * that plays furthest, then the newest. A cut is the pieces of its first piece's size and one
+     * smaller last piece; pieces of two cuts are never mixed, as their bytes would not meet. Null
+     * where there is only one cut or a size is unknown.
+     */
+    private fun bestCut(numbered: Map<Int, List<MediaItem>>): List<MediaItem>? {
+        if (numbered.values.all { it.size < 2 }) return null
+        if (numbered.values.any { same -> same.any { it.sizeBytes <= 0 } }) return null
+        val first = numbered.keys.firstOrNull { it == 0 || it == 1 } ?: return null
+        val fulls = numbered.getValue(first).mapTo(HashSet()) { it.sizeBytes }
+        if (fulls.size < 2) return null
+        class Cut(val pieces: List<MediaItem>, val whole: Boolean, val bytes: Long, val newest: MediaItem)
+        // The highest number posted at each cut's size: a smaller piece below it is not the last.
+        val highest = HashMap<Long, Int>()
+        for ((number, same) in numbered) same.forEach { if (it.sizeBytes in fulls) highest[it.sizeBytes] = number }
+        val cuts = fulls.map { full ->
+            val taken = ArrayList<MediaItem>()
+            var next = first
+            var gap = false
+            var bytes = 0L
+            var ended = false
+            for ((number, same) in numbered) {
+                val exact = same.filter { it.sizeBytes == full }
+                val piece = if (exact.isNotEmpty()) {
+                    exact.maxWith(NEWEST)
+                } else {
+                    if (number < highest.getValue(full)) continue
+                    same.filter { it.sizeBytes < full && it.sizeBytes !in fulls }.maxWithOrNull(NEWEST) ?: continue
+                }
+                if (number != next) gap = true
+                next = number + 1
+                taken += piece
+                if (!gap) bytes += piece.sizeBytes
+                if (piece.sizeBytes < full) {
+                    ended = true
+                    break
+                }
+            }
+            Cut(taken, ended && !gap, bytes, taken.maxWith(NEWEST))
+        }
+        return cuts.maxWith(compareBy<Cut> { it.whole }.thenBy { it.bytes }.thenComparing { a, b -> NEWEST.compare(a.newest, b.newest) }).pieces
+    }
 
     /** A piece's number; a plain "Name.rar" folded into an old style set is its volume 1. */
     private fun numberOf(item: MediaItem): Int? =
@@ -595,8 +643,8 @@ object SplitPieces {
      * One unsure name makes the whole set unsure.
      */
     fun forPlayer(found: List<MediaItem>): List<MediaItem> {
-        if (found.all { it.splitPiece?.certain == true }) return found
         val ordered = ordered(found)
+        if (found.all { it.splitPiece?.certain == true }) return ordered
         return if (ordered.size >= 2 && ordered.all { it.sizeBytes > 0 } && !wholeVideos(ordered) && cutAlike(ordered)) found else emptyList()
     }
 
