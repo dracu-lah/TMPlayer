@@ -357,6 +357,8 @@ fun AddChatsScreen(
     // its remote still starts on the first row.
     val startOnDone = tv && !state.recommending && state.recommended.isNotEmpty() && state.chosen.isNotEmpty() && doneReady &&
         state.added.isNotEmpty() && !allOn
+    // The offer can arrive during the two frames the effect waits, after its lambda was made.
+    val latestOffer = rememberUpdatedState(offerText)
     LaunchedEffect(firstId, startOnDone, allOn) {
         if (!tv || ui.keyed) return@LaunchedEffect
         // The list lays its first items out a frame after this runs, and a request before that
@@ -366,7 +368,7 @@ fun AddChatsScreen(
         if (ui.keyed) return@LaunchedEffect
         // Another device's choice takes the remote only if it was there before the list was drawn:
         // one that lands later never moves it (EG2-2).
-        val early = !ui.drawn && offerText != null
+        val early = !ui.drawn && latestOffer.value != null
         if (firstId != null) ui.drawn = true
         if (early && runCatching { ui.offerFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         // Every row is disabled while all chats count, so the switch is where the remote starts.
