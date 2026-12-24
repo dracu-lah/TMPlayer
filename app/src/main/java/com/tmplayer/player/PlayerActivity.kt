@@ -12063,10 +12063,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * A television's subtitles climb just clear of the raised row and settle back once it goes
-     * ([SubtitleLift]), never into the centre disc. A phone's do not move: they stay at the bottom
-     * of the picture and the row covers them for the moment (HX103). Posted so the first raise
-     * measures a laid-out cluster rather than the zero height it had while gone.
+     * Subtitles climb just clear of the raised row and settle back once it goes ([SubtitleLift]),
+     * by the same rule playing or paused; a television's never go into the centre disc. Posted so
+     * the first raise measures a laid-out cluster rather than the zero height it had while gone.
      */
     private fun liftSubtitles() {
         val cluster = findViewById<View>(R.id.controls_cluster)
@@ -12076,7 +12075,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 controlsUp = controlsUp,
                 pickerOpen = pickerOpen,
                 textBottom = subtitleTextBottom(),
-                rowTop = rowTop(cluster),
+                rowTop = SubtitleLift.rowTop(findViewById(R.id.player_root), cluster),
                 room = if (tv) roomUnderCentre(lines = 1) else null,
                 gap = (8 * resources.displayMetrics.density).toInt(),
                 tv = tv,
@@ -12090,42 +12089,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
-    /**
-     * The top line of the raised row in the player's root, in pixels: the highest of the cluster's
-     * showing children, less any slide they are part way through. Null when none is showing.
-     */
-    private fun rowTop(cluster: View): Int? {
-        val group = cluster as? android.view.ViewGroup ?: return null
-        if (cluster.visibility != View.VISIBLE) return null
-        val root = findViewById<View>(R.id.player_root)
-        val origin = IntArray(2)
-        val at = IntArray(2)
-        root.getLocationInWindow(origin)
-        var top: Int? = null
-        for (i in 0 until group.childCount) {
-            val child = group.getChildAt(i)
-            if (child.visibility != View.VISIBLE || child.height == 0) continue
-            child.getLocationInWindow(at)
-            val y = at[1] - origin[1] - child.translationY.toInt() - cluster.translationY.toInt()
-            top = minOf(top ?: y, y)
-        }
-        return top
-    }
-
-    /**
-     * Where the subtitles' lowest line draws at rest, in the player's root: the view's top, less
-     * its climb, plus its height less the bottom padding fraction.
-     */
-    private fun subtitleTextBottom(): Int {
-        val root = findViewById<View>(R.id.player_root)
-        val origin = IntArray(2)
-        val at = IntArray(2)
-        root.getLocationInWindow(origin)
-        subtitleView.getLocationInWindow(at)
-        val height = subtitleView.height.takeIf { it > 0 } ?: subtitleView.layoutParams?.height?.coerceAtLeast(0) ?: 0
-        val viewTop = at[1] - origin[1] - subtitleView.translationY.toInt()
-        return (viewTop + height * (1f - subtitleBottomFraction())).toInt()
-    }
+    private fun subtitleTextBottom(): Int =
+        SubtitleLift.textBottom(findViewById(R.id.player_root), subtitleView, subtitleBottomFraction())
 
     /**
      * How far subtitles can climb before [lines] lines of them would reach the centre cluster, in

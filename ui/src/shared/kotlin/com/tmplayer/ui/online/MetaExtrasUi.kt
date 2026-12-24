@@ -575,22 +575,18 @@ private fun PersonCard(person: MetaPerson, loadPhoto: Boolean) {
             Text(initials(person.name), style = MaterialTheme.typography.titleMedium, color = Tone.muted)
             if (loadPhoto) MetaPicture(person.photoUrl, Modifier.fillMaxSize(), maxWidth = FACE_PIXELS)
         }
-        Text(
+        com.tmplayer.ui.components.WholeWordsText(
             person.name,
+            width = face + 16.dp,
             style = MaterialTheme.typography.labelMedium,
             color = if (focused) Tone.accent else Tone.text,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
         )
         if (person.role.isNotBlank()) {
-            Text(
+            com.tmplayer.ui.components.WholeWordsText(
                 person.role,
+                width = face + 16.dp,
                 style = MaterialTheme.typography.bodySmall,
                 color = Tone.muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
             )
         }
     }
