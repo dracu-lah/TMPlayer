@@ -69,6 +69,15 @@ class FolderFeedTest {
     }
 
     @Test
+    fun `a search that found nothing yet has more leaves every member to be read`() {
+        val answers = listOf(RecentHorizon.Answer(listOf(90, 80), more = false), RecentHorizon.Answer(emptyList(), more = true))
+        val window = FolderFeed.window(listOf(video(1, 1, 90)), answers)
+        assertTrue(window.videos.isEmpty())
+        val start = FolderFeed.start(listOf(1L), emptyMap(), window)
+        assertEquals(1L, FolderFeed.next(start, FolderFeed.ROW_VIDEOS, 6)?.chatId)
+    }
+
+    @Test
     fun `a window that already holds ten asks for nothing`() {
         val account = Account(mapOf(1L to List(40) { video(1, 100L - it, 100 - it) }))
         val start = FolderFeed.start(listOf(1L), emptyMap(), account.window(30))
