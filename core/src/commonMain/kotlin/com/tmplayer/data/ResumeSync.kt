@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -52,8 +54,8 @@ import kotlin.random.Random
  * TMPlayer wrote, is left alone and this device's lists are kept.
  *
  * It runs at start ([syncSoon]), when a video opens ([pullFor], briefly, never holding playback)
- * and a little after the player saves a place ([pushSoon]), at most once in [MIN_INTERVAL_MS] on
- * its own, also when the app is back in front or Telegram says another device wrote the file
+ * and soon after anything the file holds changed ([SyncWatch], [pushSoon]; how far apart is
+ * [SyncScheduler]'s), also when the app is back in front or Telegram says another device wrote the file
  * ([SyncEars]), and with Save mobile data on not over a metered line unless the viewer asks ("Sync
  * now"). Every call that meets a FLOOD_WAIT waits it out itself, up to [MAX_FLOOD_WAIT_S], a few
  * times, then gives up for this run. A run that did not go through is tried again by itself
@@ -174,8 +176,8 @@ object ResumeSync {
 
     /**
      * A sync in the background, soon: after sign in, at start, and when a list changed. [afterMs]
-     * 0 is the viewer's own "turn on": at once. The rest is [SyncScheduler]'s: at most once in
-     * [MIN_INTERVAL_MS], and nothing in the background on a low end device.
+     * 0 is the viewer's own "turn on": at once. The rest is [SyncScheduler]'s: the gap between
+     * writes, and nothing in the background on a low end device.
      */
     fun syncSoon(settings: SettingsStore, afterMs: Long = START_DELAY_MS) =
         scheduler(settings).ask(if (afterMs <= 0) SyncScheduler.Why.TurnedOn else SyncScheduler.Why.Start)
@@ -206,6 +208,12 @@ object ResumeSync {
 
     @Volatile private var ears: SyncEars? = null
 
+    /** The file as last read or written, and the profile it was: what [SyncWatch] compares with. */
+    @Volatile private var lastFile: Pair<String, SyncDocument>? = null
+
+    /** Until when a change noticed is taken for one that another device's file brought. */
+    @Volatile private var echoUntil = 0L
+
     /**
      * While sync is on, the open session's edits and new posts go to [SyncEars], which picks out the
      * sync chat's. Nothing is read or asked of Telegram here; updates arrive by themselves.
@@ -226,6 +234,7 @@ object ResumeSync {
                     val td = session?.client ?: return@collectLatest
                     // A scope of its own, so both collectors end with the session or the switch.
                     coroutineScope {
+                        launch { watch(settings, scheduler) }
                         // Each on its own: one waiting for a run under way holds no other update up.
                         fun note(chatId: Long, messageId: Long, content: MessageContent) {
                             launch { val _ = runCatching { heard.heard(chatId, messageId, content) } }
@@ -243,6 +252,38 @@ object ResumeSync {
                     }
                 }
         }
+    }
+
+    private suspend fun watch(settings: SettingsStore, scheduler: SyncScheduler) {
+        val watched = watchedStore ?: return
+        val bookmarks = bookmarkStore
+
+        // As a run collects it; [file] dates what the file already has.
+        suspend fun collect(base: SyncBase, file: SyncDocument?, now: Long) = SyncDocuments.collect(
+            settings = settings.rawEntries(),
+            watched = watched.rawEntries(),
+            base = base,
+            remoteFavourites = file?.favourites.orEmpty(),
+            account = file?.account ?: 0L,
+            now = now,
+            appVersion = appVersion,
+            bookmarks = bookmarks?.rawEntries().orEmpty(),
+            remoteResume = file?.resume.orEmpty(),
+            deviceName = deviceName,
+        )
+        SyncWatch(
+            playing = { players.get() > 0 },
+            local = { collect(SyncBase(), null, FIXED_NOW) },
+            covered = {
+                lock.withLock { }
+                val file = lastFile?.takeIf { it.first == Accounts.stamp.folder.orEmpty() }?.second
+                val now = System.currentTimeMillis()
+                file != null && sameLists(file, SyncDocuments.merge(file, collect(settings.resumeSyncBaseNow(), file, now), now))
+            },
+            ask = {
+                scheduler.ask(if (System.currentTimeMillis() < echoUntil) SyncScheduler.Why.Followed else SyncScheduler.Why.Settled)
+            },
+        ).watch(merge(settings.changes, watched.changes, bookmarks?.changes ?: emptyFlow()))
     }
 
     /** How long a sync waits for Telegram's line before it says "waiting for a connection"; a test shortens it. */
@@ -268,8 +309,14 @@ object ResumeSync {
                 val owner = Accounts.stamp
                 withContext(AccountOwner(owner)) {
                     val echo = why == SyncScheduler.Why.Heard
-                    val outcome = sync(settings, push = !echo || ears?.mayWrite() != false, manual = why == SyncScheduler.Why.Manual)
-                    if (echo && (outcome as? Outcome.Done)?.wrote == true) ears?.echoWrote()
+                    // Both answer another device's write, so both keep to the echo's budget.
+                    val answering = echo || why == SyncScheduler.Why.Followed
+                    val outcome = sync(settings, push = !answering || ears?.mayWrite() != false, manual = why == SyncScheduler.Why.Manual)
+                    if (answering) echoUntil = System.currentTimeMillis() + ECHO_NOTICE_MS
+                    if ((outcome as? Outcome.Done)?.wrote == true) {
+                        if (answering) ears?.echoWrote()
+                        scheduler?.wrote()
+                    }
                     val ran = outcome != Outcome.Off
                     // A heard read leaves the write schedule where it was (EG2-1).
                     if (ran && !echo) {
@@ -612,6 +659,7 @@ object ResumeSync {
             }
             if (newest > 0) return Outcome.TooNew(newest)
             if (unreadable && !replace) return Outcome.Unreadable
+            lastFile = runOwner.folder.orEmpty() to remote
             // The file as read, for telling whether the write below changes it.
             val read = remote
             // "Restore my lists from before" (HX96 review): the copy taken before a destructive answer
@@ -749,6 +797,7 @@ object ResumeSync {
                         )
                     }
                 }
+                lastFile = runOwner.folder.orEmpty() to encoded.doc
                 // Every other copy is in the file now: gone, so one message stays.
                 val extra = files.drop(1).map { it.id }
                 if (extra.isNotEmpty()) waited { td.deleteMessages(chat, extra.toLongArray(), true) }
@@ -1154,8 +1203,11 @@ object ResumeSync {
     private const val PULL_TIMEOUT_MS = 2_500L
     private const val MIN_PULL_INTERVAL_MS = 60_000L
 
-    /** Automatic syncs, at most this often. */
-    const val MIN_INTERVAL_MS = SyncScheduler.MIN_GAP_MS
+    /** Far ahead and fixed: the same stores collect to the same document. */
+    private const val FIXED_NOW = Long.MAX_VALUE / 4
+
+    /** A change noticed this soon after a run that answered another device is that run's. */
+    private const val ECHO_NOTICE_MS = 2 * SyncWatch.NOTICE_MS + 1_000L
     /** Each try of the file's download; a few KB, so this is Telegram not answering, not a slow line. */
     private const val DOWNLOAD_TIMEOUT_MS = 45_000L
 

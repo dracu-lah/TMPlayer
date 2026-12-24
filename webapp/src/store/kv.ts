@@ -111,12 +111,12 @@ function tombOf(key: string): string | null {
     return m ? `${TOMBS[m[1] as keyof typeof TOMBS]}:${m[2]}_${tdlibMessageId(Number(m[3]))}` : null
 }
 
-/** Called when a list the sync file holds changed (a place, a mark, Watch later, a star, a pick); sync/index.ts pushes soon after. */
-let listsChanged: (() => void) | null = null
-export function onListsChanged(fn: () => void) {
+/** Called when a list the sync file holds changed (a place, a mark, Watch later, a star, a pick, the chosen chats); sync/index.ts pushes soon after. `place` for a saved playback position. */
+let listsChanged: ((place: boolean) => void) | null = null
+export function onListsChanged(fn: (place: boolean) => void) {
     listsChanged = fn
 }
-const SYNCED = /^(resume|watched|later|star|fix|title):/
+const SYNCED = /^((resume|watched|later|star|fix|title):|addedAt$)/
 
 /** When the viewer took `key` off, as noted for the sync; undefined when nothing was. */
 export async function removedAt(key: string): Promise<number | undefined> {
@@ -140,7 +140,10 @@ export function write(key: string, value: unknown) {
     // A line put (back) is newer than any removal of it: an Undo must not be taken off again by a sync.
     const tomb = tombOf(key)
     if (tomb) removeRaw(tomb)
-    if (listsChanged && SYNCED.test(key)) queueMicrotask(listsChanged)
+    if (listsChanged && SYNCED.test(key)) {
+        const place = key.startsWith('resume:')
+        queueMicrotask(() => listsChanged?.(place))
+    }
     memory.set(key, value)
     const at = stor(key)
     const done = db ? note(at, { v: value }) : () => {}
@@ -154,7 +157,7 @@ export function write(key: string, value: unknown) {
 export function remove(key: string, quiet = false) {
     const tomb = quiet ? null : tombOf(key)
     if (tomb) write(tomb, Date.now())
-    if (!quiet && listsChanged && SYNCED.test(key)) queueMicrotask(listsChanged)
+    if (!quiet && listsChanged && SYNCED.test(key)) queueMicrotask(() => listsChanged?.(false))
     removeRaw(key)
 }
 
