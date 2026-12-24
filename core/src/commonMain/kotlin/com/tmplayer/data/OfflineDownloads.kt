@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
+import com.tmplayer.player.TdByteWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,6 +58,7 @@ object OfflineDownloads {
     /** For tests: the rows of a process that just started (none, no owner), without telling the runner. */
     internal fun resetForTest() {
         dropRows()
+        cancelFetch = { Td.cancelDownload(it) }
         synchronized(this) { interruptedFolders.clear() }
     }
 
@@ -321,6 +323,27 @@ object OfflineDownloads {
      * grid uses it to avoid queueing a video that is already on the list.
      */
     fun isDownloading(fileId: Int): Boolean = _active.value.containsKey(fileId)
+
+    /**
+     * Whether a download is pulling this file's bytes right now. Narrower than [isDownloading]: a
+     * paused, failed or waiting row asks TDLib for nothing, so a player that closes over one stops
+     * its own fetch. Never a reason to delete anything.
+     */
+    fun isFetching(fileId: Int): Boolean =
+        _active.value[fileId]?.stage.let { it == Stage.Running || it == Stage.Moving }
+
+    /**
+     * Stops the queue's fetch of [fileId]. TDLib has one fetch per file, so while a player has the
+     * file open it is left running (the player stops it on closing). Asked again right before the
+     * call, for a player that opened in between.
+     */
+    fun stopFetch(fileId: Int) {
+        if (TdByteWindow.isStreaming(fileId)) return
+        val _ = figures.launch { if (!TdByteWindow.isStreaming(fileId)) cancelFetch(fileId) }
+    }
+
+    /** What [stopFetch] sends to TDLib; a test puts its own in. */
+    internal var cancelFetch: suspend (Int) -> Unit = { Td.cancelDownload(it) }
 
     /**
      * Asks for a video to be kept.
