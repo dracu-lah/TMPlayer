@@ -107,7 +107,7 @@ data class DetailContext(
     val cached: Boolean = false,
     /** On the download queue, at any stage. */
     val downloading: Boolean = false,
-    /** Opened from a chat's own grid, where picking several videos is possible. */
+    /** A held menu over a list where several videos can be ticked; never set on the video's page. */
     val canSelect: Boolean = false,
     /** The platform has another app to hand the file to (the phone; not the television). */
     val canHandOff: Boolean = false,
@@ -152,6 +152,9 @@ data class DetailContext(
     val demo: Boolean = false,
 )
 
+/** A held menu's lines: [main] shown at once, [more] behind the More line. */
+data class HeldMenu(val main: List<DetailAction>, val more: List<DetailAction>)
+
 object DetailActions {
 
     fun of(context: DetailContext): List<DetailAction> = buildList {
@@ -164,6 +167,8 @@ object DetailActions {
         }
         // Never locked into another app: the way back sits right under Play.
         if (context.externalDefault) add(DetailAction.PlayInTmPlayer)
+        // A held menu over a list that ticks: marking works there too, so a restricted chat keeps it.
+        if (context.canSelect) add(DetailAction.SelectVideos)
         add(if (context.finished) DetailAction.MarkUnwatched else DetailAction.MarkWatched)
         // Nothing is copied, only remembered, so a chat that restricts saving keeps this too.
         context.watchLater?.let { add(if (it) DetailAction.RemoveWatchLater else DetailAction.AddWatchLater) }
@@ -215,13 +220,47 @@ object DetailActions {
         if (context.canReport) add(DetailAction.Report)
     }
 
+    /** The most lines a held menu shows before the rest move under More. */
+    const val HELD_MENU_LINES = 8
+
+    /**
+     * The held menu's order (UX-B), the same on every page: Play or Resume, Select, Watched, Watch later,
+     * a list, the download line, then Remove from history, then the rest. Past [HELD_MENU_LINES] lines
+     * the rest go under More. [own] counts the lines the menu adds itself (Details, a page's Remove).
+     */
+    fun heldMenu(actions: List<DetailAction>, own: Int): HeldMenu {
+        val sorted = actions.sortedBy(::heldRank)
+        val rest = sorted.filter { heldRank(it) == REST }
+        // One line under More would only trade it for the word More.
+        if (sorted.size + own <= HELD_MENU_LINES || rest.size < 2) return HeldMenu(sorted, emptyList())
+        return HeldMenu(sorted - rest.toSet(), rest)
+    }
+
+    /** True for the lines a page's own Remove goes under ([heldMenu]). */
+    fun beforePageRemove(action: DetailAction): Boolean = heldRank(action) <= DOWNLOAD_RANK
+
+    private const val DOWNLOAD_RANK = 5
+    private const val REST = 7
+
+    private fun heldRank(action: DetailAction): Int = when (action) {
+        DetailAction.Resume, DetailAction.Play -> 0
+        DetailAction.SelectVideos -> 1
+        DetailAction.MarkWatched, DetailAction.MarkUnwatched -> 2
+        DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> 3
+        DetailAction.AddToList -> 4
+        DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.InDownloads,
+        DetailAction.RemoveDownload, DetailAction.CancelDownload,
+        -> DOWNLOAD_RANK
+        DetailAction.RemoveFromHistory -> 6
+        else -> REST
+    }
+
     /** True for every action that makes or hands over a copy, which a restricted chat never gets. */
     fun keepsACopy(action: DetailAction): Boolean = action in COPYING
 
     private val COPYING = setOf(
         DetailAction.Download,
         DetailAction.SaveToDownloads,
-        DetailAction.SelectVideos,
         DetailAction.Share,
         DetailAction.OpenElsewhere,
         DetailAction.CopyLink,

@@ -676,6 +676,11 @@ fun MediaGridScreen(
         selected = if (selected.containsKey(item.id)) selected - item.id else selected + (item.id to item)
     }
 
+    fun startSelecting(item: MediaItem) {
+        selected = mapOf(item.id to item)
+        selecting = true
+    }
+
     // Only while there is a selection to leave, so Back still leaves the chat the rest of the time.
     BackHandler(enabled = selecting) { leaveSelection() }
 
@@ -1069,7 +1074,7 @@ fun MediaGridScreen(
                                                 onLongClick = if (selecting) null else {
                                                     {
                                                         tileReturn.open(shelved.key)
-                                                        heldMenuOf = item
+                                                        if (touch) startSelecting(item) else heldMenuOf = item
                                                     }
                                                 },
                                                 onFocused = {
@@ -1122,7 +1127,7 @@ fun MediaGridScreen(
                                             onLongClick = if (selecting) null else {
                                                 {
                                                     tileReturn.open(shelved.key)
-                                                    heldMenuOf = item
+                                                    if (touch) startSelecting(item) else heldMenuOf = item
                                                 }
                                             },
                                             onFocused = {
@@ -1241,10 +1246,8 @@ fun MediaGridScreen(
                         finished = key in watchedVideos,
                         onSetWatched = { onSetWatched(item, it) },
                         onPlay = { onPlay(item) },
-                        onSelectVideos = if (item.chatId != chatId) null else ({
-                            selected = mapOf(item.id to item)
-                            selecting = true
-                        }),
+                        // Only a tile of this grid can be ticked: not an episode of a show's page.
+                        onSelectVideos = if (selecting || item.chatId != chatId || listedItems.none { it.id == item.id }) null else ({ startSelecting(item) }),
                         onDownload = { downloadThese(listOf(item)) },
                         onRemoved = viewModel::refreshLocalAvailability,
                         onDismiss = { heldMenuOf = null },
@@ -1267,10 +1270,6 @@ fun MediaGridScreen(
                             finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
                             onSetWatched = { onSetWatched(item, it) },
                             onPlay = { onPlay(item) },
-                            onSelectVideos = if (item.chatId != chatId) null else ({
-                                selected = mapOf(item.id to item)
-                                selecting = true
-                            }),
                             onDownload = { downloadThese(listOf(item)) },
                             onRemoved = viewModel::refreshLocalAvailability,
                             onDismiss = { details.clear() },
@@ -1505,7 +1504,10 @@ fun MediaGridScreen(
     }
 
     // Null while every ticked video comes from a chat that restricts saving content.
-    val downloadSelected = { downloadThese(selected.values.toList()) }
+    // No Download while only videos of a chat that restricts saving are ticked.
+    val downloadSelected: (() -> Unit)? = if (selected.isNotEmpty() && selected.values.none { it.canBeSaved }) null else ({ downloadThese(selected.values.toList()) })
+    // The bar's dots: the one ticked video's whole menu (UX-A).
+    val selectionMenu: (() -> Unit)? = selected.values.singleOrNull()?.let { only -> { heldMenuOf = only } }
         .takeIf { selected.isEmpty() || selected.values.any { it.canBeSaved } }
 
     markAsk?.let { watched ->
@@ -1565,6 +1567,7 @@ fun MediaGridScreen(
                         onCancel = { leaveSelection() },
                         edge = edge,
                         shown = listedItems.size,
+                        onMore = selectionMenu,
                     )
                 }
             },
@@ -2274,6 +2277,8 @@ internal fun SelectionBar(
      * not the chat (WP-44), so the action says the number. 0 keeps the plain words.
      */
     shown: Int = 0,
+    /** The dots, on a phone: the one ticked video's menu; null leaves them out. */
+    onMore: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val label = s.gridSelectedCount(count)
@@ -2281,7 +2286,8 @@ internal fun SelectionBar(
 
     if (isTouch()) {
         // At the foot, where the sticky bar was; Close is the round button at the top start.
-        val largeFont = rememberLargeFont()
+        // Words only where there is room for them beside the count: not on a phone held upright, nor at a large font.
+        val iconsOnly = rememberLargeFont() || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
         StickyActionBar(compact = rememberCompactChrome(), fill = true) {
             M3Text(
                 label,
@@ -2290,16 +2296,18 @@ internal fun SelectionBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 14.dp),
             )
-            if (largeFont) {
-                // At a large font the words would push the count out of the bar, and the count is
+            if (iconsOnly) {
+                // The words would push the count out of the bar, and the count is
                 // what the viewer needs to see: the two actions shrink to icons, named for a screen
                 // reader and in a tooltip.
                 FloatingBarIcon(TmIcons.Check, selectAllLabel, onSelectAll)
                 if (onMark != null) {
                     FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
-                    FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
+                    // With one ticked the dots' menu has it, and the bar keeps room for the count.
+                    if (onMore == null) FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
                 }
                 if (onDownload != null) FloatingBarIcon(TmIcons.Download, s.gridDownloadSelected, onDownload, enabled = count > 0)
+                if (onMore != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, onMore)
                 return@StickyActionBar
             }
             TextButton(onClick = onSelectAll) { M3Text(selectAllLabel, maxLines = 1) }
@@ -2324,6 +2332,7 @@ internal fun SelectionBar(
                 Spacer(Modifier.width(8.dp))
                 M3Text(s.gridDownloadSelected, maxLines = 1)
             }
+            if (onMore != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, onMore)
         }
         return
     }
@@ -2348,6 +2357,15 @@ internal fun SelectionBar(
             Pill(s.gridMarkUnwatched, TmIcons.Close, onClick = { onMark(false) })
         }
         Pill(s.commonCancel, TmIcons.Close, onClick = onCancel)
+    }
+}
+
+/** The dots at the end of History's selection row: the one ticked video's menu. */
+@Composable
+internal fun SelectionDots(onClick: () -> Unit) {
+    val label = LocalStrings.current.commonMoreOptions
+    com.tmplayer.ui.components.IconTip(label, side = com.tmplayer.ui.components.TipSide.Above) {
+        PressIconButton(onClick = onClick) { M3Icon(TmIcons.MoreVert, contentDescription = label) }
     }
 }
 
