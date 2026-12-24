@@ -3,11 +3,53 @@ import { CloudSyncIcon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { showToast } from '../ui/Toast'
-import { keepPlaceFound, keepPlaceNotNow, keepPlacePending, keepPlaceShown, keepPlaceYes, lookForSync } from '../sync'
+import { delayMs } from '../sync/retry'
+import type { SyncChats } from '../sync/format'
+import { offeredPick } from '../sync/offer'
+import { addedChats, addedMode, follows, setAddedChats, setFollows } from '../store'
+import { me } from '../session'
+import { call } from '../tg/rpc'
+import type { Followed } from '../tg/follow'
+import { chatName } from './Chats'
+import { keepPlaceFound, keepPlaceNotNow, keepPlaceOffer, keepPlacePending, keepPlaceShown, keepPlaceYes, lookForSync } from '../sync'
+
+/**
+ * The other device's chats taken (the apps' ResumeSync.takeChats): "All chats" as it is there, else
+ * its chats and folders beside what was picked here. Never a part in silence: when a chat or a
+ * folder cannot be read, the present choice stays. The toast's key says which happened.
+ */
+async function takeOffer(offer: SyncChats): Promise<'syncplace.offer_done' | 'chats.some_not_loaded' | 'syncplace.started'> {
+    try {
+        const chosen = await addedChats()
+        if (offer.all) {
+            setAddedChats(chosen, true)
+            return 'syncplace.offer_done'
+        }
+        const [main, archive] = await Promise.all([call('chats', [false]), call('archivedChats', [])])
+        const next = offeredPick(offer, [...main, ...archive].map((c) => ({ id: c.id, title: chatName(c) })), chosen, addedMode() === 'picked')
+        if (!next) return 'chats.some_not_loaded'
+        let followed: Followed | null = null
+        if (offer.folders.length && me()) {
+            followed = (await call('followFolders', [{ ...follows(), me: me()!.id, edit: { offer: offer.folders } }])) as Followed | null
+            if (!followed) return 'chats.some_not_loaded'
+        }
+        if (!offer.ids.length && !offer.folders.some((f) => followed?.on.includes(f.id))) return 'syncplace.started'
+        setAddedChats(next)
+        if (followed) {
+            const { stopped: _, ...kept } = followed
+            setFollows(kept)
+        }
+        return 'syncplace.offer_done'
+    } catch {
+        return 'chats.some_not_loaded'
+    }
+}
 
 /** The question is on screen now: the sponsor card (SponsorCards.tsx) leaves this visit to it. */
 const [keep, setKeep] = createSignal(false)
-export const keepCardOpen = keep
+/** Home has no Continue watching row, so the card waits at the foot and shows only for another device's sync. */
+const [foot, setFoot] = createSignal(false)
+export const keepCardOpen = () => keep() && (!foot() || keepPlaceFound())
 
 /**
  * Home's one question about resume across devices (the apps' KeepPlaceCard): "Keep my place on
@@ -20,7 +62,8 @@ export const keepCardOpen = keep
  * `eligible` is false until Home has something to show. The card stays for as long as this Home is
  * on screen after it was counted as shown, as the apps' does.
  */
-export function KeepPlaceCard(props: { eligible: boolean }) {
+export function KeepPlaceCard(props: { eligible: boolean; foot?: boolean }) {
+    createEffect(() => setFoot(!!props.foot))
     createEffect(() => {
         if (keepPlacePending() && props.eligible) setKeep(true)
     })
@@ -42,8 +85,17 @@ export function KeepPlaceCard(props: { eligible: boolean }) {
     }
     createEffect(() => {
         if (!keep()) return
-        const timer = window.setTimeout(() => void lookForSync(), 30_000)
-        onCleanup(() => clearTimeout(timer))
+        // No answer is looked for again, with the sync's own back off.
+        let failures = 0
+        let gone = false
+        const look = async () => {
+            if (!(await lookForSync()) && !gone) timer = window.setTimeout(look, delayMs(++failures, 0, Math.random()))
+        }
+        let timer = window.setTimeout(look, 30_000)
+        onCleanup(() => {
+            gone = true
+            clearTimeout(timer)
+        })
     })
     /** The card's buttons are gone: the keyboard goes to the first video of Home, else the heading, never to the top of the page. */
     const settle = () => {
@@ -64,8 +116,21 @@ export function KeepPlaceCard(props: { eligible: boolean }) {
         settle()
         keepPlaceNotNow()
     }
+    /** The other device's chats, and the sync on with the same press. */
+    const useOffer = async (offer: SyncChats) => {
+        setKeep(false)
+        settle()
+        const said = await takeOffer(offer)
+        await keepPlaceYes()
+        showToast({ kind: said === 'chats.some_not_loaded' ? undefined : 'success', text: t(said) })
+    }
+    const offerText = (o: SyncChats) => {
+        const device = o.device || t('syncplace.conflict_other_device')
+        if (o.all) return t('syncplace.offer_all', { device })
+        return o.ids.length ? t('syncplace.offer_chats', { count: o.ids.length, device }) : t('syncplace.offer_folders', { device })
+    }
     return (
-        <Show when={keep()}>
+        <Show when={keep() && (!props.foot || keepPlaceFound())}>
             <section class="keep-place" aria-labelledby="keep-place-title" ref={watch}>
                 <Icon icon={CloudSyncIcon} size={28} class="keep-place-icon" />
                 <div class="keep-place-text">
@@ -73,6 +138,16 @@ export function KeepPlaceCard(props: { eligible: boolean }) {
                     <p>{t('syncplace.card_body')}</p>
                     <p class="muted small">{t('syncplace.card_hint')}</p>
                 </div>
+                <Show when={keepPlaceOffer()}>
+                    {(offer) => (
+                        <button type="button" class="picker-all keep-place-offer" onClick={() => void useOffer(offer())}>
+                            <span class="picker-all-text">
+                                <span class="picker-all-title">{offerText(offer())}</span>
+                                <span class="muted small">{t('syncplace.offer_detail')}</span>
+                            </span>
+                        </button>
+                    )}
+                </Show>
                 <div class="keep-place-buttons">
                     <button type="button" class="link" onClick={notNow}>{t('syncplace.card_no')}</button>
                     <button type="button" class="primary" onClick={yes}>{t('syncplace.card_yes')}</button>

@@ -11,8 +11,8 @@ import { api, errorText } from '../tg/rpc'
 import { me } from '../session'
 import { names, writesOpen } from '../accounts'
 import { language, t } from '../i18n'
-import { MAX_BYTES, REMOVAL_DAYS, decode, encode, type SyncDoc } from './format'
-import { freshState, parseState, peekChats, runSync, type Deps, type Outcome, type RunOptions, type State } from './run'
+import { MAX_BYTES, REMOVAL_DAYS, decode, encode, type SyncChats, type SyncDoc } from './format'
+import { freshState, lookForFile, parseState, peekChats, runSync, type Deps, type Outcome, type RunOptions, type State } from './run'
 import { after, failing, holdUntil, readTiming, scrub, type Timing } from './retry'
 import { log } from '../logs'
 import type { Choice, Conflict } from './conflict'
@@ -55,6 +55,8 @@ const STATUS_KEY = 'sync:status'
 const CARD_KEY = 'sync:card'
 const VISITS_KEY = 'sync:card:visits'
 const LOOKED_KEY = 'sync:card:looked'
+/** The chats that one look found chosen on the other device. */
+const OFFER_KEY = 'sync:card:offer'
 /** The visits to Home the question is shown on before it is left to Settings. */
 const MAX_VISITS = 3
 /** The copy of both sides' main lists taken before a destructive answer (SyncAnswerBackup), in IndexedDB. */
@@ -89,6 +91,7 @@ const [cardSeen, setCardSeen] = createRoot(() => createSignal(true))
 const [loaded, setLoaded] = createRoot(() => createSignal(false))
 const [visits, setVisits] = createRoot(() => createSignal(0))
 const [found, setFound] = createRoot(() => createSignal(false))
+const [foundChats, setFoundChats] = createRoot(() => createSignal<SyncChats | null>(null))
 let visitCounted = false
 
 /** The switch: on only once the viewer turned it on. */
@@ -113,6 +116,8 @@ export async function loadSync(): Promise<void> {
     const seen = await kvRead<number>(VISITS_KEY)
     setVisits(typeof seen === 'number' && seen > 0 ? seen : 0)
     setFound((await kvRead<string>(LOOKED_KEY)) === 'found')
+    const offer = await kvRead<SyncChats>(OFFER_KEY)
+    setFoundChats(offer && Array.isArray(offer.ids) && Array.isArray(offer.folders) ? offer : null)
     setLoaded(true)
 }
 
@@ -237,7 +242,7 @@ function deps(): Deps {
         caption: t('settings.resume_sync_caption'),
         state: { get: async () => currentState(), set: patch },
         transport: {
-            files: (known) => api.syncFiles(known),
+            files: (known, strict = false) => api.syncFiles(known, strict),
             write: (target, bytes, caption) => api.syncWrite(target, bytes, caption),
             remove: (ids) => api.syncDelete(ids),
         },
@@ -490,20 +495,27 @@ export function keepPlaceNotNow() {
     kvWrite(CARD_KEY, true)
 }
 
+/** The chats another device chose, offered on the card; null when there is nothing to change. */
+export const keepPlaceOffer = () => {
+    const o = foundChats()
+    return !o || (o.all && addedMode() === 'all') ? null : o
+}
+
 /**
  * The one look for another device's sync file: once per device, never on mobile data, reading only.
- * A failed read is no answer and is left for a later visit.
+ * False when there was no answer (offline, mobile data, a failed read): it is to be looked again.
  */
-export async function lookForSync(): Promise<void> {
+export async function lookForSync(): Promise<boolean> {
     const line = (navigator as { connection?: { type?: string } }).connection?.type
-    if (line === 'cellular' || !navigator.onLine || (await kvRead<string>(LOOKED_KEY))) return
-    try {
-        const there = (await deps().transport.files(0)).some((f) => f.bytes && !f.failed)
-        kvWrite(LOOKED_KEY, there ? 'found' : 'none')
-        setFound(there)
-    } catch {
-        return
-    }
+    if (await kvRead<string>(LOOKED_KEY)) return true
+    if (line === 'cellular' || !navigator.onLine) return false
+    const answer = await lookForFile(deps())
+    if (!answer) return false
+    kvWrite(LOOKED_KEY, answer.found ? 'found' : 'none')
+    if (answer.chats) kvWrite(OFFER_KEY, answer.chats)
+    setFound(answer.found)
+    setFoundChats(answer.chats)
+    return true
 }
 
 /** "Yes, keep it": the switch on and a first sync at once. */

@@ -582,8 +582,8 @@ export const api = {
      * Resume across devices (src/sync): every sync file in the viewer's own Saved Messages, read.
      * Asked for only once the viewer turned the sync on. `known` is the message the last sync used.
      */
-    async syncFiles(_: Ctx, known: number): Promise<FoundFile[]> {
-        return readFiles(tg, known)
+    async syncFiles(_: Ctx, known: number, strict: boolean): Promise<FoundFile[]> {
+        return readFiles(tg, known, strict)
     },
 
     /** The sync file written: `target` edited in place, else sent once and pinned. `gone`: the message was deleted meanwhile. */

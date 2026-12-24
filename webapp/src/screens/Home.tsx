@@ -332,6 +332,10 @@ export function Home() {
                     )
                 }}
             </For>
+            {/* With no Continue watching row, the question comes only once another device is known to sync, at the foot so nothing above moves. */}
+            <Show when={isRowOn(HINTS) && !content().some((r) => r.kind === 'continue')}>
+                <KeepPlaceCard foot eligible={!!page()?.settled && !firstRun() && !allOff()} />
+            </Show>
             {/* The way to Edit Home, at the foot as on the apps. */}
             <Show when={page()?.settled && content().length}>
                 <A class="outline-button home-edit" href="/settings/home">{t('home.edit')}</A>

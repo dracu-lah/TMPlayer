@@ -172,3 +172,27 @@ test('another device\'s place is taken in: a video left part way on the phone is
     expect(list).toHaveLength(1)
     expect(fileOf(list[0]).resume.map((r: { message: number }) => r.message)).toContain(tdlibMessageId(1))
 })
+
+test('a new device with nothing played is offered the other device and its chats, at the foot of Home', async ({ context, page }, info) => {
+    const key = unique()
+    await start(context, page, key)
+    const doc = emptyDoc(1)
+    doc.updatedAt = Date.now() - 60_000
+    doc.appVersion = '1.99.0'
+    doc.chats = { all: false, ids: [-1001], at: Date.now() - 60_000, device: 'Living room TV', folders: [] }
+    const { bytes } = await encode(doc)
+    await page.request.post(`/__e2e/cloud?key=${key}&op=put`, { data: { date: Date.now(), text: '#TMPlayerSyncFile\nthe file', fileName: 'tmplayer-sync.json.gz', bytes: Buffer.from(bytes).toString('base64') } })
+    // The one look waits half a minute after Home is up.
+    await page.clock.install()
+    await page.goto('/')
+    await homeReady(page)
+    await expect(page.locator('.continue-card')).toHaveCount(0)
+    await expect(card(page)).toHaveCount(0)
+    await page.clock.runFor(31_000)
+    await expect(card(page).getByRole('heading', { name: 'Your other device already syncs. Use it here?' })).toBeVisible()
+    await card(page).scrollIntoViewIfNeeded()
+    await shot(page, info, 'home-card-found')
+    await card(page).getByRole('button', { name: /^Use the 1 chat from Living room TV/ }).click()
+    await expect(page.getByText('Chats ticked. Sync is on.')).toBeVisible()
+    await expect(card(page)).toHaveCount(0)
+})

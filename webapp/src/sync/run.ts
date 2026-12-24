@@ -51,7 +51,8 @@ export interface SyncFile {
 }
 
 export interface Transport {
-    files(known: number): Promise<SyncFile[]>
+    /** `strict`: a search that fails throws rather than reading as no file. */
+    files(known: number, strict?: boolean): Promise<SyncFile[]>
     write(target: number | null, bytes: Uint8Array, caption: string): Promise<{ id: number } | { gone: true }>
     remove(ids: number[]): Promise<void>
 }
@@ -249,6 +250,32 @@ export function parseAnswer(v: unknown): Answer | null {
     const time = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0
     if (!time(a.fileAt) || !time(a.answeredAt)) return null
     return { choice: a.choice, fileAt: a.fileAt as number, answeredAt: a.answeredAt as number }
+}
+
+/**
+ * Home's one look for another device's sync file (UX-C): whether there is one, and the chats chosen
+ * in it. Reads only. Null when any read failed: nothing is kept, and it is looked for again.
+ */
+export async function lookForFile(d: Pick<Deps, 'account' | 'now' | 'transport'>): Promise<{ found: boolean; chats: SyncChats | null } | null> {
+    try {
+        const files = await d.transport.files(0, true)
+        if (files.some((f) => f.failed === 'download')) return null
+        let remote: SyncDoc = emptyDoc(d.account)
+        let found = false
+        for (const file of files) {
+            if (!file.bytes || file.failed || file.bytes.byteLength > MAX_READ_BYTES) continue
+            const read = await decode(new Uint8Array(file.bytes), d.account)
+            // A newer format: nothing of this account's files is offered.
+            if (read.kind === 'tooNew') return { found: false, chats: null }
+            if (read.kind === 'ok') {
+                found = true
+                remote = merge(remote, read.doc, d.now())
+            }
+        }
+        return { found, chats: remote.chats && offers(remote.chats) ? remote.chats : null }
+    } catch {
+        return null
+    }
 }
 
 /**
