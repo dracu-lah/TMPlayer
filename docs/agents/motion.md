@@ -120,14 +120,14 @@ Use the part; a screen writes no motion of its own.
 | --- | --- |
 | `PressButton`, `PressTonalButton`, `PressOutlinedButton`, `PressIconButton`, `TmButton`, `Modifier.pressScale`, `tvPressScale`, `rememberPressSink`, `View.pressSinks`; web `:active` | `Press` |
 | `rememberFocusScale`, `FocusStyle`; web `.focused`; mouse on a card | `Focus` |
-| `TabHighlight`, phone bar and rail, desktop bar, `ChipSlider`, `PillSwitch`, `TmSwitch`, `CarouselDots` | `Highlight` |
+| `TabHighlight`, phone bar and rail, desktop bar, `GlideMark` (`ChipSlider`, season tabs), `PillSwitch`, `TmSwitch`, `CarouselDots` | `Highlight` |
 | `TvMenu`, `ChoicePopover`, `Tips`, `ToastCard`, `SwapIcon`, `StarIcon`, `SelectableIcon`, player chips, web menus and toasts | `Small` |
 | `FloatingWindow`, `TvAccountSheet`, dialogs, `PlayerMorePanel`, `PlayerEpisodes`, `PlayerSheets`, `PlayerControls`, desktop `PlayerOverlay`, web `.pc-panel` and sheets | `Part` |
 | `SectionPager` in `PhoneBrowse`, `Modifier.arrive`, season change, `CarouselTurn` | `Beside` |
 | `SlideUpPage`, desktop `DetailPane` and `ModalPage`, web `pageEnter.ts` | `Deeper` |
 | `joinMotion`, `Reveal`, `NavGroupHeading`, `animateItem` | `Room` |
 | `StepList`, `glideJumps`, `Glide` | `Step` |
-| sheet and page drags, player swipes, mini player | follow, then `LetGo` |
+| sheet and page drags, `pushAway` (player side panels), player swipes, mini player | follow, then `LetGo` |
 | `fadingFill`, `FadeOver`, `Crossfade` of art, scrims, tint, `fromSkeleton` | `Fade` |
 
 A leaving window (`FloatingWindow`, the television's account sheet) is faded by Android itself
