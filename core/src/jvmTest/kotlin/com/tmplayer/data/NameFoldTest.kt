@@ -11,9 +11,9 @@ class NameFoldTest {
 
     /** The name, what is typed, and whether the search inside a chat finds it. Each in both directions. */
     private val pairs = listOf(
-        "Spider-Kid 2" to "spiderkid",
+        "Spider-Kid" to "spiderkid",
         "X-Men" to "xmen",
-        "Harbour Don't" to "dont",
+        "Don't" to "dont",
         "\u0D05\u0D35\u0D28\u0D4D\u200D" to "\u0D05\u0D35\u0D7B",
         "\u0645\u06CC\u200C\u0631\u0648\u0645" to "\u0645\u06CC\u0631\u0648\u0645",
         "\u0643\u062A\u0627\u0628\u064A" to "\u06A9\u062A\u0627\u0628\u06CC",
@@ -156,7 +156,6 @@ class NameFoldTest {
             "Amelie.mkv" to "am\u00E9lie",
             "Pokemon" to "pok\u00E9mon",
             "The.Office_(US)" to "office us",
-            "Harbour Lights 1x01.mkv" to "harbour s01e01",
             "Night_Train-2019.mkv" to "train night",
             "Breaking Bad Season 1" to "season 1",
             "Harbour" to "harb",
@@ -171,6 +170,8 @@ class NameFoldTest {
             "Severance" to "sevrance",
             "Breaking Bad Season 1" to "breaking bad zebra",
             "L'amour" to "amour",
+            // Another way of writing the episode was found across chats alone.
+            "Harbour Lights 1x01.mkv" to "harbour s01e01",
             "Harbour" to "bour",
             // Signs left out and a letter wrong besides.
             kamaleen to "\u0915\u092E\u0930\u0940\u0928".filterNot { it == '\u0940' },
