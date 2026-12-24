@@ -3149,7 +3149,7 @@
     "reset_body": "Masukkan kata sandi Telegram akun ini, yang dipakai untuk verifikasi dua langkah. Daftar, unduhan, dan pengaturanmu tetap ada.",
     "reset_check": "Periksa kata sandi",
     "reset_ended": "Telegram telah mengakhiri login profil ini, jadi kata sandinya tidak bisa diperiksa di sini. PIN masih bisa membukanya. {form, select, desktop {Tanpa PIN, satu-satunya cara adalah menghapus folder data TMPlayer.} other {Tanpa PIN, satu-satunya cara adalah menghapus penyimpanan TMPlayer di setelan sistem.}} Itu menghapus semua profil di sini beserta daftar, posisi tontonan, dan unduhan yang disimpan di dalam aplikasi.",
-    "reset_note": "Kalau suatu hari lupa? Kata sandi verifikasi dua langkah Telegram bisa mengatur ulang PIN, jika verifikasi dua langkah aktif di Telegram.",
+    "reset_note": "Suatu hari lupa? Kata sandi verifikasi dua langkah Telegram dapat mengatur ulangnya, setelah PIN ini pernah dimasukkan saat verifikasi itu aktif di Telegram.",
     "reset_off": "PIN ini tidak bisa diatur ulang di sini. Atur ulang hanya berfungsi jika aplikasi ini melihat verifikasi dua langkah aktif di Telegram saat PIN terakhir dimasukkan, dan masih aktif sekarang. {form, select, desktop {Satu-satunya cara adalah menghapus folder data TMPlayer.} other {Satu-satunya cara adalah menghapus penyimpanan TMPlayer di setelan sistem.}} Itu menghapus semua profil di sini beserta daftar, posisi tontonan, dan unduhan yang disimpan di dalam aplikasi.",
     "reset_offline": "Telegram tidak bisa dihubungi. Sambungkan ke internet lalu coba lagi.",
     "reset_title": "Atur ulang PIN untuk {name}",

@@ -3149,7 +3149,7 @@
     "reset_body": "Bu hesabın Telegram parolasını, iki adımlı doğrulama parolasını gir. Listelerin, indirmelerin ve ayarların kalır.",
     "reset_check": "Parolayı kontrol et",
     "reset_ended": "Telegram bu profilin oturumunu sonlandırdı, bu yüzden parolası burada kontrol edilemez. PIN onu hâlâ açar. {form, select, desktop {PIN olmadan geriye yalnızca TMPlayer veri klasörünü silmek kalıyor.} other {PIN olmadan geriye yalnızca sistem ayarlarından TMPlayer depolamasını temizlemek kalıyor.}} Bu, buradaki tüm profilleri listeleri, kaldığı yerleri ve uygulama içindeki indirmeleriyle birlikte kaldırır.",
-    "reset_note": "Bir gün unutursan? Telegram'da iki adımlı doğrulama açıksa, iki adımlı doğrulama parolan PIN'i sıfırlayabilir.",
+    "reset_note": "Bir gün unutursanız Telegram iki adımlı doğrulama parolanızla sıfırlayabilirsiniz; bunun için bu PIN'in, doğrulama açıkken bir kez girilmiş olması gerekir.",
     "reset_off": "Bu PIN burada sıfırlanamaz. Sıfırlama yalnızca PIN son girildiğinde bu uygulama Telegram'da iki adımlı doğrulamayı açık gördüyse ve doğrulama hâlâ açıksa çalışır. {form, select, desktop {Geriye yalnızca TMPlayer veri klasörünü silmek kalıyor.} other {Geriye yalnızca sistem ayarlarından TMPlayer depolamasını temizlemek kalıyor.}} Bu, buradaki tüm profilleri listeleri, kaldığı yerleri ve uygulama içindeki indirmeleriyle birlikte kaldırır.",
     "reset_offline": "Telegram'a ulaşılamıyor. İnternete bağlanıp tekrar dene.",
     "reset_title": "{name} için PIN'i sıfırla",

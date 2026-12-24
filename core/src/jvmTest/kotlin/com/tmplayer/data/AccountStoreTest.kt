@@ -327,4 +327,18 @@ class AccountStoreTest {
         s.setPin(id, "5678")
         assertNull(book.list.value.active?.pinReset)
     }
+
+    @Test
+    fun `a damaged main file never replaces the good copy before it`() {
+        val pinned = AccountRules.adopted(1L).let { l -> l.replace(ProfilePin.set(l.profiles.single(), "1234")!!) }
+        File(file.path + ".bak").writeText(AccountCodec.encode(pinned))
+        file.writeText("cut short")
+        AccountStore(file).write(pinned)
+        assertNotNull(AccountCodec.decode(File(file.path + ".bak").readText())?.profiles?.single()?.pin)
+    }
 }
+
+private fun launchCollect(s: AccountSwitcher, into: MutableList<AccountEvent>) =
+    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+        s.events.collect { synchronized(into) { into += it } }
+    }

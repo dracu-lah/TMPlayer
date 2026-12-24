@@ -214,6 +214,8 @@ class WindowPresence(
     private val now: () -> Long = { com.tmplayer.data.PinClock.now() },
     private val background: (Long) -> Unit = {
         ProfileUnlock.onBackground(it)
+        // As Android's app leaving the screen: Settings locks, and a reset or a PIN change ends.
+        com.tmplayer.data.SettingsUnlock.appLeft()
         com.tmplayer.data.ResumeSync.setForeground(false)
     },
     private val foreground: (Long) -> Unit = {

@@ -3149,7 +3149,7 @@
     "reset_body": "Zadejte heslo k Telegramu tohoto účtu, to pro dvoufázové ověření. Vaše seznamy, stažené soubory a nastavení zůstanou.",
     "reset_check": "Ověřit heslo",
     "reset_ended": "Telegram ukončil přihlášení tohoto profilu, takže jeho heslo tady nelze ověřit. PIN ho stále otevře. {form, select, desktop {Bez PINu zbývá jen smazat datovou složku aplikace TMPlayer.} other {Bez PINu zbývá jen vymazat úložiště aplikace TMPlayer v nastavení systému.}} Tím se odstraní všechny profily zde i s jejich seznamy, pozicemi a staženými soubory uvnitř aplikace.",
-    "reset_note": "Kdybyste ho někdy zapomněli? Lze ho obnovit heslem pro dvoufázové ověření, pokud je v Telegramu zapnuté.",
+    "reset_note": "Zapomenete ho někdy? Obnovit ho můžete heslem dvoufázového ověření z Telegramu, pokud byl tento PIN aspoň jednou zadán, když bylo ověření zapnuté.",
     "reset_off": "Tento PIN tady obnovit nelze. Obnovení funguje, jen když tato aplikace při posledním zadání PINu viděla v Telegramu zapnuté dvoufázové ověření a to je stále zapnuté. {form, select, desktop {Jediná možnost je smazat datovou složku aplikace TMPlayer.} other {Jediná možnost je vymazat úložiště aplikace TMPlayer v nastavení systému.}} Tím se odstraní všechny profily zde i s jejich seznamy, pozicemi a staženými soubory uvnitř aplikace.",
     "reset_offline": "Telegram není dostupný. Připojte se k internetu a zkuste to znovu.",
     "reset_title": "Obnovit PIN profilu {name}",

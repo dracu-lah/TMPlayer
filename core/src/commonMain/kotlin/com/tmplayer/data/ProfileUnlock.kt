@@ -43,6 +43,8 @@ object ProfileUnlock {
         AppLockSession.onLock { lock() }
     }
 
+    private val everyLock = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
     /** Touches the object, so it hears switches and the app lock from the start. */
     fun install() = Unit
 
@@ -56,6 +58,12 @@ object ProfileUnlock {
         val was = open.value
         open.value = null
         if (was != null) for (each in lockListeners) { val _ = runCatching(each) }
+        for (each in everyLock) { val _ = runCatching(each) }
+    }
+
+    /** Runs [block] at every [lock], also with nothing unlocked: a reset runs over a locked profile. */
+    fun onEveryLock(block: () -> Unit) {
+        everyLock += block
     }
 
     /** Runs [block] each time an unlocked profile locks again: to take its content off the launcher. */

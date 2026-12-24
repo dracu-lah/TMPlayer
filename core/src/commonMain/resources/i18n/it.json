@@ -3149,7 +3149,7 @@
     "reset_body": "Inserisci la password di Telegram di questo account, quella della verifica in due passaggi. Le tue liste, i download e le impostazioni restano.",
     "reset_check": "Controlla la password",
     "reset_ended": "Telegram ha chiuso l'accesso di questo profilo, quindi qui non si può controllare la sua password. Il PIN lo apre ancora. {form, select, desktop {Senza il PIN resta solo eliminare la cartella dei dati di TMPlayer.} other {Senza il PIN resta solo cancellare l'archivio di TMPlayer nelle impostazioni di sistema.}} Così si rimuovono tutti i profili qui con le loro liste, posizioni e download salvati nell'app.",
-    "reset_note": "Se un giorno lo dimentichi? La password di verifica in due passaggi di Telegram può reimpostarlo, se la verifica in due passaggi è attiva in Telegram.",
+    "reset_note": "Se un giorno lo dimentichi, la password della verifica in due passaggi di Telegram può reimpostarlo, dopo che questo PIN è stato inserito con la verifica attiva in Telegram.",
     "reset_off": "Questo PIN non si può reimpostare qui. La reimpostazione funziona solo se questa app ha visto attiva la verifica in due passaggi in Telegram l'ultima volta che è stato inserito il PIN, e se è ancora attiva. {form, select, desktop {Resta solo eliminare la cartella dei dati di TMPlayer.} other {Resta solo cancellare l'archivio di TMPlayer nelle impostazioni di sistema.}} Così si rimuovono tutti i profili qui con le loro liste, posizioni e download salvati nell'app.",
     "reset_offline": "Impossibile raggiungere Telegram. Connettiti a internet e riprova.",
     "reset_title": "Reimposta il PIN di {name}",

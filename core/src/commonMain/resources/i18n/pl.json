@@ -3149,7 +3149,7 @@
     "reset_body": "Wpisz hasło Telegrama do tego konta, to od weryfikacji dwuetapowej. Twoje listy, pobrane pliki i ustawienia zostaną.",
     "reset_check": "Sprawdź hasło",
     "reset_ended": "Telegram zakończył logowanie tego profilu, więc nie można tu sprawdzić jego hasła. PIN nadal go otwiera. {form, select, desktop {Bez PIN-u pozostaje tylko usunąć folder danych aplikacji TMPlayer.} other {Bez PIN-u pozostaje tylko wyczyścić pamięć aplikacji TMPlayer w ustawieniach systemu.}} Usuwa to wszystkie tutejsze profile wraz z listami, miejscami oglądania i plikami pobranymi w aplikacji.",
-    "reset_note": "A jeśli kiedyś go zapomnisz? Można go zresetować hasłem weryfikacji dwuetapowej, o ile jest włączona w Telegramie.",
+    "reset_note": "Zapomnisz go kiedyś? Zresetuje go hasło weryfikacji dwuetapowej Telegrama, jeśli ten PIN został choć raz wpisany, gdy weryfikacja była włączona.",
     "reset_off": "Tego PIN-u nie można tu zresetować. Reset działa tylko wtedy, gdy przy ostatnim wpisaniu PIN-u ta aplikacja widziała włączoną weryfikację dwuetapową w Telegramie i nadal jest ona włączona. {form, select, desktop {Pozostaje tylko usunąć folder danych aplikacji TMPlayer.} other {Pozostaje tylko wyczyścić pamięć aplikacji TMPlayer w ustawieniach systemu.}} Usuwa to wszystkie tutejsze profile wraz z listami, miejscami oglądania i plikami pobranymi w aplikacji.",
     "reset_offline": "Nie można połączyć się z Telegramem. Połącz się z internetem i spróbuj ponownie.",
     "reset_title": "Zresetuj PIN profilu {name}",

@@ -3149,7 +3149,7 @@
     "reset_body": "Gib das Telegram-Passwort dieses Kontos ein, das für die zweistufige Bestätigung. Deine Listen, Downloads und Einstellungen bleiben.",
     "reset_check": "Passwort prüfen",
     "reset_ended": "Telegram hat die Anmeldung dieses Profils beendet, daher kann sein Passwort hier nicht geprüft werden. Die PIN öffnet es weiterhin. {form, select, desktop {Ohne die PIN bleibt nur, den Datenordner von TMPlayer zu löschen.} other {Ohne die PIN bleibt nur, den Speicher von TMPlayer in den Systemeinstellungen zu löschen.}} Das entfernt alle Profile hier samt Listen, Positionen und in der App gespeicherten Downloads.",
-    "reset_note": "Falls du sie einmal vergisst: Dein Telegram-Passwort für die zweistufige Bestätigung kann sie zurücksetzen, wenn die zweistufige Bestätigung in Telegram aktiv ist.",
+    "reset_note": "Später vergessen? Dein Telegram-Passwort für die zweistufige Bestätigung kann sie zurücksetzen, sobald die PIN einmal eingegeben wurde, während diese in Telegram aktiv war.",
     "reset_off": "Diese PIN kann hier nicht zurückgesetzt werden. Zurücksetzen geht nur, wenn diese App beim letzten Eingeben der PIN die zweistufige Bestätigung in Telegram als aktiv gesehen hat und sie noch aktiv ist. {form, select, desktop {Es bleibt nur, den Datenordner von TMPlayer zu löschen.} other {Es bleibt nur, den Speicher von TMPlayer in den Systemeinstellungen zu löschen.}} Das entfernt alle Profile hier samt Listen, Positionen und in der App gespeicherten Downloads.",
     "reset_offline": "Telegram ist nicht erreichbar. Verbinde dich mit dem Internet und versuche es erneut.",
     "reset_title": "PIN für {name} zurücksetzen",

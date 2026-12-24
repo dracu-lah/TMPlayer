@@ -167,6 +167,18 @@ class DesktopProfilesGateTest {
     }
 
     @Test
+    fun `minimising the window is the app leaving the screen`() {
+        var left = 0
+        val off = com.tmplayer.data.SettingsUnlock.onAppLeft { left++ }
+        val presence = WindowPresence()
+        presence.update(this, true)
+        presence.update(this, false)
+        presence.update(this, true)
+        off()
+        assertEquals(1, left)
+    }
+
+    @Test
     fun `a wrong PIN typed keeps the profile shut`() {
         val kit = kit("Asha")
         kit.pin(0, "2580")

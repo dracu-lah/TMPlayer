@@ -29,6 +29,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
@@ -64,7 +67,7 @@ internal fun ResetPinPanel(flow: ProfileFlow, id: String) {
     val cancel = PanelAction(s.commonCancel, { flow.back(id) })
     val ok = listOf(PanelAction(s.commonOk, { flow.back(id) }, primary = true))
     val desktop = if (deviceForm() == DeviceForm.Desktop) "desktop" else "other"
-    Box(Modifier.fillMaxSize().background(Tone.background).imePadding()) {
+    Box(Modifier.fillMaxSize().background(Tone.background).imePadding().hearsInput(flow::touched)) {
         when (state) {
             ProfileFlow.ResetState.Asking -> key("asking") {
                 ProfilePanel(title, listOf(cancel), { flow.back(id) }, body = s.profilesResetAsking, header = { Spinner() })
@@ -134,7 +137,11 @@ private fun PasswordPanel(flow: ProfileFlow, id: String, title: String, error: S
             extra = {
                 OutlinedTextField(
                     value = typed,
-                    onValueChange = { if (!checking) typed = it.take(PASSWORD_MAX) },
+                    onValueChange = {
+                        // An on screen keyboard sends no key events.
+                        flow.touched()
+                        if (!checking) typed = it.take(PASSWORD_MAX)
+                    },
                     readOnly = checking,
                     label = { Text(s.loginPassword) },
                     singleLine = true,
@@ -172,5 +179,16 @@ private fun PasswordPanel(flow: ProfileFlow, id: String, title: String, error: S
         )
     }
 }
+
+/** Every key and every press under this, seen and passed on. */
+internal fun Modifier.hearsInput(heard: () -> Unit): Modifier =
+    onPreviewKeyEvent {
+        if (it.type == KeyEventType.KeyDown) heard()
+        false
+    }.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) heard()
+        }
+    }
 
 private const val PASSWORD_MAX = 1024
