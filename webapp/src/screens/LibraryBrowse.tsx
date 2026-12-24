@@ -13,6 +13,7 @@ import { tally } from '../ui/searchTally'
 import { closeModal, openModal } from '../ui/confirmCore'
 import { askOf } from './posters'
 import { genreWord, learnGenres } from './genres'
+import { chatGone, forgetGone } from '../goneVideos'
 import { playRandomOf } from './randomPlay'
 import { CardArt, detailPath, stableCards, tileCard, VideoList, type CardData } from './VideoList'
 import type { GenreChoice, Tile, VideoItem } from '../tg/types'
@@ -25,6 +26,8 @@ const idOf = (v: VideoItem) => `${v.chatId}:${v.messageId}`
 /** What Pick one for me has shown since the page was loaded: nothing comes back until all have. */
 const shown = new Set<string>()
 let lastPick: string | null = null
+/** Picks asked of their chats before the card says there is none. */
+const PICK_TRIES = 5
 
 export function LibraryBrowse() {
     const [params, setParams] = useSearchParams<ChipParams & { q?: string }>()
@@ -83,14 +86,26 @@ export function LibraryBrowse() {
             const c = chips()
             // A show stands at its first unwatched episode.
             const pool = pickPool((await ask(c, !includeWatched || c.unwatched)).tiles)
-            const ids = pool.map((tile) => idOf(tile.item))
-            if (ids.every((id) => shown.has(id))) ids.forEach((id) => shown.delete(id))
-            const id = ids.length ? await api.randomPick(ids, [...shown], lastPick) : null
-            if (id) {
-                shown.add(id)
-                lastPick = id
+            let left = pool
+            let found: Tile | null = null
+            for (let tries = 0; tries < PICK_TRIES && !found && left.length; tries++) {
+                const ids = left.map((tile) => idOf(tile.item))
+                if (ids.every((id) => shown.has(id))) ids.forEach((id) => shown.delete(id))
+                const id = await api.randomPick(ids, [...shown], lastPick)
+                const tile = left.find((x) => idOf(x.item) === id)
+                if (!tile) break
+                // As the apps: asked of its chat first. Deleted or 18+ by now, another is rolled; a failed lookup is no reason to skip.
+                const now = await api.video(tile.item.chatId, tile.item.messageId).catch((e) => (chatGone(e) ? null : tile.item))
+                if (now && !now.sensitive) {
+                    found = tile
+                    shown.add(id!)
+                    lastPick = id!
+                } else {
+                    left = left.filter((x) => x !== tile)
+                    if (!now) void forgetGone([tile.item])
+                }
             }
-            setPick({ tile: pool.find((tile) => idOf(tile.item) === id) ?? null })
+            setPick({ tile: found })
         } finally {
             picking = false
         }

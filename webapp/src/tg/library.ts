@@ -14,6 +14,7 @@ import { copyRows, groupRefs, playCopy } from './copyPick'
 import { versionsOf } from './episodeVersions'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
+import { createGoneCheck, type Ref } from './goneCheck'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
@@ -142,6 +143,28 @@ export function forgetAll() {
     videoCounter.forget()
     forgetSponsored()
     forgetChatTitles()
+}
+
+/** Videos deleted from Telegram leave every listed state: no list or pick offers them again. */
+export function forgetVideos(refs: readonly Ref[]) {
+    for (const s of [...chats.values(), ...topicChats.values(), ...homeStates.values()]) {
+        for (const r of refs) {
+            if (r.chatId !== s.id) continue
+            const id = `${r.chatId}:${r.messageId}`
+            const had = s.videos.delete(id)
+            if (s.items.delete(id) || had) s.version++
+        }
+    }
+    watchKept.clear()
+}
+
+let goneClient: TelegramClient | null = null
+const goneCheck = createGoneCheck((chatId, ids) => goneClient!.getMessages(chatId, ids), forgetVideos)
+
+/** The "chatId:messageId" of `items` deleted from Telegram, already dropped from the lists. */
+export function goneAmong(tg: TelegramClient, items: readonly VideoItem[]): Promise<Set<string>> {
+    goneClient = tg
+    return goneCheck(items)
 }
 
 /** A topic's name, or '' when it cannot be read (the grid still lists its videos). */
@@ -1068,14 +1091,17 @@ export function libraryItems(view: Pick<ListView, 'added'>, chatId: number | nul
  * through the chat's own pipeline (shelfView), newest first. [known] counts every video before
  * the chips.
  */
-export async function browse(view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
+export async function browse(tg: TelegramClient, view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
     const r = await rules()
     const { videos, items } = listed(addedSetOf(view), null)
     const pool = [...videos.values()]
     const genres = genresOf(pool)
     const shelf = r.shelfView(pool, 'Newest', unwatched ? 'Unwatched' : 'All', facets.slice(0, 200), 0, r.sizeLimits().ceiling, view.watched, view.started, [], [], Math.floor(Date.now() / 1000), ...genres)
+    const tiles = tilesOf(shelf, items, view, { r, videoOf: lookup(pool) })
+    // Unwatched never offers a deleted video: its first cards are asked for, then arranged again without the gone ones.
+    if (unwatched && (await goneAmong(tg, tiles.slice(0, 100).map((tile) => tile.item))).size) return browse(tg, view, unwatched, facets)
     return {
-        tiles: tilesOf(shelf, items, view, { r, videoOf: lookup(pool) }),
+        tiles,
         known: pool.length,
         min: r.libraryMinKnown(),
         languages: shelf.languages.slice(0, 40),

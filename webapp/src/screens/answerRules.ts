@@ -21,5 +21,7 @@ export function fresh(url: string, body: { match?: boolean; found?: boolean; sea
     // such a show can have a split. AniList's answer carries no groups.
     const lone = body.seasonList?.length === 1
     if (body.found && lone && url.startsWith('/tmdb/extras') && !/[?&]a=1(&|$)/.test(url) && !('groupsRead' in body)) return false
-    return Date.now() - saved < (body.match || body.found ? FOUND_TTL : MISS_TTL)
+    // A missing or broken time, or one ahead of the clock, counts as expired: nothing is kept for ever.
+    const age = Date.now() - saved
+    return age >= 0 && age < (body.match || body.found ? FOUND_TTL : MISS_TTL)
 }

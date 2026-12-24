@@ -5,6 +5,7 @@ import { askConfirm } from '../../ui/Confirm'
 import { size } from '../VideoList'
 import { checkKept, install, installed, installPrompt, iosBrowser, keepData, kept, refused } from '../../install'
 import { cacheSizes, clearCaches } from '../../cacheBounds'
+import { dropGenres } from '../genres'
 import { rowDomId } from '../SettingsFind'
 import { BackupBlock } from './Backup'
 import { HomeScreenSteps } from '../../ui/HomeScreenSteps'
@@ -79,6 +80,7 @@ export function StorageBlock() {
         setClearing(true)
         try {
             await clearCaches()
+            await dropGenres()
         } catch {}
         setClearing(false)
         setVersion((v) => v + 1)

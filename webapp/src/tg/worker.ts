@@ -7,7 +7,7 @@ import { holdTouches } from './touchCache'
 import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { homePage, rowShown } from './home'
-import { browse, chatPage, forgetAll, joinedFor, libraryItems, listTiles, noteGenres, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
+import { browse, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
@@ -575,13 +575,16 @@ export const api = {
 
     /** A named list's cards (HX43), grouped as a chat's grid, from the videos the page keeps. */
     async browse(_: Ctx, view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
-        return browse(view, unwatched, facets)
+        return browse(tg, view, unwatched, facets)
     },
 
     async libraryItems(_: Ctx, view: Pick<ListView, 'added'>, chatId: number | null): Promise<VideoItem[]> {
         return libraryItems(view, chatId)
     },
 
+    async forgetVideos(_: Ctx, refs: { chatId: number; messageId: number }[]): Promise<void> {
+        forgetVideos(refs)
+    },
     async noteGenres(_: Ctx, rows: GenreRow[] | null): Promise<boolean> {
         return noteGenres(rows)
     },
