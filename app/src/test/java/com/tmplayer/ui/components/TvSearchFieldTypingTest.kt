@@ -9,6 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
@@ -56,6 +59,9 @@ class TvSearchFieldTypingTest {
     /** Sets the owner's text from outside the field (Clear, a recent search), as the screen does. */
     private var setOwner: (String) -> Unit = {}
 
+    /** Raised by the screen when its Keyboard key asks for the keyboard. */
+    private var requests by mutableStateOf(0)
+
     private fun show(lagMs: Long) {
         FormFactor.override(true)
         owner = ""
@@ -74,6 +80,7 @@ class TvSearchFieldTypingTest {
                         value = shown,
                         onValueChange = { owner = it; pending = it },
                         placeholder = "Search chats",
+                        editRequests = requests,
                     )
                 }
             }
@@ -110,10 +117,32 @@ class TvSearchFieldTypingTest {
         rule.onNode(hasSetTextAction()).assertIsFocused()
     }
 
+    /** Back with the keyboard down ends editing and the field leaves. */
+    private fun endEditing() {
+        rule.onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Back) }
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+    }
+
     @Test
     fun `OK on the box opens the field again after it lost focus`() {
         show(lagMs = 0)
         typeCinma()
+        endEditing()
+        rule.onNode(hasClickAction()).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+    }
+
+    @Test
+    fun `a second request for the keyboard opens the field again`() {
+        show(lagMs = 0)
+        rule.runOnIdle { requests = 1 }
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        endEditing()
+        rule.runOnIdle { requests = 2 }
+        rule.waitForIdle()
         rule.onNode(hasSetTextAction()).assertIsFocused()
     }
 

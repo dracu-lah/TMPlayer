@@ -2404,26 +2404,39 @@ internal fun SelectionBar(
         return
     }
 
-    Row(
+    // Two rows: the five pills are wider than the screen, and beside them the count got no width
+    // and wrapped a letter a line. Long languages wrap the actions instead of cutting them.
+    Column(
         Modifier
             .fillMaxWidth()
             .padding(start = edge, end = edge, top = Tv.SafeV, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.headlineSmall,
-            color = Tone.text,
-            modifier = Modifier.weight(1f),
-        )
-        if (onDownload != null) Pill(s.gridDownload, TmIcons.Download, onClick = onDownload)
-        Pill(selectAllLabel, TmIcons.Check, onClick = onSelectAll)
-        if (onMark != null && count > 0) {
-            Pill(s.gridMarkWatched, TmIcons.Visibility, onClick = { onMark(true) })
-            Pill(s.gridMarkUnwatched, TmIcons.Close, onClick = { onMark(false) })
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.headlineSmall,
+                color = Tone.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Pill(s.commonCancel, TmIcons.Close, onClick = onCancel)
         }
-        Pill(s.commonCancel, TmIcons.Close, onClick = onCancel)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (onDownload != null) Pill(s.gridDownload, TmIcons.Download, onClick = onDownload)
+            Pill(selectAllLabel, TmIcons.Check, onClick = onSelectAll)
+            if (onMark != null && count > 0) {
+                Pill(s.gridMarkWatched, TmIcons.Visibility, onClick = { onMark(true) })
+                Pill(s.gridMarkUnwatched, TmIcons.Close, onClick = { onMark(false) })
+            }
+        }
     }
 }
 

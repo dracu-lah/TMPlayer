@@ -252,7 +252,10 @@ internal fun TvTopBar(
     val target = if (searchOpen) null else current
     fun focusOf(tab: TvBarTab, own: FocusRequester) = if (target == tab) currentFocus else own
     val searchRequester = if (searchOpen) currentFocus else searchFocus
-    val profileRequester = if (!searchOpen && current == null) currentFocus else ownProfileFocus
+    // Downloads is a page with a tab of its own, so it is not the picture's page (History and Favourites are).
+    val onDownloads = downloadsShown && !searchOpen
+    val profileRequester = if (!searchOpen && current == null && !onDownloads) currentFocus else ownProfileFocus
+    val downloadsRequester = if (onDownloads) currentFocus else downloadsFocus
 
     Box(
         modifier
@@ -346,7 +349,7 @@ internal fun TvTopBar(
                 BarTab(
                     highlight, s.navDownloads, TmIcons.Download, selected = downloadsShown && !searchOpen, onClick = { beforeProfile(); nav.onDownloads() },
                     badge = nav.downloadCount,
-                    modifier = Modifier.focusRequester(downloadsFocus).tvReturnPoint(downloadsFocus),
+                    modifier = Modifier.focusRequester(downloadsRequester).tvReturnPoint(downloadsRequester),
                 )
                 // Watch later is no tab here (WP-14): it stays in the account menu and in History.
                 // Add or remove chats, after the quick entries: an action, not a page, so it is
@@ -672,17 +675,20 @@ internal fun TvBarFrame(
      * pressed.
      */
     holdBar: Int = 0,
-    bar: @Composable () -> Unit,
+    /** Handed the requester for the account's picture, which the bar puts on it: Back from Settings lands there. */
+    bar: @Composable (picture: FocusRequester) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val pressed = remember { booleanArrayOf(false) }
+    // Not [barFocus]: that one is on the page's own item, which is not the picture on Downloads.
+    val picture = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(holdBar) {
         if (holdBar == 0) return@LaunchedEffect
         pressed[0] = false
         repeat(BAR_HOLD_FRAMES) {
             if (pressed[0]) return@LaunchedEffect
             androidx.compose.runtime.withFrameNanos { }
-            if (shown && !pressed[0]) { val _ = runCatching { barFocus.requestFocus() } }
+            if (shown && !pressed[0]) { val _ = runCatching { picture.requestFocus() } }
         }
     }
     Box(
@@ -699,7 +705,7 @@ internal fun TvBarFrame(
                 .clipToBounds()
                 .then(if (shown) Modifier.underTvBar(contentFocus, barFocus) else Modifier),
         ) { content() }
-        if (shown) bar()
+        if (shown) bar(picture)
     }
 }
 

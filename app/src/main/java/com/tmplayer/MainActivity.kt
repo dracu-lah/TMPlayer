@@ -2614,7 +2614,7 @@ private fun Root() {
                     holdBar = tvBarHold,
                     barFocus = tvBarFocus,
                     contentFocus = tvPageFocus,
-                    bar = {
+                    bar = { picture ->
                         // A tab picked here lands in the browser with the remote still on the bar.
                         val stayOnBar = { railReturn = com.tmplayer.ui.browse.RailReturn.Settings }
                         com.tmplayer.ui.browse.TvTopBar(
@@ -2634,6 +2634,7 @@ private fun Root() {
                             currentFocus = tvBarFocus,
                             contentFocus = tvPageFocus,
                             overArt = false,
+                            profileFocus = picture,
                             modifier = Modifier.onFocusChanged { tvBarFocused = it.hasFocus },
                         )
                     },

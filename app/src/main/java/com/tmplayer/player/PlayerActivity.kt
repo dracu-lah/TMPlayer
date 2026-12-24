@@ -2249,6 +2249,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Set once the row has introduced itself over the first frames, so it only does it once. */
     private var controlsShownOnStart = false
+    /** The row now up is the one shown at the first picture, with no key pressed on it since. */
+    private var rowCameByItself = false
 
     /** Playback has been ready once, so the resume offer has a picture to sit over. */
     private var firstFrameReady = false
@@ -6974,6 +6976,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     // opened and where the controls live, and the row folds away on its own.
                     if (!controlsShownOnStart) {
                         controlsShownOnStart = true
+                        // Nobody asked for this row, so on a television Back does not spend a press on it.
+                        rowCameByItself = FormFactor.isTv(this@PlayerActivity)
                         controls?.show()
                         // The picture is up, so the loader's art is done with: on a tight device
                         // Home's posters go too (up to an eighth of the heap in bitmaps that
@@ -9020,6 +9024,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The first key on a failure sheet is the viewer's: no late answer moves the remote after it (WP-21).
         if (event.action == KeyEvent.ACTION_DOWN && statusOverlay.visibility == View.VISIBLE) sheetKeyed = true
+        // Any key but Back makes the row that came by itself the viewer's own.
+        rowCameByItself = PlayerRemoteKeys.stillCameByItself(rowCameByItself, event.keyCode, event.action)
         // Locked means locked: Back, the media keys, the D-pad and a keyboard all offer the way
         // out rather than doing what they usually do. See [LockedKeys].
         if (locked) return lockedKey(event)
@@ -9515,8 +9521,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * nothing happened and took the button away with it (a webOS tester, 2026-11-07). A sheet opened
      * from the row still gets its press first.
      */
-    private fun backPeelsTheRow(): Boolean =
-        FormFactor.isTv(this) || menuOpen || detailsOpen || pickerOpen || episodesOpen || morePanel?.isOpen == true
+    private fun backPeelsTheRow(): Boolean = PlayerRemoteKeys.backTakesRow(
+        tv = FormFactor.isTv(this),
+        panelOpen = menuOpen || detailsOpen || pickerOpen || episodesOpen || morePanel?.isOpen == true,
+        cameByItself = rowCameByItself,
+    )
 
     /** The number row and the numpad, as one digit; null for every other key. */
     private fun digitOf(keyCode: Int): Int? = when (keyCode) {
@@ -12047,6 +12056,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The transport row coming or going; the chips and the system bars ride with it. */
     fun onControlsVisibilityChanged(visible: Boolean) {
         controlsUp = visible
+        if (!visible) rowCameByItself = false
         gestures?.controlsVisible = visible
         // The system bars ride with the transport row, as they do in every video app on the
         // platform.
