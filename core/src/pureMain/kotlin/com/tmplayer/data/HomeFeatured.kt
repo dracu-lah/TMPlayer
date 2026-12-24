@@ -116,6 +116,20 @@ object HomeFeatured {
     }
 
     /**
+     * The carousel's pages kept from the last run by their [keys], found again in this run's
+     * Recently added [entries] and in [watching], the videos of its Continue watching cards. Both
+     * must already be filtered (kids lock, added chats, sizes): a key resolves against nothing
+     * else. Null when none is there, which is "not known".
+     */
+    fun saved(keys: List<String>?, entries: List<ShelfEntry>, watching: List<MediaItem>): List<FeaturedPick>? {
+        if (keys.isNullOrEmpty()) return null
+        val byKey = HashMap<String, FeaturedPick>()
+        watching.forEach { item -> FeaturedPick(ShelfEntry.File(item)).let { byKey.getOrPut(it.key) { it } } }
+        pick(entries, CANDIDATES - LIMIT).forEach { byKey.getOrPut(it.key) { it } }
+        return keys.mapNotNull(byKey::get).distinctBy { it.key }.take(LIMIT).ifEmpty { null }
+    }
+
+    /**
      * Whether [pick] may be a page at all, before anything is looked up: a film or a show
      * ([identity]) of at least [MIN_BYTES] ([bigEnough]).
      */
