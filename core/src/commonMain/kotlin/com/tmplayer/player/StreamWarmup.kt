@@ -434,15 +434,18 @@ object StreamWarmup {
                         warmedDcs.add(dc)
                 }
                 if (shouldPing) {
-                    val result = runCatchingCancellable {
-                        calls.downloadFile(fileId, DC_PING_PRIORITY, 0L, pingLen, false)
-                    }.getOrNull()
-                    if (result == null || result.errorMessage != null) {
-                        synchronized(this@StreamWarmup) {
-                            if (warmedDcsOwner == owner) warmedDcs.remove(dc)
+                    try {
+                        val result = runCatchingCancellable {
+                            calls.downloadFile(fileId, DC_PING_PRIORITY, 0L, pingLen, false)
+                        }.getOrNull()
+                        sent = result != null && result.errorMessage == null
+                    } finally {
+                        // A ping that failed or was cancelled warmed nothing: the data center stays unseen.
+                        if (!sent) {
+                            synchronized(this@StreamWarmup) {
+                                if (warmedDcsOwner == owner) warmedDcs.remove(dc)
+                            }
                         }
-                    } else {
-                        sent = true
                     }
                 }
             }

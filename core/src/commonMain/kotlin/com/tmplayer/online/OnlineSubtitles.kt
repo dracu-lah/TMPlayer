@@ -147,9 +147,13 @@ class OnlineSubtitles(
     /** Ends the session here and, as a courtesy, at OpenSubtitles. Never fails from the viewer's side. */
     suspend fun signOut() {
         val a = store.now
-        if (a.signedIn && !keyRefused(a)) { val _ = runCatchingCancellable { api.logout(a.token, a.host) } }
-        store.update {
-            it.copy(username = "", token = "", host = OpenSubtitlesApi.DEFAULT_HOST, allowed = 0, remaining = -1, resetAt = 0, expired = false)
+        try {
+            if (a.signedIn && !keyRefused(a)) { val _ = runCatchingCancellable { api.logout(a.token, a.host) } }
+        } finally {
+            // Also when the dialog that asked closes with the request on its way: the viewer said out.
+            store.update {
+                it.copy(username = "", token = "", host = OpenSubtitlesApi.DEFAULT_HOST, allowed = 0, remaining = -1, resetAt = 0, expired = false)
+            }
         }
     }
 

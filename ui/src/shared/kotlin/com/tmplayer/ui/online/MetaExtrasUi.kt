@@ -1,6 +1,7 @@
 package com.tmplayer.ui.online
 
 import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.overhang
@@ -714,7 +715,7 @@ fun MoreLikeThisRow(
                 if (back.done) return@LaunchedEffect
                 val placed = if (tv) runCatching { returnFocus.requestFocus() }.isSuccess else true
                 if (placed && back.claim()) {
-                    val _ = runCatchingCancellable { returnView.bringIntoView() }
+                    val _ = runCatchingInterruptible { returnView.bringIntoView() }
                     return@LaunchedEffect
                 }
             }

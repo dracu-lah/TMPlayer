@@ -1228,7 +1228,7 @@ private class PlayerSession(
         val own = styleThisVideo && hasMessage(item)
         val (chat, message) = item.chatId to item.messageId
         playerScope.launch {
-            val _ = runCatchingCancellable { if (own) settings.setVideoSubtitleStyle(chat, message, style) else settings.setSubtitleStyle(style) }.logFailure("PlayerScreen", "settings.setVideoSubtitleStyle")
+            val _ = runCatchingCancellable { if (own) settings.setVideoSubtitleStyle(chat, message, style) else settings.setSubtitleStyle(style) }.logFailure("PlayerScreen", if (own) "settings.setVideoSubtitleStyle" else "settings.setSubtitleStyle")
         }
     }
 

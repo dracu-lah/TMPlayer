@@ -25,7 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onPlaced
-import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
@@ -44,6 +44,9 @@ class JumpTarget {
     internal var placed by mutableStateOf(false)
     internal var flashes by mutableIntStateOf(0)
 
+    /** The scroll that shows the row; a test stands in for one the viewer interrupts. */
+    internal var bringRow: suspend () -> Unit = { bring.bringIntoView() }
+
     /**
      * Brings the row into view, focuses it when [focus] and lights it. In a lazy [list] the row
      * may not be composed yet, so the list is walked down a screen at a time until it is.
@@ -52,7 +55,7 @@ class JumpTarget {
         repeat(MAX_TRIES) {
             withFrameNanos { }
             if (placed) {
-                val _ = runCatchingCancellable { bring.bringIntoView() }
+                val _ = runCatchingInterruptible { bringRow() }
                 if (focus) { val _ = runCatching { this.focus.requestFocus() } }
                 flashes++
                 return

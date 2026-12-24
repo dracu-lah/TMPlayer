@@ -397,7 +397,7 @@ focusConfirm = true,
                         } else {
                             laterStore.remove(item.chatId, item.messageId)
                         }
-                    }.logFailure("MediaDetailSheet", "laterStore.add")
+                    }.logFailure("MediaDetailSheet", if (add) "laterStore.add" else "laterStore.remove")
                 }
                 com.tmplayer.ui.components.showMessage(context, if (add) s.detailWatchLaterAdded(item.title) else s.detailWatchLaterRemoved(item.title))
                 if (asMenu) onDismiss()
