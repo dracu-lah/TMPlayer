@@ -96,7 +96,7 @@ class FolderPageTest {
 
     @Test
     fun `the head names the folder and its actions ask for what they say`() = runComposeUiTest {
-        setContent { TmMaterialTheme { view(page()) } }
+        setContent { TmMaterialTheme(dark = true) { view(page()) } }
         onNodeWithText("Recipes").assertIsDisplayed()
         onNodeWithText("Play newest").assertIsDisplayed()
         onNodeWithText("2 chats").performClick()
@@ -108,7 +108,7 @@ class FolderPageTest {
 
     @Test
     fun `the search field narrows the videos and offers every chat when none match`() = runComposeUiTest {
-        setContent { TmMaterialTheme { view(page()) } }
+        setContent { TmMaterialTheme(dark = true) { view(page()) } }
         onNode(hasSetTextAction()).performTextInput("bowl")
         onNodeWithText("Glazing a bowl", substring = true).assertExists()
         onNodeWithText("Harbour walk", substring = true).assertDoesNotExist()
@@ -119,7 +119,7 @@ class FolderPageTest {
 
     @Test
     fun `an empty folder says so and offers no play`() = runComposeUiTest {
-        setContent { TmMaterialTheme { view(page(list = emptyList())) } }
+        setContent { TmMaterialTheme(dark = true) { view(page(list = emptyList())) } }
         onNodeWithText("No videos yet").assertIsDisplayed()
         onNodeWithText("Play newest").assertDoesNotExist()
         onNodeWithText("2 chats").assertIsDisplayed()
@@ -145,7 +145,7 @@ class FolderPageTest {
         val folders = listOf(ChatFolderSummary(5, "Recipes"), ChatFolderSummary(6, "Woodwork"))
         var picked: Int? = null
         setContent {
-            TmMaterialTheme { FolderSideList(folders, FolderMarks.of(folders), mapOf(5 to 14), selected = 5, onAll = {}, onFolder = { picked = it }) }
+            TmMaterialTheme(dark = true) { FolderSideList(folders, FolderMarks.of(folders), mapOf(5 to 14), selected = 5, onAll = {}, onFolder = { picked = it }) }
         }
         onNodeWithText("14").assertIsDisplayed()
         onNodeWithText("Woodwork").performClick()
