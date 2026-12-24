@@ -1052,7 +1052,8 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
 .detail-poster { position: absolute; left: 50%; top: max(56px, env(safe-area-inset-top)); height: calc(100% - 150px); aspect-ratio: 2 / 3; transform: translateX(-50%); object-fit: cover; border-radius: var(--r-m); box-shadow: 0 12px 32px rgba(0,0,0,.45); }
 /* A show's poster with no wide picture stands whole over a soft copy of itself (EdgeBackdrop's upright picture). */
 .detail-poster-soft { position: absolute; inset: -10%; width: 120%; height: 120%; object-fit: cover; filter: blur(40px); opacity: .55; transform: translateZ(0); }
-.detail-fade { position: absolute; inset: 0; background: linear-gradient(transparent 35%, color-mix(in srgb, var(--bg) 70%, transparent) 72%, var(--bg)); }
+/* Solid before the edge: a hero of a fraction of a pixel would else leave a line of the picture across the name. */
+.detail-fade { position: absolute; inset: 0; background: linear-gradient(transparent 35%, color-mix(in srgb, var(--bg) 70%, transparent) 72%, var(--bg) calc(100% - 2px)); }
 .detail-close {
   position: absolute; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 48px; height: 48px;
   display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; z-index: 4;
