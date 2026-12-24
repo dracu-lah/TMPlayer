@@ -36,6 +36,10 @@ object ArchiveWindows {
     }
 
     private suspend fun find(source: ZipSource, volumeSizes: List<Long>?, pieces: Int): Opened {
+        // A 7z is told by its first bytes whatever its name ("Name.001"): nothing here opens one.
+        if (ArchiveSniff.kindOf(source) == ArchiveSniff.Kind.SevenZip) {
+            return Opened.Refused(L.gridArchiveReason(ArchiveKind.SevenZip.label), retryable = false, endMissing = false)
+        }
         val verdict = if (volumeSizes == null) ZipArchive.inspect(source, pieces = pieces) else RarArchive.inspectVolumes(source, volumeSizes)
         val video = verdict.entry?.takeIf { verdict.kind == ZipVerdict.Kind.Playable }
             ?: return Opened.Refused(verdict.reason.orEmpty(), verdict.retryable, verdict.kind == ZipVerdict.Kind.EndMissing)
