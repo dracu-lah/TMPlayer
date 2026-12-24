@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.first
  *
  * A show is under way when Continue watching holds one of its episodes, or one is marked watched
  * ([shows]). The chats read are those the shows were watched in and the starred ones, at most
- * [MAX_CHATS], each a page of its newest videos, as [NewVideoAlerts] reads them. What is new is
+ * [MAX_CHATS], each read back to the last check ([NewestSince]), as [NewVideoAlerts] reads them. What is new is
  * per chat ([Diff.seen]): a chat seen for the first time only sets its mark. An episode counts
  * when it is past the furthest one watched in its season, or in a later season, and has not been
  * announced before ([toldKey]), so the same episode posted in two chats is said once. The kids lock
@@ -167,19 +167,20 @@ object EpisodeAlerts {
             .filter { KidsLock.allows(allowed, it) }
             .take(MAX_CHATS)
         val repository = ChatRepository(td)
+        val seen = settings.episodeSeenNow()
         val latest = HashMap<Long, List<MediaItem>>()
         val titles = HashMap<Long, String>()
         for (chatId in chats) {
             runCatchingCancellable {
                 titles[chatId] = td.getChat(chatId).valueOrNull?.title.orEmpty()
-                latest[chatId] = repository.mediaPage(chatId, pageSize = PAGE).items
+                latest[chatId] = NewestSince.read(repository, chatId, seen[chatId], PAGE)
             }.onFailure { Logger.w(TAG, "chat not checked: ${it.message}") }
         }
         // A clip does not ping: the alerts keep a floor of their own (SizeFilter.NOTIFY_MIN).
         val min = SizeFilter.notifyMin(settings.minSizeBytes.first())
         val max = settings.maxSizeBytes.first()
         val told = settings.episodeToldNow()
-        val diff = diff(chats, shows, settings.episodeSeenNow(), latest, titles, told.toSet()) {
+        val diff = diff(chats, shows, seen, latest, titles, told.toSet()) {
             SizeFilter.matches(it.sizeBytes, min, max)
         }
         // Only the chats read this time keep marks: one no longer watched or starred starts afresh.

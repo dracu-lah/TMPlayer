@@ -21,7 +21,7 @@ object NewVideoAlerts {
     /** The most starred chats one check looks at, newest star order aside. */
     const val MAX_CHATS = 24
 
-    /** Messages asked for per chat and kind of post: a check wants the newest few, no more. */
+    /** Messages asked for per chat, kind of post and page ([NewestSince] reads on where needed). */
     const val PAGE = 10
 
     /** The video titles quoted under one chat's notification. */
@@ -120,11 +120,11 @@ object NewVideoAlerts {
         val repository = ChatRepository(td)
         val latest = HashMap<Long, List<MediaItem>>()
         val titles = HashMap<Long, String>()
-        // One chat at a time: a small device has the memory for one page, not two dozen at once.
+        // One chat at a time: a small device has the memory for one chat's pages, not two dozen's.
         for (chatId in starred) {
             runCatchingCancellable {
                 titles[chatId] = td.getChat(chatId).valueOrNull?.title.orEmpty()
-                latest[chatId] = repository.mediaPage(chatId, pageSize = PAGE).items
+                latest[chatId] = NewestSince.read(repository, chatId, seen[chatId], PAGE)
             }.onFailure { Logger.w(TAG, "chat not checked: ${it.message}") }
         }
         // A clip does not ping: the alerts keep a floor of their own (SizeFilter.NOTIFY_MIN).
