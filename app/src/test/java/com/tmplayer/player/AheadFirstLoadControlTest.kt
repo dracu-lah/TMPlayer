@@ -77,8 +77,9 @@ class AheadFirstLoadControlTest {
     ): AheadFirstLoadControl {
         val delegate = DefaultLoadControl.Builder()
             .setAllocator(allocator)
-            .setBufferDurationsMs(15_000, 50_000, initialMs, AheadFirstLoadControl.REBUFFER_MS)
-            .setBufferDurationsMsForLocalPlayback(15_000, 50_000, initialMs, AheadFirstLoadControl.REBUFFER_MS)
+            // As the player builds it: the delegate asks for the least wait, the control decides the rest.
+            .setBufferDurationsMs(15_000, 50_000, initialMs, RebufferTarget.LEAST_MS.toInt())
+            .setBufferDurationsMsForLocalPlayback(15_000, 50_000, initialMs, RebufferTarget.LEAST_MS.toInt())
             .setTargetBufferBytes(targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
@@ -273,9 +274,11 @@ class AheadFirstLoadControlTest {
         control.onStall(2_000, 0, 0, 1f)
         assertEquals(8_000L, control.onStall(3_000, 0, 0, 1f))
 
+        // Filled as the player fills it: Media3 counts each player's bytes through its own allocator.
+        val mine = control.getAllocator(playerId)
         val held = ArrayList<androidx.media3.exoplayer.upstream.Allocation>()
         fun fill(bytes: Long) {
-            while (allocator.totalBytesAllocated < bytes) held.add(allocator.allocate())
+            while (mine.totalBytesAllocated < bytes) held.add(mine.allocate())
         }
         fill(target.toLong())
         for (ms in 0L..9_000L step 500L) {
@@ -284,7 +287,7 @@ class AheadFirstLoadControlTest {
         }
         fill(ceiling)
         assertTrue(control.shouldStartPlayback(params(bufferedMs = 1_500, rebuffering = true)))
-        held.forEach(allocator::release)
+        held.forEach(mine::release)
     }
 
     @Test
