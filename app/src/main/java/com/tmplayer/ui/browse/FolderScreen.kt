@@ -331,7 +331,7 @@ internal fun FolderScreen(
     }
     val title = { chatId: Long -> page.names[chatId].orEmpty() }
     val playFocus = remember { FocusRequester() }
-    val empty = !page.loading && page.videos.isEmpty() && page.failure == null
+    val empty = !page.loading && page.videos.isEmpty() && page.failure == null && !page.missed
 
     if (!touch) {
         LaunchedEffect(Unit) {
@@ -508,7 +508,7 @@ internal fun FolderScreen(
                             empty -> full("empty") {
                                 com.tmplayer.ui.components.BigEmpty(s.foldersNoVideos, icon = TmIcons.Video, takeFocus = false)
                             }
-                            videos.isEmpty() && page.failure == null -> full("filtered") {
+                            videos.isEmpty() && page.failure == null && !page.missed -> full("filtered") {
                                 FilterHidesAll(
                                     message = s.gridFilterHidesAll(page.videos.size, s.gridFilterUnwatched),
                                     onClear = { onUnwatched(false) },
@@ -525,6 +525,7 @@ internal fun FolderScreen(
                                 }
                             }
                         }
+                        if (page.missed) full("missed") { Note(s.chatsSomeNotLoaded) }
                         if (page.failure == null && page.full) full("older") { Note(s.foldersOlderInChats) }
                         if (page.chats.size >= com.tmplayer.data.FolderBook.MAX_MEMBERS) {
                             full("cut") { Note(s.foldersNewestFrom(page.chats.size)) }

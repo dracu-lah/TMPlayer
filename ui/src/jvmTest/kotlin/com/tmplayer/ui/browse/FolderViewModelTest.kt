@@ -199,6 +199,12 @@ class FolderViewModelTest {
         advanceUntilIdle()
         assertEquals(null, model.state.value.failure)
         assertFalse(model.state.value.more)
+        // The page says so: chat 2's videos are not all here.
+        assertTrue(model.state.value.missed)
+        source.failing.clear()
+        model.refresh()
+        advanceUntilIdle()
+        assertFalse(model.state.value.missed)
     }
 
     @Test
