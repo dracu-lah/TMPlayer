@@ -49,14 +49,15 @@ def _uleb(b, o):
 
 
 class Method:
-    __slots__ = ("index", "cls", "name", "proto", "units")
+    __slots__ = ("index", "cls", "name", "proto", "units", "registers")
 
-    def __init__(self, index, cls, name, proto, units):
+    def __init__(self, index, cls, name, proto, units, registers=0):
         self.index, self.cls, self.name, self.proto, self.units = index, cls, name, proto, units
+        self.registers = registers
 
 
 def methods(dex):
-    """The methods that have code: (index in method_ids, class, name, proto, size in code units)."""
+    """The methods that have code: (index in method_ids, class, name, proto, size in code units, registers)."""
     try:
         if dex[:4] != b"dex\n":
             raise BadInput("not a dex file")
@@ -107,9 +108,10 @@ def methods(dex):
                     index += delta
                     if not code:
                         continue
+                    (registers,) = struct.unpack_from("<H", dex, code)
                     (units,) = struct.unpack_from("<I", dex, code + 12)
                     cls, pro, name = struct.unpack_from("<HHI", dex, mo + 8 * index)
-                    out.append(Method(index, type_name(cls)[1:-1].replace("/", "."), string(name), proto(pro), units))
+                    out.append(Method(index, type_name(cls)[1:-1].replace("/", "."), string(name), proto(pro), units, registers))
         return out
     except (struct.error, IndexError, ValueError) as e:
         raise BadInput(f"broken dex file: {e}") from e

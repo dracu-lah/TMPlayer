@@ -35,7 +35,10 @@ elif line.startswith("dumpsys"):
 elif line.startswith("stat"):
     if mode == "unreadable":
         print("stat: Permission denied", file=sys.stderr); sys.exit(1)
-    print(size.read_text())
+    if line.endswith("base.vdex"):
+        print(os.environ.get("VDEX", "17500000"))
+    else:
+        print(os.environ.get("ODEX") if "ODEX" in os.environ else size.read_text())
 elif line.startswith("cmd package compile --reset") and mode == "no-reset":
     print("SecurityException: Only the system can clear all profile data", file=sys.stderr); sys.exit(255)
 elif line.startswith("cmd package compile -m"):
@@ -62,6 +65,39 @@ class TvInstallTest(unittest.TestCase):
     def calls(self):
         p = self.dir / "calls"
         return p.read_text() if p.exists() else ""
+
+    def check(self, mode="ok", **sizes):
+        self.dir = Path(tempfile.mkdtemp())
+        adb = self.dir / "adb"
+        adb.write_text(FAKE)
+        adb.chmod(adb.stat().st_mode | stat.S_IEXEC)
+        env = dict(os.environ, ADB=str(adb), PKG="com.tmplayer.test", FAKE=mode, **sizes)
+        return subprocess.run([str(SCRIPT), "--check", "tv"], env=env, capture_output=True, text=True, timeout=60)
+
+    def assert_read_only(self):
+        for line in self.calls().splitlines():
+            self.assertRegex(line, r"^shell (pm path|dumpsys package|stat) ")
+
+    def test_check_passes_compiled_code_and_changes_nothing(self):
+        r = self.check(ODEX="58412464")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn("odex 58412464 bytes, vdex 17500000 bytes", r.stdout)
+        self.assertIn("status=speed-profile", r.stdout)
+        self.assert_read_only()
+
+    def test_check_fails_uncompiled_code_although_status_says_speed_profile(self):
+        r = self.check(ODEX="370432", VDEX="19500000")
+        self.assertEqual(1, r.returncode)
+        self.assertIn("not compiled", r.stderr)
+        self.assert_read_only()
+
+    def test_check_never_takes_a_size_it_cannot_read_for_compiled(self):
+        self.assertEqual(1, self.check("unreadable").returncode)
+        for bad in ("", "garbage", "-1", "9" * 40):
+            for name in ("ODEX", "VDEX"):
+                r = self.check(**{"ODEX": "58412464", name: bad})
+                self.assertEqual(1, r.returncode, f"{name}={bad!r}: {r.stdout}")
+                self.assert_read_only()
 
     def test_dex_metadata_compiles(self):
         r = self.run_it("ok")

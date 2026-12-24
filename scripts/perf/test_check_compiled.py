@@ -34,12 +34,16 @@ def uleb(n):
             return bytes(out)
 
 
-def make_dex(classes):
-    """classes: {obfuscated class: [(method, code units)]}, every method ()V. Returns bytes."""
+def make_dex(classes, registers=None):
+    """classes: {obfuscated class: [(method, code units)]}, every method ()V. Returns bytes.
+
+    registers: {(class, method): count} for those that need more than one.
+    """
     strings = sorted({"V"} | {f"L{c};" for c in classes} | {m for ms in classes.values() for m, _ in ms})
     s = {v: i for i, v in enumerate(strings)}
     types = ["V"] + [f"L{c};" for c in classes]
     methods = [(types.index(f"L{c};"), s[m], units) for c, ms in classes.items() for m, units in ms]
+    needs = [(registers or {}).get((c, m), 1) for c, ms in classes.items() for m, _ in ms]
     header = 0x70
     string_ids = header
     type_ids = string_ids + 4 * len(strings)
@@ -57,9 +61,9 @@ def make_dex(classes):
         offsets.append(here())
         data.extend(uleb(len(v)) + v.encode() + b"\0")
     codes = []
-    for _, _, units in methods:
+    for (_, _, units), count in zip(methods, needs):
         codes.append(here())
-        data.extend(struct.pack("<HHHHII", 1, 1, 0, 0, 0, units))
+        data.extend(struct.pack("<HHHHII", count, 1, 0, 0, 0, units))
     defs = bytearray()
     index = 0
     for c, ms in classes.items():
@@ -130,8 +134,8 @@ class Files(unittest.TestCase):
         (self.dir / "mapping.txt").write_text(MAPPING)
         (self.dir / "rules.txt").write_text("HSPLcom/tmplayer/i18n/**;->**(**)**\nLcom/tmplayer/gone/**;\n")
 
-    def apk(self, classes=CLASSES, prof=None, **profile_args):
-        dex = make_dex(classes)
+    def apk(self, classes=CLASSES, prof=None, registers=None, **profile_args):
+        dex = make_dex(classes, registers)
         path = self.dir / "app.apk"
         with zipfile.ZipFile(path, "w") as z:
             z.writestr("classes.dex", dex)
@@ -181,8 +185,8 @@ class SizeTest(Files):
 
     def test_names_the_original_method_and_only_ours(self):
         found = size.oversized(self.big(), str(self.dir / "mapping.txt"))
-        self.assertEqual({"com.tmplayer.i18n.Translator.load": 9000,
-                          "com.tmplayer.i18n.Translator.select": 8001}, found)
+        self.assertEqual({"com.tmplayer.i18n.Translator.load": (9000, 1),
+                          "com.tmplayer.i18n.Translator.select": (8001, 1)}, found)
 
     def test_frames_r8_added_are_not_the_method(self):
         (self.dir / "moved.txt").write_text(
@@ -197,23 +201,57 @@ class SizeTest(Files):
         self.assertEqual(["com.tmplayer.ui.settings.SettingsScreenKt.SettingsScreen",
                           "kotlin.jvm.internal.TypeIntrinsics.run"], names)
 
-    def test_the_list_may_only_shrink(self):
-        found = {"com.tmplayer.A.a": 9000}
-        self.assertEqual([], size.failures(found, {"com.tmplayer.A.a"}))
-        self.assertEqual(1, len(size.failures(found, set())))
-        self.assertEqual(["com.tmplayer.B.b: fits now, take it off the list"],
-                         size.failures(found, {"com.tmplayer.A.a", "com.tmplayer.B.b"}))
+    def test_an_unlisted_method_over_255_registers_fails(self):
+        apk = self.apk(registers={("a", "x"): 256, ("b", "x"): 255})
+        found = size.oversized(apk, str(self.dir / "mapping.txt"))
+        self.assertEqual({"com.tmplayer.i18n.Translator.load": (10, 256)}, found)
+        self.assertEqual(1, len(size.failures(found, {})))
 
-    def test_the_checked_in_list_holds_no_new_name(self):
+    def test_a_listed_method_has_a_ceiling_for_units_and_registers(self):
+        allow = {"com.tmplayer.A.a": (9000, 250)}
+        self.assertEqual([], size.failures({"com.tmplayer.A.a": (9000, 250)}, allow))
+        self.assertEqual(["com.tmplayer.A.a: 9001 code units, over its ceiling of 9000"],
+                         size.failures({"com.tmplayer.A.a": (9001, 250)}, allow))
+        self.assertEqual(["com.tmplayer.A.a: 251 registers, over its ceiling of 250"],
+                         size.failures({"com.tmplayer.A.a": (9000, 251)}, allow))
+
+    def test_the_list_may_only_shrink(self):
+        found = {"com.tmplayer.A.a": (9000, 20)}
+        allow = {"com.tmplayer.A.a": (9000, 20)}
+        self.assertEqual(1, len(size.failures(found, {})))
+        self.assertEqual(["com.tmplayer.B.b: fits now, take it off the list"],
+                         size.failures(found, dict(allow, **{"com.tmplayer.B.b": (9000, 20)})))
+
+    def test_a_list_line_that_does_not_parse_is_refused(self):
+        listed = self.dir / "allow.txt"
+        listed.write_text("# a comment\n\ncom.tmplayer.A.a 9000 250\n")
+        self.assertEqual({"com.tmplayer.A.a": (9000, 250)}, size.allowed(listed))
+        for bad in ("com.tmplayer.A.a", "com.tmplayer.A.a 9000", "a b c", "a 1 -2", "a 1 2 3",
+                    "a 1 " + "9" * 30, "a 1 2\na 1 2", "\x00junk"):
+            listed.write_text(bad)
+            with self.assertRaises(dexread.BadInput, msg=repr(bad)):
+                size.allowed(listed)
+        listed.write_bytes(b"\xff\xfe")
+        with self.assertRaises(dexread.BadInput):
+            size.allowed(listed)
+        apk = self.apk()
+        listed.write_text("junk")
+        self.assertEqual(2, size.main([apk, str(self.dir / "mapping.txt"), str(listed)]))
+
+    def test_the_checked_in_list_holds_no_new_name_and_no_higher_ceiling(self):
         first = {
-            "com.tmplayer.MainActivityKt.Root", "com.tmplayer.ui.settings.SettingsScreenKt.SettingsScreen",
-            "com.tmplayer.ui.downloads.DownloadsScreenKt.DownloadsScreen",
-            "com.tmplayer.ui.browse.BrowseScreenKt.BrowseScreen", "com.tmplayer.data.ResumeSync.run",
+            "com.tmplayer.MainActivityKt.Root": (13700, 250),
+            "com.tmplayer.data.ResumeSync.run": (14750, 360),
+            "com.tmplayer.ui.downloads.DownloadsScreenKt.DownloadsScreen": (11500, 255),
+            "com.tmplayer.ui.settings.SettingsScreenKt.SettingsScreen": (11300, 306),
+            "com.tmplayer.ui.browse.BrowseScreenKt.BrowseScreen": (10400, 255),
             # Over 8,000 too when the gate was written, though under Android's own 10,000.
-            "com.tmplayer.player.StreamWarmup.run",
+            "com.tmplayer.player.StreamWarmup.run": (8400, 255),
         }
-        listed = size.allowed(size.ALLOW)
-        self.assertLessEqual(listed, first)
+        for name, (units, registers) in size.allowed(size.ALLOW).items():
+            self.assertIn(name, first)
+            self.assertLessEqual(units, first[name][0], name)
+            self.assertLessEqual(registers, first[name][1], name)
 
     def test_garbage_mapping_is_refused(self):
         (self.dir / "bad.txt").write_bytes(b"\x00\xff\n# {nope\n")

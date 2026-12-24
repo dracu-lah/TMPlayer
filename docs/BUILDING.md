@@ -270,14 +270,21 @@ If it is smooth there, it is smooth everywhere. An Android TV emulator (API 28 o
 `adb install -r` on Android 9 compiles with an empty profile and `dumpsys package` still says
 `status=speed-profile`, so never read "compiled" from the status. Install a build you will measure
 with `scripts/perf/tv-install.sh SERIAL APK`: it installs with the APK's own dex metadata and fails
-unless the odex is larger than after a compile with no profile. Every bench script calls it.
+unless the odex is larger than after a compile with no profile. Every bench script calls
+`PKG=name scripts/perf/tv-install.sh --check SERIAL` before its first number: it installs nothing
+and fails unless `base.odex` is larger than `base.vdex`.
 
 Two checks read the minified APK and R8's `mapping.txt` (`app/build/outputs/mapping/<variant>/`):
 
 ```sh
 scripts/perf/check-profile.py APK MAPPING app/src/main/baseline-prof.txt  # share per package
-scripts/perf/check-method-size.py APK MAPPING                             # methods too large to compile
+scripts/perf/check-method-size.py APK MAPPING                             # methods too large to compile or load
 ```
+
+The second runs by itself after `assemblePreview` (`checkPreviewMethodSize`) and in the release
+workflow. It fails on a `com.tmplayer` method over 8,000 code units or 255 registers, unless
+`method-size-allow.txt` lists it with a ceiling for both. Ceilings only go down. It does not replace
+starting each preview APK once.
 
 The baseline rules are written by hand, and `baselineProfiles/startup-prof.txt` takes exact class
 names only. There is no generator module: a Macrobenchmark `:baselineprofile` module needs an
