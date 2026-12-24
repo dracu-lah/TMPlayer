@@ -564,7 +564,8 @@ object HomeCache {
                     val order = readKeys(MAX_LIST_ITEMS)
                     layout = HomeLayout(carousel = carousel, order = order, off = readKeys(MAX_LIST_ITEMS).toSet())
                 }
-                cardsLandscape = when (reader.readByte().toInt()) {
+                // A file without the byte, or with one this build does not know: not known, so Portrait.
+                cardsLandscape = when (if (reader.hasRemaining()) reader.readByte().toInt() else CARDS_UNKNOWN) {
                     CARDS_PORTRAIT -> false
                     CARDS_LANDSCAPE -> true
                     else -> null

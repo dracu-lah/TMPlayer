@@ -95,7 +95,9 @@ class HomeCacheDrawnTest {
         // The tail: hero there (1), its count (4 bytes), no layout (1), the card shape (1).
         val lying = bytes.copyOf().also { ByteBuffer.wrap(it).putInt(it.size - 6, Int.MAX_VALUE) }
         assertNull(read(checksummed(lying)))
-        for (cut in 1..6) assertNull(read(checksummed(bytes.copyOf(bytes.size - cut))))
+        // One byte short is a file from before the card shape was written: it opens, shape not known.
+        assertNull(read(checksummed(bytes.copyOf(bytes.size - 1)))!!.cardsLandscape)
+        for (cut in 2..6) assertNull(read(checksummed(bytes.copyOf(bytes.size - cut))))
     }
 
     @Test

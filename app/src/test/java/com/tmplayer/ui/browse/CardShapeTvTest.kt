@@ -51,7 +51,6 @@ import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -150,7 +149,8 @@ class CardShapeTvTest {
         assertTrue("$top..$bottom inside ${outer.top}..${outer.bottom}", top >= outer.top && bottom <= outer.bottom + 0.5f)
         val layout = mutableListOf<TextLayoutResult>()
         text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-        assertFalse("cut in height", layout.first().didOverflowHeight)
+        // Not didOverflowHeight, which is also true of a line cut short with an ellipsis, as the label may be.
+        assertTrue("cut in height", text.size.height + 0.5f >= layout.first().multiParagraph.height)
         assertEquals("one line", 1, layout.first().lineCount)
     }
 
@@ -195,7 +195,8 @@ class CardShapeTvTest {
         val columns = (0 until 8).count { top(it) == top(0) }
         assertTrue("wide cards across: $columns", columns in 3..5)
         val first = rule.onAllNodes(tile(0)).fetchSemanticsNodes().first().boundsInRoot
-        assertEquals(16f / 9f, first.width / first.height, 0.05f)
+        // The tile is the art and its line of facts, so wider than tall; a 2:3 one is about half as wide as tall.
+        assertTrue("a wide tile: ${first.width} x ${first.height}", first.width > first.height * 1.2f)
 
         fun press(key: Key) {
             rule.onAllNodes(isRoot())[0].performKeyInput { pressKey(key) }

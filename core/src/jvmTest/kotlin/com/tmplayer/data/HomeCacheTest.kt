@@ -319,8 +319,8 @@ class HomeCacheTest {
     private fun olderFrame(bytes: ByteArray, version: Byte, without: Byte): ByteArray {
         val marker = byteArrayOf(0, 0, 0, without)
         val at = (9..bytes.size - 4).single { i -> bytes.copyOfRange(i, i + 4).contentEquals(marker) }
-        // Nor did it write version 7's last two bytes (no pages, no layout).
-        val old = bytes.copyOfRange(0, at) + bytes.copyOfRange(at + 4, bytes.size - 2)
+        // Nor did it write version 7's last three bytes (no pages, no layout, no card shape).
+        val old = bytes.copyOfRange(0, at) + bytes.copyOfRange(at + 4, bytes.size - 3)
         old[4] = version
         var sum = -0x7ee3623b
         for (i in 9 until old.size) sum = (sum xor (old[i].toInt() and 0xFF)) * 0x01000193
