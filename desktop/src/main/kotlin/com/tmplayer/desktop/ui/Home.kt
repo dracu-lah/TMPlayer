@@ -771,10 +771,14 @@ private fun RowPage(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false)
             val fedEntries = fed?.entries
-            // Laid out once for the row, not again as each card's art or a new width arrives.
-            val moreEntries = remember(row) { if (row is HomeRow.Chat) SeriesShelf.arrange(row.more) else emptyList() }
+            // Laid out once for the row and the viewer's corrections, not again as each card's art
+            // or a new width arrives.
+            val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+            val moreEntries = remember(row, corrections) {
+                if (row is HomeRow.Chat) SeriesShelf.arrange(row.more, corrections) else emptyList()
+            }
             // Each kind of card in its own grid, a row of cells at a time, so the grid stays lazy.
-            val sections: List<Pair<Dp, List<Pair<String, @Composable () -> Unit>>>> = remember(row, art, sizes, fedEntries) {
+            val sections: List<Pair<Dp, List<Pair<String, @Composable () -> Unit>>>> = remember(row, art, sizes, fedEntries, moreEntries) {
                 when (row) {
                     is HomeRow.Continue -> listOf(
                         sizes.wide to (row.records + row.more).map { record ->
