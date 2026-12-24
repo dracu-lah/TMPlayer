@@ -191,7 +191,7 @@ fun MediaDetailScreen(
     val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
     val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
     val source = remember(item.id, art, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art, largeFileId = art.largeCoverFileId) }
-    val page = DetailPage(item, chatTitle, watched, finished, rows, meta, extras, source, firstAction, onOpenItem, bookmarks, onOpenBookmark, onPickCopy?.let { pick -> { copy: MediaItem -> visit.picking(); pick(copy) } }, copyStarted, metaState, extrasState, visit.key)
+    val page = DetailPage(item, chatTitle, watched, finished, rows, meta, extras, source, firstAction, onOpenItem, bookmarks, onOpenBookmark, onPickCopy?.let { pick -> { copy: MediaItem -> visit.picking(); pick(copy) } }, copyStarted, metaState, extrasState, visit.key, rememberChatVersions(item))
     // Decided on the first frame and kept for the visit, the phone turned included.
     val holds = rememberHolds(page, firstPaint)
     val scroll = rememberScrollState()
@@ -324,6 +324,8 @@ private class DetailPage(
     val extrasState: MetaState<MetaExtras>,
     /** [CopyVisit.key]: what the focus and the scroll start over for. */
     val visitKey: String,
+    /** [item] with the versions the chat search added ([rememberChatVersions]); only the versions list reads it. */
+    val versioned: MediaItem,
 )
 
 /**
@@ -440,11 +442,13 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes))
-                    Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
+                    Versions(if (page.item.versions.size > 1) page.versioned else page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
                     TelegramQualityLine(page.item)
                 }
                 Spacer(Modifier.height(if (tv) 8.dp else 4.dp))
             }
+            // Found by the search after the page was up, where the block above had no list.
+            if (!tvRow && page.item.versions.size <= 1) Versions(page.versioned, page.onPickCopy, page.chatTitle, page.copyStarted)
             Box(Modifier.widthIn(max = 720.dp)) { DetailBookmarks(page.bookmarks, page.onOpenBookmark) }
             BelowTheFold(page, holds, unmatched = unmatched, includeInlineFacts = tv && !unmatched, episodesModifier = Modifier.bringIntoViewRequester(episodes), seasonsFirst = tvRow)
             QuietAttributionFooter(page)
@@ -503,9 +507,9 @@ private fun TvHeader(page: DetailPage, holds: Holds, unmatched: Boolean, episode
         // Two lines of story are 8 dp taller than the design's box for them.
         Spacer(Modifier.height(if (story) 8.dp else 16.dp))
         Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes))
-        if (page.item.versions.size > 1 || page.item.qualities.isNotEmpty()) {
+        if (page.versioned.versions.size > 1 || page.item.qualities.isNotEmpty()) {
             Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
+                Versions(page.versioned, page.onPickCopy, page.chatTitle, page.copyStarted)
                 TelegramQualityLine(page.item)
             }
         }
@@ -593,9 +597,9 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
                 FactsBlock(page, holds, centered = centered)
                 Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), centered = centered)
                 // Neither line, no empty slot, which would read as a double gap.
-                if (page.item.versions.size > 1 || page.item.qualities.isNotEmpty()) {
+                if (page.versioned.versions.size > 1 || page.item.qualities.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Versions(page.item, page.onPickCopy, page.chatTitle, page.copyStarted)
+                        Versions(page.versioned, page.onPickCopy, page.chatTitle, page.copyStarted)
                         TelegramQualityLine(page.item)
                     }
                 }

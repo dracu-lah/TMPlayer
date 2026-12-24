@@ -339,8 +339,9 @@ fun WideDetailPanel(
                 }
             }
         }
+        val versioned = rememberChatVersions(item)
         val copiesBlock: @Composable () -> Unit = {
-            Versions(item, onPickCopy, chatTitle, copyStarted)
+            Versions(versioned, onPickCopy, chatTitle, copyStarted)
             TelegramQualityLine(item)
             DetailBookmarks(bookmarks, onOpenBookmark)
         }
