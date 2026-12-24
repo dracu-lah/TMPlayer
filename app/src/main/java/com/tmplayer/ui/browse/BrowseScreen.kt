@@ -757,6 +757,9 @@ internal fun BrowseScreen(
     val fromHomeFolder = tab.onChatsPage && HomeFolderReturn.opened != null && !starMode
     // A television's is under its bar's handlers, which would otherwise take it first.
     BackHandler(enabled = fromHomeFolder && isTouch()) { backToFolderTile() }
+    // Home does not wait for the chat list (HX8): with rows of its own (its cached copy, its starred
+    // and found chats) it is drawn, under the TV's bar, while the list is still on its way.
+    val savedHomeDrawn = state is UiState.Loading && homeRows.isNotEmpty()
     val paneOf: @Composable (BrowseSection) -> Unit = { tab ->
         val showsContinue = tab.listsVideos && historyTab == HistoryTab.Continue
         val showsWatched = tab.listsVideos && historyTab == HistoryTab.Watched
@@ -765,9 +768,7 @@ internal fun BrowseScreen(
         // error or an empty list has nothing more on its way, so it goes at once.
         val homeComing = tab.isHome && (state is UiState.Loading || state is UiState.Content)
         LaunchedEffect(homeComing) { if (!homeComing) HomeFirstPaint.markReady() }
-        // Home does not wait for the chat list (HX8): with rows of its own (its cached copy, its
-        // starred and found chats) it is drawn while the list is still on its way.
-        val paneState = if (tab.isHome && state is UiState.Loading && homeRows.isNotEmpty()) UiState.Content(BrowseData(emptyList(), account)) else state
+        val paneState = if (tab.isHome && savedHomeDrawn) UiState.Content(BrowseData(emptyList(), account)) else state
         androidx.compose.runtime.CompositionLocalProvider(LocalJustStarred provides justStarred) {
         StateScaffold(
             paneState,
@@ -1341,7 +1342,7 @@ internal fun BrowseScreen(
         ) {
             // Home runs up under the bar, its carousel's picture with it; every other page, and
             // Home while it loads, starts below the bar.
-            val underBar = homeShown && state is UiState.Content
+            val underBar = homeShown && (state is UiState.Content || savedHomeDrawn)
             // The asked refresh's status (WP-40, LS-03): Updating after the menu's Refresh, or after 3 s of an automatic
             // one, then Up to date for 2 s after a pressed one (WP-93); a failure the viewer asked to see is said as words
             // for 6 s (F-02), and Try again is the page foot's line. It is drawn by the top bar in its one status slot

@@ -590,8 +590,9 @@ internal fun HomePane(
                 },
             ),
     ) {
-        // Fixed from the window alone, so it is the same before and after the pages arrive.
-        val carouselHeight = if (touch) featuredHeight(maxWidth, maxHeight - under) + under else tvFeaturedHeight(maxHeight)
+        // Fixed from the window alone, so it is the same before and after the pages arrive. A
+        // television takes the window's own height: the pane's is measured a frame later.
+        val carouselHeight = if (touch) featuredHeight(maxWidth, maxHeight - under) + under else tvFeaturedHeight(with(density) { windowSize.height.toDp() })
         val carouselPx = with(density) { carouselHeight.roundToPx() }
         // In touch landscape the shell's floating account picture sits at the top end corner over
         // the rows' vertical band (T2.12): give rows the same ACCOUNT_ROOM end clearance the bars
