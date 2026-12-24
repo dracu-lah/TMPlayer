@@ -2,6 +2,7 @@
 import { t } from '../i18n'
 import type { Tile } from '../tg/types'
 import { isFilmTile } from '../ui/searchPalette'
+import { factsLine } from '../ui/dot'
 import { askOf } from './posters'
 import { CardArt, tileCard } from './VideoList'
 
@@ -23,7 +24,7 @@ export function SearchTopCard(props: { tile: Tile; on?: boolean; focusable?: boo
                 <span class="search-top-meta">
                     <span class="search-top-kind">{kind()}</span>
                     <span class="search-top-title">{card().title}</span>
-                    {card().facts ? <span class="search-top-facts">{card().facts}</span> : null}
+                    {card().facts ? <span class="search-top-facts">{factsLine(card().facts)}</span> : null}
                 </span>
             </button>
             <button type="button" class="primary search-top-play" tabindex={tab()} onClick={() => props.onPlay()}>
