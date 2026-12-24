@@ -332,11 +332,11 @@ export function storageOfWorker(workerName: string, test = false): string {
 
 /**
  * Keys of `tmplayer-app` every profile shares (core's AccountKeys.DEVICE): Settings' object (theme,
- * sizes, sort, Home's rows, rewind), the player's switches, speeds by show, the copy habit and the
+ * sizes, sort, Home's rows, rewind), which upgraded groups those rows followed, the player's switches, speeds by show, the copy habit and the
  * online subtitle setup. Every other key is the profile's own: a key nobody classed stays private.
  */
 const DEVICE_KEYS = new Set(['settings', 'copyhabit'])
-const DEVICE_PREFIXES = ['speed:', 'player:', 'secret:']
+const DEVICE_PREFIXES = ['speed:', 'player:', 'secret:', 'carried:']
 
 export const isDeviceKey = (key: string) => DEVICE_KEYS.has(key) || DEVICE_PREFIXES.some((p) => key.startsWith(p))
 

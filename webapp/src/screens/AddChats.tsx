@@ -16,7 +16,7 @@ import { useBeforeLeave, useNavigate, useSearchParams } from '@solidjs/router'
 import { Search01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { call } from '../tg/rpc'
 import { t } from '../i18n'
-import { addedChats, addedMode, follows, setAddedChats, setFollows, setStarred, starredIds, type AddedChat } from '../store'
+import { addedChats, addedMode, carriedAdded, follows, setAddedChats, setFollows, setStarred, starredIds, type AddedChat } from '../store'
 import { back, me } from '../session'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
@@ -168,6 +168,15 @@ export function AddChats() {
             if (!touchedAll) setAllChats(startAll)
             setSeededNow(true)
         }
+    })
+    // A group upgraded while the picker was open: its tick follows, so Done keeps the supergroup.
+    createEffect(() => {
+        const carried = carriedAdded()
+        if (!seededNow()) return
+        const add = untrack(() => [...carried].filter(([old, next]) => ticked().has(old) && !ticked().has(next) && !unticked().has(next)).map(([, next]) => next))
+        if (!add.length) return
+        start = new Set([...start, ...add])
+        setTicked(new Set([...untrack(ticked), ...add]))
     })
     createEffect(() => {
         if (!seededNow() || !fresh || freshSeeded || !savedId(list())) return

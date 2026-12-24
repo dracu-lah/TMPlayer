@@ -364,6 +364,13 @@ if (flags.has('links')) {
     dialogs.splice(1, 0, linkRoom, backRoom, sealedRoom)
 }
 
+// `upgraded`: a basic group Telegram upgraded to a supergroup, both listed, linked by the old raw chat's migratedTo.
+if (flags.has('upgraded')) {
+    const oldYard = peer(-600, 'Old Yard', 'chat', { raw: { _: 'chat', id: 600, migratedTo: { _: 'inputChannel', channelId: 900, accessHash: 1 } } })
+    const newYard = peer(-1000000000900, 'New Yard', 'chat', { raw: { _: 'channel', id: 900 } })
+    dialogs.splice(1, 0, oldYard, newYard)
+}
+
 // `forums`: three groups with topics turned on, among the first chats of the list (/chat/-1010 to -1012), for the search by topic name.
 // Course Hub has a topic of two videos ("☕ Café Lessons"), one with none ("Lessons archive", closed), one of files only,
 // a pinned General and one with no title; Language Club has two small topics; Outside Forum is for the added-chats test.
