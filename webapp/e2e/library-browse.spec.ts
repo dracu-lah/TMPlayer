@@ -80,7 +80,7 @@ test('Year and Genre come from the answers the cards asked for, on the chat and 
         const url = new URL(route.request().url())
         if (url.pathname !== '/tmdb/poster') return route.fulfill({ status: 404 })
         const year = Number(url.searchParams.get('y')) || 2000
-        return route.fulfill({ json: { match: true, id: String(year), kind: 'film', title: `Paper Kite ${year}`, year, poster: null, genreIds: [35] } })
+        return route.fulfill({ json: { match: true, id: String(year), kind: 'film', title: `Paper Kite ${year}`, year, poster: null, overview: '', genreIds: [35] } })
     })
     await page.setViewportSize({ width: 1280, height: 4000 })
     await page.goto('/chats')
@@ -94,7 +94,7 @@ test('Year and Genre come from the answers the cards asked for, on the chat and 
         await expect(page.getByRole('group', { name: 'Genre' })).toBeVisible({ timeout: 1000 })
     }).toPass({ timeout: 20_000 })
     await expect(page.getByRole('group', { name: 'Year' })).toBeVisible()
-    await page.getByRole('group', { name: 'Year' }).getByRole('menuitemradio', { name: '2005' }).click()
+    await page.getByRole('group', { name: 'Year' }).getByRole('menuitemradio', { name: '2015' }).click()
     await expect(page.getByRole('link', { name: /Paper Kite/ })).toHaveCount(1)
 
     await goInApp(page, '/search')
