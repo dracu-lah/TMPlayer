@@ -111,7 +111,8 @@ class ManifestCrashGuardsTest {
     }
 
     @Test
-    @Config(sdk = [34])
+    // Below Android 12: the still icon. Android 12 and later are SplashHandOverTest's.
+    @Config(sdk = [30])
     fun `the splash theme is the soft white ground, the still mark, and hands over to the app theme`() {
         val theme = context.resources.newTheme()
         theme.applyStyle(R.style.Theme_TMPlayer_Starting, true)
@@ -155,7 +156,7 @@ class ManifestCrashGuardsTest {
         // (192 dp) that Android 12 cuts a splash icon to.
         assertTrue(icon.contains("""android:width="288dp""""))
         assertTrue(icon.contains("""android:viewportWidth="108""""))
-        // No animation: a still vector, no animated-vector or objectAnimator anywhere.
+        // This one is still; Android 12 and later get splash_icon_start over it.
         assertFalse(icon.contains("animated-vector"))
         assertFalse(icon.contains("objectAnimator"))
     }
