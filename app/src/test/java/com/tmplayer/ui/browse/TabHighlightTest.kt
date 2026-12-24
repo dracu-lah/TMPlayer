@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -76,17 +77,17 @@ class TabHighlightTest {
     }
 
     @Test
-    fun theEdgeAheadArrivesAt100AndTheOneBehindAt230() {
+    fun theEdgeAheadArrivesAt100AndTheOneBehindAt220() {
         assertEquals(chats.right, TabHighlight.travel(home, chats, 100f).right, 0.01f)
         assertTrue(TabHighlight.travel(home, chats, 100f).left < chats.left - 1f)
-        assertEquals(chats, TabHighlight.travel(home, chats, 230f))
+        assertEquals(chats, TabHighlight.travel(home, chats, 220f))
     }
 
     @Test
     fun goingTheOtherWayTheLeftEdgeLeads() {
         val mid = TabHighlight.travel(chats, home, 50f)
         assertTrue((chats.left - mid.left) / chats.left > (chats.right - mid.right) / (chats.right - home.right) + 0.2f)
-        assertEquals(home, TabHighlight.travel(chats, home, 230f))
+        assertEquals(home, TabHighlight.travel(chats, home, 220f))
     }
 
     private val highlight = TabHighlight()
@@ -139,6 +140,35 @@ class TabHighlightTest {
     private fun rect(): Rect = compose.runOnUiThread { highlight.rect()!! }
 
     private fun settle(to: String?) = go(to, 1_000)
+
+    /** With WRITE_SHOTS=1 the travel's frames, and the rest after it, go to `design/motion-2026-12-24/tabs/`. */
+    private fun film(name: String, effects: Effects) {
+        open(effects)
+        settle("a")
+        var at = 0L
+        val times = listOf(0L, 32, 64, 96, 128, 160, 224, 400)
+        go("c")
+        val frames = times.map { time ->
+            compose.mainClock.advanceTimeBy(time - at)
+            at = time
+            compose.onNodeWithTag("bar").captureToImage().asAndroidBitmap()
+        }
+        assertEquals(Rect(200f, 0f, 300f, 40f), rect())
+        if (System.getenv("WRITE_SHOTS") != "1") return
+        val width = frames.first().width
+        val height = frames.first().height
+        val strip = android.graphics.Bitmap.createBitmap(width, height * frames.size + 4 * (frames.size - 1), android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(strip)
+        frames.forEachIndexed { i, frame -> canvas.drawBitmap(frame, 0f, i * (height + 4f), null) }
+        val dir = java.io.File("../design/motion-2026-12-24/tabs").apply { mkdirs() }
+        java.io.File(dir, "$name.png").outputStream().use { strip.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun filmAtFull() = film("tv-full-0-32-64-96-128-160-224-400ms", Effects.Full)
+
+    @Test
+    fun filmAtSubtle() = film("tv-subtle-0-32-64-96-128-160-224-400ms", Effects.Subtle)
 
     @Test
     fun atFullThePillTravels() {

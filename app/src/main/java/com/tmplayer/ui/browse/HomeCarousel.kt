@@ -3,7 +3,6 @@ package com.tmplayer.ui.browse
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -221,7 +220,7 @@ internal fun FeaturedCarousel(
                     // Outside this effect, which starts again the moment the page has changed.
                     scope.launch {
                         arriving.snapTo(if (motion.pictureMs > 0) CUT_FADE_FROM else 1f)
-                        if (motion.pictureMs > 0) arriving.animateTo(1f, tween(motion.pictureMs, easing = Motion.Standard))
+                        if (motion.pictureMs > 0) arriving.animateTo(1f, Motion.settle(motion.pictureMs))
                     }
                     pager.scrollToPage(next)
                 } else {

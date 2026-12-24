@@ -115,8 +115,8 @@ internal fun ChipSliderBox(modifier: Modifier = Modifier, content: @Composable (
                 shown.animateTo(1f, Motion.fade(motion))
             } else {
                 coroutineScope {
-                    launch { x.animateTo(rect.left, Motion.PillSlide) }
-                    launch { width.animateTo(rect.width, Motion.PillSlide) }
+                    launch { x.animateTo(rect.left, Motion.highlight(motion)) }
+                    launch { width.animateTo(rect.width, Motion.highlight(motion)) }
                     launch { shown.animateTo(1f, Motion.standard(Motion.Fast)) }
                 }
             }
