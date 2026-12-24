@@ -30,17 +30,17 @@ import com.tmplayer.data.Thumbnails
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun rememberAheadWindow(column: Boolean = false): LazyLayoutCacheWindow {
+private fun rememberAheadWindow(column: Boolean = false, behindFraction: Float = 0.3f): LazyLayoutCacheWindow {
     val light = Thumbnails.light
     val tv = com.tmplayer.ui.theme.Motion.television
-    return remember(light, tv, column) {
+    return remember(light, tv, column, behindFraction) {
         // A television composes a quarter of a screen ahead along a row and nothing behind: a
         // screen ahead composed three more rows of sixteen tiles each as Home opened, and their
         // pictures and lookups queued in front of the ones on screen. Down a column it keeps the
         // next row (a little over half a screen) composed while the remote rests, and the one
         // just left: composing a row of seven tiles in the frame the remote moved cost the 1 GB
         // stick 80 to 130 ms, the one hitch left on Home (2026-10-23).
-        if (tv && column) LazyLayoutCacheWindow(aheadFraction = 0.6f, behindFraction = 0.3f)
+        if (tv && column) LazyLayoutCacheWindow(aheadFraction = 0.6f, behindFraction = behindFraction)
         else if (tv) LazyLayoutCacheWindow(aheadFraction = 0.25f, behindFraction = 0f)
         else if (light) LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.25f)
         else LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 0.5f)
@@ -54,8 +54,10 @@ fun rememberAheadListState(
     initialFirstVisibleItemIndex: Int = 0,
     initialFirstVisibleItemScrollOffset: Int = 0,
     column: Boolean = false,
+    /** How far behind a television's column keeps composed, in screens; read with [column] only. */
+    behindFraction: Float = 0.3f,
 ): LazyListState =
-    rememberLazyListState(rememberAheadWindow(column), initialFirstVisibleItemIndex, initialFirstVisibleItemScrollOffset)
+    rememberLazyListState(rememberAheadWindow(column, behindFraction), initialFirstVisibleItemIndex, initialFirstVisibleItemScrollOffset)
 
 /** [rememberLazyGridState] that composes a screen ahead: for a chat's grid of videos. */
 @OptIn(ExperimentalFoundationApi::class)

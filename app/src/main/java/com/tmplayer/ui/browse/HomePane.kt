@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -430,7 +431,9 @@ internal fun HomePane(
     val seeAllRow = seeAllKey?.let { key -> rows.firstOrNull { it.key == key && (it is HomeRow.Recent || it is HomeRow.FolderVideos) } }
     // The row whose tiles the remote goes back to once its page closes.
     var returnTo by remember { mutableStateOf<String?>(null) }
-    val listState = com.tmplayer.ui.components.rememberAheadListState(column = true)
+    // More behind than a chat's grid: on the way up to the hero the row under the peeking one stays
+    // composed also when it is a tall poster row (a little over the window's 0.3).
+    val listState = com.tmplayer.ui.components.rememberAheadListState(column = true, behindFraction = 0.6f)
     // Home pressed again on the bar: back to the top, the featured carousel whole.
     ScrollToTopOnReselect(TouchDestination.Home) { animate -> listState.toTop(animate) }
     // Back from Home's rows to the TV top bar: the same, as Home looks when it opens.
@@ -854,6 +857,7 @@ internal fun HomePane(
                     }
                     if (carousel) {
                         if (!touch) item(key = FEATURED_KEY, contentType = FEATURED_KEY) {
+                            KeepHeroComposed(paneShown)
                             TvFeaturedCarousel(
                                 picks = featured,
                                 height = carouselHeight,
@@ -878,7 +882,7 @@ internal fun HomePane(
                                         // Up from the first row, which moved Home up to stand whole,
                                         // brings the carousel back whole, picture and title.
                                         if (focusedSpot[0] != FEATURED_KEY && (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)) {
-                                            scope.launch { listState.scrollToItem(0) }
+                                            scope.launch { listState.backToHero(heroAt = if (topNotice != null) 1 else 0) }
                                         }
                                         focusedSpot[0] = FEATURED_KEY
                                         HomeFocusMemory.spot = FEATURED_KEY
@@ -946,7 +950,10 @@ internal fun HomePane(
                         }
                     }
                     val rowsOf: androidx.compose.foundation.lazy.LazyListScope.(List<HomeRow>) -> Unit = { part ->
-                    items(part, key = { it.key }, contentType = { it::class }) { row ->
+                    // One kind for all of a television's rows: a lazy list learns how a row prepares
+                    // ahead per kind, so with one each every row was the first of its kind and was
+                    // measured in one piece in the middle of the glide.
+                    items(part, key = { it.key }, contentType = { if (touch) it::class else TV_ROW_CONTENT }) { row ->
                         val loaded = row.isLoaded
                         // Asked for whenever the row comes on screen: the model fetches it the first
                         // time, and again only when a refresh passed it by (HomeViewModel.request).
@@ -2182,6 +2189,33 @@ private val TILE_GAP_TV = 12.dp
 /** Between a row's poster strip and its strip of cards, on a phone. */
 private val STRIP_GAP = 12.dp
 
+
+/**
+ * The television's way back to the very top as the remote comes up onto the hero, from at most the
+ * hero's own place ([heroAt]). Scrolled, not `scrollToItem`: that empties the list's cache window,
+ * which fills again only on the next scroll, so the next Down composed a whole row of posters inside
+ * the key press. More than any way there is to go; the list stops at its start.
+ */
+private suspend fun LazyListState.backToHero(heroAt: Int) {
+    if (firstVisibleItemIndex <= heroAt) scrollBy(-3f * layoutInfo.viewportSize.height) else scrollToItem(0)
+}
+
+/**
+ * Holds the lazy item it is in (the television's hero) composed once scrolled away, while Home is
+ * the page [shown], so Up from the rows does not build it again in the middle of the glide. A held
+ * item is not among the visible ones, so the carousel reads as off screen and stands still.
+ */
+@Composable
+private fun KeepHeroComposed(shown: Boolean) {
+    val item = androidx.compose.ui.layout.LocalPinnableContainer.current
+    androidx.compose.runtime.DisposableEffect(item, shown) {
+        val held = if (shown) item?.pin() else null
+        onDispose { held?.release() }
+    }
+}
+
+/** The content type every television Home row shares. */
+private const val TV_ROW_CONTENT = "row"
 
 /** The lazy key of the phone's featured carousel at the top of Home. */
 private const val FEATURED_KEY = "featured"
