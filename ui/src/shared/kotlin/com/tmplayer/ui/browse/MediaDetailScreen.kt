@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,9 +59,13 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -110,6 +115,7 @@ import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.focusRingOnHighContrast
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * A video's detail as a whole screen, in the manner of a streaming app's title page, opened by a
@@ -198,7 +204,17 @@ fun MediaDetailScreen(
         }
         com.tmplayer.player.StreamWarmup.warmDetail(item, watched)
     }
-    BoxWithConstraints(modifier.fillMaxSize().background(Tone.background)) {
+    // Where the title stands in the page's content, for the bar to follow (not read in composition).
+    val pageAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    var titleTop by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val titleMark = remember(scroll) {
+        Modifier.onGloballyPositioned { title ->
+            pageAt[0]?.takeIf { it.isAttached }?.let {
+                titleTop = it.localPositionOf(title, Offset.Zero).y.roundToInt() + scroll.value
+            }
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxSize().onPlaced { pageAt[0] = it }.background(Tone.background)) {
         val wide = maxWidth > maxHeight
         val density = LocalDensity.current
         val chromeInsets = com.tmplayer.ui.components.topChromeInsets()
@@ -206,16 +222,21 @@ fun MediaDetailScreen(
         val barPx = with(density) { com.tmplayer.ui.components.FloatingChrome.Bar.roundToPx() }
         val artHeight = if (wide) maxHeight * 0.68f else tallBackdropHeight(maxWidth, maxHeight, online = holds.onlineBackdrop)
         val artThresholdPx = (with(density) { artHeight.roundToPx() } - topInsetPx - barPx).coerceAtLeast(1)
-        val barVisible by remember(scroll, artThresholdPx, tv, firstPaint) {
+        // Under the round buttons of a phone's page, the bar comes as the title reaches their lower
+        // edge, however short the page; elsewhere once the art has passed.
+        val floating = com.tmplayer.ui.components.usesFloatingChrome()
+        val buttonsFootPx = topInsetPx + with(density) { (10.dp + com.tmplayer.ui.components.FloatingChrome.PageButton).roundToPx() }
+        val barVisible by remember(scroll, artThresholdPx, buttonsFootPx, floating, tv, firstPaint) {
             androidx.compose.runtime.derivedStateOf {
-                !tv && firstPaint && scroll.value >= artThresholdPx
+                !tv && firstPaint && scroll.value > 0 &&
+                    scroll.value >= if (floating) titleTop - buttonsFootPx else artThresholdPx
             }
         }
         val title = remember(page.item, page.meta) { headingOf(page.item, page.meta) }
         // Until the first frame only the page's own ground and its way out, while the caches are asked.
         if (firstPaint) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPlayFocus provides page.firstAction) {
-                if (wide) CinemaLayout(page, holds, maxHeight, scroll) else StackedLayout(page, holds, maxWidth, maxHeight, scroll)
+                if (wide) CinemaLayout(page, holds, maxHeight, scroll, titleMark) else StackedLayout(page, holds, maxWidth, maxHeight, scroll, titleMark)
             }
         }
         if (com.tmplayer.ui.components.usesFloatingChrome()) {
@@ -363,7 +384,7 @@ private fun rememberHolds(page: DetailPage, firstPaint: Boolean): Holds {
 }
 
 @Composable
-private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: ScrollState) {
+private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: ScrollState, titleMark: Modifier) {
     val tv = !isTouch()
     val tvRow = tvRowHere()
     val floatingChrome = com.tmplayer.ui.components.usesFloatingChrome()
@@ -400,7 +421,7 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
             ) {
                 Column(Modifier.fillMaxWidth(0.55f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TitleBlock(page, holds, centered = false)
+                    TitleBlock(page, holds, centered = false, modifier = titleMark)
                     FactsBlock(page, holds, centered = false)
                     val syn = synopsisOf(page)
                     if (syn != null || (holds.synopsis && !unmatched)) {
@@ -523,7 +544,7 @@ private fun TvFacts(page: DetailPage, holds: Holds, unmatched: Boolean) {
 }
 
 @Composable
-private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp, scroll: ScrollState) {
+private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp, scroll: ScrollState, titleMark: Modifier) {
     val episodes = remember { BringIntoViewRequester() }
     val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
     val centered = !tv
@@ -554,7 +575,7 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
                 horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TitleBlock(page, holds, centered = centered)
+                TitleBlock(page, holds, centered = centered, modifier = titleMark)
             }
         }
         Column(
@@ -597,7 +618,7 @@ internal fun headingOf(item: MediaItem, meta: MetaInfo?): String {
 
 /** The episode or part over the title in the accent, then the title logo or [com.tmplayer.ui.components.TitleMark]. */
 @Composable
-private fun TitleBlock(page: DetailPage, holds: Holds, centered: Boolean, tvRow: Boolean = false) {
+private fun TitleBlock(page: DetailPage, holds: Holds, centered: Boolean, modifier: Modifier = Modifier, tvRow: Boolean = false) {
     val item = page.item
     val meta = page.meta
     val parsed = remember(item) { item.parsedName }
@@ -611,7 +632,7 @@ private fun TitleBlock(page: DetailPage, holds: Holds, centered: Boolean, tvRow:
     val logoWidth = if (tvRow) TITLE_LOGO_WIDTH else if (tv) TITLE_LOGO_WIDTH_TV else TITLE_LOGO_WIDTH
     val align = if (centered) Alignment.BottomCenter else Alignment.BottomStart
     Column(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
