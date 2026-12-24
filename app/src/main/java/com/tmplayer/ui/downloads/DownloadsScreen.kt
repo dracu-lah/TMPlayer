@@ -1,5 +1,7 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
@@ -550,11 +552,11 @@ fun DownloadsScreen(
         }
         // From before downloads had a folder: still in TDLib's cache, asked of TDLib. Against the
         // proven file, since the saved number can name another video now; 0 answers nothing.
-        val fileId = runCatching {
+        val fileId = runCatchingCancellable {
             Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
         }.getOrNull() ?: 0
-        val bytes = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
-        val availability = runCatching { Td.localFileAvailability(fileId) }
+        val bytes = runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+        val availability = runCatchingCancellable { Td.localFileAvailability(fileId) }
             .getOrDefault(LocalFileAvailability.Missing)
         // Nothing left of it: said, not hidden, so the viewer learns something took it.
         if (bytes <= 0 || availability == LocalFileAvailability.Missing) {
@@ -574,12 +576,12 @@ fun DownloadsScreen(
      */
     suspend fun measureCached(record: ResumeRecord, downloaded: Set<Pair<Long, Long>>): DownloadRow? {
         if ((record.chatId to record.messageId) in downloaded) return null
-        val fileId = runCatching {
+        val fileId = runCatchingCancellable {
             tdFiles.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
         }.getOrNull() ?: return null
-        val bytes = runCatching { tdFiles.localDownloadedBytes(fileId) }.getOrDefault(0L)
+        val bytes = runCatchingCancellable { tdFiles.localDownloadedBytes(fileId) }.getOrDefault(0L)
         if (bytes <= 0) return null
-        val availability = runCatching { Td.localFileAvailability(fileId) }
+        val availability = runCatchingCancellable { Td.localFileAvailability(fileId) }
             .getOrDefault(LocalFileAvailability.Missing)
         return DownloadRow(
             key = "cached_${record.chatId}_${record.messageId}",
@@ -615,7 +617,7 @@ fun DownloadsScreen(
 
         val measured = withContext(Dispatchers.IO) {
             val readDisk = DiskSpace.read(context)
-            val measuredSplit = runCatching { StorageSplit.measure(context) }
+            val measuredSplit = runCatchingCancellable { StorageSplit.measure(context) }
                 .getOrDefault(StorageSplit.EMPTY)
             // Every record measured at once rather than one after another: they are independent
             // questions of TDLib, and fifty of them fifty waits deep reads as a hang.
@@ -624,7 +626,7 @@ fun DownloadsScreen(
                 .awaitAll()
                 .filterNotNull()
             val downloadedMessages = known.map { it.chatId to it.messageId }.toSet()
-            val cachedNow = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+            val cachedNow = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
                 .map { async { measureCached(it, downloadedMessages) } }
                 .awaitAll()
                 .filterNotNull()
@@ -695,12 +697,12 @@ fun DownloadsScreen(
             if (!row.cached) return@withContext LocalDownloads.removeByUser(settings, record)
             // A saved id can name another video's file after a restart, so only the proven one is
             // deleted. Without proof nothing is deleted, the row stays and the failure is said.
-            val fileId = runCatching {
+            val fileId = runCatchingCancellable {
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
             }.getOrNull() ?: return@withContext false
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
-            val _ = runCatching { Td.deleteFile(fileId, "removed by the viewer") }
-            val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+            val _ = runCatchingCancellable { Td.deleteFile(fileId, "removed by the viewer") }.logFailure("DownloadsScreen", "deleteFile")
+            val left = runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
             if (left > 0) return@withContext false
             settings.forgetCachedVideo(record.chatId, record.messageId)
             true
@@ -733,7 +735,7 @@ fun DownloadsScreen(
         val request = OfflineDownloads.active.value[fileId]?.request
         OfflineDownloads.cancel(context, fileId)
         if (request == null) return
-        withContext(Dispatchers.IO) { val _ = runCatching { OfflineDownloads.deletePart(settings, request) } }
+        withContext(Dispatchers.IO) { val _ = runCatchingCancellable { OfflineDownloads.deletePart(settings, request) }.logFailure("DownloadsScreen", "OfflineDownloads.deletePart") }
     }
 
     // Free up space's review, from the same measurement the page draws: the groups in the order
@@ -812,7 +814,7 @@ fun DownloadsScreen(
                                     dropUnfinished(now.fileId)
                                     // Counted once its bytes are gone: a part file that is also the
                                     // recently played video is kept for that, and frees nothing.
-                                    if (runCatching { Td.localDownloadedBytes(now.fileId) }.getOrDefault(0L) > 0) skipped++ else freed += item.bytes
+                                    if (runCatchingCancellable { Td.localDownloadedBytes(now.fileId) }.getOrDefault(0L) > 0) skipped++ else freed += item.bytes
                                 }
                             }
                         }
@@ -823,7 +825,7 @@ fun DownloadsScreen(
                                 val row = pool.firstOrNull { it.key == item.key } ?: return@forEach
                                 when {
                                     com.tmplayer.data.WatchCache.isPlaying(row.fileId) -> skipped++
-                                    runCatching { removeOne(row, owner) }.getOrDefault(false) -> freed += item.bytes
+                                    runCatchingCancellable { removeOne(row, owner) }.getOrDefault(false) -> freed += item.bytes
                                     else -> skipped++
                                 }
                             }
@@ -835,7 +837,7 @@ fun DownloadsScreen(
                         }
                         // What the clear really gave back, measured again after it (Q2).
                         FreeUpReview.Group.Pictures -> if (FreeUpReview.wholePicked(picks, section) && com.tmplayer.data.OwnedSessions.mayAct(owner)) {
-                            freed += runCatching { com.tmplayer.data.StorageLedger.clearPictures() }.getOrDefault(0L)
+                            freed += runCatchingCancellable { com.tmplayer.data.StorageLedger.clearPictures() }.getOrDefault(0L)
                         }
                     }
                 }
@@ -1795,7 +1797,7 @@ fun DownloadsScreen(
                     on = lowStorageTurned,
                 ) {
                     lowStorageTurned = true
-                    scope.launch { val _ = runCatching { settings.setLowStorageMode(true) } }
+                    scope.launch { val _ = runCatchingCancellable { settings.setLowStorageMode(true) }.logFailure("DownloadsScreen", "settings.setLowStorageMode") }
                 }
             } else {
                 null

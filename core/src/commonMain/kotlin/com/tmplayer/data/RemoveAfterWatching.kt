@@ -67,7 +67,7 @@ class RemoveAfterWatching(
         var retry: Set<String> = emptySet()
         var retryFor: AccountStamp? = null
         marks.collect { mark ->
-            val on = runCatching { enabled.first() }.getOrDefault(false)
+            val on = runCatchingCancellable { enabled.first() }.getOrDefault(false)
             val stamp = profile()
             if (!on || mark.owner != stamp) return@collect
             val keys = mark.keys + if (retryFor == stamp) retry else emptySet()

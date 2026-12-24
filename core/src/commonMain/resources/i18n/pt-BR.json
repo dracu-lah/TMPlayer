@@ -1211,6 +1211,7 @@
   },
   "folders": {
     "play_newest": "Reproduzir o mais novo",
+    "search": "Pesquisar nesta pasta",
     "add_to_home": "Adicionar ao Início",
     "no_videos": "Ainda não há vídeos",
     "newest_from": "Mais novos de {count} conversas",

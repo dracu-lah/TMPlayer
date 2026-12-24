@@ -45,10 +45,10 @@ object RoomOnDisk {
             val fileIds = (plan as? CacheShelf.Plan.Evict)?.fileIds ?: return
             val settings = SettingsStore(context)
             for (fileId in fileIds.toSet()) {
-                val _ = runCatching { Td.deleteFile(fileId, "room for the video being opened") }
+                val _ = runCatchingCancellable { Td.deleteFile(fileId, "room for the video being opened") }.logFailure("RoomOnDisk", "deleteFile")
                 val record = owners[fileId] ?: continue
-                val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
-                if (left <= 0) { val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) } }
+                val left = runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+                if (left <= 0) { val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("RoomOnDisk", "settings.forgetCachedVideo") }
             }
         }
     }
@@ -126,7 +126,7 @@ object RoomOnDisk {
         // Each is measured through the id the message answers with now, not the one saved with
         // the record: a saved id from an earlier session measures as zero, and the shelf would
         // plan against room that never comes back and refuse a video the disk has space for.
-        val cachedRecords = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+        val cachedRecords = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
         val owned = cachedRecords
             .map { record ->
                 async {
@@ -142,8 +142,8 @@ object RoomOnDisk {
         // A video the viewer downloaded on purpose is kept whole whatever the mode, so it needs
         // room for all of it; anything else is a stream, which Low storage mode lets start on room
         // for its rolling window alone, and which is offered the mode when that is all it lacks.
-        val kept = runCatching { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
-        val lowStorage = lowStorageAllowed && !kept && runCatching { settings.lowStorageModeNow() }.getOrDefault(false)
+        val kept = runCatchingCancellable { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
+        val lowStorage = lowStorageAllowed && !kept && runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(false)
         val plan = CacheShelf.plan(
             targetFileId = item.fileId,
             targetSizeBytes = item.sizeBytes,
@@ -171,13 +171,13 @@ object RoomOnDisk {
      * in the Downloads folder are measured there; the rest are still TDLib's to answer.
      */
     private suspend fun keptBytes(settings: SettingsStore): Long = coroutineScope {
-        LocalDownloads.indexedBytes(settings) + runCatching {
+        LocalDownloads.indexedBytes(settings) + runCatchingCancellable {
             settings.downloadHistory.first()
                 .filter { it.localPath == null }
                 .distinctBy { it.fileId }
                 .map { record ->
                     async {
-                        val fileId = runCatching {
+                        val fileId = runCatchingCancellable {
                             Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
                         }.getOrNull() ?: return@async 0L
                         Td.localDownloadedBytes(fileId).coerceAtLeast(0L)

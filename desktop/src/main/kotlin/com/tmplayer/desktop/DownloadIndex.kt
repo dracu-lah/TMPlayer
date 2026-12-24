@@ -7,6 +7,8 @@ import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.StorageRelocationPlan
 import com.tmplayer.data.Td
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,9 +75,9 @@ object DownloadIndex {
 
     /** The file of the download for this message, if there is one and it is whole. */
     suspend fun fileFor(settings: SettingsStore, chatId: Long, messageId: Long): File? = withContext(Dispatchers.IO) {
-        val record = runCatching { settings.downloadRecord(chatId, messageId) }.getOrNull() ?: return@withContext null
+        val record = runCatchingCancellable { settings.downloadRecord(chatId, messageId) }.getOrNull() ?: return@withContext null
         if (state(record) != FileState.Present) return@withContext null
-        File(record.localPath!!)
+        record.localPath?.let(::File)
     }
 
     /**
@@ -102,7 +104,7 @@ object DownloadIndex {
         } else {
             // Only the proven file: a stored id can name another video's now. Without proof nothing
             // is deleted and the record stays.
-            val id = runCatching {
+            val id = runCatchingCancellable {
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
             }.getOrNull()
             if (id == null &&
@@ -112,15 +114,15 @@ object DownloadIndex {
             }
             // After the lookup, which suspends (HX88).
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
-            if (id != null) { val _ = runCatching { Td.deleteFile(id, "a download was removed") } }
+            if (id != null) { val _ = runCatchingCancellable { Td.deleteFile(id, "a download was removed") }.logFailure("DownloadIndex", "deleteFile") }
         }
-        val _ = runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }
+        val _ = runCatchingCancellable { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.logFailure("DownloadIndex", "settings.forgetDownload")
         true
     }
 
     /** The [MediaItem.id]s of every download whole in the folder, for the grid's Downloaded badge. */
     suspend fun presentIds(settings: SettingsStore): Set<String> = withContext(Dispatchers.IO) {
-        runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
             .filter { state(it) == FileState.Present }
             .map { "${it.chatId}:${it.messageId}" }
             .toSet()
@@ -136,11 +138,11 @@ object DownloadIndex {
      */
     suspend fun bytesHeld(record: ResumeRecord): Long = withContext(Dispatchers.IO) {
         record.localPath?.let { path -> return@withContext File(path).takeIf { it.isFile }?.length() ?: 0L }
-        runCatching { Td.localDownloadedBytes(provenOrNone(record)) }.getOrDefault(0L)
+        runCatchingCancellable { Td.localDownloadedBytes(provenOrNone(record)) }.getOrDefault(0L)
     }
 
     /** The record's proven file in this run, or 0, which TDLib answers with nothing. */
-    suspend fun provenOrNone(record: ResumeRecord): Int = runCatching {
+    suspend fun provenOrNone(record: ResumeRecord): Int = runCatchingCancellable {
         Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
     }.getOrNull() ?: 0
 
@@ -150,7 +152,7 @@ object DownloadIndex {
      */
     suspend fun legacyAvailability(record: ResumeRecord): LocalFileAvailability {
         val id = provenOrNone(record)
-        return runCatching { Td.localFileAvailability(id) }.getOrDefault(LocalFileAvailability.Missing)
+        return runCatchingCancellable { Td.localFileAvailability(id) }.getOrDefault(LocalFileAvailability.Missing)
     }
 
     // ---- files in the folder that the index does not name (B3.3) --------------------------------
@@ -170,7 +172,7 @@ object DownloadIndex {
 
     /** Looks through [dir] for files the index does not name, and publishes them to [unlisted]. */
     suspend fun scan(settings: SettingsStore, dir: File = DesktopPaths.profileDownloadsDir): List<File> = withContext(Dispatchers.IO) {
-        val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
         unlistedIn(dir, records).also { _unlisted.value = it }
     }
 

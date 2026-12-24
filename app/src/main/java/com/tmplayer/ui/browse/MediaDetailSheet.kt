@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TopMessageHost
 import android.widget.Toast
@@ -150,7 +152,7 @@ internal fun MediaDetailOpened(
     }
     val inDownloads = kept.here || demoState is DemoDetailDownloads.State.Saved
     val cachedHere by produceState(initialValue = false, item.fileId, downloading) {
-        value = runCatching { Td.isFileCached(item.fileId) }.getOrDefault(false)
+        value = runCatchingCancellable { Td.isFileCached(item.fileId) }.getOrDefault(false)
     }
     // Offline (R4): a video that is neither downloaded nor whole in the watch cache cannot start,
     // so its Play says why in place of a press that would fail.
@@ -176,7 +178,7 @@ internal fun MediaDetailOpened(
     // once: the copy it turns to picks itself again.
     androidx.compose.runtime.LaunchedEffect(item.id) {
         if (item.versions.size <= 1 || onTurnTo == null) return@LaunchedEffect
-        val pick = runCatching { settings.copyToPlay(item) }.getOrNull() ?: return@LaunchedEffect
+        val pick = runCatchingCancellable { settings.copyToPlay(item) }.getOrNull() ?: return@LaunchedEffect
         if (pick.id != item.id) onTurnTo(pick)
     }
     // Cancel on a download that is coming down asks first (the hold menu stays up until it is answered).
@@ -269,7 +271,7 @@ focusConfirm = true,
                 // The review the viewer ticked outlives this page, as the rename's question did.
                 val app = context.applicationContext
                 App.backgroundScope.launch {
-                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle.ifBlank { null }) }.getOrNull()
+                    val fault = runCatchingCancellable { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle.ifBlank { null }) }.getOrNull()
                     // Everything else was saved; only the picture could not be kept: say why, in a toast that outlives the sheet.
                     if (fault != null) {
                         withContext(Dispatchers.Main) {
@@ -369,7 +371,7 @@ focusConfirm = true,
             DetailAction.StartOver -> { {
                 demoDownloads?.startOver?.invoke(item)
                 scope.launch {
-                    val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+                    val _ = runCatchingCancellable { settings.clearResumePosition(item.chatId, item.messageId, item) }.logFailure("MediaDetailSheet", "settings.clearResumePosition")
                     if (asMenu) onDismiss()
                     onPlay()
                 }
@@ -391,13 +393,13 @@ focusConfirm = true,
                 val add = action == DetailAction.AddWatchLater
                 // On the app's scope: the hold menu closes at once and takes its own scope with it.
                 App.backgroundScope.launch {
-                    val _ = runCatching {
+                    val _ = runCatchingCancellable {
                         if (add) {
                             laterStore.add(WatchLaterRecord.of(item, chatTitle, System.currentTimeMillis()))
                         } else {
                             laterStore.remove(item.chatId, item.messageId)
                         }
-                    }
+                    }.logFailure("MediaDetailSheet", if (add) "laterStore.add" else "laterStore.remove")
                 }
                 com.tmplayer.ui.components.showMessage(context, if (add) s.detailWatchLaterAdded(item.title) else s.detailWatchLaterRemoved(item.title))
                 if (asMenu) onDismiss()
@@ -419,7 +421,7 @@ focusConfirm = true,
                 asMenu -> onDismiss
                 kept.copy != null && onTurnTo != null -> { {
                     val copy = kept.copy
-                    if (copy != null) scope.launch { val _ = runCatching { settings.setCopyPick(copy) }; onTurnTo(copy) }
+                    if (copy != null) scope.launch { val _ = runCatchingCancellable { settings.setCopyPick(copy) }.logFailure("MediaDetailSheet", "settings.setCopyPick"); onTurnTo(copy) }
                 } }
                 else -> { {} }
             }
@@ -454,7 +456,7 @@ focusConfirm = true,
                 leave()
             } }
             DetailAction.JoinCopies -> { {
-                App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HandMerge.rejoin(item, settings::correct) } }
+                App.backgroundScope.launch { val _ = runCatchingCancellable { com.tmplayer.data.HandMerge.rejoin(item, settings::correct) } }
                 leave()
             } }
             DetailAction.SameVideoAs -> { { joining = true } }
@@ -472,7 +474,7 @@ focusConfirm = true,
                     // is looked up on the disk and the chat is asked whether it allows saving.
                     val app = context.applicationContext
                     App.backgroundScope.launch(Dispatchers.IO) {
-                        val record = runCatching { settings.downloadRecord(item.chatId, item.messageId) }.getOrNull()
+                        val record = runCatchingCancellable { settings.downloadRecord(item.chatId, item.messageId) }.getOrNull()
                         val said = if (record == null || LocalDownloads.presentVideo(record) == null) {
                             s.downloadsFileGone
                         } else {
@@ -530,7 +532,7 @@ focusConfirm = true,
         val progress by remember(settings) { settings.watchProgress }.collectAsStateWithLifecycle(initialValue = emptyMap())
         // Remembered for the video before the page turns, or the turn would pick the old copy again.
         val onPickCopy: ((MediaItem) -> Unit)? = onTurnTo?.let { open ->
-            { copy: MediaItem -> scope.launch { val _ = runCatching { settings.setCopyPick(copy) }; open(copy) }; Unit }
+            { copy: MediaItem -> scope.launch { val _ = runCatchingCancellable { settings.setCopyPick(copy) }.logFailure("MediaDetailSheet", "settings.setCopyPick"); open(copy) }; Unit }
         }
         val started: (MediaItem) -> Boolean = { SettingsStore.progressKey(it.chatId, it.messageId) in progress }
         DetailScreen(item, chatTitle, watched, finished, rows, onDismiss, onBack, returnTo, onOpenItem, bookmarks, onPickCopy, started) { mark ->

@@ -1,5 +1,7 @@
 package com.tmplayer
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TopMessageHost
@@ -217,6 +219,9 @@ internal sealed interface Screen {
 
     /** The Add chats picker (HX27), a full screen of its own over whatever opened it. */
     data object AddChats : Screen
+
+    /** A Telegram folder's page ([com.tmplayer.ui.browse.FolderScreen]). */
+    data class Folder(val id: Int) : Screen
 }
 
 /**
@@ -234,6 +239,7 @@ internal val ScreenSaver = listSaver<Screen, Any>(
             is Screen.Downloads -> listOf(SCREEN_DOWNLOADS)
             is Screen.About -> listOf(SCREEN_ABOUT)
             is Screen.AddChats -> listOf(SCREEN_ADD_CHATS)
+            is Screen.Folder -> listOf(SCREEN_FOLDER, screen.id)
             is Screen.Media -> listOf(
                 SCREEN_MEDIA,
                 screen.chat.id,
@@ -258,6 +264,7 @@ internal val ScreenSaver = listSaver<Screen, Any>(
             SCREEN_DOWNLOADS -> Screen.Downloads
             SCREEN_ABOUT -> Screen.About
             SCREEN_ADD_CHATS -> Screen.AddChats
+            SCREEN_FOLDER -> Screen.Folder(saved[1] as Int)
             else -> Screen.Chats
         }
     },
@@ -348,6 +355,7 @@ private const val SCREEN_SETTINGS = "settings"
 private const val SCREEN_DOWNLOADS = "downloads"
 private const val SCREEN_ABOUT = "about"
 private const val SCREEN_ADD_CHATS = "add_chats"
+private const val SCREEN_FOLDER = "folder"
 
 /** The phone's screens as the bar and its transitions see them. */
 private object TouchScreens {
@@ -359,6 +367,7 @@ private object TouchScreens {
         is Screen.Downloads -> SCREEN_DOWNLOADS
         is Screen.About -> SCREEN_ABOUT
         is Screen.AddChats -> SCREEN_ADD_CHATS
+        is Screen.Folder -> SCREEN_FOLDER
     }
 
     /**
@@ -374,7 +383,7 @@ private object TouchScreens {
             else -> 3
         }
         is Screen.Downloads -> 3
-        is Screen.Settings, is Screen.Media, is Screen.About, is Screen.AddChats -> null
+        is Screen.Settings, is Screen.Media, is Screen.About, is Screen.AddChats, is Screen.Folder -> null
     }
 
     /**
@@ -536,7 +545,7 @@ class MainActivity : FragmentActivity() {
         ScreenSemantics.note(intent)
         LaunchFastPrefs.install(this)
         // The retired mini player switch (T12): an old stored value is dropped, never read.
-        lifecycleScope.launch { val _ = runCatching { SettingsStore(this@MainActivity).dropRetiredMiniPlayer() } }
+        lifecycleScope.launch { val _ = runCatchingCancellable { SettingsStore(this@MainActivity).dropRetiredMiniPlayer() } }
         // The window's ground from the theme the viewer chose, before the first frame (WP-44): the launch
         // resource follows the system's night mode only, so a dark choice under a light system (or the
         // reverse) flashed the wrong colour for a few frames. Mirrored from the shell's own ground below,
@@ -626,14 +635,14 @@ class MainActivity : FragmentActivity() {
             // The app lock that asks when the app opens: a tap on the widget (or a Play next entry)
             // that was drawn before the lock went on must not open a video past it. The app opens on
             // its lock instead, and the next tap, from a widget now drawn locked, goes through it.
-            val lock = runCatching { SettingsStore(this@MainActivity).appLock.first() }.getOrNull()
+            val lock = runCatchingCancellable { SettingsStore(this@MainActivity).appLock.first() }.getOrNull()
             if (lock?.onOpen == true && !AppLockSession.unlocked.value) return@launch
             if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.awaitReady(), video.chatId)) return@launch
             // Known gone from Telegram this session (HX21) and not downloaded: the app says so
             // rather than opening a player that can only fail. The row itself goes with the entry.
             com.tmplayer.data.GoneVideos.reasonFor(video.chatId, video.messageId)?.let { reason ->
                 val downloaded = withContext(Dispatchers.IO) {
-                    runCatching { LocalDownloads.videoFor(SettingsStore(this@MainActivity), video.chatId, video.messageId) }.getOrNull()
+                    runCatchingCancellable { LocalDownloads.videoFor(SettingsStore(this@MainActivity), video.chatId, video.messageId) }.getOrNull()
                 } != null
                 if (!downloaded) {
                     com.tmplayer.ui.components.showMessage(this@MainActivity, com.tmplayer.data.GoneVideos.openMessage(reason))
@@ -677,7 +686,7 @@ class MainActivity : FragmentActivity() {
         com.tmplayer.data.Store.demo?.bringBack(this)
         lifecycleScope.launch {
             val store = SettingsStore(this@MainActivity)
-            val _ = runCatching { AppLocales.adopt(this@MainActivity, store.language.first())?.let { store.setLanguage(it) } }
+            val _ = runCatchingCancellable { AppLocales.adopt(this@MainActivity, store.language.first())?.let { store.setLanguage(it) } }.logFailure("MainActivity", "store.setLanguage")
         }
     }
 
@@ -1018,7 +1027,7 @@ private fun Root() {
     // Mirrored from the store itself, not from [openLastChat]: that one reads false until the store
     // answers, and writing it would make the next launch skip the jump into the last chat.
     LaunchedEffect(activeProfileFolder) {
-        val stored = runCatching { settings.openLastChat.first() }.getOrNull() ?: return@LaunchedEffect
+        val stored = runCatchingCancellable { settings.openLastChat.first() }.getOrNull() ?: return@LaunchedEffect
         LaunchFastPrefs.setOpenLastChat(context, activeProfileFolder, stored)
     }
     // Settings asks once per visit (SettingsUnlock, process wide: a rotation keeps it, a process
@@ -1043,7 +1052,7 @@ private fun Root() {
         if (Updates.viaStore) {
             while (true) {
                 delay(UpdateScheduler.REPEAT_MS)
-                val _ = runCatching { com.tmplayer.data.Store.updates.check(skipped = settings.updatePrefs.skippedVersion()) }
+                val _ = runCatchingCancellable { com.tmplayer.data.Store.updates.check(skipped = settings.updatePrefs.skippedVersion()) }.logFailure("MainActivity", "updatePrefs.skippedVersion")
             }
         }
         // Never in a build a store keeps up to date (Updates.enabled, the F-Droid build).
@@ -1147,16 +1156,16 @@ private fun Root() {
     // "New videos in starred chats", offered once, on a phone, just after a chat was starred.
     var newVideoOffer by remember { mutableStateOf(false) }
     val offerNewVideos: suspend () -> Unit = {
-        if (!FormFactor.isTv(context) && runCatching { !settings.newVideoOfferedNow() }.getOrDefault(false)) {
+        if (!FormFactor.isTv(context) && runCatchingCancellable { !settings.newVideoOfferedNow() }.getOrDefault(false)) {
             newVideoOffer = true
         }
     }
     // Retired first-run steps are folded away, once per launch and for each profile that becomes active.
-    LaunchedEffect(activeProfileFolder) { val _ = runCatching { settings.retireOldKeys() } }
+    LaunchedEffect(activeProfileFolder) { val _ = runCatchingCancellable { settings.retireOldKeys() } }
     var supportCounters by remember { mutableStateOf(SupportReminder.Counters()) }
     // The phone's and tablet's sponsor flow (S3a); null on a television, which keeps its window.
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
-    LaunchedEffect(Unit) { val _ = runCatching { settings.noteSupportFirstSeen(System.currentTimeMillis()) } }
+    LaunchedEffect(Unit) { val _ = runCatchingCancellable { settings.noteSupportFirstSeen(System.currentTimeMillis()) }.logFailure("MainActivity", "settings.noteSupportFirstSeen") }
     // Finished videos are counted here, in the process, so a watch counts even while a screen is
     // being rebuilt behind the player.
     // The notification permission is asked in context, once ([com.tmplayer.data.FirstUseAsks]): at the first
@@ -1177,7 +1186,7 @@ private fun Root() {
     }
     LaunchedEffect(Unit) {
         SupportReminder.finished.collect { done ->
-            val _ = runCatching { settings.noteSupportCompleted(done.key, done.at) }
+            val _ = runCatchingCancellable { settings.noteSupportCompleted(done.key, done.at) }.logFailure("MainActivity", "settings.noteSupportCompleted")
             // The shell asks the first use questions once it is back on the list ([FirstUseAsks]).
             com.tmplayer.data.FirstUseAsks.videoFinished(done.at)
         }
@@ -1207,7 +1216,7 @@ private fun Root() {
     LaunchedEffect(auth) {
         if (auth !is AuthState.Ready) return@LaunchedEffect
         val result = withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 LegacyDownloads(
                     settings = settings,
                     downloadsDir = { com.tmplayer.data.AndroidStorage.profileDownloadsDir(context) },
@@ -1228,7 +1237,7 @@ private fun Root() {
     // Left alone they are invisible: the tab skips them, so nothing the viewer can press will
     // ever clear them.
     LaunchedEffect(Unit) {
-        val removed = runCatching { settings.pruneBrokenHistory() }.getOrDefault(0)
+        val removed = runCatchingCancellable { settings.pruneBrokenHistory() }.getOrDefault(0)
         if (removed > 0) {
             toast(
                 s.mainPrunedHistory(count = removed),
@@ -1335,7 +1344,7 @@ private fun Root() {
     LaunchedEffect(Unit) {
         if (!com.tmplayer.ui.settings.TentativeSizeGuard.checked) {
             com.tmplayer.ui.settings.TentativeSizeGuard.checked = true
-            val _ = runCatching { settings.revertUiScale() }
+            val _ = runCatchingCancellable { settings.revertUiScale() }
         }
     }
 
@@ -1352,12 +1361,12 @@ private fun Root() {
             // The setup is for a new start: after an ended session the preferences are still there.
             // Not for Add account's sign in either (HX88): the setup is the device's, already done,
             // and armed here it came up over the open profile once the new one was given up.
-            if (!com.tmplayer.data.Td.sessionEnded.value && others <= 1) { val _ = runCatching { settings.armSetup(tvDarkByDefault = FormFactor.isTv(context)) } }
+            if (!com.tmplayer.data.Td.sessionEnded.value && others <= 1) { val _ = runCatchingCancellable { settings.armSetup(tvDarkByDefault = FormFactor.isTv(context)) } }
             // A sign in screen means the account is gone, however it went: signed out here, or
             // from Telegram's Devices list, which is the way back from a forgotten PIN. The lock
             // was that account's. Unless other profiles share the device (HX88): the lock is the
             // device's, and a new profile's sign in, or one profile's ended login, is not theirs.
-            if (others <= 1) { val _ = runCatching { settings.clearAppLock() } }
+            if (others <= 1) { val _ = runCatchingCancellable { settings.clearAppLock() }.logFailure("MainActivity", "settings.clearAppLock") }
         }
     }
 
@@ -1559,12 +1568,12 @@ private fun Root() {
             notificationsAskable = !tv && com.tmplayer.data.NotificationAsk.canAsk(context),
             notificationsAsked = com.tmplayer.data.NotificationAsk.asked(context),
             watchNextSupported = tv && com.tmplayer.data.DeviceQuirks.remote(context).watchNextSupported,
-            watchNextAsked = runCatching { settings.watchNextAskedNow() }.getOrDefault(true),
-            watchNextOn = runCatching { settings.watchNextNow() }.getOrDefault(true),
+            watchNextAsked = runCatchingCancellable { settings.watchNextAskedNow() }.getOrDefault(true),
+            watchNextOn = runCatchingCancellable { settings.watchNextNow() }.getOrDefault(true),
             // Titles on the TV home screen are not offered under the kids lock or on a PIN profile; unknown counts as locked.
             restricted = tv && (
-                runCatching { com.tmplayer.data.ChatGate.awaitReady() != null }.getOrDefault(true) ||
-                    runCatching { com.tmplayer.data.ProfileUnlock.activeHasPin().first() }.getOrDefault(true)
+                runCatchingCancellable { com.tmplayer.data.ChatGate.awaitReady() != null }.getOrDefault(true) ||
+                    runCatchingCancellable { com.tmplayer.data.ProfileUnlock.activeHasPin().first() }.getOrDefault(true)
                 ),
         )
         ensureActive()
@@ -1609,14 +1618,14 @@ private fun Root() {
             if (com.tmplayer.ui.components.StorageNudgeSession.up || !SupportReminder.takeOpenRequest()) return@LaunchedEffect
             // No payment screen under the kids lock or on a PIN profile; unknown counts as locked.
             val gates = com.tmplayer.data.SponsorGates(
-                kidsLock = runCatching { com.tmplayer.ui.sponsor.kidsLockReading(com.tmplayer.data.ChatGate.awaitReady(), com.tmplayer.data.ChatGate.loaded.value) }.getOrDefault(true),
-                pinProfile = runCatching { com.tmplayer.data.ProfileUnlock.activeHasPin().first() }.getOrDefault(true),
+                kidsLock = runCatchingCancellable { com.tmplayer.ui.sponsor.kidsLockReading(com.tmplayer.data.ChatGate.awaitReady(), com.tmplayer.data.ChatGate.loaded.value) }.getOrDefault(true),
+                pinProfile = runCatchingCancellable { com.tmplayer.data.ProfileUnlock.activeHasPin().first() }.getOrDefault(true),
             )
             ensureActive()
             if (!SupportReminder.mayOpenFromIntent(gates)) return@LaunchedEffect
             val now = System.currentTimeMillis()
-            supportCounters = runCatching { settings.supportCountersNow() }.getOrNull() ?: SupportReminder.Counters()
-            val _ = runCatching { settings.recordSupportAsk(now) }
+            supportCounters = runCatchingCancellable { settings.supportCountersNow() }.getOrNull() ?: SupportReminder.Counters()
+            val _ = runCatchingCancellable { settings.recordSupportAsk(now) }.logFailure("MainActivity", "settings.recordSupportAsk")
             SupportReminder.sessionShown = true
             supportRung = 1
             return@LaunchedEffect
@@ -1636,7 +1645,7 @@ private fun Root() {
         delay(SUPPORT_CARD_DELAY_MS)
         if (com.tmplayer.ui.components.StorageNudgeSession.up || !SupportReminder.takeMoment(System.currentTimeMillis())) return@LaunchedEffect
         val now = System.currentTimeMillis()
-        val counters = runCatching { settings.supportCountersNow() }.getOrNull() ?: return@LaunchedEffect
+        val counters = runCatchingCancellable { settings.supportCountersNow() }.getOrNull() ?: return@LaunchedEffect
         if (runCatching { SupportReminder.claim(settings, now) }.getOrDefault(false)) {
             supportCounters = counters
             supportRung = 1
@@ -1745,10 +1754,10 @@ private fun Root() {
         // A film posted more than once plays the copy chosen for the viewer (VideoCopies.pick):
         // the one they picked, one on the device, the one they started, their usual quality.
         // Off the main thread: judging a copy asks the codec list (HX2), slow the first time on a stick.
-        val chosen = withContext(Dispatchers.Default) { runCatching { settings.copyToPlay(requested) }.getOrDefault(requested) }
+        val chosen = withContext(Dispatchers.Default) { runCatchingCancellable { settings.copyToPlay(requested) }.getOrDefault(requested) }
         // A smoother copy played in place of one too heavy for this device: the player says so,
         // with Change one press away ([com.tmplayer.player.SmootherPick]).
-        withContext(Dispatchers.Default) { runCatching { settings.copyPassedOver(requested) }.getOrNull() }
+        withContext(Dispatchers.Default) { runCatchingCancellable { settings.copyPassedOver(requested) }.getOrNull() }
             ?.takeIf { it.id != chosen.id }
             ?.let { heavy -> com.tmplayer.player.SmootherPick.offer(chosen, com.tmplayer.data.VideoCopies.qualityLabel(heavy) ?: heavy.title) }
         // A stored row's file id may name another file in this session ([Td.fileIdFits]): the
@@ -1761,9 +1770,9 @@ private fun Root() {
             val downloaded = LocalDownloads.videoFor(settings, chosen.chatId, chosen.messageId) != null
             if (!downloaded) gone = com.tmplayer.data.GoneVideos.reasonFor(chosen.chatId, chosen.messageId)
             if (!downloaded && gone == null &&
-                !runCatching { Td.fileIdFits(chosen.fileId, chosen.sizeBytes) }.getOrDefault(true)
+                !runCatchingCancellable { Td.fileIdFits(chosen.fileId, chosen.sizeBytes) }.getOrDefault(true)
             ) {
-                val fresh = runCatching { Td.refreshMedia(chosen.chatId, chosen.messageId) }.getOrNull()
+                val fresh = runCatchingCancellable { Td.refreshMedia(chosen.chatId, chosen.messageId) }.getOrNull()
                 if (fresh == null) gone = com.tmplayer.data.GoneVideos.reasonFor(chosen.chatId, chosen.messageId)
                 fresh?.let { chosen.copy(fileId = it.fileId, sizeBytes = it.sizeBytes) } ?: chosen
             } else {
@@ -1816,7 +1825,7 @@ private fun Root() {
             // shelf sees a disk full of "old" media, gives some of it up, and the thing it deletes
             // is the half of the video the viewer came back to carry on from.
             val partial = if (local == LocalFileAvailability.Partial) {
-                runCatching { Td.localDownloadedBytes(item.fileId) }.getOrDefault(0L)
+                runCatchingCancellable { Td.localDownloadedBytes(item.fileId) }.getOrDefault(0L)
             } else {
                 0L
             }
@@ -1834,7 +1843,7 @@ private fun Root() {
 
             // A video the viewer downloaded on purpose is not cache and must not become it: taking
             // it over as the cache slot would have the next play delete a video they chose to keep.
-            val kept = runCatching { settings.isKeptDownload(item.chatId, item.messageId) }
+            val kept = runCatchingCancellable { settings.isKeptDownload(item.chatId, item.messageId) }
                 .getOrDefault(false)
             val lowStorageOn = com.tmplayer.data.runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(true)
 
@@ -1950,17 +1959,17 @@ private fun Root() {
                 mark()
             } else {
                 scope.launch {
-                    val hasPlace = runCatching { settings.resumePosition(item.chatId, item.messageId) > 0L }.getOrDefault(false)
+                    val hasPlace = runCatchingCancellable { settings.resumePosition(item.chatId, item.messageId) > 0L }.getOrDefault(false)
                     if (hasPlace) markWatchedAsk = Triple(item, chatTitle, mark) else mark()
                 }
             }
             return
         }
         App.backgroundScope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 // Every copy's mark, or one still marked keeps the folded card ticked.
                 watchedStore.markUnwatched(item.chatId, item.messageId, copies = item.versions)
-            }
+            }.logFailure("MainActivity", "watchedStore.markUnwatched")
         }
         // Not said: the tick on the card, or the card leaving its row, shows it.
     }
@@ -1978,7 +1987,7 @@ private fun Root() {
             return
         }
         App.backgroundScope.launch {
-            val _ = runCatching { com.tmplayer.data.HistoryEdits.markManyUnwatched(watchedStore, items) }
+            val _ = runCatchingCancellable { com.tmplayer.data.HistoryEdits.markManyUnwatched(watchedStore, items) }
         }
     }
 
@@ -1999,7 +2008,7 @@ private fun Root() {
         val cached = !offline && com.tmplayer.data.runCatchingCancellable { Td.localFileAvailability(stored.fileId) }
             .getOrDefault(LocalFileAvailability.Missing) == LocalFileAvailability.Complete
         if (offline || cached) {
-            if (cached) App.backgroundScope.launch { val _ = runCatching { Td.lookupMedia(stored.chatId, stored.messageId) } }
+            if (cached) App.backgroundScope.launch { val _ = runCatchingCancellable { Td.lookupMedia(stored.chatId, stored.messageId) } }
             play(stored, chatTitle = chatTitle)
             return
         }
@@ -2224,7 +2233,7 @@ private fun Root() {
         )
         LaunchedEffect(introSeenStored, anySignedIn, reached) {
             if (com.tmplayer.data.IntroRules.markSeen(introSeenStored, anySignedIn, reached)) {
-                runCatching { settings.markIntroSeen() }
+                runCatchingCancellable { settings.markIntroSeen() }.logFailure("MainActivity", "settings.markIntroSeen")
             }
         }
         val introDecision = com.tmplayer.data.IntroRules.decide(
@@ -2294,9 +2303,9 @@ private fun Root() {
                     onGetStarted = {
                         introDone = true
                         introAfterSignOut = false
-                        scope.launch { runCatching { settings.markIntroSeen() } }
+                        scope.launch { runCatchingCancellable { settings.markIntroSeen() }.logFailure("MainActivity", "settings.markIntroSeen") }
                     },
-                    onThemeChoice = { choice -> scope.launch { runCatching { settings.setThemeChoice(choice) } } },
+                    onThemeChoice = { choice -> scope.launch { runCatchingCancellable { settings.setThemeChoice(choice) }.logFailure("MainActivity", "settings.setThemeChoice") } },
                     footer = { com.tmplayer.ui.auth.SignInFooter(onTryDemo = tryDemo) },
                 )
             } else if (introDecision != com.tmplayer.data.IntroRules.Decision.Wait) {
@@ -2411,8 +2420,8 @@ private fun Root() {
         // The quick tour on its own (CP69): taken from the Tips card on Home, or opened from Settings.
         if (!setupPending && tourState == SettingsStore.TourState.Pending) {
             TourOnly(
-                onDone = { scope.launch { val _ = runCatching { settings.markTourDone() } } },
-                onSkip = { scope.launch { val _ = runCatching { settings.markTourSkipped() } } },
+                onDone = { scope.launch { val _ = runCatchingCancellable { settings.markTourDone() }.logFailure("MainActivity", "settings.markTourDone") } },
+                onSkip = { scope.launch { val _ = runCatchingCancellable { settings.markTourSkipped() }.logFailure("MainActivity", "settings.markTourSkipped") } },
             )
             return@Box
         }
@@ -2459,7 +2468,7 @@ private fun Root() {
                         chatsViewModel = chatsViewModel,
                         run = gateRun,
                         // Only a replay has a Back and a Done that closes it; a first run never draws the picker.
-                        onClose = { scope.launch { val _ = runCatching { settings.finishChatsStep() } } },
+                        onClose = { scope.launch { val _ = runCatchingCancellable { settings.finishChatsStep() } } },
                         required = com.tmplayer.data.SetupFlow.required(setupReplay),
                         onLeave = { activity?.finish() },
                     )
@@ -2564,7 +2573,7 @@ private fun Root() {
         val homeRows = remember { mutableStateOf(homeViewModel.lastRows, androidx.compose.runtime.referentialEqualityPolicy()) }
         val tvChannelsOn by settings.tvChannels.collectAsStateWithLifecycle(initialValue = null)
         // Places a finish left behind before 1.29.13, dropped once per profile.
-        LaunchedEffect(settings, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(settings, watchedStore) } }
+        LaunchedEffect(settings, com.tmplayer.data.Accounts.stamp) { val _ = runCatchingCancellable { com.tmplayer.data.HistoryEdits.tidyFinished(settings, watchedStore) } }
         val upNextDismissed by settings.upNextDismissed.collectAsStateWithLifecycle(initialValue = emptyMap())
         ShellHomeRows(
             onNeedFolders = { chatsViewModel.wantFolders(com.tmplayer.ui.browse.FolderReader.Home) },
@@ -2637,6 +2646,13 @@ private fun Root() {
                 addChatsCameFrom = screen
                 addChatsRun++
                 screen = Screen.AddChats
+            }
+        }
+        val folderAsked by com.tmplayer.ui.browse.FolderPageRequest.pending.collectAsStateWithLifecycle()
+        LaunchedEffect(folderAsked) {
+            folderAsked?.let {
+                screen = Screen.Folder(it)
+                com.tmplayer.ui.browse.FolderPageRequest.taken()
             }
         }
         val addChatsAsked by com.tmplayer.ui.browse.AddChatsRequest.pending.collectAsStateWithLifecycle()
@@ -2720,6 +2736,7 @@ private fun Root() {
                 Screen.Downloads -> "downloads"
                 Screen.About -> "about"
                 Screen.AddChats -> "addchats"
+                is Screen.Folder -> "folder"
                 Screen.Chats -> null
             }
             if (name != null) com.tmplayer.data.PerfTag.screen(name)
@@ -2789,7 +2806,7 @@ private fun Root() {
                             // The whole list, before the kids lock: under "every chat" the rest of
                             // it becomes the choice, so a lock switched off later hides nothing more.
                             val everything = chatsViewModel.everything.value.map { com.tmplayer.data.AddedChat(it.id, it.title) }
-                            runCatching { settings.removeChat(chat.id, everything) }
+                            runCatchingCancellable { settings.removeChat(chat.id, everything) }
                                 .onFailure { android.util.Log.w("TMPlayer", "removing a chat failed", it) }
                         }
                     },
@@ -2797,7 +2814,7 @@ private fun Root() {
                         scope.launch {
                             // Whole only once the list says it has no more to read (a chat still on its way is never called gone).
                             val whole = chatsViewModel.wholeList()
-                            runCatching { settings.turnOffAllChats(chatsViewModel.everything.value, whole) }
+                            runCatchingCancellable { settings.turnOffAllChats(chatsViewModel.everything.value, whole) }
                                 .onFailure { android.util.Log.w("TMPlayer", "turning off All chats failed", it) }
                         }
                     },
@@ -2812,7 +2829,7 @@ private fun Root() {
                     onMarkUnwatched = { record ->
                         setWatched(HomeRows.watchedItem(record, watchedHistory), record.chatTitle, watched = false)
                     },
-                    onClearWatched = { scope.launch { val _ = runCatching { watchedStore.clear() } } },
+                    onClearWatched = { scope.launch { val _ = runCatchingCancellable { watchedStore.clear() }.logFailure("MainActivity", "watchedStore.clear") } },
                     watchLater = watchLater,
                     onOpenWatchLater = { record -> openStored(record.toMediaItem(), record.chatTitle) },
                     // The card leaving the row is the answer.
@@ -3045,6 +3062,49 @@ private fun Root() {
                 )
             }
 
+            is Screen.Folder -> {
+                // Back to where it was pressed, the remote on that folder's tile.
+                val leaveFolder = {
+                    com.tmplayer.ui.browse.HomeFolderReturn.opened = current.id
+                    com.tmplayer.ui.browse.HomeFolderReturn.back()
+                    screen = Screen.Chats
+                }
+                com.tmplayer.ui.components.PredictivePageBack(pageBack, onBack = leaveFolder)
+                androidx.compose.runtime.key(current.id) {
+                    com.tmplayer.ui.browse.FolderRoute(
+                        folderId = current.id,
+                        viewModels = ShellViewModels,
+                        chatsViewModel = chatsViewModel,
+                        settings = settings,
+                        watch = homeWatch,
+                        continuing = continueWatching,
+                        continueArt = homeViewModel.art.collectAsStateWithLifecycle().value,
+                        onArtWanted = homeViewModel::requestArt,
+                        offline = networkStatus == NetworkStatus.Offline && !telegramConnected,
+                        onBack = leaveFolder,
+                        onPlay = { item, chatTitle -> play(item, chatTitle = chatTitle) },
+                        onResume = { resumeMedia(it) },
+                        onSetWatched = { item, chatTitle, watched -> setWatched(item, chatTitle, watched) },
+                        onOpenChat = { openChat(it) },
+                        onOpenChats = { id ->
+                            scope.launch { settings.setChatFilter(com.tmplayer.ui.browse.ChatPageChoice(folder = id).key) }
+                            pickedTabKey = BrowseSection.encode(BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))
+                            screen = Screen.Chats
+                        },
+                        onChooseChats = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
+                        onSearch = {
+                            if (touch) {
+                                touchChrome.searchAsked = true
+                            } else {
+                                com.tmplayer.ui.browse.TvBarSignals.searchAsked.value = true
+                            }
+                            screen = Screen.Chats
+                        },
+                        onMessage = toast,
+                    )
+                }
+            }
+
             is Screen.About -> {
                 val leaveAbout = { screen = Screen.Settings }
                 com.tmplayer.ui.components.PredictivePageBack(pageBack, onBack = leaveAbout)
@@ -3090,9 +3150,9 @@ private fun Root() {
             hintUp = tvHintUp && FormFactor.isTv(context) && inShell && screen is Screen.Chats,
             card = { cardModifier ->
                 TipsCard(
-                    onShow = { scope.launch { val _ = runCatching { settings.openTour() } } },
+                    onShow = { scope.launch { val _ = runCatchingCancellable { settings.openTour() } } },
                     // One tap, one answer: the card does not come back (the tour stays in Settings).
-                    onDismiss = { scope.launch { val _ = runCatching { settings.markTourSkipped() } } },
+                    onDismiss = { scope.launch { val _ = runCatchingCancellable { settings.markTourSkipped() }.logFailure("MainActivity", "settings.markTourSkipped") } },
                     modifier = cardModifier,
                 )
             },
@@ -3167,17 +3227,17 @@ private fun Root() {
                                 },
                                 onSendLogs = syncSendLogs,
                                 onOpenSettings = {
-                                    syncHintId?.let { id -> scope.launch { val _ = runCatching { settings.markHintSeen(id) } } }
+                                    syncHintId?.let { id -> scope.launch { val _ = runCatchingCancellable { settings.markHintSeen(id) }.logFailure("MainActivity", "settings.markHintSeen") } }
                                     openSettings()
                                     settingsPage = SettingsPage.Accounts
                                 },
-                                onDismiss = { syncHintId?.let { id -> scope.launch { val _ = runCatching { settings.markHintSeen(id) } } } },
+                                onDismiss = { syncHintId?.let { id -> scope.launch { val _ = runCatchingCancellable { settings.markHintSeen(id) }.logFailure("MainActivity", "settings.markHintSeen") } } },
                             )
                         } else if (tipAboveBar) {
                             TipsCard(
-                                onShow = { scope.launch { val _ = runCatching { settings.openTour() } } },
+                                onShow = { scope.launch { val _ = runCatchingCancellable { settings.openTour() } } },
                                 // One tap, one answer: the card does not come back (the tour stays in Settings).
-                                onDismiss = { scope.launch { val _ = runCatching { settings.markTourSkipped() } } },
+                                onDismiss = { scope.launch { val _ = runCatchingCancellable { settings.markTourSkipped() }.logFailure("MainActivity", "settings.markTourSkipped") } },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -3243,7 +3303,7 @@ private fun Root() {
                 onConfirm = {
                     lowStorageAsk = null
                     scope.launch {
-                        val _ = runCatching { settings.setLowStorageMode(true) }
+                        val _ = runCatchingCancellable { settings.setLowStorageMode(true) }.logFailure("MainActivity", "settings.setLowStorageMode")
                         play(ask.item, chatTitle = ask.chatTitle)
                     }
                 },
@@ -3318,7 +3378,7 @@ private fun Root() {
             val answerWatchNext: (Boolean) -> Unit = { yes ->
                 watchNextAsk = false
                 com.tmplayer.data.FirstUseAsks.watchNextUp(false)
-                scope.launch { val _ = runCatching { settings.answerWatchNextAsk(yes) } }
+                scope.launch { val _ = runCatchingCancellable { settings.answerWatchNextAsk(yes) } }
             }
             TvConfirm(
                 title = s.notifyWatchNextAskTitle,
@@ -3412,15 +3472,15 @@ private fun Root() {
                     // Android 13 asks for the permission here, at the switch, and nowhere else.
                     com.tmplayer.ui.browse.askForNotifications(context)
                     App.backgroundScope.launch {
-                        val _ = runCatching {
+                        val _ = runCatchingCancellable {
                             settings.setNewVideoAlerts(true)
                             com.tmplayer.data.BackgroundChecks.schedule(context.applicationContext)
-                        }
+                        }.logFailure("MainActivity", "settings.setNewVideoAlerts")
                     }
                 },
                 onDismiss = {
                     newVideoOffer = false
-                    scope.launch { val _ = runCatching { settings.markNewVideoOffered() } }
+                    scope.launch { val _ = runCatchingCancellable { settings.markNewVideoOffered() }.logFailure("MainActivity", "settings.markNewVideoOffered") }
                 },
             )
         }
@@ -3431,7 +3491,7 @@ private fun Root() {
                 onLater = { supportRung = 0 },
                 onNever = {
                     supportRung = 0
-                    if (SupportReminder.forcedRung == 0) scope.launch { val _ = runCatching { settings.markSupportNever() } }
+                    if (SupportReminder.forcedRung == 0) scope.launch { val _ = runCatchingCancellable { settings.markSupportNever() }.logFailure("MainActivity", "settings.markSupportNever") }
                 },
             )
         }
@@ -3586,7 +3646,7 @@ private fun CrashQuestion(question: CrashReports.Question, settings: SettingsSto
             val keep = always
             com.tmplayer.platform.Background.scope.launch(Dispatchers.IO) {
                 if (keep) {
-                    val _ = runCatching { settings.setCrashReports(true) }
+                    val _ = runCatchingCancellable { settings.setCrashReports(true) }.logFailure("MainActivity", "settings.setCrashReports")
                     val _ = runCatching { CrashReports.start(context, true) }
                 }
                 val _ = runCatching { CrashReports.sendPending(context) }
@@ -3668,10 +3728,10 @@ private fun DeviceStruggleHint(settings: SettingsStore, inShell: Boolean) {
     fun answer(apply: Boolean) {
         com.tmplayer.data.DeviceFitHint.clear()
         scope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 if (apply) settings.applyRecommendations(recommendations)
                 settings.markDeviceHintShown()
-            }
+            }.logFailure("MainActivity", "settings.markDeviceHintShown")
         }
         if (apply) toast(L.deviceApplied, ToastKind.Success)
     }

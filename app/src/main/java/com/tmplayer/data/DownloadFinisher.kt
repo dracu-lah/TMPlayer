@@ -128,19 +128,19 @@ class DownloadFinisher(
         // the size a message advertises can be an estimate.
         record(request.item().copy(sizeBytes = target.length()), request, target.absolutePath)
         // Counted first, so the sponsor line's rule (the third download) reads it when the moment comes.
-        val _ = runCatching { settings.noteSupportDownloadFinished() }
+        val _ = runCatchingCancellable { settings.noteSupportDownloadFinished() }.logFailure("DownloadFinisher", "settings.noteSupportDownloadFinished")
         val landedAt = System.currentTimeMillis()
         val _ = runCatching { SupportReminder.downloadFinished(landedAt) }
         SponsorMoments.downloadFinished(landedAt)
         DownloadsLanded.note()
         // Played before it was downloaded: the cache's record of it would have the next play
         // delete a file that is no longer the cache's.
-        val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
+        val _ = runCatchingCancellable { settings.forgetCachedVideo(request.chatId, request.messageId) }.logFailure("DownloadFinisher", "settings.forgetCachedVideo")
         // Gone from the cache path already; this keeps TDLib's own figures honest rather than
         // waiting for it to notice. Nothing asks TDLib to stream this file again: the index is
         // asked first everywhere.
         // Only for the profile whose file it is (HX88).
-        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatching { td.deleteFile(fileId) }; com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
+        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
         return Outcome.Moved(target)
     }
 
@@ -236,14 +236,14 @@ class DownloadFinisher(
         }
         record(request.item().copy(sizeBytes = size), request, uri)
         // Counted first, so the sponsor line's rule (the third download) reads it when the moment comes.
-        val _ = runCatching { settings.noteSupportDownloadFinished() }
+        val _ = runCatchingCancellable { settings.noteSupportDownloadFinished() }.logFailure("DownloadFinisher", "settings.noteSupportDownloadFinished")
         val landedAt = System.currentTimeMillis()
         val _ = runCatching { SupportReminder.downloadFinished(landedAt) }
         SponsorMoments.downloadFinished(landedAt)
         DownloadsLanded.note()
-        val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
+        val _ = runCatchingCancellable { settings.forgetCachedVideo(request.chatId, request.messageId) }.logFailure("DownloadFinisher", "settings.forgetCachedVideo")
         // Only for the profile whose file it is (HX88).
-        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatching { td.deleteFile(fileId) }; com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
+        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
         val _ = runCatching { source.delete() }
         return Outcome.MovedToTree(uri)
     }

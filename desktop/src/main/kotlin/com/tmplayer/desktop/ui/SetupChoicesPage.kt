@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import com.tmplayer.data.DeviceForm
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.onboarding.SetupChoicesList
 import com.tmplayer.ui.onboarding.SetupPlace
@@ -35,7 +36,7 @@ internal fun SetupChoicesContent(
             val name = SettingsCategory.holding(step)?.let { titles.getValue(it) }
             name?.let { SetupPlace(it) { onJump(step) } }
         },
-        onRunSetupAgain = { scope.launch { val _ = runCatching { settings.replaySetup() } } },
+        onRunSetupAgain = { scope.launch { val _ = runCatchingCancellable { settings.replaySetup() } } },
         modifier = modifier,
     )
 }

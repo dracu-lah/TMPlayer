@@ -74,7 +74,8 @@ class CastClientTest {
                     if (app) {
                         put(
                             "applications",
-                            JSONArray().put(
+                            // Junk beside the real application: skipped, the rest kept.
+                            JSONArray().put("junk").put(7).put(JSONObject.NULL).put(
                                 JSONObject().put("appId", CastNamespaces.DEFAULT_MEDIA_RECEIVER).put("sessionId", "session-1").put("transportId", "web-7"),
                             ),
                         )

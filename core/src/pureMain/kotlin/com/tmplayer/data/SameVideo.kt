@@ -64,7 +64,7 @@ object SameVideo {
         val claims = joined.map { TitleMerge.Claim(it, cutSiblings[it.id] ?: SeriesShelf.candidateKey(it, corrections)) }
         val merged = TitleMerge.merge(claims, corrections)
         val keyed = claims.map { it.item to merged.key(it) }
-        val byKey = keyed.filter { it.second != null }.groupBy({ it.second!! }, { it.first })
+        val byKey = keyed.mapNotNull { (item, key) -> key?.let { it to item } }.groupBy({ it.first }, { it.second })
         val groupOf = HashMap<String, List<MediaItem>>()
         for ((key, files) in byKey) {
             val dated = key.startsWith("episode:") || key.startsWith("date:") || !key.endsWith("|")
@@ -126,7 +126,8 @@ object SameVideo {
         val pieceIds = pieces.mapTo(HashSet()) { it.first.id }
         val sets = pieces.groupBy { it.first.nameMarkers }.values.flatMap { set ->
             // The newest file of each number, in order; pieces far apart in size are not one cut.
-            val ordered = set.groupBy { it.second.part!! }.sortedByKey().values.map { it.first().first }
+            val numbered = set.mapNotNull { candidate -> candidate.second.part?.let { it to candidate.first } }
+            val ordered = numbered.groupBy({ it.first }, { it.second }).sortedByKey().values.map { it.first() }
             if (ordered.size > 1 && alikeInSize(ordered)) {
                 listOf(Candidate(ordered, split = true, durationOf))
             } else {

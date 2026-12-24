@@ -1,6 +1,0 @@
-# M6: bare motion left before MS-1. Only shrinks; delete with the task.
-app/src/main/java/com/tmplayer/ui/browse/TvAccountSheet.kt 10
-app/src/main/java/com/tmplayer/ui/components/TvStatus.kt 2
-app/src/main/java/com/tmplayer/ui/settings/SignOutHost.kt 1
-desktop/src/main/kotlin/com/tmplayer/desktop/ui/ChatChrome.kt 2
-desktop/src/main/kotlin/com/tmplayer/desktop/ui/ConnectionBanner.kt 2

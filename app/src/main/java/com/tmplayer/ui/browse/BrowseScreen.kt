@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.tvPressScale
@@ -835,12 +836,7 @@ internal fun BrowseScreen(
                                     query = ""
                                 },
                                 onOpenChat = { id -> data.withStarred.firstOrNull { it.id == id }?.let(onOpenChat) },
-                                onOpenFolder = { id ->
-                                    pickChatChip(ChatPageChoice(folder = id))
-                                    HomeFolderReturn.opened = id
-                                    onPickTab(BrowseSection.of(BrowseTab.Chats))
-                                    query = ""
-                                },
+                                onOpenFolder = FolderPageRequest::ask,
                                 // Starred chats get a row each under Recently added (2026-10-23), so
                                 // with none the hint says how to add them; only once the rows are
                                 // built, since it flashed up while they were still coming in.
@@ -3188,6 +3184,7 @@ internal fun ChatTile(
         Column(
             modifier
                 .height(tileHeight)
+                .origin(interactions)
                 .focusGrow(focused, focusScale, rememberPressSink(interactions, Micro.PillPressScale))
                 .clip(RoundedCornerShape(Corner.Large))
                 .background(if (focused) Tone.surfaceHigh else Tone.surface)
@@ -3267,6 +3264,7 @@ private fun ChatRow(
             .height(84.dp)
             // 1.02, not the tiles' 1.05: a row the width of the content grown by that much would
             // reach past the safe area.
+            .origin(interactions)
             .focusGrow(focused, ROW_FOCUS_SCALE, rememberPressSink(interactions, Micro.PillPressScale))
             .clip(RoundedCornerShape(Corner.Large))
             .background(if (focused) Tone.surfaceHigh else Tone.surface)

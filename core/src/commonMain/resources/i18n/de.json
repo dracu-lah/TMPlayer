@@ -1211,6 +1211,7 @@
   },
   "folders": {
     "play_newest": "Neuestes abspielen",
+    "search": "In diesem Ordner suchen",
     "add_to_home": "Zu Start hinzufügen",
     "no_videos": "Noch keine Videos",
     "newest_from": "Neueste aus {count} Chats",

@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.tmplayer.data.ResumeSync
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.launch
 
@@ -31,24 +33,24 @@ class KeepPlaceCardState(private val settings: SettingsStore, private val say: (
 
     /** The card's item is in the list: counted as shown, for good. */
     fun shown() {
-        Background.scope.launch { val _ = runCatching { settings.setKeepPlaceCardSeen() } }
+        Background.scope.launch { val _ = runCatchingCancellable { settings.setKeepPlaceCardSeen() }.logFailure("KeepPlaceCardState", "settings.setKeepPlaceCardSeen") }
     }
 
     fun yes() {
         keep = false
         Background.scope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 settings.setKeepPlaceCardSeen()
                 settings.setResumeSync(true)
                 ResumeSync.syncSoon(settings, afterMs = 0)
-            }
+            }.logFailure("KeepPlaceCardState", "settings.setKeepPlaceCardSeen")
         }
         say(com.tmplayer.i18n.L.syncplaceStarted)
     }
 
     fun notNow() {
         keep = false
-        Background.scope.launch { val _ = runCatching { settings.setKeepPlaceCardSeen() } }
+        Background.scope.launch { val _ = runCatchingCancellable { settings.setKeepPlaceCardSeen() }.logFailure("KeepPlaceCardState", "settings.setKeepPlaceCardSeen") }
     }
 }
 

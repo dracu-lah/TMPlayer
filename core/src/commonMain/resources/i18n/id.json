@@ -1211,6 +1211,7 @@
   },
   "folders": {
     "play_newest": "Putar terbaru",
+    "search": "Cari di folder ini",
     "add_to_home": "Tambahkan ke Beranda",
     "no_videos": "Belum ada video",
     "newest_from": "Terbaru dari {count} chat",

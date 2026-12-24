@@ -6,6 +6,8 @@ import com.tmplayer.data.ContentProtection
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.EpisodeNeighbours
 import com.tmplayer.data.EpisodeSteps
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.DesktopPaths
 import com.tmplayer.data.Failures
 import com.tmplayer.data.errorMessage
@@ -321,13 +323,13 @@ class TelegramPlayerMedia(
         // A ZIP that is not split plays through the same stream, as a set of one.
         if (item.splitPiece == null && com.tmplayer.data.Archives.opensAsContainer(item.fileName)) return listOf(item)
         if (!SplitPieces.worthLookingUp(item.fileName, handed = given)) return null
-        val found = runCatching {
+        val found = runCatchingCancellable {
             val repository = ChatRepository(Td.awaitAuthorizedSession().client)
             SplitPieces.lookUp(item, known = given, beyondLast = beyondLast) { query, cursors ->
-                runCatching { repository.mediaPage(item.chatId, cursors, query = query, topicId = item.topicId) }.getOrNull()
+                runCatchingCancellable { repository.mediaPage(item.chatId, cursors, query = query, topicId = item.topicId) }.getOrNull()
             }
         }.getOrNull().orEmpty()
-        val kept = runCatching { SplitPieces.among(item, DesktopServices.settings.downloadsNow().map { it.toMediaItem() }) }.getOrNull()?.takeIf { it.size > 1 }
+        val kept = runCatchingCancellable { SplitPieces.among(item, DesktopServices.settings.downloadsNow().map { it.toMediaItem() }) }.getOrNull()?.takeIf { it.size > 1 }
         // A "Name.001" with no fellow piece cut alike plays as the one file it is.
         return SplitPieces.forPlayer(SplitPieces.best(given, found, kept)).ifEmpty { null }
     }
@@ -343,7 +345,7 @@ class TelegramPlayerMedia(
         val notice = if (loneZip) null else SplitPieces.playerNotice(all)
         val playable = if (loneZip) all else SplitPieces.playablePieces(all)
         // Remembered for "Missing parts of a video" (CP76); a video found whole is forgotten.
-        if (!loneZip) background.launch { val _ = runCatching { com.tmplayer.data.PieceAlerts.notePlayed(DesktopServices.settings, all, chatTitle) } }
+        if (!loneZip) background.launch { val _ = runCatchingCancellable { com.tmplayer.data.PieceAlerts.notePlayed(DesktopServices.settings, all, chatTitle) } }
         if (playable.isEmpty()) throw IOException(notice ?: L.playerNothingToPlay)
         joinedNotice = notice
         joinedIncomplete = notice != null
@@ -358,7 +360,7 @@ class TelegramPlayerMedia(
             if (file != null) {
                 Source(piece, file, 0, file.length())
             } else {
-                val id = runCatching { Td.currentFileId(piece.chatId, piece.messageId, piece.fileId) }.getOrDefault(piece.fileId)
+                val id = runCatchingCancellable { Td.currentFileId(piece.chatId, piece.messageId, piece.fileId) }.getOrDefault(piece.fileId)
                 val td = client.getFile(id).valueOrNull
                 val size = td?.let { if (it.size > 0) it.size else it.expectedSize }?.takeIf { it > 0 } ?: piece.sizeBytes
                 Source(piece, null, id, size)
@@ -368,7 +370,7 @@ class TelegramPlayerMedia(
         val streamed = sources.filter { it.file == null }
         playingId = streamed.firstOrNull()?.fileId ?: playingId
         if (streamed.isNotEmpty()) {
-            cache?.let { c -> background.launch { val _ = runCatching { c.claimAll(streamed.map { it.piece.copy(title = item.title) to it.fileId }, chatTitle) } } }
+            cache?.let { c -> background.launch { val _ = runCatchingCancellable { c.claimAll(streamed.map { it.piece.copy(title = item.title) to it.fileId }, chatTitle) } } }
             boundPieces(streamed.map { it.fileId })
         }
         _downloaded.value = if (streamed.isEmpty()) 1f else null
@@ -392,7 +394,7 @@ class TelegramPlayerMedia(
                     val lowStorage = LowStorageStreams.isRolling(id)
                     stopDownload(id)
                     // In Low storage mode the window is per piece: the one left goes.
-                    if (lowStorage) background.launch { val _ = runCatching { Td.deleteFile(id, "Low storage mode, playback ended") } }
+                    if (lowStorage) background.launch { val _ = runCatchingCancellable { Td.deleteFile(id, "Low storage mode, playback ended") }.logFailure("PlayerMedia", "deleteFile") }
                 }
             },
             onNearSeam = { index, from, lead ->
@@ -402,7 +404,7 @@ class TelegramPlayerMedia(
                 if (sources[index].file == null && id != 0) {
                     background.launch {
                         val started = System.currentTimeMillis()
-                        val failure = runCatching { client.downloadFile(id, SEAM_PRIORITY, from, lead, false).errorMessage }
+                        val failure = runCatchingCancellable { client.downloadFile(id, SEAM_PRIORITY, from, lead, false).errorMessage }
                         Logger.i(TAG, "Joined: piece ${index + 1} asked $lead bytes at $from ahead of the seam in ${System.currentTimeMillis() - started} ms" +
                             (failure.exceptionOrNull()?.let { ", failed: ${it.message}" } ?: failure.getOrNull()?.let { ", failed: $it" } ?: ""))
                     }
@@ -489,13 +491,13 @@ class TelegramPlayerMedia(
     private suspend fun boundPieces(ids: List<Int>) {
         letGoOfPieceBounds()
         val settings = DesktopServices.settings
-        if (!runCatching { settings.lowStorageModeNow() }.getOrDefault(false)) return
-        if (runCatching { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(true)) return
+        if (!runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(false)) return
+        if (runCatchingCancellable { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(true)) return
         val window = LowStorageWindow.windowBytes(DesktopPaths.disk().freeBytes, CacheShelf.HEADROOM_BYTES)
         for (id in ids) {
             LowStorageStreams.revoke(id)
             if (OfflineDownloads.isDownloading(id)) continue
-            if (runCatching { Td.localFileAvailability(id) }.getOrNull() == LocalFileAvailability.Complete) continue
+            if (runCatchingCancellable { Td.localFileAvailability(id) }.getOrNull() == LocalFileAvailability.Complete) continue
             pieceHolds[id] = LowStorageStreams.allow(id, window)
         }
     }
@@ -522,9 +524,9 @@ class TelegramPlayerMedia(
         LowStorageStreams.revoke(fileId)
         if (item.chatId == 0L) return false
         val settings = DesktopServices.settings
-        if (!runCatching { settings.lowStorageModeNow() }.getOrDefault(false)) return false
-        if (runCatching { Td.localFileAvailability(fileId) }.getOrNull() == LocalFileAvailability.Complete) return false
-        if (runCatching { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(true)) return false
+        if (!runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(false)) return false
+        if (runCatchingCancellable { Td.localFileAvailability(fileId) }.getOrNull() == LocalFileAvailability.Complete) return false
+        if (runCatchingCancellable { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(true)) return false
         if (OfflineDownloads.isDownloading(fileId)) return false
         val window = LowStorageWindow.windowBytes(DesktopPaths.disk().freeBytes, CacheShelf.HEADROOM_BYTES)
         lowStorageHold = LowStorageStreams.allow(fileId, window)
@@ -561,7 +563,7 @@ class TelegramPlayerMedia(
             }
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
-                if (!OfflineDownloads.isDownloading(fileId)) { val _ = runCatching { Td.cancelDownload(fileId) } }
+                if (!OfflineDownloads.isDownloading(fileId)) { val _ = runCatching { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload") }
             }
             throw cancelled
         } finally {
@@ -600,7 +602,7 @@ class TelegramPlayerMedia(
         background.launch {
             // Opened again straight away (a retry, the same episode): leave the new one be.
             if (ActiveStreams.isOpen(fileId)) return@launch
-            val _ = runCatching { Td.cancelDownload(fileId) }
+            val _ = runCatching { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload")
         }
     }
 
@@ -625,9 +627,9 @@ class TelegramPlayerMedia(
         val repository = ChatRepository(session.client)
         // In a group with topics, the neighbours are looked for in this video's own topic.
         val topic = item.topicId.takeIf { it != 0 }
-            ?: runCatching { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
+            ?: runCatchingCancellable { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
         val steps = EpisodeNeighbours.lookUp(item, show) { query, cursors ->
-            runCatching { repository.mediaPage(item.chatId, cursors, query = query, topicId = topic) }
+            runCatchingCancellable { repository.mediaPage(item.chatId, cursors, query = query, topicId = topic) }
                 .onFailure { Logger.w(TAG, "Episode lookup failed", it) }.getOrNull()
         }
         // A name that reads as a show but has no other episode in the chat is a video that is not
@@ -657,17 +659,17 @@ class TelegramPlayerMedia(
         val settings = DesktopServices.settings
         val session = Td.awaitAuthorizedSession()
         val repository = ChatRepository(session.client)
-        val min = runCatching { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
-        val max = runCatching { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
+        val min = runCatchingCancellable { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+        val max = runCatchingCancellable { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
         val topic = item.topicId.takeIf { it != 0 }
-            ?: runCatching { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
+            ?: runCatchingCancellable { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
         val unseen = unwatchedTest()
         val pool = shufflePool ?: com.tmplayer.data.PlayAll.ShufflePool(
             press.seed,
             { com.tmplayer.data.SizeFilter.matches(it.sizeBytes, min, max) && unseen(it) },
         ).also { shufflePool = it }
         val steps = pool.steps(item) { anchor, newer ->
-            runCatching { repository.videoWindow(item.chatId, anchor, newer, topic) }
+            runCatchingCancellable { repository.videoWindow(item.chatId, anchor, newer, topic) }
                 .onFailure { Logger.w(TAG, "Shuffle lookup failed", it) }.getOrNull()
         }
         return Episodes(current = EpisodeNeighbours.tagOf(item), previous = steps.previous, next = steps.next)
@@ -678,26 +680,26 @@ class TelegramPlayerMedia(
      * for a video not yet watched when it is on. The watched ticks are read once here, for one step.
      */
     private suspend fun unwatchedTest(): (MediaItem) -> Boolean {
-        val skip = runCatching { DesktopServices.settings.playAllSkipWatchedNow() }.getOrDefault(false)
+        val skip = runCatchingCancellable { DesktopServices.settings.playAllSkipWatchedNow() }.getOrDefault(false)
         if (!skip) return { true }
-        val seen = runCatching { DesktopServices.watched.watched.first().keys }.getOrDefault(emptySet())
+        val seen = runCatchingCancellable { DesktopServices.watched.watched.first().keys }.getOrDefault(emptySet())
         return { item -> com.tmplayer.data.ProgressKeys.of(item.chatId, item.messageId) !in seen }
     }
 
     private suspend fun chatOrder(force: Boolean = false): Episodes {
         if (item.chatId == 0L) return Episodes()
         val settings = DesktopServices.settings
-        if (!force && !runCatching { settings.playChatOrderNow() }.getOrDefault(false)) return Episodes()
+        if (!force && !runCatchingCancellable { settings.playChatOrderNow() }.getOrDefault(false)) return Episodes()
         val session = Td.awaitAuthorizedSession()
         val repository = ChatRepository(session.client)
-        val sort = runCatching { settings.videoSort(item.chatId).first() }.getOrDefault(com.tmplayer.data.VideoSort.DEFAULT)
-        val min = runCatching { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
-        val max = runCatching { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
+        val sort = runCatchingCancellable { settings.videoSort(item.chatId).first() }.getOrDefault(com.tmplayer.data.VideoSort.DEFAULT)
+        val min = runCatchingCancellable { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+        val max = runCatchingCancellable { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
         val topic = item.topicId.takeIf { it != 0 }
-            ?: runCatching { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
+            ?: runCatchingCancellable { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
         val unseen = if (force) unwatchedTest() else ({ _: MediaItem -> true })
         return com.tmplayer.data.ChatOrder.steps(item, sort, fits = { com.tmplayer.data.SizeFilter.matches(it.sizeBytes, min, max) }, fitsNext = unseen) { anchor, newer ->
-            runCatching { repository.videoWindow(item.chatId, anchor, newer, topic) }
+            runCatchingCancellable { repository.videoWindow(item.chatId, anchor, newer, topic) }
                 .onFailure { Logger.w(TAG, "Chat order lookup failed", it) }.getOrNull()
         }
     }
@@ -740,12 +742,12 @@ class TelegramPlayerMedia(
         // One piece's file is not the video: nothing to hand another app.
         if (joinedItem != null) return null
         downloadFile?.let { return it }
-        return runCatching { Td.localFilePath(playingId) }.getOrNull()?.let(::File)
+        return runCatchingCancellable { Td.localFilePath(playingId) }.getOrNull()?.let(::File)
     }
 
     /** A stream is hashed from TDLib's partial file once both ends are there, without moving it. */
     override suspend fun onlineHash(): String? = if (joinedItem != null) null else localFile()?.let { withContext(Dispatchers.IO) { com.tmplayer.online.MovieHash.of(it) } }
-        ?: runCatching {
+        ?: runCatchingCancellable {
             withTimeoutOrNull(3_000) {
                 com.tmplayer.online.OnlineSubtitles.hashFromTdlib(Td.awaitConnectedSession().client, playingId, item.sizeBytes)
             }
@@ -784,7 +786,7 @@ class TelegramPlayerMedia(
         )
     }
 
-    override suspend fun tdlibVersion(): String? = runCatching {
+    override suspend fun tdlibVersion(): String? = runCatchingCancellable {
         (Td.awaitAuthorizedSession().client.getOption("version").valueOrNull as? OptionValueString)?.value
     }.getOrNull()
 
@@ -877,7 +879,7 @@ class TelegramPlayerMedia(
                 is RoomOnDisk.Decision.Evict -> coroutineScope {
                     decision.fileIds.map { id ->
                         async {
-                            val _ = runCatching { deleteFile(id) }
+                            val _ = runCatchingCancellable { deleteFile(id) }.logFailure("PlayerMedia", "deleteFile")
                             byId[id]?.let { val _ = runCatching { forgetCached(it) } }
                         }
                     }.awaitAll()

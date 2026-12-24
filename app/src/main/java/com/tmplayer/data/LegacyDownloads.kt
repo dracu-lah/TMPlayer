@@ -33,13 +33,13 @@ class LegacyDownloads(
 
     /** [migrate], unless an earlier launch already finished it. Null when there was nothing to do. */
     suspend fun migrateOnce(): Result? {
-        if (runCatching { settings.downloadsMigratedNow() }.getOrDefault(false)) return null
+        if (runCatchingCancellable { settings.downloadsMigratedNow() }.getOrDefault(false)) return null
         return migrate()
     }
 
     /** One pass over every record without a path. Sets the done flag when nothing failed. */
     suspend fun migrate(): Result {
-        val legacy = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        val legacy = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
             .filter { it.localPath == null }
 
         // Resolved first, all of them, so the notification can say how many are moving before
@@ -50,7 +50,7 @@ class LegacyDownloads(
         for (record in legacy) {
             // A stored id can name another video's file now: with no proof nothing moves, and the
             // next launch asks again.
-            val fileId = runCatching {
+            val fileId = runCatchingCancellable {
                 td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
             }.getOrNull()
             if (fileId == null) {
@@ -60,7 +60,7 @@ class LegacyDownloads(
             val path = runCatching { completePath(fileId) }.getOrNull()
             when {
                 path != null -> whole += record to (fileId to path)
-                runCatching { td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0 -> partial++
+                runCatchingCancellable { td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0 -> partial++
             }
         }
 
@@ -80,9 +80,9 @@ class LegacyDownloads(
                     DownloadFiles.safeName(record.title, source.name),
                 )
                 settings.setDownloadPath(record.chatId, record.messageId, target.absolutePath)
-                val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("LegacyDownloads", "settings.forgetCachedVideo")
                 // Only for the profile whose file it is (HX88).
-                if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatching { td.deleteFile(fileId) }; com.tmplayer.platform.Logger.i("Downloads", "Telegram's copy of file $fileId let go: it is in Downloads now") }
+                if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("LegacyDownloads", "deleteFile"); com.tmplayer.platform.Logger.i("Downloads", "Telegram's copy of file $fileId let go: it is in Downloads now") }
                 moved++
             } catch (_: IOException) {
                 failed++
@@ -106,7 +106,7 @@ class LegacyDownloads(
                 )
             }
         }
-        if (failed == 0 && unproven == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
+        if (failed == 0 && unproven == 0) { val _ = runCatchingCancellable { settings.markDownloadsMigrated() }.logFailure("LegacyDownloads", "settings.markDownloadsMigrated") }
         return Result(moved = moved, partial = partial, failed = failed)
     }
 

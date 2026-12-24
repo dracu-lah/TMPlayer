@@ -17,7 +17,6 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Focus
 import com.tmplayer.data.DiskInfo
 import com.tmplayer.desktop.DesktopPaths
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -156,6 +155,10 @@ import java.io.File
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import androidx.compose.animation.animateColorAsState
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.rememberFocusScale
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import androidx.compose.ui.text.font.FontWeight
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.SeriesShelf
@@ -167,7 +170,6 @@ import com.tmplayer.ui.components.TileBadgeInset
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
-import com.tmplayer.ui.theme.rememberReducedMotion
 import com.tmplayer.ui.components.PosterArt
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.PressIconButton
@@ -1111,9 +1113,9 @@ internal fun MediaTile(
 
 /**
  * The poster every grid draws: art at 16:9 with no panel round it, a progress line on its foot, a
- * line of name and a line of facts under it. Hovering for a moment lifts it by [Motion.FocusScale]
- * and shows Play and the overflow; a right click (Ctrl+click on macOS) opens the same overflow
- * where the pointer is. The line of facts goes from muted to the full text colour while lifted.
+ * line of name and a line of facts under it. The pointer lifts it by [Motion.HoverScale] and fades
+ * in Play and the overflow; a right click (Ctrl+click on macOS) opens the overflow's menu, the
+ * desktop's hold menu, never the page. The line of facts goes from muted to the full text colour while lifted.
  *
  * One badge in the art's top start corner at most: selected, else the download (kept, coming, or
  * cached), else the watched tick. [badge] is the caller's own for the top end corner, which the
@@ -1121,7 +1123,7 @@ internal fun MediaTile(
  *
  * From the keyboard ([nav], B2.1): focus draws a ring and lifts it like a hover, the arrows move
  * between posters, Enter, Space or P plays, and the context menu key or Shift+F10 opens the
- * overflow.
+ * same menu.
  *
  * With [ShellState.detailFirst] on (the default, as on the phone and the television) a click and
  * Enter open the video's detail pane instead, which has Play on it; a double click, Space, P and
@@ -1153,9 +1155,8 @@ internal fun Poster(
     /** The menu's play, download and link lines; off for a page whose [extraMenu] is the menu. */
     fileMenu: Boolean = true,
     /**
-     * Opens the detail pane in place of the menu: a right click, the context menu key, I and the
-     * overflow button all come here. Handed a way to put focus back on this poster when it closes.
-     * Null keeps the menu, as Continue watching and Watched do.
+     * The video's page, for a card that knows more about it than [DetailRequest] by itself: what I
+     * and the menu's Details line open. Handed a way to put focus back on this poster when it closes.
      */
     onDetails: ((refocus: () -> Unit) -> Unit)? = null,
     /** What a click, Enter and Play do in place of playing or the pane: a saved show's page (HX20). */
@@ -1186,13 +1187,12 @@ internal fun Poster(
     // The ring, the lift and the Play button are the keyboard's: back from the detail pane or a
     // menu the poster has focus again, and after a click that must not look like a hover stuck on.
     val focused = hasFocus && com.tmplayer.ui.theme.FocusVisibility.visible
-    val scale by animateFloatAsState(
-        targetValue = if ((lifted || focused) && !rememberReducedMotion()) Motion.FocusScale else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
-    )
+    // The keyboard's lift is the focus one; the mouse's is smaller (IX-1).
+    val scale by rememberFocusScale(lifted || focused, if (focused) Motion.FocusScale else Motion.HoverScale, "posterScale")
+    val shown = rememberMotion()
     val ink by animateColorAsState(
         targetValue = if (lifted || focused) Tone.text else Tone.muted,
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = Motion.enter(Motion.Role.Fade, shown),
     )
     var menu by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
@@ -1237,13 +1237,8 @@ internal fun Poster(
     val click: () -> Unit = {
         if (picking && selection != null) open() else com.tmplayer.ui.components.SensitiveGate.openOrReveal(item, open)
     }
-    val openMenu: () -> Unit = {
-        if (details != null) {
-            details()
-        } else {
-            menu = true
-        }
-    }
+    // A right click, the context menu key and More: the menu, whatever a click does.
+    val openMenu: () -> Unit = { menu = true }
 
     // What a screen reader adds to the card (WP-50): the title and its line are the merged text of
     // the card, and this is the state after them: how far it was watched and what is true of it
@@ -1367,12 +1362,12 @@ internal fun Poster(
             large = true,
             selected = selected,
         )
-        // The menu's pop-up when the poster has no detail pane (Continue watching, Watched): same as the card's.
-        if (details == null) Box {
+        // The row's menu pop-up: the same as the card's.
+        Box {
             TileMenu(state, item, chatTitle, expanded = menu, onDismiss = {
                 menu = false
                 if (hasFocus || nav?.current == index) { val _ = runCatching { requester.requestFocus() } }
-            }, extra = extraMenu, watchedToggle = if (markToggle) finished else null, fileMenu = fileMenu)
+            }, extra = extraMenu, watchedToggle = if (markToggle) finished else null, fileMenu = fileMenu, onDetails = page)
         }
         return
     }
@@ -1437,39 +1432,47 @@ internal fun Poster(
                 // Only on its own: two chips across a narrow poster would meet in the middle.
                 poster && quality != null && !selected && record == null && download == null && !item.onDevice && !finished -> com.tmplayer.ui.components.FormatBadge(quality, Modifier.align(Alignment.TopEnd).padding(TileBadgeInset), onArt = true)
             }
-            if (showing) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
-                // The tooltip wraps the whole disc: inside it the glyph sat in a top-left Box and the
-                // Play drew 2 dp up and left of the circle's middle.
-                // Offline and not on this device (R4): no Play disc, the press opens the page that says why.
-                if (!needsInternet) Box(Modifier.align(Alignment.Center)) {
-                    BarTooltip(s.playerPlay, null) {
-                        Surface(
-                            onClick = { state.openPlayer(item, startFromBeginning = false) },
-                            shape = CircleShape,
-                            color = Tone.accent,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(TmIcons.PlaySolid, contentDescription = s.playerPlay, tint = Tone.onAccent, modifier = Modifier.size(24.dp))
+            // Play and More fade in under the pointer, and out again (IX-1).
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showing,
+                modifier = Modifier.matchParentSize(),
+                enter = fadeIn(Motion.enter(Motion.Role.Small, shown)),
+                exit = fadeOut(Motion.leave(Motion.Role.Small, shown)),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+                    // The tooltip wraps the whole disc: inside it the glyph sat in a top-left Box and the
+                    // Play drew 2 dp up and left of the circle's middle.
+                    // Offline and not on this device (R4): no Play disc, the press opens the page that says why.
+                    if (!needsInternet) Box(Modifier.align(Alignment.Center)) {
+                        BarTooltip(s.playerPlay, null) {
+                            Surface(
+                                onClick = { state.openPlayer(item, startFromBeginning = false) },
+                                shape = CircleShape,
+                                color = Tone.accent,
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(TmIcons.PlaySolid, contentDescription = s.playerPlay, tint = Tone.onAccent, modifier = Modifier.size(24.dp))
+                                }
+                            }
+                        }
+                    }
+                    Box(Modifier.align(Alignment.TopEnd)) {
+                        BarTooltip(s.commonMore, null) {
+                            PressIconButton(onClick = { openMenu() }) {
+                                Icon(TmIcons.MoreVert, contentDescription = s.commonMore, tint = Color.White)
                             }
                         }
                     }
                 }
-                Box(Modifier.align(Alignment.TopEnd)) {
-                    BarTooltip(s.commonMore, null) {
-                        PressIconButton(onClick = { openMenu() }) {
-                            Icon(TmIcons.MoreVert, contentDescription = s.commonMore, tint = Color.White)
-                        }
-                    }
-                }
             }
-            if (details == null) Box(Modifier.align(Alignment.TopEnd)) {
+            Box(Modifier.align(Alignment.TopEnd)) {
                 TileMenu(state, item, chatTitle, expanded = menu, onDismiss = {
                     menu = false
                     // Back to the poster, so the arrows carry on from where the menu was opened.
                     if (hasFocus || nav?.current == index) { val _ = runCatching { requester.requestFocus() } }
-                }, extra = extraMenu, watchedToggle = if (markToggle) finished else null, fileMenu = fileMenu)
+                }, extra = extraMenu, watchedToggle = if (markToggle) finished else null, fileMenu = fileMenu, onDetails = page)
             }
         }
         // The name cleaned of its release tags, a film of several copies by the film's own name
@@ -1483,7 +1486,7 @@ internal fun Poster(
             }
         }
         Text(
-            subtitle,
+            com.tmplayer.ui.components.factsLine(subtitle),
             style = if (poster) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             color = ink,
             maxLines = 1,
@@ -1514,6 +1517,8 @@ internal fun TileMenu(
     /** Null leaves the mark line out; otherwise whether the video is on the Watched list. */
     watchedToggle: Boolean? = null,
     fileMenu: Boolean = true,
+    /** Opens the video's page, the hold menu's Details line; null leaves it out. */
+    onDetails: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -1558,6 +1563,7 @@ internal fun TileMenu(
       } else {
         DropdownMenuItem(text = { Text(s.playerPlay) }, onClick = { onDismiss(); state.openPlayer(item, startFromBeginning = false) })
         DropdownMenuItem(text = { Text(s.playerPlayFromStart) }, onClick = { onDismiss(); state.openPlayer(item, startFromBeginning = true) })
+        if (onDetails != null) DropdownMenuItem(text = { Text(s.detailOpenDetails) }, onClick = { onDismiss(); onDetails() })
         // Beside the play lines, because it is about watching rather than about the file. Marking
         // also forgets the saved position, so the video leaves Continue watching with it.
         if (watchedToggle != null) {
@@ -1637,7 +1643,8 @@ internal fun TileMenu(
                 }
             })
         }
-        DropdownMenuItem(text = { Text(s.commonCopyLink) }, onClick = {
+        // A link is a copy too (DetailActions.keepsACopy): a restricted chat's video offers none, as its page.
+        if (item.canBeSaved) DropdownMenuItem(text = { Text(s.commonCopyLink) }, onClick = {
             onDismiss()
             scope.launch {
                 val link = runCatching {

@@ -24,6 +24,7 @@ import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.LowEndProbe
 import com.tmplayer.data.PlayerEngine
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.player.EngineAdvice
 import com.tmplayer.player.EngineAdvisor
 import com.tmplayer.player.EngineAvailability
@@ -352,7 +353,7 @@ private fun EngineRow(settings: SettingsStore) {
     var open by rememberSaveable { mutableStateOf(false) }
     val vlc = EngineAvailability.vlcOffered
     val advice by produceState(initialValue = recommend(context, vlc, EngineHistory.None), vlc) {
-        val history = runCatching { settings.engineHistoryNow() }.getOrDefault(EngineHistory.None)
+        val history = runCatchingCancellable { settings.engineHistoryNow() }.getOrDefault(EngineHistory.None)
         value = recommend(context, vlc, history)
     }
     val recommended = s.settingsEngineRecommendedShort(engine = s.adviceEngineName(advice.engine))

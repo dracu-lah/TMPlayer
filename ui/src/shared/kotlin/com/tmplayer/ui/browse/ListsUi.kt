@@ -30,13 +30,14 @@ import com.tmplayer.data.VisibleList
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.i18n.Messages
 import com.tmplayer.platform.Background
+import com.tmplayer.ui.components.LocalFocusPause
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.components.dpadLeavesFieldOnTv
+import com.tmplayer.ui.components.requestFocusWhenReady
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -232,11 +233,9 @@ fun ListNameDialog(title: String, initial: String, confirm: String, onSave: (Str
     val s = LocalStrings.current
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
+    val pause = LocalFocusPause.current
     LaunchedEffect(Unit) {
-        repeat(10) {
-            if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            delay(50)
-        }
+        val _ = requestFocusWhenReady(focus, pause, attempts = 10, pauseMs = 50)
     }
     val clean = NamedListRules.cleanName(text)
     val save = { clean?.let(onSave) ?: Unit }

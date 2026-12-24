@@ -1,5 +1,6 @@
 package com.tmplayer.ui.connect
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.animateContentSize
@@ -106,7 +107,7 @@ fun ProxyScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
             } catch (e: Exception) {
                 s.errorsNoAnswer
             }
-            val _ = runCatching { reload() }
+            val _ = runCatchingCancellable { reload() }
         }
     }
 
@@ -197,7 +198,7 @@ fun ProxyScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     entry = entry,
                     ping = pings[entry.id],
                     onUse = { act { Td.enableProxy(entry.id).also { if (it == null) ping(entry) } } },
-                    onTest = { scope.launch { val _ = runCatching { ping(entry) } } },
+                    onTest = { scope.launch { val _ = runCatchingCancellable { ping(entry) } } },
                     onRemove = { act { Td.removeProxy(entry.id) } },
                     s = s,
                 )

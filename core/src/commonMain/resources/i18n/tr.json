@@ -1211,6 +1211,7 @@
   },
   "folders": {
     "play_newest": "En yeniyi oynat",
+    "search": "Bu klasörde ara",
     "add_to_home": "Ana Sayfaya ekle",
     "no_videos": "Henüz video yok",
     "newest_from": "{count} sohbetten en yeniler",

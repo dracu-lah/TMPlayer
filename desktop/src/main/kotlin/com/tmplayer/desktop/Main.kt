@@ -1,5 +1,6 @@
 package com.tmplayer.desktop
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.online.OnlineSubtitles
 import com.tmplayer.online.OnlineSubtitlesStore
 import com.tmplayer.online.SubtitleCache
@@ -220,7 +221,7 @@ fun main(args: Array<String>) {
         // ask TDLib about.
         // A storage move a crash or a kill cut short is finished first: it needs the settings store
         // and the disk, not TDLib, which is already starting over the new folders.
-        Background.scope.launch { val _ = runCatching { DesktopStorage.relocation.resumePending() } }
+        Background.scope.launch { val _ = runCatchingCancellable { DesktopStorage.relocation.resumePending() } }
         // The UI language: the Settings choice, else the system's, else English. The en-XA
         // pseudo-locale is for development runs only (-Dtmplayer.pseudo=true).
         Translator.pseudoEnabled = System.getProperty("tmplayer.pseudo") == "true"
@@ -278,7 +279,7 @@ fun main(args: Array<String>) {
         }
         DesktopUpdates.configure()
         // Before anything can rewrite desktop.properties, which would drop the old update keys.
-        Background.scope.launch { val _ = runCatching { DesktopUpdates.migrate(DesktopServices.prefs, settings) } }
+        Background.scope.launch { val _ = runCatchingCancellable { DesktopUpdates.migrate(DesktopServices.prefs, settings) } }
         // Compose would end the process itself once the last window closes, with System.exit, which on
         // Linux can hang for good (see AppExit). It returns here instead, and AppExit ends it.
         // Who draws minimize, maximize and close: Windows gets an undecorated window with the app's

@@ -98,7 +98,7 @@ object SelfInstaller {
         val app = context.applicationContext
         if (!hasSilentUpdatePermission(app)) return false
         val installed = withContext(Dispatchers.IO) { readInstalledFacts(app) } ?: return false
-        val refusedOn = runCatching { SettingsStore(app).updateSilentRefusedNow() }.getOrDefault(0L)
+        val refusedOn = runCatchingCancellable { SettingsStore(app).updateSilentRefusedNow() }.getOrDefault(0L)
         return SilentUpdateRule.allows(
             sdk = sdk,
             selfPackage = app.packageName,
@@ -217,7 +217,7 @@ object SelfInstaller {
     ): Result {
         val settings = SettingsStore(app)
         val sdk = Build.VERSION.SDK_INT
-        val refusedOn = runCatching { settings.updateSilentRefusedNow() }.getOrDefault(0L)
+        val refusedOn = runCatchingCancellable { settings.updateSilentRefusedNow() }.getOrDefault(0L)
         var silent = hasSilentUpdatePermission(app) && SilentUpdateRule.allows(
             sdk = sdk,
             selfPackage = app.packageName,

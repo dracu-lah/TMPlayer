@@ -3,6 +3,7 @@ package com.tmplayer.online
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.ParsedName
 import com.tmplayer.data.PlayPolicy
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.valueOrNull
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
@@ -146,9 +147,13 @@ class OnlineSubtitles(
     /** Ends the session here and, as a courtesy, at OpenSubtitles. Never fails from the viewer's side. */
     suspend fun signOut() {
         val a = store.now
-        if (a.signedIn && !keyRefused(a)) { val _ = runCatching { api.logout(a.token, a.host) } }
-        store.update {
-            it.copy(username = "", token = "", host = OpenSubtitlesApi.DEFAULT_HOST, allowed = 0, remaining = -1, resetAt = 0, expired = false)
+        try {
+            if (a.signedIn && !keyRefused(a)) { val _ = runCatchingCancellable { api.logout(a.token, a.host) } }
+        } finally {
+            // Also when the dialog that asked closes with the request on its way: the viewer said out.
+            store.update {
+                it.copy(username = "", token = "", host = OpenSubtitlesApi.DEFAULT_HOST, allowed = 0, remaining = -1, resetAt = 0, expired = false)
+            }
         }
     }
 
@@ -442,7 +447,7 @@ class OnlineSubtitles(
         pick.kept?.let { return Restored.Ready(it, label(hit), fromDevice = true) }
         if (!allowDownload) return Restored.Missing(hit, null)
         blockedFor(hit)?.let { return Restored.Missing(hit, it) }
-        return when (val done = runCatching { download(hit, target) }.getOrNull()) {
+        return when (val done = runCatchingCancellable { download(hit, target) }.getOrNull()) {
             is DownloadResult.Done -> {
                 rememberPick(keys, hit, done.file)
                 Restored.Ready(done.file, done.label, fromDevice = false)

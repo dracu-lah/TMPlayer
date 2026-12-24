@@ -241,6 +241,7 @@ fun MediaDetailScreen(
         }
         if (com.tmplayer.ui.components.usesFloatingChrome()) {
             if (!tv) {
+                com.tmplayer.ui.components.StatusBarShade(with(density) { topInsetPx.toDp() }, Modifier.align(Alignment.TopCenter))
                 com.tmplayer.ui.components.CollapsingTopBar(
                     title = title,
                     visible = barVisible,
@@ -250,15 +251,18 @@ fun MediaDetailScreen(
                         com.tmplayer.ui.components.FloatingChrome.Inset
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
+                    surfaceAlpha = if (wide) 1f else com.tmplayer.ui.components.CollapsingTopBarDefaults.SurfaceAlpha,
                 )
             }
+            // Sideways the round buttons stand on the bar's centre line, as on the wide page.
+            val discDrop = if (wide) 4.dp else 10.dp
             // A phone's pages all leave by the round Back at the top start, so this one does too.
             // A size up here, the page's picture behind it, and matched by the action opposite.
             com.tmplayer.ui.components.FloatingBackButton(
                 TmIcons.ArrowBack,
                 LocalStrings.current.commonBack,
                 onClose,
-                Modifier.align(Alignment.TopStart),
+                Modifier.align(Alignment.TopStart).offset(y = discDrop - 10.dp),
                 size = com.tmplayer.ui.components.FloatingChrome.PageButton,
                 iconSize = com.tmplayer.ui.components.FloatingChrome.PageButtonIcon,
             )
@@ -267,7 +271,7 @@ fun MediaDetailScreen(
                     Modifier
                         .align(Alignment.TopEnd)
                         .windowInsetsPadding(chromeInsets)
-                        .padding(end = com.tmplayer.ui.components.FloatingChrome.Inset, top = 10.dp),
+                        .padding(end = com.tmplayer.ui.components.FloatingChrome.Inset, top = discDrop),
                 ) { action() }
             }
         } else {

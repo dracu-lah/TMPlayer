@@ -13,6 +13,7 @@ import com.tmplayer.data.SponsorGates
 import com.tmplayer.data.SponsorPlace
 import com.tmplayer.data.SponsorPrompt
 import com.tmplayer.data.SupportReminder
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.about.SponsorStep
 import com.tmplayer.ui.about.SponsorThanksStep
 import com.tmplayer.ui.about.SponsorWay
@@ -197,7 +198,7 @@ class SponsorHost(
         // A storage popup that is up keeps its place: asking now would count an ask nobody saw.
         if (StorageNudgeSession.up) return false
         if (!claim(place)) return false
-        noteSeen = runCatching { settings.supportNoteSeenNow() }.getOrDefault(true)
+        noteSeen = runCatchingCancellable { settings.supportNoteSeenNow() }.getOrDefault(true)
         ask = SponsorAsk(place, asking = true, note = noteDue())
         return true
     }
@@ -229,7 +230,7 @@ class SponsorHost(
     suspend fun showFirstRun(): Boolean {
         if (!available || up) return false
         if (!claimSetup()) return false
-        noteSeen = runCatching { settings.supportNoteSeenNow() }.getOrDefault(true)
+        noteSeen = runCatchingCancellable { settings.supportNoteSeenNow() }.getOrDefault(true)
         ask = SponsorAsk(SponsorPlace.Setup, asking = true, note = noteDue())
         return true
     }

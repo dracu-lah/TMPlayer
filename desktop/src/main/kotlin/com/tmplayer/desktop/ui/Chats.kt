@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
 import com.tmplayer.ui.components.fromSkeleton
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -59,6 +62,7 @@ import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.TmDropdownMenu
 import com.tmplayer.ui.components.TmFilterChip
+import com.tmplayer.ui.components.UiState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -157,6 +161,9 @@ fun ChatsPage(
     var openSeries by remember { mutableStateOf<com.tmplayer.data.Series?>(null) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
+        // From 900 dp the folders stand down the side, and the chips keep the order and the filters.
+        val railFolders = remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }
+        val sideList = !favouritesOnly && railFolders.isNotEmpty() && folderWide()
         // The chat list keeps itself live on its own (HX44): titles, photos, order, unread counts,
         // mutes and a newly appeared chat all arrive through TDLib's own updates. F5 and Ctrl+R
         // refresh it anyway, as Home's do, for anyone who reaches for them.
@@ -185,6 +192,24 @@ fun ChatsPage(
                 )
             },
         )
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+        if (sideList) {
+            val listed = (ui as? UiState.Content)?.value?.chatsFor(BrowseSection.of(BrowseTab.Chats)).orEmpty()
+            val counts = remember(listed) { listed.flatMap { it.folderIds }.groupingBy { it }.eachCount() }
+            FolderSideList(
+                railFolders,
+                marks,
+                counts,
+                selected = chatFolder,
+                onAll = {
+                    state.chatFilter = ChatFilter.All
+                    state.chatFolder = null
+                    state.showChats(BrowseSection.of(BrowseTab.Chats))
+                },
+                onFolder = { state.showFolderChats(it) },
+            )
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
         if (!favouritesOnly) {
             ChoiceChips(
                 buildList {
@@ -197,7 +222,9 @@ fun ChatsPage(
                         )
                     }
                     // All chats, the viewer's Telegram folders, then TMPlayer's own filters.
-                    com.tmplayer.ui.browse.chatPageChips(folders).forEach { chip ->
+                    com.tmplayer.ui.browse.chatPageChips(folders).filterNot {
+                        sideList && (it is com.tmplayer.ui.browse.ChatPageChip.Folder || it.choice.filter == ChatFilter.All)
+                    }.forEach { chip ->
                         add(
                             Choice(
                                 chip.key,
@@ -214,6 +241,9 @@ fun ChatsPage(
                     }
                 },
             )
+        }
+        folders.firstOrNull { it.id == chatFolder }?.let { folder ->
+            FolderVideosLine(folder.title, marks[folder.id], { state.showFolder(folder.id) }, Modifier.padding(horizontal = pageMargin(), vertical = 4.dp))
         }
         StateBox(ui, onRetry = { model.retry() }, onAction = { action -> action.runOnChatsList { model.load() } }, skeleton = { ChatListSkeleton() }) { data ->
             LaunchedEffect(data.chats) { state.noteChatTitles(data.chats) }
@@ -300,6 +330,8 @@ fun ChatsPage(
                     ),
                 )
             }
+        }
+        }
         }
     }
     openSeries?.let { series -> SeriesPage(state, series, rememberSeriesWatch(state), onClose = { openSeries = null }) }
@@ -443,13 +475,68 @@ internal fun ChatList(
         }
         val count by rememberUpdatedState(chats.size)
         val byId = remember(chats) { chats.associateBy { it.id } }
+        // The videos under the chats (CH-1): Down from the last row goes on into them, Up comes back.
+        val footKeys = remember(foot) { foot.map { it.key }.filter { it.startsWith("videos-") && it != "videos-heading" && it != "videos-status" } }
+        val footFocus = remember { mutableMapOf<String, FocusRequester>() }
+        var footAt by remember { mutableStateOf<String?>(null) }
+        var footPending by remember { mutableStateOf<String?>(null) }
+        val scope = rememberCoroutineScope()
+        fun toFoot(key: String) {
+            footPending = key
+            // The chats, then the footer while it is there, then the foot's lines.
+            val item = count + (if (paging.loading || paging.failure != null) 1 else 0) + foot.indexOfFirst { it.key == key }
+            val shown = if (wide) gridState.layoutInfo.visibleItemsInfo.any { it.index == item } else listState.layoutInfo.visibleItemsInfo.any { it.index == item }
+            if (!shown) scope.launch { if (wide) gridState.scrollToItem(item) else listState.scrollToItem(item) }
+        }
+        val footArrows = Modifier.onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || event.isShiftPressed) {
+                return@onPreviewKeyEvent false
+            }
+            val at = footKeys.indexOf(footAt)
+            val down = event.key == Key.DirectionDown
+            val up = event.key == Key.DirectionUp
+            val columns = surface.columns().coerceAtLeast(1)
+            when {
+                down && at >= 0 -> footKeys.getOrNull(at + 1)?.let { toFoot(it) }
+                up && at > 0 -> toFoot(footKeys[at - 1])
+                up && at == 0 -> nav.focus(count - 1)
+                down && footKeys.isNotEmpty() && nav.current >= 0 && nav.current / columns == (count - 1) / columns -> toFoot(footKeys.first())
+                else -> return@onPreviewKeyEvent false
+            }
+            true
+        }
+        // With no chat matching, the search field's Down lands on the first video.
+        LaunchedEffect(nav.pending, footKeys) {
+            if (count == 0 && nav.pending == 0 && footKeys.isNotEmpty()) {
+                nav.pending = null
+                toFoot(footKeys.first())
+            }
+        }
+        val footLine: @Composable (com.tmplayer.ui.browse.FootRow) -> Unit = { row ->
+            if (row.key !in footKeys) {
+                row.content()
+            } else {
+                val focus = footFocus.getOrPut(row.key) { FocusRequester() }
+                LaunchedEffect(footPending) {
+                    if (footPending != row.key) return@LaunchedEffect
+                    val _ = runCatching { focus.requestFocus() }
+                    footPending = null
+                }
+                Box(
+                    Modifier
+                        .focusRequester(focus)
+                        .onFocusChanged { if (it.hasFocus) footAt = row.key else if (footAt == row.key) footAt = null }
+                        .focusGroup(),
+                ) { row.content() }
+            }
+        }
         val label: ((Any) -> String?)? = if (byName) ({ key -> byId[key]?.let { com.tmplayer.ui.browse.ScrollLabels.letter(it.title) } }) else null
         if (wide) {
             com.tmplayer.ui.components.LoadMoreAhead(gridState, more, onLoadMore = onMoreChats)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(ChatCardMin),
                 state = gridState,
-                modifier = Modifier.fillMaxSize().fromSkeleton().padding(end = 12.dp).navKeys(nav) { count }.remembersRemoteItem(),
+                modifier = Modifier.fillMaxSize().fromSkeleton().padding(end = 12.dp).then(footArrows).navKeys(nav) { count }.remembersRemoteItem(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = pageMargin(),
                     end = pageMargin(),
@@ -473,7 +560,7 @@ internal fun ChatList(
                 if (paging.loading || paging.failure != null) {
                     item(key = "more-chats", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "more-chats") { footer() }
                 }
-                foot.forEach { row -> item(key = row.key, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "foot") { row.content() } }
+                foot.forEach { row -> item(key = row.key, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "foot") { footLine(row) } }
             }
             ScrollToTop(gridState)
             FastScroller(gridState, label = label) {
@@ -484,7 +571,7 @@ internal fun ChatList(
             com.tmplayer.ui.components.LoadMoreAhead(listState, more, onLoadMore = onMoreChats)
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().fromSkeleton().padding(end = 12.dp).navKeys(nav) { count }.remembersRemoteItem(),
+                modifier = Modifier.fillMaxSize().fromSkeleton().padding(end = 12.dp).then(footArrows).navKeys(nav) { count }.remembersRemoteItem(),
                 // The row's own 12 dp inset plus this is the page margin, so the avatars line up with
                 // the heading and the chips above them. The rows sit 2 dp apart, so a hovered row and
                 // the focused one beside it never run into one block.
@@ -511,7 +598,7 @@ internal fun ChatList(
                 if (paging.loading || paging.failure != null) {
                     item(key = "more-chats", contentType = "more-chats") { footer() }
                 }
-                foot.forEach { row -> item(key = row.key, contentType = "foot") { row.content() } }
+                foot.forEach { row -> item(key = row.key, contentType = "foot") { footLine(row) } }
             }
             ScrollToTop(listState)
             // The hold to scroll handle on a long list (the letter in its bubble when listed by name),
