@@ -54,8 +54,8 @@ class FolderReads {
     }
 }
 
-/** A screen that reads the folders' members: Add chats, or the Chats page's chosen folder chip. */
-enum class FolderReader { Picker, ChatsPage }
+/** A screen that reads the folders' members: Add chats, the Chats page's chosen folder chip, Home, a folder's page. */
+enum class FolderReader { Picker, ChatsPage, Home, FolderPage }
 
 /**
  * The Chats page's folder chip reads its folder's members while it is chosen ([active]), the same

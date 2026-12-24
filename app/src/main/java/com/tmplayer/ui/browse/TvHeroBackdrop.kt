@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -181,7 +180,7 @@ internal fun TvHeroPicture(
         } else {
             // From nothing, or from another picture; the same one again only moves its tint.
             if (up == null || under != null || from != to) fade.snapTo(if (up != null && under == null) 1f else 0f)
-            fade.animateTo(1f, tween(motion.pictureMs, easing = Motion.Standard))
+            fade.animateTo(1f, Motion.settle(motion.pictureMs))
         }
         under = null
         from = to

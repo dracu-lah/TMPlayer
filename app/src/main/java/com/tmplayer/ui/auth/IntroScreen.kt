@@ -1,8 +1,7 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -312,7 +311,7 @@ private fun ThemeToggle(dark: Boolean, allowed: Boolean, onClick: () -> Unit) {
     val morph = remember { Animatable(if (dark) 0f else 1f) }
     LaunchedEffect(dark, allowed) {
         val target = if (dark) 0f else 1f
-        if (allowed) morph.animateTo(target, tween(Motion.Slow, easing = Motion.Standard)) else morph.snapTo(target)
+        if (allowed) morph.animateTo(target, Motion.enter(Motion.Role.Small, Effects.Full)) else morph.snapTo(target)
     }
     val label = if (dark) s.onboardingIntroThemeLight else s.onboardingIntroThemeDark
     PressIconButton(onClick = onClick, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
@@ -617,13 +616,13 @@ private class ThemeRevealState(private val layer: androidx.compose.ui.graphics.l
         if (old.width != size.width.toInt() || old.height != size.height.toInt()) return@drawWithContent
         val p = ThemeReveal.progress
         if (ThemeReveal.crossfade) {
-            drawImage(old, alpha = 1f - Motion.Standard.transform(p))
+            drawImage(old, alpha = 1f - Motion.Settle.transform(p))
             return@drawWithContent
         }
         val c = ThemeReveal.centre
         val far = hypot(max(c.x, size.width - c.x), max(c.y, size.height - c.y))
         circle.rewind()
-        circle.addOval(Rect(c, far * FastOutSlowInEasing.transform(p)))
+        circle.addOval(Rect(c, far * Motion.Settle.transform(p)))
         clipPath(circle, ClipOp.Difference) { drawImage(old) }
     }
 }
@@ -644,7 +643,7 @@ private fun rememberThemeReveal(dark: Boolean, allowed: Boolean): ThemeRevealSta
             return@LaunchedEffect
         }
         val start = ThemeReveal.startedAt ?: TimeSource.Monotonic.markNow().also { ThemeReveal.startedAt = it }
-        val length = if (ThemeReveal.crossfade) Motion.Normal else REVEAL_MS
+        val length = if (ThemeReveal.crossfade) Motion.Short else REVEAL_MS
         while (true) {
             withFrameMillis { }
             val p = (start.elapsedNow().inWholeMilliseconds.toFloat() / length).coerceIn(0f, 1f)
@@ -656,7 +655,7 @@ private fun rememberThemeReveal(dark: Boolean, allowed: Boolean): ThemeRevealSta
     return state
 }
 
-private const val REVEAL_MS = 450
+private const val REVEAL_MS = Motion.Long
 private const val REVEAL_GIVE_UP_MS = 1000L
 private const val CAPTURE_WAIT_MS = 300L
 

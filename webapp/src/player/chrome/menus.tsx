@@ -5,6 +5,7 @@ import { Add01Icon, Cancel01Icon, MinusSignIcon, NextIcon, PreviousIcon } from '
 import { Icon, type IconData } from '../../ui/Icon'
 import { t } from '../../i18n'
 import { PhoneSheet } from '../sheets'
+import { swipeAway } from './swipeAway'
 import { type MsoneTarget } from '../msone-sheet'
 import { episodeOf } from '../msone'
 import type { ChatSubtitle, VideoItem, WatchInfo } from '../../tg/types'
@@ -127,7 +128,22 @@ export function EpisodesPanel(props: { info: WatchInfo; current: VideoItem; phon
     })
     return (
         <div class="pc-sheet-scrim episodes" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
-            <div ref={el} class="pc-sheet pc-episodes" role="dialog" aria-label={t('episodes.title')}>
+            <div
+                ref={(node) => {
+                    el = node
+                    // Narrow, it is a bottom sheet pulled down by its head; else a panel pushed out at the end.
+                    swipeAway(node, {
+                        way: (e) =>
+                            matchMedia('(max-width: 599px)').matches
+                                ? (e.target as Element).closest('.pc-sheet-head') ? { axis: 'y', sign: 1 } : null
+                                : (e.target as Element).closest('.pc-seasons') ? null : { axis: 'x', sign: node.matches(':dir(rtl)') ? -1 : 1 },
+                        onAway: props.onClose,
+                    })
+                }}
+                class="pc-sheet pc-episodes"
+                role="dialog"
+                aria-label={t('episodes.title')}
+            >
                 <div class="pc-sheet-head">
                     <div>
                         <h2>{t('episodes.title')}</h2>

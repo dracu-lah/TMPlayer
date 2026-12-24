@@ -34,35 +34,27 @@ const kotlinDp = (src: string, name: string): number => {
     return Number(m[1])
 }
 
-test('the durations are the Kotlin ones and none is over 300 ms', () => {
+test('the older names the player still uses are the Kotlin ones and none is over 300 ms', () => {
     const t = root()
     assert.equal(t['--dur-fast'], `${kotlinInt(motionKt, 'Quick')}ms`)
     assert.equal(t['--dur-normal'], `${kotlinInt(motionKt, 'Normal')}ms`)
-    assert.equal(t['--dur-slow'], `${kotlinInt(motionKt, 'Long')}ms`)
-    assert.equal(t['--fast'], t['--dur-fast'])
-    for (const k of ['--dur-fast', '--dur-150', '--dur-normal', '--dur-250', '--dur-slow']) assert.ok(parseInt(t[k]!, 10) <= 300, k)
     assert.equal(t['--dur-150'], '150ms')
-    assert.equal(t['--dur-250'], '250ms')
+    for (const gone of ['--dur-250', '--dur-slow', '--fast', '--ease-standard', '--page-enter', '--page-exit', '--hero-turn']) assert.equal(t[gone], undefined, gone)
     assert.equal(t['--sweep'], `${kotlinInt(skeletonKt, 'SHIMMER_SWEEP_MS') / 1000}s`)
     assert.equal(t['--focus-scale'], '1.05')
 })
 
-test('the page, parallax and hero turn tokens are the Kotlin ones, tweens within 300 ms', () => {
+test('the parallax and hero turn figures are the Kotlin ones', () => {
     const t = root()
     assert.equal(t['--parallax'], String(Number(motionKt.match(/const val Parallax = ([\d.]+)f/)![1])))
-    assert.equal(t['--page-enter'], '300ms var(--ease-emphasized-decelerate)')
-    assert.equal(t['--page-exit'], `${kotlinInt(motionKt, 'Normal')}ms var(--ease-emphasized-accelerate)`)
-    assert.equal(t['--hero-turn'], t['--page-enter'])
     assert.equal(HERO_ADVANCE_MS, kotlinInt(motionKt, 'HeroAdvanceMs'))
     assert.equal(t['--hero-advance'], `${HERO_ADVANCE_MS / 1000}s`)
 })
 
-test('the easings are Material 3 standard curves and the state layers are its 8 % and 10 %', () => {
+test('the older curves are gone and the state layers are Material 3\'s 8 % and 10 %', () => {
     const t = root()
-    assert.equal(t['--ease-standard'], 'cubic-bezier(.2, 0, 0, 1)')
-    assert.equal(t['--ease'], t['--ease-standard'])
-    assert.equal(t['--ease-decelerate'], 'cubic-bezier(0, 0, 0, 1)')
-    assert.equal(t['--ease-accelerate'], 'cubic-bezier(.3, 0, 1, 1)')
+    assert.equal(t['--ease'], undefined)
+    assert.equal(t['--ease-decelerate'], undefined)
     assert.equal(t['--hover-pct'], '8%')
     assert.equal(t['--press-pct'], '10%')
 })
@@ -102,8 +94,9 @@ test('the dead press and enter-fade helpers are gone', () => {
     for (const [name, text] of sheets()) assert.doesNotMatch(text, /\.press\b|\.enter-fade|--press-scale|--rise\b|--stagger/, name)
 })
 
-test('the navigation bar highlight slides 300 ms on the standard curve, with no overshoot', () => {
-    assert.match(css, /\.nav-highlight \{[^}]*transition: transform var\(--dur-slow\) var\(--ease\)/)
+test('the navigation bar highlight travels on the one curve, a knob is Short', () => {
+    assert.match(css, /\.nav-highlight \{[^}]*transition: transform var\(--highlight-in\) var\(--settle\)/)
+    assert.match(css, /\.switch::after \{[^}]*transition: transform var\(--small-in\) var\(--settle\)/)
 })
 
 test('the radii, spacing, gutters and icons are the Kotlin ones', () => {
@@ -130,7 +123,7 @@ test('the radii, spacing, gutters and icons are the Kotlin ones', () => {
 test('reduced motion, from the system or from Settings, zeroes the motion and stills the skeleton', () => {
     const tail = css.slice(css.indexOf('.skeleton {'))
     const media = tail.slice(tail.indexOf('@media (prefers-reduced-motion: reduce)'))
-    for (const k of ['--dur-fast: 0ms', '--dur-150: 0ms', '--dur-normal: 0ms', '--dur-250: 0ms', '--dur-slow: 0ms', '--focus-scale: 1']) {
+    for (const k of ['--dur-fast: 0ms', '--dur-150: 0ms', '--dur-normal: 0ms', '--focus-scale: 1']) {
         assert.ok(media.includes(k), `system: ${k}`)
         assert.ok(tail.includes(`html[data-motion="reduce"] { --dur-fast: 0ms`), 'settings')
     }

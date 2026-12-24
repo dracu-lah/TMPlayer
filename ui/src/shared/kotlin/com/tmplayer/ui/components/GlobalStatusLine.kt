@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -116,7 +118,8 @@ fun GlobalStatusPill(
     // Kept for the fade out, after the line itself is gone.
     var last by remember { mutableStateOf<GlobalLine>(GlobalLine.Idle) }
     if (line != GlobalLine.Idle) last = line
-    AnimatedVisibility(visible = line != GlobalLine.Idle, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(visible = line != GlobalLine.Idle, modifier = modifier,
+        enter = fadeIn(Motion.enter(Motion.Role.Fade, rememberMotion())), exit = fadeOut(Motion.leave(Motion.Role.Fade, rememberMotion()))) {
         val touch = isTouch()
         val container = if (touch) SnackbarDefaults.color else Tone.surfaceHigh.copy(alpha = 0.96f)
         val onContainer = if (touch) SnackbarDefaults.contentColor else Tone.text

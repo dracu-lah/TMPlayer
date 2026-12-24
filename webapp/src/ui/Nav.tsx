@@ -7,8 +7,10 @@
 // compact bar of round icon buttons (CSS). One highlight slides to the chosen place. On a phone width
 // the account menu is a bottom sheet (a modal dialog, so Back and the swipe back close it, WP-54);
 // on wider windows it is a card over the bar.
+import { presence, LEAVE_MS } from './linger'
+import { letGo, roleMs } from './motion'
 import { onGlobal } from './globalInput'
-import { createResource, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
+import { createEffect, createResource, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
 import { A, useLocation, useNavigate } from '@solidjs/router'
 import {
     Clock01Icon,
@@ -72,6 +74,7 @@ export function Nav() {
     // "Account, Asha", or "Account" while no name is known: what a screen reader and the tooltip say.
     const label = () => (name() ? t('nav.account_named', { name: name() }) : t('nav.account'))
     const [open, setOpen] = createSignal(false)
+    const menu = presence(open, () => (sheetWidth() ? LEAVE_MS : roleMs('small-out')))
     let you!: HTMLButtonElement
     const navigate = useNavigate()
     // The desktop's Settings key, as the "You" menu says it.
@@ -113,8 +116,8 @@ export function Nav() {
                         <AccountPicture name={name()} class="nav-picture" ringed={inProfile() || open()} />
                     </span>
                 </button>
-                <Show when={open()}>
-                    <YouMenu anchor={you} sheet={sheetWidth()} onClose={() => setOpen(false)} />
+                <Show when={menu.mounted()}>
+                    <YouMenu anchor={you} sheet={sheetWidth()} leaving={menu.leaving()} onClose={() => setOpen(false)} />
                 </Show>
             </div>
         </nav>
@@ -165,7 +168,7 @@ function AccountPicture(props: { name: string; class: string; ringed?: boolean }
  * window a card over the bar. A click outside, Escape or picking a line closes it; Up and Down walk
  * the rows, Left and Right the tiles, and focus starts on the first tile.
  */
-function YouMenu(props: { anchor: HTMLElement; sheet: boolean; onClose: () => void }) {
+function YouMenu(props: { anchor: HTMLElement; sheet: boolean; onClose: () => void; leaving: boolean }) {
     let dialog: HTMLDialogElement | undefined
     // The sheet is a dialog: closing it goes through close(), so the history entry it took (modalHistory) is given back.
     const close = () => {
@@ -173,15 +176,26 @@ function YouMenu(props: { anchor: HTMLElement; sheet: boolean; onClose: () => vo
         props.onClose()
     }
     // Children mount first and the dialog is not showing yet: AccountMenu takes its focus a microtask later, after this opens it.
-    onMount(() => dialog?.showModal())
+    createEffect(() => {
+        if (!props.sheet || !dialog) return
+        if (props.leaving) return void (dialog.open && dialog.close())
+        if (dialog.open) return
+        // Opened again while it was going down: it comes back from where it is.
+        // Only the thrown slide (letGo): cancelling the stylesheet's transitions too would jump.
+        dialog.getAnimations().forEach((a) => 'transitionProperty' in a || a.cancel())
+        dialog.style.transform = dialog.style.translate = ''
+        dialog.showModal()
+    })
     onCleanup(() => dialog?.open && dialog.close())
     return (
-        <Show when={props.sheet} fallback={<AccountMenu anchor={props.anchor} onClose={props.onClose} />}>
+        <Show when={props.sheet} fallback={<AccountMenu anchor={props.anchor} onClose={props.onClose} leaving={props.leaving} />}>
             <dialog
                 ref={dialog}
                 class="you-sheet"
                 aria-label={t('nav.account')}
-                onClose={() => props.onClose()}
+                inert={props.leaving}
+                // A close event that arrives after it was opened again is the old one.
+                onClose={() => !dialog?.open && props.onClose()}
                 onClick={(e) => e.target === dialog && close()}
             >
                 <SheetHandle onClose={close} dialog={() => dialog} />
@@ -208,10 +222,21 @@ function SheetHandle(props: { onClose: () => void; dialog: () => HTMLDialogEleme
         const start = from
         from = null
         if (!d || !start) return
-        d.style.transition = ''
-        const dy = e.clientY - start.y
-        if (e.type !== 'pointercancel' && dragCloses(dy, e.timeStamp - start.at)) props.onClose()
-        else d.style.transform = ''
+        const dy = Math.max(0, e.clientY - start.y)
+        const speed = (dy / Math.max(1, e.timeStamp - start.at)) * 1000
+        if (e.type !== 'pointercancel' && dragCloses(dy, e.timeStamp - start.at)) {
+            // It goes on downwards from the finger; the stylesheet only fades it.
+            d.style.translate = '0px 0px'
+            const down = letGo(d, dy, d.offsetHeight, speed)
+            d.style.transform = `translateY(${down ? d.offsetHeight : dy}px)`
+            if (!down) d.style.translate = ''
+            d.style.transition = ''
+            props.onClose()
+        } else {
+            d.style.transform = ''
+            letGo(d, dy, 0, e.type === 'pointercancel' ? 0 : speed)
+            d.style.transition = ''
+        }
     }
     return (
         <div
@@ -231,7 +256,7 @@ function SheetHandle(props: { onClose: () => void; dialog: () => HTMLDialogEleme
     )
 }
 
-function AccountMenu(props: { anchor: HTMLElement; onClose: () => void; sheet?: boolean }) {
+function AccountMenu(props: { anchor: HTMLElement; onClose: () => void; sheet?: boolean; leaving?: boolean }) {
     const navigate = useNavigate()
     const name = () => accountName(me()?.name, activeProfile()?.name)
     let card!: HTMLDivElement
@@ -302,7 +327,8 @@ function AccountMenu(props: { anchor: HTMLElement; onClose: () => void; sheet?: 
         <div
             ref={card}
             class="you-menu"
-            classList={{ 'in-sheet': !!props.sheet }}
+            classList={{ 'in-sheet': !!props.sheet, leaving: !!props.leaving }}
+            inert={!props.sheet && props.leaving}
             role="menu"
             aria-label={name() ? t('nav.account_named', { name: name() }) : t('nav.account')}
             style={props.sheet ? undefined : place()}

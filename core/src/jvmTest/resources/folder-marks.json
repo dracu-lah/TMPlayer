@@ -1,0 +1,14 @@
+[
+  {"name": "lookalikes get four glyphs and four colours",
+   "folders": [[2, "Movie", "Custom", -1], [3, "Movies", "Channels", -1], [4, "movies ", "Custom", -1], [5, "My movies", "", -1]],
+   "choices": "",
+   "marks": ["clapper:blue", "reel:pink", "video:orange", "tv:cyan"]},
+  {"name": "the icon a person picked beats a word, a word beats a rule icon",
+   "folders": [[2, "Movies", "Work", -1], [3, "Cinema", "Groups", 4], [4, "Zq", "Unread", -1], [5, "Zq w", "Custom", -1]],
+   "choices": "",
+   "marks": ["work:blue", "clapper:cyan", "unread:orange", "folder:green::Z"]},
+  {"name": "the emoji first, then the choice laid over it",
+   "folders": [[2, "🎬 Clips", "Custom", -1], [3, "🦄 Work", "Work", 0], [4, "Study", "Custom", -1]],
+   "choices": "4:heart:slate,2::red",
+   "marks": ["clapper:red", "folder:red:🦄", "heart:slate"]}
+]

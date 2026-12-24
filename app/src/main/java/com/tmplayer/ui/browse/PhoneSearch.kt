@@ -3,7 +3,6 @@ package com.tmplayer.ui.browse
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.bottomFade
 import com.tmplayer.ui.theme.Motion
-import com.tmplayer.ui.components.riseIn
 import com.tmplayer.ui.components.rememberLessMotion
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.Micro
@@ -864,10 +863,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
         }
         state.nothingFound -> item(key = "res-none", contentType = "res-none") {
             val s = LocalStrings.current
-            // Rises in a beat after the search settles, rather than snapping in over the skeletons,
-            // under the empty pages' picture ([EmptyArt]) drawing itself in.
             Column(
-                Modifier.fillMaxWidth().riseIn().padding(horizontal = 16.dp, vertical = 32.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

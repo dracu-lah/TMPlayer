@@ -158,7 +158,7 @@ internal data class Flash(val kind: Kind, val text: String, val id: Long, val ab
 /** The volume warning line up over the picture ("Above 100%: ..."), gone after [holdMs]; [id] restarts it for a repeat. */
 internal data class VolumeWarnLine(val id: Long, val holdMs: Long)
 
-internal enum class MenuPage { Main, Audio, Subtitles, Speed, Shape, Sleep, Options, SubtitleStyle, Bookmarks, Copies, Stereo, ChatSubtitles, Chapters }
+internal enum class MenuPage { Main, Audio, Subtitles, Speed, Shape, Sleep, SubtitleStyle, Bookmarks, Copies, Stereo, ChatSubtitles, Chapters }
 
 /** Where an open menu hangs: at the cursor for a right click, or under a button. */
 internal data class MenuAt(val page: MenuPage, val anchor: Anchor, val at: Offset = Offset.Zero) {
@@ -180,8 +180,7 @@ internal data class MenuAt(val page: MenuPage, val anchor: Anchor, val at: Offse
         MenuPage.Audio -> if (anchor == Anchor.Audio) null else MenuPage.Main
         MenuPage.Subtitles -> if (anchor == Anchor.Subtitles) null else MenuPage.Main
         MenuPage.Speed -> if (anchor == Anchor.Speed) null else MenuPage.Main
-        MenuPage.Sleep, MenuPage.Chapters -> MenuPage.Options
-        MenuPage.Options, MenuPage.Shape, MenuPage.Bookmarks, MenuPage.Copies, MenuPage.Stereo -> MenuPage.Main
+        MenuPage.Sleep, MenuPage.Chapters, MenuPage.Shape, MenuPage.Bookmarks, MenuPage.Copies, MenuPage.Stereo -> MenuPage.Main
         MenuPage.SubtitleStyle -> if (anchor == Anchor.Subtitles) MenuPage.Subtitles else MenuPage.Main
         MenuPage.ChatSubtitles -> MenuPage.Subtitles
     }
@@ -1672,6 +1671,11 @@ private class PlayerSession(
             refocus()
             return true
         }
+        // The keyboard's context menu key is its right click.
+        if (event.key == androidx.compose.ui.input.key.Key.Menu && phase == Phase.Playing) {
+            menu = MenuAt(MenuPage.Main, MenuAt.Anchor.Cursor)
+            return true
+        }
         val tv = com.tmplayer.desktop.ui.BigScreen.on
         val remote = com.tmplayer.desktop.ui.remoteKeyOf(event)
         val plain = !event.isShiftPressed && !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
@@ -1813,6 +1817,10 @@ private class PlayerSession(
             is MenuAction.SubtitleThisVideo -> setSubtitleThisVideo(action.on)
             is MenuAction.SoundEverywhere -> setSoundEverywhere(action.on)
             MenuAction.StartOver -> startOver()
+            MenuAction.RemoveIntroMark -> {
+                skipCtl.removeMark(status.durationMs)
+                introMarking = false
+            }
             MenuAction.LockScreen -> lockScreen()
             MenuAction.ToggleIgnoreClicks -> {
                 ignoreClicks = !ignoreClicks
@@ -2203,6 +2211,7 @@ private class PlayerSession(
             loop = abLoop,
             repeatVideo = repeatVideo,
             markIntro = if (skipCtl.canMark) (if (introMarking) s.playerMarkIntroEnd else s.playerMarkIntro) else null,
+            removeIntro = skipCtl.canMark && skipCtl.hasOwnMark,
             bookmarks = if (marksOn) marks else null,
             onMenuAction = { action -> p.menuAction(action) },
             onEpisodes = if (episodes.series != null) {
@@ -2232,7 +2241,8 @@ private class PlayerSession(
 
         // A button that goes away as it is clicked takes the keyboard with it, so each of
         // these hands the keys back to the player, as the skip pill does.
-        resumedFrom?.let { from ->
+        // Each is kept a moment after it goes, so it leaves the way it came.
+        rememberLast(resumedFrom)?.let { from ->
             ResumeNotice(
                 from = from,
                 lifted = showControls,
@@ -2241,10 +2251,11 @@ private class PlayerSession(
                     p.refocus()
                 },
                 onTimeout = { p.resumedFrom = null },
+                visible = resumedFrom != null,
             )
         }
 
-        activeSkip?.let { segment ->
+        rememberLast(activeSkip)?.let { segment ->
             val counting = skipOffer as? SkipOffer.Counting
             SkipPill(
                 segment = segment,
@@ -2258,32 +2269,36 @@ private class PlayerSession(
                     p.skipSegment()
                     p.refocus()
                 },
+                visible = activeSkip != null,
             )
         }
 
         // Not while the screen is locked: nothing under the shield takes a click.
-        undoOffer?.takeIf { phase == Phase.Playing && !screenLocked }?.let { offer ->
+        val undo = undoOffer?.takeIf { phase == Phase.Playing && !screenLocked }
+        rememberLast(undo)?.let { offer ->
             key(offer.backToMs) {
-                UndoSeekChip(backToMs = offer.backToMs, lifted = showControls, onUndo = {
+                UndoSeekChip(backToMs = offer.backToMs, lifted = showControls, visible = undo != null, onUndo = {
                     p.undoSeek()
                     p.refocus()
                 })
             }
         }
 
-        if (nextUpVisible && next != null) {
+        val upNext = next.takeIf { nextUpVisible }
+        rememberLast(upNext)?.let { item ->
             NextUpCard(
-                label = episodes.labelFor(next),
+                label = episodes.labelFor(item),
                 secondsLeft = nextUpSeconds,
                 lifted = showControls,
                 onPlayNow = {
-                    p.switchTo(next)
+                    p.switchTo(item)
                     p.refocus()
                 },
                 onHide = {
                     p.nextUpDismissed = true
                     p.refocus()
                 },
+                visible = upNext != null,
             )
         }
     }
@@ -2429,7 +2444,7 @@ private class PlayerSession(
     fun BoxScope.DialogsLayer(latest: androidx.compose.runtime.State<PlayerSession>) {
         val p by latest
         val series = episodes.series
-        if (showEpisodes && series != null) {
+        if (series != null) {
             val watch = remember(progressMap, watchedKeys) {
                 com.tmplayer.ui.browse.SeriesWatch(
                     point = { progressMap[SettingsStore.progressKey(it.chatId, it.messageId)] },
@@ -2458,6 +2473,7 @@ private class PlayerSession(
                     onAutoplay = { on -> p.setAutoplay(on) },
                 ),
                 onClose = { p.closeEpisodes() },
+                visible = showEpisodes,
             )
         }
 

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.tvPressScale
@@ -664,6 +665,7 @@ internal fun BrowseScreen(
     // The Chats page's chips: the order, All chats, the viewer's Telegram folders, then TMPlayer's
     // own filters (chatPageChips). A folder chip narrows the chats this page lists to that folder.
     val chatChips: @Composable (BrowseSection) -> Unit = { section ->
+        val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, homeLayout.folderMarks)
         ChipRow(
             insets = insets,
             onFocus = { chipsFocused = it },
@@ -681,7 +683,13 @@ internal fun BrowseScreen(
                 }
                 chatPageChips(folders).forEach { chip ->
                     add(
-                        ChipSpec(chip.key, chip.label, chip.icon, selected = chip.isSelected(section.isChats, chatFilter, chatFolder)) {
+                        ChipSpec(
+                            chip.key,
+                            chip.label,
+                            chip.icon,
+                            selected = chip.isSelected(section.isChats, chatFilter, chatFolder),
+                            mark = (chip as? com.tmplayer.ui.browse.ChatPageChip.Folder)?.let { marks[it.folder.id] },
+                        ) {
                             pickChatChip(chip.choice)
                             onPickTab(BrowseSection.of(BrowseTab.Chats))
                         },
@@ -828,12 +836,7 @@ internal fun BrowseScreen(
                                     query = ""
                                 },
                                 onOpenChat = { id -> data.withStarred.firstOrNull { it.id == id }?.let(onOpenChat) },
-                                onOpenFolder = { id ->
-                                    pickChatChip(ChatPageChoice(folder = id))
-                                    HomeFolderReturn.opened = id
-                                    onPickTab(BrowseSection.of(BrowseTab.Chats))
-                                    query = ""
-                                },
+                                onOpenFolder = FolderPageRequest::ask,
                                 // Starred chats get a row each under Recently added (2026-10-23), so
                                 // with none the hint says how to add them; only once the rows are
                                 // built, since it flashed up while they were still coming in.
@@ -2410,6 +2413,8 @@ private class ChipSpec(
     val selected: Boolean,
     /** What a screen reader says instead of [label], when the label alone is unclear. */
     val description: String? = null,
+    /** A Telegram folder's mark, drawn in [icon]'s place. */
+    val mark: com.tmplayer.data.FolderMark? = null,
     val onClick: () -> Unit,
 )
 
@@ -2529,7 +2534,7 @@ private fun ChipRowItems(
 
 @Composable
 private fun TouchChip(chip: ChipSpec) {
-    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.onClick)
+    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.mark, chip.onClick)
 }
 
 /**
@@ -2542,6 +2547,7 @@ internal fun TouchFilterChip(
     icon: ImageVector,
     selected: Boolean,
     description: String? = null,
+    mark: com.tmplayer.data.FolderMark? = null,
     onClick: () -> Unit,
 ) {
     // A pick cross-fades the chip into its chosen colours rather than switching them, and the chip
@@ -2571,7 +2577,11 @@ internal fun TouchFilterChip(
         shape = CircleShape,
         leadingIcon = {
             // The chosen chip's glyph fills in with a drop, as the bar's do.
-            com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+            if (mark != null) {
+                com.tmplayer.ui.components.FolderMarkTile(mark, 20.dp)
+            } else {
+                com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+            }
         },
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
             containerColor = Color.Transparent,
@@ -2635,7 +2645,11 @@ private fun TvChip(chip: ChipSpec) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        com.tmplayer.ui.components.SelectableIcon(chip.icon, selected = chip.selected, tint = foreground, size = 22.dp)
+        if (chip.mark != null) {
+            com.tmplayer.ui.components.FolderMarkTile(chip.mark, 24.dp)
+        } else {
+            com.tmplayer.ui.components.SelectableIcon(chip.icon, selected = chip.selected, tint = foreground, size = 22.dp)
+        }
         Text(
             chip.label,
             style = MaterialTheme.typography.bodyLarge,
@@ -3170,6 +3184,7 @@ internal fun ChatTile(
         Column(
             modifier
                 .height(tileHeight)
+                .origin(interactions)
                 .focusGrow(focused, focusScale, rememberPressSink(interactions, Micro.PillPressScale))
                 .clip(RoundedCornerShape(Corner.Large))
                 .background(if (focused) Tone.surfaceHigh else Tone.surface)
@@ -3249,6 +3264,7 @@ private fun ChatRow(
             .height(84.dp)
             // 1.02, not the tiles' 1.05: a row the width of the content grown by that much would
             // reach past the safe area.
+            .origin(interactions)
             .focusGrow(focused, ROW_FOCUS_SCALE, rememberPressSink(interactions, Micro.PillPressScale))
             .clip(RoundedCornerShape(Corner.Large))
             .background(if (focused) Tone.surfaceHigh else Tone.surface)
@@ -3406,16 +3422,19 @@ private fun TouchChatRow(
                 ) {
                     ChatMarkers(chat, size = 16.dp)
                     if (favorite) {
-                        // Starred a moment ago from the hold menu: the star pops in on a spring.
-                        // Any other time (a scroll, a launch) it is simply there.
-                        val pop = LocalJustStarred.current == chat.id && !(rememberReducedMotion() || Motion.reduced)
+                        // Starred a moment ago from the hold menu: the star comes in like any small
+                        // thing. Any other time (a scroll, a launch) it is simply there.
+                        val motion = com.tmplayer.ui.theme.rememberMotion()
+                        val pop = LocalJustStarred.current == chat.id && motion != com.tmplayer.data.Effects.Off
                         val shown = remember { androidx.compose.animation.core.MutableTransitionState(!pop).apply { targetState = true } }
                         androidx.compose.animation.AnimatedVisibility(
                             visibleState = shown,
-                            enter = androidx.compose.animation.scaleIn(
-                                androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                                initialScale = 0.3f,
-                            ) + androidx.compose.animation.fadeIn(Motion.standard(Motion.Fast)),
+                            enter = androidx.compose.animation.fadeIn(Motion.enter(Motion.Role.Small, motion)) +
+                                if (motion != com.tmplayer.data.Effects.Full) {
+                                    androidx.compose.animation.EnterTransition.None
+                                } else {
+                                    androidx.compose.animation.scaleIn(Motion.enter(Motion.Role.Small, motion), initialScale = Motion.SmallFrom)
+                                },
                         ) {
                             M3Icon(
                                 TmIcons.Star,

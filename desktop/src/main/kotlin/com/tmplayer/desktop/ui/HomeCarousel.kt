@@ -373,7 +373,7 @@ internal fun FeaturedCarousel(
             androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize().heroTintGround(tint, Tone.background))
             androidx.compose.animation.Crossfade(
                 targetState = up,
-                animationSpec = if (motion.pictureMs > 0) androidx.compose.animation.core.tween(motion.pictureMs, easing = Motion.Standard) else androidx.compose.animation.core.snap(),
+                animationSpec = Motion.settle(motion.pictureMs),
                 modifier = Modifier.fillMaxSize(),
                 label = "featuredBackdrop",
             ) { shown ->

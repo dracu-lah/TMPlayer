@@ -3,7 +3,7 @@ package com.tmplayer.data
 /**
  * The order of Home's rows, as the viewer arranged it in Settings, Home (EG-F7, EG-F23, EG-F27).
  * A row is named by its [HomeRow.key] ("continue", "recent", "watch-later", "new-episodes",
- * "my-channels", "folders", "chat-<id>", "list-<id>" for a named list), and the order is the list of those keys, stored as one text setting
+ * "my-channels", "folders", "folder-<id>", "chat-<id>", "list-<id>" for a named list), and the order is the list of those keys, stored as one text setting
  * (`home_order`, comma separated). The one list serves Home on every platform and Settings' own
  * list of rows.
  *
@@ -28,6 +28,14 @@ object HomeOrder {
 
     /** The viewer's Telegram folders ([HomeRow.Folders]). */
     const val FOLDERS = "folders"
+
+    private const val FOLDER_PREFIX = "folder-"
+
+    /** The video row of one folder ([HomeRow.FolderVideos]). */
+    fun folderKey(folderId: Int): String = "$FOLDER_PREFIX$folderId"
+
+    /** The folder a [folderKey] names, or null for any other key. */
+    fun folderOf(key: String): Int? = if (key.startsWith(FOLDER_PREFIX)) key.removePrefix(FOLDER_PREFIX).toIntOrNull() else null
 
     /** The big carousel and the hint cards: not rows of [HomeRows.build], placed by [slot]. */
     const val CAROUSEL = "carousel"
@@ -150,6 +158,8 @@ object HomeOrder {
         stored: List<String>,
         lists: List<ListInfo> = emptyList(),
         folders: Boolean = false,
+        /** The folders added to Home, in the order added. */
+        added: List<ChatFolderSummary> = emptyList(),
     ): List<Entry> {
         val defaults = buildList {
             add(Entry(CAROUSEL))
@@ -157,6 +167,7 @@ object HomeOrder {
             add(Entry(RECENT))
             add(Entry(MY_CHANNELS))
             if (folders) add(Entry(FOLDERS))
+            added.distinctBy { it.id }.forEach { add(Entry(folderKey(it.id), folderName = it.title)) }
             starred.distinctBy { it.id }.forEach { add(Entry(chatKey(it.id), it.title)) }
             // The named lists on Home (HX43), after the chats, as Home builds them.
             lists.distinctBy { it.id }.forEach { add(Entry(NamedListRules.homeKey(it.id), listName = it.name)) }
@@ -166,6 +177,6 @@ object HomeOrder {
         return arrange(defaults.map { it.key }, stored).mapNotNull { byKey[it] }
     }
 
-    /** One row in Settings' list: [chatTitle] set for a chat's row, [listName] for a named list's. */
-    data class Entry(val key: String, val chatTitle: String? = null, val listName: String? = null)
+    /** One row in Settings' list: [chatTitle] set for a chat's row, [listName] for a named list's, [folderName] for a folder's. */
+    data class Entry(val key: String, val chatTitle: String? = null, val listName: String? = null, val folderName: String? = null)
 }

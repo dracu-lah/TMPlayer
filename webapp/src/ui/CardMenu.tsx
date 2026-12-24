@@ -5,7 +5,7 @@
 // right click menu is turned off page wide (blockBrowserMenu) so a right click feels like the app's.
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { useNavigate } from '@solidjs/router'
-import { Clock01Icon, Copy01Icon, Download04Icon, Delete02Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, Link04Icon, MoreVerticalIcon, PlayIcon, Share08Icon, TelegramIcon, Tick02Icon, Unlink04Icon } from '@hugeicons/core-free-icons'
+import { Clock01Icon, Copy01Icon, Download04Icon, Delete02Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, Link04Icon, MoreVerticalIcon, PlayIcon, Share08Icon, TelegramIcon, Tick02Icon, Unlink04Icon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { historyId, removeWithUndo } from '../historyEdits'
 import { laterIds, settings, setLater, setWatched, watchedIds, watchedTick } from '../store'
@@ -13,6 +13,7 @@ import { Icon } from './Icon'
 import { clipName } from './optionsName'
 import { openFix } from './fixTarget'
 import { linger } from './linger'
+import { growFrom } from './motion'
 import { FixSheet } from './FixSheet'
 import { showToast } from './Toast'
 import { copyLink, isTgLink, linkOf, linkOffered } from './tgLinks'
@@ -20,6 +21,8 @@ import { canShare, shareVideo } from './shareVideo'
 import { canSaveToDevice, saveToDevice } from './saveRuntime'
 import { api } from '../tg/rpc'
 import { openListPicker } from '../screens/Lists'
+import { removeRow } from '../screens/HomeEditing'
+import { form } from '../form'
 import { isApart, keepApart } from '../copies'
 import type { VideoItem } from '../tg/types'
 
@@ -36,6 +39,14 @@ interface Target {
 }
 
 const [target, setTarget] = createSignal<Target | null>(null)
+/** What was held or pressed to open the menu. */
+let opener: Element | null = null
+
+/** The Home row a card stands in: a television cannot reach a row's heading, so its cards' menu takes the row off too. */
+function homeRow(card: Element | null | undefined) {
+    const section = card?.closest<HTMLElement>('section.home-row')
+    return section?.dataset.row ? { key: section.dataset.row, title: section.dataset.rowTitle ?? '' } : null
+}
 
 /**
  * The card the remote was on last in this grid (a TV, WP-14): the grid header's Options button names it
@@ -54,6 +65,7 @@ export function rememberCard(item: VideoItem, history = false, versions = 1, sho
 export function openLastCardMenu(): boolean {
     const now = lastCard()
     if (!now) return false
+    opener = now.from ?? null
     setTarget(now)
     return true
 }
@@ -88,11 +100,15 @@ const SLOP = 10
  * that follows a long press is swallowed so the card does not also open.
  */
 export function cardMenu(item: VideoItem, history = false, versions = 1, shown: string | null = item.name) {
-    return holdMenu(() => setTarget({ item, history, versions, shown }))
+    return holdMenu((el) => {
+        opener = el
+        setTarget({ item, history, versions, shown })
+    })
 }
 
 /** The video's own menu, opened from another menu's More options line (HX108). */
 export function openVideoMenu(item: VideoItem, history = false) {
+    opener = null
     setTarget({ item, history, versions: 1, shown: item.name })
 }
 
@@ -101,7 +117,7 @@ export function openVideoMenu(item: VideoItem, history = false) {
  * remote's held OK (the TV build turns it into a context menu event) call open; the click that
  * follows a long press is swallowed so the link does not also open.
  */
-export function holdMenu(open: () => void) {
+export function holdMenu(open: (card: Element) => void) {
     let timer = 0
     let x = 0
     let y = 0
@@ -110,7 +126,7 @@ export function holdMenu(open: () => void) {
     return {
         'on:contextmenu': (e: MouseEvent) => {
             e.preventDefault()
-            open()
+            open(e.currentTarget as Element)
         },
         'on:pointerdown': (e: PointerEvent) => {
             if (e.pointerType === 'mouse') return
@@ -118,9 +134,12 @@ export function holdMenu(open: () => void) {
             x = e.clientX
             y = e.clientY
             stop()
+            const card = e.currentTarget as Element
             timer = window.setTimeout(() => {
                 held = true
-                open()
+                // A finger's hold opens the menu: a short buzz on the same frame, where the phone has one.
+                navigator.vibrate?.(10)
+                open(card)
             }, HOLD_MS)
         },
         'on:pointermove': (e: PointerEvent) => {
@@ -156,11 +175,20 @@ export function CardMenu() {
     let dialog!: HTMLDialogElement
     const navigate = useNavigate()
     createEffect(() => {
-        if (target() && !dialog.open) dialog.showModal()
+        if (target() && !dialog.open) {
+            dialog.showModal()
+            growFrom(dialog, opener)
+        }
         else if (!target() && dialog.open) dialog.close()
     })
     // What the menu shows: the card's, kept while the closed menu fades. The lines a press has just changed hold still too.
     const view = linger(target)
+    const row = createMemo((was: ReturnType<typeof homeRow>) => (target() ? (form() === 'tv' ? homeRow(opener) : null) : was), null)
+    const removeFromHome = () => {
+        const now = row()
+        close()
+        if (now) removeRow(now)
+    }
     const later = createMemo((was: boolean) => (target() ? laterIds().has(historyId(target()!.item)) : was), false)
     const apartNow = createMemo((was: boolean) => (target() ? isApart(target()!.item) : was), false)
     // Watched or not, read when the menu opens and again after a change (the tick).
@@ -367,6 +395,15 @@ export function CardMenu() {
                                     <small>{t('browse.remove_from_history_detail')}</small>
                                 </span>
                             </button>
+                        </Show>
+                        {/* Named by its row: on a video's menu a bare "Remove" would read as removing the video (the TV app's TvMenu). */}
+                        <Show when={row()}>
+                            {(r) => (
+                                <button class="menu-row" type="button" onClick={removeFromHome}>
+                                    <Icon icon={ViewOffSlashIcon} size={22} />
+                                    <span dir="auto">{`${t('home.remove_row')}: ${r().title}`}</span>
+                                </button>
+                            )}
                         </Show>
                         <div class="confirm-buttons">
                             <button class="link" type="button" onClick={close}>{t('common.cancel')}</button>

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,7 @@ import kotlinx.coroutines.withContext
  * fetched at the provider's size of at least [ONLINE_WIDTH] on every platform, since the metadata
  * names a w780 backdrop that a television stretches soft across its width); the full Telegram thumbnail; the inline preview, which
  * stretched this far is already a blur; and last the video's [GeneratedCover]. Each step fades
- * into the next over [Motion.Normal], so a better picture arriving never pops.
+ * into the next over [Motion.Role.FadeLarge], so a better picture arriving never pops.
  *
  * Telegram's thumbnails are 320 pixels wide at best, and one stretched across a television is a
  * smear of blocks. So a picture under [SHARP_MIN_WIDTH] is not stretched sharp: the frame gets
@@ -67,7 +68,7 @@ fun ArtBackdrop(
 
     Box(modifier.onSizeChanged { drawn = it.width }) {
         // From nothing too, so the first picture fades in rather than popping.
-        Crossfade(targetState = art, animationSpec = if (Motion.heavy) Motion.standard() else androidx.compose.animation.core.snap(), label = "artBackdrop") { step ->
+        Crossfade(targetState = art, animationSpec = Motion.enter(Motion.Role.FadeLarge, rememberMotion()), label = "artBackdrop") { step ->
             when {
                 step == null -> Unit
                 step.picture != null && step.field == null -> Image(

@@ -7,6 +7,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -104,6 +106,7 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.FloatingTone
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.Tone
@@ -284,7 +287,7 @@ private fun NavBar(
                 val index = current?.ordinal
                 val x by animateDpAsState(
                     targetValue = (cell.width + NAV_GAP) * (index ?: 0),
-                    animationSpec = if (resized) snap() else Motion.barSlide(rememberMotion()),
+                    animationSpec = if (resized) snap() else Motion.highlight(rememberMotion()),
                     label = "navHighlight",
                 )
                 val shown by animateFloatAsState(
@@ -647,7 +650,6 @@ private fun BoxScope.ProfilePopover(
 ) {
     val s = LocalStrings.current
     val open = state.profileOpen
-    val reduced = rememberReducedMotion() || Motion.reduced
     BackHandler(enabled = open) { state.profileOpen = false }
     if (open) {
         // Catches the click outside; no dim, the card is small and the page stays readable.
@@ -686,12 +688,13 @@ private fun BoxScope.ProfilePopover(
                 layout(x + placeable.width, placeable.height) { placeable.place(x, 0) }
             },
     ) {
+        val popover = rememberMotion()
         AnimatedVisibility(
             visible = open,
-            enter = if (reduced) fadeIn(Motion.standard(0)) else fadeIn(Motion.standard(Motion.Fast)) +
-                scaleIn(Motion.standard(Motion.Normal), initialScale = 0.85f, transformOrigin = origin),
-            exit = if (reduced) fadeOut(Motion.standard(0)) else fadeOut(Motion.standard(Motion.Fast)) +
-                scaleOut(Motion.standard(Motion.Fast), targetScale = 0.9f, transformOrigin = origin),
+            enter = fadeIn(Motion.enter(Motion.Role.Small, popover)) +
+                if (popover == Effects.Full) scaleIn(Motion.enter(Motion.Role.Small, popover), initialScale = Motion.SmallFrom, transformOrigin = origin) else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Small, popover)) +
+                if (popover == Effects.Full) scaleOut(Motion.leave(Motion.Role.Small, popover), targetScale = Motion.SmallFrom, transformOrigin = origin) else ExitTransition.None,
         ) {
             val first = remember { FocusRequester() }
             val focus = LocalFocusManager.current

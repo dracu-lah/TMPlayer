@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -191,7 +193,7 @@ fun WideDetailPanel(
             null
         }
     }
-    val bar = actionBarModel(rows, episodesRow, trailerRow, unmatched)
+    val bar = actionBarModel(rows, episodesRow, trailerRow?.takeIf { !it.placeholder || extrasComing }, unmatched)
     // Why there is no poster, in one line with the action that fixes it (TS); it replaced the "turn on" button.
     val posterWhy = rememberPosterWhy(item, matched = meta != null, settled = metaState.settled)
 
@@ -276,40 +278,46 @@ fun WideDetailPanel(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
-            Row(
-                Modifier.padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                primary?.let {
+            var moreOpen by remember { mutableStateOf(false) }
+            val moreFocus = remember { FocusRequester() }
+            // Not state: it is only read as the sheet opens.
+            val dropped = remember { arrayListOf<DetailRow>() }
+            primary?.let { play ->
+                MoreFocusReturn(moreOpen, moreFocus)
+                val playLabel = detailPrimaryLabel(play, watched, finished, s)
+                OneActionRow(
+                    playLabel = playLabel,
+                    playShort = if (play.action == DetailAction.Resume) s.commonResume else s.commonPlay,
+                    download = bar.download,
+                    trailer = bar.trailer,
+                    watchLater = bar.watchLater,
+                    watched = bar.watched,
+                    moreAlways = bar.hasMore,
+                    moreFocus = moreFocus,
+                    onDropped = { gone -> dropped.clear(); dropped.addAll(gone) },
+                    onMore = { moreOpen = true },
+                    spread = false,
+                    height = HERO_LARGE_HEIGHT,
+                    modifier = Modifier.padding(top = 10.dp).playRowEdge(),
+                ) { playModifier, label ->
                     HeroPill(
-                        detailPrimaryLabel(it, watched, finished, s),
-                        it.icon,
-                        it.onSelect,
+                        label,
+                        play.icon,
+                        play.onSelect,
+                        modifier = playModifier.then(if (label.isEmpty()) Modifier.semantics { contentDescription = playLabel } else Modifier),
                         focusRequester = firstAction,
                         large = true,
                     )
                 }
-                bar.download?.let { dl ->
-                    SecondaryRoundIconButton(
-                        label = dl.label,
-                        icon = dl.roundIcon,
-                        onClick = dl.onSelect,
-                        detail = dl.detail,
-                        progress = dl.progress,
-                        enabled = dl.enabled,
-                        on = dl.on,
-                    )
-                }
             }
-            DetailActionBar(
-                model = bar,
-                title = headingOf(item, meta),
-                extrasWaiting = extrasComing,
-                modifier = Modifier.widthIn(max = WIDE_BAR_MAX),
-                align = Alignment.Start,
-                fileDetails = { DetailFacts(item, facts, s, overview = null, showSynopsis = false, noBadges = true) },
-            )
+            if (moreOpen) {
+                DetailMoreSheet(
+                    title = headingOf(item, meta),
+                    rows = dropped + bar.more,
+                    onDismiss = { moreOpen = false },
+                    fileDetails = { DetailFacts(item, facts, s, overview = null, showSynopsis = false, noBadges = true) },
+                )
+            }
             trailers.unopened?.let { TrailerQr(it, Modifier.padding(vertical = 4.dp)) }
         }
         val overviewBlock: @Composable () -> Unit = {

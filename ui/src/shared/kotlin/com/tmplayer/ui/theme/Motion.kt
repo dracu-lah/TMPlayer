@@ -84,6 +84,20 @@ object Motion {
     object Loops {
         const val ShimmerSweepMs = 1_600
         const val ShimmerPulseMs = 1_200
+        const val ProgressStepMs = 400
+
+        /** Drawn art's own curves: something arriving in it, leaving, swelling, a light passing, a line drawing. */
+        val ArtIn: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+        val ArtOut: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+        val ArtPulse: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+        val ArtGloss: Easing = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
+        val ArtDraw: Easing = CubicBezierEasing(0.55f, 0f, 0.25f, 1f)
+
+        /** [ms] with a length and a curve of its own: drawn art, a ring that stands and goes, a bar that counts time. */
+        fun <T> own(ms: Int, easing: Easing = LinearEasing, delayMs: Int = 0): TweenSpec<T> = tween(ms, delayMs, easing)
+
+        /** An empty page's drawn disc settling: soft, no bounce. */
+        fun <T> artArrive(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 260f)
     }
 
     /** The stiffness of the critically damped spring that takes [ms] to arrive. */
@@ -141,7 +155,15 @@ object Motion {
     fun cheap(role: Role, tv: Boolean = television, weak: Boolean = lowEnd): Boolean =
         tv && weak && (role == Role.Small || role == Role.Part || role == Role.Beside || role == Role.Deeper)
 
-    private fun <T> settle(ms: Int): FiniteAnimationSpec<T> = if (ms == 0) snap() else tween(ms, easing = Settle)
+    /** [ms] on [Settle], at once for 0: for a length a [Role] already gave. */
+    fun <T> settle(ms: Int): FiniteAnimationSpec<T> = if (ms == 0) snap() else tween(ms, easing = Settle)
+
+    /**
+     * A tab bar's pill, a chip's, and on a phone the page beside them: one spring, so they arrive
+     * together. Only Full travels; else they are there at once.
+     */
+    fun <T> highlight(shown: Effects): FiniteAnimationSpec<T> =
+        if (shown == Effects.Full) spring(1f, stiffness(Medium)) else snap()
 
     /** A focus or a press settling: quick enough that a D-pad sweep never waits on it. */
     const val Fast = Quick
@@ -193,12 +215,6 @@ object Motion {
     /** A switch's knob crossing its track. */
     val ThumbSlide: SpringSpec<Float> = Springs.fastSpatial()
 
-    /**
-     * The highlight of a tab bar or a rail going to the place just picked: at [Effects.Full] it glides
-     * with no bounce, else it is there at once.
-     */
-    fun <T> barSlide(shown: Effects): FiniteAnimationSpec<T> = if (shown == Effects.Full) Springs.defaultSpatial() else snap()
-
     /** A progress bar moving on to its next figure: evenly, so steps do not jump; at once at [Effects.Off]. */
     fun <T> progress(shown: Effects): FiniteAnimationSpec<T> =
         if (shown == Effects.Off) snap() else tween(Normal, easing = LinearEasing)
@@ -241,12 +257,6 @@ object Motion {
     /** How far the art layer travels against the page on a hero turn; the words move 1:1. */
     const val Parallax = 0.4f
 
-    /**
-     * The Home carousel's tint gliding from one picture's colour to the next: the one motion over
-     * [MaxMs], a colour wash that moves nothing and is meant to be slow.
-     */
-    const val HeroTintMs = 400
-
     /** How long the words trail the art on a page's entry. */
     const val ArtLeadMs = 50
 
@@ -257,10 +267,7 @@ object Motion {
     val PageExit: TweenSpec<Float> = tween(Normal, easing = Accelerate)
 
     /** The carousel's page change (the auto turn and a released fling): a real slide, not a cut. */
-    val HeroTurn: SpringSpec<Float> = Springs.slowSpatial()
-
-    /** A small pill sliding: the nav pill, the carousel's dot pill. */
-    val PillSlide: SpringSpec<Float> = Springs.fastSpatial()
+    val HeroTurn: SpringSpec<Float> = spring(1f, stiffness(Long))
 
     /**
      * The "Animations and effects" setting ([Effects]), set by the app from its settings. Snapshot
@@ -296,21 +303,6 @@ object Motion {
      * animations off (see [allowed]). The desktop sets it where the processor draws the window.
      */
     var lowEnd: Boolean by mutableStateOf(false)
-
-    /**
-     * The one answer for the costly effects: the slide between tabs, the picture fade-in and the
-     * moving shimmer. [Effects.Subtle] leaves them out on a [lowEnd] device. The hero turns by
-     * itself unless [reduced]. The system's animations off are asked where each one is drawn
-     * ([rememberMotionAllowed]).
-     */
-    val heavy: Boolean get() = heavyAllowed(level, lowEnd)
-
-    /** [heavy], pure, so a test holds every combination. */
-    fun heavyAllowed(level: Effects, lowEnd: Boolean): Boolean = when (level) {
-        Effects.Full -> true
-        Effects.Subtle -> !lowEnd
-        Effects.Off -> false
-    }
 
     /**
      * The one answer to "may this move?": on unless the setting is Off or the system's animations

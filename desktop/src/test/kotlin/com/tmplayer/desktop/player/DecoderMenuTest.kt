@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import com.tmplayer.data.StutterReport
 import com.tmplayer.i18n.L
@@ -17,7 +18,7 @@ import org.junit.Test
 
 /**
  * The desktop player's decoder lines (WP-25, PO-09): Force software decoding and Report stutter on
- * the Options page for a picture decoded here, never for a cast's; the switch hands the player
+ * the menu's Help group for a picture decoded here, never for a cast's; the switch hands the player
  * [MenuAction.ToggleSoftwareDecoding] and leaves the menu up with the new value, Report stutter
  * closes it; [SwitchingEngine] passes the switch to the engine playing; [DesktopStutter] reads the
  * decoder's numbers without trusting them.
@@ -29,7 +30,7 @@ class DecoderMenuTest {
         ProvideStrings {
             PlayerTheme {
                 PlayerMenu(
-                    menu = MenuAt(MenuPage.Options, MenuAt.Anchor.Subtitles),
+                    menu = MenuAt(MenuPage.Main, MenuAt.Anchor.Subtitles),
                     status = status,
                     tracks = emptyList(),
                     fullscreen = false,
@@ -55,7 +56,7 @@ class DecoderMenuTest {
         var action: MenuAction? = null
         var closed = 0
         setContent(menu(here, { closed++ }, { action = it }))
-        onNodeWithText(L.settingsSoftwareDecoding).performClick()
+        onNodeWithText(L.settingsSoftwareDecoding).performScrollTo().performClick()
         assertEquals(MenuAction.ToggleSoftwareDecoding, action)
         assertEquals(0, closed)
     }
@@ -65,7 +66,7 @@ class DecoderMenuTest {
         var action: MenuAction? = null
         var closed = 0
         setContent(menu(here, { closed++ }, { action = it }))
-        onNodeWithText(L.playerReportStutter).performClick()
+        onNodeWithText(L.playerReportStutter).performScrollTo().performClick()
         assertEquals(MenuAction.ReportStutter, action)
         assertEquals(1, closed)
     }

@@ -359,6 +359,21 @@ class TvAccountMenuTest {
     }
 
     @Test
+    fun `the sheet is gone on the frame it is closed, and a second Menu in the same breath finds the picture`() {
+        open(several = true)
+        openMenu()
+        rule.mainClock.autoAdvance = false
+        row("favourites").performKeyInput { pressKey(Key.Menu) }
+        rule.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+        // Two frames: the state is applied on one, the window is gone by the next; a fade would take ten.
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertFalse(menuOpen())
+        rule.onNodeWithContentDescription("Asha Rao, @asha", substring = true).assertIsFocused()
+    }
+
+    @Test
     fun `Menu closes the sheet from the version too`() {
         open(several = false)
         openMenu()

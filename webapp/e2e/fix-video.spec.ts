@@ -15,7 +15,13 @@ test.beforeEach(async ({ page }) => {
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Fix this video' })
 const field = (page: Page) => sheet(page).locator('input[type="text"]')
-const rename = (page: Page) => page.locator('.detail-round', { hasText: /^Fix$/ })
+// Fix is a line of the row's More (DR-1); focus comes back to More.
+const more = (page: Page) => page.locator('.detail-round', { hasText: /^More$/ })
+const fixLine = (page: Page) => page.locator('dialog.detail-more-menu[open] .menu-row', { hasText: /^Fix$/ })
+const rename = async (page: Page) => {
+    await more(page).click()
+    await fixLine(page).click()
+}
 
 /** A card's menu: a long press with a finger on a phone, a right click elsewhere (CardMenu.tsx). */
 async function menuOf(page: Page, card: Locator) {
@@ -42,7 +48,7 @@ test('Fix this video on the video page: the field starts with the title shown, S
     await page.goto('/video/-1001/1')
     const before = await titleOf(page)
     expect(before).not.toBe('')
-    await rename(page).click()
+    await rename(page)
     await expect(sheet(page)).toBeVisible()
     await expect(field(page)).toBeFocused()
     await expect(field(page)).toHaveValue(before)
@@ -55,12 +61,12 @@ test('Fix this video on the video page: the field starts with the title shown, S
     await expect(sheet(page)).toBeHidden()
     // The page's title is set as a mark, which leaves a bracketed year off (9c3e6de6b); the sheet field keeps the saved words.
     await expect(page.locator('.detail-title')).toHaveText('My Own Title')
-    await expect(rename(page)).toBeFocused()
+    await expect(more(page)).toBeFocused()
     await shot(page, 'renamed', info)
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('.detail-title')).toHaveText('My Own Title')
     // The sheet starts from the rename, and offers to take it off.
-    await rename(page).click()
+    await rename(page)
     await expect(field(page)).toHaveValue('My Own Title (2021)')
     await sheet(page).getByRole('button', { name: 'Use the file name' }).click()
     await sheet(page).getByRole('button', { name: 'Save' }).click()
@@ -73,7 +79,7 @@ test('Fix this video on the video page: the field starts with the title shown, S
 test('the field is cut at 120 characters, an empty one is no rename, Escape and Cancel change nothing, Enter saves', async ({ page }) => {
     await page.goto('/video/-1001/1')
     const before = await titleOf(page)
-    await rename(page).click()
+    await rename(page)
     // A pasted 500 characters (the field's own limit is the first stop, a script gets past it).
     await field(page).evaluate((el: HTMLInputElement) => {
         el.removeAttribute('maxlength')
@@ -95,14 +101,14 @@ test('the field is cut at 120 characters, an empty one is no rename, Escape and 
     await page.keyboard.press('Escape')
     await expect(sheet(page)).toBeHidden()
     await expect(page.locator('.detail-title')).toHaveText(before)
-    await expect(rename(page)).toBeFocused()
+    await expect(more(page)).toBeFocused()
     // Cancel likewise.
-    await rename(page).click()
+    await rename(page)
     await field(page).fill('Cancelled')
     await sheet(page).getByRole('button', { name: 'Cancel' }).click()
     await expect(page.locator('.detail-title')).toHaveText(before)
     // Only spaces: nothing to save.
-    await rename(page).click()
+    await rename(page)
     await field(page).fill('     ')
     await expect(sheet(page).getByRole('button', { name: 'Save' })).toBeDisabled()
     await page.keyboard.press('Enter')
@@ -111,7 +117,7 @@ test('the field is cut at 120 characters, an empty one is no rename, Escape and 
     await expect(sheet(page)).toBeHidden()
     await expect(page.locator('.detail-title')).toHaveText(before)
     // Enter in the field saves.
-    await rename(page).click()
+    await rename(page)
     await field(page).fill('Typed with Enter')
     await page.keyboard.press('Enter')
     await expect(page.locator('.detail-title')).toHaveText('Typed with Enter')
@@ -119,7 +125,7 @@ test('the field is cut at 120 characters, an empty one is no rename, Escape and 
 
 test('Save pressed twice at once is one save', async ({ page }) => {
     await page.goto('/video/-1001/1')
-    await rename(page).click()
+    await rename(page)
     await field(page).fill('Twice')
     const save = sheet(page).getByRole('button', { name: 'Save' })
     // Two presses in the same moment (a double tap): the form is sent twice.
@@ -156,7 +162,7 @@ test('a card menu has Fix this video too, and the card shows the new title; Use 
 test('No match is one of the three choices, marked when stored, kept over a reload, and Automatic takes it off', async ({ page }) => {
     await page.goto('/video/-1001/1')
     await titleOf(page)
-    await rename(page).click()
+    await rename(page)
     const choice = (name: RegExp) => sheet(page).getByRole('radio', { name })
     // Nothing stored: Automatic is the marked one, and the report is not there without its inbox.
     await expect(choice(/^Automatic/)).toHaveAttribute('aria-checked', 'true')
@@ -167,7 +173,7 @@ test('No match is one of the three choices, marked when stored, kept over a relo
     await expect(sheet(page)).toBeHidden()
     await page.reload({ waitUntil: 'domcontentloaded' })
     await titleOf(page)
-    await rename(page).click()
+    await rename(page)
     await expect(choice(/^No match/)).toHaveAttribute('aria-checked', 'true')
     // Saved with nothing touched, it stays as it is.
     await expect(sheet(page).getByRole('button', { name: 'Save' })).toBeDisabled()
@@ -175,14 +181,14 @@ test('No match is one of the three choices, marked when stored, kept over a relo
     await sheet(page).getByRole('button', { name: 'Save' }).click()
     await page.reload({ waitUntil: 'domcontentloaded' })
     await titleOf(page)
-    await rename(page).click()
+    await rename(page)
     await expect(choice(/^Automatic/)).toHaveAttribute('aria-checked', 'true')
 })
 
 test('Choose the right title opens the list over the sheet; Escape closes the list first, then the sheet', async ({ page }) => {
     await page.goto('/video/-1001/1')
     await titleOf(page)
-    await rename(page).click()
+    await rename(page)
     const choose = sheet(page).getByRole('radio', { name: /^Choose the right title/ })
     await choose.click()
     const list = page.locator('dialog.poster-picker')
@@ -200,7 +206,7 @@ test('Choose the right title opens the list over the sheet; Escape closes the li
 test('a second tab opened later reads the rename the first one kept (one tab at a time uses the account)', async ({ context, page }) => {
     await page.goto('/video/-1001/1')
     await titleOf(page)
-    await rename(page).click()
+    await rename(page)
     await field(page).fill('Kept For Later')
     await sheet(page).getByRole('button', { name: 'Save' }).click()
     await expect(page.locator('.detail-title')).toHaveText('Kept For Later')
@@ -243,7 +249,7 @@ function pngOf(width: number, height: number): Buffer {
 
 test('Choose your own picture: a file from the device is cut to a poster, kept in this browser over a reload, shown on the page, and Remove takes it off', async ({ page }) => {
     await page.goto('/video/-1001/1')
-    await rename(page).click()
+    await rename(page)
     const note = sheet(page).locator('[data-own-note]')
     await expect(note).toContainText('Stays on this device')
     await expect(sheet(page).locator('.fix-own-preview')).toHaveCount(0)
@@ -255,7 +261,7 @@ test('Choose your own picture: a file from the device is cut to a poster, kept i
     await expect(page.locator('img.detail-poster')).toHaveAttribute('src', /^blob:/)
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('img.detail-poster')).toHaveAttribute('src', /^blob:/)
-    await rename(page).click()
+    await rename(page)
     await expect(sheet(page).locator('.fix-own-preview')).toBeVisible()
     await sheet(page).locator('[data-own="remove"]').click()
     await expect(sheet(page).locator('.fix-own-preview')).toHaveCount(0)
@@ -266,7 +272,7 @@ test('Choose your own picture: a file from the device is cut to a poster, kept i
 
 test('Choose your own picture: a text file named .jpg, an empty file and an animated png are refused in plain words and nothing is kept', async ({ page }) => {
     await page.goto('/video/-1001/1')
-    await rename(page).click()
+    await rename(page)
     const note = sheet(page).locator('[data-own-note]')
     const input = sheet(page).locator('input[type="file"]')
     await input.setInputFiles({ name: 'mine.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('this is not a picture') })
@@ -289,7 +295,7 @@ test('with storage refused the rename still holds for the session, with no error
         }
     })
     await page.goto('/video/-1001/1')
-    await rename(page).click()
+    await rename(page)
     await field(page).fill('Memory Only')
     await sheet(page).getByRole('button', { name: 'Save' }).click()
     await expect(page.locator('.detail-title')).toHaveText('Memory Only')
@@ -305,12 +311,18 @@ test.describe('on the TV', () => {
         await expect(page.locator('html')).toHaveAttribute('data-form', 'tv')
         const before = await titleOf(page)
         await expect(page.locator('.detail-play')).toBeFocused()
-        const button = rename(page)
+        const button = more(page)
+        const open = async () => {
+            await page.keyboard.press('Enter')
+            for (let i = 0; i < 6 && !(await fixLine(page).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
+            await expect(fixLine(page)).toBeFocused()
+            await page.keyboard.press('Enter')
+        }
         // The round buttons share Play's line: Right walks them. Down leaves the line for the chat's row
         // below once More from has loaded, so it is not pressed (it passed only when that row was late).
         for (let i = 0; i < 12 && !(await button.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowRight')
         await expect(button).toBeFocused()
-        await page.keyboard.press('Enter')
+        await open()
         await expect(sheet(page)).toBeVisible()
         await expect(field(page)).toBeFocused()
         await shot(page, 'sheet-tv', info)
@@ -319,7 +331,7 @@ test.describe('on the TV', () => {
         await expect(sheet(page)).toBeHidden()
         await expect(button).toBeFocused()
         await expect(page.locator('.detail-title')).toHaveText(before)
-        await page.keyboard.press('Enter')
+        await open()
         await expect(field(page)).toBeFocused()
         await page.keyboard.type('Remote title')
         await page.keyboard.press('Enter')

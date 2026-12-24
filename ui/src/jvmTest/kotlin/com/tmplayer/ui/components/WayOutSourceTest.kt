@@ -19,11 +19,16 @@ class WayOutSourceTest {
 
     /** Windows whose way out is another part: each file must still hold the line that draws it. */
     private val ownWayOut = mapOf(
+        // A plain menu with no Close (user, 2026-12-24): Back, and the remote's Menu key.
+        "TvAccountSheet.kt" to "event.key == Key.Menu",
         "SponsorScan.kt" to "SupportButton(s.commonBack, onBack",
         "SponsorSheet.kt" to "s.supportSheetClose",
         "SponsorThanks.kt" to "SupportButton(s.supportThanksDone, onDone",
         "SupportCards.kt" to "SupportButton(s.commonClose, onClose",
         "EnginePopover.kt" to "ChoicePopover(",
+        "FolderIconDialog.kt" to "HeroPill(s.commonDone, onDone",
+        // A remote only: Back closes it, a Close button was taken out on purpose (AS-1).
+        "TvAccountSheet.kt" to "onDismissRequest = close",
         "QrEnlarged.kt" to "contentDescription = s.commonClose",
         // Pages: a finger gets the round Back or Close, a remote has Back.
         "ListPage.kt" to "FloatingBackButton(",

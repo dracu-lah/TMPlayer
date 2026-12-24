@@ -14,7 +14,7 @@ private const val HELD_MS = 600L
 
 /**
  * The shared press sink (`pressScale`) for the player's buttons, which are Views: down over
- * [Motion.Fast] while OK or a finger holds it, back without a bounce, all the way down and back even
+ * [Motion.Role.Press] while OK or a finger holds it, back without a bounce, all the way down and back even
  * when the press and release land in one frame. [Motion.PressScale] on a television, else the round
  * button's [Motion.IconPressScale]. It listens only: the click happens exactly as before. Nothing at
  * Subtle or Off, or with the system's animations off.
@@ -51,7 +51,7 @@ private class PressSink(private val view: View) {
         downAt = SystemClock.uptimeMillis()
         view.removeCallbacks(back)
         val to = if (tv) Motion.PressScale else Motion.IconPressScale
-        view.animate().scaleX(to).scaleY(to).setDuration(Motion.Fast.toLong()).start()
+        view.moveTo(Motion.Role.Press, entering = true).scaleX(to).scaleY(to).start()
         if (tv) view.postDelayed(back, HELD_MS)
     }
 
@@ -59,11 +59,11 @@ private class PressSink(private val view: View) {
         if (!pressed) return
         view.removeCallbacks(back)
         // After the way down has finished, so a short press plays in full.
-        view.postDelayed(back, (downAt + Motion.Fast - SystemClock.uptimeMillis()).coerceAtLeast(0L))
+        view.postDelayed(back, (downAt + Motion.Role.Press.inMs - SystemClock.uptimeMillis()).coerceAtLeast(0L))
     }
 
     private fun rise() {
         pressed = false
-        view.animate().scaleX(1f).scaleY(1f).setDuration(Motion.Normal.toLong()).start()
+        view.moveTo(Motion.Role.Press, entering = false).scaleX(1f).scaleY(1f).start()
     }
 }

@@ -199,11 +199,9 @@ internal fun DetailMetaLines(
         listOfNotNull(MetaLine.Facts.takeIf { facts != null }, MetaLine.Scores.takeIf { scored })
     }
     val count = if (hold && !timedOut) 2 else lines.size
-    val fadeSpec = com.tmplayer.ui.theme.Motion.standard<Float>(
-        com.tmplayer.ui.theme.Motion.duration(
-            com.tmplayer.ui.theme.Motion.Normal,
-            com.tmplayer.ui.theme.rememberMotionAllowed(),
-        ),
+    val fadeSpec = com.tmplayer.ui.theme.Motion.enter<Float>(
+        com.tmplayer.ui.theme.Motion.Role.FadeLarge,
+        com.tmplayer.ui.theme.rememberMotion(),
     )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(META_LINE_GAP)) {
         repeat(count) { at ->
@@ -303,11 +301,9 @@ internal fun SynopsisSlot(
     if (text == null && !keepHold) return
     var hadWaitingPlaceholder by remember { mutableStateOf(stillWaiting) }
     if (stillWaiting) hadWaitingPlaceholder = true
-    val fadeSpec = com.tmplayer.ui.theme.Motion.standard<Float>(
-        com.tmplayer.ui.theme.Motion.duration(
-            com.tmplayer.ui.theme.Motion.Normal,
-            com.tmplayer.ui.theme.rememberMotionAllowed(),
-        ),
+    val fadeSpec = com.tmplayer.ui.theme.Motion.enter<Float>(
+        com.tmplayer.ui.theme.Motion.Role.FadeLarge,
+        com.tmplayer.ui.theme.rememberMotion(),
     )
     Box(
         modifier

@@ -1,10 +1,9 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -73,14 +72,14 @@ fun EmptyArt(
             return@LaunchedEffect
         }
         coroutineScope {
-            launch { arrive.animateTo(1f, spring(dampingRatio = 1f, stiffness = 260f)) }
+            launch { arrive.animateTo(1f, Motion.Loops.artArrive()) }
             launch {
                 // Waited on the frame clock, not with a delay, so the strokes keep time with the disc.
                 stroke.animateTo(
                     1f,
-                    tween(EmptyArtDefaults.DRAW_MS, delayMillis = EmptyArtDefaults.DRAW_DELAY_MS, easing = EmptyArtDefaults.DrawEasing),
+                    Motion.Loops.own(EmptyArtDefaults.DRAW_MS, Motion.Loops.ArtDraw, EmptyArtDefaults.DRAW_DELAY_MS),
                 )
-                ring.animateTo(1f, tween(EmptyArtDefaults.RING_MS, easing = LinearOutSlowInEasing))
+                ring.animateTo(1f, Motion.Loops.own(EmptyArtDefaults.RING_MS, LinearOutSlowInEasing))
             }
         }
     }
@@ -209,6 +208,4 @@ object EmptyArtDefaults {
     /** The ring spreading from the disc once they have. */
     const val RING_MS = 700
 
-    /** Slow at both ends, like a pen that sets down and lifts off. */
-    val DrawEasing = CubicBezierEasing(0.55f, 0f, 0.25f, 1f)
 }

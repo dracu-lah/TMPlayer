@@ -297,7 +297,8 @@ sealed interface ChatPageChip {
     data class Folder(val folder: ChatFolderSummary) : ChatPageChip {
         override val key: String get() = ChatPageChoice.folderKey(folder.id)
         override val label: String get() = folder.title
-        override val icon: ImageVector get() = folderIcon(folder.icon)
+        /** A folder chip draws its mark ([com.tmplayer.ui.components.FolderMarkTile]); this is what stands without one. */
+        override val icon: ImageVector get() = TmIcons.Folder
         override val choice: ChatPageChoice get() = ChatPageChoice(folder = folder.id)
     }
 }
@@ -336,20 +337,6 @@ fun chatPageChips(folders: List<ChatFolderSummary>): List<ChatPageChip> = buildL
 /** The folders the Chats page shows as chips, in their order: Home's Folders row lists the same. */
 fun chipFolders(folders: List<ChatFolderSummary>): List<ChatFolderSummary> =
     chatPageChips(folders).mapNotNull { (it as? ChatPageChip.Folder)?.folder }
-
-/**
- * The glyph for a Telegram folder's icon name: the four Telegram suggests for its own folders
- * (Unread, Channels, Groups, Private) and a star for Favorite get the app's own icons for the same
- * things; every other name, the emoji-like ones a person picks, is a folder.
- */
-fun folderIcon(name: String): ImageVector = when (name) {
-    "Unread" -> TmIcons.Unread
-    "Channels" -> TmIcons.Channel
-    "Groups" -> TmIcons.Group
-    "Private" -> TmIcons.Person
-    "Favorite" -> TmIcons.StarOutline
-    else -> TmIcons.Folder
-}
 
 /**
  * The chats [section] lists, ranked against [query].

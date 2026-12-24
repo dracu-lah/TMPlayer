@@ -180,6 +180,26 @@ class TvRowFocusTest {
     }
 
     @Test
+    fun `the television row reads Previous, Next, Subtitles, Audio, Speed, Shape, More`() {
+        val (controls, root) = row()
+        controls.show()
+        controls.setEpisodes(episode(1), episode(3), "Previous: S01E01", "Next: S01E03", "S01E01", "S01E03")
+        val buttons = root.findViewById<ViewGroup>(R.id.controls_buttons)
+        val wanted = listOf(
+            R.id.control_tv_previous_episode, R.id.control_tv_next_episode, R.id.control_subtitles,
+            R.id.control_audio, R.id.control_speed, R.id.control_shape, R.id.control_tv_more,
+        )
+        val shown = mutableListOf<Int>()
+        fun walk(v: View) {
+            if (v.visibility != View.VISIBLE) return
+            if (v.id in wanted) shown.add(v.id)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(buttons)
+        assertEquals(wanted, shown)
+    }
+
+    @Test
     fun `Right from Previous lands on Next and Left from Next on Previous`() {
         val (controls, root) = row()
         controls.show()

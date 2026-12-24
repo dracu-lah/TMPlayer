@@ -24,7 +24,9 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ResultGroup
+import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.holdable
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
@@ -121,6 +123,7 @@ internal fun tvChatsVideoRows(
             highlighted = focused,
             posterWidth = 144.dp,
             modifier = modifier
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(shape)
                 .focusRingOnTv(focused, shape)
                 .returnTile(tileReturn, group.key)

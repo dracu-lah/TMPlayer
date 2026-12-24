@@ -55,13 +55,15 @@ const Chat = lazy(loadChat)
 const ChatInfo = lazy(loadChatInfo)
 const Search = lazy(loadSearch)
 const Recent = lazy(loadRecent)
+const loadFolder = () => import('./screens/Folder').then((m) => ({ default: m.Folder }))
+const Folder = lazy(loadFolder)
 const Settings = lazy(loadSettingsPage)
 const Detail = lazy(loadDetail)
 const AddChats = lazy(loadAddChats)
 const Downloads = lazy(() => import('./screens/Downloads').then((m) => ({ default: m.Downloads })))
 const Favourites = lazy(() => loadLibrary().then((m) => ({ default: m.Favourites })))
 const HistoryPage = lazy(() => loadLibrary().then((m) => ({ default: m.HistoryPage })))
-const later = [loadChats, loadChat, loadChatInfo, loadSearch, loadRecent, loadSettingsPage, loadDetail, loadWatch, loadAddChats]
+const later = [loadChats, loadChat, loadChatInfo, loadSearch, loadRecent, loadFolder, loadSettingsPage, loadDetail, loadWatch, loadAddChats]
 // The TV layout's remote, bar and carousel (plan 8.5): only fetched in the TV form.
 const loadTv = () => import('./tv')
 const TvKeys = lazy(() => loadTv().then((m) => ({ default: m.TvKeys })))
@@ -261,9 +263,9 @@ function Shell(props: ParentProps) {
     createEffect(
         on(
             () => location.pathname,
-            () => {
+            (to, from) => {
                 if (firstRoute) return void (firstRoute = false)
-                if (!playing()) queueMicrotask(enterPage)
+                if (!playing()) requestAnimationFrame(() => enterPage(from ?? '', to))
                 // The TV's remote walk is tv/focus.ts; the player has its own keys; a locked profile shows the picker.
                 if (form() === 'tv' || playing() || locked() || picker()) return
                 settleFocus()
@@ -354,6 +356,7 @@ export function App() {
             <Route path="/" component={Home} />
             <Route path="/signin" component={SignIn} />
             <Route path="/chats" component={Chats} />
+            <Route path="/folder/:id" component={Folder} />
             <Route path="/chat/:chatId" component={Chat} />
             <Route path="/chat/:chatId/info" component={ChatInfo} />
             <Route path="/search" component={Search} />

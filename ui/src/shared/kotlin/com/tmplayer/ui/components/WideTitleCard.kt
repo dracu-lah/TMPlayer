@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.rememberFocusScale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -35,13 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -170,7 +172,7 @@ fun WideTitleCard(
     val outerScale by rememberFocusScale(tv && focused && motionAllowed, focusScale, "wideCardFocusScale")
     val artHoverScale by animateFloatAsState(
         targetValue = if (desktop && hovered && motionAllowed) CardSize.WideHoverScale else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = Motion.enter(Motion.Role.Focus, if (motionAllowed) rememberMotion() else Effects.Off),
         label = "wideCardArtHover",
     )
 
@@ -440,12 +442,7 @@ private fun WideCardLogo(
     val cropH = scan.height.coerceIn(1, (logo.height - top).coerceAtLeast(1))
     val filter = Thumbnails.drawFilter
     val painter = remember(logo, left, top, cropW, cropH, filter) {
-        BitmapPainter(
-            image = logo,
-            srcOffset = IntOffset(left, top),
-            srcSize = IntSize(cropW, cropH),
-            filterQuality = filter,
-        )
+        com.tmplayer.ui.online.InkPainter(logo, left, top, cropW, cropH, filter)
     }
     // Card foot scrim is always black, so a logo too dark to read on it is drawn white in both themes.
     val tint = if (scan.reads(0f)) null else ColorFilter.tint(OnArt)
@@ -454,13 +451,10 @@ private fun WideCardLogo(
         modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight),
         contentAlignment = Alignment.BottomStart,
     ) {
-        Image(
-            painter = painter,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.BottomStart,
-            colorFilter = tint,
-            modifier = Modifier.logoSize(cropW, cropH, maxWidth, maxHeight),
+        // Not an Image, which clips: the glow round the ink is drawn past the box.
+        Box(
+            Modifier.logoSize(cropW, cropH, maxWidth, maxHeight)
+                .paint(painter, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, colorFilter = tint),
         )
     }
 }

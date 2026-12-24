@@ -10,6 +10,7 @@ import { Choice, Entry, Panel, PhoneSheet, Picker, ShortcutsSheet, TimePrompt, v
 import { SHAPES } from './shape'
 import { percent, zoomed } from './zoom'
 import './zoom.css'
+import { Leaving } from './chrome/leaving'
 import { chapterAt, chapterInside, chapterListable, chapterMarks, chapterNext, chapterPrevious, chapterRows, isGeneric } from './chapters'
 import { applyDelay, look, setLook, setSubDelay, subDelay } from './cues'
 import { BookmarksSheet, delayText, LinkSheet, SIZES, TimingSheet } from './extra-sheets'
@@ -868,7 +869,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
             </div>
 
             {/* What a gesture or a key puts on the picture while it happens (PlayerFeedback). */}
-            <Show when={hold()}>
+            <Leaving when={hold()}>
                 {(speed) => (
                     <>
                         <div class="pc-note hold" role="status">{speedLabel(speed())}</div>
@@ -878,8 +879,8 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </div>
                     </>
                 )}
-            </Show>
-            <Show when={note()}>{(n) => <div class={`pc-note ${n().side}`} role={n().quiet ? undefined : 'status'} aria-hidden={n().quiet ? 'true' : undefined}>{n().text}</div>}</Show>
+            </Leaving>
+            <Leaving when={note()}>{(n) => <div class={`pc-note ${n().side}`} role={n().quiet ? undefined : 'status'} aria-hidden={n().quiet ? 'true' : undefined}>{n().text}</div>}</Leaving>
             {/* Where a held seek key has got to, said to a screen reader at most every 800 ms (seekStepper.ANNOUNCE_MS). */}
             <div class="visually-hidden" role="status" aria-live="polite">{said()}</div>
             {/* The volume above 100 per cent: one short line under the centre note, with a warning icon in the yellow. Always mounted, so a screen reader announces its text when it fills. Never a dialog, never takes a click. */}
@@ -890,12 +891,14 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 </Show>
             </div>
             {/* The zoom's figure (PlayerFeedback's zoom chip): up while the picture moves and a moment after; a tap puts it back at 100 per cent. */}
-            <Show when={zoomChip() && !locked() && !c.blocked() && !sheet()}>
+            <Leaving when={zoomChip() && !locked() && !c.blocked() && !sheet()}>
+                {() => (
                 <button type="button" class="pc-zoom-chip" data-shot="zoom" aria-live="polite" aria-label={`${zoomText()}. ${t('player.reset_zoom')}`} onClick={() => resetZoom()}>
                     {zoomText()}
                 </button>
-            </Show>
-            <Show when={loop()}>
+                )}
+            </Leaving>
+            <Leaving when={loop()}>
                 {(l) => (
                     <button type="button" class="pc-chipline loop" onClick={() => (setLoop(null), flash(t('player.repeat_off')))} aria-label={t('player.loop_clear')}>
                         <b>{l().end === null ? t('player.loop_badge_start') : t('player.loop_badge')}</b>
@@ -906,19 +909,24 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </span>
                     </button>
                 )}
-            </Show>
-            <Show when={backTo() !== null && !c.blocked()}>
+            </Leaving>
+            {/* A leaving card draws from the value it came with: the signal behind it is gone by then. */}
+            <Leaving when={c.blocked() ? null : backTo()}>
+                {(to) => (
                 <button type="button" class="pc-corner back" tabIndex={tv() ? -1 : 0} onClick={takeBack}>
-                    <span>{t('player.back_to', { time: clock(backTo()!) })}</span>
+                    <span>{t('player.back_to', { time: clock(to()) })}</span>
                     <Show when={tv() && !visible()}><small>{t('player.back_to_up')}</small></Show>
                 </button>
-            </Show>
-            <Show when={skipNow() && !c.blocked() && !(nextUp() && !nextHidden() && info()?.next)}>
+                )}
+            </Leaving>
+            <Leaving when={!c.blocked() && !(nextUp() && !nextHidden() && info()?.next) && skipNow()}>
+                {(skip) => (
                 <button type="button" class="pc-corner skip" tabIndex={tv() ? -1 : 0} onClick={skipIt}>
-                    <span>{skipLabel(skipNow()!)}</span>
+                    <span>{skipLabel(skip())}</span>
                     <Show when={tv() && !visible()}><small>{t('player.skip_ok_hint')}</small></Show>
                 </button>
-            </Show>
+                )}
+            </Leaving>
             <Show when={ripple()}>
                 {(r) => (
                     <div class={`pc-ripple ${r().side}`} aria-hidden="true">
@@ -935,7 +943,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                     </div>
                 )}
             </Show>
-            <Show when={level()}>
+            <Leaving when={level()}>
                 {(l) => (
                     <div class={`pc-level ${l().side}`} aria-hidden="true">
                         <span class="pc-level-figure">{Math.round(l().value * 100)}</span>
@@ -943,8 +951,8 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         <Icon icon={l().brightness ? Sun03Icon : VolumeHighIcon} size={18} />
                     </div>
                 )}
-            </Show>
-            <Show when={scrub()}>
+            </Leaving>
+            <Leaving when={scrub()}>
                 {(s) => (
                     <div class="pc-scrub" role="status">
                         <span class="pc-scrub-delta">{`${s().to >= s().from ? '+' : '-'}${clock(Math.abs(s().to - s().from))}`}</span>
@@ -953,14 +961,16 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         <Show when={(s().rate ?? 1) < 1}><span class="pc-scrub-hint">{t((s().rate ?? 1) <= 0.25 ? 'player.scrub_quarter' : 'player.scrub_half')}</span></Show>
                     </div>
                 )}
-            </Show>
+            </Leaving>
 
-            <Show when={offer() && !c.blocked() && c.resumedAt() !== null}>
+            <Leaving when={offer() && !c.blocked() ? c.resumedAt() : null}>
+                {(at) => (
                 <div class="pc-offer" role="status">
-                    <span>{t('player.resuming_from', { time: clock(c.resumedAt()!) })}</span>
+                    <span>{t('player.resuming_from', { time: clock(at()) })}</span>
                     <button type="button" onClick={() => (c.startOver(), setOffer(false))}>{t('player.start_over')}</button>
                 </div>
-            </Show>
+                )}
+            </Leaving>
 
             <Show when={endShown() && !c.blocked()}>
                 <EndScreen
@@ -975,7 +985,8 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 />
             </Show>
 
-            <Show when={nextUp() && !nextHidden() && info()?.next && !c.blocked()}>
+            <Leaving when={nextUp() && !nextHidden() && info()?.next && !c.blocked()}>
+                {() => (
                 <div class="pc-next" role="group" aria-label={t('player.next_episode')}>
                     <p>{t('player.next_up', { title: nextCode() })}</p>
                     <Show when={counting() !== null}>
@@ -986,7 +997,8 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         <button type="button" onClick={() => go(info()!.next)}>{t('player.play_now')}</button>
                     </div>
                 </div>
-            </Show>
+                )}
+            </Leaving>
 
             {/* The bare picture on a TV: a wait has no disc to show it on. */}
             <Show when={tv() && waiting() && !visible() && !c.blocked()}>
@@ -996,8 +1008,9 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
             {props.children}
             <SubmakerJobLine jobs={jobs} />
 
+            <Leaving when={sheet()}>{(up) => (
             <Switch>
-                <Match when={sheet() === 'more'}>
+                <Match when={up() === 'more'}>
                     <MorePage title={t('player.more_options')}>
                         {/* As the app's overflow: what the phone's row shows is left out. */}
                         <Show when={!tv() && !(phone() && wideRow())}>
@@ -1056,7 +1069,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         <Entry icon={InformationCircleIcon} text={t('player.playback_details')} trailing={phone() ? undefined : 'I'} onClick={() => setSheet('details')} />
                     </MorePage>
                 </Match>
-                <Match when={sheet() === 'options'}>
+                <Match when={up() === 'options'}>
                     <MorePage title={t('player.playback_options')} back="more">
                         <Entry icon={Moon02Icon} text={t('player.sleep_timer')} trailing={sleepSummary()} onClick={() => setSheet('sleep')} />
                         <Entry icon={RepeatIcon} text={repeatText()} trailing={plain() ? undefined : 'R'} onClick={() => (setSheet(null), pressRepeat())} />
@@ -1082,7 +1095,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </Show>
                     </MorePage>
                 </Match>
-                <Match when={sheet() === 'sleep'}>
+                <Match when={up() === 'sleep'}>
                     <Pick title={t('player.sleep_timer')} panel onBack={() => setSheet('options')}>
                         <Show when={sleepAt() !== null || sleepEnd()}>
                             <Choice icon={Cancel01Icon} text={t('player.sleep_turn_off')} phone={phone()} onClick={() => (setSleep(null), setSheet(null))} />
@@ -1092,7 +1105,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </For>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'chapters'}>
+                <Match when={up() === 'chapters'}>
                     <Pick title={t('player.chapters')} panel onBack={() => setSheet('options')}>
                         <For each={chapterRows(chapters(), v.currentTime, (number) => t('player.chapter_untitled', { number }), duration())}>
                             {(row) => (
@@ -1107,7 +1120,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </For>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'bookmarks'}>
+                <Match when={up() === 'bookmarks'}>
                     <BookmarksSheet
                         list={bookmarks}
                         clock={clock}
@@ -1118,16 +1131,16 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         onClose={() => setSheet(null)}
                     />
                 </Match>
-                <Match when={sheet() === 'timing'}>
+                <Match when={up() === 'timing'}>
                     <TimingSheet delay={subDelay} onDelay={setDelay} look={look} onLook={changeLook} onClose={() => setSheet(null)} />
                 </Match>
-                <Match when={sheet() === 'link'}>
+                <Match when={up() === 'link'}>
                     <LinkSheet link={link.shown()} onClose={() => setSheet(null)} />
                 </Match>
-                <Match when={sheet() === 'shortcuts'}>
+                <Match when={up() === 'shortcuts'}>
                     <ShortcutsSheet mac={MAC} onClose={() => setSheet(null)} />
                 </Match>
-                <Match when={sheet() === 'goto'}>
+                <Match when={up() === 'goto'}>
                     <TimePrompt
                         position={v.currentTime}
                         duration={duration()}
@@ -1140,10 +1153,10 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         }}
                     />
                 </Match>
-                <Match when={sheet() === 'still'}>
+                <Match when={up() === 'still'}>
                     <StillSheet why={stillWhy()} onBack={() => c.close()} onKeep={keepWatching} />
                 </Match>
-                <Match when={sheet() === 'rotate'}>
+                <Match when={up() === 'rotate'}>
                     {/* The picture beside it is the answer, as for the shapes: the panel stays open. */}
                     <Pick title={t('player.rotate_picture')} note={t('player.rotate_picture_note')} panel onBack={() => setSheet('more')}>
                         <For each={TURNS}>
@@ -1159,7 +1172,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </For>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'boost'}>
+                <Match when={up() === 'boost'}>
                     <Pick title={t('player.volume_boost')} note={boost.ok ? t('player.volume_boost_note') : t('web.volume_boost_not_here')} panel onBack={() => setSheet('more')}>
                         <For each={boost.ok ? BOOSTS : []}>
                             {(level) => (
@@ -1174,7 +1187,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </For>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'shape'}>
+                <Match when={up() === 'shape'}>
                     {/* In the panel a pick leaves it open: the picture beside it is the answer. */}
                     <Pick title={t('player.picture_shape')} panel onBack={() => setSheet('more')}>
                         <For each={SHAPES}>
@@ -1187,7 +1200,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </For>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'subtitles'}>
+                <Match when={up() === 'subtitles'}>
                     <Pick title={t('tracks.subtitles')} note={c.pictureSubs() ? t('web.needs_app_picture_subtitles') : undefined} panel={inPanel()} onBack={panelBack('more')}>
                         <Choice text={t('common.off')} on={!subOn()} phone={phone()} onClick={() => (pickSub(null), setSheet(null))} />
                         <For each={subs()}>{(tt, i) => <Choice text={subLabel(tt, i())} on={subOn() === tt} phone={phone()} onClick={() => (pickSub(tt), setSheet(null))} />}</For>
@@ -1204,17 +1217,17 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </Show>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'chatsubs'}>
+                <Match when={up() === 'chatsubs'}>
                     <Pick title={t('tracks.in_chat')} note={chatNote() || t('tracks.in_chat_detail')} panel={inPanel()} onBack={() => setSheet('subtitles')}>
                         <For each={chatSubs()}>
                             {(sub) => <Choice text={sub.name} detail={chatDetail(sub, chatBusy() === sub.key)} phone={phone()} disabled={chatBusy() !== null && chatBusy() !== sub.key} onClick={() => void pickChat(sub)} />}
                         </For>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'msone'}>
+                <Match when={up() === 'msone'}>
                     <MsoneSheet target={msoneTarget(c.item, info())} onLoad={async (file, as, hit) => (await layOnline(file, as), subpick.picked(c.item, hit, file))} onPickFile={() => (setSheet(null), c.loadSubtitleFile())} onClose={() => setSheet(null)} />
                 </Match>
-                <Match when={sheet() === 'submaker' && submakerBase()}>
+                <Match when={up() === 'submaker' && submakerBase()}>
                     {(base) => (
                         <SubmakerSheet
                             base={base()}
@@ -1230,7 +1243,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         />
                     )}
                 </Match>
-                <Match when={sheet() === 'audio'}>
+                <Match when={up() === 'audio'}>
                     <Pick title={t('player.audio')} panel={inPanel()} onBack={panelBack('more')}>
                         <Show when={c.audios().length} fallback={<Choice text={t('player.no_audio_tracks')} phone={phone()} onClick={() => setSheet(null)} />}>
                             <For each={c.audios()}>
@@ -1247,7 +1260,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         </Show>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'speed'}>
+                <Match when={up() === 'speed'}>
                     <Show
                         when={phone()}
                         fallback={
@@ -1259,20 +1272,21 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         <SpeedSheet rate={rate} landscape={width() > c.root.clientHeight} onPick={(s) => (setSpeed(s), setSheet(null))} onFine={setSpeed} onClose={() => setSheet(null)} />
                     </Show>
                 </Match>
-                <Match when={sheet() === 'copies'}>
+                <Match when={up() === 'copies'}>
                     <Pick title={t('player.copies')} note={t('player.copies_note')} panel={inPanel()} onBack={panelBack('more')}>
                         <For each={[{ key: c.item.key, height: 0 }, ...c.copies]}>
                             {(copy) => <Choice text={c.qualityLabel(copy.height)} on={c.sourceKey() === copy.key} phone={phone()} onClick={() => (c.pickQuality(copy.key), setSheet(null))} />}
                         </For>
                     </Pick>
                 </Match>
-                <Match when={sheet() === 'episodes'}>
+                <Match when={up() === 'episodes'}>
                     <EpisodesPanel info={info()!} current={c.item} phone={phone()} autoplay={autoplay()} onAutoplay={changeAutoplay} onPlay={(item) => (setSheet(null), go(item))} onClose={() => setSheet(null)} />
                 </Match>
-                <Match when={sheet() === 'details'}>
+                <Match when={up() === 'details'}>
                     <DetailsSheet c={c} tv={tv()} rate={rate()} onClose={() => setSheet(null)} />
                 </Match>
             </Switch>
+            )}</Leaving>
 
             <Show when={locked()}>
                 <div class="pc-shield" onClick={showUnlock}>

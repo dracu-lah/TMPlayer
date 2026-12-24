@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Motion.Settle for the one move Android draws itself: a leaving window. MenuMotionTest holds it. -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.24"
+    android:controlY1="0.18"
+    android:controlX2="0.16"
+    android:controlY2="0.95" />

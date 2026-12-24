@@ -188,7 +188,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     val upNextDismissed by state.settings.upNextDismissed.collectAsState(initial = emptyMap())
     // Places a finish left behind before 1.29.13, dropped once per profile.
     LaunchedEffect(state, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(state.settings, state.watched) } }
-    val rows = rememberHomeRows(model, list, favourites, history, later, watched.values, upNextDismissed, recentMinStarred = 1, layout = layout, lists = named)
+    val rows = rememberHomeRows(model, list, favourites, history, later, watched.values, upNextDismissed, recentMinStarred = 1, layout = layout, lists = named, onNeedFolders = { chats.wantFolders(com.tmplayer.ui.browse.FolderReader.Home) })
     // With nothing of its own to show yet, Home waits on the chat list, or says why it failed,
     // rather than greet somebody with starred chats as a first run. With starred chats it waits a
     // moment for them, so the carousel does not land over Continue watching, but never for the
@@ -246,6 +246,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
             when (row) {
                 is HomeRow.Chat -> model.request(row.chatId)
                 is HomeRow.Recent -> model.requestRecent()
+                is HomeRow.FolderVideos -> model.folderShown(row.folderId)
                 is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
             }
         },
@@ -253,10 +254,14 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
             when (row) {
                 is HomeRow.Chat -> model.rowShown(row.chatId)
                 is HomeRow.Recent -> model.requestRecent()
+                is HomeRow.FolderVideos -> model.folderShown(row.folderId)
                 is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
             }
         },
-        onRowLeft = { row -> if (row is HomeRow.Chat) model.rowGone(row.chatId) },
+        onRowLeft = { row ->
+            if (row is HomeRow.Chat) model.rowGone(row.chatId)
+            if (row is HomeRow.FolderVideos) model.folderGone(row.folderId)
+        },
         onArtWanted = model::requestArt,
         onLaterArtWanted = model::requestArt,
         onRefresh = refreshHome,
@@ -605,19 +610,23 @@ internal fun HomeRowsView(
                                         )
                                     }
                                 }
-                                is HomeRow.Folders -> Strip(side - com.tmplayer.ui.browse.HomeTileInset) {
-                                    items(row.folders, key = { "f-${it.id}" }) { folder ->
-                                        val interactions = remember { MutableInteractionSource() }
-                                        com.tmplayer.ui.browse.HomeFolderTile(
-                                            folder,
-                                            width = 128.dp,
-                                            modifier = Modifier
-                                                .pressScale(interactions, Micro.PillPressScale)
-                                                .clip(MaterialTheme.shapes.large)
-                                                .keyboardRing(interactions, MaterialTheme.shapes.large)
-                                                .homeSecondaryClick { edit?.open(row.key, row.title(s, titles)) }
-                                                .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current) { openFolder(state, folder.id) },
-                                        )
+                                is HomeRow.Folders -> {
+                                    val marks = com.tmplayer.ui.components.rememberFolderMarks(row.folders, layout.folderMarks)
+                                        Strip(side - com.tmplayer.ui.browse.HomeTileInset) {
+                                        items(row.folders, key = { "f-${it.id}" }) { folder ->
+                                            val interactions = remember { MutableInteractionSource() }
+                                            com.tmplayer.ui.browse.HomeFolderTile(
+                                                folder,
+                                                marks.getValue(folder.id),
+                                                width = 128.dp,
+                                                modifier = Modifier
+                                                    .pressScale(interactions, Micro.PillPressScale)
+                                                    .clip(MaterialTheme.shapes.large)
+                                                    .keyboardRing(interactions, MaterialTheme.shapes.large)
+                                                    .homeSecondaryClick { edit?.openFolder(row.key, row.title(s, titles), folder, row.folders) }
+                                                    .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current) { openFolder(state, folder.id) },
+                                            )
+                                        }
                                     }
                                 }
                                 is HomeRow.Listed -> Strip(side) {
@@ -631,6 +640,7 @@ internal fun HomeRowsView(
                                     }
                                 }
                                 is HomeRow.Chat -> ShelfStrips(state, side, sizes, row.entries, { row.title }) { openSeries = it }
+                                is HomeRow.FolderVideos -> ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
                                 is HomeRow.Recent -> if (row.noneChosen) {
                                     com.tmplayer.ui.browse.HomeNoneChosenCard(start = side, end = side)
                                 } else {
@@ -727,7 +737,7 @@ private fun RowPage(
         val side = pageMargin()
         // Home follows the smallest video shown (50 MB by default), said here with where to change it.
         val smallest by state.settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
-        if ((row is HomeRow.Recent || row is HomeRow.Chat) && smallest > com.tmplayer.data.SizeFilter.FLOOR) {
+        if ((row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos) && smallest > com.tmplayer.data.SizeFilter.FLOOR) {
             Text(
                 s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(smallest)),
                 style = MaterialTheme.typography.bodySmall,
@@ -765,6 +775,7 @@ private fun RowPage(
                     )
                     is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + SeriesShelf.arrange(row.more)), { row.title }, onOpenSeries)
                     is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
+                    is HomeRow.FolderVideos -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     // No See all: every channel is in the row itself.
                     is HomeRow.MyChannels, is HomeRow.Folders -> emptyList()
                 }
@@ -1037,7 +1048,7 @@ private fun HomeRow.title(s: com.tmplayer.i18n.Messages, titles: Map<Long, Strin
 /** How many videos a row holds, as its "See all" says it; null when it cannot tell. */
 private fun HomeRow.countLabel(s: com.tmplayer.i18n.Messages): String? {
     val count = when (this) {
-        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.MyChannels, is HomeRow.Folders -> total
+        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.FolderVideos, is HomeRow.MyChannels, is HomeRow.Folders -> total
         is HomeRow.NewEpisodes -> episodes.size
         is HomeRow.Recent -> entries.size
     }

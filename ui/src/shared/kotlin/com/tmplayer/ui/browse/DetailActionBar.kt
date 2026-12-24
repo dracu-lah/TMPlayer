@@ -1,11 +1,16 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,39 +18,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DetailAction
 import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.i18n.Messages
 import com.tmplayer.ui.icons.TmIcons
 
 /**
- * What the detail page keeps beside and below Play. A phone or tablet held upright draws one row,
- * [PortraitActionRow]; every other layout (a phone on its side, a wide window, the desktop's large
- * detail and the television) has the round Download beside Play and a bar below it of at most [MAX_PRIORITY_ACTIONS] actions, Watch later, Watched, Trailer or Share, and More.
- * Everything else (Add to list, Open in chat, Fix match, Only mine, Keep next, Download season,
- * File info, Episodes where it is not the primary) is a line of the More sheet, so each action
- * stays one step away on a touch screen, a keyboard and a remote.
+ * What the detail page's one row holds after Play, in the row's order: Download, Trailer, Watch
+ * later, Watched and More. Everything else (Episodes, Share, Add to list, Open in chat, Fix match,
+ * Only mine, Keep next, Download season, File info) is a line of the More sheet, so each action stays
+ * one step away on a touch screen, a keyboard and a remote. Every form factor draws this order:
+ * [TvActionRow] on a television, [OneActionRow] everywhere else.
  */
 internal class ActionBarModel(
-    /** Beside Play, as a round button; null when the page has no download to offer. */
+    /** Null when the page has no download to offer, as for each of the next three. */
     val download: DetailRow?,
-    /** The bar's actions before More. */
-    val bar: List<DetailRow>,
+    /** May be a held place (`placeholder`) while the extras are on their way. */
+    val trailer: DetailRow?,
+    val watchLater: DetailRow?,
+    val watched: DetailRow?,
     /** The More sheet's lines. */
     val more: List<DetailRow>,
-    /** Whether the bar ends in More. */
+    /** Whether the row ends in More. */
     val hasMore: Boolean,
 )
 
 /**
- * Sorts [rows] (Play first, then the page's actions) into the bar and the More sheet. [episodes]
- * and [trailer] are the page's own rows for those two when it has them; [trailer] may be a held
- * place (`placeholder`) while the extras are on their way.
+ * Sorts [rows] (Play first, then the page's actions) into the row and the More sheet. [episodes]
+ * and [trailer] are the page's own rows for those two when it has them.
  */
 internal fun actionBarModel(
     rows: List<DetailRow>,
@@ -58,31 +64,11 @@ internal fun actionBarModel(
     val watchLater = rest.firstOrNull { it.action == DetailAction.AddWatchLater || it.action == DetailAction.RemoveWatchLater }
     val watched = rest.firstOrNull { it.action == DetailAction.MarkWatched || it.action == DetailAction.MarkUnwatched }
     val share = rest.firstOrNull { it.action == DetailAction.Share }
-
-    val used = HashSet<DetailRow>()
-    download?.let(used::add)
-    // Start over is the resume line's, so neither the bar nor More repeats it.
-    rest.firstOrNull { it.action == DetailAction.StartOver }?.let(used::add)
-    val candidates = buildList {
-        trailer?.let(::add)
-        watchLater?.let { used += it; add(it) }
-        watched?.let { used += it; add(it) }
-        if (trailer == null && episodes != null) {
-            add(episodes)
-        } else if (trailer == null && share != null) {
-            used += share
-            add(share)
-        }
-    }
-    val overflow = buildList {
-        if (episodes != null && episodes !in candidates) add(episodes)
-        rest.forEach { row -> if (row !in used) add(row) }
-    }
-    val hasMore = overflow.isNotEmpty() || !unmatched
-    val bar = if (hasMore) candidates.take(MAX_PRIORITY_ACTIONS - 1) else candidates.take(MAX_PRIORITY_ACTIONS)
-    // A candidate trimmed to make room for More goes into More, a held place for the trailer excepted.
-    val trimmed = candidates.drop(bar.size).filter { !it.placeholder }
-    return ActionBarModel(download, bar, trimmed + overflow, hasMore)
+    // Start over is the resume line's, so More does not repeat it.
+    val startOver = rest.firstOrNull { it.action == DetailAction.StartOver }
+    val used = listOfNotNull(download, watchLater, watched, share, startOver)
+    val more = listOfNotNull(episodes, share) + rest.filter { it !in used }
+    return ActionBarModel(download, trailer, watchLater, watched, more, hasMore = more.isNotEmpty() || !unmatched)
 }
 
 internal val DOWNLOAD_ACTIONS = setOf(
@@ -91,45 +77,6 @@ internal val DOWNLOAD_ACTIONS = setOf(
     DetailAction.InDownloads,
     DetailAction.CancelDownload,
 )
-
-/** The bar as items for [FlatPriorityActionRow]; [onMore] opens the sheet, [moreFocus] is put on its button. */
-internal fun ActionBarModel.items(
-    s: Messages,
-    extrasWaiting: Boolean,
-    moreFocus: FocusRequester?,
-    onMore: () -> Unit,
-): List<PriorityActionItem> = buildList {
-    bar.forEach { row ->
-        val isSave = row.action == DetailAction.AddWatchLater || row.action == DetailAction.RemoveWatchLater
-        add(
-            PriorityActionItem(
-                key = slotOf(row),
-                label = row.label,
-                short = roundLabel(row, s),
-                icon = if (isSave && !row.on) TmIcons.Bookmark else row.roundIcon,
-                onClick = row.onSelect,
-                detail = row.detail,
-                toggles = togglesOn(row.action),
-                on = row.on,
-                enabled = row.enabled,
-                ghost = row.placeholder,
-                waiting = row.placeholder && extrasWaiting,
-            ),
-        )
-    }
-    if (hasMore) {
-        add(
-            PriorityActionItem(
-                key = "more-overflow",
-                label = s.commonMore,
-                short = s.commonMore,
-                icon = TmIcons.MoreVert,
-                onClick = onMore,
-                focusRequester = moreFocus,
-            ),
-        )
-    }
-}
 
 internal fun slotOf(row: DetailRow): Any = when (row.action) {
     DetailAction.MarkWatched, DetailAction.MarkUnwatched -> DetailAction.MarkWatched
@@ -146,100 +93,139 @@ internal fun togglesOn(action: DetailAction): Boolean? = when (action) {
 }
 
 /**
- * The bar and its More sheet. The sheet is a bottom sheet on a touch screen and a dialog on a
- * television or a desktop, which opens on its first line; closing it puts focus back on More.
+ * The one row of every page that is not a television's ([TvActionRow] is its own): Play, Download,
+ * Trailer, Watch later, Watched and More, all one [height] and one gap apart.
+ *
+ * [spread] is the upright phone and tablet: Play takes what is left beside round buttons. Elsewhere
+ * (a phone on its side, a wide window, the desktop) Play is as wide as its words, and the buttons
+ * wear their word as well where all of them fit.
+ *
+ * Where the row does not fit (a narrow phone, a long translation, a large system font), it first
+ * closes the gaps, narrows Play's sides ([LocalSqueezedPill]), then says [playShort]; only then does Watched leave, then Watch later, and they
+ * lead More ([onDropped] is told which). Download and Trailer never leave. A last resort keeps
+ * Play's triangle alone, named to a screen reader.
  */
 @Composable
-internal fun DetailActionBar(
-    model: ActionBarModel,
-    title: String,
-    extrasWaiting: Boolean,
-    modifier: Modifier = Modifier,
-    align: Alignment.Horizontal = Alignment.CenterHorizontally,
-    fileDetails: (@Composable () -> Unit)? = null,
-) {
-    val s = LocalStrings.current
-    var open by remember { mutableStateOf(false) }
-    val moreFocus = remember { FocusRequester() }
-    MoreFocusReturn(open, moreFocus)
-    val items = remember(model, s, extrasWaiting) { model.items(s, extrasWaiting, moreFocus) { open = true } }
-    FlatPriorityActionRow(items, modifier, align)
-    if (open) {
-        DetailMoreSheet(title = title, rows = model.more, onDismiss = { open = false }, fileDetails = fileDetails)
-    }
-}
-
-/**
- * The upright page's one row: Play takes what is left, then equal round buttons, Download, Watch
- * later, Watched and More, all as tall as Play and one [PORTRAIT_GAP] apart. Where Play's words
- * would be cut (a narrow phone, a long translation, a large system font), Watched and then Watch
- * later leave the row; [onDropped] is told which, for the More sheet, and More stands whenever
- * that or [moreAlways] gives it a line.
- */
-@Composable
-internal fun PortraitActionRow(
+internal fun OneActionRow(
     playLabel: String,
+    playShort: String,
     download: DetailRow?,
+    trailer: DetailRow?,
     watchLater: DetailRow?,
     watched: DetailRow?,
     moreAlways: Boolean,
     moreFocus: FocusRequester,
     onDropped: (List<DetailRow>) -> Unit,
     onMore: () -> Unit,
-    play: @Composable (Modifier) -> Unit,
+    spread: Boolean,
+    modifier: Modifier = Modifier,
+    align: Alignment.Horizontal = Alignment.Start,
+    height: Dp = HERO_COMPACT_HEIGHT,
+    /** Put on the Download button. */
+    downloadModifier: Modifier = Modifier,
+    play: @Composable (Modifier, String) -> Unit,
 ) {
     val s = LocalStrings.current
-    val playNeeds = compactHeroPillWidth(playLabel)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    fun textWidth(word: String): Dp {
+        val capped = Density(density.density, density.fontScale.coerceAtMost(ROUND_CAPTION_MAX_SCALE))
+        val px = measurer.measure(word, style, maxLines = 1, softWrap = false, density = capped).size.width
+        return with(density) { (px + 1).toDp() }
+    }
+    val fullNeeds = compactHeroPillWidth(playLabel)
+    val shortNeeds = compactHeroPillWidth(playShort)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         var later = watchLater
         var seen = watched
+        var gap = if (spread) PORTRAIT_GAP else WIDE_GAP
+        var label = playLabel
+        var needs = fullNeeds
+        var squeeze = 0.dp
         fun dropped() = listOfNotNull(watchLater.takeIf { later == null }, watched.takeIf { seen == null })
-        fun fits(): Boolean {
-            val more = moreAlways || dropped().isNotEmpty()
-            val rounds = listOfNotNull(download, later, seen).size + if (more) 1 else 0
-            return playNeeds + (HERO_COMPACT_HEIGHT + PORTRAIT_GAP) * rounds <= maxWidth
+        fun shown() = listOfNotNull(download, trailer, later, seen)
+        fun more() = moreAlways || dropped().isNotEmpty()
+        fun fits(): Boolean = needs + (height + gap) * (shown().size + if (more()) 1 else 0) <= maxWidth
+        // Words only where every button and Play have room for theirs.
+        fun wordsOf(row: DetailRow): Dp = textWidth(wordOf(row, s)) + WORD_PILL_CHROME
+        val worded = !spread &&
+            fullNeeds + WIDE_PLAY_EXTRA +
+            shown().fold(0.dp) { sum, row -> sum + gap + wordsOf(row) } +
+            (if (more()) gap + textWidth(s.commonMore) + WORD_PILL_CHROME else 0.dp) <= maxWidth
+        if (!worded) {
+            if (!fits()) gap = TIGHT_GAP
+            if (!fits()) {
+                squeeze = (HERO_COMPACT_SIDE_PAD - HERO_SQUEEZED_SIDE_PAD) * 2
+                needs -= squeeze
+            }
+            if (!fits()) {
+                label = playShort
+                needs = shortNeeds - squeeze
+            }
+            if (!fits()) seen = null
+            if (!fits()) later = null
+            if (!fits()) label = ""
         }
-        if (!fits()) seen = null
-        if (!fits()) later = null
         val gone = dropped()
         SideEffect { onDropped(gone) }
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(PORTRAIT_GAP),
+            modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(gap, align),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            play(Modifier.weight(1f))
-            listOfNotNull(download, later, seen).forEach { row ->
-                val save = row.action == DetailAction.AddWatchLater || row.action == DetailAction.RemoveWatchLater
-                androidx.compose.runtime.key(slotOf(row)) {
-                    SecondaryRoundIconButton(
-                        label = row.label,
-                        icon = if (save && !row.on) TmIcons.Bookmark else row.roundIcon,
-                        onClick = row.onSelect,
-                        modifier = Modifier.testTag(PRIORITY_ACTION_TAG_PREFIX + slotOf(row)),
-                        detail = row.detail,
-                        progress = row.progress,
-                        enabled = row.enabled,
-                        on = row.on,
-                        toggles = togglesOn(row.action),
-                    )
+            // Weighted either way, so the buttons are measured first and Play is what gives way.
+            val playModifier = Modifier.weight(1f, fill = spread)
+            androidx.compose.runtime.CompositionLocalProvider(LocalSqueezedPill provides (squeeze > 0.dp)) {
+                play(playModifier, label)
+            }
+            shown().forEach { row ->
+                val isTrailer = row === trailer
+                androidx.compose.runtime.key(if (isTrailer) "trailer" else slotOf(row)) {
+                    if (row.placeholder) {
+                        TvActionPlace(if (worded) wordsOf(row) else height, height)
+                    } else {
+                        val save = row.action == DetailAction.AddWatchLater || row.action == DetailAction.RemoveWatchLater
+                        SecondaryRoundIconButton(
+                            label = row.label,
+                            icon = if (save && !row.on) TmIcons.Bookmark else row.roundIcon,
+                            onClick = row.onSelect,
+                            modifier = (if (row === download) downloadModifier else Modifier)
+                                .then(if (worded) Modifier.width(wordsOf(row)).height(height) else Modifier.size(height))
+                                .testTag(PRIORITY_ACTION_TAG_PREFIX + if (isTrailer) "trailer" else slotOf(row)),
+                            detail = row.detail,
+                            progress = row.progress,
+                            enabled = row.enabled,
+                            on = row.on,
+                            caption = wordOf(row, s).takeIf { worded },
+                            toggles = togglesOn(row.action),
+                        )
+                    }
                 }
             }
-            if (moreAlways || gone.isNotEmpty()) {
+            if (more()) {
                 SecondaryRoundIconButton(
                     label = s.commonMore,
                     icon = TmIcons.MoreVert,
                     onClick = onMore,
-                    modifier = Modifier.focusRequester(moreFocus).testTag(PRIORITY_ACTION_TAG_PREFIX + "more-overflow"),
+                    modifier = Modifier
+                        .then(if (worded) Modifier.width(textWidth(s.commonMore) + WORD_PILL_CHROME).height(height) else Modifier.size(height))
+                        .focusRequester(moreFocus)
+                        .testTag(PRIORITY_ACTION_TAG_PREFIX + "more-overflow"),
+                    caption = s.commonMore.takeIf { worded },
                 )
             }
         }
     }
 }
 
+/** The word a row's button wears where it has room for one. */
+private fun wordOf(row: DetailRow, s: com.tmplayer.i18n.Messages): String =
+    row.progress?.takeIf { it > 0f }?.let { s.formatter.percent(it.toDouble()) } ?: roundLabel(row, s)
+
 /**
- * Whether an upright page draws [PortraitActionRow]: a phone or a tablet, and not the desktop,
- * whose tall window keeps the bar under Play. [LocalUprightRowOverride] lets a desktop test see
+ * Whether an upright page spreads [OneActionRow] across its width: a phone or a tablet, and not the
+ * desktop, whose tall window keeps Play as wide as its words. [LocalUprightRowOverride] lets a desktop test see
  * the phone's page.
  */
 @Composable
@@ -248,8 +234,16 @@ internal fun uprightRowHere(): Boolean =
 
 internal val LocalUprightRowOverride = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
 
-/** Between Play and each round button of the upright row. */
+/** Between Play and each round button of the upright row, of a wider one, and of a tight one. */
 internal val PORTRAIT_GAP = 8.dp
+private val WIDE_GAP = 12.dp
+private val TIGHT_GAP = 4.dp
+
+/** A button's pill less its word: 16 dp sides, a 22 dp icon and the 8 dp after it. */
+private val WORD_PILL_CHROME = 62.dp
+
+/** What a wide page's Play takes over the compact pill's measure: its wider sides and larger words. */
+private val WIDE_PLAY_EXTRA = 40.dp
 
 /** Hands focus back to [target] one frame after the sheet that [open] stands for has closed. */
 @Composable

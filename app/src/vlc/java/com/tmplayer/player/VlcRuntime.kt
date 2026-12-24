@@ -28,7 +28,11 @@ object VlcRuntime {
     private const val TAG = "TMPlayer"
 
     /** A new player over a new library instance, or null when libVLC cannot start here. Main thread. */
-    fun backend(context: Context, options: VlcOptions): EngineBackend? = try {
+    fun backend(context: Context, options: VlcOptions): EngineBackend? = start(context, options)
+        // A libVLC that refuses the direction option (built without FriBidi) still plays, drawing its own way.
+        ?: if (options.rightToLeft) start(context, options.copy(rightToLeft = false)) else null
+
+    private fun start(context: Context, options: VlcOptions): EngineBackend? = try {
         LibVlcBackend(context.applicationContext, options)
     } catch (e: Throwable) {
         // UnsatisfiedLinkError and LinkageError are Errors, not Exceptions: caught on purpose,
