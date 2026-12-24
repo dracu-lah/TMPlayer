@@ -95,6 +95,7 @@ internal fun rememberSeriesWatch(state: ShellState): SeriesWatch {
             point = { progress[SettingsStore.progressKey(it.chatId, it.messageId)] },
             finished = { SettingsStore.progressKey(it.chatId, it.messageId) in watched },
             touchedAt = { times[SettingsStore.progressKey(it.chatId, it.messageId)] },
+            seen = progress.keys + watched.keys,
         )
     }
 }
