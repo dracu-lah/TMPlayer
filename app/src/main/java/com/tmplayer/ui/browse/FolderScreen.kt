@@ -229,6 +229,7 @@ internal fun FolderRoute(
             openHere = { guard { scope.launch { settings.setOpenOn(folderId) } } },
             hide = { guard { hiding = true } },
             search = onSearch,
+            addFolder = { addWholeFolder(settings, it, onMessage) },
         ),
     )
 
@@ -337,11 +338,14 @@ internal fun FolderScreen(
     /** True once the remote has been on another pill: it is then not moved again. */
     var elsewhere by remember { mutableStateOf(false) }
     val empty = !page.loading && page.videos.isEmpty() && page.failure == null
+    // Empty because none of the folder's chats is added: said so, with the way to add them.
+    val noneAdded = rememberFolderNoneAdded(page.folder?.id)?.takeIf { empty }
 
     if (!touch) {
         // Play newest, and the chats when there is nothing to play: the button leaves with the videos.
-        LaunchedEffect(empty) {
-            if (elsewhere) return@LaunchedEffect
+        LaunchedEffect(empty, noneAdded != null) {
+            // With no chat added the empty state's own button takes the remote.
+            if (elsewhere || noneAdded != null) return@LaunchedEffect
             val target = if (empty) chatsFocus else playFocus
             repeat(10) {
                 withFrameNanos { }
@@ -505,6 +509,18 @@ internal fun FolderScreen(
                         if (touch) full("head") { head() }
                         if (records.isNotEmpty()) full("continue") { continueRow() }
                         when {
+                            noneAdded != null -> full("empty") {
+                                com.tmplayer.ui.components.BigEmpty(
+                                    s.browseFolderNoneAdded(name = noneAdded.name, count = noneAdded.members.size) + "\n" + s.browseFolderNoneAddedBlurb,
+                                    icon = TmIcons.Video,
+                                    actionLabel = s.browseAddFolder,
+                                    onAction = { actions.addFolder(noneAdded) },
+                                    secondLabel = s.pickerChooseChats,
+                                    onSecondAction = actions.chooseChats,
+                                    takeFocus = !elsewhere,
+                                    scrollable = false,
+                                )
+                            }
                             byChat -> page.chats.forEach { chatId ->
                                 full("chat-$chatId") {
                                     ChatRow(chatId, title(chatId), page.chatVideos[chatId], watch, page.unwatched, gap, columns, onChatShown, card)
