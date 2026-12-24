@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -65,9 +66,11 @@ import com.tmplayer.data.HomeThumbs
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Td
 import com.tmplayer.data.Thumbnails
+import com.tmplayer.online.LandscapeCard
 import com.tmplayer.online.LogoAnswer
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.ui.online.MetaPicture
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.online.LogoScan
 import com.tmplayer.ui.online.LogoTone
@@ -103,6 +106,102 @@ private const val WIDE_CARD_LOGO_PIXELS = 400
 private const val BADGE_MAX_FONT_SCALE = 1.3f
 private val CONTAINED_BLUR = 18.dp
 private val PROGRESS_HEIGHT = 3.dp
+
+/** Card shape set to Landscape: films' and shows' cards are 16:9. False (Portrait) by default. */
+val LocalLandscapeCards = staticCompositionLocalOf { false }
+
+/**
+ * A film's or show's picture in a 16:9 card ([LandscapeCard]): the backdrop over the video's own
+ * thumbnail, or a poster fitted whole on a plain ground. Never stretched, never cropped from a
+ * poster. The caller sizes it and lays [LandscapeMark] over it.
+ */
+@Composable
+fun LandscapeArt(
+    meta: MetaInfo?,
+    ownPoster: String?,
+    miniThumbnail: ByteArray?,
+    thumbnailFileId: Int,
+    cover: Cover,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    thumbnailKey: String = "",
+) {
+    BoxWithConstraints(modifier) {
+        val pixels = constraints.maxWidth.takeIf { constraints.hasBoundedWidth } ?: 0
+        val decode = if (pixels in 1..WIDE_CARD_DECODE_WIDTH) pixels else WIDE_CARD_DECODE_WIDTH
+        val backdrop = meta?.backdropUrl
+        val art = LandscapeCard.art(ownPoster, backdrop, miniThumbnail != null || thumbnailFileId != 0, meta?.posterUrl)
+        if (art == LandscapeCard.Art.Poster) {
+            Box(Modifier.fillMaxSize().background(Tone.surfaceHigh)) {
+                MetaPicture(ownPoster?.takeIf { it.isNotBlank() } ?: meta?.posterUrl, Modifier.fillMaxSize(), ContentScale.Fit, maxWidth = decode)
+            }
+        } else {
+            val url = backdrop?.takeIf { art == LandscapeCard.Art.Backdrop }?.let { LandscapeCard.backdropAt(it, pixels) }
+            // A television drops the frame once the backdrop covers it, as [OnlineArt] does.
+            var covered by remember(url) { mutableStateOf(false) }
+            if (!covered) {
+                MediaArt(miniThumbnail, thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = thumbnailKey) {
+                    GeneratedCover(cover, Modifier.fillMaxSize(), compact = compact, showTitle = false)
+                }
+            }
+            MetaPicture(url, Modifier.fillMaxSize(), maxWidth = decode, onShown = if (Motion.television) ({ covered = true }) else null)
+        }
+    }
+}
+
+/**
+ * The name on a [LandscapeArt] card: the title logo, else the name in type, at the bottom start over
+ * the card's foot shade. [bottomInset] lifts it clear of what the caller draws on the foot.
+ */
+@Composable
+fun LandscapeMark(title: String, meta: MetaInfo?, modifier: Modifier = Modifier, bottomInset: Dp = 0.dp) {
+    BoxWithConstraints(modifier) {
+        val cardW = maxWidth
+        val cardH = maxHeight
+        val logo = rememberWideCardLogo(meta, null, null)
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(Scrims.CARD_FOOT_SHARE)
+                .background(Scrims.cardFoot),
+        )
+        val density = LocalDensity.current
+        val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(BADGE_MAX_FONT_SCALE)) }
+        CompositionLocalProvider(LocalDensity provides capped) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = CardSize.WideMarkInset, end = CardSize.WideMarkInset, bottom = CardSize.WideMarkInset + bottomInset),
+                contentAlignment = Alignment.BottomStart,
+            ) {
+                if (logo != null) {
+                    WideCardLogo(
+                        logo = logo.first,
+                        scan = logo.second,
+                        maxWidth = (cardW * CardSize.WideLogoMaxWidthShare).coerceAtLeast(32.dp),
+                        maxHeight = (cardH * CardSize.WideLogoMaxHeightShare).coerceAtLeast(20.dp),
+                        modifier = Modifier.testTag(WIDE_CARD_LOGO_TAG),
+                    )
+                } else if (title.isNotBlank()) {
+                    if (TitleMarkRules.markable(title)) {
+                        TitleMark(title, MarkBox.Card, alignment = Alignment.BottomStart, color = OnArt, maxLines = 2, modifier = Modifier.testTag(WIDE_CARD_TITLE_TAG))
+                    } else {
+                        Text(
+                            title.trim(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OnArt,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag(WIDE_CARD_TITLE_TAG),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Which art step a [WideTitleCard] shows: online backdrop/still > video frame > designed cover. */
 enum class WideCardArtStep { Backdrop, Frame, Cover }

@@ -153,7 +153,14 @@ private val LocalClosedNotes = staticCompositionLocalOf<State<Set<String>?>?> { 
 @Composable
 fun ProvideNotes(settings: SettingsStore, content: @Composable () -> Unit) {
     val closed = settings.closedCards.collectAsState(initial = null)
-    CompositionLocalProvider(LocalNoteStore provides settings, LocalClosedNotes provides closed, content = content)
+    // Card shape is read here too: this is the one root the phone, the television and the desktop share.
+    val landscapeCards by settings.cardsLandscape.collectAsState(initial = false)
+    CompositionLocalProvider(
+        LocalNoteStore provides settings,
+        LocalClosedNotes provides closed,
+        LocalLandscapeCards provides landscapeCards,
+        content = content,
+    )
 }
 
 private var loggedNoStore = false

@@ -1931,18 +1931,22 @@ private fun PlaceholderTile(width: Dp, touch: Boolean, poster: Boolean = false) 
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(if (poster) 2f / 3f else 16f / 9f)
+                .aspectRatio(if (poster && !com.tmplayer.ui.components.LocalLandscapeCards.current) 2f / 3f else 16f / 9f)
                 .clip(RoundedCornerShape(Corner.Medium))
                 .background(Tone.surface),
         )
         Spacer(Modifier.height(if (touch) 8.dp else 10.dp))
+        // A landscape film card wears its name on the art, so it has no name line to hold.
+        val onArt = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
         if (touch) {
-            M3Text(" ", style = M3MaterialTheme.typography.titleSmall, minLines = 2, maxLines = 2)
-            Spacer(Modifier.height(2.dp))
+            if (!onArt) {
+                M3Text(" ", style = M3MaterialTheme.typography.titleSmall, minLines = 2, maxLines = 2)
+                Spacer(Modifier.height(2.dp))
+            }
             M3Text(" ", style = M3MaterialTheme.typography.labelMedium, maxLines = 1)
         } else {
-            Text(" ", style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            Spacer(Modifier.height(2.dp))
+            if (!onArt) Text(" ", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            if (!onArt) Spacer(Modifier.height(2.dp))
             Text(" ", style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
@@ -1953,7 +1957,8 @@ private fun PlaceholderTile(width: Dp, touch: Boolean, poster: Boolean = false) 
  * upright shows about 2.8 across, the cut third saying there is more this way.
  */
 @Composable
-private fun posterWidth(touch: Boolean): Dp = covered(com.tmplayer.ui.theme.CardSize.Poster, touch)
+private fun posterWidth(touch: Boolean): Dp =
+    if (com.tmplayer.ui.components.LocalLandscapeCards.current) wideWidth(touch) else covered(com.tmplayer.ui.theme.CardSize.Poster, touch)
 
 /**
  * [width] at the television's cover size ([com.tmplayer.data.CoverSize]): the width of the card is

@@ -80,10 +80,14 @@ fun SeriesArt(
     val cover = series.cover
     val meta = com.tmplayer.ui.online.rememberSeriesMetaState(series).value
     val generated = remember(cover.chatId, series.title) { CoverArt.of(cover).copy(title = series.title, number = null) }
-    Box(modifier.aspectRatio(if (poster) 2f / 3f else 16f / 9f).then(if (clip) Modifier.clip(RoundedCornerShape(Corner.Medium)) else Modifier)) {
+    // Card shape set to Landscape: a poster card is 16:9, its name on the art.
+    val landscape = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
+    Box(modifier.aspectRatio(if (poster && !landscape) 2f / 3f else 16f / 9f).then(if (clip) Modifier.clip(RoundedCornerShape(Corner.Medium)) else Modifier)) {
         // A show whose newest episode is 18+ stays a blurred minithumbnail until revealed (LG7).
         com.tmplayer.ui.components.SensitiveShield(cover) {
-            if (poster) {
+            if (landscape) {
+                com.tmplayer.ui.components.LandscapeArt(meta, null, cover.miniThumbnail, cover.thumbnailFileId, generated.copy(title = ""), Modifier.fillMaxSize(), compact, cover.thumbnailKey)
+            } else if (poster) {
                 // The show's own poster where the providers know it, else the newest episode's frame.
                 val nameless = remember(generated) { generated.copy(title = "") }
                 PosterArt(cover.miniThumbnail, cover.thumbnailFileId, nameless, meta?.posterUrl, Modifier.fillMaxSize(), compactCover = compact, thumbnailKey = cover.thumbnailKey, sharpTitle = series.title)
@@ -96,6 +100,11 @@ fun SeriesArt(
             }
         }
         Box(Modifier.fillMaxSize().tileFootScrim())
+        if (landscape) {
+            // Above the episodes pill. No logo while the 18+ cover holds.
+            val covered = com.tmplayer.ui.components.SensitiveGate.hidden(cover)
+            com.tmplayer.ui.components.LandscapeMark(series.title, meta.takeUnless { covered }, Modifier.fillMaxSize(), bottomInset = EPISODES_PILL + 2.dp)
+        }
         val fraction = if (progress.total == 0) 0f else progress.watched.toFloat() / progress.total
         val inset = if (compact) 6.dp else 8.dp
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {

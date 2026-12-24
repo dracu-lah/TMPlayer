@@ -1339,6 +1339,16 @@ fun SettingsScreen(
                             onToggle = { scope.launch { settings.setHomeHideWatched(!homeLayout.hideWatched) } },
                         )
                     }
+                    switchItem(key = "card_shape") {
+                        val landscape by settings.cardsLandscape.collectAsStateWithLifecycle(initialValue = false)
+                        ToggleRow(
+                            title = s.settingsCardShape,
+                            subtitle = if (landscape) s.settingsCardShapeLandscape else s.settingsCardShapePortrait,
+                            icon = TmIcons.Grid,
+                            checked = landscape,
+                            onToggle = { scope.launch { settings.setCardsLandscape(!landscape) } },
+                        )
+                    }
                     // Group versions of an episode (issue #43): the library, on a show's page.
                     switchItem(key = "home_group_versions") {
                         ToggleRow(
