@@ -4,7 +4,7 @@ import { ArrowRight01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText, onWorkerRestart } from '../tg/rpc'
 import { online, onBackOnline } from '../net'
 import { t } from '../i18n'
-import { addedIds, addedMode, addedView, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
+import { addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
 import { me } from '../session'
 import { EffectsCard } from './EffectsCard'
 import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
@@ -24,7 +24,7 @@ import { ChannelsRow, FoldersRow, shownChannels, useChannels, useFolders } from 
 import { useStripArrows } from './StripArrows'
 import type { ChatFolder } from '../tg/folders'
 import { FolderMenu, openFolderMenu } from './FolderMenu'
-import { folderRowTitle, folderView, homeFolderIds, onHome, shownFolders } from './folderActions'
+import { folderRowTitle, folderView, homeFolderIds, onHome, shownFolders, setEmptyFolders } from './folderActions'
 import { KeepPlaceCard } from './KeepPlaceCard'
 import { SponsorHomeCard } from './SponsorCards'
 import { SafariClearsCard } from './SafariClearsCard'
@@ -128,7 +128,7 @@ export function Home() {
         if (error()) throw error()
     })
     // Asked again when the size limits, the stars, the added chats or Settings > Home change, as every list is.
-    createEffect(on(() => [settings().sizeMin, settings().sizeMax, [...starredIds()].join(), watchedTick(), copiesTick(), addedMode(), [...(addedIds() ?? [])].join(), JSON.stringify(homeLayout()), settings().homeOff], load))
+    createEffect(on(() => [settings().sizeMin, settings().sizeMax, [...starredIds()].join(), watchedTick(), copiesTick(), addedMode(), [...(addedIds() ?? [])].join(), follows().through.join(), JSON.stringify(homeLayout()), settings().homeOff], load))
     // Lost on the way: asked again once the connection is back.
     onBackOnline(() => (error() || !last()?.settled) && load())
     // The Telegram worker was replaced: it knows no row is on screen and its Home call is gone. Rows on screen say so again, and Home is asked for again.
@@ -173,7 +173,8 @@ export function Home() {
     createEffect(() => {
         if (openedOn || !visible().length) return
         openedOn = true
-        if (visible().some((f) => f.id === settings().openOn)) navigate(`/folder/${settings().openOn}`)
+        if (settings().openOn === -1) navigate('/chats')
+        else if (visible().some((f) => f.id === settings().openOn)) navigate(`/folder/${settings().openOn}`)
     })
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.
     const rows = createMemo(() => {
@@ -374,6 +375,10 @@ function useFolderRows(folders: () => ChatFolder[]) {
             )
         },
     )
+    createEffect(() => {
+        const read = rows.latest
+        if (read) setEmptyFolders(new Set(read.filter((r) => !r.tiles.length).map((r) => r.folderId!)))
+    })
     // Heading and grey tiles keep the place until the first answer.
     return createMemo(() => wanted().flatMap((f) => {
         const row = rows.latest?.find((r) => r.folderId === f.id)

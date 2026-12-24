@@ -2,6 +2,8 @@
 
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.ToastKind
+import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.of
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
@@ -131,6 +133,8 @@ import com.tmplayer.data.ChatCount
 import com.tmplayer.data.ChatCountCalls
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatGate
+import com.tmplayer.data.FolderBooks
+import com.tmplayer.data.SyncDocuments
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatPicking
 import com.tmplayer.data.ChatSuggestions
@@ -273,11 +277,35 @@ fun AddChatsScreen(
     val nowFolderReadState = rememberUpdatedState(lst.folderRead)
     val nowPlace by nowPlaceState
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val doneReady = !(required && state.ticked.isEmpty() && !allOn)
+    val doneReady = !(required && state.chosen.isEmpty() && !allOn && !(state.tookFolders && state.followed.isNotEmpty()))
+    // Another device's choice (EG2-2), only at the required question and only once the list can say
+    // which of its chats this account still has.
+    LaunchedEffect(model, required) { if (required) model.lookForOffer() }
+    val offer = state.offer?.takeIf { required && (listComplete || partial) }
+    val offerCount = remember(offer, chats) {
+        val ids = offer?.ids?.toHashSet() ?: return@remember 0
+        chats.count { it.id in ids }
+    }
+    // Its folders this account has, under the same number and name.
+    val book by FolderBooks.book.collectAsState()
+    val offerFolders = remember(offer, book) { offer?.let { SyncDocuments.followable(it.folders, book) }.orEmpty() }
+    val offerText = when {
+        offer == null -> null
+        else -> {
+            val from = offer.device.ifBlank { s.syncplaceConflictOtherDevice }
+            when {
+                offer.all -> s.syncplaceOfferAll(from)
+                offerCount > 0 -> s.syncplaceOfferChats(offerCount, from)
+                offerFolders.isNotEmpty() -> s.syncplaceOfferFolders(from)
+                else -> null
+            }
+        }
+    }
+    val offerToast = rememberToast()
     // The way out of a required choice with nothing to choose (ON-4): the head start has finished
     // with no recommendation and the whole list is in.
     val showHint = required && listComplete && !state.recommending && !allOn &&
-        state.recommended.isEmpty() && state.ticked.isEmpty()
+        state.recommended.isEmpty() && state.chosen.isEmpty()
     val showEscape = showHint && onContinue != null
     val pick = PickScreen(
         s = s, form = form, state = state, allOn = allOn, chats = chats, listComplete = listComplete, partial = partial,
@@ -288,11 +316,24 @@ fun AddChatsScreen(
         nowFolderReadState = nowFolderReadState, rtl = rtl, doneReady = doneReady, showHint = showHint,
         showEscape = showEscape, tick = rememberToggleTick(), typedState = typedState, searchingState = searchingState,
         folderChoices = folderMarks,
+        offerText = offerText,
+        useOffer = {
+            model.useOffer(chats, partial)
+            offerToast(s.syncplaceOfferDone, ToastKind.Success, byPress = true)
+            // The row goes with the press, so the remote moves on first: to the first row, or to the
+            // switch when every chat counts and the rows are disabled. A short list keeps the row.
+            if (tv && !partial) {
+                val first = lst.shown.firstOrNull()?.let { ui.rowFocus[it.id] }.takeUnless { model.state.value.allChats }
+                val _ = runCatching { (first ?: ui.switchFocus).requestFocus() }
+            }
+        },
         marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { chipFolders(folders) }, folderMarks),
     )
 
     LaunchedEffect(Unit) { if (typedState.value != state.query) model.type(typedState.value) }
     LaunchedEffect(chats.isNotEmpty()) { if (chats.isNotEmpty()) model.start(chats) }
+    // What the followed folders show follows the list and the folder book.
+    LaunchedEffect(chats, book) { model.knowMembers(chats) }
     // Saved Messages may arrive after the rest of the list: a fresh start ticks it when it does (HX86).
     val savedId = remember(chats) { ChatPicking.savedId(chats) }
     LaunchedEffect(savedId) { model.knowSaved(savedId) }
@@ -314,7 +355,7 @@ fun AddChatsScreen(
     val firstId = lst.shown.firstOrNull()?.id
     // Only over a choice already made (HX86): a fresh install starts with Saved Messages ticked, and
     // its remote still starts on the first row.
-    val startOnDone = tv && !state.recommending && state.recommended.isNotEmpty() && state.ticked.isNotEmpty() && doneReady &&
+    val startOnDone = tv && !state.recommending && state.recommended.isNotEmpty() && state.chosen.isNotEmpty() && doneReady &&
         state.added.isNotEmpty() && !allOn
     LaunchedEffect(firstId, startOnDone, allOn) {
         if (!tv || ui.keyed) return@LaunchedEffect
@@ -323,6 +364,11 @@ fun AddChatsScreen(
         withFrameNanos { }
         withFrameNanos { }
         if (ui.keyed) return@LaunchedEffect
+        // Another device's choice takes the remote only if it was there before the list was drawn:
+        // one that lands later never moves it (EG2-2).
+        val early = !ui.drawn && offerText != null
+        if (firstId != null) ui.drawn = true
+        if (early && runCatching { ui.offerFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         // Every row is disabled while all chats count, so the switch is where the remote starts.
         if (allOn && runCatching { ui.switchFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         if (startOnDone && runCatching { ui.doneFocus.requestFocus() }.isSuccess) return@LaunchedEffect
@@ -385,6 +431,9 @@ private class PickUi {
     // The remote is on the "All chats" switch, the first stop on the television (HX86).
     val switchFocus = FocusRequester()
     val escapeFocus = FocusRequester()
+    val offerFocus = FocusRequester()
+    // Whether the first focus has already stood on a drawn list.
+    var drawn = false
     // The row the remote last stood on, per scope or folder, for Right from the rail.
     val lastIn = HashMap<Any, Long>()
     // The rows on screen and where each sits in the lazy list, written as the list is laid out.
@@ -484,7 +533,7 @@ private fun rememberPickList(
         derivedStateOf {
             if (folding) {
                 val focusedRow = Snapshot.withoutReadObservation { ui.onRow }
-                val keep = focusedRow?.let { state.ticked + it } ?: state.ticked
+                val keep = focusedRow?.let { state.chosen + it } ?: state.chosen
                 ChatPicking.fold(rows, state.counted, keep, foldOpen.value)
             } else {
                 rows.map { ChatPicking.Item.Chat(it) }
@@ -549,10 +598,13 @@ private class PickScreen(
     val searchingState: MutableState<Boolean>,
     val folderChoices: Map<Int, com.tmplayer.data.FolderMarkChoice>,
     val marks: Map<Int, com.tmplayer.data.FolderMark>,
+    /** The offer row's words, or null for none, and its press (EG2-2). */
+    val offerText: String?,
+    val useOffer: () -> Unit,
 ) {
     val tv = form == DeviceForm.Tv
     val compact = form != DeviceForm.Phone
-    val chosen = state.ticked.size
+    val chosen = state.chosen.size
     var typed by typedState
     var searching by searchingState
     val nowShown by nowShownState
@@ -899,6 +951,11 @@ private class PickScreen(
                     }
                 }
             }
+            offerText?.let { text ->
+                item(key = "offer") {
+                    Box(Modifier.padding(top = 12.dp)) { OfferRow(text, tv = false, onUse = useOffer) }
+                }
+            }
             item(key = "all-chats") {
                 Box(Modifier.padding(top = 12.dp)) { AllChatsSwitch(allOn, tv = false, onToggle = flipAll) }
             }
@@ -1001,15 +1058,20 @@ private class PickScreen(
             }
         }
         // A folder is a set the viewer made in Telegram, so it can be taken whole with one press (HX29):
-        // the chats listed here and no others, a large folder after a question. Not Select all over the account.
-        if (folderId != null && folderRead == FolderRead.Loaded && visible.size >= 2) {
+        // its chats here and the ones it gains later, a large folder after a question. Not Select all over the account.
+        val folder = folderId?.let { id -> lst.pickable.firstOrNull { it.id == id } }
+        val members = if (folder == null) emptySet() else chats.asSequence().filter { folder.id in it.folderIds }.mapTo(LinkedHashSet()) { it.id }
+        // A followed folder always has its switch, empty or unread too, so it can be switched off.
+        val on = folder != null && model.follows(folder.id)
+        if (folder != null && (on || (folderRead == FolderRead.Loaded && members.isNotEmpty()))) {
             item(key = "folder-all") {
-                val every = visible.all { it in state.ticked }
-                val words = if (every) s.pickerRemoveThese(visible.size) else s.pickerAddThese(visible.size)
-                SetupButton(
-                    words,
+                SwitchRow(
+                    title = s.pickerWholeFolder,
+                    detail = s.pickerWholeFolderDetail(members.size),
+                    on = on,
+                    tv = tv,
                     modifier = Modifier
-                        .padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp)
+                        .padding(bottom = 10.dp)
                         .onFocusChanged { ui.onBandButton = it.hasFocus }
                         .onPreviewKeyEvent { event ->
                             val end = if (rtl) Key.DirectionLeft else Key.DirectionRight
@@ -1021,11 +1083,11 @@ private class PickScreen(
                                 else -> false
                             }
                         },
-                    onClick = {
+                    onToggle = {
                         when {
-                            every -> { tick(false); model.clear(visible) }
-                            ChatPicking.needsConfirm(model.adding(visible)) -> ui.asking = Ask.AddMany(visible)
-                            else -> { tick(true); model.selectAll(visible) }
+                            on -> { tick(false); model.unfollowFolder(folder.id) }
+                            ChatPicking.needsConfirm(model.adding(members)) -> ui.asking = Ask.AddMany(members, folder)
+                            else -> { tick(true); model.followFolder(folder, members) }
                         }
                     },
                 )
@@ -1056,7 +1118,7 @@ private class PickScreen(
             if (band == ChatPicking.Band.Recommended && !state.belowBar && inBand.size >= 2) {
                 item(key = "band-recommended-all") {
                     val ids = inBand.mapNotNullTo(LinkedHashSet()) { (it as? ChatPicking.Item.Chat)?.row?.id }
-                    val every = ids.all { it in state.ticked }
+                    val every = ids.all { it in state.chosen }
                     val words = if (every) s.pickerRemoveThese(ids.size) else s.pickerAddThese(ids.size)
                     SetupButton(
                         words,
@@ -1117,7 +1179,7 @@ private class PickScreen(
             }.first { !it }
             model.count(row.id)
         }
-        val ticked = allOn || row.id in state.ticked
+        val ticked = allOn || row.id in state.chosen
         val requester = remember(row.id) { FocusRequester() }
         DisposableEffect(row.id) {
             ui.rowFocus[row.id] = requester
@@ -1130,7 +1192,7 @@ private class PickScreen(
                 label = s.pickerFold(item.count),
                 modifier = card,
                 onOpen = {
-                    ui.foldFocus = ChatPicking.foldedIn(rows, state.counted, state.ticked, item.band).firstOrNull()?.id
+                    ui.foldFocus = ChatPicking.foldedIn(rows, state.counted, state.chosen, item.band).firstOrNull()?.id
                     lst.foldOpen.value = lst.foldOpen.value + item.band
                 },
             )
@@ -1173,7 +1235,7 @@ private class PickScreen(
                 action = s.pickerConfirmYes,
                 onYes = {
                     ui.asking = null
-                    model.selectAll(question.ids)
+                    model.followFolder(question.folder, question.ids)
                 },
                 onNo = { ui.asking = null },
             )
@@ -1214,7 +1276,7 @@ private class PickScreen(
 
     @Composable
     fun DoneButton() {
-        val none = state.ticked.isEmpty() && !allOn
+        val none = state.chosen.isEmpty() && !allOn
         if (required && none) {
             DisabledDone(s.pickerGateDoneNone)
         } else {
@@ -1318,6 +1380,9 @@ private class PickScreen(
             ) {
                 TvRail()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
+                    offerText?.let {
+                        OfferRow(it, tv = true, onUse = useOffer, modifier = Modifier.focusRequester(ui.offerFocus).padding(bottom = 8.dp))
+                    }
                     // The first stop (HX86): OK flips it, Right goes to Done, and Down goes to Done
                     // too while every chat counts, since the rows under it are disabled.
                     AllChatsSwitch(
@@ -1664,6 +1729,15 @@ private const val DISABLED_ROW_ALPHA = 0.55f
 @Composable
 private fun AllChatsSwitch(on: Boolean, tv: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
+    // On, the line the greyed controls point at; off, what turning it on does. One place, so the
+    // switch stays two lines tall at a large font (HX86).
+    SwitchRow(s.pickerAllChatsSwitch, if (on) s.pickerAllChatsOn else s.pickerAllChatsDetail, on, tv, onToggle, modifier)
+}
+
+/** A switch with its name and one line under it, the whole row the target. */
+@Composable
+private fun SwitchRow(title: String, detail: String, on: Boolean, tv: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val round = RoundedCornerShape(Corner.Large)
@@ -1692,19 +1766,53 @@ private fun AllChatsSwitch(on: Boolean, tv: Boolean, onToggle: () -> Unit, modif
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                s.pickerAllChatsSwitch,
+                title,
                 style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                 color = if (focused) Tone.onFocusFill else Tone.text,
             )
-            // On, the line the greyed controls point at; off, what turning it on does. One place, so the
-            // switch stays two lines tall at a large font (HX86).
             Text(
-                if (on) s.pickerAllChatsOn else s.pickerAllChatsDetail,
+                detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (focused) Tone.onFocusFill else Tone.muted,
             )
         }
         TmSwitch(checked = on, onCheckedChange = null)
+    }
+}
+
+/** The one press that takes another device's choice of chats (EG2-2), above the list. */
+@Composable
+private fun OfferRow(text: String, tv: Boolean, onUse: () -> Unit, modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val round = RoundedCornerShape(Corner.Large)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .tvPressScale(interactions)
+            .clip(round)
+            .background(if (focused) Tone.focusFill else Tone.surface)
+            .focusRing(focused, round)
+            .clickable(
+                interactionSource = interactions,
+                indication = if (tv) null else LocalIndication.current,
+                role = Role.Button,
+                onClick = onUse,
+            )
+            .padding(horizontal = ROW_INSET, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text,
+            style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+            color = if (focused) Tone.onFocusFill else Tone.text,
+        )
+        Text(
+            s.syncplaceOfferDetail,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (focused) Tone.onFocusFill else Tone.muted,
+        )
     }
 }
 
@@ -1716,7 +1824,7 @@ private sealed interface Ask {
     data object Discard : Ask
     data object Leave : Ask
     /** Taking a large folder whole (HX29): the chats it would add, asked about before they are ticked. */
-    data class AddMany(val ids: Set<Long>) : Ask
+    data class AddMany(val ids: Set<Long>, val folder: ChatFolderSummary) : Ask
 }
 
 /**
@@ -2133,7 +2241,7 @@ fun newAddChatsViewModel(settings: SettingsStore): AddChatsViewModel =
  * answered, or, for one that kept every chat before choosing became mandatory, that it did.
  */
 fun chosenChatsDetail(choice: com.tmplayer.data.AddedChoice, s: com.tmplayer.i18n.Strings): String = when (choice.mode) {
-    com.tmplayer.data.AddedMode.Picked -> s.pickerRowDetail(choice.chats.size)
+    com.tmplayer.data.AddedMode.Picked -> s.pickerRowDetail(AddedChats.withFolders(choice).size)
     com.tmplayer.data.AddedMode.All -> s.pickerRowDetailAll
     com.tmplayer.data.AddedMode.Unanswered -> s.pickerRowDetail(0)
 }

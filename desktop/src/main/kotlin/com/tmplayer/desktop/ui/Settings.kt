@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -879,7 +880,7 @@ private fun KidsChatsDialog(
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val every by produceState(initialValue = chatList, chatList) {
-        val remembered = runCatching { settings.cachedChatSnapshot() }.getOrNull().orEmpty()
+        val remembered = runCatchingCancellable { settings.cachedChatSnapshot() }.getOrNull().orEmpty()
         value = (chatList + remembered).distinctBy { it.id }
     }
     TmAlertDialog(
@@ -889,7 +890,15 @@ private fun KidsChatsDialog(
             Column(Modifier.widthIn(max = 520.dp)) {
                 Text(s.lockAllowedChatsNote, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                 val scroll = rememberScrollState()
+                val folderBook by com.tmplayer.data.FolderBooks.book.collectAsState()
                 Column(Modifier.padding(top = 12.dp).heightIn(max = 420.dp).verticalScroll(scroll)) {
+                    com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen, every.mapTo(HashSet()) { it.id }).forEach { folder ->
+                        val members = folder.members.orEmpty()
+                        TextButton(onClick = { scope.launch { settings.setKidsChats(chosen + members) } }) {
+                            Text(folder.info.title + ": " + s.lockAllowFolder(members.size))
+                        }
+                        Text(s.lockAllowFolderNote, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+                    }
                     every.forEach { chat ->
                         val ticked = chat.id in chosen
                         Row(

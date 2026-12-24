@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -68,6 +69,7 @@ class HomeEditTest {
         HomeChannelOrder.ids = emptyList()
         HomeRowAsk.focused = null
         HomeRowAsk.remove = null
+        folders(emptyList())
         dir.deleteRecursively()
     }
 
@@ -329,5 +331,135 @@ class HomeEditTest {
         rule.waitForIdle()
         val tops = listOf("Bread Lab", "Garden Notes", "Night Sky").map { rule.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
         assertEquals(tops.sorted(), tops)
+    }
+
+    private val woodwork = com.tmplayer.data.ChatFolderSummary(2, "Woodwork")
+    private val folderRows = listOf<HomeRow>(
+        HomeRow.Folders(listOf(woodwork, com.tmplayer.data.ChatFolderSummary(3, "Recipes"))),
+        HomeRow.FolderVideos(2, "Woodwork", "Woodwork", emptyList(), loaded = false, chatIds = listOf(1L)),
+    )
+
+    private fun folders(list: List<com.tmplayer.data.ChatFolderSummary>) {
+        org.robolectric.util.ReflectionHelpers.getField<kotlinx.coroutines.flow.MutableStateFlow<List<com.tmplayer.data.ChatFolderSummary>>>(
+            com.tmplayer.data.Td, "_folders",
+        ).value = list
+    }
+
+    private fun folderMenu(tv: Boolean, name: String) {
+        folders((folderRows[0] as HomeRow.Folders).folders)
+        show(tv, folderRows, HomeLayout(folders = listOf(2)))
+        shoot("$name-row")
+        rule.runOnUiThread { edit[0]!!.openFolder("folders", "Folders", woodwork, listOf(woodwork)) }
+        rule.waitForIdle()
+        for (line in listOf("Remove from Home", "Choose chats", "Open TMPlayer here", "Hide folder", "Change icon")) {
+            rule.onNodeWithText(line).assertExists()
+        }
+        shoot("$name-menu")
+    }
+
+    private fun shoot(name: String) {
+        // A menu or dialog is a window of its own: every window gets a picture.
+        val roots = rule.onAllNodes(androidx.compose.ui.test.isRoot())
+        val dir = File("../build/device-test/review").absoluteFile.apply { mkdirs() }
+        repeat(roots.fetchSemanticsNodes().size) { i ->
+            val bitmap = roots[i].captureToImage().asAndroidBitmap()
+            dir.resolve("$name-$i.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test
+    fun `a folder tile's menu hides the folder and gives it back`() {
+        folderMenu(tv = false, "phone-folder-hold")
+        // The lock is read first: without a PIN the line acts at once.
+        rule.waitUntil(5_000) { runBlocking { settings.appLock.first() }.pinSet.not() }
+        rule.onNodeWithText("Hide folder").performClick()
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { runBlocking { settings.homeLayout.first() }.hidden == setOf(2) }
+        rule.onNodeWithText("Woodwork is hidden").assertExists()
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.homeLayout.first() }.hidden.isEmpty() }
+    }
+
+    @Test
+    fun `the app's lock alone asks no PIN to hide a folder, the kids lock does`() {
+        runBlocking { settings.setPin("1234") }
+        folderMenu(tv = false, "phone-folder-hold-pin")
+        rule.onNodeWithText("Open TMPlayer here").performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.homeLayout.first() }.openOn == 2 }
+        runBlocking { settings.setKidsLock(true) }
+        rule.runOnUiThread { edit[0]!!.openFolder("folders", "Folders", woodwork, listOf(woodwork)) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Hide folder").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Woodwork is hidden").assertDoesNotExist()
+        assertEquals(emptySet<Int>(), runBlocking { settings.homeLayout.first() }.hidden)
+    }
+
+    private fun emptyFolderAndOpenOn(name: String) {
+        folders((folderRows[0] as HomeRow.Folders).folders)
+        var none = ""
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                none = com.tmplayer.ui.i18n.LocalStrings.current.foldersNoVideos
+                androidx.compose.material3.Surface { androidx.compose.foundation.layout.Column {
+                    OpenOnSetting(settings, HomeLayout(openOn = 2), remote = false)
+                    HomeFoldersDialog(settings, HomeLayout(folders = listOf(2)), remote = false) {}
+                } }
+            }
+        }
+        rule.runOnUiThread { HomeEmptyFolders.ids = setOf(2) }
+        rule.waitForIdle()
+        rule.onNodeWithText(none).assertExists()
+        shoot("$name-empty")
+        rule.runOnUiThread { HomeEmptyFolders.ids = emptySet() }
+    }
+
+    @Test
+    fun `an added folder with no video says so`() = emptyFolderAndOpenOn("phone-folder")
+
+    @Test
+    fun `an added folder with no video says so at large text`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        emptyFolderAndOpenOn("phone-folder-13")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w393dp-h851dp-port-night-xhdpi")
+    fun `the folder list right to left`() = emptyFolderAndOpenOn("rtl-folder")
+
+    @Test
+    fun `the Open on setting`() {
+        folders((folderRows[0] as HomeRow.Folders).folders)
+        rule.setContent { TmMaterialTheme(dark = true) { androidx.compose.material3.Surface { OpenOnSetting(settings, HomeLayout(openOn = 2), remote = false) } } }
+        rule.onNodeWithText("Open on: Woodwork").assertExists()
+        shoot("phone-open-on-setting")
+        rule.onNodeWithText("Open on: Woodwork").performClick()
+        rule.waitForIdle()
+        shoot("phone-open-on-choices")
+    }
+
+    @Test
+    fun `Open TMPlayer here is kept`() {
+        folderMenu(tv = false, "phone-folder-hold-open")
+        rule.onNodeWithText("Open TMPlayer here").performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.homeLayout.first() }.openOn == 2 }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the folder menu on a television`() = folderMenu(tv = true, "tv-folder-hold")
+
+    @Test
+    fun `the folder menu at large text`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        folderMenu(tv = false, "phone-folder-hold-13")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w393dp-h851dp-port-night-xhdpi")
+    fun `the folder row and its mark right to left`() {
+        folders((folderRows[0] as HomeRow.Folders).folders)
+        show(false, folderRows, HomeLayout(folders = listOf(2)))
+        shoot("rtl-folder-row")
     }
 }

@@ -68,8 +68,12 @@ object AnimeEpisodes {
     class Guide(val entries: List<Entry>, val layout: List<MetaSeason>, val next: MetaAiring?, val declared: Int = 0) {
         private val byAbsolute: Map<Int, Entry> = entries.associateBy { it.absolute }
         private val byPlace: Map<Long, Int> = entries.asSequence()
-            .filter { it.season != null && it.episode != null }
-            .associate { place(it.season!!, it.episode!!) to it.absolute }
+            .mapNotNull { entry ->
+                val season = entry.season ?: return@mapNotNull null
+                val episode = entry.episode ?: return@mapNotNull null
+                place(season, episode) to entry.absolute
+            }
+            .toMap()
 
         /** The last absolute number: the last listed, the run's declared count, or the one before the next to air. */
         val total: Int get() = maxOf(entries.maxOfOrNull { it.absolute } ?: 0, declared.coerceIn(0, MAX_EPISODES), (next?.episode ?: 1) - 1)

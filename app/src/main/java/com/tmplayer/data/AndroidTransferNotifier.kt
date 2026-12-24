@@ -51,11 +51,12 @@ class AndroidTransferNotifier(context: Context) : TransferNotifier {
 
     override fun progress(id: Long, done: Long, total: Long?, bytesPerSecond: Long?) {
         val title = titles[id] ?: return
-        val known = total != null && total > 0
+        val whole = total?.takeIf { it > 0 }
+        val known = whole != null
         // A migration counts videos; everything else counts bytes.
         val line = when {
             kinds[id] == TransferNotifier.Kind.Migrate && known -> L.commonOfTotal(done = done.toString(), total = total.toString())
-            known -> L.commonOfTotal(done = Translator.messages.formatter.bytes(done), total = Translator.messages.formatter.bytes(total!!))
+            whole != null -> L.commonOfTotal(done = Translator.messages.formatter.bytes(done), total = Translator.messages.formatter.bytes(whole))
             else -> Translator.messages.formatter.bytes(done)
         }
         post(
@@ -64,7 +65,7 @@ class AndroidTransferNotifier(context: Context) : TransferNotifier {
                 .setContentTitle(title)
                 .setContentText(line)
                 .setOngoing(true)
-                .setProgress(100, if (known) ((done * 100) / total!!).toInt() else 0, !known)
+                .setProgress(100, whole?.let { ((done * 100) / it).toInt() } ?: 0, !known)
                 .build(),
         )
     }

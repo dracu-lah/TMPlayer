@@ -668,7 +668,7 @@ object TdClientHost : ClientHost {
      * counts, whether or not a client was live when the switch began.
      */
     override suspend fun reopen(paths: Paths, timeoutMs: Long, onClosed: () -> Unit): Boolean {
-        val carried = runCatching { Td.proxies() }.getOrDefault(emptyList())
+        val carried = runCatchingCancellable { Td.proxies() }.getOrDefault(emptyList())
         val ran = CompletableDeferred<Long>()
         opened = ran
         Td.reopenFor(paths) {
@@ -714,11 +714,11 @@ object TdClientHost : ClientHost {
     /** The proxies are the device's (HX88): ones the next profile's database lacks are added to it. */
     private suspend fun carryProxies(from: List<ProxyEntry>) {
         if (from.isEmpty()) return
-        val have = runCatching { Td.proxies() }.getOrDefault(emptyList())
+        val have = runCatchingCancellable { Td.proxies() }.getOrDefault(emptyList())
         val anyOn = have.any { it.enabled }
         for (entry in from) {
             if (have.any { it.spec == entry.spec }) continue
-            val _ = runCatching { Td.addProxy(entry.spec, enable = entry.enabled && !anyOn) }
+            val _ = runCatchingCancellable { Td.addProxy(entry.spec, enable = entry.enabled && !anyOn) }
         }
     }
 

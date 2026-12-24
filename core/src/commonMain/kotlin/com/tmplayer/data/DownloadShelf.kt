@@ -73,18 +73,21 @@ object DownloadShelf {
         class Found(val row: T, val show: String?, val title: String, val season: Int, val episode: Int)
 
         // The pieces of one cut video under one heading, in order, before anything is read as a show.
-        val pieceSets = rows.filter { item(it).splitPiece?.certain == true }
-            .groupBy { item(it).let { video -> video.chatId to video.splitPiece!!.key } }
+        val pieceSets = rows.mapNotNull { row ->
+            val video = item(row)
+            video.splitPiece?.takeIf { it.certain }?.let { piece -> (video.chatId to piece.key) to (row to piece) }
+        }
+            .groupBy({ it.first }, { it.second })
             .filterValues { it.size > 1 }
-        val inSets = pieceSets.values.flatten().mapTo(HashSet()) { key(it) }
-        val joined = pieceSets.values.map { members ->
-            val ordered = members.sortedBy { item(it).splitPiece!!.number }
+        val inSets = pieceSets.values.flatten().mapTo(HashSet()) { key(it.first) }
+        val joined = pieceSets.map { (set, members) ->
+            val ordered = members.sortedBy { it.second.number }.map { it.first }
             val lead = item(ordered.first())
             Entry.Show(
-                key = "pieces:${lead.chatId}:${lead.splitPiece!!.key}",
+                key = "pieces:${set.first}:${set.second}",
                 title = SeriesShelf.filmTitle(lead),
                 episodes = ordered,
-                newest = members.maxOf(at),
+                newest = ordered.maxOf(at),
                 pieces = true,
             )
         }
@@ -95,7 +98,7 @@ object DownloadShelf {
             val show = if (episode != null) SeriesShelf.keyOf(name.title).ifEmpty { null } else null
             Found(row, show, name.title, name.season ?: 1, episode ?: 0)
         }
-        val byShow = found.filter { it.show != null }.groupBy { it.show!! }
+        val byShow = found.mapNotNull { row -> row.show?.let { it to row } }.groupBy({ it.first }, { it.second })
         val entries = ArrayList<Entry<T>>()
         found.forEach { f ->
             val members = f.show?.let(byShow::get)

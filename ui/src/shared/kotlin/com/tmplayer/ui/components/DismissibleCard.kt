@@ -38,6 +38,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.PerfLog
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -108,7 +109,7 @@ fun rememberCardDismissal(
         if (refocus != null) focus.moveFocus(refocus)
         closed = true
         scope.launch {
-            runCatching { settings.dismissCard(id) }.onFailure { PerfLog.note("card $id: dismiss not saved: ${it.message}") }
+            runCatchingCancellable { settings.dismissCard(id) }.onFailure { PerfLog.note("card $id: dismiss not saved: ${it.message}") }
             after()
         }
     }
@@ -181,7 +182,7 @@ fun rememberNoteDismissal(id: String): CardDismissal {
     return CardDismissal(shown = shown) {
         closedHere = true
         if (store != null) {
-            scope.launch { runCatching { store.dismissCard(id) }.onFailure { PerfLog.note("note $id: dismiss not saved: ${it.message}") } }
+            scope.launch { runCatchingCancellable { store.dismissCard(id) }.onFailure { PerfLog.note("note $id: dismiss not saved: ${it.message}") } }
         }
     }
 }

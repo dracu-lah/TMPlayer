@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.joinMotion
@@ -88,7 +89,6 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.ui.browse.BrowseSection
-import com.tmplayer.ui.browse.ChatFilter
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
 import com.tmplayer.ui.browse.ContinueCardArt
@@ -136,12 +136,8 @@ internal object HomeLayoutMemory {
     }
 }
 
-/** A tile of the Folders row: the Chats page on that folder; its Back comes back to Home. */
-internal fun openFolder(state: ShellState, folderId: Int) {
-    state.chatFilter = ChatFilter.All
-    state.chatFolder = folderId
-    state.showChats(BrowseSection.of(BrowseTab.Chats))
-}
+/** A tile of the Folders row: the folder's page; its Back comes back to Home. */
+internal fun openFolder(state: ShellState, folderId: Int) = state.showFolder(folderId)
 
 /**
  * Home on the desktop: the same rows as the phone and the television (see
@@ -187,7 +183,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     val named by remember { state.watched.lists.visible }.collectAsState(initial = emptyList())
     val upNextDismissed by state.settings.upNextDismissed.collectAsState(initial = emptyMap())
     // Places a finish left behind before 1.29.13, dropped once per profile.
-    LaunchedEffect(state, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(state.settings, state.watched) } }
+    LaunchedEffect(state, com.tmplayer.data.Accounts.stamp) { val _ = runCatchingCancellable { com.tmplayer.data.HistoryEdits.tidyFinished(state.settings, state.watched) } }
     val rows = rememberHomeRows(model, list, favourites, history, later, watched.values, upNextDismissed, recentMinStarred = 1, layout = layout, lists = named, onNeedFolders = { chats.wantFolders(com.tmplayer.ui.browse.FolderReader.Home) })
     // With nothing of its own to show yet, Home waits on the chat list, or says why it failed,
     // rather than greet somebody with starred chats as a first run. With starred chats it waits a
@@ -221,6 +217,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     }
     Box(Modifier.fillMaxSize()) {
     // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
+    val hostWatch = rememberSeriesWatch(state)
     com.tmplayer.ui.browse.HomeEditHost(
         settings = state.settings,
         channels = model.channels,
@@ -228,6 +225,9 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
         onEditHome = { state.openSettings(SettingsCategory.Library) },
         undoToast = com.tmplayer.ui.components.rememberActionToast(),
         remote = false,
+        onPlay = { item, _ -> state.openPlayer(item, startFromBeginning = false) },
+        finished = hostWatch.finished,
+        onOpenFolder = { openFolder(state, it) },
     ) {
     com.tmplayer.ui.browse.OfflineHomeScope(rows) { offlineRows ->
     // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
@@ -570,6 +570,7 @@ internal fun HomeRowsView(
                                 title = row.title(s, titles),
                                 count = row.countLabel(s),
                                 side = side,
+                                mark = (row as? HomeRow.FolderVideos)?.let { folder -> { com.tmplayer.ui.browse.FolderHeadingMark(folder.folderId, layout.folderMarks) } },
                                 onHold = edit?.let { e -> { e.open(row.key, row.title(s, titles)) } },
                                 // Every loaded row opens as a page of its own.
                                 onSeeAll = when {
@@ -846,12 +847,16 @@ private const val HERO_LOWER = "featured-lower"
 
 /** A row's heading: its name, and "See all" with how many videos it holds. */
 @Composable
-private fun RowHeading(title: String, count: String?, side: Dp, onSeeAll: (() -> Unit)?, onHold: (() -> Unit)? = null) {
+private fun RowHeading(title: String, count: String?, side: Dp, onSeeAll: (() -> Unit)?, onHold: (() -> Unit)? = null, mark: (@Composable () -> Unit)? = null) {
     val s = LocalStrings.current
     Row(
         Modifier.fillMaxWidth().homeSecondaryClick { onHold?.invoke() }.padding(start = side, end = side).heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (mark != null) {
+            mark()
+            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+        }
         Text(
             title,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),

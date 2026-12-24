@@ -12,6 +12,7 @@ import { afterSessionRead, attachSignedIn, cleanStaleProfiles, sessionUnreadable
 import { loadSubmaker } from './submakerBase'
 import { chatsGated as gated, loadSettings, setChatsGateWaived } from './store'
 import { openSync, stopSync } from './sync'
+import { followFolders } from './screens/followFolders'
 import { SyncConflictAsk } from './ui/SyncConflict'
 import { form, holdForm } from './form'
 import { Home } from './screens/Home'
@@ -174,7 +175,8 @@ function Shell(props: ParentProps) {
         // The other pages are fetched ahead when the line has room; on Save-Data each is fetched when it opens (ui/saveData.ts).
         if (user && !saveData()) idle(() => later.forEach((load) => load().catch(() => {})))
         // Sync across my devices: what was kept is read, and a sync follows if the viewer turned it on.
-        if (user) openSync()
+        // Folders added whole: what joined or left them since the last visit.
+        if (user) (openSync(), void followFolders())
     })
     // Every other page, not only the one after signing in: a visitor already signed in who never
     // chose (an answer left open before choosing was required) meets the gate on their next visit.

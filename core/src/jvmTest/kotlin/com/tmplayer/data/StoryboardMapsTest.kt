@@ -35,6 +35,13 @@ class StoryboardMapsTest {
     }
 
     @Test
+    fun `a line of numbers with a word on it or too few numbers is skipped`() {
+        val text = "0 0 0\n2.5 160 nope\n2.5 160\n2.5 160 0\n5 320 0\n"
+        val map = StoryboardMaps.parse(text, 160, 90, 480, 90, 7_500)
+        assertEquals(listOf(0L, 2_500L, 5_000L), map.tiles.map { it.atMs })
+    }
+
+    @Test
     fun `moments far past the length are read as milliseconds`() {
         val text = "0,0,0\n10000,160,0\n20000,320,0"
         val map = StoryboardMaps.parse(text, 160, 90, 480, 90, 30_000)

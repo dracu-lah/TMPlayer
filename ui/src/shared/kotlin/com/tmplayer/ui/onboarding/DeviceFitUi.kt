@@ -29,6 +29,8 @@ import com.tmplayer.data.DeviceFitRules
 import com.tmplayer.data.LightSettings
 import com.tmplayer.data.Recommendation
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.i18n.Strings
 import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.i18n.LocalStrings
@@ -127,7 +129,7 @@ fun DeviceFitCard(
             delay(FOCUS_DELAY_MS)
             val _ = runCatching { apply.requestFocus() }
             // The focus brings only the button into view; the reason above it belongs with it.
-            val _ = runCatching { whole.bringIntoView() }
+            val _ = runCatchingInterruptible { whole.bringIntoView() }
         }
     }
 }
@@ -175,10 +177,10 @@ fun DeviceFitSettingsCard(settings: SettingsStore, onApplied: () -> Unit, modifi
         fit = fit,
         recommendations = recommendations,
         onApply = {
-            scope.launch { val _ = runCatching { settings.applyRecommendations(recommendations) } }
+            scope.launch { val _ = runCatchingCancellable { settings.applyRecommendations(recommendations) } }
             onApplied()
         },
-        onDismiss = { scope.launch { val _ = runCatching { settings.dismissDeviceCard() } } },
+        onDismiss = { scope.launch { val _ = runCatchingCancellable { settings.dismissDeviceCard() } } },
         modifier = modifier,
         // On a remote the card is the first thing on the page, and Apply all is what it is for.
         focusApply = remoteDriven(),

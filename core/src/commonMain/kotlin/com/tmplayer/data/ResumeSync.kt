@@ -631,6 +631,7 @@ object ResumeSync {
                 appVersion = appVersion,
                 bookmarks = bookmarks?.rawEntries().orEmpty(),
                 remoteResume = remote.resume,
+                deviceName = deviceName,
             )
             // This device and the file disagree on the main things (HX96): nothing is taken in or
             // written until the viewer says which to keep. A question put off is asked again at the
@@ -644,7 +645,12 @@ object ResumeSync {
                 for (record in apply.resumeIn.sortedByDescending { it.updatedAt }) {
                     if (!budget.take()) break
                     val found = repository.lookupMedia(record.chatId, record.messageId) as? MessageLookup.Found ?: continue
-                    if (settings.importSyncedResume(record, found.item.fileId, found.item.title, chatTitle(record.chatId))) {
+                    val took = settings.importSyncedResume(
+                        record, found.item.fileId, found.item.title, chatTitle(record.chatId),
+                        fileName = found.item.fileName,
+                        caption = found.item.caption.lineSequence().firstOrNull().orEmpty(),
+                    )
+                    if (took) {
                         imported += ProgressKeys.of(record.chatId, record.messageId)
                     }
                 }
@@ -664,7 +670,7 @@ object ResumeSync {
             suspend fun pullWhileAsked() {
                 val (localSide, remoteSide) = SyncConflicts.pullOnly(local, remote)
                 val merged = SyncDocuments.merge(remoteSide, localSide, now)
-                takeIn(merged, SyncDocuments.apply(local, merged), withLists = false)
+                takeIn(merged, SyncDocuments.apply(SyncDocuments.clamped(local, now), merged), withLists = false)
             }
 
             // An answer kept from a try that did not go through stands while the file is the one it
@@ -708,7 +714,8 @@ object ResumeSync {
             // Taking the file's lists takes its places too, the ones removed here included.
             if (answer == SyncChoice.TakeThere) settings.forgetResumeRemovals(remote.resume.map { ProgressKeys.of(it.chatId, it.messageId) })
             val (merged, cappedOut) = SyncDocuments.mergeCounting(remoteSide, localSide, now)
-            val apply = SyncDocuments.apply(local, merged)
+            // The local times compared are the clamped ones, as in the merge.
+            val apply = SyncDocuments.apply(SyncDocuments.clamped(local, now), merged)
             val imported = takeIn(merged, apply, withLists = true)
 
             // What changed here because of the file, and nothing else, until the push below goes
@@ -773,6 +780,38 @@ object ResumeSync {
                 code = "${e::class.simpleName}: ${e.message.orEmpty()}",
                 transient = e is java.io.IOException || transientError(e.message),
             )
+        }
+    }
+
+    /**
+     * The choice of chats another device put in the file, for the offer at the chat question of a
+     * new one. Reads only: nothing is written, sync is not turned on, and the run lock is not held.
+     * Saved Messages only, since a new device does not know of a chosen channel. Null on anything
+     * that goes wrong, a newer or another account's file included; nothing of it is logged.
+     */
+    suspend fun offeredChats(): SyncChats? {
+        val owner = Accounts.stamp
+        return withContext(Dispatchers.IO + AccountOwner(owner)) {
+            try {
+                val td = Td.sessionFor(owner, connectWaitMs)?.client ?: return@withContext null
+                val myId = td.getMe().valueOrNull?.id ?: return@withContext null
+                val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
+                val now = System.currentTimeMillis()
+                var remote = SyncDocument(account = myId)
+                for (message in findFiles(td, saved, 0L)) {
+                    val read = download(td, message) as? Download.Bytes ?: continue
+                    val ok = SyncDocuments.decode(read.bytes, myId)
+                    // A newer format: nothing of this account's files is offered.
+                    if (ok is SyncRead.TooNew) return@withContext null
+                    if (ok is SyncRead.Ok) remote = SyncDocuments.merge(remote, ok.doc, now)
+                }
+                remote.chats?.takeIf { it.offers && Accounts.stamp == owner }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w(TAG, "Looking for the chats of another device failed: ${e::class.simpleName}")
+                null
+            }
         }
     }
 

@@ -8,6 +8,13 @@ import com.tmplayer.data.AlbumPosts
 import com.tmplayer.data.ArchiveFile
 import com.tmplayer.data.ArchiveKind
 import com.tmplayer.data.Archives
+import com.tmplayer.data.AddedFolder
+import com.tmplayer.data.AddedFolders
+import com.tmplayer.data.BookFolder
+import com.tmplayer.data.ChatFolderSummary
+import com.tmplayer.data.FolderBook
+import com.tmplayer.data.FolderFeed
+import com.tmplayer.data.FeedMerge
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.ContentProtection
@@ -130,6 +137,13 @@ fun shelf(
     val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
     val sorted = sortedEntries(split.kept, sort, watched, started, emptyArray(), emptyArray())
     return plain("tiles" to sorted.map(::tile).toTypedArray(), "hiddenBySize" to split.hidden)
+}
+
+/** A folder page's cards, as the apps group them ([FolderFeed.cards]): newest first, one a video with its versions behind it. */
+fun folderCards(videos: Array<Video>, minBytes: Double, maxBytes: Double): Shelf {
+    val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
+    val cards = FolderFeed.cards(split.kept.sortedWith(FeedMerge.newestFirst))
+    return plain("tiles" to cards.map { tile(ShelfEntry.File(it)) }.toTypedArray(), "hiddenBySize" to split.hidden)
 }
 
 /** [items] arranged into shows, copies and pieces, in [sort]'s order, with where the viewer is with each video. */
@@ -1423,6 +1437,87 @@ fun playerKeyAction(
         PlayerKeyMap.Context(mac, chapters, paused, speedNormal, fullscreen, skipShown),
     ) ?: return null
     return plain("kind" to action.kind.id, "value" to action.value, "flag" to action.flag)
+}
+
+// Folders added whole ([AddedFolders], the apps' FolderBook): the page keeps the follows as the
+// apps' `added_folders` text, and the members read last beside them. The web has no kids lock.
+
+/** One folder's chats: [members] null when they were not read. */
+external interface WebBookFolder {
+    val id: Double
+    val title: String
+    val members: Array<Double>?
+}
+
+/** What the viewer just did: a folder's switch on ([add]) or off ([drop]), and the picker's Done. */
+external interface WebFollowEdit {
+    val add: Double?
+    val drop: Double?
+    val ticked: Array<Double>?
+    val unticked: Array<Double>?
+}
+
+/**
+ * [stored] follows to write back; [on] the folders followed now; [through] the chats they show;
+ * [stopped] the old names of those just found to be another folder.
+ */
+external interface WebFollowed {
+    val stored: String
+    val on: Array<Double>
+    val through: Array<Double>
+    val stopped: Array<String>
+}
+
+/**
+ * [stored] against [now], the folders Telegram lists (with the members of the followed ones), and
+ * [before], the members read the time before on [bookAccount]. With [listed] false [now] is not a
+ * fresh read, and no folder is dropped for missing from it.
+ */
+fun followFolders(
+    stored: String,
+    account: Double,
+    before: Array<WebBookFolder>,
+    bookAccount: Double,
+    now: Array<WebBookFolder>,
+    listed: Boolean,
+    edit: WebFollowEdit,
+): WebFollowed {
+    val me = account.toLong()
+    fun book(folders: Array<WebBookFolder>, owner: Long) = FolderBook(
+        folders.map { f ->
+            BookFolder(ChatFolderSummary(f.id.toInt(), f.title), f.members?.map { it.toLong() })
+        },
+        owner,
+    )
+    val old = book(before, bookAccount.toLong()).ownedBy(me)
+    val titles = now.associate { it.id.toInt() to it.title }
+    val fresh = now.mapNotNull { f -> f.members?.let { m -> f.id.toInt() to m.map { it.toLong() } } }.toMap()
+    var follows = AddedFolders.decode(stored)
+    // The web sees no rename happen (nothing tells it of folder changes), so every new name is told
+    // apart by its chats ([AddedFolders.settled]).
+    if (listed) follows = AddedFolders.listed(follows, titles.keys, emptyMap())
+    val settled = AddedFolders.settled(follows, old, titles, fresh, me)
+    follows = settled.followed
+    edit.drop?.let { id -> follows = follows.filter { it.id != id.toInt() } }
+    val after = book(now, me)
+    edit.add?.toInt()?.let { id ->
+        val title = titles[id]
+        // A follow with no account lets nothing through, for ever.
+        if (title != null && me != 0L) follows = follows.filter { it.id != id } + AddedFolder(id, title, account = me)
+    }
+    val unticked = edit.unticked.orEmpty().mapTo(HashSet()) { it.toLong() }
+    if (unticked.isNotEmpty()) {
+        follows = follows.map { f -> AddedFolders.leavingOut(listOf(f), unticked.intersect(fresh[f.id].orEmpty().toSet())).single() }
+    }
+    edit.ticked?.forEach { follows = AddedFolders.takingBack(follows, it.toLong()) }
+    val through = LinkedHashSet<Long>()
+    follows.forEach { through += AddedFolders.members(it, after) }
+    return plain(
+        "stored" to AddedFolders.encode(follows),
+        "on" to follows.filter { it.account == me && !AddedFolders.renamed(it, after) }.map { it.id.toDouble() }.toTypedArray(),
+        "through" to through.map { it.toDouble() }.toTypedArray(),
+        "stopped" to settled.stopped.toTypedArray(),
+    )
 }
 
 /** A plain JS object of [fields], typed as the exported interface it stands for. */

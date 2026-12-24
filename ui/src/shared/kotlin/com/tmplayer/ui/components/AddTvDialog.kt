@@ -42,7 +42,6 @@ import com.tmplayer.i18n.Strings
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.tmplayer.ui.components.PressIconButton
@@ -72,11 +71,9 @@ fun AddTvDialog(
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     // The field is not attached the moment the dialog opens: ask again until it takes the keyboard.
+    val pause = LocalFocusPause.current
     LaunchedEffect(Unit) {
-        repeat(10) {
-            if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            delay(50)
-        }
+        val _ = requestFocusWhenReady(focus, pause, attempts = 10, pauseMs = 50)
     }
 
     val submit: () -> Unit = {

@@ -4,7 +4,7 @@ import { cleanHomeChats, cleanSettings, readAddedMode } from '../ui/stored'
 import { read, write } from './kv'
 import { applyLook, applyTheme, DEFAULTS, OLD_DEFAULT_MIN, resolveInitialTheme, setSettings, settings } from './settings'
 import { laterId, laterList, setLaterIds } from './later'
-import { ADDED_MODE, addedChats, HOME_CHATS, setAddedIdsSignal, setAddedModeSignal, setHomeChatRows, setStarredIds, starred } from './chats'
+import { ADDED_FOLDERS, ADDED_MODE, addedChats, FOLDER_BOOK, readFollows, setFollowsSignal, HOME_CHATS, setAddedIdsSignal, setAddedModeSignal, setHomeChatRows, setStarredIds, starred } from './chats'
 import { loadLists } from './lists'
 import { loadRecents } from './recents'
 import { loadPicks } from './picks'
@@ -13,13 +13,15 @@ import { loadTitles } from './titles'
 import { loadCopies } from './copies'
 
 export async function loadSettings() {
-    const [saved, stars, later, added, mode, chatRows] = await Promise.all([
+    const [saved, stars, later, added, mode, chatRows, followed, book] = await Promise.all([
         read<unknown>('settings'),
         starred(),
         laterList(),
         addedChats(),
         read<unknown>(ADDED_MODE),
         read<unknown>(HOME_CHATS),
+        read<unknown>(ADDED_FOLDERS),
+        read<unknown>(FOLDER_BOOK),
     ])
     const cleanedRows = cleanHomeChats(chatRows)
     setHomeChatRows(cleanedRows)
@@ -42,6 +44,7 @@ export async function loadSettings() {
     if (known.theme === undefined && hasStoredData) {
         write('settings', next)
     }
+    setFollowsSignal(readFollows(followed, book))
     setAddedIdsSignal(new Set(added.map((a) => a.chatId)))
     setAddedModeSignal(readAddedMode(mode))
     setStarredIds(new Set(stars))

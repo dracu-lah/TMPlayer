@@ -93,7 +93,7 @@ internal object TvArt {
         online.peek(query)?.let { known -> return (known as? MetaResult.Found)?.info }
         runCatching { online.cachedMatch(query) }.getOrNull()?.let { return it }
         if (!budget.take()) return null
-        return (runCatching { online.lookup(query) }.getOrNull() as? MetaResult.Found)?.info
+        return (runCatchingCancellable { online.lookup(query) }.getOrNull() as? MetaResult.Found)?.info
     }
 
     /** One online picture, fetched and copied in under [prefix]. */

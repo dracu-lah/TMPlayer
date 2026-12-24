@@ -1372,6 +1372,7 @@ fun SettingsScreen(
                         com.tmplayer.ui.components.TvHomeNameField {
                             com.tmplayer.ui.browse.HomeChannelsSetting(settings, chats, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
                             com.tmplayer.ui.browse.HomeFoldersSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
+                            com.tmplayer.ui.browse.OpenOnSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
                         }
                         }
                     }
@@ -3760,6 +3761,7 @@ fun SettingsScreen(
                 val next = if (id in appLock.kidsChats) appLock.kidsChats - id else appLock.kidsChats + id
                 scope.launch { settings.setKidsChats(next) }
             },
+            onAllow = { ids -> scope.launch { settings.setKidsChats(appLock.kidsChats + ids) } },
             onClose = { pickingKidsChats = false },
         )
     }
@@ -3925,6 +3927,7 @@ private fun KidsChatsSheet(
     chats: List<ChatSummary>,
     chosen: Set<Long>,
     onToggle: (Long) -> Unit,
+    onAllow: (Set<Long>) -> Unit,
     onClose: () -> Unit,
 ) {
     val s = LocalStrings.current
@@ -3937,8 +3940,18 @@ private fun KidsChatsSheet(
         value = (chats + remembered).distinctBy { it.id }
     }
     val first = remember { FocusRequester() }
+    val folderBook by com.tmplayer.data.FolderBooks.book.collectAsState()
+    val offers = com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen, every.mapTo(HashSet()) { it.id })
     ChoiceSheet(title = s.lockAllowedChats, note = s.lockAllowedChatsNote, onDismiss = onClose, onClose = onClose) {
         ChoiceList {
+            offers.forEach { folder ->
+                val members = folder.members.orEmpty()
+                ChoiceLine(
+                    title = folder.info.title + ": " + s.lockAllowFolder(members.size),
+                    detail = s.lockAllowFolderNote,
+                    selected = null,
+                ) { onAllow(members.toSet()) }
+            }
             every.forEachIndexed { index, chat ->
                 val ticked = chat.id in chosen
                 ChoiceLine(

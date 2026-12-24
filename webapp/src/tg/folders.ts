@@ -156,3 +156,20 @@ export function wantsArchive(f: FolderRules, main: readonly ChatItem[]): boolean
     const here = new Set(main.flatMap((c) => (c.self ? [c.id, SELF] : [c.id])))
     return [...f.include].some((id) => !here.has(id))
 }
+
+/** What each rule folder ("Unread") has added since the page opened, under the name it had then. */
+export type Held = Map<number, { title: string; members: Set<number> }>
+
+/** A folder gone or under another name starts from nothing: its number may be another folder's now. */
+export function forgetHeld(held: Held, listed: readonly { id: number; title: string }[]) {
+    const titles = new Map(listed.map((f) => [f.id, f.title]))
+    for (const [id, h] of held) if (titles.get(id) !== h.title) held.delete(id)
+}
+
+/** `now` beside what the folder held before: a chat that leaves it by its rules stays until the page goes. */
+export function holdMembers(held: Held, folder: { id: number; title: string }, now: readonly number[]): number[] {
+    const members = held.get(folder.id)?.members ?? new Set<number>()
+    for (const id of now) members.add(id)
+    held.set(folder.id, { title: folder.title, members })
+    return [...members]
+}

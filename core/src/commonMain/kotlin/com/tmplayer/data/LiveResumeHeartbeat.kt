@@ -59,6 +59,7 @@ object LiveResumeHeartbeat {
         val updatedAt: Long,
         val dirtySinceMs: Long,
         val recoveredFromCrash: Boolean = false,
+        val sessionAt: Long = updatedAt,
     )
 
     /** Encodes [record] into a fixed [RECORD_BYTES] (24-byte) frame with magic and 16-bit FNV-1a checksum. */

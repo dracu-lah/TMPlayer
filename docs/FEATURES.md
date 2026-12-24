@@ -449,7 +449,10 @@ anything as read or starts live streams, and never changes your chats, folders o
 only things it writes to Telegram, each on purpose and listed on the
 [privacy page](https://tmplayer.org/privacy/):
 
-- the optional sync file in your own Saved Messages (or a private channel of your own you chose);
+- the optional sync file in your own Saved Messages (or a private channel of your own you chose),
+  which also holds which chats you chose, so a new device can offer the same ones in one press at
+  its chat question (it reads the file there even with sync still off, and writes nothing until
+  you press);
 - the settings backup posted to your own Saved Messages when you sign out, if you leave the box ticked;
 - ending other sessions in Devices, only when you tap it and confirm;
 - opening and closing the chat on screen, which Telegram needs to deliver its videos, without

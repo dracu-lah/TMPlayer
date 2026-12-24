@@ -1,5 +1,6 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
@@ -429,8 +430,8 @@ fun ProfileAvatar(
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(1)
     val picture by produceState<ImageBitmap?>(null, photo, px) {
         if (photo == null) return@produceState
-        value = runCatching {
-            val stamp = withContext(Dispatchers.IO) { File(photo).takeIf { it.isFile }?.lastModified() } ?: return@runCatching null
+        value = runCatchingCancellable {
+            val stamp = withContext(Dispatchers.IO) { File(photo).takeIf { it.isFile }?.lastModified() } ?: return@runCatchingCancellable null
             Thumbnails.online("profile:$photo:$stamp", px) { File(photo) }
         }.getOrNull()
     }

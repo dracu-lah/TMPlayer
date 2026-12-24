@@ -5,6 +5,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.i18n.LocalStrings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +72,7 @@ fun LowStorageQuestionHost(state: ShellState) {
         focusConfirm = true,
         onConfirm = {
             scope.launch {
-                val _ = runCatching { state.settings.setLowStorageMode(true) }
+                val _ = runCatchingCancellable { state.settings.setLowStorageMode(true) }.logFailure("LowStorageQuestion", "settings.setLowStorageMode")
                 LowStorageQuestion.answered(shown, true)
                 // A waiting player carries on by itself; a refused download is played here.
                 if (shown.answer == null) state.openPlayer(shown.item, startFromBeginning = false)

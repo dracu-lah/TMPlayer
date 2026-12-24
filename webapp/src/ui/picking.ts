@@ -138,10 +138,10 @@ export const freshTicks = (chats: readonly PickChat[]): Set<number> => {
  * The ticks that come back when "All chats" is switched off: the kept ones minus a chat since left
  * (dropped quietly, only once the list is whole), and never an empty set: with nothing left, Saved Messages.
  */
-export function afterAllOff(kept: ReadonlySet<number>, chats: readonly PickChat[], listComplete: boolean): Set<number> {
+export function afterAllOff(kept: ReadonlySet<number>, chats: readonly PickChat[], listComplete: boolean, followed = false): Set<number> {
     const here = new Set(chats.map((c) => c.id))
     const back = new Set([...kept].filter((id) => !listComplete || here.has(id)))
-    return back.size ? back : freshTicks(chats)
+    return back.size || followed ? back : freshTicks(chats)
 }
 
 /** Whether the ticks differ from the choice the picker opened with. */

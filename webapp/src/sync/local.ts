@@ -20,6 +20,8 @@ import { toFile } from './listsFile.ts'
 import {
     REMOVAL_DAYS,
     TITLE_MAX,
+    MAX_CHOSEN,
+    NAME_MAX,
     emptyDoc,
     keyOf,
     tdlibMessageId,
@@ -63,6 +65,8 @@ export interface Lists {
     titleTombs?: { key: string; at: number }[]
     /** The named lists (WP-56): written to the file as the apps write theirs. */
     named?: ListsDoc
+    /** The chats chosen and when; absent while this browser never chose. */
+    chosen?: { all: boolean; ids: number[]; at: number }
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -111,8 +115,12 @@ export const withoutPick = (text: string) => withPick(text, null)
  * This device's lists as a sync file. `remote` is the file as just read (its titles and the other
  * lines of a correction are kept), `remoteFavourites` its favourites with their times.
  */
-export function collect(lists: Lists, base: Base, remote: SyncDoc, account: number, now: number, appVersion: string): SyncDoc {
+export function collect(lists: Lists, base: Base, remote: SyncDoc, account: number, now: number, appVersion: string, device = ''): SyncDoc {
     const doc = emptyDoc(account)
+    const c = lists.chosen
+    // A choice made before its time was kept is dated 1, so any dated one is newer (SyncDocuments.chatsOf).
+    // The web chooses no folders, so the file's own ride along: a newer choice here never erases them.
+    if (c) doc.chats = { all: c.all, ids: c.ids.slice(0, MAX_CHOSEN), at: c.at > 0 ? c.at : 1, device: device.slice(0, NAME_MAX), folders: remote.chats?.folders ?? [] }
     doc.updatedAt = now
     doc.appVersion = appVersion
     const titles = new Map<string, string>()

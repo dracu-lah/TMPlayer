@@ -7,6 +7,7 @@ import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.LocalFile
 import dev.g000sha256.tdl.dto.RemoteFile
 import dev.g000sha256.tdl.dto.UpdateFile
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -124,6 +125,7 @@ class StreamWarmupTest {
         val downloads = CopyOnWriteArrayList<DownloadAsk>()
         val cancels = CopyOnWriteArrayList<Int>()
         val deletes = CopyOnWriteArrayList<Int>()
+        @Volatile var cancelNextDownload = false
 
         override suspend fun getFile(fileId: Int): TdCallResult<TdFile> {
             val entry = files[fileId] ?: return TdCallResult.Failure(404, "Not found")
@@ -141,6 +143,10 @@ class StreamWarmupTest {
             synchronous: Boolean,
         ): TdCallResult<TdFile> {
             downloads.add(DownloadAsk(fileId, priority, offset, limit))
+            if (cancelNextDownload) {
+                cancelNextDownload = false
+                throw CancellationException("warm-up cancelled")
+            }
             val entry = files[fileId] ?: return TdCallResult.Failure(404, "Not found")
             if (limit > 0L) {
                 entry.active = false
@@ -345,6 +351,23 @@ class StreamWarmupTest {
         }
         delay(300L)
         assertEquals("profile switch must cancel in-flight DC warm-up", 2, fake.downloads.size)
+    }
+
+    @Test
+    fun `a cancelled ping leaves its data center to be warmed again`() = runBlocking {
+        val fake = FakeTdCalls()
+        val dummyFile = File(dir, "dc.bin").apply { writeBytes(ByteArray(16 * 1024)) }
+        fake.files[2] = FakeEntry(2, dummyFile, 2_000_000L, remoteIdForDc(2), "AQADdc2Fresh")
+        StreamWarmup.sessionProvider = { _, _ -> fake }
+        StreamWarmup.allowed = { true }
+        StreamWarmup.lowStorage = { false }
+        StreamWarmup.unmetered = { true }
+        fake.cancelNextDownload = true
+        StreamWarmup.warmMediaDcsForItems(listOf(item(2, size = 2_000_000L)), delayMs = 0L)
+        StreamWarmup.awaitIdleForTest()
+        StreamWarmup.warmMediaDcsForItems(listOf(item(2, size = 2_000_000L)), delayMs = 0L)
+        StreamWarmup.awaitIdleForTest()
+        assertEquals(2, fake.downloads.size)
     }
 
     @Test

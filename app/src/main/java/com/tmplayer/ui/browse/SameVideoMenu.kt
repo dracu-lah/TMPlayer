@@ -9,6 +9,7 @@ import com.tmplayer.data.Accounts
 import com.tmplayer.data.HandMerge
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.MenuAction
 import com.tmplayer.ui.components.TvMenu
 import com.tmplayer.ui.i18n.LocalStrings
@@ -22,7 +23,7 @@ fun SameVideoMenu(item: MediaItem, settings: SettingsStore, onJoined: () -> Unit
     // Null while the chat is being searched.
     val owner = remember { Accounts.stamp }
     val cards by produceState<List<MediaItem>?>(initialValue = null, item.id) {
-        value = runCatching { sameVideoCards(item, owner) }.getOrDefault(emptyList())
+        value = runCatchingCancellable { sameVideoCards(item, owner) }.getOrDefault(emptyList())
     }
     val found = cards
     val actions = when {
@@ -32,7 +33,7 @@ fun SameVideoMenu(item: MediaItem, settings: SettingsStore, onJoined: () -> Unit
             val (label, detail) = sameVideoRow(card, s)
             MenuAction(label, TmIcons.Add, detail) {
                 // On the app's scope: the menu goes at once and takes its own scope with it.
-                App.backgroundScope.launch { val _ = runCatching { HandMerge.join(item, card, settings::correct) } }
+                App.backgroundScope.launch { val _ = runCatchingCancellable { HandMerge.join(item, card, settings::correct) } }
                 onJoined()
             }
         }

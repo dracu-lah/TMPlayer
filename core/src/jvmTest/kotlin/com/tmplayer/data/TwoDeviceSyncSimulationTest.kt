@@ -110,7 +110,8 @@ class TwoDeviceSyncSimulationTest {
             val r = Random(seed)
             val saved = SavedMessages()
             val devices = listOf(Device("phone$seed"), Device("tv$seed"))
-            var clock = 1_780_000_000_000L
+            // The real clock: removals are dated by it, and the run stays within the sync's clock skew.
+            var clock = System.currentTimeMillis()
             // Each video's newest place over both devices, every place saved, and the videos ever removed.
             val newest = HashMap<String, Pair<Long, Long>>()
             val positions = HashMap<String, MutableSet<Long>>()

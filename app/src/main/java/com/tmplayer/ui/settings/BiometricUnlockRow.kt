@@ -13,6 +13,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.lock.BiometricPrompter
@@ -54,7 +56,7 @@ internal fun BiometricUnlockRow(settings: SettingsStore) {
         icon = TmIcons.Lock,
         checked = on && ready,
         enabled = ready,
-        onToggle = { scope.launch { val _ = runCatching { settings.setAppLockBiometric(!on) } } },
+        onToggle = { scope.launch { val _ = runCatchingCancellable { settings.setAppLockBiometric(!on) }.logFailure("BiometricUnlockRow", "settings.setAppLockBiometric") } },
     )
 }
 
