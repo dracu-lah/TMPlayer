@@ -1415,7 +1415,7 @@ internal fun Poster(
             val showing = lifted || menu || focused
             // History's tick box: on hover, and on every card once select mode is on. A click on it
             // ticks the card without opening anything; Ctrl and Shift clicks still pick as anywhere.
-            if (selection?.history == true && (showing || selection.active)) {
+            if (selection != null && (showing || selection.active)) {
                 TickBox(selected, Modifier.align(Alignment.TopStart).padding(TileBadgeInset)) { selection.toggle(index) }
             }
             // The top end corner: the caller's mark, else on a poster the resolution (720p and up, FormatFacts.tileTag).
