@@ -950,7 +950,10 @@ internal fun HomePane(
                         }
                     }
                     val rowsOf: androidx.compose.foundation.lazy.LazyListScope.(List<HomeRow>) -> Unit = { part ->
-                    items(part, key = { it.key }, contentType = { it::class }) { row ->
+                    // One kind for all of a television's rows: a lazy list learns how a row prepares
+                    // ahead per kind, so with one each every row was the first of its kind and was
+                    // measured in one piece in the middle of the glide.
+                    items(part, key = { it.key }, contentType = { if (touch) it::class else TV_ROW_CONTENT }) { row ->
                         val loaded = row.isLoaded
                         // Asked for whenever the row comes on screen: the model fetches it the first
                         // time, and again only when a refresh passed it by (HomeViewModel.request).
@@ -2210,6 +2213,9 @@ private fun KeepHeroComposed(shown: Boolean) {
         onDispose { held?.release() }
     }
 }
+
+/** The content type every television Home row shares. */
+private const val TV_ROW_CONTENT = "row"
 
 /** The lazy key of the phone's featured carousel at the top of Home. */
 private const val FEATURED_KEY = "featured"

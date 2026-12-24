@@ -234,4 +234,16 @@ class TvHomeRowsHeldTest {
         press(Key.DirectionUp)
         assertEquals("the hidden page still holds the hero", 1, heroDropped)
     }
+
+    @Test
+    fun `every row starts at its first tile as rows come and go`() {
+        show()
+        // Past the "On this phone" row, into the first chat's row.
+        repeat(2) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionRight) }
+        for (n in 2..5) {
+            press(Key.DirectionDown)
+            rule.onNodeWithText("Clip ${n * 20 + 1}", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        }
+    }
 }
