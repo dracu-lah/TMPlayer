@@ -493,7 +493,7 @@ object SplitPieces {
             }
             Cut(taken, ended && !gap, bytes, taken.maxWith(NEWEST))
         }
-        return cuts.maxWith(compareBy<Cut> { it.whole }.thenBy { it.bytes }.thenComparing { a, b -> NEWEST.compare(a.newest, b.newest) }).pieces
+        return cuts.maxWith(compareBy<Cut> { it.whole }.thenBy { it.bytes }.then(Comparator { a, b -> NEWEST.compare(a.newest, b.newest) })).pieces
     }
 
     /** A piece's number; a plain "Name.rar" folded into an old style set is its volume 1. */
