@@ -89,7 +89,7 @@ class AddChatsOfferTest {
         FolderBooks.update(Accounts.stamp) { FolderBook(listOf(BookFolder(ChatFolderSummary(4, "Trips", "Custom", -1))), 7L) }
     }
 
-    private fun open(model: AddChatsViewModel, tv: Boolean, font: Float = 1f, required: Boolean = true): ComponentActivity {
+    private fun open(model: AddChatsViewModel, tv: Boolean, font: Float = 1f, required: Boolean = true, complete: Boolean = true): ComponentActivity {
         FormFactor.override(tv)
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -99,7 +99,7 @@ class AddChatsOfferTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, font)) {
                 TmMaterialTheme(dark = true) {
                     AddChatsScreen(
-                        chats = chats, listComplete = true, starred = emptySet(), model = model,
+                        chats = chats, listComplete = complete, starred = emptySet(), model = model,
                         onClose = {}, required = required,
                     )
                 }
@@ -179,6 +179,32 @@ class AddChatsOfferTest {
         assertTrue(node(activity, "Use the 2 chats from Pixel 8") != null)
         assertEquals(before, focused(activity))
         model.stop()
+    }
+
+    @Test
+    @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `television, an offer not yet drawn leaves the remote on the list`() {
+        val model = model(found())
+        val activity = open(model, tv = true, complete = false)
+        assertTrue(node(activity, "Pixel 8", part = true) == null)
+        assertTrue("the remote stands somewhere", focused(activity).isNotEmpty())
+        model.stop()
+    }
+
+    @Test
+    @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `television, the press that removes the row leaves the remote on the list`() {
+        for (value in listOf(offer, offer.copy(all = true))) {
+            val model = model(found(value))
+            val activity = open(model, tv = true)
+            val row = nodes(activity).first { n -> words(n).any { "Pixel 8" in it } }
+            assertTrue(row.config.getOrNull(SemanticsProperties.Focused) == true)
+            row.config[SemanticsActions.OnClick].action!!.invoke()
+            idle()
+            assertTrue(node(activity, "Pixel 8", part = true) == null)
+            assertTrue("$value: the remote stands somewhere", focused(activity).isNotEmpty())
+            model.stop()
+        }
     }
 
     private fun idle() = repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }

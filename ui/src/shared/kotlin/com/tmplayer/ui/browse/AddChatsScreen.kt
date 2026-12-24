@@ -318,8 +318,14 @@ fun AddChatsScreen(
         folderChoices = folderMarks,
         offerText = offerText,
         useOffer = {
-            model.useOffer(chats)
+            model.useOffer(chats, partial)
             offerToast(s.syncplaceOfferDone, ToastKind.Success, byPress = true)
+            // The row goes with the press, so the remote moves on first: to the first row, or to the
+            // switch when every chat counts and the rows are disabled. A short list keeps the row.
+            if (tv && !partial) {
+                val first = lst.shown.firstOrNull()?.let { ui.rowFocus[it.id] }.takeUnless { model.state.value.allChats }
+                val _ = runCatching { (first ?: ui.switchFocus).requestFocus() }
+            }
         },
         marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { chipFolders(folders) }, folderMarks),
     )
@@ -360,7 +366,7 @@ fun AddChatsScreen(
         if (ui.keyed) return@LaunchedEffect
         // Another device's choice takes the remote only if it was there before the list was drawn:
         // one that lands later never moves it (EG2-2).
-        val early = !ui.drawn && state.offer != null
+        val early = !ui.drawn && offerText != null
         if (firstId != null) ui.drawn = true
         if (early && runCatching { ui.offerFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         // Every row is disabled while all chats count, so the switch is where the remote starts.

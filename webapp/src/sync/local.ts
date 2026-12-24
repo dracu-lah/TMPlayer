@@ -119,7 +119,8 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
     const doc = emptyDoc(account)
     const c = lists.chosen
     // A choice made before its time was kept is dated 1, so any dated one is newer (SyncDocuments.chatsOf).
-    if (c) doc.chats = { all: c.all, ids: c.ids.slice(0, MAX_CHOSEN), at: c.at > 0 ? c.at : 1, device: device.slice(0, NAME_MAX), folders: [] }
+    // The web chooses no folders, so the file's own ride along: a newer choice here never erases them.
+    if (c) doc.chats = { all: c.all, ids: c.ids.slice(0, MAX_CHOSEN), at: c.at > 0 ? c.at : 1, device: device.slice(0, NAME_MAX), folders: remote.chats?.folders ?? [] }
     doc.updatedAt = now
     doc.appVersion = appVersion
     const titles = new Map<string, string>()

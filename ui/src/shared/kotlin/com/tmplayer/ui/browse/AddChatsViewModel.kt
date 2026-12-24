@@ -263,9 +263,9 @@ class AddChatsViewModel(
     /**
      * Takes the offered choice: ticks those of its chats that [chats] has (the picker's own list, so a
      * chat the kids lock hides is never added) and turns sync on. Ticks the viewer made stay.
-     * Nothing is stored before Done.
+     * Nothing is stored before Done. On a [partial] list the offer stays, to add the rest after a retry.
      */
-    fun useOffer(chats: List<ChatSummary>) {
+    fun useOffer(chats: List<ChatSummary>, partial: Boolean = false) {
         val offer = _state.value.offer ?: return
         if (locked) return
         val untouched = !settled && !touchedAll
@@ -284,7 +284,7 @@ class AddChatsViewModel(
             val theirs = follows.map { folder -> folder.copy(leftOut = folder.leftOut + mine[folder.id]?.leftOut.orEmpty()) }
             val ids = theirs.mapTo(HashSet()) { folder -> folder.id }
             it.copy(
-                offer = null,
+                offer = offer.takeIf { partial },
                 allChats = it.allChats || offer.all,
                 ticked = own + here,
                 followed = it.followed.filter { folder -> folder.id !in ids } + theirs,

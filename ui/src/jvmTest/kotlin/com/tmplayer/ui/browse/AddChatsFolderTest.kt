@@ -223,4 +223,21 @@ class AddChatsFolderTest {
         assertEquals(emptyList<Long>(), stored().chats.map { it.id })
         FolderBooks.clear()
     }
+
+    @Test
+    fun `a short list keeps the offer, so a retry can add the rest`() {
+        val model = AddChatsViewModel(
+            store, null, myId = { 7 },
+            peek = { SyncChats(false, listOf(1L, 2L), at = 5) },
+            syncOn = {},
+        )
+        model.open()
+        model.lookForOffer()
+        eventually { model.state.value.offer != null }
+        model.useOffer(chats.take(1), partial = true)
+        assertEquals(setOf(1L), model.state.value.ticked)
+        model.useOffer(chats)
+        assertEquals(setOf(1L, 2L), model.state.value.ticked)
+        assertNull(model.state.value.offer)
+    }
 }
