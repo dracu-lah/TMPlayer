@@ -5369,6 +5369,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                     prefs[longPreferencesKey(SyncDocuments.CORRECTION_AT_PREFIX + id)] = at
                 }
             }
+            // A place brought back likewise: its removal goes, and it is dated past it, or the next sync
+            // takes it again.
+            for (name in written.keys) {
+                val ids = name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey) ?: continue
+                removedHere.remove(ids)
+                val line = longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)
+                val removedAt = prefs[line] ?: continue
+                prefs.redate("meta_$ids", ids, maxOf(at, minOf(removedAt + 1, at + SyncDocuments.MAX_SKEW_MS)))
+                prefs.remove(line)
+            }
             evictOldestHistory(prefs)
         }
         notifyLaunchFlags(updated)
