@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -156,7 +157,8 @@ private fun TvButtonBase(
     val asked = remember { AskedHeight() }
     TvButton(
         onClick = onClick,
-        modifier = modifier.pressScale(interactions).focusRingOnTvButton(focused).layout { measurable, constraints ->
+        // TV Material's own 40 dp is under the television's 48 dp target; a height the caller fixes still wins.
+        modifier = modifier.heightIn(min = 48.dp).pressScale(interactions).focusRingOnTvButton(focused).layout { measurable, constraints ->
             asked.px = constraints.minHeight
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }

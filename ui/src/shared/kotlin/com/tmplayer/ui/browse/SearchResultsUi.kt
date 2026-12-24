@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.i18n.L
+import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.MediaArt
 import com.tmplayer.ui.components.DrawnLetter
 import com.tmplayer.ui.components.NameArt
@@ -307,7 +309,8 @@ private fun TopResultPlay(resume: Boolean, onPlay: () -> Unit) {
             containerColor = if (focused) focusFillOver(rest) else rest,
             contentColor = if (focused && !fillsAsFocus(rest)) Tone.onFocusFill else Tone.onPrimaryAction,
         ),
-        modifier = Modifier.testTag("search-top-play").focusRing(focused, shape, rest = rest),
+        // The television's 48 dp target; Material's own button is 40.
+        modifier = Modifier.testTag("search-top-play").heightIn(min = if (isTouch()) 0.dp else 48.dp).focusRing(focused, shape, rest = rest),
         shape = shape,
         interactionSource = source,
     ) {
