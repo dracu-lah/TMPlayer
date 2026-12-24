@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
@@ -102,6 +103,23 @@ class FolderSearchTest {
         model.setFolder(2)
         assertTrue(model.state.value.folders.isEmpty())
         assertEquals(null, model.state.value.folder)
+    }
+
+    @Test
+    fun `a folder hidden in this app loses its chip, without being told anything else`() = runTest(dispatcher) {
+        val model = model(Source(::video), MutableStateFlow(null))
+        advanceUntilIdle()
+        model.setFolder(2)
+        assertEquals(listOf(2), model.state.value.folders.map { it.id })
+        try {
+            HiddenFolders.ids = setOf(2)
+            Snapshot.sendApplyNotifications()
+            advanceUntilIdle()
+            assertTrue(model.state.value.folders.isEmpty())
+            assertEquals(null, model.state.value.folder)
+        } finally {
+            HiddenFolders.ids = emptySet()
+        }
     }
 
     @Test

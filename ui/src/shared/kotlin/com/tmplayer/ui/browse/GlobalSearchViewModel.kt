@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.AddedChat
@@ -487,7 +488,7 @@ class GlobalSearchViewModel(
     /** The folders and their chats, for the search inside one. */
     private val folderBook: StateFlow<FolderBook> = FolderBooks.book,
     /** Folders the viewer hid: never offered, never searched in. The one place they are left out. */
-    private val hiddenFolders: () -> Set<Int> = { emptySet() },
+    private val hiddenFolders: () -> Set<Int> = { HiddenFolders.ids },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("GlobalSearch")) {
 
     /** Telegram's pages for one query, as the [cache] keeps them: before the kids lock and hidden chats. */
@@ -994,10 +995,10 @@ class GlobalSearchViewModel(
                 if (!_state.value.query.isEmpty) startVideos(text, settle = 0, force = true)
             }
         }
-        // A folder renamed, emptied or deleted in Telegram while it is searched.
+        // A folder renamed, emptied or deleted in Telegram, or hidden here, while it is searched.
         viewModelScope.launch {
             var seen = folderChats()
-            folderBook.collect {
+            combine(folderBook, snapshotFlow { hiddenFolders() }) { _, _ -> }.collect {
                 val gone = folderId?.let { shownFolder(it) == null } == true
                 if (gone) setFolder(null)
                 _state.update { it.copy(folder = folderInfo(), folders = folderChoices()) }
