@@ -644,7 +644,12 @@ object ResumeSync {
                 for (record in apply.resumeIn.sortedByDescending { it.updatedAt }) {
                     if (!budget.take()) break
                     val found = repository.lookupMedia(record.chatId, record.messageId) as? MessageLookup.Found ?: continue
-                    if (settings.importSyncedResume(record, found.item.fileId, found.item.title, chatTitle(record.chatId))) {
+                    val took = settings.importSyncedResume(
+                        record, found.item.fileId, found.item.title, chatTitle(record.chatId),
+                        fileName = found.item.fileName,
+                        caption = found.item.caption.lineSequence().firstOrNull().orEmpty(),
+                    )
+                    if (took) {
                         imported += ProgressKeys.of(record.chatId, record.messageId)
                     }
                 }
@@ -664,7 +669,7 @@ object ResumeSync {
             suspend fun pullWhileAsked() {
                 val (localSide, remoteSide) = SyncConflicts.pullOnly(local, remote)
                 val merged = SyncDocuments.merge(remoteSide, localSide, now)
-                takeIn(merged, SyncDocuments.apply(local, merged), withLists = false)
+                takeIn(merged, SyncDocuments.apply(SyncDocuments.clamped(local, now), merged), withLists = false)
             }
 
             // An answer kept from a try that did not go through stands while the file is the one it
@@ -708,7 +713,8 @@ object ResumeSync {
             // Taking the file's lists takes its places too, the ones removed here included.
             if (answer == SyncChoice.TakeThere) settings.forgetResumeRemovals(remote.resume.map { ProgressKeys.of(it.chatId, it.messageId) })
             val (merged, cappedOut) = SyncDocuments.mergeCounting(remoteSide, localSide, now)
-            val apply = SyncDocuments.apply(local, merged)
+            // The local times compared are the clamped ones, as in the merge.
+            val apply = SyncDocuments.apply(SyncDocuments.clamped(local, now), merged)
             val imported = takeIn(merged, apply, withLists = true)
 
             // What changed here because of the file, and nothing else, until the push below goes

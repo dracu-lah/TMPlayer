@@ -51,9 +51,12 @@ object HistoryEdits {
     /** Remove from history for the videos [ids] name: their places and their watched ticks. */
     suspend fun remove(settings: SettingsStore, watched: WatchedStore, ids: Collection<String>, count: Int): HistoryUndo {
         val resume = settings.takeResume(ids)
+        // Also with no place here (an up next card, a mark): another device may hold one.
+        val noted = noteUnstored(settings, ids, resume, System.currentTimeMillis())
         val marks = watched.takeMarks(ids)
         pushLater(settings, resume.isNotEmpty() || marks.isNotEmpty())
-        return HistoryUndo(resume, marks, emptyList(), count)
+        com.tmplayer.platform.Logger.i("Continue", "removed: places=${resume.keys.count { it.startsWith("resume_") }} marks=${marks.size}")
+        return HistoryUndo(resume, marks, emptyList(), count, noted = noted)
     }
 
     /**
@@ -79,7 +82,7 @@ object HistoryEdits {
 
     private suspend fun HistoryUndo.with(settings: SettingsStore, dismissed: Map<String, Long?>): HistoryUndo {
         pushLater(settings, dismissed.isNotEmpty())
-        return HistoryUndo(resume, marks, later, count, marked, dismissed)
+        return HistoryUndo(resume, marks, later, count, marked, dismissed, noted)
     }
 
     /**
@@ -159,7 +162,7 @@ object HistoryEdits {
         val own = idsOf(item)
         val resume = settings.takeResume((own + (card?.let { idsOf(it, continuing) } ?: emptyList())).distinct())
         // Also with no place here: another device may hold one.
-        val noted = settings.noteResumeRemovals(own, now)
+        val noted = noteUnstored(settings, own, resume, now)
         val later = watched.watchLater.take(own)
         val earlier = watched.takeMarks(own)
         watched.markWatched(WatchedRecord.of(item, chatTitle, now, manual = true), copies = item.versions)
@@ -191,13 +194,14 @@ object HistoryEdits {
         val records = videos.mapIndexed { index, item ->
             WatchedRecord.of(item, chatTitle, now - (videos.size - 1 - index), manual = true)
         }
+        val noted = noteUnstored(settings, every, resume, now)
         watched.markAllWatched(records, videos.flatMap { it.versions })
         // The marks alone end the other devices' places (SyncDocuments.merge).
         pushLater(settings, true)
         val written = videos.flatMap { listOf(it) + it.versions }
             .filter { ProgressKeys.of(it.chatId, it.messageId) !in already }
             .map { it.chatId to it.messageId }.distinct()
-        return HistoryUndo(resume, emptyList(), later, videos.size, written)
+        return HistoryUndo(resume, emptyList(), later, videos.size, written, noted = noted)
     }
 
     /** Mark as unwatched for many videos at once: the ticks off, on every copy, in one write. */
@@ -281,6 +285,13 @@ object HistoryEdits {
         pushLater(settings, taken.isNotEmpty())
         settings.setFinishedPlacesTidied()
     }
+
+    /**
+     * The removal line for the [ids] that had no place in [taken]. A stored one already has its
+     * line, dated past the place's own time, which a second note must not pull back.
+     */
+    internal suspend fun noteUnstored(settings: SettingsStore, ids: Collection<String>, taken: Map<String, Any>, at: Long): List<String> =
+        settings.noteResumeRemovals(ids.filter { "resume_$it" !in taken }, at)
 
     internal suspend fun pushLater(settings: SettingsStore, changed: Boolean) {
         if (changed && runCatchingCancellable { settings.resumeSyncNow() }.getOrDefault(false)) ResumeSync.pushSoon(settings)

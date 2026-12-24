@@ -176,7 +176,8 @@ class ResumeRulesTest {
 
     @Test
     fun `a finish holds until a save comes from further back`() {
-        val here = FinishedHere()
+        var clock = 100L
+        val here = FinishedHere { clock }
         assertEquals(false, here.holds(100_000))
         here.note(2_365_000)
         assertEquals(true, here.holds(2_364_000))

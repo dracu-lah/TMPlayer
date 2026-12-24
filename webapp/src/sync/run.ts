@@ -8,7 +8,7 @@
 // alone and this device's lists are kept. More than one copy (two devices started at once) is read
 // and merged in, but only the apps put it right: they merge what the web does not read (the named
 // lists) before one message is left.
-import { MAX_READ_BYTES, apply, decode, droppedTotal, emptyDoc, encode, merge, mergeCounting, sameLists, type SyncDoc } from './format.ts'
+import { MAX_READ_BYTES, apply, clamped, decode, droppedTotal, emptyDoc, encode, merge, mergeCounting, sameLists, type SyncDoc } from './format.ts'
 import { applyLocal, collect, earlyBase, nextBase, noBase, type Base, type Lists, type Writer } from './local.ts'
 import { floodSeconds, scrub } from './retry.ts'
 import { check, pullOnly, resolve, restored, snapshot, type Answer, type Choice, type Conflict } from './conflict.ts'
@@ -137,7 +137,7 @@ export async function runSync(d: Deps, o: RunOptions = {}): Promise<Outcome> {
         const pullWhileAsked = async (): Promise<number> => {
             const sides = pullOnly(local, remote)
             const joined = merge(sides.remote, sides.local, now)
-            return (await applyLocal(apply(local, joined), d.writer)).changes
+            return (await applyLocal(apply(clamped(local, now), joined), d.writer)).changes
         }
         // An answer kept from a try that did not go through stands while the file is the one it
         // answered; once another device has written it since, the question is asked again.
@@ -164,7 +164,8 @@ export async function runSync(d: Deps, o: RunOptions = {}): Promise<Outcome> {
         }
         const sides = resolve(answer ?? 'merge', local, remote, now)
         const { doc: merged, dropped } = mergeCounting(sides.remote, sides.local, now)
-        const change = apply(local, merged)
+        // The local times compared are the clamped ones, as in the merge and in the apps.
+        const change = apply(clamped(local, now), merged)
         const applied = await applyLocal(change, d.writer)
         // The named lists the file holds (the apps' and other tabs'), joined into this device's.
         if (merged.lists !== undefined && d.writer.mergeLists) applied.changes += await d.writer.mergeLists(merged.lists)
