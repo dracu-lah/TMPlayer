@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.aspectRatio
@@ -775,24 +776,16 @@ private fun LogoImage(
     val cropH = (scan?.height ?: picture.height).coerceIn(1, (picture.height - top).coerceAtLeast(1))
     val filter = Thumbnails.drawFilter
     val painter = remember(picture, left, top, cropW, cropH, filter) {
-        androidx.compose.ui.graphics.painter.BitmapPainter(
-            image = picture,
-            srcOffset = androidx.compose.ui.unit.IntOffset(left, top),
-            srcSize = androidx.compose.ui.unit.IntSize(cropW, cropH),
-            filterQuality = filter,
-        )
+        InkPainter(picture, left, top, cropW, cropH, filter)
     }
     Box(
         Modifier.fillMaxWidth().then(if (minHeight.isSpecified) Modifier.heightIn(min = minHeight) else Modifier),
         contentAlignment = alignment,
     ) {
-        Image(
-            painter = painter,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            alignment = alignment,
-            colorFilter = tint,
-            modifier = Modifier.logoSize(cropW, cropH, maxWidth, maxHeight),
+        // Not an Image, which clips: the glow round the ink is drawn past the box.
+        Box(
+            Modifier.logoSize(cropW, cropH, maxWidth, maxHeight)
+                .paint(painter, contentScale = ContentScale.Fit, alignment = alignment, colorFilter = tint),
         )
     }
 }
@@ -1219,8 +1212,9 @@ private const val LOGO_SKELETON_SHARE = 0.66f
 
 /**
  * Single-pass alpha and luminance scan over [picture]: counts the solid pixels (`alpha > 127`) by
- * their relative luminance for [LogoScan.reads], and finds the tight bounding box of non-transparent
- * pixels (`alpha > LOGO_TRIM_ALPHA`) so padded PNG margins do not shrink the rendered logo.
+ * their relative luminance for [LogoScan.reads], and finds the tight bounding box of the solid ink
+ * (of everything over `LOGO_TRIM_ALPHA` when there is none) so neither padded PNG margins nor a glow
+ * shrink the rendered logo.
  */
 internal fun scanLogo(picture: ImageBitmap): LogoScan {
     val w = picture.width
@@ -1234,6 +1228,11 @@ internal fun scanLogo(picture: ImageBitmap): LogoScan {
     var minY = h
     var maxX = -1
     var maxY = -1
+    // The solid ink alone (alpha over 127): a soft glow or shadow is drawn, and sizes nothing.
+    var solidMinX = w
+    var solidMinY = h
+    var solidMaxX = -1
+    var solidMaxY = -1
     var idx = 0
     for (y in 0 until h) {
         for (x in 0 until w) {
@@ -1245,6 +1244,10 @@ internal fun scanLogo(picture: ImageBitmap): LogoScan {
                 if (y < minY) minY = y
                 if (y > maxY) maxY = y
                 if (alpha > 127) {
+                    if (x < solidMinX) solidMinX = x
+                    if (x > solidMaxX) solidMaxX = x
+                    if (y < solidMinY) solidMinY = y
+                    if (y > solidMaxY) solidMaxY = y
                     val luminance = 0.2126f * LINEAR[c shr 16 and 0xFF] + 0.7152f * LINEAR[c shr 8 and 0xFF] + 0.0722f * LINEAR[c and 0xFF]
                     counts[(luminance * (LUMINANCE_STEPS - 1)).toInt().coerceIn(0, LUMINANCE_STEPS - 1)]++
                     solid++
@@ -1261,6 +1264,13 @@ internal fun scanLogo(picture: ImageBitmap): LogoScan {
             if (seen > solid * share) return step.toFloat() / (LUMINANCE_STEPS - 1)
         }
         return 1f
+    }
+    // A mark with no solid ink at all is placed by what it has.
+    if (solidMaxX >= 0) {
+        minX = solidMinX
+        minY = solidMinY
+        maxX = solidMaxX
+        maxY = solidMaxY
     }
     val hasInk = maxX >= minX && maxY >= minY
     return LogoScan(

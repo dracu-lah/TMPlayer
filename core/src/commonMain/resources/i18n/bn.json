@@ -1214,6 +1214,7 @@
   "folders": {
     "stopped_following": "{name} এখন অন্য একটি ফোল্ডার, তাই TMPlayer সেটি অনুসরণ করা বন্ধ করেছে।",
     "play_newest": "সর্বশেষটি চালান",
+    "search": "এই ফোল্ডারে খুঁজুন",
     "add_to_home": "হোমে যোগ করুন",
     "no_videos": "এখনও কোনো ভিডিও নেই",
     "newest_from": "{count}টি চ্যাট থেকে সর্বশেষ",

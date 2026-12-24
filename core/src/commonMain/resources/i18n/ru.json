@@ -1214,6 +1214,7 @@
   "folders": {
     "stopped_following": "{name} теперь другая папка, поэтому TMPlayer перестал за ней следить.",
     "play_newest": "Включить новое",
+    "search": "Поиск в этой папке",
     "add_to_home": "Добавить на главную",
     "no_videos": "Видео пока нет",
     "newest_from": "Новое из чатов: {count}",

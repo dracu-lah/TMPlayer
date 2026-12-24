@@ -29,6 +29,8 @@ class MotionGuardTest {
     private val system = setOf(
         "ui/src/shared/kotlin/com/tmplayer/ui/theme/Motion.kt",
         "app/src/main/java/com/tmplayer/player/ViewMotion.kt",
+        "app/src/main/res/anim/tm_settle.xml",
+        "app/src/main/res/anim/tm_window_out.xml",
     )
 
     private val sources = listOf(

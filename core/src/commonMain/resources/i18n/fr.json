@@ -1214,6 +1214,7 @@
   "folders": {
     "stopped_following": "{name} est devenu un autre dossier : TMPlayer a arrêté de le suivre.",
     "play_newest": "Lire la plus récente",
+    "search": "Rechercher dans ce dossier",
     "add_to_home": "Ajouter à l’accueil",
     "no_videos": "Aucune vidéo pour l’instant",
     "newest_from": "Les plus récentes de {count} discussions",

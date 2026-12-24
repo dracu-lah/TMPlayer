@@ -1214,6 +1214,7 @@
   "folders": {
     "stopped_following": "{name} to teraz inny folder, więc TMPlayer przestał go śledzić.",
     "play_newest": "Odtwórz najnowsze",
+    "search": "Szukaj w tym folderze",
     "add_to_home": "Dodaj do ekranu głównego",
     "no_videos": "Nie ma jeszcze filmów",
     "newest_from": "Najnowsze z czatów: {count}",

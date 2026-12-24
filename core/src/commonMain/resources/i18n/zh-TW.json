@@ -1214,6 +1214,7 @@
   "folders": {
     "stopped_following": "{name} 現在是另一個資料夾，TMPlayer 已停止跟隨。",
     "play_newest": "播放最新",
+    "search": "搜尋此資料夾",
     "add_to_home": "加到首頁",
     "no_videos": "還沒有影片",
     "newest_from": "來自 {count} 個聊天的最新內容",

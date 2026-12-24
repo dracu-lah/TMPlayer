@@ -100,6 +100,8 @@ class App : Application() {
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a
         // debug build may pick the en-XA pseudo-locale.
         Translator.pseudoEnabled = BuildConfig.DEBUG
+        // Why the hero shows a name in place of a logo, counted in debug builds.
+        if (BuildConfig.DEBUG) com.tmplayer.ui.online.HeroLogoLog.sink = { android.util.Log.d("TMPlayer", it) }
         // The debug tools' words ("No poster only"), found by name in debug and preview builds.
         NoPosterDebugHook.install()
         NoPosterDebugHook.installProfiler(this)

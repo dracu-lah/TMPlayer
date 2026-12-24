@@ -60,4 +60,10 @@
         <item name="android:background">@drawable/bg_control_pill_primary</item>
         <item name="android:textColor">@color/player_primary_text</item>
     </style>
+
+    <!-- A floating window's way out (FloatingWindow, the TV account sheet); its way in is drawn in Compose. -->
+    <style name="TmWindowOut">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/tm_window_out</item>
+    </style>
 </resources>

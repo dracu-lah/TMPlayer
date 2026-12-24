@@ -13,8 +13,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 
 /**
- * Retained root hook: pages now rise from the bottom ([SlideUpPage]) rather than growing out of
- * the last tap position, so this costs nothing at runtime.
+ * Retained root hook: pages grow from what was pressed ([SlideUpPage]) rather than from the last
+ * tap position, so this costs nothing at runtime.
  */
 internal fun Modifier.noteTouchOrigin(): Modifier = this
 
@@ -52,12 +52,16 @@ internal class PageMotion(
     ) {
         val view = LocalView.current
         HideKeyboardOnOpen()
+        val closing = sheetState.isClosing
         SideEffect {
             (view.parent as? DialogWindowProvider)?.window?.let { window ->
                 window.setWindowAnimations(0)
                 window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 window.setDimAmount(0f)
                 window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                // A page on its way out takes no key: the card under it has the remote at once.
+                val keys = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                if (closing) window.addFlags(keys) else window.clearFlags(keys)
             }
         }
 

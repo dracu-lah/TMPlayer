@@ -1214,6 +1214,7 @@
   "folders": {
     "stopped_following": "{name} agora é outra pasta, então o TMPlayer parou de segui-la.",
     "play_newest": "Reproduzir o mais novo",
+    "search": "Pesquisar nesta pasta",
     "add_to_home": "Adicionar ao Início",
     "no_videos": "Ainda não há vídeos",
     "newest_from": "Mais novos de {count} conversas",

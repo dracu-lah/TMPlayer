@@ -1214,6 +1214,7 @@
   "folders": {
     "stopped_following": "{name} тепер інша папка, тому TMPlayer перестав за нею стежити.",
     "play_newest": "Відтворити найновіше",
+    "search": "Пошук у цій папці",
     "add_to_home": "Додати на головну",
     "no_videos": "Відео ще немає",
     "newest_from": "Найновіше з чатів: {count}",
