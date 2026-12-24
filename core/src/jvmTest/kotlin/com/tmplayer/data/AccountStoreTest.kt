@@ -328,3 +328,8 @@ class AccountStoreTest {
         assertNull(book.list.value.active?.pinReset)
     }
 }
+
+private fun launchCollect(s: AccountSwitcher, into: MutableList<AccountEvent>) =
+    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+        s.events.collect { synchronized(into) { into += it } }
+    }

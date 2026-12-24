@@ -209,7 +209,7 @@ class ProfilePinResetTest {
         val flow = k.flow()
         var shell = false
         rule.setContent {
-            TmMaterialTheme {
+            TmMaterialTheme(dark = true) {
                 ProfilesGate(flow, signInStep = false) {
                     if (k.book.list.value.activeId == k.ids[0]) shell = true
                     Text("shell")
@@ -228,7 +228,7 @@ class ProfilePinResetTest {
     fun `after the new PIN the profile is open, not the picker, from either pad`() {
         val k = kit("Asha", "Ben")
         val flow = k.flow()
-        rule.setContent { TmMaterialTheme { ProfilesGate(flow, signInStep = false) { Text("shell of " + k.book.list.value.activeId) } } }
+        rule.setContent { TmMaterialTheme(dark = true) { ProfilesGate(flow, signInStep = false) { Text("shell of " + k.book.list.value.activeId) } } }
         // The open profile first, then one that is asleep: both from the picker.
         for (open in listOf(k.ids[0], k.ids[1])) {
             runBlocking { k.switcher.switchTo(open) }
@@ -273,7 +273,7 @@ class ProfilePinResetTest {
     fun `a remote walks from the pad to Forgot, Back leaves without opening anything`() {
         val k = kit()
         val flow = k.flow()
-        rule.setContent { TmMaterialTheme { ProfilesGate(flow, signInStep = false) { Text("shell") } } }
+        rule.setContent { TmMaterialTheme(dark = true) { ProfilesGate(flow, signInStep = false) { Text("shell") } } }
         rule.waitForIdle()
         rule.onNodeWithText("1").assertIsFocused()
         repeat(4) { rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
