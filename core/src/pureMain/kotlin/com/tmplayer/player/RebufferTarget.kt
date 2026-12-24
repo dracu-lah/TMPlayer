@@ -34,6 +34,38 @@ object RebufferTarget {
         else -> USUAL_MS
     }
 
+    /** How long after the tracks change a wait is still the switch's own. */
+    private const val TRACK_SWITCH_MS = 2_000L
+
+    /**
+     * Whether a wait is a stall: only one that interrupts the same source while it played. The
+     * opening, a new prepare after a failure and a track switch are not.
+     */
+    class StallGate {
+        private var played = false
+        private var tracksAtMs: Long? = null
+
+        fun playing() {
+            played = true
+        }
+
+        /** Another source, a player gone idle or a pause. */
+        fun clear() {
+            played = false
+            tracksAtMs = null
+        }
+
+        fun tracksChanged(nowMs: Long) {
+            tracksAtMs = nowMs
+        }
+
+        /** Asked as a wait begins at [nowMs]; playing has to be seen again before the next one counts. */
+        fun isStall(nowMs: Long): Boolean {
+            val switching = tracksAtMs?.let { nowMs - it < TRACK_SWITCH_MS } == true
+            return played.also { played = false } && !switching
+        }
+    }
+
     /** When the latest stalls began. One per video. */
     class Stalls {
         private val at = ArrayList<Long>()

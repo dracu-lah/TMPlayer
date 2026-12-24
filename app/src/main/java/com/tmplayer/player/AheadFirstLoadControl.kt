@@ -63,6 +63,9 @@ class AheadFirstLoadControl(
 
     private val stalls = RebufferTarget.Stalls()
 
+    /** Told by the player what it does, so only a real stall reaches [onStall]. */
+    val stallGate = RebufferTarget.StallGate()
+
     /** A larger start target for the next start only ([waitForMore]); 0 for none. Set on the main thread, read on the playback thread. */
     @Volatile
     private var moreUs = 0L
@@ -104,6 +107,7 @@ class AheadFirstLoadControl(
         moreUs = 0L
         targetUs = rebufferUs
         stalls.clear()
+        stallGate.clear()
     }
 
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {

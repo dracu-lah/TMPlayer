@@ -6830,6 +6830,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             restoreRememberedSubtitle(tracks)
             rememberTracks(tracks)
             subtitleFiles.onTracksChanged(tracks)
+            loadGate?.stallGate?.tracksChanged(SystemClock.elapsedRealtime())
         }
 
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
@@ -6885,6 +6886,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) loadGate?.stallGate?.clear()
             // Heard here before Media3's notification hears it: a pause lets the service out of
             // the foreground at once, so the paused notification can be swiped away.
             if (inBackgroundAudio) PlaybackService.setPlayWhenReady(playWhenReady)
@@ -6898,6 +6900,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             remedies.playingChanged(isPlaying && sideEngine == null && !castUp())
             // A pause and play inside one sample interval would read as a slow clock (HX37).
             if (!isPlaying) watch.interrupted()
+            if (isPlaying) loadGate?.stallGate?.playing()
             if (isPlaying) startWatch()
             if (isPlaying) startStats()
             if (isPlaying) startLagWatch() else loopHandler.removeCallbacks(lagTick)
@@ -6923,6 +6926,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onPlaybackStateChanged(state: Int) {
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
+            if (state == Player.STATE_IDLE) loadGate?.stallGate?.clear()
             com.tmplayer.data.PerfTag.count("buffering", if (state == Player.STATE_BUFFERING) 1L else 0L)
             when (state) {
                 // Only the very first wait earns the full screen; later stalls get the chip.
@@ -12511,13 +12515,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val gate = loadGate ?: return
         if (openingFilm || seekStartedAt != 0L || sideEngine != null) return
         val rate = playing?.playbackParameters?.speed ?: 1f
-        // A file complete on the disk waits as it always has: no line is involved.
-        if (downloadComplete) {
+        // A file complete on the disk waits as it always has: no line is involved. So does a wait
+        // that is no stall ([RebufferTarget.StallGate]).
+        val now = SystemClock.elapsedRealtime()
+        if (!gate.stallGate.isStall(now) || downloadComplete) {
             gate.rebufferTarget((BUFFER_REBUFFER_MS * 1000L * maxOf(1f, rate)).toLong())
             return
         }
         val video = (StreamStats.bytesPerMs(fileSizeBytes, durationSec) * 1000).toLong()
-        val ms = gate.onStall(SystemClock.elapsedRealtime(), speed.bytesPerSec, video, rate)
+        val ms = gate.onStall(now, speed.bytesPerSec, video, rate)
         traceRecorder.noteFacts(mapOf("t.rebufferWait" to "$ms ms"))
     }
 

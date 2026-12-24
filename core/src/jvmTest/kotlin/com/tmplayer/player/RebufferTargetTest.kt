@@ -2,6 +2,7 @@ package com.tmplayer.player
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RebufferTargetTest {
@@ -38,6 +39,25 @@ class RebufferTargetTest {
         assertEquals(0, stalls.add(64_000))
         stalls.clear()
         assertEquals(0, stalls.add(64_001))
+    }
+
+    @Test
+    fun onlyAWaitThatInterruptsPlayingIsAStall() {
+        val gate = RebufferTarget.StallGate()
+        assertFalse(gate.isStall(10_000), "nothing has played")
+        gate.playing()
+        assertTrue(gate.isStall(10_000))
+        assertFalse(gate.isStall(11_000), "not played again since")
+
+        gate.playing()
+        gate.clear()
+        assertFalse(gate.isStall(20_000), "another source, a new prepare or a pause")
+
+        gate.playing()
+        gate.tracksChanged(30_000)
+        assertFalse(gate.isStall(30_500), "the track switch's own wait")
+        gate.playing()
+        assertTrue(gate.isStall(40_000))
     }
 
     /**
