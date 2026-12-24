@@ -358,11 +358,13 @@ class HomeEditTest {
     }
 
     private fun shoot(name: String) {
-        val bitmap = rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { roots ->
-            roots[roots.fetchSemanticsNodes().size - 1].captureToImage().asAndroidBitmap()
-        }
+        // A menu or dialog is a window of its own: every window gets a picture.
+        val roots = rule.onAllNodes(androidx.compose.ui.test.isRoot())
         val dir = File("../build/device-test/review").absoluteFile.apply { mkdirs() }
-        dir.resolve("$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        repeat(roots.fetchSemanticsNodes().size) { i ->
+            val bitmap = roots[i].captureToImage().asAndroidBitmap()
+            dir.resolve("$name-$i.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 
     @Test
@@ -395,17 +397,19 @@ class HomeEditTest {
 
     private fun emptyFolderAndOpenOn(name: String) {
         folders((folderRows[0] as HomeRow.Folders).folders)
+        var none = ""
         rule.setContent {
             TmMaterialTheme(dark = true) {
-                androidx.compose.foundation.layout.Column {
+                none = com.tmplayer.ui.i18n.LocalStrings.current.foldersNoVideos
+                androidx.compose.material3.Surface { androidx.compose.foundation.layout.Column {
                     OpenOnSetting(settings, HomeLayout(openOn = 2), remote = false)
                     HomeFoldersDialog(settings, HomeLayout(folders = listOf(2)), remote = false) {}
-                }
+                } }
             }
         }
         rule.runOnUiThread { HomeEmptyFolders.ids = setOf(2) }
         rule.waitForIdle()
-        rule.onNodeWithText("No videos yet").assertExists()
+        rule.onNodeWithText(none).assertExists()
         shoot("$name-empty")
         rule.runOnUiThread { HomeEmptyFolders.ids = emptySet() }
     }
@@ -426,7 +430,7 @@ class HomeEditTest {
     @Test
     fun `the Open on setting`() {
         folders((folderRows[0] as HomeRow.Folders).folders)
-        rule.setContent { TmMaterialTheme(dark = true) { OpenOnSetting(settings, HomeLayout(openOn = 2), remote = false) } }
+        rule.setContent { TmMaterialTheme(dark = true) { androidx.compose.material3.Surface { OpenOnSetting(settings, HomeLayout(openOn = 2), remote = false) } } }
         rule.onNodeWithText("Open on: Woodwork").assertExists()
         shoot("phone-open-on-setting")
         rule.onNodeWithText("Open on: Woodwork").performClick()
