@@ -7,7 +7,7 @@ import { holdTouches } from './touchCache'
 import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { homePage, rowShown } from './home'
-import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
+import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, playerTitle, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
@@ -629,6 +629,11 @@ export const api = {
     /** The watch page's parts round the player: episodes and the ones either side, or more from the chat. Null when the message is gone. */
     async watch(_: Ctx, chatId: number, messageId: number, view: ChatView): Promise<WatchInfo | null> {
         return watchInfo(tg, chatId, messageId, view)
+    },
+
+    /** The title line of the player's controls; null when the message is gone. */
+    async playerTitle(_: Ctx, chatId: number, messageId: number, showName: string | null, renamed: string | null, matchTitle: string | null, matchYear: number | null): Promise<string | null> {
+        return playerTitle(tg, chatId, messageId, showName, renamed, matchTitle, matchYear)
     },
 
     /** Where a video saved at `savedMs` opens, and what to keep when it is left at `positionMs` (the app's ResumeRewind). */

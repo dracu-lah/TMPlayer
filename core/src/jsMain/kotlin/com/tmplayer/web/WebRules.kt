@@ -3,54 +3,54 @@
 
 package com.tmplayer.web
 
+import com.tmplayer.data.AddedFolder
+import com.tmplayer.data.AddedFolders
 import com.tmplayer.data.AlbumPhoto
 import com.tmplayer.data.AlbumPosts
 import com.tmplayer.data.ArchiveFile
 import com.tmplayer.data.ArchiveKind
 import com.tmplayer.data.Archives
-import com.tmplayer.data.AddedFolder
-import com.tmplayer.data.AddedFolders
 import com.tmplayer.data.BookFolder
 import com.tmplayer.data.ChatFolderSummary
-import com.tmplayer.data.FolderBook
-import com.tmplayer.data.FolderFeed
-import com.tmplayer.data.FeedMerge
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.ContentProtection
 import com.tmplayer.data.DeviceForm
+import com.tmplayer.data.EpisodeGuide
+import com.tmplayer.data.EpisodeLabel
 import com.tmplayer.data.EpisodeNeighbours
 import com.tmplayer.data.EpisodeTag
 import com.tmplayer.data.EpisodeVersions
+import com.tmplayer.data.FeedMerge
+import com.tmplayer.data.FolderBook
+import com.tmplayer.data.FolderFeed
 import com.tmplayer.data.FormatFacts
+import com.tmplayer.data.ForumTopicSummary
 import com.tmplayer.data.Fuzzy
 import com.tmplayer.data.GlobalSearch
+import com.tmplayer.data.HideWatched
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.HomeRow
-import com.tmplayer.data.HideWatched
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.LessonSteps
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
+import com.tmplayer.data.PlayerTitle
 import com.tmplayer.data.PosterPick
 import com.tmplayer.data.QualityHabit
 import com.tmplayer.data.QualityRead
 import com.tmplayer.data.RandomPick
+import com.tmplayer.data.ReleaseHighlights
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.ResumeRewind
 import com.tmplayer.data.Series
-import com.tmplayer.data.EpisodeGuide
-import com.tmplayer.data.EpisodeLabel
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.SettingsGroup
 import com.tmplayer.data.SettingsMap
 import com.tmplayer.data.SettingsSearch
-import com.tmplayer.data.ReleaseHighlights
-import com.tmplayer.data.copyQuality
-import com.tmplayer.data.ForumTopicSummary
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.SizeFilter
 import com.tmplayer.data.SplitPieces
@@ -61,12 +61,13 @@ import com.tmplayer.data.TopicSearch
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.VideoCorrection
 import com.tmplayer.data.VideoCorrections
-import com.tmplayer.data.VideoFacets
 import com.tmplayer.data.VideoFaceting
+import com.tmplayer.data.VideoFacets
 import com.tmplayer.data.VideoFilter
 import com.tmplayer.data.VideoFiltering
 import com.tmplayer.data.VideoSort
 import com.tmplayer.data.VideoSorting
+import com.tmplayer.data.copyQuality
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Languages
 import com.tmplayer.i18n.Translator
@@ -243,6 +244,22 @@ fun parse(fileName: String, caption: String?): Parsed {
         "airDate" to name.airDate,
         "code" to name.episodeCode,
     )
+}
+
+/**
+ * The title line of the player's controls ([PlayerTitle]): [showName] set for an episode, [renamed]
+ * the viewer's own title, [matchTitle] and [matchYear] a match the poster worker accepted.
+ */
+fun playerTitle(video: Video, showName: String?, renamed: String?, matchTitle: String?, matchYear: Int?): String {
+    val item = toItem(video)
+    return PlayerTitle.line(
+        parsed = renamed?.let { MediaName.parse(it) } ?: item.parsedName,
+        episode = showName?.let { EpisodeTag(code = "", show = it) },
+        fallback = item.title,
+        renamed = renamed != null,
+        matchTitle = matchTitle,
+        matchYear = matchYear,
+    ).text
 }
 
 /** The poster lookup's question for [video], or null when its name holds nothing worth asking (MetaQuery.of). */
