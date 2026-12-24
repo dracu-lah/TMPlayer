@@ -2,6 +2,9 @@ package com.tmplayer.ui.browse
 
 import android.graphics.Bitmap
 import android.view.KeyEvent
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -133,6 +136,10 @@ class TvHeroTurnLoadTest {
 
     private val films = Films()
 
+    /** The pages and whether the carousel is in sight, once [open] has drawn it. */
+    private var shownPicks by mutableStateOf<List<FeaturedPick>>(emptyList())
+    private var inView by mutableStateOf(true)
+
     private fun open(picks: List<FeaturedPick> = names.indices.map { pick(it) }, reduced: Boolean = false) {
         val store = MetadataStore(dir.newFile()).apply { update { it.copy(enabled = true) } }
         OnlineMetadata.current = OnlineMetadata("load-key", store, MetadataCache(dir.newFolder()), "test", films, sleep = {})
@@ -141,10 +148,12 @@ class TvHeroTurnLoadTest {
         Motion.reduced = reduced
         // By hand from the first frame: left to run, the clock is seconds into the page's rest before a test starts.
         rule.mainClock.autoAdvance = false
+        shownPicks = picks
         rule.setContent {
             TMPlayerTheme {
                 TvFeaturedCarousel(
-                    picks = picks,
+                    picks = shownPicks,
+                    inView = inView,
                     height = tvFeaturedHeight(540.dp),
                     start = 48.dp,
                     end = 48.dp,
@@ -186,6 +195,22 @@ class TvHeroTurnLoadTest {
     private fun right() = rule.onNode(isRoot()).performKeyInput {
         keyDown(Key.DirectionRight)
         keyUp(Key.DirectionRight)
+    }
+
+    @Test
+    fun `scrolled out of sight the carousel fetches nothing, and catches up once back`() {
+        open(picks = listOf(pick(0), pick(1)))
+        pass(1_500)
+        val rested = films.asked.size
+        // Home keeps it composed while the remote is down the rows, where its pages can still be refilled.
+        inView = false
+        rule.mainClock.advanceTimeByFrame()
+        shownPicks = listOf(pick(2), pick(3))
+        pass(2_500)
+        assertEquals("out of sight", emptyList<String>(), films.asked.drop(rested))
+        inView = true
+        pass(1_500)
+        assertTrue("back in sight: ${films.asked}", "picture Cedar" in films.asked)
     }
 
     private fun turnsWithoutFetching(reduced: Boolean) {

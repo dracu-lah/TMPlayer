@@ -145,8 +145,15 @@ internal fun TvFeaturedCarousel(
      * this item when the list scrolls it away: Up from the rows goes back to that button.
      */
     spot: androidx.compose.runtime.MutableIntState = remember { mutableIntStateOf(0) },
+    /** False while Home holds the carousel composed but scrolled away: it keeps what it had and fetches nothing. */
+    inView: Boolean = true,
 ) {
     var headerPx by remember { mutableIntStateOf(0) }
+    // The pages as they were when last in sight: a refill behind the viewer's back asks for no picture.
+    val inSight = remember { arrayOf(picks) }
+    if (inView) inSight[0] = picks
+    @Suppress("NAME_SHADOWING")
+    val picks = inSight[0]
     // Home gives the carousel the whole width to the screen's edge, as a backdrop should have;
     // the heading on it keeps the safe area at its end, as the rows below do.
     Box(modifier.fillMaxWidth()) {
@@ -160,7 +167,8 @@ internal fun TvFeaturedCarousel(
             Spacer(Modifier.fillMaxWidth().height(height))
         }
         if (picks.isNullOrEmpty()) {
-            TvFeaturedSkeleton(start, Modifier.matchParentSize())
+            // Its shimmer is an endless animation: none while nobody can see it.
+            if (inView) TvFeaturedSkeleton(start, Modifier.matchParentSize())
             return@Box
         }
         val s = LocalStrings.current
