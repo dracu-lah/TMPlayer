@@ -139,6 +139,9 @@ class OneActionRowTest {
 
     private val keys = listOf<Any>(DetailAction.Download, CANCEL_BESIDE, "trailer", DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow")
 
+    /** The row of a video with nothing on the download queue. */
+    private val six = keys - CANCEL_BESIDE
+
     private fun bounds(tag: String): Rect? = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
 
     /** Holds the row to its rules and returns which buttons stand in it. */
@@ -180,16 +183,16 @@ class OneActionRowTest {
     @Test
     fun `all six stand in order where there is room, and no trailer leaves no gap`() {
         show()
-        assertEquals(keys, check())
+        assertEquals(six, check())
         case = Case(361, 1f, trailer = null)
-        assertEquals(keys - "trailer", check())
+        assertEquals(six - "trailer", check())
         // A trailer on its way holds its place.
         case = Case(361, 1f, trailer = false)
         check()
         case = Case(800, 1f, spread = false)
-        assertEquals(keys, check())
+        assertEquals(six, check())
         case = Case(700, 1f, spread = false, large = true)
-        assertEquals(keys, check())
+        assertEquals(six, check())
     }
 
     @Test
