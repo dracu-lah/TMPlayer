@@ -195,7 +195,7 @@ class FeaturedCarouselDotsTest {
     }
 
     @Test
-    fun `the fill moves a pixel at a time, once a step`() {
+    fun `the fill moves two pixels at a time on a phone, once a step`() {
         var shown by mutableStateOf(true)
         var pill = 0
         rule.mainClock.autoAdvance = false
@@ -220,9 +220,9 @@ class FeaturedCarouselDotsTest {
                 rule.mainClock.advanceTimeByFrame()
                 rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
             }.distinct()
-            val step = heroDwellStepMs(pill)
+            val step = heroDwellStepMs(pill, stepPx = 2)
             assertTrue("${seen.size} values at a step of $step ms", seen.size in (4_700 / step).toInt()..(4_900 / step + 2).toInt())
-            seen.zipWithNext { a, b -> assertTrue("jumped ${(b - a) * pill} px", (b - a) * pill <= 1.001f) }
+            seen.zipWithNext { a, b -> assertTrue("jumped ${(b - a) * pill} px", (b - a) * pill <= 2.001f) }
         } finally {
             shown = false
             rule.mainClock.advanceTimeByFrame()
@@ -350,7 +350,7 @@ class FeaturedCarouselDotsTest {
             assertTrue("and fills again", after.last().second > after.first().second)
             listOf(before, after).forEach { run ->
                 run.zipWithNext { a, b ->
-                    assertTrue("${a.second} then ${b.second}", b.second >= a.second && (b.second - a.second) * pillPx <= 1.001f)
+                    assertTrue("${a.second} then ${b.second}", b.second >= a.second && (b.second - a.second) * pillPx <= (if (remote) 1.001f else 2.001f))
                 }
             }
         } finally {

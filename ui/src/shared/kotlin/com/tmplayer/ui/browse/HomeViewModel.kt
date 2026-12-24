@@ -20,7 +20,6 @@ import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.hasContent
-import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.NewEpisode
 import com.tmplayer.data.NewEpisodes
@@ -242,8 +241,7 @@ object TdHomeSource : HomeSource {
     override suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem? =
         repository().mediaItem(chatId, messageId)
 
-    override suspend fun wholeOnDevice(item: MediaItem): Boolean =
-        Td.localFileAvailability(item.fileId) == LocalFileAvailability.Complete
+    override suspend fun wholeOnDevice(item: MediaItem): Boolean = Td.wholeOnDevice(item)
 
     override suspend fun chatSummaries(ids: Collection<Long>): List<ChatSummary> {
         val repository = repository()
@@ -1463,9 +1461,10 @@ class HomeViewModel(
     fun refreshLocalAvailability() {
         availabilityJob?.cancel()
         availabilityJob = viewModelScope.launch {
-            val answers = HashMap<Int, Boolean>()
+            // By video, not by file id: a kept list's old number can be another video's now.
+            val answers = HashMap<String, Boolean>()
             suspend fun recheckOne(item: MediaItem): MediaItem {
-                val whole = answers.getOrPut(item.fileId) {
+                val whole = answers.getOrPut(item.id) {
                     runCatchingCancellable { source.wholeOnDevice(item) }.getOrElse { failure ->
                         if (failure is CancellationException) throw failure
                         item.onDevice

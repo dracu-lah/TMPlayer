@@ -24,7 +24,6 @@ import com.tmplayer.data.MediaPage
 import com.tmplayer.data.ChatGrid
 import com.tmplayer.data.PageQueries
 import com.tmplayer.data.QueryKey
-import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SizeFilter
 import com.tmplayer.data.SponsoredBatch
@@ -64,6 +63,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The chat list plus who is signed in; both are needed before the browser can draw.
@@ -112,6 +112,8 @@ class ChatListViewModel(
      */
     private val memory: com.tmplayer.data.QueryCache? = null,
     private val source: ChatListSource = TdChatListSource,
+    /** How late the order may be while the Chats page is not shown. */
+    private val hiddenSettleMs: Long = REORDER_HIDDEN_MS,
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("ChatList")) {
 
     private val _state = MutableStateFlow<UiState<BrowseData>>(UiState.Loading(LOADING_CHATS))
@@ -276,6 +278,21 @@ class ChatListViewModel(
                                 edit(chatId) { it.copy(miniThumbnail = thumbnail, photoFileId = fileId) }
                             }
                         }
+                        // The list's order has moved and has not been read back yet.
+                        val orderDirty = MutableStateFlow(false)
+                        launch {
+                            // Reading the order is a round trip for every chat, then a sort: at
+                            // once on the Chats page, where it is seen, and [hiddenSettleMs] late
+                            // at most anywhere else, so a busy account reads it far less often.
+                            while (true) {
+                                orderDirty.first { it }
+                                if (!ChatOrderWatch.shownNow) {
+                                    withTimeoutOrNull(hiddenSettleMs - REORDER_SETTLE_MS) { ChatOrderWatch.shown.first { it > 0 } }
+                                }
+                                orderDirty.value = false
+                                if (session.isCurrent()) reorder(session)
+                            }
+                        }
                         launch {
                             // Every message is a position update, so a busy account produces a
                             // burst. Coalesced, so one read follows the burst rather than each
@@ -311,8 +328,9 @@ class ChatListViewModel(
                                 .conflate()
                                 .collect {
                                     delay(REORDER_SETTLE_MS)
+                                    // New chats are read as soon as ever; only the order waits.
                                     fetchNewChats(session)
-                                    reorder(session)
+                                    orderDirty.value = true
                                 }
                         }
                         launch {
@@ -1207,6 +1225,9 @@ class ChatListViewModel(
          * Telegram sends one per message, and a chat that is being typed in sends a run of them.
          */
         const val REORDER_SETTLE_MS = 400L
+
+        /** How late the order may be where nothing shows it. */
+        const val REORDER_HIDDEN_MS = 5_000L
 
         /** How long a burst of folder updates is left to finish before those folders are read again. */
         const val FOLDER_SETTLE_MS = 2_000L
@@ -2448,27 +2469,20 @@ class MediaListViewModel(
         availabilityJob?.cancel()
         availabilityJob = viewModelScope.launch {
             val session = Td.awaitAuthorizedSession()
-            var changed = false
             val downloaded = downloadedIds?.let { runCatching { it() }.getOrNull() }.orEmpty()
-            val updated = current.items.map { item ->
-                val locality = when {
+            val found = current.items.associate { item ->
+                (item.chatId to item.messageId) to when {
                     item.id in downloaded -> MediaItem.Locality.Downloaded
-                    Td.localFileAvailability(item.fileId) == LocalFileAvailability.Complete ->
+                    Td.wholeOnDevice(item) ->
                         MediaItem.Locality.Cached
                     else -> MediaItem.Locality.Remote
                 }
-                if (locality == item.locality) {
-                    item
-                } else {
-                    changed = true
-                    item.withLocality(locality)
-                }
             }
-            // No revision counter needed: MediaItem compares by value, so a list whose badges
-            // moved is genuinely a different list and the flow publishes it.
-            if (session.isCurrent() && changed) {
-                _state.value = UiState.Content(current.copy(items = updated))
-            }
+            // On the list as it is now: each answer can take seconds, and a page may have come in
+            // meanwhile. No revision counter needed: MediaItem compares by value, so a list whose
+            // badges moved is genuinely a different list and the flow publishes it.
+            val now = (_state.value as? UiState.Content)?.value ?: return@launch
+            if (session.isCurrent()) _state.value = UiState.Content(now.copy(items = withLocalities(now.items, found)))
         }
     }
 
@@ -2642,3 +2656,10 @@ fun com.tmplayer.data.SettingsStore.topicMemory(): MediaListViewModel.TopicMemor
         override suspend fun remember(chatId: Long, topicId: Int) = store.rememberTopic(chatId, topicId)
     }
 }
+
+/** [items] with the badges [found] by chat and message; a video not asked about keeps its own. */
+internal fun withLocalities(items: List<MediaItem>, found: Map<Pair<Long, Long>, MediaItem.Locality>): List<MediaItem> =
+    items.map { item ->
+        val locality = found[item.chatId to item.messageId]
+        if (locality == null || locality == item.locality) item else item.withLocality(locality)
+    }

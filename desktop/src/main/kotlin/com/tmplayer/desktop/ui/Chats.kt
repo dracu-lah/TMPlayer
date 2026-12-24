@@ -116,6 +116,11 @@ fun ChatsPage(
 ) {
     val s = LocalStrings.current
     val ui by model.state.collectAsState()
+    // The chat list's order is kept live while this page is seen, not under the player.
+    androidx.compose.runtime.DisposableEffect(state.playerUp) {
+        val gone = if (state.playerUp) null else com.tmplayer.ui.browse.ChatOrderWatch.show()
+        onDispose { gone?.invoke() }
+    }
     val favourites by state.settings.favorites.collectAsState(initial = emptySet())
     // "All chats" on (HX86): the row menu offers turning it off where Remove would be.
     val addedChoice by com.tmplayer.data.AddedChats.choice.collectAsState()

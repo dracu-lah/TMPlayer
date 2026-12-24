@@ -6153,7 +6153,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     .setAc3BufferMultiplicationFactor(AC3_BUFFER_FACTOR)
                     .setTargetPcmBufferDurationUs(PCM_BUFFER_US)
                     .build()
-                val sized = OneSpeedTrackBuffer(audioBuffers)
+                val oneSpeed = OneSpeedTrackBuffer(audioBuffers)
+                val sized = if (com.tmplayer.data.LowEndProbe.isLowEnd(context)) LowEndPcmCap(oneSpeed) else oneSpeed
                 val output = AudioTrackAudioOutputProvider.Builder(context)
                     .setAudioTrackBufferSizeProvider(if (fireTv) PassthroughBufferCap(sized) else sized)
                     .build()
