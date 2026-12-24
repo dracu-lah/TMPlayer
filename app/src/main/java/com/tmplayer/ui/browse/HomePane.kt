@@ -673,6 +673,8 @@ internal fun HomePane(
         val rowLine by androidx.compose.runtime.rememberUpdatedState(if (headerOnArt) barPx else 0f)
         val lastRow by androidx.compose.runtime.rememberUpdatedState(listed.lastOrNull()?.key)
         val focusRoom = with(density) { Tv.FocusClearance.toPx() }
+        val firstRow by androidx.compose.runtime.rememberUpdatedState(listed.firstOrNull()?.key)
+        val carouselAbove by androidx.compose.runtime.rememberUpdatedState(carousel)
         val calm = remember(barPx, listState) {
             calmVertical(barPx) { offset, size, container ->
                 val info = listState.layoutInfo
@@ -702,6 +704,12 @@ internal fun HomePane(
                         }
                     }
                     if (row.key !in rowKeys) return@calmVertical null
+                    // With no carousel the first row stands where Home opened it, at the list's very
+                    // top, when it fits there whole: taking the start focus must not move the page.
+                    if (!carouselAbove && row.key == firstRow && listState.firstVisibleItemIndex == 0) {
+                        val scrolledBy = listState.firstVisibleItemScrollOffset
+                        if (row.offset - info.viewportStartOffset + scrolledBy + row.size <= container) return@calmVertical -scrolledBy.toFloat()
+                    }
                     return@calmVertical top - rowLine
                 }
                 null
