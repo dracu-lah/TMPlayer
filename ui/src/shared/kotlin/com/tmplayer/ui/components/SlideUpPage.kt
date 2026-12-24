@@ -105,11 +105,19 @@ private const val THROW_S = 0.1f
  */
 object Deeper {
     private const val PAGE_BY = 0.35f
+    private const val PAGE_KEPT_TO = 0.08f
     private const val WORDS_FROM = 0.55f
     private const val WORDS_OVER = 0.35f
 
-    /** The page's alpha at [share]. With no card to grow from ([windowed] false) it only fades. */
-    fun alpha(share: Float, windowed: Boolean): Float = (if (windowed) share / PAGE_BY else share).coerceIn(0f, 1f)
+    /**
+     * The page's alpha at [share]. With no card to grow from ([windowed] false) it only fades. A
+     * page going into its card ([leaving]) stays whole until it is as good as the card: faded as
+     * it opens, it vanished while still a few cards wide.
+     */
+    fun alpha(share: Float, windowed: Boolean, leaving: Boolean = false): Float {
+        val by = if (!windowed) 1f else if (leaving) PAGE_KEPT_TO else PAGE_BY
+        return (share / by).coerceIn(0f, 1f)
+    }
 
     /** The alpha of the words, which follow at half way. */
     fun words(share: Float, windowed: Boolean): Float =
@@ -242,6 +250,9 @@ class SlideUpPageState internal constructor(
     private var internalBack by mutableFloatStateOf(0f)
     private var closingState by mutableStateOf(false)
 
+    /** Set from a close until the page is open again, a caught one included: see [Deeper.alpha]. */
+    private var leaving by mutableStateOf(false)
+
     /** A finger holds a page that was closing. */
     private var held = false
 
@@ -346,7 +357,7 @@ class SlideUpPageState internal constructor(
     }
 
     internal fun currentSheetAlpha(externalBack: Float): Float =
-        Deeper.alpha(openAnim.value, windowCard() != null) * backAlpha(externalBack)
+        Deeper.alpha(openAnim.value, windowCard() != null, leaving) * backAlpha(externalBack)
 
     internal fun currentCornerFraction(heightPx: Float, externalBack: Float): Float {
         val pull = maxOf(
@@ -436,6 +447,7 @@ class SlideUpPageState internal constructor(
                 Animatable(1f).animateTo(0f, spec) { dragPx = from * value }
             }
             dragPx = 0f
+            leaving = false
         }
     }
 
@@ -446,6 +458,7 @@ class SlideUpPageState internal constructor(
     fun requestClose(velocityPxPerSec: Float = 0f) {
         if (closingState) return
         closingState = true
+        leaving = true
         held = false
         moveJob?.cancel()
         moveJob = null
