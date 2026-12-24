@@ -16,6 +16,7 @@ import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
+import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
 import type { ArchiveRow, CopyRef, ChatPage, ChatView, Found, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
 
@@ -135,6 +136,7 @@ export function forgetAll() {
         rulesNow?.setCorrections([], [])
     }
     forgetRecent()
+    forgetFolderPages()
     videoCounter.forget()
     forgetSponsored()
     forgetChatTitles()

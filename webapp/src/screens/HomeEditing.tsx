@@ -10,7 +10,10 @@ import { showToast } from '../ui/Toast'
 import { linger } from '../ui/linger'
 import { growFrom } from '../ui/motion'
 import { form } from '../form'
-import { CAROUSEL, chatKey, CONTINUE, encodeOrder, HINTS, mergeOrder, moveKey, MY_CHANNELS, NAME_MAX, orderedChannels, parseOrder, RECENT, rowName } from '../ui/homeOrder'
+import { CAROUSEL, chatKey, CONTINUE, encodeOrder, folderOf, FOLDERS, HINTS, mergeOrder, moveKey, MY_CHANNELS, NAME_MAX, orderedChannels, parseOrder, parseRowNames, RECENT, rowName } from '../ui/homeOrder'
+import { splitName } from '../ui/folderMark'
+import { hiddenFolders, onHome, setHomeFolder, setRowName, shownFolders, unhideFolder } from './folderActions'
+import type { ChatFolder } from '../tg/folders'
 import type { ChatItem } from '../tg/types'
 
 /** My channels' name: the viewer's own, or the app's. */
@@ -47,16 +50,20 @@ export const putOrder = (keys: string[]) => setSetting('homeOrder', keys.length 
 interface RowTarget {
     key: string
     title: string
+    /** A folder's tile was held: its Change icon stands first in the menu. */
+    icon?: () => void
 }
 
 const [menu, setMenu] = createSignal<RowTarget | null>(null)
 const [channelsOpen, setChannelsOpen] = createSignal(false)
+const [adding, setAdding] = createSignal(false)
+const [renaming, setRenaming] = createSignal<string | null>(null)
 
 /** The heading that was held, which the menu grows out of. */
 let held: Element | null = null
-export const openRowMenu = (key: string, title: string, from?: Element) => {
+export const openRowMenu = (key: string, title: string, from?: Element, icon?: () => void) => {
     held = from ?? null
-    setMenu({ key, title })
+    setMenu({ key, title, icon })
 }
 
 export function removeRow(row: RowTarget) {
@@ -65,7 +72,7 @@ export function removeRow(row: RowTarget) {
 }
 
 /** The menu of a row on Home, and My channels' editor it opens. */
-export function HomeRowMenu(props: { channels: ChatItem[] }) {
+export function HomeRowMenu(props: { channels: ChatItem[]; folders: ChatFolder[] }) {
     let dialog!: HTMLDialogElement
     const navigate = useNavigate()
     createEffect(() => {
@@ -88,10 +95,19 @@ export function HomeRowMenu(props: { channels: ChatItem[] }) {
                     {(row) => (
                         <>
                             <h2 dir="auto">{row().title}</h2>
+                            <Show when={row().icon}>
+                                <button type="button" class="menu-row" onClick={() => (close(), row().icon!())}>{t('folders.change_icon')}</button>
+                            </Show>
                             <button type="button" class="menu-row" onClick={() => (close(), removeRow(row()))}>{t('home.remove_row')}</button>
                             <Show when={row().key === MY_CHANNELS}>
                                 <button type="button" class="menu-row" onClick={editChannels}>{t('home.choose_channels')}</button>
                                 <button type="button" class="menu-row" onClick={editChannels}>{t('home.rename_row')}</button>
+                            </Show>
+                            <Show when={row().key === FOLDERS}>
+                                <button type="button" class="menu-row" onClick={() => (close(), setAdding(true))}>{t('home.add_folder')}</button>
+                            </Show>
+                            <Show when={folderOf(row().key) !== null}>
+                                <button type="button" class="menu-row" onClick={() => (close(), setRenaming(row().key))}>{t('home.rename_row')}</button>
                             </Show>
                             <button type="button" class="menu-row" onClick={() => (close(), navigate('/settings/home'))}>{t('home.edit')}</button>
                             <div class="confirm-buttons">
@@ -102,7 +118,78 @@ export function HomeRowMenu(props: { channels: ChatItem[] }) {
                 </Show>
             </dialog>
             <ChannelsDialog channels={props.channels} open={channelsOpen()} onClose={() => setChannelsOpen(false)} />
+            <AddFolderDialog folders={props.folders} open={adding()} onClose={() => setAdding(false)} />
+            <RenameRowDialog folders={props.folders} target={renaming()} onClose={() => setRenaming(null)} />
         </>
+    )
+}
+
+/** "Add a folder": every folder with a switch for its video row on Home, and the folders hidden here at the foot, with Show. */
+export function AddFolderDialog(props: { folders: ChatFolder[]; open: boolean; onClose: () => void }) {
+    let dialog!: HTMLDialogElement
+    createEffect(() => {
+        if (props.open && !dialog.open) dialog.showModal()
+        else if (!props.open && dialog.open) dialog.close()
+    })
+    const rows = createMemo(() => {
+        const names = parseRowNames(settings().homeRowNames)
+        const row = (folder: ChatFolder, on: boolean) => ({ key: `folder-${folder.id}`, title: names.get(`folder-${folder.id}`) ?? splitName(folder.title).name, on, movable: false })
+        return [...shownFolders(props.folders).map((f) => row(f, onHome(f.id))), ...hiddenFolders(props.folders).map((f) => row(f, false))]
+    })
+    const toggle = (key: string, on: boolean) => {
+        const id = folderOf(key)!
+        // A hidden folder is shown again, not added.
+        if (hiddenFolders(props.folders).some((f) => f.id === id)) unhideFolder(id)
+        else setHomeFolder(id, on)
+    }
+    return (
+        <dialog class="confirm home-channels home-add-folder" ref={dialog} aria-label={t('home.add_folder')} onClose={props.onClose}>
+            <h2>{t('home.add_folder')}</h2>
+            <Show when={props.open}>
+                <OrderList rows={rows()} onOrder={() => {}} onToggle={toggle} />
+            </Show>
+            <div class="confirm-buttons">
+                <button type="button" class="primary" data-tv-first onClick={() => dialog.close()}>{t('common.done')}</button>
+            </div>
+        </dialog>
+    )
+}
+
+/** A folder row's name; "Default" gives Telegram's back, closing any other way keeps what was there. */
+function RenameRowDialog(props: { folders: ChatFolder[]; target: string | null; onClose: () => void }) {
+    let dialog!: HTMLDialogElement
+    let name!: HTMLInputElement
+    const folder = () => props.folders.find((f) => `folder-${f.id}` === props.target)
+    const original = () => splitName(folder()?.title ?? '').name
+    createEffect(() => {
+        if (props.target && !dialog.open) {
+            name.value = parseRowNames(settings().homeRowNames).get(props.target) ?? ''
+            dialog.showModal()
+        } else if (!props.target && dialog.open) dialog.close()
+    })
+    const keep = (typed: string) => {
+        if (props.target) setRowName(props.target, typed)
+        dialog.close()
+    }
+    return (
+        <dialog class="confirm home-channels home-rename" ref={dialog} aria-label={t('home.rename_row')} onClose={props.onClose}>
+            <form
+                onSubmit={(e) => {
+                    e.preventDefault()
+                    keep(name.value)
+                }}
+            >
+                <h2>{t('home.rename_row')}</h2>
+                <label class="search-field">
+                    <input ref={name} type="text" maxLength={NAME_MAX} placeholder={original()} aria-label={t('home.row_name')} />
+                </label>
+                <p class="muted small" dir="auto">{t('home.folder_in_telegram', { name: original() })}</p>
+                <div class="confirm-buttons">
+                    <button type="button" class="link" onClick={() => keep('')}>{t('home.row_default')}</button>
+                    <button type="submit" class="primary">{t('common.done')}</button>
+                </div>
+            </form>
+        </dialog>
     )
 }
 

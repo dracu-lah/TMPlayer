@@ -30,13 +30,13 @@ import com.tmplayer.ui.theme.rememberMotion
  */
 object Glide {
     /** A step Left or Right in a row. */
-    const val RowMs = 160
+    const val RowMs = Motion.Short
 
     /** A step Up or Down, a page or a list. */
-    const val PageMs = 180
+    const val PageMs = Motion.Short
 
     /** A held key's glide is at rest this soon after the release. */
-    const val HeldMs = 160
+    const val HeldMs = Motion.Short
 
     /** The furthest a row glides: one card. */
     val RowMax = 138.dp
@@ -50,10 +50,10 @@ object Glide {
         return (current + distance).coerceIn(-max, max)
     }
 
-    /** Where a glide that started [from] stands after [elapsedMs] of [durationMs], on [Motion.Standard]. */
+    /** Where a glide that started [from] stands after [elapsedMs] of [durationMs], on [Motion.Settle]. */
     fun at(from: Float, elapsedMs: Float, durationMs: Int): Float {
         if (durationMs <= 0 || elapsedMs >= durationMs) return 0f
-        return from * (1f - Motion.Standard.transform((elapsedMs / durationMs).coerceAtLeast(0f)))
+        return from * (1f - Motion.Settle.transform((elapsedMs / durationMs).coerceAtLeast(0f)))
     }
 }
 

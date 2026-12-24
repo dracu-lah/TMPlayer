@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.paint
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +25,6 @@ import androidx.compose.ui.graphics.Canvas as GraphicsCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
@@ -46,8 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -431,14 +432,17 @@ private fun HeroLogoImage(logo: HeroLogoPicture, title: String, room: Float, mod
     val box = heroLogoBox(logo.ratio, with(density) { room.toDp().value }) ?: return
     val filter = com.tmplayer.ui.online.heroLogoTint(logo)
     val painter = remember(logo) {
-        BitmapPainter(logo.picture, IntOffset(logo.left, logo.top), IntSize(logo.width, logo.height), com.tmplayer.data.Thumbnails.drawFilter)
+        com.tmplayer.ui.online.InkPainter(logo.picture, logo.left, logo.top, logo.width, logo.height, com.tmplayer.data.Thumbnails.drawFilter)
     }
-    androidx.compose.foundation.Image(
-        painter = painter,
-        contentDescription = title,
-        modifier = modifier.testTag(HERO_LOGO_TAG).size(box.width.dp, box.height.dp),
-        contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-        colorFilter = filter,
+    // Not an Image, which clips: the glow round the ink is drawn past the box.
+    Box(
+        modifier.testTag(HERO_LOGO_TAG)
+            .semantics {
+                contentDescription = title
+                role = Role.Image
+            }
+            .size(box.width.dp, box.height.dp)
+            .paint(painter, contentScale = androidx.compose.ui.layout.ContentScale.FillBounds, colorFilter = filter),
     )
 }
 

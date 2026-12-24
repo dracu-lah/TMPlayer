@@ -52,7 +52,7 @@ class App : Application() {
         CrashReports.watch(this)
         // Before anything reads them: a television trades looks for speed (see [Motion.television]).
         com.tmplayer.ui.theme.Motion.television = com.tmplayer.data.FormFactor.isTv(this)
-        // A low-end device drops the heavy effects at Subtle ([Motion.heavy]) and is offered it on Home.
+        // A low-end device drops the heavy effects at Subtle ([Motion.lowEnd]) and is offered it on Home.
         com.tmplayer.ui.theme.Motion.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
         com.tmplayer.data.SettingsDefaults.evenVolume = !com.tmplayer.data.FormFactor.isTv(this)
         // The shared code logs through a facade; on Android it goes to logcat as it always has.
@@ -100,6 +100,8 @@ class App : Application() {
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a
         // debug build may pick the en-XA pseudo-locale.
         Translator.pseudoEnabled = BuildConfig.DEBUG
+        // Why the hero shows a name in place of a logo, counted in debug builds.
+        if (BuildConfig.DEBUG) com.tmplayer.ui.online.HeroLogoLog.sink = { android.util.Log.d("TMPlayer", it) }
         // The debug tools' words ("No poster only"), found by name in debug and preview builds.
         NoPosterDebugHook.install()
         NoPosterDebugHook.installProfiler(this)

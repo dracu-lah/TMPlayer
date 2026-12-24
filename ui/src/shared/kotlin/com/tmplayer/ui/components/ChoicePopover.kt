@@ -1,5 +1,10 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -187,19 +192,22 @@ private fun PopoverCard(
     onDismiss: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
-    val reduced = rememberLessMotion()
+    val shown = rememberMotion()
+    val weak = Motion.cheap(Motion.Role.Small)
+    val grows = shown == Effects.Full && !weak
     BackHandler(enabled = open, onBack = onDismiss)
     AnimatedVisibility(
         visible = open,
-        enter = fadeIn(Motion.standard(Motion.Fast)),
-        exit = fadeOut(Motion.standard(Motion.Fast)),
+        enter = fadeIn(Motion.enter(Motion.Role.Fade, shown)),
+        exit = fadeOut(if (weak) snap() else Motion.leave(Motion.Role.Fade, shown)),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(FloatingTone.scrim)
-                // Pointer only (see [scrimDismiss]): Esc and Back are the keyboard's way.
-                .scrimDismiss(onDismiss),
+                // Pointer only (see [scrimDismiss]): Esc and Back are the keyboard's way. A leaving
+                // scrim takes nothing: the next click is for what is under it.
+                .then(if (open) Modifier.scrimDismiss(onDismiss) else Modifier),
         )
     }
     var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -228,15 +236,14 @@ private fun PopoverCard(
                 origin.value = spot.origin
                 layout(width, height) { placeable.place(spot.offset) }
             },
-            enter = if (reduced) {
-                fadeIn(Motion.standard(0))
+            // Grows out of its button; the way out is a fade and the same little shrink.
+            enter = fadeIn(Motion.enter(Motion.Role.Small, shown)) +
+                if (grows) scaleIn(Motion.enter(Motion.Role.Small, shown), initialScale = Motion.SmallFrom, transformOrigin = origin.value) else EnterTransition.None,
+            exit = if (weak) {
+                ExitTransition.None
             } else {
-                fadeIn(Motion.standard(Motion.Fast)) + scaleIn(Motion.standard(Motion.Normal), initialScale = 0.85f, transformOrigin = origin.value)
-            },
-            exit = if (reduced) {
-                fadeOut(Motion.standard(0))
-            } else {
-                fadeOut(Motion.standard(Motion.Fast)) + scaleOut(Motion.standard(Motion.Fast), targetScale = 0.9f, transformOrigin = origin.value)
+                fadeOut(Motion.leave(Motion.Role.Small, shown)) +
+                    if (grows) scaleOut(Motion.leave(Motion.Role.Small, shown), targetScale = Motion.SmallFrom, transformOrigin = origin.value) else ExitTransition.None
             },
         ) {
             Column(
@@ -268,8 +275,9 @@ fun ChoiceRow(label: String, icon: ImageVector?, chosen: Boolean, modifier: Modi
     val focused by press.collectIsFocusVisibleAsState()
     // A new choice taken is one tick; the one already chosen pressed again is not news.
     val tick = rememberStepTick()
-    val back by animateColorAsState(if (chosen) Tone.accent.copy(alpha = 0.14f) else Color.Transparent, Motion.standard(Motion.Fast), label = "choiceBack")
-    val ink by animateColorAsState(if (chosen) Tone.accent else Tone.text, Motion.standard(Motion.Fast), label = "choiceInk")
+    val shown = rememberMotion()
+    val back by animateColorAsState(if (chosen) Tone.accent.copy(alpha = 0.14f) else Color.Transparent, Motion.enter(Motion.Role.Fade, shown), label = "choiceBack")
+    val ink by animateColorAsState(if (chosen) Tone.accent else Tone.text, Motion.enter(Motion.Role.Fade, shown), label = "choiceInk")
     Row(
         modifier
             .fillMaxWidth()
@@ -286,7 +294,12 @@ fun ChoiceRow(label: String, icon: ImageVector?, chosen: Boolean, modifier: Modi
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp).pressScale(press))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        AnimatedVisibility(visible = chosen, enter = fadeIn(Motion.standard(Motion.Fast)) + scaleIn(Motion.standard(Motion.Fast), initialScale = 0.6f), exit = fadeOut(Motion.standard(Motion.Fast))) {
+        AnimatedVisibility(
+            visible = chosen,
+            enter = fadeIn(Motion.enter(Motion.Role.Small, shown)) +
+                if (shown == Effects.Full) scaleIn(Motion.enter(Motion.Role.Small, shown), initialScale = Motion.IconSwapScale) else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Small, shown)),
+        ) {
             Icon(TmIcons.Check, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(18.dp))
         }
     }

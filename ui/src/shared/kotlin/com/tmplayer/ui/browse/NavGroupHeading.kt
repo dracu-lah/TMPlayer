@@ -1,6 +1,13 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.components.chevronTowardsEnd
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -62,7 +69,10 @@ fun NavGroupHeading(
     // Folded, the chevron points along the line towards the heading's end: right, or left in a
     // right to left interface.
     val folded = chevronTowardsEnd()
-    val turn by animateFloatAsState(if (open) 0f else folded, label = "navGroupChevron")
+    val shown = rememberMotion()
+    // The chevron turns only where things may move.
+    val spin: FiniteAnimationSpec<Float> = if (shown == Effects.Full) Motion.enter(Motion.Role.Small, shown) else snap()
+    val turn by animateFloatAsState(if (open) 0f else folded, spin, label = "navGroupChevron")
     Row(
         modifier
             .fillMaxWidth()
@@ -103,10 +113,14 @@ fun NavGroupHeading(
 /** A group's rows, folding away under its heading. */
 @Composable
 fun NavGroupBody(open: Boolean, content: @Composable () -> Unit) {
+    val shown = rememberMotion()
+    val moves = shown == Effects.Full
     AnimatedVisibility(
         visible = open,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = fadeIn(Motion.enter(Motion.Role.Room, shown)) +
+            if (moves) expandVertically(Motion.enter(Motion.Role.Room, shown)) else EnterTransition.None,
+        exit = fadeOut(Motion.leave(Motion.Role.Room, shown)) +
+            if (moves) shrinkVertically(Motion.leave(Motion.Role.Room, shown)) else ExitTransition.None,
     ) {
         Column { content() }
     }

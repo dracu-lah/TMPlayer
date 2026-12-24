@@ -51,10 +51,10 @@ test('the parallax and hero turn figures are the Kotlin ones', () => {
     assert.equal(t['--hero-advance'], `${HERO_ADVANCE_MS / 1000}s`)
 })
 
-test('the older easings are Material 3 curves and the state layers are its 8 % and 10 %', () => {
+test('the older curves are gone and the state layers are Material 3\'s 8 % and 10 %', () => {
     const t = root()
-    assert.equal(t['--ease'], 'cubic-bezier(.2, 0, 0, 1)')
-    assert.equal(t['--ease-decelerate'], 'cubic-bezier(0, 0, 0, 1)')
+    assert.equal(t['--ease'], undefined)
+    assert.equal(t['--ease-decelerate'], undefined)
     assert.equal(t['--hover-pct'], '8%')
     assert.equal(t['--press-pct'], '10%')
 })

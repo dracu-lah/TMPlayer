@@ -1102,7 +1102,7 @@ class OnlineMetadataTest {
     }
 
     @Test
-    fun unconfiguredFanartDoesNotPersistNullLogoToDiskCache() = runBlocking {
+    fun unconfiguredFanartKeepsTheMissForADayOnly() = runBlocking {
         var fanartConfigured = false
         val routeHeaders = mapOf(TmdbRoute.ROUTE_HEADER to "1")
         http.on("movie/10378/images") { """{"logos":[]}""" }
@@ -1128,16 +1128,15 @@ class OnlineMetadataTest {
         )
 
         assertNull(online.logo(film))
-        assertNull("unconfigured fanart must not poison disk miss cache", disk.logo("logo5|Tmdb|Film|10378|en-US"))
-        assertNull("unconfigured fanart must not poison memory cache", online.peekLogo(film))
+        assertEquals(LogoAnswer(null, recent = true), disk.logo("logo5|Tmdb|Film|10378|en-US"))
 
-        // Once FANART_API_KEY is configured on the server, a fresh restart sharing disk cache resolves immediately,
-        // and the live instance resolves after its 15-minute unconfigured pause passes.
+        // The next run within the day asks nobody; a day later the key, set by then, is found.
         fanartConfigured = true
-        val restarted = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
-        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", restarted.logo(film))
-        clock += 16 * 60_000L
-        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", online.logo(film))
+        clock += 23L * 60 * 60_000L
+        assertNull(metadata(cache = disk, metaProxy = "https://proxy.example/tmdb").logo(film))
+        clock += 2L * 60 * 60_000L
+        val later = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
+        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", later.logo(film))
 
         // Conversely, when fanart IS configured and definitively answers null, the miss is persisted to disk.
         http.rules.clear()

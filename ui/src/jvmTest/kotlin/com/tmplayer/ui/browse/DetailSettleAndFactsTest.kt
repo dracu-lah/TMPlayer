@@ -27,6 +27,8 @@ import com.tmplayer.ui.components.LocalFloatingChromeOverride
 import com.tmplayer.ui.components.SlideUpPage
 import com.tmplayer.ui.components.SlideUpPageState
 import com.tmplayer.ui.components.rememberSlideUpPageState
+import androidx.compose.ui.geometry.Rect
+import com.tmplayer.ui.components.Origin
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.online.MetaState
 import com.tmplayer.ui.theme.FocusStyle
@@ -41,8 +43,8 @@ import org.junit.Test
 
 /**
  * Verifies staggered settle and in-place late fact crossfades on detail and show pages (T3.30):
- * art lands first while foreground text and actions trail by [Motion.ArtLeadMs] (still on TV and
- * Reduce motion), late-arriving facts and synopsis fade in place with zero vertical y shift, and
+ * the page is laid out once and its words only fade in after the art, at half way (not where the
+ * page only fades), late-arriving facts and synopsis fade in place with zero vertical y shift, and
  * hung placeholders collapse after [HOLD_CAP_MS].
  */
 class DetailSettleAndFactsTest {
@@ -80,7 +82,7 @@ class DetailSettleAndFactsTest {
     )
 
     @Test
-    fun detailArtLeadsForegroundTextAndActionsByArtLeadMsDuringSlideUpEntrance() {
+    fun detailWordsFollowTheArtAndNothingMovesDuringTheEntrance() {
         var open by mutableStateOf(false)
         var capturedState: SlideUpPageState? = null
 
@@ -109,36 +111,33 @@ class DetailSettleAndFactsTest {
         }
         compose.waitForIdle()
 
-        // Measure settled Play y relative to art top first under reduced motion? Instead, step through
-        // entrance and compare playTop - artTop during the ArtLeadMs window vs at rest.
         compose.mainClock.autoAdvance = false
+        leaveCard()
         open = true
-        // Advance past FIRST_PAINT_HOLD_MS? Note: without OnlineMetadata.current, metaState & extrasState
-        // are settled on frame 1, so firstPaint is true immediately on frame 1!
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(32L)
 
         val state = checkNotNull(capturedState)
-        val artMidTop = compose.onNodeWithTag(DETAIL_ART_LAYER_TAG, useUnmergedTree = true)
-            .fetchSemanticsNode().positionInRoot.y
-        val playMidTop = compose.onNodeWithTag(PLAY_PILL_TAG).fetchSemanticsNode().positionInRoot.y
-        val midDistance = playMidTop - artMidTop
-        val trailingOffset = state.currentTrailingOffsetPx()
-        assertTrue("foreground trails art during entrance (offset=$trailingOffset)", trailingOffset > 0f)
+        fun distance(): Float =
+            compose.onNodeWithTag(PLAY_PILL_TAG).fetchSemanticsNode().positionInRoot.y -
+                compose.onNodeWithTag(DETAIL_ART_LAYER_TAG, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        val midDistance = distance()
+        assertTrue("words still unseen early on (${state.trailingProgress})", state.trailingProgress < 0.5f)
 
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 
-        val artSettledTop = compose.onNodeWithTag(DETAIL_ART_LAYER_TAG, useUnmergedTree = true)
-            .fetchSemanticsNode().positionInRoot.y
-        val playSettledTop = compose.onNodeWithTag(PLAY_PILL_TAG).fetchSemanticsNode().positionInRoot.y
-        val settledDistance = playSettledTop - artSettledTop
-        assertEquals(0f, state.currentTrailingOffsetPx(), 0.5f)
-        assertEquals(settledDistance + trailingOffset, midDistance, 1.5f)
+        assertEquals(1f, state.trailingProgress, 0.001f)
+        assertEquals("laid out once", distance(), midDistance, 0.5f)
+    }
+
+    private fun leaveCard() {
+        val card = Rect(20f, 300f, 180f, 390f)
+        Origin.leave(Origin(card) { card })
     }
 
     @Test
-    fun seriesForegroundTrailsArtOnPhoneAndStaysAtZeroLagOnTelevisionAndReducedMotion() {
+    fun seriesWordsFollowOnAPhoneAndComeWithThePageWhereItOnlyFades() {
         val episodes = (1..4).map { n ->
             sampleItem(
                 id = 800L + n,
@@ -180,16 +179,17 @@ class DetailSettleAndFactsTest {
         compose.waitForIdle()
 
         compose.mainClock.autoAdvance = false
+        leaveCard()
         open = true
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(32L)
-        assertTrue("series foreground trails art on phone", checkNotNull(capturedState).currentTrailingOffsetPx() > 0f)
+        assertTrue("series words follow on a phone", checkNotNull(capturedState).trailingProgress < 1f)
 
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals(0f, checkNotNull(capturedState).currentTrailingOffsetPx(), 0.5f)
+        assertEquals(1f, checkNotNull(capturedState).trailingProgress, 0.001f)
 
-        // Television: zero trailing offset on entrance.
+        // Television with no card: the words come with the page.
         open = false
         mode = "tv"
         compose.waitForIdle()
@@ -197,7 +197,7 @@ class DetailSettleAndFactsTest {
         open = true
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(32L)
-        assertEquals(0f, checkNotNull(capturedState).currentTrailingOffsetPx(), 0.5f)
+        assertEquals(1f, checkNotNull(capturedState).trailingProgress, 0.001f)
 
         // Reduced motion on phone: zero trailing offset on entrance.
         compose.mainClock.autoAdvance = true
@@ -206,10 +206,11 @@ class DetailSettleAndFactsTest {
         Motion.reduced = true
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
+        leaveCard()
         open = true
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(32L)
-        assertEquals(0f, checkNotNull(capturedState).currentTrailingOffsetPx(), 0.5f)
+        assertEquals(1f, checkNotNull(capturedState).trailingProgress, 0.001f)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
     }

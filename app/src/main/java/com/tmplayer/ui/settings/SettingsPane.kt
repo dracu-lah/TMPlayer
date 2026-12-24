@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -363,6 +362,7 @@ private fun PaneFade(key: Any, modifier: Modifier, content: @Composable () -> Un
     val context = LocalContext.current
     val still = Motion.reduced || remember { com.tmplayer.data.LowEndProbe.isLowEnd(context) }
     val alpha = remember { Animatable(1f) }
+    val shown = com.tmplayer.ui.theme.rememberMotion()
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(key) {
         if (first) {
@@ -374,7 +374,7 @@ private fun PaneFade(key: Any, modifier: Modifier, content: @Composable () -> Un
             return@LaunchedEffect
         }
         alpha.snapTo(0f)
-        alpha.animateTo(1f, tween(FADE_MS))
+        alpha.animateTo(1f, Motion.enter(Motion.Role.FadeLarge, shown))
     }
     Box(modifier.graphicsLayer { this.alpha = alpha.value }) { content() }
 }
@@ -955,9 +955,6 @@ internal const val SETTINGS_STATUS_TAG = "settings-status"
 
 /** How long the rail rests on an item before the pane follows it. */
 internal const val SETTLE_MS = 150L
-
-/** The pane's fade when it follows the rail. */
-private const val FADE_MS = 120
 
 internal val HEADER_HEIGHT = 48.dp
 

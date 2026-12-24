@@ -199,4 +199,45 @@ class HomeFeaturedTest {
         assertTrue(picks.filter { it.key in keys }.isEmpty())
         assertTrue(HomeFeatured.completeKeys(emptyList(), known = { true }, ask = { true }, scope = this).isEmpty())
     }
+
+    private fun recent(vararg items: MediaItem, loaded: Boolean = true) =
+        listOf<HomeRow>(HomeRow.Recent(items.map(::file), loaded = loaded))
+
+    private fun pages(vararg items: MediaItem) = items.map { FeaturedPick(file(it)) }
+
+    @Test
+    fun `a refill keeps each page at its place and adds new ones behind`() {
+        val a = video("Night.Train.2019.1080p.mkv", date = 1)
+        val b = video("Quiet.Harbour.2021.1080p.mkv", date = 2)
+        val c = video("Long.Winter.2020.1080p.mkv", date = 3)
+        val held = HomeFeatured.hold(pages(a, b), pages(c, b), recent(a, b, c))!!
+        assertEquals(listOf(a.id, b.id, c.id), held.map { it.item.id })
+    }
+
+    @Test
+    fun `only a page whose video is gone is replaced`() {
+        val a = video("Night.Train.2019.1080p.mkv", date = 1)
+        val b = video("Quiet.Harbour.2021.1080p.mkv", date = 2)
+        val c = video("Long.Winter.2020.1080p.mkv", date = 3)
+        val held = HomeFeatured.hold(pages(a, b), pages(c, b), recent(b, c))!!
+        assertEquals(listOf(c.id, b.id), held.map { it.item.id })
+        assertEquals(listOf(b.id), HomeFeatured.hold(pages(a, b), pages(b), recent(b))!!.map { it.item.id })
+    }
+
+    @Test
+    fun `nothing is gone while a row is still being read or a fill is deciding`() {
+        val a = video("Night.Train.2019.1080p.mkv", date = 1)
+        val b = video("Quiet.Harbour.2021.1080p.mkv", date = 2)
+        assertEquals(pages(a), HomeFeatured.hold(pages(a), null, recent(b)))
+        assertEquals(listOf(a.id, b.id), HomeFeatured.hold(pages(a), pages(b), recent(loaded = false))!!.map { it.item.id })
+        assertEquals(pages(b), HomeFeatured.hold(null, pages(b), recent(b)))
+    }
+
+    @Test
+    fun `a video is still the same page when the new fill leads with another copy`() {
+        val sd = video("Night.Train.2019.720p.mkv", date = 1)
+        val hd = video("Night.Train.2019.1080p.mkv", date = 2)
+        val held = HomeFeatured.hold(pages(sd), pages(hd), recent(sd, hd))!!
+        assertEquals(listOf(pages(sd).single().key), held.map { it.key })
+    }
 }
