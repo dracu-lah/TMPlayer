@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
 import com.tmplayer.ui.components.Micro
@@ -827,7 +828,7 @@ internal fun BrowseScreen(
                                 chatTitle = { titles[it].orEmpty() },
                                 start = insets.start,
                                 // The safe area the page leaves to Home on a television (see the pane's column).
-                                end = insets.end + if (touch) 0.dp else Tv.SafeH,
+                                end = if (touch) insets.end else Tv.SafeH,
                                 bottom = insets.bottom,
                                 onRowShown = onHomeRowShown,
                                 onRowSeen = onHomeRowSeen,
@@ -903,11 +904,13 @@ internal fun BrowseScreen(
                                 // No Refresh here: History is read off this device and cannot be
                                 // behind, so the button would be one that visibly does nothing.
                                 if (historyHas) {
-                                    HeaderAction(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { startSelecting(null) })
+                                    // Icons alone (named under them in focus), so no chip gives way to them.
+                                    HeaderAction(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { startSelecting(null) }, showLabel = false)
                                     HeaderAction(
                                         label = if (showsWatchLater) s.browseClearWatchLater else s.browseClearHistory,
                                         icon = TmIcons.Delete,
                                         onClick = askClear,
+                                        showLabel = false,
                                     )
                                 }
                             }
@@ -1008,7 +1011,7 @@ internal fun BrowseScreen(
                             }
                             // The top bar names the page; the search line carries its buttons.
                             Spacer(Modifier.height(4.dp))
-                            SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
+                            SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions.takeIf { tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty() }, onFocusChange = { searchRowFocused = it })
                             Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
                         }
                         // Up from the top of the list reaches the chips, and Up again the search.
@@ -1163,7 +1166,7 @@ internal fun BrowseScreen(
         // Left Downloads by the bar: that is a page change too, so the pane arrives.
         val fromDownloads = remember { returnToRail == RailReturn.Downloads }
         // On a television a tab arrives from its own side: Home from the start, the others from the end.
-        val arrives = if (touch) Modifier else Modifier.arrive(tab, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs, first = fromDownloads)
+        val arrives = if (touch) Modifier else Modifier.arrive(tab to LocalPaneVisit.current, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs, first = fromDownloads)
         Box(Modifier.fillMaxSize().padding(top = under).then(arrives)) { GlideVisit(tab) { paneOf(tab) } }
     }
     // Every way to refresh (the pull, the account menu's row, F5 and Ctrl+R, the TV's menu, the screen
@@ -1376,7 +1379,12 @@ internal fun BrowseScreen(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = if (homeShown) 0.dp else Tv.SafeH)
+                    .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = when {
+                        homeShown -> 0.dp
+                        tvSearchOpen -> Tv.SafeH
+                        // With a list's own room for focus, its controls end at the safe area.
+                        else -> Tv.SafeH - Tv.FocusClearance
+                    })
                     // Every page below the bar is clipped at the bar's foot, never drawn up under it.
                     .then(if (underBar) Modifier else Modifier.clipToBounds())
                     // The bar is read first, then this page as one group (WP-90).
@@ -1403,9 +1411,15 @@ internal fun BrowseScreen(
                         pageOpen = details.top != null,
                         account = (state as? UiState.Content)?.value?.account ?: account,
                     )
-                } else {
+                } else if (!tab.isHome) {
                     pane(tab)
                 }
+                // Home stays behind the other tabs, so coming back to it builds nothing.
+                val keptFor = ((state as? UiState.Content)?.value?.account ?: account)?.let { it.username to it.name }
+                val keptContext = LocalContext.current
+                val kids by remember(keptContext) { SettingsStore(keptContext.applicationContext).appLock.map { it.kids } }
+                    .collectAsState(initial = false)
+                com.tmplayer.ui.browse.KeptPane(shown = homeShown, dropKey = keptFor to kids) { pane(BrowseSection.of(BrowseTab.Home)) }
             }
             TvTopBar(
                 nav = tvNav,
@@ -1580,7 +1594,7 @@ focusConfirm = true,
             subtitle = listOf(
                 WatchedWhen.phrase(record.watchedAt, System.currentTimeMillis()),
                 record.chatTitle,
-            ).filter { it.isNotBlank() }.joinToString("  ·  "),
+            ).filter { it.isNotBlank() }.joinToString(DOT_SEPARATOR),
             onDismiss = { watchedMenu = null },
             actions = listOf(
                 MenuAction(s.browsePlayAgain, TmIcons.Play, detail = s.browseFromTheStart) {
@@ -1781,7 +1795,7 @@ private fun ResumeRecord.cardText() = VideoCardText(
     detail = buildString {
         append(L.messages.formatter.clock(positionMs))
         if (remainingMs > 0) {
-            append("  ·  ")
+            append(DOT_SEPARATOR)
             append(L.browseTimeLeft(L.messages.formatter.clock(remainingMs)))
         }
     },
@@ -1849,7 +1863,7 @@ private fun WatchLaterRecord.cardText() = VideoCardText(
         listOfNotNull(
             durationSec.takeIf { it > 0 }?.let { L.messages.formatter.duration(it.toLong()) },
             sizeBytes.takeIf { it > 0 }?.let { L.messages.formatter.size(it) },
-        ).joinToString("  ·  ")
+        ).joinToString(DOT_SEPARATOR)
     },
     chatTitle = chatTitle,
     chatId = chatId,
