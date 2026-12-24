@@ -1742,10 +1742,10 @@
     "pick": "Chọn giúp tôi",
     "pick_another": "Cái khác",
     "read_all": "Đọc tất cả video trong cuộc trò chuyện này",
-    "reading": "Đang đọc: đã được {count}",
+    "read_limit": "Đang hiển thị {count} video mới nhất của bạn.",
     "read_stop": "Dừng",
     "read_wait": "Telegram yêu cầu chậm lại. Sẽ đọc tiếp sau {time}.",
-    "read_limit": "Đang hiển thị {count} video mới nhất của bạn.",
+    "reading": "Đang đọc: đã được {count}",
     "watched_all": "Bạn đã xem hết mọi thứ ở đây."
   },
   "link": {

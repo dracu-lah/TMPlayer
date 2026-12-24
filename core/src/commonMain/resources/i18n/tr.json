@@ -1742,10 +1742,10 @@
     "pick": "Benim için birini seç",
     "pick_another": "Başka biri",
     "read_all": "Bu sohbetteki tüm videoları oku",
-    "reading": "Okunuyor: şu ana kadar {count}",
+    "read_limit": "En yeni {count} videonuz gösteriliyor.",
     "read_stop": "Durdur",
     "read_wait": "Telegram yavaşlamamızı istedi. Okuma {time} sonra sürecek.",
-    "read_limit": "En yeni {count} videonuz gösteriliyor.",
+    "reading": "Okunuyor: şu ana kadar {count}",
     "watched_all": "Buradaki her şeyi izlediniz."
   },
   "link": {

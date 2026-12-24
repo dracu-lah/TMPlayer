@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -68,6 +69,8 @@ fun PickCard(
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             val first = remember { FocusRequester() }
             LaunchedEffect(item == null) {
+                // The dialog's buttons are not laid out on its first frame: asked then, the remote is left on nothing.
+                withFrameNanos { }
                 val _ = runCatching { first.requestFocus() }
             }
             Column(

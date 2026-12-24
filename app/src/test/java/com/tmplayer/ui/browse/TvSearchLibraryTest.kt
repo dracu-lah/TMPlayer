@@ -82,6 +82,8 @@ class TvSearchLibraryTest {
     private fun open() {
         FormFactor.override(true)
         Motion.reduced = true
+        // A television is out of touch mode in every window, the pick card's dialog too.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val browse = LibraryBrowse(open = { _, message -> videos.firstOrNull { it.messageId == message } })
         rule.setContent {
             TMPlayerTheme {

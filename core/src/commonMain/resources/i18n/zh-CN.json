@@ -1742,10 +1742,10 @@
     "pick": "帮我挑一个",
     "pick_another": "换一个",
     "read_all": "读取此聊天中的所有视频",
-    "reading": "正在读取：已读 {count} 个",
+    "read_limit": "正在显示最新的 {count} 个视频。",
     "read_stop": "停止",
     "read_wait": "Telegram 要求放慢速度。{time} 后继续读取。",
-    "read_limit": "正在显示最新的 {count} 个视频。",
+    "reading": "正在读取：已读 {count} 个",
     "watched_all": "这里的内容你都看过了。"
   },
   "link": {

@@ -1742,10 +1742,10 @@
     "pick": "Wybierz za mnie",
     "pick_another": "Inne",
     "read_all": "Wczytaj wszystkie wideo z tego czatu",
-    "reading": "Wczytywanie: dotąd {count}",
+    "read_limit": "Pokazywane są najnowsze wideo: {count}.",
     "read_stop": "Zatrzymaj",
     "read_wait": "Telegram prosi, by zwolnić. Wczytywanie ruszy dalej za {time}.",
-    "read_limit": "Pokazywane są najnowsze wideo: {count}.",
+    "reading": "Wczytywanie: dotąd {count}",
     "watched_all": "Wszystko tutaj masz już obejrzane."
   },
   "link": {

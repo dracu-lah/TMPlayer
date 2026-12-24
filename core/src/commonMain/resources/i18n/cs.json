@@ -1742,10 +1742,10 @@
     "pick": "Vyber za mě",
     "pick_another": "Jiné",
     "read_all": "Načíst všechna videa v tomto chatu",
-    "reading": "Načítání: zatím {count}",
+    "read_limit": "Zobrazují se nejnovější videa: {count}.",
     "read_stop": "Zastavit",
     "read_wait": "Telegram žádá o zpomalení. Načítání bude pokračovat za {time}.",
-    "read_limit": "Zobrazují se nejnovější videa: {count}.",
+    "reading": "Načítání: zatím {count}",
     "watched_all": "Viděli jste tu už všechno."
   },
   "link": {

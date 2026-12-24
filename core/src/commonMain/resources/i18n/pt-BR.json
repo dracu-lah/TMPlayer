@@ -1742,10 +1742,10 @@
     "pick": "Escolha um para mim",
     "pick_another": "Outro",
     "read_all": "Ler todos os vídeos desta conversa",
-    "reading": "Lendo: {count} até agora",
+    "read_limit": "Mostrando seus {count} vídeos mais recentes.",
     "read_stop": "Parar",
     "read_wait": "O Telegram pediu para ir mais devagar. A leitura continua em {time}.",
-    "read_limit": "Mostrando seus {count} vídeos mais recentes.",
+    "reading": "Lendo: {count} até agora",
     "watched_all": "Você já assistiu a tudo aqui."
   },
   "link": {

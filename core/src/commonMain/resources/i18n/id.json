@@ -1742,10 +1742,10 @@
     "pick": "Pilihkan untuk saya",
     "pick_another": "Yang lain",
     "read_all": "Baca semua video di chat ini",
-    "reading": "Membaca: sejauh ini {count}",
+    "read_limit": "Menampilkan {count} video terbaru Anda.",
     "read_stop": "Berhenti",
     "read_wait": "Telegram meminta memperlambat. Pembacaan dilanjutkan dalam {time}.",
-    "read_limit": "Menampilkan {count} video terbaru Anda.",
+    "reading": "Membaca: sejauh ini {count}",
     "watched_all": "Semua di sini sudah Anda tonton."
   },
   "link": {

@@ -1742,10 +1742,10 @@
     "pick": "Such mir eins aus",
     "pick_another": "Ein anderes",
     "read_all": "Alle Videos in diesem Chat einlesen",
-    "reading": "Wird gelesen: bisher {count}",
+    "read_limit": "Angezeigt werden deine neuesten {count} Videos.",
     "read_stop": "Anhalten",
     "read_wait": "Telegram bittet, langsamer zu machen. Weiter geht es in {time}.",
-    "read_limit": "Angezeigt werden deine neuesten {count} Videos.",
+    "reading": "Wird gelesen: bisher {count}",
     "watched_all": "Du hast hier alles gesehen."
   },
   "link": {
