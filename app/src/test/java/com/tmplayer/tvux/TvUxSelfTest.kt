@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -315,6 +317,25 @@ class TvUxSelfTest {
         }
         ux.safeArea()
         assertEquals(listOf("safeArea" to "Edge"), ux.rules())
+    }
+
+    @Test
+    fun `the next row of a list that goes on passes safeArea, the last row in the margin fails`() {
+        var rows by mutableStateOf(20)
+        val ux = show(padded = false) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 100.dp)) {
+                items(rows) { Button("Row $it", modifier = Modifier.height(105.dp)) }
+            }
+        }
+        // Row 4 ends at 525 dp of 540: the next row of a list that goes on. Row 0 stands in the top margin.
+        ux.safeArea()
+        assertEquals(listOf("safeArea" to "Row 0"), ux.rules())
+        // Five rows end the list there: nothing more to scroll to.
+        rows = 5
+        ux.settle()
+        ux.findings.clear()
+        ux.safeArea()
+        assertEquals(listOf("safeArea" to "Row 0", "safeArea" to "Row 4"), ux.rules())
     }
 
     @Test

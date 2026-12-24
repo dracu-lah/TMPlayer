@@ -48,6 +48,7 @@ import com.tmplayer.ui.browse.SeriesWatch
 import com.tmplayer.ui.browse.TouchNav
 import com.tmplayer.ui.browse.TvSearchScreen
 import com.tmplayer.ui.components.UiState
+import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.downloads.DownloadsScreen
 import com.tmplayer.ui.lock.ProfilesGate
 import com.tmplayer.ui.profiles.ProfileKit
@@ -161,7 +162,7 @@ class TvUxChecklistTest(private val screen: String) {
 
         ux.entryFocus()
         ux.labelled()
-        ux.targets()
+        ux.targets(compact = spec.compact)
         ux.safeArea()
         if (ring != Color.Unspecified) ux.ringAgainstArt(ring, dark)
 
@@ -222,6 +223,8 @@ internal class Screen(
     val column: String? = null,
     val longList: Boolean = false,
     val actions: List<String> = emptyList(),
+    /** Controls a decision of the user holds at the compact 40 dp height. */
+    val compact: List<String> = emptyList(),
     val openers: List<String> = emptyList(),
     val missing: String? = null,
     val prepare: (TvUxChecklist) -> Unit = {},
@@ -346,12 +349,20 @@ internal val SCREENS: List<Screen> = listOf(
             )
         }
     }),
-    Screen("downloads", column = TILE, longList = true, content = { { DownloadsScreen(onPlay = {}, onBack = {}) } }),
+    Screen(
+        "downloads", column = TILE, longList = true,
+        // User, 2026-12-22, T-7 ("page still too big ... 48 dp pills"): tabs at the compact pill height, storage one
+        // line of about 40 dp.
+        compact = listOf(L.downloadsTabDownloading, L.downloadsOnThisDevice, L.storageUsageTitle),
+        // As the app shell hosts it: below the top bar (TvBarShell).
+        content = { { Box(Modifier.fillMaxSize().padding(top = com.tmplayer.ui.browse.TV_BAR_HEIGHT)) { DownloadsScreen(onPlay = {}, onBack = {}) } } },
+    ),
     Screen("tvSearch", column = TILE, longList = true, content = {
         val groups = (1L..15L).map { ResultGroup(key = "g$it", copies = listOf(media(it, "Night Harbour Part $it"))) }
         val state = GlobalSearchState(query = GlobalSearch.parse("night harbour"), groups = groups);
         {
-            Column(Modifier.fillMaxSize().padding(top = com.tmplayer.ui.browse.TV_BAR_HEIGHT, end = com.tmplayer.ui.theme.Tv.SafeH)) {
+            // As BrowseScreen hosts it: below the bar, the page dropping a held arrow's stale repeats.
+            Column(Modifier.fillMaxSize().padding(top = com.tmplayer.ui.browse.TV_BAR_HEIGHT, end = com.tmplayer.ui.theme.Tv.SafeH).dropStaleArrowRepeats()) {
                 TvSearchScreen(
                     state = state, text = "night harbour", onText = {}, onSubmit = {}, chats = emptyList(), favourites = emptySet(),
                     recentSearches = emptyList(), suggestions = emptyList(), progress = { null }, onOpenChat = {}, onOpenGroup = {},

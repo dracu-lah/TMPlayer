@@ -11,6 +11,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnitType
+import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.FocusContrast
 import com.tmplayer.ui.theme.FocusStyle
 import com.tmplayer.ui.theme.contrastRatio
@@ -369,22 +372,28 @@ class TvUxChecklist(
         return all.ifEmpty { listOf(activity.window.decorView) }
     }
 
+    private fun takesFocus(window: View): Boolean =
+        ((window.layoutParams as? android.view.WindowManager.LayoutParams)?.flags ?: 0) and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
+
     /** A key to the window on top, as the system sends it to the focused window: a dialog's keys go to the dialog. */
     private fun send(event: KeyEvent) {
         // A tip (FocusTip, a one-time hint) is a popup that cannot take the focus: the system sends the key
         // past it to the window under, so the top window here is the topmost one that can.
         val all = windows()
-        val top = all.lastOrNull { ((it.layoutParams as? android.view.WindowManager.LayoutParams)?.flags ?: 0) and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0 } ?: all.last()
+        val top = all.lastOrNull(::takesFocus) ?: all.last()
         if (top === activity.window.decorView) activity.dispatchKeyEvent(event) else top.dispatchKeyEvent(event)
     }
 
-    /** Every window as drawn now, each at its place on the screen. */
-    fun frame(): Frame {
+    /**
+     * Every window as drawn now, each at its place on the screen. Without [tips] the windows that cannot take
+     * the focus are left out: a tip naming the neighbour or the neutral node is no growth of the node measured.
+     */
+    fun frame(tips: Boolean = true): Frame {
         val root = activity.window.decorView
         val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val origin = IntArray(2).also { root.getLocationOnScreen(it) }
-        for (w in windows()) {
+        for (w in windows().filter { tips || it === root || takesFocus(it) }) {
             val at = IntArray(2).also { w.getLocationOnScreen(it) }
             canvas.save()
             canvas.translate((at[0] - origin[0]).toFloat(), (at[1] - origin[1]).toFloat())
@@ -402,7 +411,10 @@ class TvUxChecklist(
         if (on.size != 1) add("entryFocus", if (on.isEmpty()) "screen" else on.joinToString(" + ") { nameOf(it) }, "${on.size} focused nodes on arrival, want exactly 1")
     }
 
-    /** safeArea: every node fully drawn (not a peek) sits inside 48 dp across and 27 dp down. */
+    /**
+     * safeArea: every node fully drawn (not a peek) sits inside 48 dp across and 27 dp down. Three things may
+     * stand in the margin, each by a later decision: see [avatarRing], [nextRow] and [rowGround].
+     */
     fun safeArea(h: Float = 48f, v: Float = 27f) {
         val w = activity.window.decorView.width.toFloat(); val hgt = activity.window.decorView.height.toFloat()
         val inside = Rect(dp(h) - 1f, dp(v) - 1f, w - dp(h) + 1f, hgt - dp(v) + 1f)
@@ -415,17 +427,50 @@ class TvUxChecklist(
             if (b.width >= w - 2f && b.height >= hgt - 2f) continue
             if (b.left < inside.left || b.top < inside.top || b.right > inside.right || b.bottom > inside.bottom) {
                 val name = nameOf(n)
+                if (avatarRing(name, b, inside) || nextRow(n, b, inside) || rowGround(n, b, inside)) continue
                 if (seen.add(name)) add("safeArea", name, "at ${rectDp(b)} dp, outside the ${h.toInt()} x ${v.toInt()} dp safe area")
             }
         }
     }
 
-    /** targets: every focusable's focus rect is at least [min] dp tall. */
-    fun targets(minDp: Float = 48f) {
+    /**
+     * The account's picture: its disc stands on the 48 dp line and its 48 dp focus rect, with the ring, 4 dp
+     * before it (tv-hero-2026-12-22.md, "Start edge": "The focus ring may stand in the margin").
+     */
+    private fun avatarRing(name: String, b: Rect, inside: Rect): Boolean =
+        name == L.navAccount && b.left >= inside.left - dp(4f) && b.top >= inside.top && b.right <= inside.right && b.bottom <= inside.bottom
+
+    /**
+     * The next tile or row of a list that goes on, crossing the far edge only while the remote is elsewhere
+     * (user, 2026-12-23, ST-1: the list runs to the safe edge and the next row shows, "so the page plainly goes
+     * on"). The remote on it scrolls it in, so a focused one is still held to the edge.
+     */
+    private fun nextRow(n: SemanticsNode, b: Rect, inside: Rect): Boolean {
+        if (n.config.getOrNull(SemanticsProperties.Focused) == true || b.left < inside.left || b.top < inside.top) return false
+        fun goesOn(key: SemanticsPropertyKey<ScrollAxisRange>) = generateSequence(n.parent) { it.parent }
+            .mapNotNull { it.config.getOrNull(key) }.any { it.value() < it.maxValue() }
+        val down = b.bottom <= inside.bottom || goesOn(SemanticsProperties.VerticalScrollAxisRange)
+        val along = b.right <= inside.right || goesOn(SemanticsProperties.HorizontalScrollAxisRange)
+        return down && along
+    }
+
+    /**
+     * A full width list row's ground bleeds its own 12 dp padding into both margins, so its picture stands on
+     * 48 dp (tv-motion-ui-2026-12-22.md, History and Lists rows: "48, the focus ground bleeds").
+     */
+    private fun rowGround(n: SemanticsNode, b: Rect, inside: Rect): Boolean =
+        n.config.contains(SemanticsProperties.Focused) && b.width >= inside.width && b.top >= inside.top && b.bottom <= inside.bottom &&
+            b.left >= inside.left - dp(12f) && b.right <= inside.right + dp(12f) &&
+            generateSequence(n.parent) { it.parent }.any { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+
+    /** targets: every focusable's focus rect is at least [minDp] dp tall; the [compact] ones at least 40. */
+    fun targets(minDp: Float = 48f, compact: List<String> = emptyList()) {
         for (n in focusables()) {
             if (clipped(n)) continue
             val hDp = n.size.height / density
-            if (hDp + 0.5f < minDp) add("targets", nameOf(n), "focus rect ${"%.1f".format(hDp)} dp tall, want $minDp")
+            val name = nameOf(n)
+            val want = if (compact.any { name.startsWith(it) }) 40f else minDp
+            if (hDp + 0.5f < want) add("targets", name, "focus rect ${"%.1f".format(hDp)} dp tall, want $want")
         }
     }
 
@@ -542,11 +587,11 @@ class TvUxChecklist(
             if (!focus(other)) { skipped += "${nameOf(node)}: its neighbour ${nameOf(other)} refused the focus"; return }
             val before = focusables().associate { it.id to layoutRect(it) }
             val restNode = current(node) ?: return
-            val rest = frame()
+            val rest = frame(tips = false)
             if (!focus(restNode)) { skipped += "${nameOf(restNode)}: refused the focus back"; return }
             val after = focusables().associate { it.id to layoutRect(it) }
             val focusedNode = current(node) ?: return
-            val focusedFrame = frame()
+            val focusedFrame = frame(tips = false)
             val name = nameOf(focusedNode)
             val otherBefore = before[other.id]; val otherAfter = after[other.id]
             if (otherBefore == null || otherAfter == null) { skipped += "$name: its neighbour left the tree"; return }
@@ -601,7 +646,7 @@ class TvUxChecklist(
                 if (far != null && focus(far)) {
                     val still = current(node)?.let { layoutRect(it) }
                     if (still != null && (still.center - restRect.center).getDistance() <= tol) {
-                        baseline = frame()
+                        baseline = frame(tips = false)
                         skipNow = layoutRect(current(far) ?: far).inflate(dp(1f))
                     }
                 }
