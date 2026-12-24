@@ -87,7 +87,7 @@ class BackupCoverageTest {
         "support_note_seen",
         // Which video each starred chat had at the last new videos check, and whether the offer
         // after a star was made: this account on this device, started afresh on another.
-        "new_video_seen", "new_video_offered",
+        "new_video_seen", "new_video_offered", "new_video_waiting", "episode_alert_waiting",
         // The star rung's bookkeeping (CP76), with the support card's above.
         "support_star_asked_at", "support_starred",
         // What the CP76 notifications already said and where each chat check got to: this

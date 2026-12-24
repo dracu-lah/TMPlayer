@@ -191,6 +191,8 @@ data class MediaPage(
      * opens: listed apart, so a chat of ZIPs does not read as an empty one.
      */
     val archives: List<ArchiveFile> = emptyList(),
+    /** One of the searches this page asked failed: newer videos than these may be missing. */
+    val partial: Boolean = false,
 )
 
 /**

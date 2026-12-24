@@ -1,7 +1,6 @@
 package com.tmplayer.data
 
 import com.tmplayer.i18n.L
-import com.tmplayer.platform.Logger
 import dev.g000sha256.tdl.TdlClient
 import kotlinx.coroutines.flow.first
 
@@ -13,7 +12,7 @@ import kotlinx.coroutines.flow.first
  *
  * A show is under way when Continue watching holds one of its episodes, or one is marked watched
  * ([shows]). The chats read are those the shows were watched in and the starred ones, at most
- * [MAX_CHATS], each a page of its newest videos, as [NewVideoAlerts] reads them. What is new is
+ * [MAX_CHATS] a check ([NewestSince.round]), each read back to the last check ([NewestSince]), as [NewVideoAlerts] reads them. What is new is
  * per chat ([Diff.seen]): a chat seen for the first time only sets its mark. An episode counts
  * when it is past the furthest one watched in its season, or in a later season, and has not been
  * announced before ([toldKey]), so the same episode posted in two chats is said once. The kids lock
@@ -27,8 +26,6 @@ object EpisodeAlerts {
 
     /** How many announced episodes are remembered. */
     const val TOLD_LIMIT = 96
-
-    private const val TAG = "EpisodeAlerts"
 
     /** A video the viewer has started or watched, as the records keep it. */
     data class Watching(val chatId: Long, val fileName: String?, val title: String, val caption: String?)
@@ -165,25 +162,32 @@ object EpisodeAlerts {
         val starred = KidsLock.favourites(settings.favorites.first(), allowed)
         val chats = (shows.values.flatMap { it.chats } + starred).distinct()
             .filter { KidsLock.allows(allowed, it) }
-            .take(MAX_CHATS)
         val repository = ChatRepository(td)
-        val latest = HashMap<Long, List<MediaItem>>()
+        val seen = settings.episodeSeenNow()
         val titles = HashMap<Long, String>()
-        for (chatId in chats) {
-            runCatchingCancellable {
-                titles[chatId] = td.getChat(chatId).valueOrNull?.title.orEmpty()
-                latest[chatId] = repository.mediaPage(chatId, pageSize = PAGE).items
-            }.onFailure { Logger.w(TAG, "chat not checked: ${it.message}") }
-        }
+        val round = NewestSince.round(
+            chats = chats,
+            marks = seen,
+            waiting = settings.episodeWaitingNow(),
+            max = MAX_CHATS,
+            lastId = { chatId ->
+                val chat = td.getChat(chatId).valueOrNull
+                titles[chatId] = chat?.title.orEmpty()
+                chat?.lastMessage?.id
+            },
+            first = { it in starred },
+        ) { chatId, mark -> NewestSince.read(repository, chatId, mark, PAGE) }
+        val latest = round.latest
         // A clip does not ping: the alerts keep a floor of their own (SizeFilter.NOTIFY_MIN).
         val min = SizeFilter.notifyMin(settings.minSizeBytes.first())
         val max = settings.maxSizeBytes.first()
         val told = settings.episodeToldNow()
-        val diff = diff(chats, shows, settings.episodeSeenNow(), latest, titles, told.toSet()) {
+        val diff = diff(chats, shows, seen, latest, titles, told.toSet()) {
             SizeFilter.matches(it.sizeBytes, min, max)
         }
-        // Only the chats read this time keep marks: one no longer watched or starred starts afresh.
+        // Only chats still watched or starred keep marks: one that is not starts afresh.
         settings.setEpisodeSeen(diff.seen)
+        settings.setEpisodeWaiting(round.waiting)
         if (diff.found.isNotEmpty()) {
             val fresh = diff.found.map { toldKey(it.show.key, it.season, it.episode) }
             settings.setEpisodeTold((fresh + told).distinct().take(TOLD_LIMIT))

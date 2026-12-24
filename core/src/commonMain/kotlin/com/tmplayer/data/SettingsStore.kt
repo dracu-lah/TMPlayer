@@ -301,6 +301,7 @@ private val SUPPORT_NOTE_SEEN = booleanPreferencesKey("support_note_seen")
 private val NEW_VIDEO_ALERTS = booleanPreferencesKey("new_video_alerts")
 private val NEW_VIDEO_OFFERED = booleanPreferencesKey("new_video_offered")
 private val NEW_VIDEO_SEEN = stringPreferencesKey("new_video_seen")
+private val NEW_VIDEO_WAITING = stringPreferencesKey("new_video_waiting")
 // "Sponsor reminders", the notification's switch. The device's, like the counters.
 private val SPONSOR_REMINDERS = booleanPreferencesKey("sponsor_reminders")
 // The sponsor flow's shared clock (2026-12-07), all the device's: which "Remind me" step the viewer
@@ -329,6 +330,7 @@ private val NOTIFY_LOW_STORAGE = booleanPreferencesKey("notify_low_storage")
 private val NOTIFY_PIECES = booleanPreferencesKey("notify_pieces")
 private val NOTIFY_UPDATE = booleanPreferencesKey("notify_update")
 private val EPISODE_SEEN = stringPreferencesKey("episode_alert_seen")
+private val EPISODE_WAITING = stringPreferencesKey("episode_alert_waiting")
 private val EPISODE_TOLD = stringPreferencesKey("episode_alert_told")
 private val LOW_STORAGE_ALERT = stringPreferencesKey("low_storage_alert")
 private val PIECE_GAPS = stringPreferencesKey("piece_gaps")
@@ -3131,6 +3133,15 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it[NEW_VIDEO_SEEN] = NewVideoAlerts.encode(seen) }
     }
 
+    /** Starred chats with something new that the last check had no room for, first in line. */
+    suspend fun newVideoWaitingNow(): List<Long> = chatIds(prefs.data.first()[NEW_VIDEO_WAITING])
+
+    suspend fun setNewVideoWaiting(chats: List<Long>) {
+        prefs.edit { it[NEW_VIDEO_WAITING] = chats.joinToString(";") }
+    }
+
+    private fun chatIds(text: String?): List<Long> = text.orEmpty().split(';').mapNotNull(String::toLongOrNull)
+
     // ---- the notifications that help (CP76) -------------------------------------------------
 
     private fun noticeKey(notice: Notice): Preferences.Key<Boolean> = when (notice) {
@@ -3173,6 +3184,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setEpisodeSeen(seen: Map<Long, Long>) {
         prefs.edit { it[EPISODE_SEEN] = NewVideoAlerts.encode(seen) }
+    }
+
+    /** The same as [newVideoWaitingNow] for the episode check. */
+    suspend fun episodeWaitingNow(): List<Long> = chatIds(prefs.data.first()[EPISODE_WAITING])
+
+    suspend fun setEpisodeWaiting(chats: List<Long>) {
+        prefs.edit { it[EPISODE_WAITING] = chats.joinToString(";") }
     }
 
     /** The episodes already announced ([EpisodeAlerts.toldKey]), newest first. */

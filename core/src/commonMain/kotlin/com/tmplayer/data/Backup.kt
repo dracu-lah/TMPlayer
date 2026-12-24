@@ -460,6 +460,27 @@ object Backups {
     // ---- reading ----------------------------------------------------------------------------
 
     /**
+     * The newer of two backups' texts by the date inside them; one that is no backup loses to one
+     * that is, and with only one there it is that one, whatever it holds.
+     */
+    fun newer(first: String?, second: String?): String? {
+        if (first == null) return second
+        if (second == null) return first
+        val other = createdAtOf(second) ?: return first
+        val mine = createdAtOf(first) ?: return second
+        return if (other > mine) second else first
+    }
+
+    private fun createdAtOf(text: String): Long? {
+        val root = try {
+            JSONObject(text)
+        } catch (_: JSONException) {
+            return null
+        }
+        return if (root.optString("format") == FORMAT) root.optLong("createdAt", 0L) else null
+    }
+
+    /**
      * Reads a file. Anything malformed inside a well formed backup (an entry missing its ids, a
      * setting of the wrong kind) is skipped on its own; the rest of the file still restores.
      */
