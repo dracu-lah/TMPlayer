@@ -5466,6 +5466,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     // ---- backup -----------------------------------------------------------------------------
 
+    /** Fires on every write, for [SyncWatch]. */
+    val changes: Flow<Any> get() = prefs.data
+
     /** Every stored value under its stored name, for [Backups.collect] and [Backups.plan]. */
     suspend fun rawEntries(): Map<String, Any> {
         liveResume.awaitFolded()

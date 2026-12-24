@@ -285,6 +285,7 @@ class SyncHearingTest {
             if (own == shared.lists || (echo && !ears.mayWrite())) return
             shared.lists = own.toSet()
             writes++
+            scheduler.wrote()
             if (echo) ears.echoWrote()
             val stamp = "$name$writes"
             val content = shared.content(stamp)
@@ -323,6 +324,31 @@ class SyncHearingTest {
         assertEquals("reads go on", reads, phone.reads + tv.reads)
         assertEquals("writes go on", writes, phone.writes + tv.writes)
         assertTrue("$writes", writes <= 3)
+    }
+
+    @Test
+    fun changesInTurnAndAtTheSameMomentAllArriveAndBothGoQuiet() = runTest {
+        val (phone, tv) = pair(this, restless = false)
+        for (i in 1..4) {
+            val device = if (i % 2 == 0) tv else phone
+            device.own += "turn$i"
+            device.scheduler.ask(SyncScheduler.Why.Settled)
+            advanceTimeBy(45_000)
+        }
+        phone.own += "same-phone"
+        tv.own += "same-tv"
+        phone.scheduler.ask(SyncScheduler.Why.Settled)
+        tv.scheduler.ask(SyncScheduler.Why.Settled)
+        advanceTimeBy(10 * minute)
+        val all = setOf("turn1", "turn2", "turn3", "turn4", "same-phone", "same-tv")
+        assertTrue("phone ${phone.own}", phone.own.containsAll(all))
+        assertTrue("tv ${tv.own}", tv.own.containsAll(all))
+        val reads = phone.reads + tv.reads
+        val writes = phone.writes + tv.writes
+        advanceTimeBy(60 * minute)
+        assertEquals("reads go on", reads, phone.reads + tv.reads)
+        assertEquals("writes go on", writes, phone.writes + tv.writes)
+        assertTrue("$writes", writes <= 8)
     }
 
     @Test

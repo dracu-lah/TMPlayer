@@ -246,6 +246,9 @@ class WatchedStore(private val store: DataStore<Preferences>) {
         }
     }
 
+    /** Fires on every write (marks, Watch later, lists), for [SyncWatch]. */
+    val changes: Flow<Any> get() = store.data
+
     /** Every stored mark under its stored name, for [Backups]. */
     suspend fun rawEntries(): Map<String, Any> = store.data.first().asMap().mapKeys { it.key.name }
 
