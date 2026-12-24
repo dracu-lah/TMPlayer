@@ -11,7 +11,7 @@ import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { t } from '../../i18n'
 import { Icon } from '../../ui/Icon'
 import { arrowKeys } from '../../ui/arrows'
-import { dot } from '../../ui/dot'
+import { dot, factsLine } from '../../ui/dot'
 import { form } from '../../form'
 import { chooseCopyOf } from '../../copies'
 import { shortLength, size } from '../VideoList'
@@ -99,7 +99,7 @@ export function VersionsPicker(props: { target: PickerTarget | null; onClose: ()
                                         <button type="button" role="option" class="versions-option" aria-selected={same(v.item, now().playing)} onClick={() => pick(v)}>
                                             <span class="versions-text">
                                                 <span class="versions-label">{v.label}</span>
-                                                <span class="muted small">{detail(v)}</span>
+                                                <span class="muted small">{factsLine(detail(v))}</span>
                                             </span>
                                             <Show when={same(v.item, now().playing)}>
                                                 <Icon icon={Tick02Icon} size={22} />

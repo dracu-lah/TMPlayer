@@ -12,6 +12,7 @@ import { t } from '../i18n'
 import { addedShows, settings, starredIds } from '../store'
 import { Icon, type IconData } from '../ui/Icon'
 import { isMac } from '../ui/shellKeys'
+import { factsLine } from '../ui/dot'
 import { askOf } from './posters'
 import { CardArt, detailPath, tileCard, watchPath } from './VideoList'
 import { ChatPicture } from './ChatPicture'
@@ -387,7 +388,7 @@ function PaletteLine(props: { row: Row; on: boolean; onHover: () => void; onPick
                         </span>
                         <span class="palette-text">
                             <span class="palette-label palette-title">{card.title}</span>
-                            <span class="palette-sub">{card.facts}</span>
+                            <span class="palette-sub">{factsLine(card.facts)}</span>
                         </span>
                     </>
                 )
