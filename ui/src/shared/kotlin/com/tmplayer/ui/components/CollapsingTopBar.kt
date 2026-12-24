@@ -47,9 +47,6 @@ const val COLLAPSING_TOP_BAR_HAIRLINE_TAG = "collapsing-top-bar-hairline"
 
 /** Defaults for [CollapsingTopBar]. */
 object CollapsingTopBarDefaults {
-    /** Opacity of the surface ground once the art has scrolled past. */
-    const val SurfaceAlpha = 0.92f
-
     /** Gap between the floating Back button's trailing edge and the title text. */
     val TitleGap = 12.dp
 
@@ -62,8 +59,8 @@ object CollapsingTopBarDefaults {
  * floating Back button stays in its own layer above it.
  *
  * The bar's content band is [FloatingChrome.Bar] (`56.dp`) tall, padded below the status bar and
- * horizontal cutouts when [applyStatusInsets] is true, over a [Tone.surface] ground at
- * [CollapsingTopBarDefaults.SurfaceAlpha] and a 1 dp bottom hairline in [Tone.outline]. When hidden
+ * horizontal cutouts when [applyStatusInsets] is true, over a whole [Tone.surface] ground (a
+ * bright title logo showed through one that was not quite) and a 1 dp bottom hairline in [Tone.outline]. When hidden
  * (`!visible` and faded to `0f`), pointer interception and semantics are turned off so the art
  * beneath takes touches and screen readers ignore the bar.
  */
@@ -76,8 +73,6 @@ fun CollapsingTopBar(
     insets: WindowInsets? = null,
     startClearance: Dp = CollapsingTopBarDefaults.StartClearance,
     endClearance: Dp = FloatingChrome.Inset,
-    /** The ground's opacity; whole on a short page, where a button under it read as part of the bar. */
-    surfaceAlpha: Float = CollapsingTopBarDefaults.SurfaceAlpha,
 ) {
     val motionAllowed = rememberMotionAllowed()
     val targetAlpha = if (visible) 1f else 0f
@@ -129,7 +124,7 @@ fun CollapsingTopBar(
                 } else {
                     Modifier
                         .testTag(COLLAPSING_TOP_BAR_TAG)
-                        .background(Tone.surface.copy(alpha = surfaceAlpha))
+                        .background(Tone.surface)
                         .then(
                             if (visible) {
                                 Modifier.pointerInput(Unit) { detectTapGestures { } }

@@ -251,7 +251,6 @@ fun MediaDetailScreen(
                         com.tmplayer.ui.components.FloatingChrome.Inset
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
-                    surfaceAlpha = if (wide) 1f else com.tmplayer.ui.components.CollapsingTopBarDefaults.SurfaceAlpha,
                 )
             }
             // Sideways the round buttons stand on the bar's centre line, as on the wide page.
