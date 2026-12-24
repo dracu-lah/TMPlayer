@@ -237,6 +237,7 @@ test('a whole folder is added, keeps its new chats and a rename, and stops once 
     await noSizeFloor(page)
     // Picked, with a chat the folder does not hold.
     await page.goto('/added-chats')
+    await page.getByRole('switch', { name: /All chats/ }).click()
     await page.getByRole('checkbox', { name: 'Test Shows' }).check()
     await page.getByRole('button', { name: 'Done' }).click()
     await page.goto('/folder/2')
@@ -269,4 +270,53 @@ test('a whole folder is added, keeps its new chats and a rename, and stops once 
     await page.reload()
     await expect(page.getByText('none added yet')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText('is another folder now')).toHaveCount(0)
+})
+
+test('Select all leaves a followed chat to its folder, Clear unticks it, and it stays out after a reload', async ({ page, context }) => {
+    await fakeCase(context, 'folders')
+    await noSizeFloor(page)
+    // Picked with nothing of the folder, then the folder added whole.
+    await page.goto('/added-chats')
+    await page.getByRole('switch', { name: /All chats/ }).click()
+    await page.getByRole('checkbox', { name: 'Test Shows' }).check()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.goto('/folder/2')
+    await page.getByRole('button', { name: 'Add folder' }).click()
+    const whole = page.getByRole('switch', { name: /Whole folder/ })
+    await expect(whole).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+    const followed = page.getByRole('checkbox', { name: 'Test Clips' })
+    const done = () => page.getByRole('button', { name: /^(Done|Save with no chats)$/ }).click()
+    const all = page.getByRole('button', { name: 'Select all' })
+    const confirm = page.getByRole('dialog').getByRole('button', { name: 'Select all' })
+
+    // Select all, then the folder off: the followed chat was never a pick.
+    await page.goto('/added-chats')
+    await expect(followed).toBeChecked({ timeout: 20_000 })
+    await all.click()
+    if (await confirm.isVisible()) await confirm.click()
+    await done()
+    await page.goto('/folder/2')
+    await whole.click()
+    await expect(whole).toHaveAttribute('aria-checked', 'false', { timeout: 20_000 })
+    await page.goto('/added-chats')
+    await expect(page.getByRole('checkbox', { name: 'Test Shows' })).toBeChecked({ timeout: 20_000 })
+    await expect(followed).not.toBeChecked()
+
+    // Followed again, then Clear: everything unticked, at once and after a reload.
+    await page.goto('/folder/2')
+    await whole.click()
+    await expect(whole).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+    await page.goto('/added-chats')
+    await expect(followed).toBeChecked({ timeout: 20_000 })
+    if (await all.isVisible()) {
+        await all.click()
+        if (await confirm.isVisible()) await confirm.click()
+    }
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(followed).not.toBeChecked()
+    await done()
+    await page.reload()
+    await page.goto('/added-chats')
+    await expect(page.getByRole('checkbox', { name: 'Test Shows' })).not.toBeChecked({ timeout: 20_000 })
+    await expect(followed).not.toBeChecked()
 })
