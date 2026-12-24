@@ -81,6 +81,7 @@ export function Chats() {
         return [...gate].some((id) => !here.has(id))
     }
     const [archived] = createResource(archiveWanted, () => call('archivedChats', []) as Promise<ChatItem[]>)
+    const allCount = () => (chats.loading && !chats() ? undefined : main().length + (archived.error ? 0 : (archived() ?? []).filter((c) => addedShows(c.id)).length))
     const list = () => {
         if (folder()) return (inFolder()?.chats ?? []).filter((c) => addedShows(c.id))
         const extra = archived.error ? [] : (archived() ?? []).filter((c) => addedShows(c.id))
@@ -145,7 +146,7 @@ export function Chats() {
     return (
         <div classList={{ 'folder-layout': choices().length > 0 }}>
             <Show when={choices().length}>
-                <FolderPicker folders={choices()} chosen={folder()} />
+                <FolderPicker folders={choices()} chosen={folder()} all={allCount()} />
             </Show>
             <div class="folder-layout-page">
             <div class="list-head">

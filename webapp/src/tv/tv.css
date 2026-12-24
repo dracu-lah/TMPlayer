@@ -566,8 +566,12 @@ html[data-form=tv] .folder-glyphs, html[data-form=tv] .folder-hues { gap: calc(v
 html[data-form=tv] .folder-cell { min-height: calc(var(--dp) * 56); transition: transform var(--focus-in) var(--settle); }
 html[data-form=tv] .folder-icons .folder-cell > svg { width: calc(var(--dp) * 32); height: calc(var(--dp) * 32); }
 html[data-form=tv] .folder-dot { width: calc(var(--dp) * 36); height: calc(var(--dp) * 36); }
-html[data-form=tv][data-tv-keys] .folder-cell:focus { outline: none; background: var(--text); transform: scale(1.12); }
+html[data-form=tv][data-tv-keys] .folder-cell:focus { outline: none; background: var(--fg); transform: scale(1.12); }
 html[data-form=tv][data-tv-keys] .folder-glyphs .folder-cell:focus { color: var(--bg); }
+
+/* The sheets of rows (Add a folder, Choose channels, Rename row): read from a couch. */
+html[data-form=tv] .home-channels .set-title { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 22); }
+html[data-form=tv] .home-channels .set-sub { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); }
 
 /* Chats' folders as the TV's rail. */
 html[data-form=tv] .folder-layout { grid-template-columns: calc(var(--dp) * 210) minmax(0, 1fr); gap: calc(var(--dp) * 24); }
