@@ -65,6 +65,12 @@ dialog.profiles:not([open]) { display: none; }
 }
 .pin-pad .keypad .key:active { scale: var(--sink-icon); }
 .pin-pad.held { opacity: .5; pointer-events: none; }
+/* "Forgot the PIN?": the pad's way to it, and the password it asks. */
+.pin-forgot { min-height: 44px; }
+.pin-reset-form { display: flex; flex-direction: column; gap: 8px; }
+.pin-reset-form .error { min-height: 20px; margin: 0; }
+.pin-reset .loader { margin-inline: auto; }
+.pin-reset-form input { width: 100%; min-height: 44px; }
 /* The settings' profile menu under the account. */
 .set-profiles { margin: 4px 16px 0; align-self: flex-start; }
 

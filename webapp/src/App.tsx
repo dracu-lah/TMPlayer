@@ -8,7 +8,7 @@ import { linkLine, online, unreachable, watchReach } from './net'
 import { back, entryState, me, sessionEndedElsewhere, setMe } from './session'
 import { closeTopLayer, locked, picker, shieldPage } from './accounts'
 import { holdClose, openModal } from './ui/confirmCore'
-import { afterSessionRead, attachSignedIn, cleanStaleProfiles, sessionUnreadable, showCarriedNotice } from './accountFlows'
+import { afterSessionRead, attachSignedIn, cleanStaleProfiles, pinResetting, sessionUnreadable, showCarriedNotice } from './accountFlows'
 import { loadSubmaker } from './submakerBase'
 import { chatsGated as gated, loadSettings, setChatsGateWaived } from './store'
 import { openSync, stopSync } from './sync'
@@ -72,14 +72,14 @@ const TvBar = lazy(() => loadTv().then((m) => ({ default: m.TvBar })))
 // "Who's watching?" (HX88): only fetched where a browser has profiles to choose from. Until it is in
 // (or when it cannot come, offline) an opaque cover stands in its place, so a locked profile's
 // screens never show under it.
-const [ProfilesView, setProfilesView] = createSignal<Component | null>(null)
+const [profilesModule, setProfilesModule] = createSignal<typeof import('./ui/Profiles') | null>(null)
 const [profilesFailed, setProfilesFailed] = createSignal(false)
 let profilesAsked = false
 function loadProfiles() {
     if (profilesAsked) return
     profilesAsked = true
     import('./ui/Profiles').then(
-        (m) => setProfilesView(() => m.Profiles),
+        (m) => setProfilesModule(() => m),
         () => setProfilesFailed(true),
     )
 }
@@ -219,7 +219,7 @@ function Shell(props: ParentProps) {
         onCleanup(off)
     })
     // The picker's code, the first time it is wanted (at launch, from the menu, or locking again).
-    createEffect(() => picker() && loadProfiles())
+    createEffect(() => (picker() || pinResetting()) && loadProfiles())
     // Locked (HX88): the rest of the page is inert and hidden, and the player closes, so its streams,
     // decoders and sound go (accounts.ts stopped its media and kept its place first).
     createEffect(() => shieldPage(locked()))
@@ -328,8 +328,14 @@ function Shell(props: ParentProps) {
                 </Show>
             </Show>
             <Show when={picker()}>
-                <Show when={ProfilesView()} fallback={<LockCover />}>
-                    {(View) => <Dynamic component={View()} />}
+                <Show when={profilesModule()} fallback={<LockCover />}>
+                    {(m) => <Dynamic component={m().Profiles} />}
+                </Show>
+            </Show>
+            {/* A forgotten PIN: over the empty first frame, nothing of the profile behind it. */}
+            <Show when={pinResetting()}>
+                <Show when={profilesModule()} fallback={<LockCover />}>
+                    {(m) => <Dynamic component={m().PinReset} />}
                 </Show>
             </Show>
             <Toaster />

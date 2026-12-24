@@ -37,14 +37,16 @@ export function StepLinks(props: { onChangeNumber: () => void; onStartOver: () =
 }
 
 /** The two-step password with its eye button; whether it is shown is kept by the caller, so it survives Start over. */
-export function PasswordField(props: { value: string; onInput: (value: string) => void; shown: boolean; onToggle: () => void }) {
+export function PasswordField(props: { value: string; onInput: (value: string) => void; shown: boolean; onToggle: () => void; autocomplete?: 'current-password' | 'new-password'; held?: boolean; ref?: (el: HTMLInputElement) => void }) {
     return (
         <div class="password-field">
             <input
                 type={props.shown ? 'text' : 'password'}
                 aria-label={t('login.password')}
                 placeholder={t('login.password')}
-                autocomplete="current-password"
+                autocomplete={props.autocomplete ?? 'current-password'}
+                ref={(el) => props.ref?.(el)}
+                disabled={props.held}
                 value={props.value}
                 onInput={(e) => props.onInput(e.currentTarget.value)}
                 autofocus

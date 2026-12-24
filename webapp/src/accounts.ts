@@ -16,6 +16,8 @@ const INTENT_KEY = 'tmplayer-accounts-intent'
 const UNLOCK_KEY = 'tmplayer-tab-unlocked'
 /** sessionStorage: work this tab carries on in a profile's page with no screen shown (a sign out of it, Remove all). */
 const PENDING_KEY = 'tmplayer-accounts-pending'
+/** sessionStorage: the profile whose PIN was just entered, for the note "Forgot the PIN?" keeps (accountFlows.ts). */
+const GIVEN_KEY = 'tmplayer-tab-pin-given'
 /** sessionStorage: when the tab was hidden, for the relock after a minute away. */
 const HIDDEN_KEY = 'tmplayer-tab-hidden-at'
 
@@ -358,9 +360,18 @@ export const tabChose = () => session(TAB_KEY) === activeId
 /** Leaves work for the next page, which runs in that profile without screens; null clears it. */
 export const setPending = (next: B.Pending | null) => setSession(PENDING_KEY, next ? JSON.stringify(next) : null)
 
+/** The PIN of `id` was just entered and its session is not live yet. */
+export const leavePinGiven = (id: string) => setSession(GIVEN_KEY, id)
+/** Whether this page's profile had its PIN entered for the page that is now live; asked once. */
+export function takePinGiven(): boolean {
+    const id = session(GIVEN_KEY)
+    setSession(GIVEN_KEY, null)
+    return id === activeId && unlockedId() === activeId
+}
+
 // ---- Intents carried over a reload ----
 
-export type Intent = { kind: 'signinAgain' } | { kind: 'notice'; text: 'same' | 'removed' | 'cancelled' | 'failed' | 'deleted' | 'hereOnly' }
+export type Intent = { kind: 'signinAgain' } | { kind: 'notice'; text: 'same' | 'removed' | 'cancelled' | 'failed' | 'deleted' | 'hereOnly' | 'pinSet' }
 
 export function takeIntent(): Intent | null {
     const text = session(INTENT_KEY)
@@ -369,7 +380,7 @@ export function takeIntent(): Intent | null {
     try {
         const v = JSON.parse(text) as { kind?: unknown; text?: unknown }
         if (v.kind === 'signinAgain') return { kind: v.kind }
-        if (v.kind === 'notice' && (v.text === 'same' || v.text === 'removed' || v.text === 'cancelled' || v.text === 'failed' || v.text === 'deleted' || v.text === 'hereOnly')) return { kind: 'notice', text: v.text }
+        if (v.kind === 'notice' && (v.text === 'same' || v.text === 'removed' || v.text === 'cancelled' || v.text === 'failed' || v.text === 'deleted' || v.text === 'hereOnly' || v.text === 'pinSet')) return { kind: 'notice', text: v.text }
     } catch {}
     return null
 }
