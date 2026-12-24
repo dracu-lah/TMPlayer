@@ -1,13 +1,17 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AddedFolder
 import com.tmplayer.data.AddedMode
+import com.tmplayer.data.BookFolder
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
+import com.tmplayer.data.FolderBook
+import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -128,6 +132,21 @@ class AddChatsFolderTest {
         model.toggle(9)
         done(model)
         assertEquals("Carving", stored().folders.single().name)
+    }
+
+    @Test
+    fun `a rename settled while the picker is open leaves the switch on and the left out chats`() {
+        start(9, followed = AddedFolder(5, "Woodwork", setOf(2L), account = 7))
+        val model = picker()
+        FolderBooks.update(Accounts.stamp) {
+            FolderBook(listOf(BookFolder(ChatFolderSummary(5, "Carving", "Custom", -1), listOf(1L, 2L, 3L))), 7)
+        }
+        runBlocking { store.settleFolders { list -> list.map { it.copy(name = "Carving") } } }
+        eventually { model.state.value.followed.single().name == "Carving" }
+        assertEquals(true, model.follows(5))
+        assertEquals(setOf(2L), model.state.value.followed.single().leftOut)
+        assertEquals(false, model.changed)
+        FolderBooks.clear()
     }
 
     @Test

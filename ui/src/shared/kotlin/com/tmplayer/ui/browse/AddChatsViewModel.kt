@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -113,6 +114,9 @@ class AddChatsViewModel(
 
     private var openedFolders: List<AddedFolder> = emptyList()
 
+    /** Follows what is stored of the followed folders while the picker is open. */
+    private var storeWatch: Job? = null
+
     /** What the folders showed when the picker opened, for the count of chats added. */
     private var openedThrough: Set<Long> = emptySet()
 
@@ -193,12 +197,35 @@ class AddChatsViewModel(
                     ).showing()
                 }
                 openedThrough = _state.value.through
+                watchFollowed(store)
             } else {
                 // Never answered: Saved Messages is ticked once the list has it (HX86), so Done
                 // works at once, and Back from the untouched picker leaves the account as it was.
                 opened = emptySet()
                 fresh = true
                 seedFresh()
+            }
+        }
+    }
+
+    /**
+     * A rename settled, or a folder dropped, while the picker is open reaches its switches: what
+     * was only carried from the opening is read from the store again. What the viewer switched
+     * here is theirs.
+     */
+    private fun watchFollowed(store: SettingsStore) {
+        storeWatch?.cancel()
+        storeWatch = viewModelScope.launch {
+            combine(store.addedChats, FolderBooks.book) { choice, _ -> choice.folders }.collect { folders ->
+                if (locked) return@collect
+                val stored = folders.associateBy { it.id }
+                val opening = openedFolders
+                fun now(folder: AddedFolder): AddedFolder? =
+                    stored[folder.id]?.let { folder.copy(name = it.name, account = it.account) }
+                _state.update { state ->
+                    state.copy(followed = state.followed.mapNotNull { if (it in opening) now(it) else it }).showing()
+                }
+                openedFolders = opening.mapNotNull(::now)
             }
         }
     }
