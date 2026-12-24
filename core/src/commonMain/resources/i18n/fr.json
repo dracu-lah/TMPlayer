@@ -1740,6 +1740,7 @@
     "none": "Aucune vidéo de vos discussions ne correspond à ces filtres.",
     "pick": "Choisissez pour moi",
     "pick_another": "Une autre",
+    "session_note": "Ce sont les vidéos listées ici depuis l’ouverture de cette page.",
     "watched_all": "Vous avez tout regardé ici."
   },
   "link": {

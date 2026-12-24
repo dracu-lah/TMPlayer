@@ -7,7 +7,7 @@ import { holdTouches } from './touchCache'
 import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { homePage, rowShown } from './home'
-import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
+import { browse, chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
@@ -18,7 +18,7 @@ import { clickSponsored, reportSponsored, viewSponsored } from './sponsored'
 import { deleteEverything, deleteMessages, readFiles, writeFile, type FoundFile } from './syncfile'
 import { chatProtects, files, itemOf, rawOf, thumbnails, toItem } from './media'
 import { storageOfWorker } from '../ui/accountBook'
-import type { ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
+import type { Browsed, ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
 
 // `VITE_TG_TEST=1 pnpm dev` signs in on Telegram's test servers (numbers 99966XYYYY, the code
 // is X five times), with its own storage, to try the sign in steps without a real account.
@@ -574,6 +574,10 @@ export const api = {
     },
 
     /** A named list's cards (HX43), grouped as a chat's grid, from the videos the page keeps. */
+    async browse(_: Ctx, view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
+        return browse(view, unwatched, facets)
+    },
+
     async listTiles(_: Ctx, lines: { item: VideoItem; show?: string }[]): Promise<Tile[]> {
         return listTiles(lines)
     },

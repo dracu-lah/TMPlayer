@@ -1740,6 +1740,7 @@
     "none": "Ningún video de tus chats coincide con estos filtros.",
     "pick": "Elige uno por mí",
     "pick_another": "Otro",
+    "session_note": "Estos son los videos listados aquí desde que se abrió esta página.",
     "watched_all": "Ya viste todo lo que hay aquí."
   },
   "link": {

@@ -2319,3 +2319,11 @@ html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *
 .folder-picker .folder-chip-name { overflow: hidden; text-overflow: ellipsis; }
 .folder-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; opacity: .7; }
 .folder-sheet .history-tab { flex: none; min-height: 44px; }
+
+/* "Your videos" on Search (screens/LibraryBrowse.tsx): the chips line up with the headings, and the picked video's card. */
+.library-browse .palette-chips { padding-inline: 0; }
+.library-pick { width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.library-pick h2, .library-pick p { margin: 0; }
+.library-pick-art { position: relative; flex: none; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: var(--r-s); overflow: hidden; background: var(--surface-high); cursor: pointer; }
+.library-pick .confirm-buttons { flex-wrap: wrap; gap: 8px; }
+.library-pick .confirm-buttons button { min-height: 44px; }

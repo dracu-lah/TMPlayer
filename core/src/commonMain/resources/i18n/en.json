@@ -1740,6 +1740,7 @@
     "none": "No video in your chats fits these filters.",
     "pick": "Pick one for me",
     "pick_another": "Another one",
+    "session_note": "These are the videos listed here since this page was opened.",
     "watched_all": "You have watched everything here."
   },
   "link": {

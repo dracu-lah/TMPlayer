@@ -302,6 +302,13 @@ export interface ListView {
     added?: number[] | null
 }
 
+/** "Your videos" on Search: the cards the chips leave, the videos known before them, the languages to offer. */
+export interface Browsed {
+    tiles: Tile[]
+    known: number
+    languages: string[]
+}
+
 /** A search's cards, grouped as a chat's are, within the size limits, and how many the limits hid. */
 export interface Found {
     tiles: Tile[]

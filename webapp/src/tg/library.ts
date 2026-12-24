@@ -18,7 +18,7 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
-import type { ArchiveRow, CopyRef, ChatPage, ChatView, Found, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
+import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
 
 export const PAGE = 100
 /** Messages asked per filter of Telegram's search inside a chat. */
@@ -963,6 +963,30 @@ export async function searchAll(tg: TelegramClient, query: string, view: ListVie
     const shelf = r.shelf(videos, 'Newest', view.minBytes, view.maxBytes, view.watched, view.started)
     const tiles = tilesOf(shelf, items, view, { r, videoOf: lookup(videos) })
     return { tiles, hiddenBySize: shelf.hiddenBySize, ...tally(tiles), addedOnly: !!added, slowChats: slow, ...(pending ? { spellingsPending: true } : {}) }
+}
+
+/**
+ * "Your videos" on Search (discovery-2026-12-22): every video this session's chat pages have listed,
+ * across chats, through the chat's own pipeline (shelfView), newest first. Nothing is asked of
+ * Telegram for it and nothing is kept: a reload starts empty. Chats not added are left out at each
+ * ask. [known] counts every video before the chips.
+ */
+export async function browse(view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
+    const r = await rules()
+    const added = addedSetOf(view)
+    const videos = new Map<string, Video>()
+    const items = new Map<string, VideoItem>()
+    for (const s of [...chats.values(), ...topicChats.values(), ...homeStates.values()]) {
+        for (const [id, v] of s.videos) {
+            const item = s.items.get(id)
+            if (!item || (added && !added.has(item.chatId))) continue
+            videos.set(id, v)
+            items.set(id, item)
+        }
+    }
+    const pool = [...videos.values()]
+    const shelf = r.shelfView(pool, 'Newest', unwatched ? 'Unwatched' : 'All', facets.slice(0, 200), 0, r.sizeLimits().ceiling, view.watched, view.started, [], [], Math.floor(Date.now() / 1000))
+    return { tiles: tilesOf(shelf, items, view, { r, videoOf: lookup(pool) }), known: pool.length, languages: shelf.languages.slice(0, 40) }
 }
 
 // The chats the viewer added (HX27): a rough video count, without reading or screening any of
