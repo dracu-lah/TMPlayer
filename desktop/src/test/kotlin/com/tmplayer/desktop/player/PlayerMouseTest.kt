@@ -467,7 +467,17 @@ class PlayerMouseTest {
     }
 
     @Test
-    fun `still watching stops playback after the idle time, and keep watching opens it again`() = runComposeUiTest {
+    fun `still watching leaves a video of known length playing after the idle time`() = runComposeUiTest {
+        open(idleLimitMs = 10_000L)
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(16_000)
+        onNodeWithText("Still watching?").assertDoesNotExist()
+        assertEquals(0, engine.count("stop"))
+    }
+
+    @Test
+    fun `still watching stops playback of unknown length, and keep watching opens it again`() = runComposeUiTest {
+        engine.durationMs = 0L
         open(idleLimitMs = 10_000L)
         mainClock.autoAdvance = false
         mainClock.advanceTimeBy(16_000)
@@ -842,6 +852,7 @@ class PlayerMouseTest {
     )
 
     internal class FakeEngine : PlaybackEngine {
+        var durationMs = 600_000L
         val calls = mutableListOf<String>()
         fun count(call: String) = calls.count { it == call }
         private val _state = MutableStateFlow(PlaybackStatus())
@@ -855,7 +866,7 @@ class PlayerMouseTest {
             calls += "open"
             lastPrefs = prefs
             _state.value = PlaybackStatus(
-                opened = true, playing = true, durationMs = 600_000, positionMs = startAtMs,
+                opened = true, playing = true, durationMs = durationMs, positionMs = startAtMs,
                 volume = prefs.volume, muted = prefs.muted, downmix = prefs.downmix, volumeBoost = prefs.volumeBoost,
                 speed = prefs.speed, chapters = chapters,
             )

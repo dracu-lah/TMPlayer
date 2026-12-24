@@ -21,6 +21,37 @@ class StillWatchingTest {
         assertTrue(StillWatching.askAfterIdle(2 * 60 * 60 * 1000L))
     }
 
+    private val twoHours = StillWatching.IDLE_LIMIT_MS
+    private val halfHour = 30 * 60_000L
+
+    @Test
+    fun `a video of known length is not stopped in the middle`() {
+        assertFalse(StillWatching.askAfterIdle(twoHours, leftMs = halfHour))
+        assertTrue(StillWatching.askAfterIdle(twoHours, leftMs = 0))
+        assertTrue(StillWatching.askAfterIdle(twoHours, leftMs = halfHour, repeats = true))
+        assertTrue(StillWatching.askAfterIdle(twoHours, leftMs = 4 * 60 * 60 * 1000L))
+        assertFalse(StillWatching.askAfterIdle(halfHour, leftMs = 0))
+    }
+
+    @Test
+    fun `a two and a half hour video plays to its end and the next one asks`() {
+        val length = 150 * 60_000L
+        for (position in 0L..length step 60_000L) {
+            assertFalse(StillWatching.askAfterIdle(position, StillWatching.leftMs(length, position)))
+        }
+        assertTrue(StillWatching.askBeforeAutoplay(0, idleMs = length))
+        // A press starts both counts again.
+        assertFalse(StillWatching.askBeforeAutoplay(0, idleMs = 0))
+        assertFalse(StillWatching.askAfterIdle(0))
+    }
+
+    @Test
+    fun `the end of a known length is not an unknown length`() {
+        assertEquals(0L, StillWatching.leftMs(0, 5_000))
+        assertEquals(0L, StillWatching.leftMs(Long.MIN_VALUE + 1, 5_000))
+        assertEquals(1L, StillWatching.leftMs(60_000, 60_000))
+    }
+
     @Test
     fun `sleep timer lengths read as a person would say them`() {
         assertEquals(
