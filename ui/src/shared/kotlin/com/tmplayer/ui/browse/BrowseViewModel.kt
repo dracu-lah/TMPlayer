@@ -24,7 +24,6 @@ import com.tmplayer.data.MediaPage
 import com.tmplayer.data.ChatGrid
 import com.tmplayer.data.PageQueries
 import com.tmplayer.data.QueryKey
-import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SizeFilter
 import com.tmplayer.data.SponsoredBatch
@@ -2453,7 +2452,7 @@ class MediaListViewModel(
             val updated = current.items.map { item ->
                 val locality = when {
                     item.id in downloaded -> MediaItem.Locality.Downloaded
-                    Td.localFileAvailability(item.fileId) == LocalFileAvailability.Complete ->
+                    Td.wholeOnDevice(item) ->
                         MediaItem.Locality.Cached
                     else -> MediaItem.Locality.Remote
                 }

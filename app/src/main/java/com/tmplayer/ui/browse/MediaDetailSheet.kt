@@ -166,8 +166,7 @@ internal fun MediaDetailOpened(
     ) {
         value = offlineHome.offline && !inDownloads && item.locality == MediaItem.Locality.Remote &&
             !offlineHome.plays(item.chatId, item.messageId) &&
-            com.tmplayer.data.runCatchingCancellable { Td.localFileAvailability(item.fileId) }
-                .getOrDefault(com.tmplayer.data.LocalFileAvailability.Missing) != com.tmplayer.data.LocalFileAvailability.Complete
+            !com.tmplayer.data.runCatchingCancellable { Td.wholeOnDevice(item) }.getOrDefault(false)
     }
     // Room on the volume downloads go to, measured off the UI thread (a statvfs), for the
     // "x GB free" on the download line.

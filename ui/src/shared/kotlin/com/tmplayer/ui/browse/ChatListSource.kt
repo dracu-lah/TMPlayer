@@ -12,11 +12,13 @@ import com.tmplayer.data.TdSession
 import dev.g000sha256.tdl.dto.ChatListArchive
 import dev.g000sha256.tdl.dto.ChatListFolder
 import dev.g000sha256.tdl.dto.ChatListMain
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
@@ -115,23 +117,28 @@ private class TdChatListSession(private val session: TdSession) : ChatListSessio
     override suspend fun summary(chatId: Long) = repository.summaryOrThrow(chatId)
     override suspend fun folderMembers(ids: Set<Int>) = repository.folderMembership(ids)
 
+    // Every one of these is a view of TDLib's one stream of updates, and a start brings thousands.
+    // Read off the caller's thread, so the main thread sees only the updates that match.
     override val folderChanges get() = merge(
         client.chatAddedToListUpdates.mapNotNull { (it.chatList as? ChatListFolder)?.chatFolderId },
         client.chatRemovedFromListUpdates.mapNotNull { (it.chatList as? ChatListFolder)?.chatFolderId },
         client.chatPositionUpdates.mapNotNull { (it.position.list as? ChatListFolder)?.chatFolderId },
-    )
+    ).readOffCaller()
 
-    override val titles get() = client.chatTitleUpdates.map { it.chatId to it.title }
+    override val titles get() = client.chatTitleUpdates.map { it.chatId to it.title }.readOffCaller()
     override val photos get() = client.chatPhotoUpdates.map {
         Triple(it.chatId, it.photo?.minithumbnail?.data, it.photo?.small?.id ?: 0)
-    }
+    }.readOffCaller()
     override val positions get() = client.chatPositionUpdates.mapNotNull { update ->
         val list = update.position.list
         if (list !is ChatListMain && list !is ChatListArchive) return@mapNotNull null
         ChatPositionChange(update.chatId, update.position.order, update.position.isPinned, list is ChatListArchive)
-    }
-    override val unreadCounts get() = client.chatReadInboxUpdates.map { it.chatId to it.unreadCount }
+    }.readOffCaller()
+    override val unreadCounts get() = client.chatReadInboxUpdates.map { it.chatId to it.unreadCount }.readOffCaller()
     override val mutes get() = client.chatNotificationSettingsUpdates.map {
         it.chatId to (!it.notificationSettings.useDefaultMuteFor && it.notificationSettings.muteFor > 0)
-    }
+    }.readOffCaller()
 }
+
+/** This flow with everything above it (the listening and the filtering) run on a background thread. */
+internal fun <T> Flow<T>.readOffCaller(): Flow<T> = flowOn(Dispatchers.Default)

@@ -98,7 +98,7 @@ object VideoCopies {
 
     /** [versionCount] for [copies] on their own: 0 for none the gate shows. */
     fun versionsIn(copies: List<MediaItem>, allowed: Set<Long>? = ChatGate.browsing.value): Int =
-        VersionChoices.of(copies, allowed = allowed).rows.size
+        VersionChoices.countRows(copies, allowed)
 
     /** [distinctFiles], one item per file: the one [playing] where it is among a file's posts. */
     fun oneOfEachFile(
@@ -602,29 +602,14 @@ data class VersionChoices(
                 }
                 .sortedWith { a, b -> EpisodeVersions.byQuality.compare(a.first, b.first) }
 
-            val rawDays = sorted.mapNotNull { (copy, _) -> (copy.date / 86_400).takeIf { copy.date > 0 } }
-            val datesDiffer = rawDays.distinct().size > 1
+            val datesDiffer = differingDays(sorted.map { it.first })
 
             val merged = LinkedHashMap<RowKey, VersionRow>()
             for ((copy, same, first) in sorted) {
-                val parsed = readRowFacts(copy)
+                val parsed = factsOf(copy)
                 val day = if (datesDiffer && copy.date > 0) copy.date / 86_400 else null
                 // Keyed by the file's first post: which copy is playing never changes the count.
-                val key = RowKey(
-                    chatId = first.chatId,
-                    height = parsed.height,
-                    videoCodec = parsed.videoCodec,
-                    dynamicRange = parsed.dynamicRange,
-                    source = parsed.source,
-                    languages = parsed.languages,
-                    audio = parsed.audio,
-                    hasSubtitles = parsed.hasSubtitles,
-                    sizeBytes = first.sizeBytes.coerceAtLeast(0L),
-                    durationSec = first.durationSec.coerceAtLeast(0),
-                    postedDay = if (datesDiffer && first.date > 0) first.date / 86_400 else null,
-                    locality = first.locality,
-                    canBeSaved = first.canBeSaved,
-                )
+                val key = rowKey(postKey(first, datesDiffer), parsed)
                 val existing = merged[key]
                 if (existing == null) {
                     merged[key] = VersionRow(
@@ -688,12 +673,55 @@ data class VersionChoices(
             )
         }
 
-        private fun readRowFacts(item: MediaItem): ParsedFacts {
+        /**
+         * [of]'s row count without building the list: a card asks on the main thread for every
+         * video, so names are read only for posts that nothing else tells apart.
+         */
+        internal fun countRows(copies: List<MediaItem>, allowed: Set<Long>?, onRead: (MediaItem) -> Unit = {}): Int {
+            if (copies.isEmpty()) return 0
+            val files = VideoCopies.distinctFiles(copies, allowed)
+            val datesDiffer = differingDays(files.map { it.first })
+            return files.map { it.first }.groupBy { postKey(it, datesDiffer) }.entries.sumOf { (post, alike) ->
+                if (alike.size == 1) 1 else alike.mapTo(HashSet()) { rowKey(post, factsOf(it, onRead)) }.size
+            }
+        }
+
+        private fun differingDays(files: List<MediaItem>): Boolean =
+            files.mapNotNull { file -> (file.date / 86_400).takeIf { file.date > 0 } }.distinct().size > 1
+
+        private fun postKey(first: MediaItem, datesDiffer: Boolean) = PostKey(
+            chatId = first.chatId,
+            sizeBytes = first.sizeBytes.coerceAtLeast(0L),
+            durationSec = first.durationSec.coerceAtLeast(0),
+            postedDay = if (datesDiffer && first.date > 0) first.date / 86_400 else null,
+            locality = first.locality,
+            canBeSaved = first.canBeSaved,
+        )
+
+        private fun rowKey(post: PostKey, parsed: ParsedFacts) = RowKey(
+            post = post,
+            height = parsed.height,
+            videoCodec = parsed.videoCodec,
+            dynamicRange = parsed.dynamicRange,
+            source = parsed.source,
+            languages = parsed.languages,
+            audio = parsed.audio,
+            hasSubtitles = parsed.hasSubtitles,
+        )
+
+        /** The names' part is read once per item; the height is asked each time, as playing it can settle it. */
+        private fun factsOf(item: MediaItem, onRead: (MediaItem) -> Unit = {}): ParsedFacts {
+            val named = item.rowFactsRead as? NameFacts ?: readNameFacts(item).also {
+                item.rowFactsRead = it
+                onRead(item)
+            }
+            return ParsedFacts(VideoCopies.heightOf(item), named)
+        }
+
+        private fun readNameFacts(item: MediaItem): NameFacts {
             val primaryText = item.fileName.ifBlank { item.title }
             val fromName = MediaFacts.read(primaryText, item.width, item.height)
             val fromCaption = item.caption.takeIf { it.isNotBlank() }?.let { MediaFacts.read(it, item.width, item.height) }
-            val height = VideoCopies.heightOf(item)
-            val quality = height?.let { if (it >= 2160) "4K" else "${it}p" }
             val langs = LinkedHashSet<String>().apply {
                 addAll(fromName.languages)
                 addAll(VideoCopies.languagesIn(item.fileName))
@@ -706,9 +734,7 @@ data class VersionChoices(
                 }
             }.toList()
             val tracks = if (fromName.tracks.isNotEmpty()) fromName.tracks else fromCaption?.tracks.orEmpty()
-            return ParsedFacts(
-                height = height,
-                quality = quality,
+            return NameFacts(
                 videoCodec = fromName.videoCodec ?: fromCaption?.videoCodec,
                 dynamicRange = fromName.dynamicRange ?: fromCaption?.dynamicRange,
                 source = fromName.source ?: fromCaption?.source,
@@ -722,9 +748,17 @@ data class VersionChoices(
         private val SUBTITLE_HINT = Regex("""(?<![a-z0-9])(?:esub|esubs|msub|msubs|subs?|subtitled)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
     }
 
-    private class ParsedFacts(
-        val height: Int?,
-        val quality: String?,
+    private class ParsedFacts(val height: Int?, named: NameFacts) {
+        val quality = height?.let { if (it >= 2160) "4K" else "${it}p" }
+        val videoCodec = named.videoCodec
+        val dynamicRange = named.dynamicRange
+        val source = named.source
+        val languages = named.languages
+        val audio = named.audio
+        val hasSubtitles = named.hasSubtitles
+    }
+
+    private class NameFacts(
         val videoCodec: String?,
         val dynamicRange: String?,
         val source: String?,
@@ -733,8 +767,18 @@ data class VersionChoices(
         val hasSubtitles: Boolean,
     )
 
-    private data class RowKey(
+    /** What tells two posts apart without reading a name. */
+    private data class PostKey(
         val chatId: Long,
+        val sizeBytes: Long,
+        val durationSec: Int,
+        val postedDay: Int?,
+        val locality: MediaItem.Locality,
+        val canBeSaved: Boolean,
+    )
+
+    private data class RowKey(
+        val post: PostKey,
         val height: Int?,
         val videoCodec: String?,
         val dynamicRange: String?,
@@ -742,11 +786,6 @@ data class VersionChoices(
         val languages: List<String>,
         val audio: String?,
         val hasSubtitles: Boolean,
-        val sizeBytes: Long,
-        val durationSec: Int,
-        val postedDay: Int?,
-        val locality: MediaItem.Locality,
-        val canBeSaved: Boolean,
     )
 }
 
