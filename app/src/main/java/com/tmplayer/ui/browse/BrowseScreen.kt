@@ -2074,6 +2074,7 @@ internal fun TickedCard(ticked: Boolean?, row: Boolean, content: @Composable () 
  * History's select mode bar, in place of its chips: how many are ticked, Select all (or none once
  * all are), Remove (n) and Done. On a television Up from the first row reaches it.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun HistorySelectionBar(
     count: Int,
@@ -2090,6 +2091,8 @@ internal fun HistorySelectionBar(
     val s = LocalStrings.current
     val label = s.browseSelectedCount(count)
     if (isTouch()) {
+        // As the chat grid's bar: words only where there is room for them beside the count.
+        val iconsOnly = rememberLargeFont() || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
         Row(
             Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2097,42 +2100,44 @@ internal fun HistorySelectionBar(
             com.tmplayer.ui.components.IconTip(s.commonDone, side = com.tmplayer.ui.components.TipSide.Below) {
                 PressIconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
             }
-            M3Text(
-                label,
-                style = M3MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (rememberLargeFont()) {
-                // At a large font the words would push the count out of the row, and the count is
-                // what the viewer needs to see: the two actions shrink to icons with their names.
-                val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
-                com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
-                    PressIconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+            // The actions drop under the count where the two do not fit side by side, so it is never cut.
+            androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f)) {
+                M3Text(
+                    label,
+                    style = M3MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    if (iconsOnly) {
+                        val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
+                        com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                            PressIconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+                        }
+                        com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                            PressIconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
+                        }
+                    } else {
+                        androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
+                            M3Text(if (all) s.browseSelectNone else s.browseSelectAll, maxLines = 1)
+                        }
+                        PressButton(
+                            onClick = onRemove,
+                            enabled = count > 0,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            M3Icon(TmIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            M3Text(removeLabel, maxLines = 1)
+                        }
+                    }
+                    if (onMore != null) SelectionDots(onMore)
                 }
-                com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
-                    PressIconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
-                }
-                if (onMore != null) SelectionDots(onMore)
-                return
             }
-            androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
-                M3Text(if (all) s.browseSelectNone else s.browseSelectAll, maxLines = 1)
-            }
-            PressButton(
-                onClick = onRemove,
-                enabled = count > 0,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                M3Icon(TmIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                M3Text(removeLabel, maxLines = 1)
-            }
-            if (onMore != null) SelectionDots(onMore)
         }
         return
     }
+
     Row(
         Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end, top = 4.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

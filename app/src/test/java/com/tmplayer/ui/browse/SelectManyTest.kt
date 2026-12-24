@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.ChatGrid
@@ -160,7 +161,10 @@ class SelectManyTest {
             rule.waitForIdle()
         }
         press(Key.Menu)
-        rule.waitUntil(30_000) { count(hasText(L.browseSelect)) > 0 }
+        runCatching { rule.waitUntil(30_000) { count(hasText(L.browseSelect)) > 0 } }.onFailure {
+            val roots = rule.onAllNodes(isRoot())
+            throw AssertionError((0 until roots.fetchSemanticsNodes().size).joinToString("\n") { n -> "ROOT $n " + roots[n].printToString(12).lines().filter { "Text =" in it || "Focused = 'true'" in it }.joinToString(";") { l -> l.trim() } }, it)
+        }
         // Play, Details, Select.
         press(Key.DirectionDown)
         press(Key.DirectionDown)

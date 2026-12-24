@@ -220,6 +220,7 @@ import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.TvSearchField
 import com.tmplayer.ui.components.WatchedBadge
 import com.tmplayer.ui.components.holdable
+import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.pressable
 import com.tmplayer.ui.components.rememberVoiceSearch
@@ -2289,7 +2290,46 @@ internal fun SelectionBar(
         // At the foot, where the sticky bar was; Close is the round button at the top start.
         // Words only where there is room for them beside the count: not on a phone held upright, nor at a large font.
         val iconsOnly = rememberLargeFont() || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-        StickyActionBar(compact = rememberCompactChrome(), fill = true) {
+        val compact = rememberCompactChrome()
+        if (iconsOnly) {
+            // The words would push the count out of the bar, so the actions are icons, named for a
+            // screen reader and in a tooltip. Where even those leave the count no room (a narrow
+            // phone, a large font, a big number), the count stands over the bar, never cut.
+            val style = M3MaterialTheme.typography.titleSmall
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val buttons = 1 + (if (onMark == null) 0 else if (onMore == null) 2 else 1) +
+                (if (onDownload == null) 0 else 1) + (if (onMore == null) 0 else 1)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val needed = with(androidx.compose.ui.platform.LocalDensity.current) { measurer.measure(label, style, maxLines = 1).size.width.toDp() }
+                // 32 the bar's margins, 16 its own ends, 14 before the words.
+                val beside = needed <= maxWidth - (32 + 16 + 14).dp - com.tmplayer.ui.components.FloatingChrome.Icon * buttons
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!beside) {
+                        androidx.compose.material3.Surface(
+                            color = FloatingTone.menu,
+                            contentColor = Tone.text,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        ) {
+                            M3Text(label, style = style, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        }
+                    }
+                    StickyActionBar(compact = compact, fill = beside) {
+                        if (beside) M3Text(label, style = style, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                        FloatingBarIcon(TmIcons.Check, selectAllLabel, onSelectAll)
+                        if (onMark != null) {
+                            FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
+                            // With one ticked the dots' menu has it, and the bar keeps room for the count.
+                            if (onMore == null) FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
+                        }
+                        if (onDownload != null) FloatingBarIcon(TmIcons.Download, s.gridDownloadSelected, onDownload, enabled = count > 0)
+                        if (onMore != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, onMore)
+                    }
+                }
+            }
+            return
+        }
+        StickyActionBar(compact = compact, fill = true) {
             M3Text(
                 label,
                 style = M3MaterialTheme.typography.titleSmall,
@@ -2297,20 +2337,6 @@ internal fun SelectionBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 14.dp),
             )
-            if (iconsOnly) {
-                // The words would push the count out of the bar, and the count is
-                // what the viewer needs to see: the two actions shrink to icons, named for a screen
-                // reader and in a tooltip.
-                FloatingBarIcon(TmIcons.Check, selectAllLabel, onSelectAll)
-                if (onMark != null) {
-                    FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
-                    // With one ticked the dots' menu has it, and the bar keeps room for the count.
-                    if (onMore == null) FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
-                }
-                if (onDownload != null) FloatingBarIcon(TmIcons.Download, s.gridDownloadSelected, onDownload, enabled = count > 0)
-                if (onMore != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, onMore)
-                return@StickyActionBar
-            }
             TextButton(onClick = onSelectAll) { M3Text(selectAllLabel, maxLines = 1) }
             // Icons named for a screen reader and in a tooltip: the words would crowd out the count.
             if (onMark != null) {
