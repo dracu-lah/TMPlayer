@@ -1,9 +1,9 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.ui.theme.rememberMotion
 import android.content.Context
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -71,7 +71,6 @@ import com.tmplayer.ui.lock.SlowSignOut
 import com.tmplayer.ui.lock.rememberSignOutSlow
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
-import com.tmplayer.ui.theme.rememberMotionAllowed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -725,9 +724,9 @@ private fun SignOutBusyPage(line: String, offline: Boolean, waiting: StateFlow<B
         // The page is its own ground: no dim behind it to flash while it fades in.
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND) }
-        val motion = rememberMotionAllowed()
-        val fade = remember { Animatable(if (motion) 0f else 1f) }
-        LaunchedEffect(Unit) { fade.animateTo(1f, tween(Motion.Normal, easing = Motion.Standard)) }
+        val motion = rememberMotion()
+        val fade = remember { Animatable(if (motion == com.tmplayer.data.Effects.Off) 1f else 0f) }
+        LaunchedEffect(Unit) { fade.animateTo(1f, Motion.enter(Motion.Role.FadeLarge, motion)) }
         // Holds the remote while there is nothing to press, so no key reaches what is behind.
         val holder = remember { FocusRequester() }
         val skipFocus = remember { FocusRequester() }

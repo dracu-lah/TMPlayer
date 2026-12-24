@@ -1,5 +1,9 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.Micro
 import androidx.compose.ui.platform.testTag
@@ -166,10 +170,15 @@ internal fun ChatBar(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val shown = rememberMotion()
+        // The recent searches come out of the field under them; Subtle only fades.
+        val rises = shown == com.tmplayer.data.Effects.Full
         AnimatedVisibility(
             visible = searching && query.isBlank() && recent.isNotEmpty(),
-            enter = fadeIn() + slideInVertically { it / 3 },
-            exit = fadeOut() + slideOutVertically { it / 3 },
+            enter = fadeIn(Motion.enter(Motion.Role.Small, shown)) +
+                if (rises) slideInVertically(Motion.enter(Motion.Role.Small, shown)) { it / 3 } else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Small, shown)) +
+                if (rises) slideOutVertically(Motion.leave(Motion.Role.Small, shown)) { it / 3 } else ExitTransition.None,
         ) {
             RecentPanel(recent, onPick = { onQuery(it); onSubmit(it) }, onClear = onClearRecent, onRemove = onRemoveRecent)
         }

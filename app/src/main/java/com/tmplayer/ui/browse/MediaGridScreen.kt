@@ -2895,6 +2895,8 @@ internal fun VideoTile(
                 .origin(interactions)
                 // The grow and the rounded corners in one layer: a scale layer with a clip layer
                 // inside it was two render nodes a tile, every tile on screen, every frame.
+                // Where the hold menu grows from.
+                .origin(interactions)
                 .graphicsLayer {
                     val grow = scale()
                     scaleX = grow

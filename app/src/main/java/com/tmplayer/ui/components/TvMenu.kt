@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.focusRingOnTv
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.semantics.Role
@@ -132,7 +133,9 @@ fun TvMenu(
 
     // This menu is opened by a hold, so OK is still down as it appears; without ignoreRelease
     // the release would choose the first action on the viewer's behalf.
-    FloatingWindow(onDismiss = onDismiss, ignoreRelease = true) {
+    // The tile or row that was held, taken once: the menu comes out of it.
+    val owner = remember { Origin.take() }
+    FloatingWindow(onDismiss = onDismiss, ignoreRelease = true, menu = true, owner = owner) {
         val panel = min(maxWidth - Tv.SafeH * 2, MENU_MAX)
 
         // The phone's sheet, in the middle of the screen: the sheet's fill, edge and corner.
@@ -317,7 +320,7 @@ private fun MenuRow(action: MenuAction, touch: Boolean, modifier: Modifier = Mod
             focused -> Tone.focusFill
             else -> Tone.surfaceHigh
         },
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = Motion.enter(Motion.Role.Focus, rememberMotion()),
         label = "menuRow",
     )
     val foreground = when {
