@@ -102,6 +102,8 @@ object RarArchive {
             for (index in 1 until known.size) {
                 val walked = walk(Volume(source, starts[index], known[index]))
                 if (walked.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, video, rar = true)
+                // The set was put together by order in the chat: a volume that says another number is out of place.
+                if (walked.volume != null && walked.volume != index.toLong()) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
                 walks += walked.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
             }
             followVolumes(video, walks, starts, known)
@@ -183,7 +185,7 @@ object RarArchive {
         null
     }
 
-    private class Walked(val entries: List<ZipEntry>?, val huge: Boolean = false, val headersLocked: Boolean = false)
+    private class Walked(val entries: List<ZipEntry>?, val huge: Boolean = false, val headersLocked: Boolean = false, val volume: Long? = null)
 
     private suspend fun walk(source: ZipSource): Walked {
         val total = source.size
@@ -281,6 +283,7 @@ object RarArchive {
 
     // ---- RAR 5.0 ----------------------------------------------------------------------------
 
+    private const val MAIN5_VOLUME_NUMBER = 0x2L
     private const val T5_MAIN = 1
     private const val T5_FILE = 2
     private const val T5_ENCRYPTION = 4
@@ -299,6 +302,7 @@ object RarArchive {
         var pos = start
         val found = ArrayList<ZipEntry>()
         var blocks = 0
+        var volume: Long? = null
         while (pos + 6 <= total) {
             if (blocks++ >= MAX_BLOCKS) return Walked(null, huge = true)
             // The checksum, then the size of the rest of the header as a variable length number.
@@ -324,7 +328,7 @@ object RarArchive {
 
             when (type) {
                 T5_ENCRYPTION -> return Walked(null, headersLocked = true)
-                T5_END -> return Walked(found)
+                T5_END -> return Walked(found, volume = volume)
                 T5_FILE -> {
                     val fileFlags = cursor.next() ?: return Walked(null)
                     val unpacked = cursor.next() ?: return Walked(null)
@@ -355,12 +359,13 @@ object RarArchive {
                         splitAfter = flags and H5_SPLIT_AFTER != 0L,
                     )
                 }
-                T5_MAIN -> Unit
+                // The archive's flags, then its volume number where it says one (from the second volume on).
+                T5_MAIN -> if (((cursor.next() ?: 0L) and MAIN5_VOLUME_NUMBER) != 0L) volume = cursor.next()
             }
             // Past this header by its data, never past the end and never back: dataStart is beyond pos.
             pos = if (dataSize > total - dataStart) total else dataStart + dataSize
         }
-        return Walked(found)
+        return Walked(found, volume = volume)
     }
 
     /**

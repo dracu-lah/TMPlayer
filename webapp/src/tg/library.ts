@@ -463,7 +463,7 @@ function upNext(tile: ShelfTile, watched: Set<string>, started: Set<string>): Vi
  * every piece from the first up to the first gap, its size the pieces added up; anything else
  * plays the item as it is.
  */
-export function joinedItem(t: Pick<ShelfTile, 'pieces' | 'piecesTotal' | 'piecesFirstMissing' | 'piecesPlayable'>, item: VideoItem, items: Map<string, VideoItem>): VideoItem {
+export function joinedItem(t: Pick<ShelfTile, 'pieces' | 'piecesTotal' | 'piecesFirstMissing' | 'piecesPlayable'> & Partial<Pick<ShelfTile, 'video'>>, item: VideoItem, items: Map<string, VideoItem>): VideoItem {
     if (!t.pieces.length) return item
     const found: VideoItem[] = []
     for (const id of t.pieces) {
@@ -475,6 +475,8 @@ export function joinedItem(t: Pick<ShelfTile, 'pieces' | 'piecesTotal' | 'pieces
     const playable = found.slice(0, Math.max(0, t.piecesPlayable || found.length))
     return {
         ...item,
+        // The rules' name for the lead: a set of one cut name gets its part numbers back there.
+        fileName: t.video?.id === found[0].id ? t.video.fileName : item.fileName,
         size: found.reduce((n, p) => n + Math.max(0, p.size), 0),
         zip: item.zip || found.some((p) => p.zip) || undefined,
         joined: { files: playable.map((p) => ({ key: p.key, size: p.size })), total: t.piecesTotal || found.length, firstMissing: t.piecesFirstMissing },

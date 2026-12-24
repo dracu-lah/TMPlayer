@@ -9,8 +9,10 @@ import catalogUrl from '../../../core/src/commonMain/resources/i18n/en.json?url'
 type Plain<T> = T extends readonly (infer E)[]
     ? Plain<E>[]
     : T extends object
-      ? { [K in keyof T as K extends '__doNotUseOrImplementIt' ? never : K]: Plain<T[K]> }
+      ? { [K in keyof T as K extends '__doNotUseOrImplementIt' | 'senderId' ? never : K]: Plain<T[K]> } & Sender<T>
       : T
+// A sender may be left out: what is not a chat's own post (a download, a subtitle) has none to say.
+type Sender<T> = 'senderId' extends keyof T ? { senderId?: number | null } : unknown
 
 export type Rules = {
     [K in keyof typeof core]: (typeof core)[K] extends (...args: infer A) => infer R

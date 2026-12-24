@@ -41,6 +41,7 @@ object MediaText {
     val VIDEO_EXTENSIONS = setOf(
         "mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "m2ts", "mts",
         "flv", "wmv", "mpg", "mpeg", "3gp", "ogv", "divx", "vob", "asf", "rmvb",
+        "m2v", "mpe", "f4v", "3g2", "ogm", "rm", "mk3d", "tp", "trp", "wtv", "mxf",
     )
 
     /** Whether [item] is a round video message, which lists draw in a circle. */
@@ -62,19 +63,49 @@ object MediaText {
         }
     }
 
-    fun looksLikeVideo(fileName: String, mimeType: String): Boolean {
+    /** [sizeBytes] is the file's, 0 when unknown: what a name with no extension, or a tiny `.ts`, is judged by. */
+    fun looksLikeVideo(fileName: String, mimeType: String, sizeBytes: Long = 0): Boolean {
+        // A space or an invisible mark after the name hides its extension.
+        val name = if (fileName.any { isInvisible(it) }) fileName.filterNot { isInvisible(it) }.trim() else fileName.trim()
         // An archive's volumes are never a video, whatever a sender's client called them.
-        if (SplitPieces.isArchiveVolume(fileName)) return false
+        if (SplitPieces.isArchiveVolume(name)) return false
+        val extension = name.substringAfterLast('.', "").lowercase()
+        // TypeScript code is ".ts" too, and a transport stream is never this small.
+        if (extension == "ts" && sizeBytes in 1 until MIN_TS_BYTES) return false
         if (mimeType.startsWith("video/", ignoreCase = true)) return true
         // Plenty of uploads arrive as application/octet-stream; fall back to the extension.
-        val extension = fileName.substringAfterLast('.', "").lowercase()
         if (extension in VIDEO_EXTENSIONS) return true
+        if (sizeBytes >= MIN_BARE_VIDEO_BYTES && (mimeType.isEmpty() || mimeType.equals("application/octet-stream", ignoreCase = true)) &&
+            hasNoExtension(name, extension) && (qualityTags(name).isNotEmpty() || EpisodeCopies.markers(name).isNotEmpty())
+        ) {
+            return true
+        }
         // A piece of a video cut into byte pieces, which carries no media extension of its own:
         // "Name.mkv.001", or "Name.part001" where the name says it is a release (2160p, HEVC).
-        val piece = SplitPieces.pieceOf(fileName) ?: return false
+        val piece = SplitPieces.pieceOf(name) ?: return false
         val inner = piece.base.substringAfterLast('.', "").lowercase()
         return inner in VIDEO_EXTENSIONS || EpisodeCopies.markers(piece.base).isNotEmpty() || qualityTags(piece.base).isNotEmpty()
     }
+
+    private fun isInvisible(c: Char): Boolean = c.isISOControl() || c in '\u200B'..'\u200F' || c in '\u202A'..'\u202E' ||
+        c in '\u2060'..'\u2069' || c == '\u061C' || c == '\uFEFF' || c == '\u00AD' || c == '\u180E' || c == '\u3164' || c == '\u2800'
+
+    /**
+     * Whether what follows the last dot is no file extension at all but the end of the name: nothing,
+     * words, a sign, "1" of "DDP5.1", or a release's own word ("...1080p.WEB"). Anything that could be
+     * an extension (".apk", ".pdf", ".zip") is taken for one.
+     */
+    private fun hasNoExtension(name: String, extension: String): Boolean =
+        '.' !in name || extension.length > 5 || extension.any { !it.isLetterOrDigit() } ||
+            (extension.length <= 2 && extension.all { it.isDigit() }) || extension in NAME_ENDINGS
+
+    private val NAME_ENDINGS = setOf("2160p", "1080p", "720p", "480p", "4k", "uhd", "x264", "x265", "hevc", "h264", "h265", "web", "hdr", "aac")
+
+    /** Under this a ".ts" file that states no length is source code. */
+    const val MIN_TS_BYTES = 256L * 1024
+
+    /** A file with no extension has to be this large, and named like an episode or a quality. */
+    const val MIN_BARE_VIDEO_BYTES = 100L * 1024 * 1024
 
     /** The smallest plain `.zip` that is a video in a box: phone backups and mod zips are smaller or unnamed like a release. */
     const val MIN_ZIP_VIDEO_BYTES = 100L * 1024 * 1024
@@ -160,6 +191,8 @@ object MediaText {
      * file name: a caption is somebody's text, so it is only believed for a shape this exact.
      */
     fun archiveName(fileName: String, caption: String?): String {
+        val full = fullName(fileName, caption)
+        if (full != fileName) return full
         val name = fileName.trim()
         if (name.isEmpty() || caption.isNullOrBlank()) return fileName
         val suffix = ARCHIVE_SUFFIX.find(name)?.value ?: return fileName
@@ -175,6 +208,39 @@ object MediaText {
         val names = qualityTags(line).isNotEmpty() || MediaName.parse(line).episode != null
         if (!names || hasNonVideoWord(line) || hasNonVideoWord(name.dropLast(suffix.length))) return fileName
         return line + suffix
+    }
+
+    /** A name with a stem this long was likely cut: Telegram keeps about 60 to 64 characters. */
+    const val CUT_STEM_CHARS = 56
+
+    /** Letters and digits a cut stem has to keep before a caption's line can be compared with it. */
+    private const val CUT_STEM_LETTERS = 24
+
+    /** Whether [fileName]'s stem is long enough to have been cut. No regex: asked of every name. */
+    fun looksCut(fileName: String): Boolean = fileName.trim().lastIndexOf('.') >= CUT_STEM_CHARS
+
+    /**
+     * The whole name of a file Telegram cut, taken from the caption's first line, or [fileName] as
+     * it is. Upload bots write the full old name there, so it gives back the part number, the inner
+     * extension, the episode and the quality. A caption is somebody's text: the line is believed only
+     * when the stem is cut length, the line is longer, both start the same once separators and the
+     * signs Telegram drops are folded away, and both end in the same extension.
+     */
+    fun fullName(fileName: String, caption: String?): String {
+        if (caption.isNullOrBlank() || !looksCut(fileName)) return fileName
+        val name = fileName.trim()
+        val dot = name.lastIndexOf('.')
+        val first = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() } ?: return fileName
+        val line = oneLine(first, MediaName.MAX_NAME_CHARS + 1) ?: return fileName
+        if (line.length > MediaName.MAX_NAME_CHARS || line.length <= name.length) return fileName
+        if ('/' in line || '\\' in line || !line.endsWith(name.substring(dot), ignoreCase = true)) return fileName
+        val stem = folded(name.substring(0, dot))
+        if (stem.length < CUT_STEM_LETTERS) return fileName
+        return if (folded(line).startsWith(stem)) line else fileName
+    }
+
+    private fun folded(text: String): String = buildString {
+        for (c in text) if (c.isLetterOrDigit()) append(c.lowercaseChar())
     }
 
     /** Words that make an archive name an album, not a video: the whole word between separators, `_` and `.` included. */

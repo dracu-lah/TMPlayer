@@ -27,7 +27,7 @@ export interface RarEntry extends ZipEntry {
 
 /** What a walk found: the entries, or why there are none. */
 export type RarWalk =
-    | { kind: 'entries'; entries: RarEntry[] }
+    | { kind: 'entries'; entries: RarEntry[]; volume?: number }
     | { kind: 'huge' }
     | { kind: 'locked' }
     | { kind: 'unreadable' }
@@ -168,6 +168,8 @@ async function walk4(source: ZipSource, start: number): Promise<RarWalk> {
 
 // ---- RAR 5.0 ------------------------------------------------------------------------------
 
+const MAIN5_VOLUME_NUMBER = 0x2
+const T5_MAIN = 1
 const T5_FILE = 2
 const T5_ENCRYPTION = 4
 const T5_END = 5
@@ -186,6 +188,7 @@ async function walk5(source: ZipSource, start: number): Promise<RarWalk> {
     let pos = start
     const found: RarEntry[] = []
     let blocks = 0
+    let volume: number | undefined
     while (pos + 6 <= total) {
         if (blocks++ >= MAX_BLOCKS) return { kind: 'huge' }
         // The checksum, then the size of the rest of the header as a variable length number.
@@ -215,7 +218,9 @@ async function walk5(source: ZipSource, start: number): Promise<RarWalk> {
         const dataStart = bodyStart + headerSize
 
         if (type === T5_ENCRYPTION) return { kind: 'locked' }
-        if (type === T5_END) return { kind: 'entries', entries: found }
+        if (type === T5_END) return { kind: 'entries', entries: found, volume }
+        // The archive's flags, then its volume number where it says one (from the second volume on).
+        if (type === T5_MAIN && ((next() ?? 0) & MAIN5_VOLUME_NUMBER) !== 0) volume = next() ?? undefined
         if (type === T5_FILE) {
             const fileFlags = next()
             const unpacked = next()
@@ -249,7 +254,7 @@ async function walk5(source: ZipSource, start: number): Promise<RarWalk> {
         }
         pos = dataStart + dataSize
     }
-    return { kind: 'entries', entries: found }
+    return { kind: 'entries', entries: found, volume }
 }
 
 /** Records in one extra area that are looked at; a real header holds a handful. */

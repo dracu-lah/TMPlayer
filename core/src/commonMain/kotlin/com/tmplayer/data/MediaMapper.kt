@@ -76,7 +76,7 @@ object MediaMapper {
         is MessageVideo, is MessageAnimation -> true
         is dev.g000sha256.tdl.dto.MessagePaidMedia -> content.media.any { it is dev.g000sha256.tdl.dto.PaidMediaVideo }
         is MessageDocument -> content.document.fileName.orEmpty().let { fileName ->
-            looksLikeVideo(fileName, content.document.mimeType.orEmpty()) ||
+            looksLikeVideo(fileName, content.document.mimeType.orEmpty(), fileSize(content.document.document.size, content.document.document.expectedSize)) ||
                 MediaText.looksLikeVideoArchive(MediaText.archiveName(fileName, content.caption?.text), content.document.document.size)
         }
         else -> false
@@ -148,8 +148,9 @@ object MediaMapper {
         chatId = message.chatId,
         messageId = message.id,
         fileId = video.video.id,
-        title = displayTitle(video.fileName, caption, L.mediaUntitledVideo),
-        fileName = video.fileName,
+        // A name Telegram cut, whole again from the caption: see MediaText.fullName.
+        title = displayTitle(MediaText.fullName(video.fileName, caption), caption, L.mediaUntitledVideo),
+        fileName = MediaText.fullName(video.fileName, caption),
         sizeBytes = size,
         durationSec = video.duration,
         mimeType = video.mimeType.orEmpty(),
@@ -208,7 +209,7 @@ object MediaMapper {
             val document = content.document
             // A hash or a site tag for a file name, the release name in the caption: see MediaText.archiveName.
             val name = MediaText.archiveName(document.fileName.orEmpty(), content.caption?.text)
-            if (!looksLikeVideo(name, document.mimeType.orEmpty()) &&
+            if (!looksLikeVideo(name, document.mimeType.orEmpty(), fileSize(document.document.size, document.document.expectedSize)) &&
                 !MediaText.looksLikeVideoArchive(name, fileSize(document.document.size, document.document.expectedSize))
             ) null
             else MediaItem(
@@ -303,7 +304,7 @@ object MediaMapper {
     /** See [MediaText.shareAlbumCaptions]. */
     fun shareAlbumCaptions(items: List<MediaItem>): List<MediaItem> = MediaText.shareAlbumCaptions(items)
 
-    fun looksLikeVideo(fileName: String, mimeType: String): Boolean = MediaText.looksLikeVideo(fileName, mimeType)
+    fun looksLikeVideo(fileName: String, mimeType: String, sizeBytes: Long = 0): Boolean = MediaText.looksLikeVideo(fileName, mimeType, sizeBytes)
 
     /** See [MediaText.qualityTags]. */
     fun qualityTags(fileName: String?): List<String> = MediaText.qualityTags(fileName)
