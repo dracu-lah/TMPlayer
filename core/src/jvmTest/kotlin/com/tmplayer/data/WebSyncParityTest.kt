@@ -141,13 +141,21 @@ class WebSyncParityTest {
         repeat(100) {
             val a = normal(randomDoc(random))
             val b = normal(randomDoc(random))
-            val merged = SyncDocuments.merge(a, b, now)
-            cases.put(
-                JSONObject().put("a", b64(a)).put("b", b64(b)).put("merged", b64(merged))
-                    .put("apply", summary(SyncDocuments.apply(a, merged))),
-            )
+            cases.put(case(a, b))
         }
+        // This device's clock far ahead: its own file is read as now before it is applied, or the
+        // removal made elsewhere would never reach it. Not [normal], which would clamp it here.
+        val ahead = SyncDocument(account = account, updatedAt = now, resume = listOf(place(-100L, 5, now + 2 * SyncDocuments.MAX_SKEW_MS)))
+        val removal = SyncRemoval(SyncList.Resume, key(-100L, 5), now + 3_600_000)
+        cases.put(case(ahead, SyncDocument(account = account, updatedAt = now, removed = listOf(removal))))
         return JSONObject().put("now", now).put("account", account).put("cases", cases)
+    }
+
+    /** One pair, its merge, and what [a]'s device changes, as the sync applies it: its own times clamped. */
+    private fun case(a: SyncDocument, b: SyncDocument): JSONObject {
+        val merged = SyncDocuments.merge(a, b, now)
+        return JSONObject().put("a", b64(a)).put("b", b64(b)).put("merged", b64(merged))
+            .put("apply", summary(SyncDocuments.apply(SyncDocuments.clamped(a, now), merged)))
     }
 
     @Test

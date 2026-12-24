@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import {
     MAX_READ_BYTES,
     apply,
+    clamped,
     decode,
     emptyDoc,
     encode,
@@ -105,7 +106,7 @@ test('a hundred seeded pairs: the merge and what it changes are the apps\' (core
         const theirs = await read(b64(c.merged), file.account)
         const mine = merge(a, b, file.now)
         assert.deepEqual(toJson(mine), toJson(theirs), `case ${i} merged`)
-        assert.deepEqual(summary(apply(a, mine)), c.apply, `case ${i} apply`)
+        assert.deepEqual(summary(apply(clamped(a, file.now), mine)), c.apply, `case ${i} apply`)
         // The algebra the apps test: the order the files are read in does not matter, nor reading one twice.
         assert.deepEqual(toJson(merge(b, a, file.now)), toJson(mine), `case ${i} commutative`)
         assert.deepEqual(toJson(merge(mine, mine, file.now)), toJson(mine), `case ${i} idempotent`)
