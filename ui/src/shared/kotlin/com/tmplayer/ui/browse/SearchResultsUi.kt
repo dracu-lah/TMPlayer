@@ -418,7 +418,7 @@ fun CopiesChip(count: Int, modifier: Modifier = Modifier, onArt: Boolean = false
             .background(if (onArt) Tone.scrim else Tone.surfaceHigh)
             .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
-        Text(s.searchCopies(count), style = MaterialTheme.typography.labelSmall, color = if (onArt) Tone.onArt else Tone.text, maxLines = 1)
+        Text(s.detailVersions(count), style = MaterialTheme.typography.labelSmall, color = if (onArt) Tone.onArt else Tone.text, maxLines = 1)
     }
 }
 

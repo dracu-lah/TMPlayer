@@ -1993,7 +1993,7 @@ fun SettingsScreen(
                     }
                     switchItem {
                         ToggleRow(
-                            title = s.settingsNightMode,
+                            title = s.playerQuietLoudScenes,
                             subtitle = soundLine(if (nightModeOn) s.settingsNightModeOn else s.settingsNightModeOff, nightModeOn && passthroughAllowed, s.settingsSoundUntouched),
                             icon = ImageVector.vectorResource(R.drawable.ic_volume),
                             checked = nightModeOn,

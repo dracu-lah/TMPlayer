@@ -101,7 +101,7 @@ internal fun TvActionRow(
     fun action(key: Any, row: DetailRow, words: List<String> = emptyList()): TvAction {
         val save = row.action == DetailAction.AddWatchLater || row.action == DetailAction.RemoveWatchLater
         val word = row.progress?.takeIf { it > 0f }?.let { s.formatter.percent(it.toDouble()) } ?: roundLabel(row, s)
-        return TvAction(key, word, row, words + word, if (save && !row.on) TmIcons.Bookmark else row.roundIcon, row.onSelect)
+        return TvAction(key, word, row, words + word, row.roundIcon, row.onSelect)
     }
     val downloadWords = listOf(s.detailRoundDownload, s.detailRoundDownloaded, s.commonCancel)
     BoxWithConstraints(Modifier.fillMaxWidth()) {

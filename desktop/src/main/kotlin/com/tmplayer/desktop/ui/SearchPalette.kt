@@ -765,7 +765,7 @@ private fun PaletteLine(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(row.text, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.weight(1f))
-            if (row.retry) TextButton(onClick = onRetry) { Text(s.commonRetry) }
+            if (row.retry) TextButton(onClick = onRetry) { Text(s.commonTryAgain) }
         }
         is PaletteRow.Recent -> SimpleLine(TmIcons.History, row.query, selected, pickable) {
             if (onRemove != null) {
@@ -821,7 +821,7 @@ private fun PaletteLine(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(row.text, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.weight(1f))
-                TextButton(onClick = onRetryTopics) { Text(s.commonRetry) }
+                TextButton(onClick = onRetryTopics) { Text(s.commonTryAgain) }
             }
             SendLogsActions()
         }

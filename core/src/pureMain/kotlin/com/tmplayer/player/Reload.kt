@@ -42,7 +42,7 @@ object Reload {
      */
     fun label(plan: Plan): String = when (plan) {
         Plan.StartOver -> L.playerReloadFromScratch
-        Plan.PlainRetry -> L.playerReload
+        Plan.PlainRetry -> L.commonTryAgain
     }
 
     /** The stage caption while it runs, for the same reason. */

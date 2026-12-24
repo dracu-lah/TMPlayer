@@ -374,7 +374,7 @@ fun WorkStatusLine(
         }
         if (retryShown && onRetry != null) {
             SetupButton(
-                if (failed) s.commonTryAgain else s.commonRetry,
+                s.commonTryAgain,
                 primary = true,
                 modifier = Modifier
                     .focusRequester(retryFocus)
