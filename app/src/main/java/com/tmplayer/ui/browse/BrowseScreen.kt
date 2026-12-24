@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.tmplayer.data.DetailAction
 import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.ui.components.origin
@@ -761,6 +762,7 @@ internal fun BrowseScreen(
     LaunchedEffect(tab) { if (tab.isHome || tab.listsVideos) ChatListReturn.forget() }
     // A folder chip reads its folder's members while it is the one shown, as Add chats does (HX29).
     ChatPageFolderReads(active = tab.isChats && chatFolder != null, folderIds = folders.map { it.id }, onWant = onFolderMembers)
+    ChatOrderOnScreen(tab.onChatsPage)
     val goToChats: () -> Unit = {
         pickFilter(ChatFilter.All)
         onPickTab(BrowseSection.of(BrowseTab.Chats))
@@ -3653,3 +3655,12 @@ private fun unlessHidden(hidden: Boolean, content: @Composable RowScope.() -> Un
 
 /** The room a television's chat row keeps under it as the remote scrolls down to it (D4). */
 private val CHAT_FOOT_ROOM = 72.dp
+
+/** While [on] and the screen is in front (not under the player), the chat list's order is kept live. */
+@Composable
+private fun ChatOrderOnScreen(on: Boolean) {
+    LifecycleStartEffect(on) {
+        val gone = if (on) com.tmplayer.ui.browse.ChatOrderWatch.show() else null
+        onStopOrDispose { gone?.invoke() }
+    }
+}

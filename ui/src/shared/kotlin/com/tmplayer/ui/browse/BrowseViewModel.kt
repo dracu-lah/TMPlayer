@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The chat list plus who is signed in; both are needed before the browser can draw.
@@ -111,6 +112,8 @@ class ChatListViewModel(
      */
     private val memory: com.tmplayer.data.QueryCache? = null,
     private val source: ChatListSource = TdChatListSource,
+    /** How late the order may be while the Chats page is not shown. */
+    private val hiddenSettleMs: Long = REORDER_HIDDEN_MS,
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("ChatList")) {
 
     private val _state = MutableStateFlow<UiState<BrowseData>>(UiState.Loading(LOADING_CHATS))
@@ -275,6 +278,21 @@ class ChatListViewModel(
                                 edit(chatId) { it.copy(miniThumbnail = thumbnail, photoFileId = fileId) }
                             }
                         }
+                        // The list's order has moved and has not been read back yet.
+                        val orderDirty = MutableStateFlow(false)
+                        launch {
+                            // Reading the order is a round trip for every chat, then a sort: at
+                            // once on the Chats page, where it is seen, and [hiddenSettleMs] late
+                            // at most anywhere else, so a busy account reads it far less often.
+                            while (true) {
+                                orderDirty.first { it }
+                                if (!ChatOrderWatch.shownNow) {
+                                    withTimeoutOrNull(hiddenSettleMs - REORDER_SETTLE_MS) { ChatOrderWatch.shown.first { it > 0 } }
+                                }
+                                orderDirty.value = false
+                                if (session.isCurrent()) reorder(session)
+                            }
+                        }
                         launch {
                             // Every message is a position update, so a busy account produces a
                             // burst. Coalesced, so one read follows the burst rather than each
@@ -310,8 +328,9 @@ class ChatListViewModel(
                                 .conflate()
                                 .collect {
                                     delay(REORDER_SETTLE_MS)
+                                    // New chats are read as soon as ever; only the order waits.
                                     fetchNewChats(session)
-                                    reorder(session)
+                                    orderDirty.value = true
                                 }
                         }
                         launch {
@@ -1206,6 +1225,9 @@ class ChatListViewModel(
          * Telegram sends one per message, and a chat that is being typed in sends a run of them.
          */
         const val REORDER_SETTLE_MS = 400L
+
+        /** How late the order may be where nothing shows it. */
+        const val REORDER_HIDDEN_MS = 5_000L
 
         /** How long a burst of folder updates is left to finish before those folders are read again. */
         const val FOLDER_SETTLE_MS = 2_000L
