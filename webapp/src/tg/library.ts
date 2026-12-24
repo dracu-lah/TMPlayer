@@ -476,7 +476,7 @@ export function joinedItem(t: Pick<ShelfTile, 'pieces' | 'piecesTotal' | 'pieces
     return {
         ...item,
         // The rules' name for the lead: a set of one cut name gets its part numbers back there.
-        fileName: t.video?.id === found[0].id ? t.video.fileName : item.fileName,
+        fileName: t.video?.id === t.pieces[0] ? t.video.fileName : item.fileName,
         size: found.reduce((n, p) => n + Math.max(0, p.size), 0),
         zip: item.zip || found.some((p) => p.zip) || undefined,
         joined: { files: playable.map((p) => ({ key: p.key, size: p.size })), total: t.piecesTotal || found.length, firstMissing: t.piecesFirstMissing },
