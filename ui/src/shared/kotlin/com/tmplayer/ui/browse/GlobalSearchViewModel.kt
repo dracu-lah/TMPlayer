@@ -7,6 +7,7 @@ import com.tmplayer.data.AddedChatsSearch
 import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.AllChatsSearch
+import com.tmplayer.data.BookFolder
 import com.tmplayer.data.ChatBrief
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.FolderBook
@@ -483,6 +484,8 @@ class GlobalSearchViewModel(
     private val titleSource: TitleSource? = if (source === VideoSearchSource.Telegram) TitleSource.Online else null,
     /** The folders and their chats, for the search inside one. */
     private val folderBook: StateFlow<FolderBook> = FolderBooks.book,
+    /** Folders the viewer hid: never offered, never searched in. The one place they are left out. */
+    private val hiddenFolders: () -> Set<Int> = { emptySet() },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("GlobalSearch")) {
 
     /** Telegram's pages for one query, as the [cache] keeps them: before the kids lock and hidden chats. */
@@ -508,20 +511,22 @@ class GlobalSearchViewModel(
     @Volatile
     private var folderWalk = false
 
+    private fun shownFolder(id: Int): BookFolder? = folderBook.value.folder(id)?.takeIf { it.id !in hiddenFolders() }
+
     /** The searched folder's chats the viewer may see: the folder, inside the kids lock and the added chats. */
     private fun folderChats(): List<Long> {
         val allowed = gate.value
-        return folderId?.let { folderBook.value.members(it) }.orEmpty().filter { KidsLock.allows(allowed, it) }
+        return folderId?.let { shownFolder(it)?.members }.orEmpty().filter { KidsLock.allows(allowed, it) }
     }
 
     private fun folderChoices(): List<ChatFolderSummary> {
         val allowed = gate.value
         return folderBook.value.folders
-            .filter { folder -> folder.members.orEmpty().any { KidsLock.allows(allowed, it) } }
+            .filter { folder -> shownFolder(folder.id) != null && folder.members.orEmpty().any { KidsLock.allows(allowed, it) } }
             .map { it.info }
     }
 
-    private fun folderInfo(): ChatFolderSummary? = folderId?.let { folderBook.value.folder(it)?.info }
+    private fun folderInfo(): ChatFolderSummary? = folderId?.let { shownFolder(it)?.info }
 
     /** A folder holds archived chats too. */
     private fun serving(filters: SearchFilters): SearchFilters =
@@ -532,7 +537,7 @@ class GlobalSearchViewModel(
      * words on screen anew.
      */
     fun setFolder(id: Int?) {
-        val next = id?.takeIf { folderBook.value.folder(it) != null }
+        val next = id?.takeIf { shownFolder(it) != null }
         if (next == folderId) return
         folderId = next
         folderWalk = false
@@ -986,7 +991,7 @@ class GlobalSearchViewModel(
         viewModelScope.launch {
             var seen = folderChats()
             folderBook.collect {
-                val gone = folderId != null && folderBook.value.folder(folderId!!) == null
+                val gone = folderId?.let { shownFolder(it) == null } == true
                 if (gone) setFolder(null)
                 _state.update { it.copy(folder = folderInfo(), folders = folderChoices()) }
                 val now = folderChats()

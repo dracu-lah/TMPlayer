@@ -92,6 +92,19 @@ class FolderSearchTest {
     }
 
     @Test
+    fun `a hidden folder is neither offered nor searched in`() = runTest(dispatcher) {
+        val model = GlobalSearchViewModel(
+            Source(::video), known = { emptyList() }, work = dispatcher, settleMs = 0, gate = MutableStateFlow(null),
+            wholeGate = MutableStateFlow(null), choice = MutableStateFlow(AddedChoice()), folderBook = book,
+            hiddenFolders = { setOf(2) },
+        )
+        advanceUntilIdle()
+        model.setFolder(2)
+        assertTrue(model.state.value.folders.isEmpty())
+        assertEquals(null, model.state.value.folder)
+    }
+
+    @Test
     fun `a folder with no chat to show is not offered, and a deleted one lets the search go`() = runTest(dispatcher) {
         val model = model(Source(::video), MutableStateFlow(setOf(9L)))
         advanceUntilIdle()
