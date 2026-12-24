@@ -81,7 +81,8 @@ class OfflineHomeTest {
                 }
             }
         }
-        onNodeWithText(L.homeRowOnPhone).assertExists()
+        // The rows come once the watch cache has answered, off the main thread.
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(L.homeRowOnPhone).fetchSemanticsNodes().isNotEmpty() }
         onAllNodesWithText(L.homeNeedsInternet).assertCountEquals(0)
         val card = hasClickAction() and hasAnyDescendant(hasText("Distant Lights", substring = true))
         // Space plays a card: on a greyed one it opens the page, and a click does the same.

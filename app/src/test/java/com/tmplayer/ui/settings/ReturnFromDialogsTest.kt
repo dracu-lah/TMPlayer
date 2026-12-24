@@ -148,4 +148,25 @@ class ReturnFromDialogsTest {
         rule.onNodeWithText(choices[chosenAt - 2].name!!).assertIsDisplayed()
         rule.onNodeWithText(choices[chosenAt - 1].name!!).assertIsDisplayed()
     }
+
+    @Test
+    fun `the Language dialog opens with the chosen language in view and focused`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val choices = Onboarding.languages()
+        val chosen = choices[choices.size / 2]
+        val store = SettingsStore(rule.activity)
+        kotlinx.coroutines.runBlocking { store.setLanguage(chosen.tag) }
+        try {
+            // The dialog's own window starts in key mode, as on a television: it asks for focus as it opens.
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+            rule.setContent { TMPlayerTheme { LanguageDialog(store, onClose = {}) } }
+            windowTakesKeys()
+            windowTakesKeys()
+            val row = rule.onNode(androidx.compose.ui.test.hasText(chosen.name!!) and androidx.compose.ui.test.isFocused()).fetchSemanticsNode()
+            assertTrue("the chosen row is out of view: ${row.boundsInRoot} of ${row.size}", row.boundsInRoot.height >= row.size.height - 1)
+        } finally {
+            kotlinx.coroutines.runBlocking { store.setLanguage("") }
+        }
+    }
 }

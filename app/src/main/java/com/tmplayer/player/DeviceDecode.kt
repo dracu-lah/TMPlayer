@@ -8,6 +8,8 @@ import com.tmplayer.data.DecodeMemory
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.VideoCopies
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Background
 import java.io.File
 import kotlinx.coroutines.launch
@@ -44,7 +46,7 @@ object DeviceDecode {
     fun start(context: Context) {
         appContext = context.applicationContext
         Background.scope.launch {
-            memory = runCatching { SettingsStore(appContext).decodeMemoryNow() }.getOrDefault(emptyMap())
+            memory = runCatchingCancellable { SettingsStore(appContext).decodeMemoryNow() }.getOrDefault(emptyMap())
         }
         VideoCopies.tooSlowHere = { item -> verdictOf(item) == DecodeJudge.Verdict.SOFTWARE_TOO_SLOW }
         VideoCopies.playsSmoothlyHere = { item ->
@@ -173,7 +175,7 @@ object DeviceDecode {
     fun note(picture: DecodeJudge.Picture, keptUp: Boolean) {
         memory = DecodeMemory.noted(memory, picture, keptUp)
         if (!::appContext.isInitialized) return
-        Background.scope.launch { val _ = runCatching { SettingsStore(appContext).noteDecode(picture, keptUp) } }
+        Background.scope.launch { val _ = runCatchingCancellable { SettingsStore(appContext).noteDecode(picture, keptUp) }.logFailure("DeviceDecode", "settings.noteDecode") }
     }
 
     /**

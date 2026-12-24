@@ -59,6 +59,9 @@ interface ChatListSession {
     suspend fun order(limit: Int): List<Long>
     suspend fun membership(): FolderMembership
 
+    /** The signed in account's Telegram user id, 0 while not known: who the folder book is of. */
+    suspend fun myId(): Long = 0L
+
     /** [membership] of these folders only, for the ones [folderChanges] named. */
     suspend fun folderMembers(ids: Set<Int>): FolderMembership = membership()
 
@@ -108,6 +111,7 @@ private class TdChatListSession(private val session: TdSession) : ChatListSessio
         repository.syncChats(limit, known, only)
     override suspend fun order(limit: Int) = repository.chatOrder(limit)
     override suspend fun membership() = repository.folderMembership()
+    override suspend fun myId() = Td.myId()
     override suspend fun summary(chatId: Long) = repository.summaryOrThrow(chatId)
     override suspend fun folderMembers(ids: Set<Int>) = repository.folderMembership(ids)
 

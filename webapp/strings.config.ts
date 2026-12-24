@@ -678,6 +678,7 @@ export const PAGE_STRINGS = [
     'settings.layout_desktop',
     'settings.layout_detail_desktop',
     'settings.layout_tv',
+    'settings.open_on',
     'settings.page_about',
     'settings.page_privacy_lock',
     'settings.play_chat_order',

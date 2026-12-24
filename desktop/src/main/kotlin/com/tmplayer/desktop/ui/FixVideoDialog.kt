@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,7 +83,7 @@ internal fun FixVideoDialog(state: FixVideoState, onSave: () -> Unit, onDismiss:
         state.ownBusy = true
         state.ownFault = null
         scope.launch {
-            val file = runCatching { FilePicker.openImages(s.fixOwn, 1).firstOrNull() }.getOrNull()
+            val file = runCatchingCancellable { FilePicker.openImages(s.fixOwn, 1).firstOrNull() }.getOrNull()
             if (file == null) {
                 state.ownBusy = false
             } else {

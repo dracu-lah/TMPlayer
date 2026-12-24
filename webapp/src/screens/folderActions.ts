@@ -1,4 +1,5 @@
 // What the viewer does with a folder here: its Home video row, hiding it and opening TMPlayer on it. All kept in this browser.
+import { createSignal } from 'solid-js'
 import { t } from '../i18n'
 import { addedView, progress, resumes, setSetting, settings } from '../store'
 import { showToast } from '../ui/Toast'
@@ -21,6 +22,9 @@ export function setHomeFolder(id: number, added: boolean) {
     put('homeFolders', added ? [...now.filter((other) => other !== id), id] : now.filter((other) => other !== id))
     setSetting('homeOff', encodeOrder(parseOrder(settings().homeOff).filter((key) => key !== folderKey(id))))
 }
+
+/** The added folders Home has read and found no video in, for Edit Home, which reads none itself. */
+export const [emptyFolders, setEmptyFolders] = createSignal<ReadonlySet<number>>(new Set())
 
 export function toggleHome(folder: ChatFolder) {
     if (!onHome(folder.id)) return setHomeFolder(folder.id, true)

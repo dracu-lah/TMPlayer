@@ -1,5 +1,6 @@
 package com.tmplayer.desktop
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.online.OnlineSubtitles
 import com.tmplayer.online.OnlineSubtitlesStore
 import com.tmplayer.online.SubtitleCache
@@ -166,6 +167,9 @@ fun main(args: Array<String>) {
         val settings = DesktopServices.settings
         // The interface size for a viewer who never chose one, from the screen (see UiScale.forScreen).
         settings.unchosenUiScale = unchosenUiScale()
+        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
+        // Before the added chats are followed: the folder book stands beside this file.
+        com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
         // The kids lock (CP57), read once here for every list of chats in the process.
         com.tmplayer.data.ChatGate.follow(settings)
         // The chats the viewer added (HX27), read once here for every list that browses.
@@ -192,8 +196,6 @@ fun main(args: Array<String>) {
         OnlineMetadata.current = desktopOnlineMetadata()
         // The intros the viewer marked in the player, kept here and sent nowhere.
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(DesktopPaths.dataDir, "skip-marks.json")))
-        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
-        com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = DesktopPaths.cacheDir
         // The seek bar's own storyboard frames, kept while videos play (TP1).
@@ -220,7 +222,7 @@ fun main(args: Array<String>) {
         // ask TDLib about.
         // A storage move a crash or a kill cut short is finished first: it needs the settings store
         // and the disk, not TDLib, which is already starting over the new folders.
-        Background.scope.launch { val _ = runCatching { DesktopStorage.relocation.resumePending() } }
+        Background.scope.launch { val _ = runCatchingCancellable { DesktopStorage.relocation.resumePending() } }
         // The UI language: the Settings choice, else the system's, else English. The en-XA
         // pseudo-locale is for development runs only (-Dtmplayer.pseudo=true).
         Translator.pseudoEnabled = System.getProperty("tmplayer.pseudo") == "true"
@@ -278,7 +280,7 @@ fun main(args: Array<String>) {
         }
         DesktopUpdates.configure()
         // Before anything can rewrite desktop.properties, which would drop the old update keys.
-        Background.scope.launch { val _ = runCatching { DesktopUpdates.migrate(DesktopServices.prefs, settings) } }
+        Background.scope.launch { val _ = runCatchingCancellable { DesktopUpdates.migrate(DesktopServices.prefs, settings) } }
         // Compose would end the process itself once the last window closes, with System.exit, which on
         // Linux can hang for good (see AppExit). It returns here instead, and AppExit ends it.
         // Who draws minimize, maximize and close: Windows gets an undecorated window with the app's

@@ -22,6 +22,7 @@ object FolderBookDisk {
 
     fun encode(book: FolderBook): String = JSONObject()
         .put("v", VERSION)
+        .put("account", book.account)
         .put(
             "folders",
             JSONArray(
@@ -43,7 +44,7 @@ object FolderBookDisk {
         val list = if (root.optInt("v") == VERSION) root.optJSONArray("folders") else null
         list?.let {
             val folders = (0 until minOf(it.length(), FolderBook.MAX_FOLDERS)).mapNotNull { at -> folderOf(it.optJSONObject(at)) }
-            FolderBook.capped(folders)
+            FolderBook.capped(folders).copy(account = root.optLong("account", 0L))
         }
     } catch (error: Exception) {
         null
@@ -109,6 +110,7 @@ object FolderBooks {
 
     /** The profile [book] belongs to; null before the first read. */
     private var heldFor: AccountStamp? = null
+    private var fromDisk = false
 
     init {
         Accounts.onPurge { folder ->
@@ -124,9 +126,12 @@ object FolderBooks {
     /** The open profile's book, from disk the first time. */
     fun load(): FolderBook = synchronized(this) {
         val stamp = Accounts.stamp
-        if (heldFor != stamp) {
-            state.value = file?.let { FolderBookDisk.read(Accounts.scopedFile(it, stamp)) } ?: FolderBook()
+        val at = file
+        // Asked before the file's place was known, it is read again once it is.
+        if (heldFor != stamp || (!fromDisk && at != null)) {
+            state.value = at?.let { FolderBookDisk.read(Accounts.scopedFile(it, stamp)) } ?: FolderBook()
             heldFor = stamp
+            fromDisk = at != null
         }
         state.value
     }
@@ -154,6 +159,7 @@ object FolderBooks {
 
     private fun forget() {
         heldFor = null
+        fromDisk = false
         state.value = FolderBook()
     }
 

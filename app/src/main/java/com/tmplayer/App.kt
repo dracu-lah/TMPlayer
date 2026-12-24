@@ -15,6 +15,8 @@ import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.RemoveAfterWatching
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.start
 import com.tmplayer.data.Thumbnails
 import com.tmplayer.data.trim
@@ -151,14 +153,14 @@ class App : Application() {
         suspend fun warmAndroidItem(item: com.tmplayer.data.MediaItem, resumeHintMs: Long? = null) {
             com.tmplayer.player.StreamWarmup.noteItemProtection(item)
             val store = SettingsStore(this@App)
-            val picked = if (item.versions.size > 1) runCatching { store.copyToPlay(item) }.getOrDefault(item) else item
+            val picked = if (item.versions.size > 1) runCatchingCancellable { store.copyToPlay(item) }.getOrDefault(item) else item
             com.tmplayer.player.StreamWarmup.noteItemProtection(picked)
             if (picked.locality == com.tmplayer.data.MediaItem.Locality.Downloaded) return
             if (picked.isJoined) {
                 val playable = com.tmplayer.data.SplitPieces.playablePieces(picked.pieces)
                 if (playable.isEmpty()) return
                 val remote = playable.filter { piece ->
-                    val rec = runCatching { store.downloadRecord(piece.chatId, piece.messageId) }.getOrNull()
+                    val rec = runCatchingCancellable { store.downloadRecord(piece.chatId, piece.messageId) }.getOrNull()
                     com.tmplayer.data.LocalDownloads.presentVideo(rec) == null
                 }
                 if (remote.isEmpty()) return
@@ -173,9 +175,9 @@ class App : Application() {
             }
             val first = if (picked.parts.size > 1) picked.parts.first() else picked
             if (first.fileId <= 0) return
-            val rec = runCatching { store.downloadRecord(first.chatId, first.messageId) }.getOrNull()
+            val rec = runCatchingCancellable { store.downloadRecord(first.chatId, first.messageId) }.getOrNull()
             if (com.tmplayer.data.LocalDownloads.presentVideo(rec) != null) return
-            val local = runCatching { com.tmplayer.data.Td.localFileAvailability(first.fileId) }.getOrNull()
+            val local = runCatchingCancellable { com.tmplayer.data.Td.localFileAvailability(first.fileId) }.getOrNull()
             if (local == com.tmplayer.data.LocalFileAvailability.Complete) return
             com.tmplayer.player.StreamWarmup.warm(
                 picked,
@@ -217,7 +219,7 @@ class App : Application() {
         backgroundScope.launch {
             val store = SettingsStore(this@App)
             // First, so the first frame finds the interface size without reading the file itself.
-            launch { val _ = runCatching { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
+            launch { val _ = runCatchingCancellable { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
             launch { store.lighterPictures.collect { Thumbnails.light = it } }
             // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
             launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
@@ -244,7 +246,7 @@ class App : Application() {
         // review always runs, since MainActivity may be holding its shell back for its answer.
         if (CrashReports.available) {
             backgroundScope.launch {
-                val enabled = runCatching { SettingsStore(this@App).crashReportsNow() }.getOrDefault(false)
+                val enabled = runCatchingCancellable { SettingsStore(this@App).crashReportsNow() }.getOrDefault(false)
                 val _ = runCatching { CrashReports.start(this@App, enabled) }
                 val _ = runCatching { CrashReports.review(this@App, enabled) }
             }
@@ -262,6 +264,9 @@ class App : Application() {
             AndroidStorage.currentRoot = settings.downloadRootNow()
             DownloadRelocation.resumePending(this@App, settings)
         }
+        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
+        // Before the added chats are followed: the folder book stands beside this file.
+        com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
         // The kids lock (CP57), read once here for every list of chats in the process.
         ChatGate.follow(SettingsStore(this))
         // The chats the viewer added (HX27), read once here for every list that browses.
@@ -317,8 +322,6 @@ class App : Application() {
         com.tmplayer.ui.browse.ShelfMemo.maxItems = com.tmplayer.data.MemoryBudget.shelfItems(memory, tight)
         // Posters and overviews: the build's TMDB key, the switches in private files, the answers
         // and pictures under the app's cache. Off until the viewer turns it on in Settings.
-        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
-        com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame: in
         // the cache folder, so the system's cache clear takes them too (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = cacheDir
@@ -399,7 +402,7 @@ class App : Application() {
         // Settings, Playback, Advanced, frame-rate matching: followed for the life of the process, so
         // the player (which cannot wait for a disk read) and a backup restore both see the setting.
         backgroundScope.launch {
-            val _ = runCatching { SettingsStore(this@App).frameRateMatching.collect { com.tmplayer.player.FrameRateMatch.enabled = it } }
+            val _ = runCatchingCancellable { SettingsStore(this@App).frameRateMatching.collect { com.tmplayer.player.FrameRateMatch.enabled = it } }
         }
         // "Remove after watching". Here, for the life of the process, rather than on a screen or in
         // the player: a video is marked watched from the grid, from the player's own button and by
@@ -416,7 +419,7 @@ class App : Application() {
         // Smart downloads (WP-83): the next episodes of the shows that asked, on a mark, a network
         // change or a switch; nothing by itself, and not in safe mode. Phone and tablet only for
         // now: a TV has no switch for it, so a phone's list restored there keeps nothing.
-        if (!safe && !com.tmplayer.data.FormFactor.isTv(this)) { val _ = runCatching { com.tmplayer.ui.browse.KeepNextDownloads.start(this) } }
+        if (!safe && !com.tmplayer.data.FormFactor.isTv(this)) { val _ = runCatching { com.tmplayer.ui.browse.KeepNextDownloads.start(this) }.logFailure("App", "KeepNextDownloads.start") }
         // The checks a phone makes while the app is closed (new videos in starred chats, the
         // sponsor reminder), scheduled or cancelled to match the settings.
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.BackgroundChecks.schedule(this@App) } }

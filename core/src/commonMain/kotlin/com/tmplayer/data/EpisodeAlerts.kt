@@ -145,9 +145,9 @@ object EpisodeAlerts {
 
     /** What the records say the viewer is watching: Continue watching and the watched list. */
     suspend fun watching(settings: SettingsStore, watched: WatchedStore?): List<Watching> {
-        val resume = runCatching { settings.continueWatching.first() }.getOrDefault(emptyList())
+        val resume = runCatchingCancellable { settings.continueWatching.first() }.getOrDefault(emptyList())
             .map { Watching(it.chatId, it.fileName, it.title, it.caption) }
-        val seen = runCatching { watched?.history?.first().orEmpty() }.getOrDefault(emptyList())
+        val seen = runCatchingCancellable { watched?.history?.first().orEmpty() }.getOrDefault(emptyList())
             .map { Watching(it.chatId, it.fileName, it.title, it.caption) }
         return resume + seen
     }
@@ -170,7 +170,7 @@ object EpisodeAlerts {
         val latest = HashMap<Long, List<MediaItem>>()
         val titles = HashMap<Long, String>()
         for (chatId in chats) {
-            runCatching {
+            runCatchingCancellable {
                 titles[chatId] = td.getChat(chatId).valueOrNull?.title.orEmpty()
                 latest[chatId] = repository.mediaPage(chatId, pageSize = PAGE).items
             }.onFailure { Logger.w(TAG, "chat not checked: ${it.message}") }

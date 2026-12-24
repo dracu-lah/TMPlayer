@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.FolderMarkChoice
@@ -74,13 +75,19 @@ object HomeRowAsk {
     var settled by mutableStateOf(0)
 }
 
+/** The words for what was taken away and the way to give it back. */
+class HomeUndo(val text: String, val undo: suspend () -> Unit)
+
 /** Home's own editing, from the rows themselves ([HomeEditHost]). */
 class HomeEdit {
     /** The row whose menu is up. */
     var menu by mutableStateOf<HomeRowTarget?>(null)
 
-    /** The row taken off Home while its Undo stands in the menu's place (a television). */
-    var removed by mutableStateOf<HomeRowTarget?>(null)
+    /** What was just taken away, while its Undo stands in the menu's place (a television). */
+    var removed by mutableStateOf<HomeUndo?>(null)
+
+    /** The folder tile Play newest was pressed on. */
+    var playing by mutableStateOf<ChatFolderSummary?>(null)
 
     /** The channels editor is up. */
     var channels by mutableStateOf(false)
@@ -148,6 +155,10 @@ fun HomeEditHost(
     onEditHome: () -> Unit,
     undoToast: ActionToaster?,
     remote: Boolean,
+    /** Plays a video for a folder tile's Play newest; null leaves that line out. */
+    onPlay: ((MediaItem, String) -> Unit)? = null,
+    finished: (MediaItem) -> Boolean = { false },
+    onOpenFolder: (Int) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val s = LocalStrings.current
@@ -161,15 +172,22 @@ fun HomeEditHost(
         settings.dropFolderMarks(gone)
         Td.foldersGone.value -= gone
     }
-    ForgetGoneFolders(settings)
-    fun remove(target: HomeRowTarget) {
-        scope.launch { settings.setHomeRowOn(target.key, false) }
+    fun offerUndo(text: String, undo: suspend () -> Unit) {
         edit.menu = null
         if (undoToast != null) {
-            undoToast(s.homeRowRemoved(target.title), s.browseUndo, byPress = true) { scope.launch { settings.setHomeRowOn(target.key, true) } }
+            undoToast(text, s.browseUndo, byPress = true) { scope.launch { undo() } }
         } else {
-            edit.removed = target
+            edit.removed = HomeUndo(text, undo)
         }
+    }
+    fun remove(target: HomeRowTarget) {
+        scope.launch { settings.setHomeRowOn(target.key, false) }
+        offerUndo(s.homeRowRemoved(target.title)) { settings.setHomeRowOn(target.key, true) }
+    }
+    val kidsGuard = rememberKidsGuard(settings)
+    fun guard(act: () -> Unit) {
+        edit.menu = null
+        kidsGuard(act)
     }
     val asked = HomeRowAsk.remove
     LaunchedEffect(asked) {
@@ -183,26 +201,46 @@ fun HomeEditHost(
     if (menu != null) {
         val focus = remember { FocusRequester() }
         // The offline "on this phone" row is not a row of Home's layout: there is nothing to remove.
-        val removable = menu.key != ON_PHONE_KEY
+        val tile = menu.folder
+        val removable = menu.key != ON_PHONE_KEY && tile == null
         TmAlertDialog(
             textTakesFocus = true,
             modifier = LocalHeldWindow.current(),
             onDismissRequest = { edit.menu = null },
             title = { Text(menu.folder?.title ?: menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     @Composable
                     fun line(label: String, focus: FocusRequester? = null, onClick: () -> Unit) {
                         HeroPill(label, onClick, Modifier.fillMaxWidth(), stretch = true, focus = focus, icon = null, calm = true)
                     }
-                    if (menu.folder != null) {
-                        line(s.foldersChangeIcon, focus) {
-                            edit.menu = null
-                            edit.icon = menu
+                    if (tile != null) {
+                        val key = HomeOrder.folderKey(tile.id)
+                        val onHome = tile.id in layout.folders && key !in layout.off
+                        if (onPlay != null) {
+                            line(s.foldersPlayNewest, focus) {
+                                edit.menu = null
+                                edit.playing = tile
+                            }
                         }
+                        line(if (onHome) s.homeRemoveRow else s.foldersAddToHome, focus.takeIf { onPlay == null }) {
+                            guard {
+                                scope.launch { settings.setHomeFolder(tile.id, !onHome) }
+                                if (onHome) offerUndo(s.homeRowRemoved(tile.title)) { settings.setHomeFolder(tile.id, true) }
+                            }
+                        }
+                        line(s.pickerChooseChats) { guard { AddChatsRequest.ask() } }
+                        line(s.foldersOpenHere) { guard { scope.launch { settings.setOpenOn(tile.id) } } }
+                        line(s.foldersHide) {
+                            guard {
+                                scope.launch { settings.setFolderHidden(tile.id, true) }
+                                offerUndo(s.foldersHidden(tile.title)) { settings.setFolderHidden(tile.id, false) }
+                            }
+                        }
+                        line(s.foldersChangeIcon) { guard { edit.icon = menu } }
                     }
                     if (removable) {
-                        line(s.homeRemoveRow, focus.takeIf { menu.folder == null }) {
+                        line(s.homeRemoveRow, focus) {
                             remove(menu)
                         }
                     }
@@ -265,7 +303,7 @@ fun HomeEditHost(
                 edit.removed = null
                 HomeRowAsk.settled++
             },
-            text = { Text(s.homeRowRemoved(removed.title)) },
+            text = { Text(removed.text) },
             confirmButton = {
                 HeroPill(
                     s.commonDone,
@@ -283,7 +321,7 @@ fun HomeEditHost(
                 HeroPill(
                     s.browseUndo,
                     {
-                        scope.launch { settings.setHomeRowOn(removed.key, true) }
+                        scope.launch { removed.undo() }
                         edit.removed = null
                         HomeRowAsk.settled++
                     },
@@ -292,6 +330,11 @@ fun HomeEditHost(
                 )
             },
         )
+    }
+    edit.playing?.let { folder ->
+        if (onPlay != null) {
+            FolderPlayNewest(settings, folder.id, finished, onPlay, onNothing = { onOpenFolder(folder.id) }) { edit.playing = null }
+        }
     }
     if (edit.folders) {
         HomeFoldersDialog(settings, layout, remote) {

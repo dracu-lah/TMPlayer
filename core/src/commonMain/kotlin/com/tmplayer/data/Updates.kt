@@ -215,7 +215,7 @@ object Updates {
         }
 
         if (!quiet) _state.value = UpdateState.Checking
-        val tests = runCatching { testVersions() }.getOrDefault(false)
+        val tests = runCatchingCancellable { testVersions() }.getOrDefault(false)
         val attempt = withContext(Dispatchers.IO) { runCatching { fetch(tests) } }
         val release = attempt.getOrNull()
         // A rate-limited API, a release with nothing for this device and a stick with no route out

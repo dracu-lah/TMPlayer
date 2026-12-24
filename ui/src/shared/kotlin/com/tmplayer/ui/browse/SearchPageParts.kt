@@ -34,6 +34,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatFolderSummary
+import com.tmplayer.ui.components.FolderMarkTile
+import com.tmplayer.ui.components.of
+import com.tmplayer.ui.components.rememberFolderMarks
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.SearchChatType
 import com.tmplayer.data.SearchFilters
@@ -69,6 +73,10 @@ fun SearchFilterChips(
     contentPadding: PaddingValues = PaddingValues(horizontal = Space.X4),
     /** Opened from the Chats page (T2.4): Clear filters resets it. */
     chatsFirst: Boolean = false,
+    /** The folder searched in, the ones on offer, and the choice of another or (null) none. */
+    folder: ChatFolderSummary? = null,
+    folders: List<ChatFolderSummary> = emptyList(),
+    onFolder: (Int?) -> Unit = {},
 ) {
     val s = LocalStrings.current
     val tick = rememberToggleTick()
@@ -167,6 +175,48 @@ fun SearchFilterChips(
                         modifier = Modifier.semantics { if (chosen) this.selected = true },
                     )
                 }
+            }
+        }
+        if (folder != null || folders.isNotEmpty()) SearchFolderChip(folder, folders, onFolder)
+    }
+}
+
+/** "Folder" after Filters: a menu of folders; with one chosen, its mark, name and a cross that lets it go. */
+@Composable
+private fun SearchFolderChip(folder: ChatFolderSummary?, folders: List<ChatFolderSummary>, onFolder: (Int?) -> Unit) {
+    val s = LocalStrings.current
+    var open by remember { mutableStateOf(false) }
+    // The marks of the whole list, so a folder looks the same here as on Home.
+    val marks = rememberFolderMarks(folders, emptyMap())
+    Box {
+        TmFilterChip(
+            selected = folder != null,
+            onClick = { if (folder != null) onFolder(null) else open = true },
+            label = { Text(folder?.title ?: s.searchFolder, maxLines = 1) },
+            leadingIcon = if (folder == null) {
+                null
+            } else {
+                { FolderMarkTile(marks.of(folder, emptyMap()), 20.dp) }
+            },
+            trailingIcon = {
+                Icon(if (folder == null) TmIcons.ChevronDown else TmIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.Small))
+            },
+            selectedFill = Tone.selectedFill,
+            colors = FilterChipDefaults.filterChipColors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                selectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                selectedLabelColor = Tone.onSelected,
+                selectedTrailingIconColor = Tone.onSelected,
+            ),
+            modifier = Modifier.testTag("search-folder"),
+        )
+        TmDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            folders.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(choice.title) },
+                    leadingIcon = { FolderMarkTile(marks.of(choice, emptyMap()), 20.dp) },
+                    onClick = { open = false; onFolder(choice.id) },
+                )
             }
         }
     }

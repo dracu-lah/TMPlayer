@@ -2,9 +2,9 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { A } from '@solidjs/router'
 import { ClapperboardIcon, Clock01Icon, Delete02Icon, Home03Icon, Image01Icon, LayersIcon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon, ViewOffIcon } from '@hugeicons/core-free-icons'
 import { clearSearches, homeChatRows, namedLists, settings, setSetting, starredIds } from '../../store'
-import { CAROUSEL, CONTINUE, editorRows, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, parseRowNames, RECENT, type OrderEntry } from '../../ui/homeOrder'
+import { CAROUSEL, CONTINUE, editorRows, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, parseRowNames, RECENT, folderOf, type OrderEntry } from '../../ui/homeOrder'
 import { splitName } from '../../ui/folderMark'
-import { homeFolderIds, shownFolders } from '../folderActions'
+import { emptyFolders, homeFolderIds, shownFolders } from '../folderActions'
 import { AddFolderDialog, ChannelsDialog, channelsTitle, isRowOn, OrderList, putOrder, setRowOn } from '../HomeEditing'
 import { useChannels, useFolders } from '../FoldersRow'
 import { t } from '../../i18n'
@@ -100,7 +100,7 @@ export function HomeOrder() {
         const added = homeFolderIds().flatMap((id) => shown.find((f) => f.id === id) ?? [])
         return editorRows(chats, parseOrder(settings().homeOrder), lists, shown.length >= FOLDERS_MIN, added)
     })
-    const rows = createMemo(() => entries().map((e) => ({ key: e.key, title: homeOrderTitle(e), on: isRowOn(e.key), movable: e.key !== HINTS })))
+    const rows = createMemo(() => entries().map((e) => ({ key: e.key, title: homeOrderTitle(e), on: isRowOn(e.key), movable: e.key !== HINTS, note: emptyFolders().has(folderOf(e.key) ?? 0) ? t('folders.no_videos') : undefined })))
     const chatRows = () => entries().filter((e) => e.chatTitle !== null).map((e) => e.key)
     return (
         <>
@@ -112,6 +112,17 @@ export function HomeOrder() {
                     <button class="outline-button order-reset" type="button" onClick={() => setAdding(true)}>
                         {t('home.add_folder')}
                     </button>
+                </Show>
+                {/* "Open on": the folder menu's "Open TMPlayer here" sets it; here it is changed or taken back. */}
+                <Show when={shownFolders(folders()).length}>
+                    <label class="set-row" id={rowDomId('open_on')} for="open-on">
+                        <RowBody icon={Home03Icon} bare title={t('settings.open_on')} />
+                        <select id="open-on" class="size-select" onChange={(e) => setSetting('openOn', Number(e.currentTarget.value))}>
+                            <option value="0">{t('browse.tab_home')}</option>
+                            <option value="-1" selected={settings().openOn === -1}>{t('nav.chats')}</option>
+                            <For each={shownFolders(folders())}>{(f) => <option value={f.id} selected={settings().openOn === f.id}>{splitName(f.title).name}</option>}</For>
+                        </select>
+                    </label>
                 </Show>
                 <Show when={channels().length}>
                     <button class="outline-button order-reset" type="button" onClick={() => setChoosing(true)}>

@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.foundation.focusGroup
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -81,6 +84,8 @@ import com.tmplayer.data.SearchFilters
 import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.SlowAnswerNotice
 import com.tmplayer.ui.components.StepList
@@ -149,6 +154,9 @@ internal fun TvSearchScreen(
     onRetry: () -> Unit,
     /** "Search my other chats" (HX62): the same words over the chats that were not added, once. */
     onSearchOthers: () -> Unit = {},
+    /** The Folder pill's choice, and "Search the rest of" the folder. */
+    onFolder: (Int?) -> Unit = {},
+    onSearchFolderRest: () -> Unit = {},
     /** The picker, for "Add more chats" when nothing was found in the added ones. */
     onAddChats: () -> Unit = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
     /** The poster a result's page was opened from, which the remote goes back to when the page closes. */
@@ -301,8 +309,9 @@ internal fun TvSearchScreen(
         staticOnly = reduced || talkBackOn || kidsLocked || recentSearches.isEmpty(),
     )
     var filtersExpanded by remember { mutableStateOf(false) }
+    var foldersExpanded by remember { mutableStateOf(false) }
     val pills = recentSearches.take(GlobalSearch.RECENT_SHOWN).ifEmpty { suggestions }
-    val showFilters = text.isNotBlank() &&
+    val showFilters = state.folder != null || text.isNotBlank() &&
         (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch)
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     // The states every result tile reads, collected once for the page rather than per tile.
@@ -341,7 +350,13 @@ internal fun TvSearchScreen(
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp - Tv.FocusClearance)) {
         // The strip lies over the list's foot rather than under it, so the list never changes size
         // (nothing jumps) and with no card focused the results run to the safe edge.
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                // Down from the last row stays where it is: the focus search found the keyboard beside
+                // the list next, which is reached by Left or Up.
+                .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Down) cancelFocusChange() } }
+                .focusGroup(),
+        ) {
         WholeCardInView(grid, foot = STRIP) {
             StepList(grid) {
                 LazyVerticalGrid(
@@ -356,7 +371,7 @@ internal fun TvSearchScreen(
                         .softVerticalEdges(Tone.background, CARD_CLEARANCE, atTop = { grid.canScrollBackward }),
                     // Under the top bar, which names the page and carries the clock, the field leads.
                     // Room under the last row for the strip it is scrolled clear of.
-                    contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = STRIP),
+                    contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = STRIP + CARD_CLEARANCE),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
@@ -431,7 +446,7 @@ internal fun TvSearchScreen(
                             }
                         }
                     }
-                    if (text.isNotBlank() && showFilters) {
+                    if (showFilters) {
                         val sheetCount = state.filters.sheetCount(state.sort)
                         item(span = full, key = "filters") {
                             StepList { stepState ->
@@ -465,6 +480,33 @@ internal fun TvSearchScreen(
                                             chosen = filtersExpanded || sheetCount > 0,
                                             modifier = Modifier.testTag("search-filters-button"),
                                         ) { filtersExpanded = !filtersExpanded }
+                                    }
+                                    val folder = state.folder
+                                    if (folder != null || state.folders.isNotEmpty()) {
+                                        item(key = "folder") {
+                                            TvPill(
+                                                label = folder?.title ?: s.searchFolder,
+                                                icon = if (folder == null) TmIcons.Folder else TmIcons.Close,
+                                                chosen = folder != null || foldersExpanded,
+                                                modifier = Modifier.testTag("search-folder"),
+                                            ) { if (folder != null) onFolder(null) else foldersExpanded = !foldersExpanded }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (foldersExpanded && state.folder == null) {
+                            item(span = full, key = "folders-sheet") {
+                                StepList { stepState ->
+                                    LazyRow(
+                                        Modifier.rowBleed(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        contentPadding = ROW_PADDING,
+                                        state = stepState,
+                                    ) {
+                                        items(state.folders, key = { it.id }) { choice ->
+                                            TvPill(choice.title, TmIcons.Folder) { foldersExpanded = false; onFolder(choice.id) }
+                                        }
                                     }
                                 }
                             }
@@ -657,7 +699,7 @@ internal fun TvSearchScreen(
                     // nothing was added (HX62): one row over the posters that wraps at large font.
                     if (text.isNotBlank()) {
                         val count = searchCountLine(state)
-                        if (count != null || state.everyChatNote) {
+                        if (count != null || state.everyChatNote || state.folderRest) {
                             item(span = full, key = "count") {
                                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                                 androidx.compose.foundation.layout.FlowRow(
@@ -672,6 +714,9 @@ internal fun TvSearchScreen(
                                     // The pill leads the row, over the first poster, so Up from the posters lands on it.
                                     if (state.canSearchOthers) {
                                         TvPill(s.searchOtherChats, TmIcons.Search, modifier = Modifier.testTag("search-other-chats"), onClick = onSearchOthers)
+                                    }
+                                    state.folder?.takeIf { state.folderRest }?.let { folder ->
+                                        TvPill(s.searchFolderRest(folder.title), TmIcons.Search, modifier = Modifier.testTag("search-folder-rest"), onClick = onSearchFolderRest)
                                     }
                                     if (state.everyChatNote) {
                                         TvPill(s.pickerAddMore, TmIcons.PersonAdd, onClick = onAddChats)
@@ -1258,9 +1303,9 @@ internal fun TvSearchPage(
         search.setSort(com.tmplayer.data.SearchSort.BestMatch)
     }
     LaunchedEffect(search) {
-        val kept = runCatching { settings.searchFilters.first() }.getOrNull()
+        val kept = runCatchingCancellable { settings.searchFilters.first() }.getOrNull()
         if (kept != null && search.state.value.filters.isDefault) search.restoreFilters(kept)
-        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatchingCancellable { settings.setSearchFilters(chosen) }.logFailure("TvSearch", "settings.setSearchFilters") } }
     }
     LaunchedEffect(text) { search.type(text) }
     val recent by remember(settings) { settings.recentSearches }.collectAsState(initial = emptyList())
@@ -1325,6 +1370,8 @@ internal fun TvSearchPage(
         onRetryMore = search::retryMore,
         onRetry = search::retry,
         onSearchOthers = search::searchOtherChats,
+        onFolder = search::setFolder,
+        onSearchFolderRest = search::searchFolderRest,
         tileReturn = tileReturn,
         pageOpen = pageOpen || opened != null,
         account = account,

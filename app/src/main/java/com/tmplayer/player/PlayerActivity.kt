@@ -313,7 +313,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * into Continue watching a moment after they took it out.
      */
     private var markedWatchedHere = false
-    private val finishedHere = com.tmplayer.data.FinishedHere()
+    private val finishedHere = com.tmplayer.data.FinishedHere(System::currentTimeMillis)
 
     private fun isNextEpisode(item: MediaItem): Boolean =
         _episodes.value.next?.let { it.id == item.id || (com.tmplayer.data.VideoCopies.keyOf(it) != null && com.tmplayer.data.VideoCopies.keyOf(it) == com.tmplayer.data.VideoCopies.keyOf(item)) } == true
@@ -11419,6 +11419,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = playing ?: return
         // A short watch from here leaves a saved place alone, so starting over forgets it.
         lifecycleScope.launch { settings.clearResumePosition(chatId, messageId, currentItem()) }
+        finishedHere.spend()
         exo.seekTo(0)
         exo.playWhenReady = true
         showGestureFeedback(L.playerFromTheStart)
@@ -13561,12 +13562,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Taken here, in the order the saves were asked for: a tick still on its way when the
         // player closes is older than the close's save and is dropped ([SettingsStore.heartbeatResumePosition]).
         val at = System.currentTimeMillis()
+        val session = finishedHere.sessionFor(forget)
+        // Forgotten once already: a repeat must not date the removal anew over a rewatch elsewhere.
+        val repeatOf = if (forget) finishedHere.forgetAgain() else null
         val write = App.backgroundScope.launch {
             val _ = runCatching {
                 when {
-                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies)
-                    heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at)
-                    else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at)
+                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies, repeatOf = repeatOf)
+                    heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
+                    else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
                 }
             }
         }
@@ -13629,6 +13633,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun recordFinished() {
         finishedHere.note(cast?.positionMs ?: playing?.currentPosition ?: 0L)
+        finishedHere.spend()
         if (!hasMessage()) return
         onWatchedList = true
         val record = watchedRecord(manual = false)
@@ -13664,6 +13669,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             onWatchedList = true
             markedWatchedHere = true
+            finishedHere.forgetAgain() // Noted by this mark, so the ticks after it are repeats.
             val record = watchedRecord(manual = true)
             val item = currentItem()
             val versions = copies

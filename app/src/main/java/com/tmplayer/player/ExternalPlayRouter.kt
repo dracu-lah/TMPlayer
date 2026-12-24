@@ -29,6 +29,8 @@ import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.Td
 import com.tmplayer.data.WatchedRecord
 import com.tmplayer.data.WatchedStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.valueOrNull
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
@@ -116,7 +118,7 @@ object ExternalPlayRouter {
      * false when TMPlayer's player can open at once.
      */
     suspend fun homeTap(settings: SettingsStore, item: MediaItem, chatTitle: String): Boolean {
-        val choice = runCatching { settings.defaultPlayerNow() }.getOrDefault(PlayerChoice.TmPlayer)
+        val choice = runCatchingCancellable { settings.defaultPlayerNow() }.getOrDefault(PlayerChoice.TmPlayer)
         if (choice == PlayerChoice.TmPlayer) return false
         asked.value = HomePress(item, chatTitle)
         return true
@@ -128,7 +130,7 @@ object ExternalPlayRouter {
      */
     suspend fun mayStillPlay(settings: SettingsStore, press: HomePress): Boolean {
         if (press.owner != Accounts.stamp || SystemClock.elapsedRealtime() - press.at >= HOME_PRESS_STALE_MS) return false
-        val lock = runCatching { settings.appLock.first() }.getOrNull()
+        val lock = runCatchingCancellable { settings.appLock.first() }.getOrNull()
         if (lock?.onOpen == true && !AppLockSession.unlocked.value) return false
         return KidsLock.allows(ChatGate.awaitReady(), press.item.chatId)
     }
@@ -338,7 +340,7 @@ object ExternalPlayRouter {
     fun chosen(context: Context, settings: SettingsStore, request: Chooser, choice: PlayerChoice, always: Boolean) {
         _chooser.value = null
         scope.launch {
-            if (always) { val _ = runCatching { settings.setDefaultPlayer(choice) } }
+            if (always) { val _ = runCatchingCancellable { settings.setDefaultPlayer(choice) }.logFailure("ExternalPlayRouter", "settings.setDefaultPlayer") }
             when (choice) {
                 is PlayerChoice.App -> {
                     val app = request.apps.firstOrNull { it.app.packageName == choice.packageName }?.app
@@ -384,9 +386,9 @@ object ExternalPlayRouter {
     private suspend fun readiness(settings: SettingsStore, item: MediaItem): Readiness {
         LocalDownloads.videoFor(settings, item.chatId, item.messageId)?.let { return Readiness(true, it, it.file) }
         if (item.fileId <= 0) return Readiness(false, null, null)
-        val availability = runCatching { Td.localFileAvailability(item.fileId) }.getOrDefault(LocalFileAvailability.Missing)
+        val availability = runCatchingCancellable { Td.localFileAvailability(item.fileId) }.getOrDefault(LocalFileAvailability.Missing)
         if (availability != LocalFileAvailability.Complete) return Readiness(false, null, null)
-        val path = runCatching {
+        val path = runCatchingCancellable {
             Td.awaitAuthorizedSession().client.getFile(item.fileId).valueOrNull?.local?.path
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: return Readiness(false, null, null)
         return Readiness(true, LocalVideo.of(null, path), File(path))
@@ -406,7 +408,7 @@ object ExternalPlayRouter {
         fallback: Boolean,
     ): Boolean {
         val owner = Accounts.stamp
-        val prepared = runCatching { prepare(context, settings, item, app) }
+        val prepared = runCatchingCancellable { prepare(context, settings, item, app) }
             .onFailure { Log.w(TAG, "Could not prepare ${app.packageName}", it) }
             .getOrNull()
         val intent = prepared?.intent
@@ -431,8 +433,8 @@ object ExternalPlayRouter {
             return failed(context, item, L.externalNotHanded(app = app.label), fallback)
         }
         Log.i(TAG, "launch pkg=${app.packageName} ok")
-        if (viaDefault && !runCatching { settings.externalHintSeenNow() }.getOrDefault(true)) {
-            val _ = runCatching { settings.markExternalHintSeen() }
+        if (viaDefault && !runCatchingCancellable { settings.externalHintSeenNow() }.getOrDefault(true)) {
+            val _ = runCatchingCancellable { settings.markExternalHintSeen() }.logFailure("ExternalPlayRouter", "settings.markExternalHintSeen")
             showMessage(context, L.externalHint(app = app.label))
         }
         return true
@@ -446,7 +448,7 @@ object ExternalPlayRouter {
     private class Prepared(val intent: Intent?, val problem: String? = null, val noRoom: String? = null)
 
     private suspend fun prepare(context: Context, settings: SettingsStore, item: MediaItem, app: ExternalApp): Prepared {
-        val positionMs = runCatching { settings.resumeStartFor(item) }.getOrDefault(0L)
+        val positionMs = runCatchingCancellable { settings.resumeStartFor(item) }.getOrDefault(0L)
         val readiness = readiness(settings, item)
         val name = item.fileName.ifBlank { item.title }
         val mime = item.mimeType.ifBlank { "video/*" }
@@ -460,7 +462,7 @@ object ExternalPlayRouter {
             // Not all here, or an app that takes an address only: served on 127.0.0.1.
             if (!app.acceptsStream) return Prepared(null, L.externalNotHanded(app = app.label))
             if (!readiness.complete) {
-                val remaining = (item.sizeBytes - runCatching { Td.localDownloadedBytes(item.fileId) }.getOrDefault(0L)).coerceAtLeast(0L)
+                val remaining = (item.sizeBytes - runCatchingCancellable { Td.localDownloadedBytes(item.fileId) }.getOrDefault(0L)).coerceAtLeast(0L)
                 val need = ExternalPlay.streamNeeds(remaining)
                 var free = freeBytes(context)
                 if (!ExternalPlay.hasRoomToStream(remaining, free)) {
@@ -488,7 +490,7 @@ object ExternalPlayRouter {
         try {
             // The subtitle the viewer loaded or had fetched for this video, or one beside the downloaded file
             // (a file that is gone is skipped, and so is one the app cannot hand out).
-            val language = runCatching { settings.trackPreferencesNow().subtitleKey }.getOrNull()
+            val language = runCatchingCancellable { settings.trackPreferencesNow().subtitleKey }.getOrNull()
             val subtitle = runCatching {
                 ExternalSubtitleFile.forVideo(context, SubtitleMemory.keyOf(item.chatId, item.messageId), readiness.file, language)
             }.getOrNull()
@@ -522,8 +524,10 @@ object ExternalPlayRouter {
             ExternalPlay.Outcome.Nothing -> null
         }
         val item = record.item
+        // When this viewing began, by the wall clock: a removal made while the other app played stands.
+        val sessionAt = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - record.at)
         scope.launch(AccountOwner(record.owner)) {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 // Written with the place, so a video first played outside still shows in Continue watching.
                 val description = ResumeRecord.encode(
                     fileId = item.fileId,
@@ -541,14 +545,14 @@ object ExternalPlayRouter {
                         WatchedStore(context).markWatched(watched, copies = item.versions)
                         // At the end there is no place to keep: this forgets it, with its copies'.
                         if (outcome.durationMs > 0) {
-                            settings.saveResumePosition(item.chatId, item.messageId, outcome.durationMs, outcome.durationMs, description, owner = record.owner)
+                            settings.saveResumePosition(item.chatId, item.messageId, outcome.durationMs, outcome.durationMs, description, owner = record.owner, sessionAt = sessionAt)
                         } else {
                             // No length to save an end with (a video sent as a file): forgotten outright.
                             settings.clearResumePosition(item.chatId, item.messageId, item, owner = record.owner, copies = item.versions)
                         }
                     }
                     is ExternalPlay.Outcome.Place ->
-                        settings.saveResumePosition(item.chatId, item.messageId, outcome.positionMs, outcome.durationMs, description, owner = record.owner)
+                        settings.saveResumePosition(item.chatId, item.messageId, outcome.positionMs, outcome.durationMs, description, owner = record.owner, sessionAt = sessionAt)
                     ExternalPlay.Outcome.Nothing -> Unit
                 }
             }.onFailure { Log.w(TAG, "Could not keep the answer", it) }

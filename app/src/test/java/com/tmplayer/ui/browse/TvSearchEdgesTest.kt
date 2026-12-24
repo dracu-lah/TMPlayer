@@ -30,6 +30,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -218,6 +222,32 @@ class TvSearchEdgesTest {
         focus(hasText("Film Club"))
         save("search-edges-chat.png")
         assertDrawnWhole("the first chat card")
+    }
+
+    private fun toTheLastRow() {
+        open("harbour", resultsState())
+        rule.onNodeWithTag("search-results").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        rule.waitForIdle()
+        focus(card(groups.lastIndex))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun downOnTheLastRowStays() {
+        toTheLastRow()
+        rule.onNode(card(groups.lastIndex)).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNode(card(groups.lastIndex)).assertIsFocused()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun theLastRowsGrownCardStandsOverTheStrip() {
+        toTheLastRow()
+        save("search-strip-last-row.png")
+        val strip = rule.onNodeWithTag(SEARCH_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val drawn = drawnAndShown().first
+        assertTrue("the grown card ($drawn) runs under the strip ($strip)", drawn.bottom <= strip.top + 0.5f)
     }
 
     /** The last line of the results' list, as the page's colour is off it. */

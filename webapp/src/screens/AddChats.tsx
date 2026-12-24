@@ -30,6 +30,9 @@ import { REFUSED, UNKNOWN } from '../tg/counts'
 import { ChatPicture } from './ChatPicture'
 import { chatName } from './Chats'
 import { gateNext } from './SetupChats'
+import { offeredChats, setSyncOn } from '../sync'
+import { showToast } from '../ui/Toast'
+import type { SyncChats } from '../sync/format'
 import type { ChatItem, ChatsEvent } from '../tg/types'
 
 /** One row at a time, as wide as the list: a tick, the picture and the name, and in Recommended a line on why it is there. */
@@ -92,6 +95,24 @@ export function AddChats() {
     }
 
     const [stored] = createResource(addedChats)
+    // Another device's choice (EG2-2): looked for behind the list, only at the chat question.
+    const [offer, setOffer] = createSignal<SyncChats | null>(null)
+    onMount(() => {
+        if (gate()) void offeredChats().then(setOffer, () => {})
+    })
+    const offerIds = () => {
+        const ids = new Set(offer()?.ids ?? [])
+        // Only chats this account still has, from the list the picker shows.
+        return list().filter((c) => ids.has(c.id)).map((c) => c.id)
+    }
+    const offerText = () => {
+        const o = offer()
+        if (!o || !loaded()) return ''
+        const device = o.device || t('syncplace.conflict_other_device')
+        if (o.all) return t('syncplace.offer_all', { device })
+        const count = offerIds().length
+        return count ? t('syncplace.offer_chats', { count, device }) : ''
+    }
 
     // What is ticked, seeded once from the stored choice (an empty choice from before stays empty, not "every chat").
     const [ticked, setTicked] = createSignal<ReadonlySet<number>>(new Set())
@@ -341,6 +362,23 @@ export function AddChats() {
             if (dir !== 'right') lastRow?.focus()
         })
 
+    const useOffer = () => {
+        const o = offer()
+        if (!o) return
+        const here = offerIds()
+        // Saved Messages ticked for a fresh start is not the viewer's own: the offer replaces it.
+        const own = !touched && fresh && here.length ? [] : [...ticked()]
+        touched = true
+        if (o.all) {
+            touchedAll = true
+            setAllChats(true)
+        }
+        setTicked(new Set([...own, ...here]))
+        setOffer(null)
+        void setSyncOn(true)
+        showToast({ kind: 'success', text: t('syncplace.offer_done') })
+    }
+
     const toggle = (id: number) => {
         touched = true
         if (allChats()) return
@@ -435,6 +473,14 @@ export function AddChats() {
                 {/* The gate has no Back: choosing is the way on. */}
                 <h1 class="page-title">{t('setup.which_title')}</h1>
                 <p class="muted picker-blurb">{t('setup.which_body')}</p>
+            </Show>
+            <Show when={gate() && offerText()}>
+                <button type="button" class="picker-all" onClick={useOffer}>
+                    <span class="picker-all-text">
+                        <span class="picker-all-title">{offerText()}</span>
+                        <span class="muted small">{t('syncplace.offer_detail')}</span>
+                    </span>
+                </button>
             </Show>
             <button type="button" role="switch" class="picker-all" aria-checked={allChats()} onClick={flipAll} data-tv-first={allChats() ? '' : undefined}>
                 <span class="picker-all-text">

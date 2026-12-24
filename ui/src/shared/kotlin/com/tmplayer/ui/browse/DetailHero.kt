@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -65,9 +66,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.tmplayer.data.DetailAction
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.i18n.Messages
@@ -102,6 +105,7 @@ import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.focusFillOver
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.focusRing
+import com.tmplayer.ui.theme.focusRingOnHighContrast
 import com.tmplayer.ui.theme.focusRingOnSameFill
 import kotlin.math.roundToInt
 
@@ -450,6 +454,8 @@ internal fun Modifier.downloadRing(progress: Float?): Modifier {
  * An overview or a caption, cut to three lines under a finger and four on a television, with
  * "More" under it while it is cut. A press opens it whole and "Less" closes it. On a remote it is
  * a stop only while there is more to read, so a short one is not a dead step for the D-pad.
+ * Focus is the shared fill, never an outline; the fill reaches past the words into the margin, so
+ * they neither touch its edge nor move when it comes and goes.
  *
  * With [holdLines] it takes all its lines and the "More" line's room whatever its length, so an
  * overview arriving in place of a caption (or a short one) moves nothing under it ([SynopsisSlot]).
@@ -472,16 +478,22 @@ fun Synopsis(
     val shape = RoundedCornerShape(Corner.Small)
     val pressable = cut || open
     val measurer = rememberTextMeasurer()
-    val bodyStyle = androidx.compose.material3.LocalTextStyle.current.merge(style)
+    // By its own words' direction, so an English story in an Arabic page keeps its full stop at the end.
+    val words = style.copy(textDirection = TextDirection.Content)
+    val bodyStyle = androidx.compose.material3.LocalTextStyle.current.merge(words)
     // A television's page holds the "More" line only under the placeholder (blank text) or words that
     // are cut, so a story that fits gives its room to the rows.
     val holdMore = holdLines && (!tvRowHere() || text.isBlank())
+    // The words stay where they always sat (a television's 6 dp in, else flush with the column).
+    val inset = if (tv) 12.dp else 10.dp
+    val outSide = if (tv) 6.dp else inset
     Layout(
         modifier = modifier
             .playIsNextDown(LocalPlayFocus.current)
+            .reachingOut(outSide, SYNOPSIS_OUT_V)
             .clip(shape)
-            .background(if (focused) Tone.surfaceHigh else Color.Transparent)
-            .focusRing(focused, shape, filled = false)
+            .background(if (focused) Tone.focusFill else Color.Transparent)
+            .focusRingOnHighContrast(focused, shape)
             .then(
                 if (pressable) {
                     // no-press: the words open out, no button
@@ -490,12 +502,12 @@ fun Synopsis(
                     Modifier
                 },
             )
-            .padding(vertical = 2.dp, horizontal = if (tv) 6.dp else 0.dp),
+            .padding(vertical = SYNOPSIS_OUT_V + 2.dp, horizontal = inset),
         content = {
             Text(
                 text,
-                style = style,
-                color = Tone.text,
+                style = words,
+                color = if (focused) Tone.onFocusFill else Tone.text,
                 maxLines = if (open) Int.MAX_VALUE else cutAt,
                 minLines = if (holdLines && !open) cutAt else 1,
                 overflow = TextOverflow.Ellipsis,
@@ -504,7 +516,7 @@ fun Synopsis(
                 if (open) s.commonLess else s.commonMore,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = Tone.accent,
+                color = if (focused) Tone.onFocusFill else Tone.accent,
                 // Held with nothing more to read: the room kept, the word neither shown nor read out.
                 modifier = Modifier
                     .graphicsLayer { alpha = if (cut || open) 1f else 0f }
@@ -536,6 +548,18 @@ fun Synopsis(
             body.placeRelative(0, 0)
             more?.placeRelative(0, body.height + gap)
         }
+    }
+}
+
+private val SYNOPSIS_OUT_V = 6.dp
+
+/** Draws [side] and [vertical] past the room it takes: a focus fill with padding, and nothing moves for it. */
+private fun Modifier.reachingOut(side: Dp, vertical: Dp): Modifier = layout { measurable, constraints ->
+    val x = side.roundToPx()
+    val y = vertical.roundToPx()
+    val placeable = measurable.measure(constraints.offset(x * 2, y * 2))
+    layout((placeable.width - x * 2).coerceAtLeast(0), (placeable.height - y * 2).coerceAtLeast(0)) {
+        placeable.placeRelative(-x, -y)
     }
 }
 

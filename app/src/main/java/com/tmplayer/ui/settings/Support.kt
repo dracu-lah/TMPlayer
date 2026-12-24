@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DeviceCountry
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SupportReminder
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.about.About
 import com.tmplayer.ui.about.BmcBrand
 import com.tmplayer.ui.about.BmcCupMark
@@ -65,7 +67,7 @@ private fun rememberSupportActions(): SupportActions {
             onStarred = {
                 // A star given is never asked for again (CP76).
                 val store = SettingsStore(context.applicationContext)
-                com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.markSupportStarred() } }
+                com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { store.markSupportStarred() }.logFailure("Support", "store.markSupportStarred") }
             },
         )
     }

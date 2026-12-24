@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import androidx.compose.animation.core.animateFloatAsState
@@ -283,7 +285,7 @@ internal fun SeriesPage(
                 onSave = {
                     fixing = false
                     Background.scope.launch {
-                        val fault = runCatching { com.tmplayer.ui.browse.saveFix(state.settings, fixState, state.chatTitleOf(fixItem.chatId).ifBlank { null }) }.getOrNull()
+                        val fault = runCatchingCancellable { com.tmplayer.ui.browse.saveFix(state.settings, fixState, state.chatTitleOf(fixItem.chatId).ifBlank { null }) }.getOrNull()
                         if (fault != null) toast(s.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, s)), ToastKind.Error)
                     }
                 },
@@ -297,7 +299,7 @@ internal fun SeriesPage(
             onFixMatch = if (fixItem != null) ({ fixing = true }) else null,
             versions = if (groupVersions) {
                 remember(picks) {
-                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { state.settings.setCopyPick(copy) } } }
+                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatchingCancellable { state.settings.setCopyPick(copy) }.logFailure("SeriesViews", "settings.setCopyPick") } }
                 }
             } else {
                 null

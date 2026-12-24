@@ -44,6 +44,9 @@ interface ChatListCalls {
 
     /** The ids of the account's folders. */
     fun folders(): List<Int>
+
+    /** Whether Telegram fills folder [id] by rules rather than holding only chats put in by hand. */
+    suspend fun ruled(id: Int): Boolean = false
 }
 
 /**
@@ -57,17 +60,19 @@ data class FolderMembership(
     val byChat: Map<Long, List<Int>> = emptyMap(),
     val failed: Set<Int> = emptySet(),
     val members: Map<Int, List<Long>> = emptyMap(),
+    /** The folders of [members] that Telegram fills by rules ([ChatListCalls.ruled]). */
+    val rules: Set<Int> = emptySet(),
 ) {
     /** These folders read again: [newer]'s answers replace theirs, a failed re-read keeps what was known. */
     fun replacedBy(newer: FolderMembership): FolderMembership =
-        of(members + newer.members, failed - newer.members.keys)
+        of(members + newer.members, failed - newer.members.keys, rules - newer.members.keys + newer.rules)
 
     companion object {
         /** The membership that [members] (folder to its ordered chats) says, chat by chat. */
-        fun of(members: Map<Int, List<Long>>, failed: Set<Int> = emptySet()): FolderMembership {
+        fun of(members: Map<Int, List<Long>>, failed: Set<Int> = emptySet(), rules: Set<Int> = emptySet()): FolderMembership {
             val byChat = HashMap<Long, MutableList<Int>>()
             members.forEach { (folder, chats) -> chats.forEach { byChat.getOrPut(it) { mutableListOf() }.add(folder) } }
-            return FolderMembership(byChat, failed, members)
+            return FolderMembership(byChat, failed, members, rules)
         }
     }
 }
@@ -235,7 +240,7 @@ object ChatListLoad {
             // new row has it. It stays as it was where that read is left out or fails.
             val byId = known.filter { it.sensitiveKnown }.associateBy { it.id }
             val head = only?.let { (ids.take(ChatSnapshot.MAX_ENTRIES) + archived.orEmpty().take(ARCHIVE_PINS)).toHashSet() }
-            val fresh = ids.filter { it !in byId && (only == null || it in only || it == myId || it in head!!) }
+            val fresh = ids.filter { it !in byId && (only == null || it in only || it == myId || head?.contains(it) == true) }
             val fetched = fresh.chunked(CHUNK).flatMap { chunk ->
                 val got = chunk.map { id -> async { tryRead { calls.summary(id, myId) }.getOrNull() } }.awaitAll()
                 dropped += got.count { it == null }
@@ -288,6 +293,8 @@ object ChatListLoad {
                     members[folderId] = chatIds
                 }
             }
-        FolderMembership.of(members, failed)
+        // Not known counts as hand made: nothing is then held that the folder no longer has.
+        val rules = members.keys.map { id -> async { id.takeIf { tryRead { calls.ruled(id) }.getOrDefault(false) } } }.awaitAll()
+        FolderMembership.of(members, failed, rules.filterNotNullTo(HashSet()))
     }
 }

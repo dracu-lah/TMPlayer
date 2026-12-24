@@ -170,7 +170,7 @@ object Thumbnails {
         // decoded it while this one waited for the file.
         cache.get(key)?.let { return it }
         val decoded = withContext(decoding) {
-            runCatching { decodeTdImage(fileId, path, lighter(MAX_THUMBNAIL_WIDTH), softwarePixelsNeeded = true) }.getOrNull()?.also { cache.put(key, it) }
+            runCatchingCancellable { decodeTdImage(fileId, path, lighter(MAX_THUMBNAIL_WIDTH), softwarePixelsNeeded = true) }.getOrNull()?.also { cache.put(key, it) }
         } ?: return null
         noteSharp(fromDisk = false)
         withContext(Dispatchers.IO) { noteHash(java.io.File(path), key, if (stable) ThumbnailKeys.stable(stamp, stableKey) else null) }
@@ -252,7 +252,7 @@ object Thumbnails {
      * the file rather than the decoded bitmap.
      */
     suspend fun file(fileId: Int): String? =
-        if (fileId <= 0) null else withContext(Dispatchers.IO) { runCatching { downloadThumbnail(fileId) }.getOrNull() }
+        if (fileId <= 0) null else withContext(Dispatchers.IO) { runCatchingCancellable { downloadThumbnail(fileId) }.getOrNull() }
 
     /**
      * TDLib's big profile photo [fileId] decoded [px] wide and no wider, for the Settings header: the
@@ -267,7 +267,7 @@ object Thumbnails {
         val session = Td.awaitAuthorizedSession()
         val key = bigKey(fileId, px, session.generation, stamp)
         cache.get(key)?.let { return it }
-        val path = withContext(Dispatchers.IO) { runCatching { downloadThumbnail(fileId, session, HERO_PRIORITY, heroGate) }.getOrNull() } ?: return null
+        val path = withContext(Dispatchers.IO) { runCatchingCancellable { downloadThumbnail(fileId, session, HERO_PRIORITY, heroGate) }.getOrNull() } ?: return null
         return withContext(decoding) {
             runCatching { decodeImageFile(path, px) }.getOrNull()?.also { cache.put(key, it) }
         }

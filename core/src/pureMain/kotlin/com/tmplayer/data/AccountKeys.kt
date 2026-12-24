@@ -14,7 +14,7 @@ object AccountKeys {
 
     /** Chats, favourites, sync, the cold start snapshots and the alerts' bookkeeping: this account's. */
     val ACCOUNT: Set<String> = setOf(
-        "favorite_chats", "hidden_chats", "added_chats", "added_chats_mode",
+        "favorite_chats", "hidden_chats", "added_chats", "added_chats_mode", "added_chats_at", "added_folders",
         "resume_sync", "resume_sync_message", "resume_sync_keys", "resume_sync_file", "resume_sync_favourites",
         "resume_sync_at", "resume_sync_account", "resume_sync_sent_at", "resume_sync_status",
         "sync_channel", "sync_channel_title", "sync_channel_account", "sync_channel_block",
@@ -49,7 +49,7 @@ object AccountKeys {
         "reduce_motion", "heavy_effects", "effects", "device_light", "blur", "high_contrast_focus", "device_card_dismissed", "device_hint_shown", "trickplay",
         "watch_next", "tv_channels", "home_carousel", "home_continue", "home_recent", "home_starred_rows", "home_hide_watched",
         "card_shape_landscape",
-        "home_order", "home_off", "home_channels_order", "home_channels_off", "home_channels_name", "home_folders", "home_row_names",
+        "home_order", "home_off", "home_channels_order", "home_channels_off", "home_channels_name", "home_folders", "home_row_names", "folders_hidden", "open_on",
         "folder_marks",
         "crash_reports", "detailed_logs", "crash_ask_done", "min_size_bytes", "max_size_bytes",
         "chat_filter", "chat_sort", "hide_default_groups", "quality_habit", "decode_memory", "title_ledger",

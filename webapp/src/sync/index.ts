@@ -12,17 +12,20 @@ import { me } from '../session'
 import { names, writesOpen } from '../accounts'
 import { language, t } from '../i18n'
 import { MAX_BYTES, REMOVAL_DAYS, decode, encode, type SyncDoc } from './format'
-import { freshState, parseState, runSync, type Deps, type Outcome, type RunOptions, type State } from './run'
+import { freshState, parseState, peekChats, runSync, type Deps, type Outcome, type RunOptions, type State } from './run'
 import { after, failing, holdUntil, readTiming, scrub, type Timing } from './retry'
 import { log } from '../logs'
 import type { Choice, Conflict } from './conflict'
 import { oneAtATime } from './queue'
 import type { Lists, Writer } from './local'
+import { ADDED_AT } from '../store/chats'
 import type { VideoItem } from '../tg/types'
 import {
     kvRead,
     kvRemove,
     kvWrite,
+    addedIds,
+    addedMode,
     laterList,
     namedListsDoc,
     onListsChanged,
@@ -153,6 +156,7 @@ async function lists(): Promise<Lists> {
         later: later.filter((l) => !l.show).map((l) => ({ chatId: l.item.chatId, messageId: l.item.messageId, time: l.time, title: l.item.title, size: l.item.size, duration: l.item.duration })),
         stars: stars.map((s) => ({ chatId: s.chatId, time: s.time })),
         named: namedListsDoc(),
+        ...(addedMode() === 'unanswered' ? {} : { chosen: { all: addedMode() === 'all', ids: [...(addedIds() ?? [])], at: (await kvRead<number>(ADDED_AT)) ?? 0 } }),
         picks: picks.map((p) => ({ chatId: p.chatId, messageId: p.messageId, text: p.text, at: p.at })),
         titles,
         tombs,
@@ -404,6 +408,9 @@ export function startSync() {
 export function openSync() {
     void loadSync().then(startSync, () => {})
 }
+
+/** Another device's choice of chats, or null: read for the chat question only, nothing written. */
+export const offeredChats = () => peekChats(deps())
 
 /** The switch. Turning on is the viewer's act and syncs at once; turning off leaves the file where it is (Delete takes it away). */
 export async function setSyncOn(on: boolean): Promise<void> {

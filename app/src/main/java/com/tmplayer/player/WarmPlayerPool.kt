@@ -37,6 +37,8 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.Td
 import com.tmplayer.data.WatchCache
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -682,7 +684,7 @@ object WarmPlayerPool {
             com.tmplayer.App.backgroundScope.launch {
                 if (WatchCache.isPlaying(fileId) || OfflineDownloads.isDownloading(fileId)) return@launch
                 val owned = Td.sessionFor(owner) ?: return@launch
-                val _ = runCatching { owned.client.cancelDownloadFile(fileId = fileId, onlyIfPending = false) }
+                val _ = runCatchingCancellable { owned.client.cancelDownloadFile(fileId = fileId, onlyIfPending = false) }.logFailure("WarmPlayerPool", "cancelDownloadFile")
             }
         }
     }

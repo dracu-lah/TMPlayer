@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -50,9 +51,9 @@ object SendLogs {
      * nothing to write or it could not be written.
      */
     suspend fun save(folder: File = UserDirs.downloads()): File? = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val lines = DesktopLog.recentLines(LogExport.MAX_LINES)
-            if (lines.isEmpty()) return@runCatching null
+            if (lines.isEmpty()) return@runCatchingCancellable null
             val known = LogExport.knownNames(DesktopServices.settings, DesktopServices.watched)
             folder.mkdirs()
             File(folder, LogExport.fileName()).apply { writeText(bundle(lines, known).text) }

@@ -161,17 +161,21 @@ object SplitPieces {
     fun join(items: List<MediaItem>): List<MediaItem> {
         if (items.none { it.splitPiece != null }) return items
         // A list that holds the joined video already holds its pieces in it.
-        val done = items.filter { it.isJoined && it.splitPiece != null }.mapTo(HashSet()) { it.chatId to it.splitPiece!!.key }
+        val done = items.filter { it.isJoined }.mapNotNullTo(HashSet()) { item -> item.splitPiece?.let { item.chatId to it.key } }
         val sets = items.withIndex()
-            .filter { it.value.splitPiece != null && it.value.pieces.isEmpty() && (it.value.chatId to it.value.splitPiece!!.key) !in done }
-            .groupBy { (_, item) -> item.chatId to item.splitPiece!!.key }
+            .mapNotNull { indexed ->
+                val item = indexed.value
+                val set = item.splitPiece?.let { item.chatId to it.key }
+                if (set == null || item.pieces.isNotEmpty() || set in done) null else set to indexed
+            }
+            .groupBy({ it.first }, { it.second })
         // An old style set's first volume is a plain "Name.rar", which is no piece by its name alone.
         val firstVolumes = items.withIndex().filter { it.value.splitPiece == null && it.value.fileName.endsWith(".rar", ignoreCase = true) }
             .associateBy { it.value.chatId to it.value.fileName.lowercase() }
         val replaced = HashMap<String, MediaItem?>()
         for ((_, members) in sets) {
             val oldStyle = members.firstOrNull { OLD_RAR.matches(it.value.fileName.trim()) }?.value
-                ?.let { firstVolumes[it.chatId to it.splitPiece!!.base.lowercase()] }
+                ?.let { first -> first.splitPiece?.let { firstVolumes[first.chatId to it.base.lowercase()] } }
             val pieces = members.map { it.value } + listOfNotNull(oldStyle?.value)
             val ordered = ordered(pieces)
             val certain = pieces.all { it.splitPiece?.certain != false }
@@ -401,8 +405,8 @@ object SplitPieces {
         if (items.none { it.splitPiece?.certain == true && it.pieces.isEmpty() }) return emptyList()
         val whole = items.filter { it.isJoined }.mapNotNullTo(HashSet()) { item -> item.splitPiece?.let { item.chatId to it.key } }
         return items.asSequence()
-            .filter { it.pieces.isEmpty() && it.splitPiece?.certain == true }
-            .groupBy { it.chatId to it.splitPiece!!.key }
+            .mapNotNull { item -> item.splitPiece?.takeIf { item.pieces.isEmpty() && it.certain }?.let { (item.chatId to it.key) to item } }
+            .groupBy({ it.first }, { it.second })
             .filterKeys { it !in whole }
             .values
             .filter { members -> !report(ordered(members)).complete }

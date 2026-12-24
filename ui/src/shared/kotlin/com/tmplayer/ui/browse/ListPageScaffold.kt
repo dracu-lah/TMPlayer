@@ -46,11 +46,12 @@ import com.tmplayer.data.ListsStore
 import com.tmplayer.data.NamedListRules
 import com.tmplayer.data.PlayAllLists
 import com.tmplayer.data.VisibleList
+import com.tmplayer.ui.components.LocalFocusPause
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.requestFocusWhenReady
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -96,12 +97,10 @@ fun ListPageScaffold(
         value = withContext(Dispatchers.Default) { ListPages.cards(records) }
     }
     val chipFocus = remember { FocusRequester() }
+    val focusPause = LocalFocusPause.current
     LaunchedEffect(tv, shown?.info?.id != null) {
         if (!tv) return@LaunchedEffect
-        repeat(10) {
-            if (runCatching { chipFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            delay(50)
-        }
+        val _ = requestFocusWhenReady(chipFocus, focusPause, attempts = 10, pauseMs = 50)
     }
 
     // Back from the Delete question (or Cancel) gives the remote back to the chip that asked; a confirmed

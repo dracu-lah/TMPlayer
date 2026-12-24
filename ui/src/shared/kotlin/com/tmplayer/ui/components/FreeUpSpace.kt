@@ -288,11 +288,9 @@ fun FreeUpReviewPanel(
 @Composable
 internal fun FocusWhenUp(requester: FocusRequester, key: Any) {
     if (isTouch()) return
+    val pause = LocalFocusPause.current
     LaunchedEffect(key) {
-        repeat(6) {
-            kotlinx.coroutines.delay(50)
-            if (runCatching { requester.requestFocus() }.isSuccess) return@LaunchedEffect
-        }
+        val _ = requestFocusWhenReady(requester, pause, attempts = 6, pauseMs = 50)
     }
 }
 
