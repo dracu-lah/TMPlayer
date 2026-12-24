@@ -433,8 +433,8 @@ internal fun HomeRowsView(
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     // The weak device's card comes first: the other Home cards wait until it is answered.
     val effectsCard = com.tmplayer.ui.theme.EffectsNotice.shown() && shownRows.none { it is HomeRow.Recent && it.noneChosen }
-    // The question stands under Continue watching: with no such row there is nothing to wait for.
-    val keepAsked = keepPlace.visible && shownRows.any { it is HomeRow.Continue && it.records.isNotEmpty() }
+    // The question stands under Continue watching, or at the foot once another device is known to sync.
+    val keepAsked = keepPlace.asks(shownRows)
     val homeSettled = rows.isNotEmpty() && rowsReady && !keepAsked && !effectsCard
     if (sponsor != null) {
         LaunchedEffect(sponsor, homeSettled) {
@@ -694,6 +694,15 @@ internal fun HomeRowsView(
                     if (movedHero) item(key = HERO_LOWER, contentType = "featured") { hero(featuredHeight(maxWidth, maxHeight), null) }
                     if (effectsCard && movedHero) item(key = "effects-card") { com.tmplayer.ui.browse.EffectsCard(state.settings, side, side) }
                     rowsOf(shownRows.subList(cut, shownRows.size))
+                    if (layout.isOn(com.tmplayer.data.HomeOrder.HINTS) && !effectsCard && keepPlace.atFoot(shownRows)) {
+                        item(key = "keep-place", contentType = "keep-place") {
+                            com.tmplayer.ui.browse.KeepPlaceCard(
+                                onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = side, end = side,
+                                modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
+                                onUseOffer = keepPlace::useOffer, onSeen = keepPlace::shown,
+                            )
+                        }
+                    }
                     item(key = "edit-home", contentType = "edit-home") {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             com.tmplayer.ui.browse.EditHomeButton(onClick = onOpenHomeSettings)

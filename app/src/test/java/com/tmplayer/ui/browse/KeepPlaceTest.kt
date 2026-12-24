@@ -340,6 +340,16 @@ class KeepPlaceTest {
         assertFalse("nothing is turned on", settings.resumeSyncNow())
     }
 
+    /** A look without an answer is made again, each time later than the last. */
+    @Test
+    fun `no answer is looked for again with the sync's back off`() = runBlocking {
+        var looks = 0
+        val waits = mutableListOf<Long>()
+        lookUntilAnswered({ ++looks > 3 }, wait = { waits += it }, random = { 1.0 })
+        assertEquals(4, looks)
+        assertEquals(listOf(60_000L, 120_000L, 240_000L), waits)
+    }
+
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `yes turns sync on and says so`() {
@@ -380,6 +390,26 @@ class KeepPlaceTest {
         visits.eligible = true
         visits.open()
         assertFalse(visits.state.visible)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `an offer kept from before the kids lock is not shown under it`() {
+        runBlocking {
+            settings.setResumeSync(false)
+            settings.setKeepPlaceLooked(com.tmplayer.data.ResumeSync.SyncPeek(found = true, chats = null).encoded())
+            settings.setPin("1234")
+            settings.setKidsLock(true)
+        }
+        try {
+            val visits = Visits()
+            rule.waitUntil(WRITE_MS) { visits.state.found }
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+            assertFalse(visits.state.visible)
+        } finally {
+            runBlocking { settings.setKidsLock(false) }
+        }
     }
 
     // ---- the sign out dialog ------------------------------------------------------------------

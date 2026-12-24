@@ -1289,6 +1289,16 @@ internal fun HomePane(
                             }
                         }
                     }
+                    // No Continue watching row, and another device found to sync: the question, at the foot.
+                    if (hintsOn && !effectsCard && keepPlace?.atFoot(listed) == true) {
+                        item(key = KEEP_PLACE_KEY, contentType = KEEP_PLACE_KEY) {
+                            KeepPlaceCard(
+                                onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd,
+                                modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
+                                onUseOffer = keepPlace::useOffer, onSeen = keepPlace::shown,
+                            )
+                        }
+                    }
                     item(key = EDIT_HOME_KEY, contentType = EDIT_HOME_KEY) {
                         Box(Modifier.fillMaxWidth().padding(start = start, end = rowEnd, top = 8.dp), contentAlignment = Alignment.Center) {
                             EditHomeButton(onClick = onOpenHomeSettings)

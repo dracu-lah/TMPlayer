@@ -5,6 +5,8 @@ import com.tmplayer.platform.Background
 import com.tmplayer.platform.Logger
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.ChatListArchive
+import dev.g000sha256.tdl.dto.ChatListMain
 import dev.g000sha256.tdl.dto.FormattedText
 import dev.g000sha256.tdl.dto.InputDocument
 import dev.g000sha256.tdl.dto.InputFileLocal
@@ -806,23 +808,32 @@ object ResumeSync {
     /** The choice of chats another device put in the file, for the offer at the chat question of a new one. */
     suspend fun offeredChats(): SyncChats? = peek()?.chats
 
+    /** What [takeChats] did with the offer: took it whole, kept the present choice for want of some chats, or wrote nothing. */
+    enum class Took { All, SomeMissing, Nothing }
+
     /**
      * Takes another device's choice of chats, from Home's card: "All chats" as it is there, else its
-     * chats and folders beside whatever was picked here. Chats this account does not have, and
-     * everything while the kids lock holds, are left alone. True when the choice was written.
+     * chats and folders beside whatever was picked here. A part of the offer is never taken in
+     * silence: when a chat cannot be loaded, even after the chat lists were, the present choice
+     * stays. Nothing is written while the kids lock holds.
      */
-    suspend fun takeChats(settings: SettingsStore, offer: SyncChats): Boolean {
+    suspend fun takeChats(settings: SettingsStore, offer: SyncChats): Took {
         val owner = Accounts.stamp
         return withContext(Dispatchers.IO + AccountOwner(owner)) {
-            if (settings.kidsLockedNow()) return@withContext false
+            if (settings.kidsLockedNow()) return@withContext Took.Nothing
             val current = settings.addedChats.first()
             val next = if (offer.all) {
                 current.copy(mode = AddedMode.All)
             } else {
-                val td = Td.sessionFor(owner, connectWaitMs)?.client ?: return@withContext false
-                val theirs = offer.ids.mapNotNull { id -> td.getChat(id).valueOrNull?.let { AddedChat(id, it.title) } }
+                val td = Td.sessionFor(owner, connectWaitMs)?.client ?: return@withContext Took.SomeMissing
+                val theirs = resolveAll(
+                    offer.ids,
+                    chat = { id -> td.getChat(id).valueOrNull?.let { AddedChat(id, it.title) } },
+                    // True while this list has more to give: TDLib says "Not Found" at its end.
+                    loadMore = { archive -> td.loadChats(if (archive) ChatListArchive() else ChatListMain(), ChatListLoad.PAGE) is TdlResult.Success },
+                ) ?: return@withContext Took.SomeMissing
                 val follows = SyncDocuments.followable(offer.folders, FolderBooks.book.value)
-                if (theirs.isEmpty() && follows.isEmpty()) return@withContext false
+                if (theirs.isEmpty() && follows.isEmpty()) return@withContext Took.Nothing
                 val picked = current.mode == AddedMode.Picked
                 val ids = follows.mapTo(HashSet()) { it.id }
                 AddedChoice(
@@ -831,10 +842,32 @@ object ResumeSync {
                     folders = current.folders.filter { it.id !in ids } + follows,
                 )
             }
-            if (Accounts.stamp != owner) return@withContext false
+            if (Accounts.stamp != owner) return@withContext Took.Nothing
             settings.setAddedChoice(next)
-            true
+            Took.All
         }
+    }
+
+    /** The pages of one chat list asked for at most: past every account Telegram allows. */
+    private const val MAX_LOAD_PAGES = 100
+
+    /**
+     * Every one of [ids], loading the main list and then the archive while one is missing; null when
+     * some still cannot be read.
+     */
+    internal suspend fun resolveAll(ids: List<Long>, chat: suspend (Long) -> AddedChat?, loadMore: suspend (archive: Boolean) -> Boolean): List<AddedChat>? {
+        val got = HashMap<Long, AddedChat>()
+        suspend fun read() = ids.forEach { id -> if (id !in got) chat(id)?.let { got[id] = it } }
+        read()
+        for (archive in listOf(false, true)) {
+            var pages = 0
+            while (got.size < ids.distinct().size && pages++ < MAX_LOAD_PAGES) {
+                val more = loadMore(archive)
+                read()
+                if (!more) break
+            }
+        }
+        return ids.distinct().map { got[it] ?: return null }
     }
 
     /** True while the line is one the viewer pays for. */
@@ -854,21 +887,18 @@ object ResumeSync {
                 val myId = td.getMe().valueOrNull?.id ?: return@withContext null
                 val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
                 val now = System.currentTimeMillis()
-                var remote = SyncDocument(account = myId)
-                var found = false
-                for (message in findFiles(td, saved, 0L)) {
-                    val read = download(td, message) as? Download.Bytes ?: continue
-                    val ok = SyncDocuments.decode(read.bytes, myId)
-                    // A newer format: nothing of this account's files is offered.
-                    if (ok is SyncRead.TooNew) return@withContext SyncPeek(found = false, chats = null)
-                    if (ok is SyncRead.Ok) {
-                        found = true
-                        remote = SyncDocuments.merge(remote, ok.doc, now)
+                var searchFailed = false
+                val files = findFiles(td, saved, 0L, onFailure = { searchFailed = true })
+                val answer = readPeek(myId, now, files.takeUnless { searchFailed }) { message ->
+                    when (val read = download(td, message)) {
+                        is Download.Bytes -> read.bytes
+                        // Past the limit is read, and is no file of ours.
+                        Download.TooLarge -> ByteArray(0)
+                        is Download.Failed -> null
                     }
                 }
-                // An empty answer over a dropped line is no answer: it is asked again on a later visit.
-                if (Accounts.stamp != owner || (!found && !Td.connected.value)) null
-                else SyncPeek(found, remote.chats?.takeIf { it.offers })
+                // An empty answer over a dropped line is no answer: it is asked again later.
+                if (Accounts.stamp != owner || answer == null || (!answer.found && !Td.connected.value)) null else answer
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -876,6 +906,25 @@ object ResumeSync {
                 null
             }
         }
+    }
+
+    /**
+     * The look's answer from the files found ([files] null: the search failed) and their bytes
+     * ([download] null: failed). Null when any read failed, so that "no file" is never kept for it.
+     */
+    internal suspend fun <M> readPeek(myId: Long, now: Long, files: List<M>?, download: suspend (M) -> ByteArray?): SyncPeek? {
+        var remote = SyncDocument(account = myId)
+        var found = false
+        for (file in files ?: return null) {
+            val ok = SyncDocuments.decode(download(file) ?: return null, myId)
+            // A newer format: nothing of this account's files is offered.
+            if (ok is SyncRead.TooNew) return SyncPeek(found = false, chats = null)
+            if (ok is SyncRead.Ok) {
+                found = true
+                remote = SyncDocuments.merge(remote, ok.doc, now)
+            }
+        }
+        return SyncPeek(found, remote.chats?.takeIf { it.offers })
     }
 
     /** Save mobile data on (where it applies) and the line metered: automatic syncs wait. */
@@ -919,19 +968,22 @@ object ResumeSync {
     }
 
     /** Every sync file in Saved Messages: the one remembered, by its caption, pinned, or recent. Newest first. */
-    private suspend fun findFiles(td: TdlClient, chatId: Long, known: Long): List<Message> {
+    private suspend fun findFiles(td: TdlClient, chatId: Long, known: Long, onFailure: () -> Unit = {}): List<Message> {
         val found = LinkedHashMap<Long, Message>()
         fun keep(message: Message?) {
             // A forwarded copy is the viewer's own message (HX96): never merged into one and deleted.
             if (message != null && isFile(message) && message.sendingState == null && message.forwardInfo == null) found[message.id] = message
         }
         if (known != 0L) keep(waited { td.getMessage(chatId, known) }.valueOrNull)
-        waited { td.searchChatMessages(chatId, null, FILE_TAG, null, 0, 0, SEARCH_LIMIT, SearchMessagesFilterDocument()) }
-            .valueOrNull?.messages?.forEach { keep(it) }
+        val hits = waited { td.searchChatMessages(chatId, null, FILE_TAG, null, 0, 0, SEARCH_LIMIT, SearchMessagesFilterDocument()) }
+        if (hits !is TdlResult.Success) onFailure()
+        hits.valueOrNull?.messages?.forEach { keep(it) }
         keep(td.getChatPinnedMessage(chatId).valueOrNull)
         if (found.isEmpty()) {
             // Not indexed yet, or search not answering: the newest messages, from TDLib's own copy.
-            td.getChatHistory(chatId, 0, 0, HISTORY_LIMIT, false).valueOrNull?.messages?.forEach { keep(it) }
+            val history = td.getChatHistory(chatId, 0, 0, HISTORY_LIMIT, false)
+            if (history !is TdlResult.Success) onFailure()
+            history.valueOrNull?.messages?.forEach { keep(it) }
         }
         return found.values.sortedWith(compareByDescending<Message> { it.date }.thenByDescending { it.id })
     }

@@ -2,21 +2,26 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.tmplayer.data.Accounts
+import com.tmplayer.data.HomeRow
 import com.tmplayer.data.ResumeSync
 import com.tmplayer.data.SyncChats
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.SyncRetry
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 /** How long after Home is first up the one look for another device's sync file waits. */
 internal const val KEEP_PLACE_LOOK_AFTER_MS = 30_000L
@@ -42,7 +47,23 @@ class KeepPlaceCardState(private val settings: SettingsStore, private val say: (
     private var encoded by mutableStateOf<String?>(null)
     internal var allChats by mutableStateOf(false)
 
-    val visible: Boolean get() = keep
+    /** The kids lock holds: nothing of this card, not even an offer kept from before it. */
+    internal var locked by mutableStateOf(false)
+
+    val visible: Boolean get() = keep && !locked
+
+    /** Whether Home draws the card at all: under Continue watching, or at its foot for a found device. */
+    fun asks(rows: List<HomeRow>): Boolean = visible && (found || rows.any(::carries))
+
+    /**
+     * With no Continue watching card to stand under (a new device), another device's sync is still
+     * offered, at Home's foot: the answer comes late, and nothing above it may move.
+     */
+    fun atFoot(rows: List<HomeRow>): Boolean = visible && found && rows.none(::carries)
+
+    private fun carries(row: HomeRow) = row is HomeRow.Continue && row.records.isNotEmpty()
+
+    internal val kept: Pair<Boolean, String?> get() = keep to encoded
 
     /** Another device already syncs: the card asks whether to use it here. */
     val found: Boolean get() = encoded != null
@@ -73,7 +94,13 @@ class KeepPlaceCardState(private val settings: SettingsStore, private val say: (
         run("takeChats") {
             val took = ResumeSync.takeChats(settings, chats)
             turnSyncOn()
-            say(if (took) com.tmplayer.i18n.L.syncplaceOfferDone else com.tmplayer.i18n.L.syncplaceStarted)
+            say(
+                when (took) {
+                    ResumeSync.Took.All -> com.tmplayer.i18n.L.syncplaceOfferDone
+                    ResumeSync.Took.SomeMissing -> com.tmplayer.i18n.L.chatsSomeNotLoaded
+                    ResumeSync.Took.Nothing -> com.tmplayer.i18n.L.syncplaceStarted
+                },
+            )
         }
     }
 
@@ -95,16 +122,29 @@ class KeepPlaceCardState(private val settings: SettingsStore, private val say: (
 
 /**
  * The one look for another device's sync file (UX-C): once per device and account, never on mobile
- * data or under the kids lock, and only reading. No answer (offline) leaves it for a later visit.
+ * data or under the kids lock, and only reading. False when there was no answer (offline, mobile
+ * data, a read that failed): nothing is kept and it is to be looked again.
  */
 suspend fun lookForSync(
     settings: SettingsStore,
     metered: () -> Boolean = ResumeSync::onMeteredLine,
     peek: suspend () -> ResumeSync.SyncPeek? = ResumeSync::peek,
-) {
-    if (settings.keepPlaceLookedNow() || settings.kidsLockedNow() || metered()) return
-    val answer = peek() ?: return
+): Boolean {
+    if (settings.keepPlaceLookedNow() || settings.kidsLockedNow()) return true
+    if (metered()) return false
+    val answer = peek() ?: return false
     settings.setKeepPlaceLooked(answer.encoded())
+    return true
+}
+
+/** [look] until it has its answer, waiting out the sync's own back off after each try without one. */
+suspend fun lookUntilAnswered(
+    look: suspend () -> Boolean,
+    wait: suspend (Long) -> Unit = { delay(it) },
+    random: () -> Double = { Random.nextDouble() },
+) {
+    var failures = 0
+    while (!look()) wait(SyncRetry.delayMs(++failures, random = random()))
 }
 
 /**
@@ -113,18 +153,34 @@ suspend fun lookForSync(
  */
 @Composable
 fun rememberKeepPlaceCardState(settings: SettingsStore, eligible: Boolean, say: (String) -> Unit): KeepPlaceCardState {
-    val state = remember(settings) { KeepPlaceCardState(settings, say) }
+    // Saved, so a Home that comes back draws the card in its first frame and a list scrolled to its
+    // end is not pulled up by the card's height.
+    var lastKept by rememberSaveable { mutableStateOf(false) }
+    var lastFound by rememberSaveable { mutableStateOf<String?>(null) }
+    val state = remember(settings) {
+        KeepPlaceCardState(settings, say).also {
+            it.keep = lastKept
+            it.take(lastFound)
+        }
+    }
+    SideEffect {
+        lastKept = state.kept.first
+        lastFound = state.kept.second
+    }
+    val kidsChats by remember(settings) { settings.kidsAllowedChats }.collectAsState(initial = null)
+    LaunchedEffect(kidsChats) { state.locked = kidsChats != null }
     val pending by settings.keepPlaceCardPending.collectAsState(initial = false)
     val found by remember(settings) { settings.keepPlaceFound }.collectAsState(initial = null)
     val chosen by remember(settings) { settings.addedChats }.collectAsState(initial = null)
     // Once asked to stay for this visit it stays, though the stored flag turns false at once.
     LaunchedEffect(pending, eligible) { if (pending && eligible) state.keep = true }
-    LaunchedEffect(found) { state.take(found) }
+    // Null is also "not read yet": a saved answer is not cleared by it.
+    LaunchedEffect(found) { if (found != null) state.take(found) }
     LaunchedEffect(chosen) { state.allChats = chosen?.ids == null }
     LaunchedEffect(settings, pending && eligible) {
         if (!pending || !eligible) return@LaunchedEffect
         delay(KEEP_PLACE_LOOK_AFTER_MS)
-        val _ = runCatchingCancellable { lookForSync(settings) }.logFailure("KeepPlaceCardState", "lookForSync")
+        val _ = runCatchingCancellable { lookUntilAnswered({ lookForSync(settings) }) }.logFailure("KeepPlaceCardState", "lookForSync")
     }
     return state
 }
