@@ -348,6 +348,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         include("com/tmplayer/ui/**", "com/tmplayer/data/**", "com/tmplayer/MainActivity.kt", "com/tmplayer/App.kt")
         // The Search key the activities take when nothing on screen did (plain Kotlin over KeyEvent).
         include("com/tmplayer/SearchKeyGuard.kt")
+        // App.kt's two helpers: the pictures given back once the app is left, and Android 9's blend mode warm up.
+        include("com/tmplayer/AwayTrim.kt", "com/tmplayer/WarmClasses.kt")
         include("com/tmplayer/player/PlayerBookmarkSheets.kt", "com/tmplayer/player/SmootherPick.kt")
         exclude("com/tmplayer/ui/browse/DebugFakeChats.kt")
         // The Android television's accessibility check, called by MainActivity alone.
