@@ -2250,6 +2250,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(chatId, messageId)]) ?: return@edit
             // A time far ahead is a wrong clock, read as now, as the merge reads it.
             if ((if (local >= now + SyncDocuments.MAX_SKEW_MS) now else local) > at) return@edit
+            noteRemovedElsewhere(progressKey(chatId, messageId), at, now)
             prefs.remove(resumeKey(chatId, messageId))
             prefs.remove(durationKey(chatId, messageId))
             prefs.remove(metaKey(chatId, messageId))
@@ -2278,6 +2279,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(entry.chatId, entry.messageId)]) ?: Long.MIN_VALUE
             if (local >= entry.updatedAt && prefs[resumeKey(entry.chatId, entry.messageId)] != null) return@edit
+            // Removed here after the other device saved it: it stays removed, as in [importSyncedResume].
+            val line = longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + progressKey(entry.chatId, entry.messageId))
+            prefs[line]?.let { removed ->
+                if (entry.updatedAt <= removed) {
+                    logContinue("place dropped: removed")
+                    return@edit
+                }
+            }
             prefs[resumeKey(entry.chatId, entry.messageId)] = entry.positionMs
             if (entry.durationMs > 0) prefs[durationKey(entry.chatId, entry.messageId)] = entry.durationMs
             prefs[metaKey(entry.chatId, entry.messageId)] = ResumeRecord.encode(
@@ -2289,6 +2298,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 updatedAt = entry.updatedAt,
                 fileName = entry.fileName,
             )
+            removedHere.remove(progressKey(entry.chatId, entry.messageId))
+            prefs.remove(line)
             evictOldestHistory(prefs)
             wrote = true
         }
@@ -2300,6 +2311,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(tomb.chatId, tomb.messageId)]) ?: return@edit
             if (local >= tomb.at) return@edit
+            noteRemovedElsewhere(progressKey(tomb.chatId, tomb.messageId), tomb.at)
             prefs.remove(resumeKey(tomb.chatId, tomb.messageId))
             prefs.remove(durationKey(tomb.chatId, tomb.messageId))
             prefs.remove(metaKey(tomb.chatId, tomb.messageId))
@@ -5204,6 +5216,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     private val removedHere = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private fun removedSince(ids: String, sessionAt: Long): Boolean = (removedHere[ids] ?: Long.MIN_VALUE) > sessionAt
+
+    /**
+     * A removal made at [at] elsewhere and taken in here: a viewing begun before it writes no place back.
+     * Dated by the removal, not by its arrival, so a rewatch opened since is kept.
+     */
+    private fun noteRemovedElsewhere(ids: String, at: Long, now: Long = System.currentTimeMillis()) {
+        removedHere.merge(ids, minOf(at, now), ::maxOf)
+    }
 
     /**
      * Every finish, removal and mark: the line the other devices and the readers go by, dated past
