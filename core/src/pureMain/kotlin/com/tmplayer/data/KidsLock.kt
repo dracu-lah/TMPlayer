@@ -37,10 +37,14 @@ object KidsLock {
 
     /**
      * The folders whose chats the kids picker can allow at one press: those read, with a chat not
-     * yet allowed. It allows the chats of now; the lock never follows a folder.
+     * yet allowed, each holding only the chats in [listed], the rows of that picker, so a parent
+     * never allows a chat they were not shown. It allows the chats of now; the lock never follows
+     * a folder.
      */
-    fun folderOffers(book: FolderBook, allowed: Set<Long>): List<BookFolder> =
-        book.folders.filter { folder -> folder.members?.any { it !in allowed } == true }
+    fun folderOffers(book: FolderBook, allowed: Set<Long>, listed: Set<Long>): List<BookFolder> = book.folders.mapNotNull { folder ->
+        val members = folder.members?.filter { it in listed }.orEmpty()
+        folder.copy(members = members).takeIf { members.any { it !in allowed } }
+    }
 
     /** The chat list itself. */
     fun chats(chats: List<ChatSummary>, allowed: Set<Long>?): List<ChatSummary> = filter(chats, allowed) { it.id }

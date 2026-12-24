@@ -3940,7 +3940,7 @@ private fun KidsChatsSheet(
     }
     val first = remember { FocusRequester() }
     val folderBook by com.tmplayer.data.FolderBooks.book.collectAsState()
-    val offers = com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen)
+    val offers = com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen, every.mapTo(HashSet()) { it.id })
     ChoiceSheet(title = s.lockAllowedChats, note = s.lockAllowedChatsNote, onDismiss = onClose, onClose = onClose) {
         ChoiceList {
             offers.forEach { folder ->

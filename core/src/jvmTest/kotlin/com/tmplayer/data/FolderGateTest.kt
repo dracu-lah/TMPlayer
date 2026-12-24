@@ -183,9 +183,12 @@ class FolderGateTest {
     @Test
     fun `the kids picker offers a folder while some of it is not allowed, and only then`() {
         val folders = book(listOf(1, 2))
-        assertEquals(listOf(5), KidsLock.folderOffers(folders, setOf(1L)).map { it.id })
-        assertTrue(KidsLock.folderOffers(folders, setOf(1L, 2L)).isEmpty())
-        assertTrue(KidsLock.folderOffers(book(null), emptySet()).isEmpty())
+        assertEquals(listOf(5), KidsLock.folderOffers(folders, setOf(1L), setOf(1L, 2L)).map { it.id })
+        assertTrue(KidsLock.folderOffers(folders, setOf(1L, 2L), setOf(1L, 2L)).isEmpty())
+        assertTrue(KidsLock.folderOffers(book(null), emptySet(), setOf(1L)).isEmpty())
+        // A member with no row in the parent's sheet is never allowed by the folder's line.
+        assertEquals(listOf(2L), KidsLock.folderOffers(folders, emptySet(), setOf(2L, 7L)).single().members)
+        assertTrue(KidsLock.folderOffers(folders, setOf(1L), setOf(1L)).isEmpty())
     }
 
     @Test

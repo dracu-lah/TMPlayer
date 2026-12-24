@@ -891,7 +891,7 @@ private fun KidsChatsDialog(
                 val scroll = rememberScrollState()
                 val folderBook by com.tmplayer.data.FolderBooks.book.collectAsState()
                 Column(Modifier.padding(top = 12.dp).heightIn(max = 420.dp).verticalScroll(scroll)) {
-                    com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen).forEach { folder ->
+                    com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen, every.mapTo(HashSet()) { it.id }).forEach { folder ->
                         val members = folder.members.orEmpty()
                         TextButton(onClick = { scope.launch { settings.setKidsChats(chosen + members) } }) {
                             Text(folder.info.title + ": " + s.lockAllowFolder(members.size))
