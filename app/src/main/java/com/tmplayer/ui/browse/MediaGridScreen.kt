@@ -854,6 +854,8 @@ fun MediaGridScreen(
             val loadedNoteShown = loadedOnly && loadedNote.shown
             val selfDestructShown = selfDestructNote && selfDestructNoteState.shown
             val mixShown = mixNote != null && mixNoteState.shown
+            // One place for every note above the list.
+            val noteModifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp)
             val courseHeader: @Composable () -> Unit = {
                 if (touch && totalsLabel != null) {
                     ChatTotalsLine(totalsLabel, Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
@@ -867,14 +869,14 @@ fun MediaGridScreen(
                         onFilterAgain = { filterPaused = false },
                         onClear = clearFilter,
                         onKeepLooking = if (keepLooking) lookFrom { autoPages = 0; viewModel.loadMore() } else null,
-                        modifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        modifier = noteModifier,
                     )
                 }
                 if (loadedOnly) {
                     com.tmplayer.ui.components.DismissibleNote(
                         com.tmplayer.data.CardIds.NOTE_SORT_LOADED,
                         s.gridSortLoadedNote(list.items.size),
-                        Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        noteModifier,
                         dismissal = loadedNote,
                     )
                 }
@@ -882,7 +884,7 @@ fun MediaGridScreen(
                     com.tmplayer.ui.components.DismissibleNote(
                         com.tmplayer.data.CardIds.NOTE_SELF_DESTRUCT,
                         s.gridSelfDestructingHidden(selfDestructing),
-                        Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        noteModifier,
                         dismissal = selfDestructNoteState,
                     )
                 }
@@ -890,7 +892,7 @@ fun MediaGridScreen(
                     com.tmplayer.ui.components.DismissibleNote(
                         com.tmplayer.data.CardIds.NOTE_SELECTION_MIX,
                         mixNote,
-                        Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp),
+                        noteModifier,
                         dismissal = mixNoteState,
                     )
                 }

@@ -46,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Mi TV, 2026-12-06 (TVFIX), on the real chat grid with a remote: the header's focus order (search,
- * star, Sort, Options, Refresh, then the tiles), the first OK on Sort after a Left onto it opens the
+ * star, Sort, Play all, Options, Refresh, then the tiles), the first OK on Sort after a Left onto it opens the
  * menu, and a change of Layout keeps the loaded videos and the place in the list.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -154,7 +154,7 @@ class TvChatGridFixesTest {
     @Test
     fun `the first OK on Sort after a Left onto it opens the menu`() {
         show()
-        assertTrue("Options reached: ${focusedText()}", headerTo("Options for"))
+        assertTrue("Play all reached: ${focusedText()}", headerTo(L.browsePlayAll))
         press(Key.DirectionLeft)
         assertTrue("the remote is on Sort: ${focusedText()}", onSort())
         press(Key.DirectionCenter)
@@ -165,7 +165,7 @@ class TvChatGridFixesTest {
     @Test
     fun `OK pressed at once after the Left onto Sort, before the screen has settled, still opens the menu`() {
         show()
-        assertTrue("Options reached: ${focusedText()}", headerTo("Options for"))
+        assertTrue("Play all reached: ${focusedText()}", headerTo(L.browsePlayAll))
         val root = rule.onAllNodes(isRoot())[0]
         // Left and OK back to back, as a thumb does it, with no wait for the frame in between.
         root.performKeyInput { pressKey(Key.DirectionLeft); pressKey(Key.DirectionCenter) }
@@ -181,6 +181,7 @@ class TvChatGridFixesTest {
         assertTrue(headerTo(L.commonRefresh))
         press(Key.DirectionLeft)
         press(Key.DirectionLeft)
+        press(Key.DirectionLeft)
         assertTrue("the remote is on Sort: ${focusedText()}", onSort())
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { sortMenuOpen() }
@@ -188,7 +189,7 @@ class TvChatGridFixesTest {
     }
 
     @Test
-    fun `the header's focus order is search, favourite, Sort, Options, Refresh, then Down reaches a tile`() {
+    fun `the header's focus order is search, favourite, Sort, Play all, Options, Refresh, then Down reaches a tile`() {
         show()
         rule.onAllNodes(tileOf(0))[0].requestFocus()
         rule.waitForIdle()
@@ -196,7 +197,7 @@ class TvChatGridFixesTest {
         val seen = ArrayList<String>()
         fun note() { seen += focusedText() }
         note()
-        for (step in 0 until 4) {
+        for (step in 0 until 5) {
             press(Key.DirectionRight)
             note()
         }
@@ -204,9 +205,10 @@ class TvChatGridFixesTest {
         val order = seen.joinToString(" > ")
         val star = seen.indexOfFirst { it.contains(L.gridAddFavouriteShort) }
         val sort = seen.indexOfFirst { it.contains(L.gridSort) }
+        val playAll = seen.indexOfFirst { it.contains(L.browsePlayAll) }
         val options = seen.indexOfFirst { it.startsWith("Options for") }
         val refresh = seen.indexOfFirst { it.contains(L.commonRefresh) }
-        assertTrue("star, Sort, Options, Refresh all on the way, in this order: $order", star in 0 until sort && sort < options && options < refresh)
+        assertTrue("star, Sort, Play all, Options, Refresh all on the way, in this order: $order", star in 0 until sort && sort < playAll && playAll < options && options < refresh)
         press(Key.DirectionDown)
         assertTrue("Down from the header lands on a tile: ${focusedText()}", focusedText().contains("Harbour"))
     }

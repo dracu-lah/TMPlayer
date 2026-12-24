@@ -43,8 +43,9 @@ class HomeFolderMembersTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        // While Main still stands: the change wakes whoever collects the book.
         FolderBooks.clear()
+        Dispatchers.resetMain()
     }
 
     private fun chat(id: Long) = ChatSummary(id = id, title = "Chat $id", miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel)

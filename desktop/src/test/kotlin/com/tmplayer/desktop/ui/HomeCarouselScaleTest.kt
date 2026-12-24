@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runComposeUiTest
@@ -93,7 +92,7 @@ class HomeCarouselScaleTest {
             val frame = onNodeWithTag("carousel").getBoundsInRoot()
             val overview = onAllNodes(hasText("gentle giant", substring = true)).fetchSemanticsNodes().first().boundsInRoot
             val play = onAllNodes(hasText("Play")).fetchSemanticsNodes().first().boundsInRoot
-            val details = onAllNodes(hasContentDescription("Details")).fetchSemanticsNodes().first().boundsInRoot
+            val details = onAllNodes(hasText("Details")).fetchSemanticsNodes().first().boundsInRoot
             val label = "${wPx}x$hPx at $scale (page ${w.value} x ${height.value} dp)"
             val top = frame.top.value * scale
             val bottom = frame.bottom.value * scale
