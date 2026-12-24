@@ -33,8 +33,8 @@ internal class LowEndPcmCap(
         if (outputMode != DefaultAudioSink.OUTPUT_MODE_PCM || pcmFrameSize <= 0) return size
         val fits = MAX_PCM_BYTES / pcmFrameSize
         // Frames rounded up to a power of two still fit: nothing to do.
-        if (size / pcmFrameSize <= Integer.highestOneBit(fits)) return size
-        val frames = Integer.highestOneBit(fits)
+        if (size / pcmFrameSize <= fits.takeHighestOneBit()) return size
+        val frames = fits.takeHighestOneBit()
         if (frames < sampleRate) return size
         // Never below what the platform says the track needs to be created at all.
         return maxOf(frames * pcmFrameSize, minBufferSizeInBytes)
