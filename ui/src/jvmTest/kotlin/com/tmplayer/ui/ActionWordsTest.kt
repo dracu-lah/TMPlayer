@@ -40,7 +40,7 @@ class ActionWordsTest {
 
     private fun words(key: String): String? {
         val (section, name) = key.split('.')
-        val body = english.substringAfter("\n    \"$section\": {").substringBefore("\n    }")
+        val body = english.substringAfter("\n  \"$section\": {").substringBefore("\n  }")
         return Regex("\\n +\"$name\": \"([^\"]*)\"").find(body)?.groupValues?.get(1)
     }
 

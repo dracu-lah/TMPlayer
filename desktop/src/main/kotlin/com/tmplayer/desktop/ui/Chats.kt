@@ -755,12 +755,12 @@ private fun ChatRowMenu(
         )
     }
     TmDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        entry(s.commonOpen, s.keysEnter, TmIcons.Folder, onOpen)
+        entry(s.commonOpen, s.keysEnter, TmIcons.Folder, action = onOpen)
         entry(
             if (favourite) s.chatsUnfavourite else s.chatsFavourite,
             "S",
             if (favourite) TmIcons.Star else TmIcons.StarOutline,
-            onStar,
+            action = onStar,
         )
         // Private to this computer too: the chat leaves TMPlayer's lists, never Telegram.
         if (!actions.allChatsOn) {

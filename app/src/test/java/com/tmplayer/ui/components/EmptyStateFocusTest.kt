@@ -303,7 +303,7 @@ class EmptyStateFocusTest {
             TMPlayerTheme { OfflineBanner(onOpenDownloads = { opened++ }) }
         }
         rule.onNodeWithText(L.stateOffline).assertIsDisplayed()
-        rule.onNodeWithText(L.commonRetry).assertIsDisplayed()
+        rule.onNodeWithText(L.commonTryAgain).assertIsDisplayed()
         rule.onNodeWithText(L.downloadsTitle).assertIsDisplayed().performClick()
         assertEquals(1, opened)
     }
@@ -316,7 +316,7 @@ class EmptyStateFocusTest {
         rule.setContent {
             TMPlayerTheme { OfflineBanner(onOpenDownloads = null) }
         }
-        rule.onNodeWithText(L.commonRetry).assertIsDisplayed()
+        rule.onNodeWithText(L.commonTryAgain).assertIsDisplayed()
         rule.onNodeWithText(L.downloadsTitle).assertDoesNotExist()
     }
 

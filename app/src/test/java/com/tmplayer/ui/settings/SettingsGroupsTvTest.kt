@@ -157,7 +157,7 @@ class SettingsGroupsTvTest {
         // and the warning switch above 100% follows Volume boost.
         walk(
             "Preferred audio language", "Remembered languages", "Downmix to stereo", "Volume boost",
-            "Warn when volume goes above 100%", "Night mode", "Even out volume",
+            "Warn when volume goes above 100%", "Quiet loud scenes", "Even out volume",
         )
     }
 

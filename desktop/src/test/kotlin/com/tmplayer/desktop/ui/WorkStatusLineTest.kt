@@ -154,10 +154,10 @@ class WorkStatusLineTest {
             }
         }
         mainClock.advanceTimeBy(14_000)
-        onAllNodesWithText(L.commonRetry).assertCountEqualsTo(0)
+        onAllNodesWithText(L.commonTryAgain).assertCountEqualsTo(0)
         mainClock.advanceTimeBy(1_100)
         onNode(described(L.commonSlowAnswer)).assertExists()
-        onNodeWithText(L.commonRetry).performClick()
+        onNodeWithText(L.commonTryAgain).performClick()
         assertEquals(1, retries)
     }
 

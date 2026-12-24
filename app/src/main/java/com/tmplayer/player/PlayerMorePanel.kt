@@ -314,6 +314,13 @@ class PlayerMorePanel(
         page = Page.Shape
     }
 
+    /** Opens it straight on More picture and sound, for the render tests. */
+    internal fun openOnMore() {
+        open()
+        openedFrom = null
+        page = Page.More
+    }
+
     /** Opens it straight on Rotate picture's page, for the render tests. */
     internal fun openOnRotation() {
         open()
