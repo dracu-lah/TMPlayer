@@ -2089,7 +2089,8 @@ internal fun Header(
                 modifier = Modifier.size(52.dp).clip(CircleShape),
             )
             Spacer(Modifier.width(16.dp))
-            Column {
+            // Gives way to the info button: a long name would otherwise squeeze it to no width.
+            Column(Modifier.weight(1f, fill = false)) {
                 Text(
                     chatTitle,
                     style = MaterialTheme.typography.headlineLarge,
