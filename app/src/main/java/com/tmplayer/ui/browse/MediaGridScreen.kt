@@ -327,6 +327,16 @@ private class MediaListViewModelFactory(
         ) as T
 }
 
+/** What a chat's Back button says, where it does not go to the chats ([chatBackLabel]); null says it does. */
+val LocalChatBackLabel = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/** Back from a chat goes to the tab it was opened from: the button names it. */
+internal fun chatBackLabel(s: com.tmplayer.i18n.Messages, from: BrowseSection?): String = when (if (from == null) BrowseTab.Home else (from as? BrowseSection.Tab)?.tab) {
+    BrowseTab.Home -> s.browseTabHome
+    BrowseTab.Chats, BrowseTab.Favorites -> s.gridBackToChats
+    else -> s.commonBack
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaGridScreen(
@@ -1854,7 +1864,7 @@ internal fun TouchMediaScaffold(
                 label = when {
                     selectionBar != null -> s.gridStopSelecting
                     searching -> s.browseCloseSearch
-                    else -> s.gridBackToChats
+                    else -> LocalChatBackLabel.current ?: s.gridBackToChats
                 },
                 onClick = {
                     when {
@@ -2070,7 +2080,7 @@ internal fun Header(
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The way out, drawn. The remote's Back key works, but Back is the key stick owners
             // are least sure of, so the screen says it as well.
-            Pill(s.gridBackToChats, TmIcons.ArrowBack, showLabel = false, onClick = onBack)
+            Pill(LocalChatBackLabel.current ?: s.gridBackToChats, TmIcons.ArrowBack, showLabel = false, onClick = onBack)
             Spacer(Modifier.width(16.dp))
             MediaPreview(
                 miniThumbnail = chatMiniThumbnail,
