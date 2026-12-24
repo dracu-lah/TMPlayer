@@ -46,6 +46,8 @@ class SpinnerPlacesSourceTest {
         "WorkStatusLine.tsx" to 1,
         // The forgotten PIN dialog, while Telegram is asked: a line of words beside it.
         "Profiles.tsx" to 1,
+        // The apps' own: its one Spinner, over the question to Telegram and beside the password check.
+        "PinReset.kt" to 3,
         "GlobalStatusLine.kt" to 1,
         "ConnectionBanner.kt" to 1,
         "ConnectionStatus.kt" to 2,

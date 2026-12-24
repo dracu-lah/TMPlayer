@@ -54,7 +54,7 @@
 4 ui/src/shared/kotlin/com/tmplayer/ui/about/SupportCards.kt
 3 ui/src/shared/kotlin/com/tmplayer/ui/about/TmdbLogo.kt
 9 ui/src/shared/kotlin/com/tmplayer/ui/auth/QrScanned.kt
-18 ui/src/shared/kotlin/com/tmplayer/ui/browse/AddChatsScreen.kt
+17 ui/src/shared/kotlin/com/tmplayer/ui/browse/AddChatsScreen.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/ContinueCard.kt
 3 ui/src/shared/kotlin/com/tmplayer/ui/browse/Copies.kt
 4 ui/src/shared/kotlin/com/tmplayer/ui/browse/CopyCards.kt
@@ -71,11 +71,10 @@
 3 ui/src/shared/kotlin/com/tmplayer/ui/browse/SearchTitlesUi.kt
 2 ui/src/shared/kotlin/com/tmplayer/ui/browse/SeasonsSection.kt
 12 ui/src/shared/kotlin/com/tmplayer/ui/browse/Series.kt
-1 ui/src/shared/kotlin/com/tmplayer/ui/browse/SeriesArt.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/ShowMenu.kt
 2 ui/src/shared/kotlin/com/tmplayer/ui/browse/TopicTabs.kt
 8 ui/src/shared/kotlin/com/tmplayer/ui/browse/WideDetail.kt
-6 ui/src/shared/kotlin/com/tmplayer/ui/components/AccentSwatches.kt
+5 ui/src/shared/kotlin/com/tmplayer/ui/components/AccentSwatches.kt
 6 ui/src/shared/kotlin/com/tmplayer/ui/components/AddTvDialog.kt
 6 ui/src/shared/kotlin/com/tmplayer/ui/components/AppLogo.kt
 7 ui/src/shared/kotlin/com/tmplayer/ui/components/AppearancePreview.kt
@@ -99,7 +98,6 @@
 3 ui/src/shared/kotlin/com/tmplayer/ui/components/Service.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/components/ServiceBadge.kt
 5 ui/src/shared/kotlin/com/tmplayer/ui/components/Skeleton.kt
-2 ui/src/shared/kotlin/com/tmplayer/ui/components/SkeletonShapes.kt
 5 ui/src/shared/kotlin/com/tmplayer/ui/components/SubtitleControls.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/components/TabSwitch.kt
 7 ui/src/shared/kotlin/com/tmplayer/ui/components/Tips.kt

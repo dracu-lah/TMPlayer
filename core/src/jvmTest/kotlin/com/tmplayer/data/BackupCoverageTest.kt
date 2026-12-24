@@ -34,6 +34,9 @@ class BackupCoverageTest {
         "substyle_",
         // Keep my place on all my devices: the Home question was shown, and when this device last synced.
         "keep_place_card_seen", "keep_place_wrote_at",
+        // The same question: visits it was shown on, and this device's one look for the account's sync file
+        // and what that found. A restored device looks for itself.
+        "keep_place_card_visits", "keep_place_looked", "keep_place_offer",
         // Locks: a PIN's hash has no place in a mailed file, and a restore never undoes a lock. The fingerprint
         // switch is tied to this device's sensor (WP-41).
         "app_lock_on_open", "app_lock_biometric", "app_pin", "app_pin_failures", "app_pin_wait_left_ms", "app_pin_wait_stamp",
