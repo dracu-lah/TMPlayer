@@ -5,7 +5,7 @@ import { Icon } from '../ui/Icon'
 import { showToast } from '../ui/Toast'
 import { delayMs } from '../sync/retry'
 import type { SyncChats } from '../sync/format'
-import { offeredPick } from '../sync/offer'
+import { foldersTaken, offeredPick } from '../sync/offer'
 import { addedChats, addedMode, follows, setAddedChats, setFollows } from '../store'
 import { me } from '../session'
 import { call } from '../tg/rpc'
@@ -29,11 +29,11 @@ async function takeOffer(offer: SyncChats): Promise<'syncplace.offer_done' | 'ch
         const next = offeredPick(offer, [...main, ...archive].map((c) => ({ id: c.id, title: chatName(c) })), chosen, addedMode() === 'picked')
         if (!next) return 'chats.some_not_loaded'
         let followed: Followed | null = null
-        if (offer.folders.length && me()) {
-            followed = (await call('followFolders', [{ ...follows(), me: me()!.id, edit: { offer: offer.folders } }])) as Followed | null
-            if (!followed) return 'chats.some_not_loaded'
+        if (offer.folders.length) {
+            if (me()) followed = (await call('followFolders', [{ ...follows(), me: me()!.id, edit: { offer: offer.folders } }])) as Followed | null
+            if (!followed || !foldersTaken(offer, followed.on)) return 'chats.some_not_loaded'
         }
-        if (!offer.ids.length && !offer.folders.some((f) => followed?.on.includes(f.id))) return 'syncplace.started'
+        if (!offer.ids.length && !offer.folders.length) return 'syncplace.started'
         setAddedChats(next)
         if (followed) {
             const { stopped: _, ...kept } = followed

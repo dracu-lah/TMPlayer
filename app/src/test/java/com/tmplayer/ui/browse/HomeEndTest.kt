@@ -113,7 +113,8 @@ class HomeEndTest {
         rule.setContent {
             val density = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(
-                LocalOfflineHome provides OfflineHome(true, downloads = listOf(record)),
+                // An offline Home makes a Continue watching row of its downloads: a new device has none.
+                LocalOfflineHome provides if (found) OfflineHome(false) else OfflineHome(true, downloads = listOf(record)),
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, font),
             ) {
             TMPlayerTheme {
@@ -231,13 +232,11 @@ class HomeEndTest {
     @Test
     fun `with no Continue watching row, another device's sync is still offered, at the foot and without the remote`() {
         show(found = true)
-        rule.waitUntil(5_000) { rule.onAllNodes(hasText(L.syncplaceCardFoundTitle)).fetchSemanticsNodes().isNotEmpty() || scrolledToCard() }
         assertTrue("the remote stays where Home opened", !focused(L.syncplaceCardYes))
-    }
-
-    private fun scrolledToCard(): Boolean {
-        repeat(8) { if (rule.onAllNodes(hasText(L.syncplaceCardFoundTitle)).fetchSemanticsNodes().isEmpty()) press(Key.DirectionDown) }
-        return rule.onAllNodes(hasText(L.syncplaceCardFoundTitle)).fetchSemanticsNodes().isNotEmpty()
+        var downs = 0
+        while (rule.onAllNodes(hasText(L.syncplaceCardFoundTitle)).fetchSemanticsNodes().isEmpty() && downs++ < 8) press(Key.DirectionDown)
+        val card = rule.onNodeWithText(L.syncplaceCardFoundTitle).fetchSemanticsNode().positionInRoot.y
+        assertTrue("under the last row, got $card under ${headingTop()}", !(card <= headingTop()))
     }
 
     @Test

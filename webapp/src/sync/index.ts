@@ -13,7 +13,7 @@ import { names, writesOpen } from '../accounts'
 import { language, t } from '../i18n'
 import { MAX_BYTES, REMOVAL_DAYS, decode, encode, type SyncChats, type SyncDoc } from './format'
 import { freshState, lookForFile, parseState, peekChats, runSync, type Deps, type Outcome, type RunOptions, type State } from './run'
-import { MIN_GAP_MS, writePace } from './schedule.ts'
+import { MIN_GAP_MS, stretches, writePace } from './schedule.ts'
 import { after, failing, holdUntil, readTiming, scrub, type Timing } from './retry'
 import { log } from '../logs'
 import type { Choice, Conflict } from './conflict'
@@ -335,7 +335,7 @@ const runs = oneAtATime<SyncOptions, Outcome>(
             } else if (outcome.kind !== 'off') setConflict(null)
             if (outcome.kind === 'done' && outcome.received > 0) syncWrote()
             lastRunAt = Date.now()
-            if (outcome.kind === 'done' && outcome.wrote) pace.wrote(lastRunAt)
+            if (stretches(outcome)) pace.wrote(lastRunAt)
             const fresh = statusOf(outcome, lastRunAt)
             if (fresh) {
                 const before = status()

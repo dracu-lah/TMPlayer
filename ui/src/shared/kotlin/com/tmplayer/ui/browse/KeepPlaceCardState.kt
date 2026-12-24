@@ -20,6 +20,7 @@ import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -48,7 +49,7 @@ class KeepPlaceCardState(private val settings: SettingsStore, private val say: (
     internal var allChats by mutableStateOf(false)
 
     /** The kids lock holds: nothing of this card, not even an offer kept from before it. */
-    internal var locked by mutableStateOf(false)
+    internal var locked by mutableStateOf(true)
 
     val visible: Boolean get() = keep && !locked
 
@@ -167,8 +168,9 @@ fun rememberKeepPlaceCardState(settings: SettingsStore, eligible: Boolean, say: 
         lastKept = state.kept.first
         lastFound = state.kept.second
     }
-    val kidsChats by remember(settings) { settings.kidsAllowedChats }.collectAsState(initial = null)
-    LaunchedEffect(kidsChats) { state.locked = kidsChats != null }
+    // Null until read, and the card stays hidden until then: it never flashes under the lock.
+    val lockRead by remember(settings) { settings.kidsAllowedChats.map { it != null } }.collectAsState(initial = null)
+    LaunchedEffect(lockRead) { lockRead?.let { state.locked = it } }
     val pending by settings.keepPlaceCardPending.collectAsState(initial = false)
     val found by remember(settings) { settings.keepPlaceFound }.collectAsState(initial = null)
     val chosen by remember(settings) { settings.addedChats }.collectAsState(initial = null)

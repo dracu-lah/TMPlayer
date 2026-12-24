@@ -17,3 +17,6 @@ export function offeredPick(offer: SyncChats, here: readonly { id: number; title
     for (const id of offer.ids) next.set(id, titles.get(id)!)
     return [...next].map(([chatId, title]) => ({ chatId, title }))
 }
+
+/** Whether every offered folder is now followed (`on`): else none is taken, so none leaves the offer for good. */
+export const foldersTaken = (offer: SyncChats, on: readonly number[]): boolean => offer.folders.every((f) => on.includes(f.id))

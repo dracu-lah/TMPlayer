@@ -26,3 +26,7 @@ export function writePace() {
         },
     }
 }
+
+/** Whether a run stretches the gap as a write does: a write, or an outcome that stays until the viewer acts. */
+export const stretches = (o: { kind: string; wrote?: boolean }): boolean =>
+    (o.kind === 'done' && !!o.wrote) || ['choose', 'tooNew', 'unreadable', 'otherAccount'].includes(o.kind)

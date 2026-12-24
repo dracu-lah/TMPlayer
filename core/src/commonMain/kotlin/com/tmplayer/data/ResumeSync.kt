@@ -315,11 +315,14 @@ object ResumeSync {
                     val echo = why == SyncScheduler.Why.Heard
                     // Both answer another device's write, so both keep to the echo's budget.
                     val answering = echo || why == SyncScheduler.Why.Followed
-                    val outcome = sync(settings, push = !answering || ears?.mayWrite() != false, manual = why == SyncScheduler.Why.Manual)
+                    val push = !answering || ears?.mayWrite() != false
+                    val outcome = sync(settings, push = push, manual = why == SyncScheduler.Why.Manual)
                     if (answering) echoUntil = System.currentTimeMillis() + ECHO_NOTICE_MS
-                    if ((outcome as? Outcome.Done)?.wrote == true) {
-                        if (answering) ears?.echoWrote()
-                        scheduler?.wrote()
+                    if (answering && (outcome as? Outcome.Done)?.wrote == true) ears?.echoWrote()
+                    if (stretchesGap(outcome)) scheduler?.wrote()
+                    // The viewer's own change may be what was noticed: held back here, it still goes out at the next gap.
+                    if (why == SyncScheduler.Why.Followed && !push && outcome is Outcome.Done && ears?.owePush() == true) {
+                        scheduler?.ask(SyncScheduler.Why.Settled)
                     }
                     val ran = outcome != Outcome.Off
                     // A heard read leaves the write schedule where it was (EG2-1).
@@ -881,7 +884,7 @@ object ResumeSync {
                     // True while this list has more to give: TDLib says "Not Found" at its end.
                     loadMore = { archive -> td.loadChats(if (archive) ChatListArchive() else ChatListMain(), ChatListLoad.PAGE) is TdlResult.Success },
                 ) ?: return@withContext Took.SomeMissing
-                val follows = SyncDocuments.followable(offer.folders, FolderBooks.book.value)
+                val follows = followAll(offer.folders, FolderBooks.book.value) ?: return@withContext Took.SomeMissing
                 if (theirs.isEmpty() && follows.isEmpty()) return@withContext Took.Nothing
                 val picked = current.mode == AddedMode.Picked
                 val ids = follows.mapTo(HashSet()) { it.id }
@@ -895,6 +898,20 @@ object ResumeSync {
             settings.setAddedChoice(next)
             Took.All
         }
+    }
+
+    /** Every offered folder as this account can follow it; null when one cannot be (not read yet, renamed). */
+    internal fun followAll(offered: List<SyncFolder>, book: FolderBook): List<AddedFolder>? =
+        SyncDocuments.followable(offered, book).takeIf { follows -> offered.all { wanted -> follows.any { it.id == wanted.id } } }
+
+    /**
+     * Whether a run stretches the gap before the next, as a write does: the outcomes that stay until
+     * the viewer acts would else search and download again at every change.
+     */
+    internal fun stretchesGap(outcome: Outcome): Boolean = when (outcome) {
+        is Outcome.Done -> outcome.wrote
+        is Outcome.TooNew, Outcome.Choose, Outcome.Unreadable, Outcome.OtherAccount -> true
+        else -> false
     }
 
     /** The pages of one chat list asked for at most: past every account Telegram allows. */
