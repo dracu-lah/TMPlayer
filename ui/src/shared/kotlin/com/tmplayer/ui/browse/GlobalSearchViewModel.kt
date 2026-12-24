@@ -1395,6 +1395,7 @@ class GlobalSearchViewModel(
                 tooShort = tooShort,
                 folder = folderInfo(),
                 folders = folderChoices(),
+                onlyChats = now.onlyChats,
             )
             return
         }
@@ -1426,6 +1427,7 @@ class GlobalSearchViewModel(
             suggestions = now.suggestions,
             watching = now.watching,
             chatsFirst = now.chatsFirst,
+            onlyChats = now.onlyChats,
         )
         val key = keyOf(query, now.filters)
         val kept = if (folderId != null) null else cache?.peek<Answer>(key, PageQueries.SEARCH_STALE_MS)
