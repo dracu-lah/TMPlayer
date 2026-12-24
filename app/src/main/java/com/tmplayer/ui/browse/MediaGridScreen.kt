@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.tvPressScale
@@ -2890,6 +2891,8 @@ internal fun VideoTile(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(if (poster) 2f / 3f else 16f / 9f)
+                // The page this card opens grows out of its picture.
+                .origin(interactions)
                 // The grow and the rounded corners in one layer: a scale layer with a clip layer
                 // inside it was two render nodes a tile, every tile on screen, every frame.
                 .graphicsLayer {

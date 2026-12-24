@@ -4,25 +4,28 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInWindow
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.components.Deeper
+import com.tmplayer.ui.components.Origin
+import com.tmplayer.ui.components.deeperWindow
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import com.tmplayer.ui.browse.LocalImmediateFirstPaint
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.browse.tookFocus
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -100,29 +103,11 @@ import java.io.File
  * closes it, and focus goes back to the poster it came from. Focus stays inside the
  * sheet while it is open, so Tab walks the sheet's buttons rather than the page hidden under it.
  *
- * The sheet slides a little way in from the end edge as it fades in, and back out as it closes;
- * with less motion asked for it only fades.
+ * The sheet opens out of the poster pressed and closes into it ([Deeper]); with no poster, or less
+ * motion asked for, it only fades.
  */
 internal const val DETAIL_PANE_SHEET_TAG = "detail-pane-sheet"
-internal val DetailPaneSlideOffsetPxKey = SemanticsPropertyKey<Float>("DetailPaneSlideOffsetPx")
-
-private const val PANEL_FRAME_NANOS = 16_000_000L
-private val VectorizedPanelEnter = tween<Float>(
-    com.tmplayer.ui.theme.Motion.Normal,
-    easing = com.tmplayer.ui.theme.Motion.Decelerate,
-).vectorize(Float.VectorConverter)
-private val PanelEnterFirstFrameValue: Float = VectorizedPanelEnter.getValueFromNanos(
-    playTimeNanos = PANEL_FRAME_NANOS,
-    initialValue = AnimationVector1D(0f),
-    targetValue = AnimationVector1D(1f),
-    initialVelocity = AnimationVector1D(0f),
-).value
-private val PanelEnterFirstFrameVelocity: Float = VectorizedPanelEnter.getVelocityFromNanos(
-    playTimeNanos = PANEL_FRAME_NANOS,
-    initialValue = AnimationVector1D(0f),
-    targetValue = AnimationVector1D(1f),
-    initialVelocity = AnimationVector1D(0f),
-).value
+internal val DetailPaneShareKey = SemanticsPropertyKey<Float>("DetailPaneShare")
 
 @Composable
 fun BoxScope.DetailPaneHost(state: ShellState) {
@@ -133,54 +118,51 @@ fun BoxScope.DetailPaneHost(state: ShellState) {
     val shown = request ?: last[0]
     val open = request != null
     BackHandler(enabled = open) { state.closeDetail() }
-    val still = com.tmplayer.ui.components.rememberLessMotion()
+    val motion = rememberMotion()
+    val still = motion == Effects.Off
     val wasOpen = remember { booleanArrayOf(open) }
+    val origin = remember { arrayOfNulls<Origin>(1) }
+    // The poster pressed as the sheet opens, and where it stands now as the sheet closes into it.
+    val card = remember(open) {
+        if (open) {
+            origin[0] = Origin.take()
+            origin[0]?.pressed
+        } else {
+            origin[0]?.now()
+        }
+    }.takeIf { motion == Effects.Full }
+    var place by remember { mutableStateOf(Offset.Zero) }
     val progress = remember { Animatable(if (open) 1f else 0f) }
     val enteringFirstFrame = open && !wasOpen[0] && progress.value == 0f
-    val effectiveProgress = when {
+    val first = remember(motion) { Deeper.firstFrame(Motion.caught(Motion.Role.Deeper, motion, entering = true)) }
+    val share = when {
         still -> if (open) 1f else 0f
-        enteringFirstFrame -> PanelEnterFirstFrameValue
-        else -> progress.value
+        enteringFirstFrame -> first.first
+        else -> progress.value.coerceIn(0f, 1f)
     }
     LaunchedEffect(open, still) {
         wasOpen[0] = open
-        if (open) {
-            if (still) {
-                progress.snapTo(1f)
-            } else {
-                val from = if (progress.value <= PanelEnterFirstFrameValue) {
-                    progress.snapTo(PanelEnterFirstFrameValue)
-                    PanelEnterFirstFrameValue
-                } else {
-                    progress.value
-                }
-                val remainingMs = ((1f - from) * com.tmplayer.ui.theme.Motion.Normal).roundToInt().coerceAtLeast(1)
-                progress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(remainingMs, easing = com.tmplayer.ui.theme.Motion.Decelerate),
-                    initialVelocity = if (from == PanelEnterFirstFrameValue) PanelEnterFirstFrameVelocity else 0f,
-                )
-            }
+        val to = if (open) 1f else 0f
+        if (still) {
+            progress.snapTo(to)
         } else {
-            if (still) {
-                progress.snapTo(0f)
-            } else if (progress.value > 0f) {
-                val remainingMs = (progress.value * com.tmplayer.ui.theme.Motion.Normal).roundToInt().coerceAtLeast(1)
-                progress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(remainingMs, easing = com.tmplayer.ui.theme.Motion.Standard),
-                )
+            // Turned round halfway it goes on from where it is, at the speed it has.
+            var speed = progress.velocity
+            if (open && progress.value < first.first) {
+                progress.snapTo(first.first)
+                speed = first.second
             }
-            last[0] = null
+            progress.animateTo(to, Motion.caught(Motion.Role.Deeper, motion, entering = open), initialVelocity = speed)
         }
+        if (!open) last[0] = null
     }
-    val visible = shown != null && (open || effectiveProgress > 0f)
+    val visible = shown != null && (open || share > 0f)
     if (!visible) return
 
     Box(
         Modifier
             .matchParentSize()
-            .graphicsLayer { alpha = effectiveProgress }
+            .graphicsLayer { alpha = share }
             .background(FloatingTone.scrim)
             .then(
                 if (open) {
@@ -196,9 +178,6 @@ fun BoxScope.DetailPaneHost(state: ShellState) {
     )
     BoxWithConstraints(Modifier.matchParentSize()) {
         val width = sheetWidth(maxWidth)
-        val density = LocalDensity.current
-        val slideSpanPx = with(density) { (width / 10f).toPx() }
-        val slideOffsetPx = if (still) 0f else (1f - effectiveProgress) * slideSpanPx
         CompositionLocalProvider(LocalImmediateFirstPaint provides true) {
             shown?.let { active ->
                 PaneSheet(
@@ -209,9 +188,17 @@ fun BoxScope.DetailPaneHost(state: ShellState) {
                         .align(Alignment.CenterEnd)
                         .width(width)
                         .testTag(DETAIL_PANE_SHEET_TAG)
-                        .semantics { set(DetailPaneSlideOffsetPxKey, slideOffsetPx) }
-                        .offset { IntOffset(slideOffsetPx.roundToInt(), 0) }
-                        .graphicsLayer { alpha = effectiveProgress },
+                        .semantics { set(DetailPaneShareKey, share) }
+                        .onPlaced { place = it.positionInWindow() }
+                        // A sheet on its way out takes no click.
+                        .pointerInput(open) {
+                            if (open) return@pointerInput
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        }
+                        .graphicsLayer { alpha = Deeper.alpha(share, card != null) }
+                        .deeperWindow({ share }, { card?.translate(-place.x, -place.y) }),
                 )
             }
         }
