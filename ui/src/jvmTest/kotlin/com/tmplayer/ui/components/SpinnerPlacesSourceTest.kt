@@ -24,11 +24,11 @@ class SpinnerPlacesSourceTest {
     private val parts = setOf("IndeterminateSpinner.kt", "SpinnerPlatformIos.kt", "SpinnerPlatformDesktop.kt", "SpinnerPlatformAndroid.kt")
 
     private val allowed = mapOf(
-        // Not yet moved: the start loader work (SL-1) has these files. Shorten these at the join.
+        // The start and the sign in: no content of a known shape follows.
         "MainActivity.kt" to 1,
-        "LoginScreen.kt" to 3,
-        "BrandLoader.kt" to 3,
-        "App.tsx" to 2,
+        "LoginScreen.kt" to 2,
+        "BrandLoader.kt" to 1,
+        "App.tsx" to 1,
         // Inside a pressed button or a busy row, or beside one.
         "QrScanned.kt" to 1,
         "HeroPill.kt" to 1,
