@@ -1444,7 +1444,8 @@ internal fun Poster(
                     // The tooltip wraps the whole disc: inside it the glyph sat in a top-left Box and the
                     // Play drew 2 dp up and left of the circle's middle.
                     // Offline and not on this device (R4): no Play disc, the press opens the page that says why.
-                    if (!needsInternet) Box(Modifier.align(Alignment.Center)) {
+                    // None while choosing either: a click in the middle of a poster ticks it.
+                    if (!needsInternet && !ticksOnClick) Box(Modifier.align(Alignment.Center)) {
                         BarTooltip(s.playerPlay, null) {
                             Surface(
                                 onClick = { state.openPlayer(item, startFromBeginning = false) },
