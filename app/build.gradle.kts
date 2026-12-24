@@ -697,6 +697,22 @@ androidComponents {
     }
 }
 
+// No method of ours too large to be compiled, or past the registers that once made R8 write code
+// Android refused to load at start: read off R8's output, so every preview build fails by itself
+// and no device is needed. Not for release: F-Droid's own assembleRelease must not need python
+// (release.yml runs the same script).
+val checkPreviewMethodSize = tasks.register<Exec>("checkPreviewMethodSize") {
+    val apks = fileTree(layout.buildDirectory.dir("outputs/apk/preview")) { include("*.apk") }
+    val mapping = layout.buildDirectory.file("outputs/mapping/preview/mapping.txt").get().asFile
+    commandLine("python3", "-I", rootProject.file("scripts/perf/check-method-size.py").absolutePath)
+    argumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf(apks.files.minByOrNull { it.name }?.absolutePath ?: "no preview APK", mapping.absolutePath)
+        },
+    )
+}
+tasks.matching { it.name == "assemblePreview" }.configureEach { finalizedBy(checkPreviewMethodSize) }
+
 // The :core models that are immutable in fact though the compiler cannot see it; the file says which.
 composeCompiler {
     stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose-stability.conf"))
