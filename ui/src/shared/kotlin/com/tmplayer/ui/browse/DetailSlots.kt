@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -82,6 +83,36 @@ internal fun rememberFirstPaint(key: Any, ready: Boolean): Boolean {
         open = true
     }
     return open
+}
+
+/** How far a video's page has opened ([rememberDetailStage]). */
+internal object DetailStage {
+    /** What the eye lands on: the picture, the name, the facts and the actions. */
+    const val HEADER = 1
+
+    /** The versions, and the description where it stands under the actions. */
+    const val WORDS = 2
+
+    /** The rows below: cast, episodes, more like this. */
+    const val ALL = 3
+}
+
+/**
+ * The page in stages, a frame apart, from the frame it first paints ([painted]): composing all of it
+ * at once held a television on the card it was opened from. Nothing above what arrives moves, so
+ * focus stays on Play. [atOnce] for a page come back to (a tile far down wants the focus, a scroll
+ * position is restored), whole from its first frame.
+ */
+@Composable
+internal fun rememberDetailStage(key: Any, painted: Boolean, atOnce: Boolean): Int {
+    var stage by remember(key) { mutableIntStateOf(if (atOnce) DetailStage.ALL else DetailStage.HEADER) }
+    LaunchedEffect(key, painted) {
+        while (painted && stage < DetailStage.ALL) {
+            androidx.compose.runtime.withFrameNanos { }
+            stage++
+        }
+    }
+    return stage
 }
 
 /**
