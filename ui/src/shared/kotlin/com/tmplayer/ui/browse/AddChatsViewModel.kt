@@ -559,13 +559,15 @@ class AddChatsViewModel(
         val chosenNow = _state.value.chosen
         val all = _state.value.allChats
         val folders = leftOut(_state.value, chats)
+        // With the press too: a folder dropped while the write waits must not read as a new one.
+        val opening = openedFolders
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             val byId = chats.associateBy { it.id }
             val known = addedNames.associate { it.id to it.title }
             val chosen = ticked.map { id -> AddedChat(id, byId[id]?.title ?: known[id].orEmpty()) }
             try {
-                val followed = writable(folders)
+                val followed = writable(folders, opening)
                 if (followed == null) {
                     _state.update { it.copy(saving = false, error = L.chatsSomeNotLoaded) }
                     return@launch
@@ -573,7 +575,7 @@ class AddChatsViewModel(
                 // "All chats" on keeps the ticks beside the switch; off writes a plain pick (HX86).
                 when {
                     all && writeChoice != null -> writeChoice.invoke(AddedChoice(AddedMode.All, chosen, followed))
-                    write != null && (writeChoice == null || (followed.isEmpty() && openedFolders.isEmpty())) -> write.invoke(chosen)
+                    write != null && (writeChoice == null || (followed.isEmpty() && opening.isEmpty())) -> write.invoke(chosen)
                     else -> writeChoice?.invoke(AddedChoice(AddedMode.Picked, chosen, followed))
                 }
             } catch (cancelled: CancellationException) {
@@ -597,9 +599,9 @@ class AddChatsViewModel(
      * from the store again, so a rename settled meanwhile stays, and a folder dropped meanwhile is
      * not brought back. Null when a folder has no account to be tied to: 0 is never stored.
      */
-    private suspend fun writable(folders: List<AddedFolder>): List<AddedFolder>? {
+    private suspend fun writable(folders: List<AddedFolder>, openedWith: List<AddedFolder>): List<AddedFolder>? {
         val stored = settings?.addedChats?.first()?.folders?.associateBy { it.id }
-        val opening = openedFolders.associateBy { it.id }
+        val opening = openedWith.associateBy { it.id }
         return folders.mapNotNull { folder ->
             val before = opening[folder.id]
             val carried = before != null && before.name == folder.name && before.account == folder.account
