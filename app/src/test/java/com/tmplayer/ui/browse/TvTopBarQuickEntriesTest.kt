@@ -2,6 +2,8 @@ package com.tmplayer.ui.browse
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -80,6 +82,8 @@ class TvTopBarQuickEntriesTest {
         profileFocus: FocusRequester? = null,
         currentFocus: FocusRequester = FocusRequester(),
         remote: Boolean = false,
+        current: TvBarTab? = if (downloadsShown) null else TvBarTab.Chats,
+        searchOpen: Boolean = false,
     ) {
         FormFactor.override(true)
         Motion.reduced = true
@@ -94,7 +98,7 @@ class TvTopBarQuickEntriesTest {
             TMPlayerTheme {
                 Column {
                     TvTopBar(
-                        nav = nav, current = if (downloadsShown) null else TvBarTab.Chats, inProfile = downloadsShown, searchOpen = false,
+                        nav = nav, current = current, inProfile = current == null, searchOpen = searchOpen,
                         onHome = {}, onChats = {}, onSearch = {}, onRefresh = null,
                         currentFocus = currentFocus, contentFocus = FocusRequester(), overArt = false,
                         beforeProfile = { calls += "before" },
@@ -104,19 +108,21 @@ class TvTopBarQuickEntriesTest {
                 }
             }
         }
-        if (remote) {
-            // A window the remote works in: out of touch mode and holding focus, as on a television.
-            val viewRoot = rule.activity.window.decorView.parent
-            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
-                viewRoot, "ensureTouchMode",
-                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
-            )
-            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
-                viewRoot, "windowFocusChanged",
-                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
-            )
-        }
+        if (remote) windowForRemote()
         rule.waitForIdle()
+    }
+
+    /** A window the remote works in: out of touch mode and holding focus, as on a television. */
+    private fun windowForRemote() {
+        val viewRoot = rule.activity.window.decorView.parent
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "ensureTouchMode",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "windowFocusChanged",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+        )
     }
 
     private fun downloads() = rule.onNodeWithText(L.navDownloads)
@@ -203,10 +209,60 @@ class TvTopBarQuickEntriesTest {
     }
 
     @Test
-    fun `Back from Settings over Downloads lands on the picture through the bar's own entry`() {
+    fun `on Downloads the page's own item is the Downloads tab, not the picture`() {
         val entry = FocusRequester()
         open(account = asha, downloadsShown = true, currentFocus = entry, remote = true)
         rule.runOnIdle { entry.requestFocus() }
+        downloads().assertIsFocused()
+    }
+
+    @Test
+    fun `with search open over Downloads the page's own item is Search`() {
+        val entry = FocusRequester()
+        open(account = asha, downloadsShown = true, searchOpen = true, currentFocus = entry, remote = true)
+        rule.runOnIdle { entry.requestFocus() }
+        rule.onNodeWithText(L.commonSearch).assertIsFocused()
+    }
+
+    @Test
+    fun `on History the page's own item is the picture`() {
+        val entry = FocusRequester()
+        open(account = asha, current = null, currentFocus = entry, remote = true)
+        rule.runOnIdle { entry.requestFocus() }
+        picture().assertIsFocused()
+    }
+
+    @Test
+    fun `Back from Settings over Downloads lands on the picture through the real bar frame`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        var hold by androidx.compose.runtime.mutableStateOf(0)
+        val bar = FocusRequester()
+        val content = FocusRequester()
+        val nav = TouchNav(
+            account = asha, favoriteCount = 0, downloadCount = 0, updateVersion = null,
+            onHome = {}, onChats = {}, onSearch = {}, onSettings = {},
+            onFavourites = {}, onDownloads = {}, onHistory = {}, onUpdate = {},
+        )
+        rule.setContent {
+            TMPlayerTheme {
+                TvBarFrame(
+                    shown = true, barFocus = bar, contentFocus = content, holdBar = hold,
+                    bar = { picture ->
+                        TvTopBar(
+                            nav = nav, current = null, inProfile = true, downloadsShown = true, searchOpen = false,
+                            onHome = {}, onChats = {}, onSearch = {}, onRefresh = null,
+                            currentFocus = bar, contentFocus = content, overArt = false,
+                            profileFocus = picture,
+                        )
+                    },
+                ) {}
+            }
+        }
+        windowForRemote()
+        rule.waitForIdle()
+        rule.runOnIdle { hold = 1 }
+        rule.waitForIdle()
         picture().assertIsFocused()
     }
 
