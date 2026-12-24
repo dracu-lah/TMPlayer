@@ -1210,6 +1210,7 @@
   },
   "folders": {
     "play_newest": "Reproducir lo más nuevo",
+    "search": "Buscar en esta carpeta",
     "add_to_home": "Agregar a Inicio",
     "no_videos": "Aún no hay videos",
     "newest_from": "Lo más nuevo de {count} chats",
