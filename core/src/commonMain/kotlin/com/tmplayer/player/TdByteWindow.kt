@@ -141,6 +141,7 @@ internal class RealTdFileCalls(val td: TdlClient) : TdFileCalls {
 class TdByteWindow internal constructor(
     private val calls: TdFileCalls,
     private val clientIdentity: Any,
+    private val freeBytes: (String) -> Long = { File(it).usableSpace },
 ) {
     constructor(td: TdlClient) : this(RealTdFileCalls(td), td)
 
@@ -757,7 +758,8 @@ class TdByteWindow internal constructor(
 
     private suspend fun requestDownloadOnSession(s: FileSession, offset: Long, roll: Boolean = false) {
         if (!OwnedSessions.mayAct(s.owner)) return
-        val bounded = LowStorageStreams.plan(s.fileId, offset, s.size, roll)
+        val disk = if (LowStorageStreams.isRolling(s.fileId)) diskNow(s) else LowStorageWindow.Disk()
+        val bounded = LowStorageStreams.plan(s.fileId, offset, s.size, roll, disk)
         if (bounded?.deleteFirst == true) deleteForLowStorage(s, offset)
         val saving = if (bounded == null) SaveDataStreams.plan(s.fileId, offset, s.size) else null
         StreamWarmup.claim(s.fileId)
@@ -772,6 +774,12 @@ class TdByteWindow internal constructor(
         if (error != null) throw IOException(Failures.humanise(error))
         if (bounded?.deleteFirst == true) s.calls.getFile(s.fileId).valueOrNull?.let(s::absorb)
     }
+
+    /** What this file really holds on the disk and what its volume has free, for Low storage mode. */
+    private suspend fun diskNow(s: FileSession): LowStorageWindow.Disk = LowStorageWindow.Disk(
+        held = s.calls.getFile(s.fileId).valueOrNull?.local?.downloadedSize ?: s.downloadedTotal,
+        free = s.localPath?.let { path -> runCatching { freeBytes(path) }.getOrNull() },
+    )
 
     /**
      * The request a source makes when it opens at [offset].
@@ -855,7 +863,7 @@ class TdByteWindow internal constructor(
         markSeek(target)
         if (end >= s.size) return
         if (!lowStorage && continuesInto(s, end)) return
-        if (lowStorage && LowStorageStreams.wouldDelete(fileId, end, s.size)) return
+        if (lowStorage && LowStorageStreams.wouldDelete(fileId, end, s.size, diskNow(s))) return
         requestDownloadFrom(end)
     }
 
@@ -1123,7 +1131,7 @@ class TdByteWindow internal constructor(
     private suspend fun putBackOnSession(s: FileSession, ph: Playhead) {
         val back = ph.mainAt
         val isLow = LowStorageStreams.isRolling(s.fileId)
-        val allowed = !(isLow && LowStorageStreams.wouldDelete(s.fileId, back, s.size))
+        val allowed = !(isLow && LowStorageStreams.wouldDelete(s.fileId, back, s.size, diskNow(s)))
         if (back in 0 until s.size && !s.completed && allowed) {
             requestDownloadOnSession(s, back)
         }

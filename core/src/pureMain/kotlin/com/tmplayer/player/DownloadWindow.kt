@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.data.CacheShelf
+
 /**
  * How much of a partially downloaded Telegram file can be read right now.
  *
@@ -226,17 +228,33 @@ object LowStorageWindow {
     fun keepBudget(window: Long): Long = 2 * window + SLACK_BYTES
 
     /**
-     * [plan] for a file that is being played: it asks for a delete only when the ranges held pass
-     * [keepBudget]. Below that, what would have been a delete and restart (a roll, a seek past the
-     * window) goes out as a plain request from [offset] with the old ranges kept, so the stretch
-     * being read is not thrown away under the player (RZ9D and RAYD logs, 2026-12-21: "deleting
-     * file ... to restart" 6 s after start). The disk is thus bounded by [keepBudget] plus one
-     * window, not by the film.
+     * What the disk says at the moment of a request, null where it cannot be told.
+     *
+     * @property held the bytes of the file really on the disk (TDLib's downloaded size).
+     * @property free what the volume has left.
      */
-    fun planKeeping(ranges: List<Range>, offset: Long, size: Long, window: Long, roll: Boolean = false, indexStart: Long = NO_INDEX): Request {
+    data class Disk(val held: Long? = null, val free: Long? = null)
+
+    /**
+     * [plan] for a file that is being played: it asks for a delete only when what the file really
+     * holds on the disk, plus this request, passes [keepBudget], or the request would eat into
+     * the free space kept clear ([CacheShelf.HEADROOM_BYTES]). Below that, what would have been a
+     * delete and restart (a roll, a seek past the window) goes out as a plain request from
+     * [offset] with the old ranges kept, so the stretch being read is not thrown away under the
+     * player (RZ9D and RAYD logs, 2026-12-21: "deleting file ... to restart" 6 s after start).
+     *
+     * [Disk.held] counts and not the ranges: each far seek asks for a whole window and may fetch a
+     * few megabytes of it, and counting the asked ranges deleted the file at the second far seek.
+     * With no figure (null, or nothing above 0) the ranges stand in, which can only overstate.
+     * Each request is bounded by the window, so the disk stays within [keepBudget], not the film.
+     */
+    fun planKeeping(ranges: List<Range>, offset: Long, size: Long, window: Long, roll: Boolean = false, indexStart: Long = NO_INDEX, disk: Disk = Disk()): Request {
         val asked = plan(ranges, offset, size, window, roll, indexStart)
         if (!asked.deleteFirst) return asked
-        if (bytes(ranges) + asked.limit > keepBudget(window)) return asked
+        val held = disk.held?.takeIf { it > 0 } ?: bytes(ranges)
+        if (held > keepBudget(window) - asked.limit) return asked
+        val free = disk.free?.takeIf { it >= 0 }
+        if (free != null && free - asked.limit < CacheShelf.HEADROOM_BYTES) return asked
         return Request(asked.limit, deleteFirst = false, ranges = merge(ranges + Range(offset, offset + asked.limit)))
     }
 
