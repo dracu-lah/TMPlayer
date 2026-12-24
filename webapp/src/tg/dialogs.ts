@@ -6,7 +6,7 @@ import { rules } from '../rules'
 import { thumbnails } from './media'
 import { noteChatTitle } from './hints'
 import { forgetTopics, type ForumChat } from './topics'
-import { factsOf, folderSummary, inFolder, readFolders, wantsArchive, type ChatFolder, type DialogFacts, type FolderRules } from './folders'
+import { factsOf, folderSummary, inFolder, readFolders, wantsArchive, forgetHeld, holdMembers, type ChatFolder, type DialogFacts, type FolderRules, type Held } from './folders'
 import { restrictions, type Reasons } from './sensitive'
 import type { ChatItem } from './types'
 import type { BookFolder } from '../store/chats'
@@ -270,8 +270,8 @@ export async function rankChats(query: string): Promise<number[]> {
     return r.rank(list.map((c) => c.title), query).map((i) => list[i].id)
 }
 
-/** What each rule folder ("Unread") has added since the page opened: a chat that leaves it by its rules stays until then. */
-const held = new Map<number, Set<number>>()
+const held: Held = new Map()
+
 /**
  * Every folder as Telegram lists it, with the members of the `wanted` ones (core's followFolders reads this).
  * Null while the chat list answers empty: that early, nothing may be told from it.
@@ -281,6 +281,7 @@ export async function folderMembers(tg: TelegramClient, wanted: ReadonlySet<numb
     if (!main.length) return null
     await folderList(tg)
     const listed = folders
+    forgetHeld(held, listed)
     const read = listed.filter((f) => wanted.has(f.id))
     const all = read.some((f) => wantsArchive(f, main)) ? [...main, ...(await archivedList(tg, () => {}))] : main
     const unknown = factsOf(null)
@@ -292,9 +293,6 @@ export async function folderMembers(tg: TelegramClient, wanted: ReadonlySet<numb
             held.delete(f.id)
             return { ...entry, members: now }
         }
-        const kept = held.get(f.id) ?? new Set<number>()
-        for (const id of now) kept.add(id)
-        held.set(f.id, kept)
-        return { ...entry, members: [...kept] }
+        return { ...entry, members: holdMembers(held, f, now) }
     })
 }

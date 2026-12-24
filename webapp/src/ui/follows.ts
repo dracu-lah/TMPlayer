@@ -34,6 +34,19 @@ export function readFollows(stored: unknown, book: unknown): Follows {
 }
 
 /**
+ * What reading the browser's copy again gives, or null to keep the session's: a change made while
+ * reading stands, and storage that refused a write (a full disk) holds values older than the session's.
+ */
+export async function freshFollows(now: () => Follows, read: () => Promise<[unknown, unknown]>, works: () => boolean): Promise<Follows | null> {
+    const was = now()
+    if (!works()) return null
+    const [stored, book] = await read()
+    if (!works() || now() !== was) return null
+    const next = readFollows(stored, book)
+    return JSON.stringify(next) === JSON.stringify(was) ? null : next
+}
+
+/**
  * The picker's Done as the follows can take it at once (core's leavingOut and takingBack): an unticked
  * chat is left out of each followed folder that holds it and leaves the gate, a ticked one is left out
  * no longer. `stored` is AddedFolders' text: id, account, the chats left out and the name, by tabs.

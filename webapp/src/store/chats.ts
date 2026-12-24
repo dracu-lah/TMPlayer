@@ -3,8 +3,8 @@
 import { createSignal } from 'solid-js'
 import { cleanHomeChats, type HomeChatRow } from '../ui/stored'
 import { cleanPref, isDefault, type ChatPref } from '../ui/filterPref'
-import { all, read, readStored, remove, write } from './kv'
-import { NO_FOLLOWS, readFollows, type BookFolder, type Follows } from '../ui/follows'
+import { all, read, readStored, remove, storageWorks, write } from './kv'
+import { freshFollows, NO_FOLLOWS, readFollows, type BookFolder, type Follows } from '../ui/follows'
 
 // Starred chats
 
@@ -117,12 +117,8 @@ export function setFollows(next: Follows) {
 
 /** The follows as the browser keeps them now, for a tab whose own copy may be old; a change made here while reading stands. */
 export async function rereadFollows(): Promise<Follows> {
-    const was = follows()
-    const [stored, book] = await Promise.all([readStored(ADDED_FOLDERS), readStored(FOLDER_BOOK)])
-    if (follows() === was) {
-        const next = readFollows(stored, book)
-        if (JSON.stringify(next) !== JSON.stringify(was)) setFollowsSignal(next)
-    }
+    const next = await freshFollows(follows, () => Promise.all([readStored(ADDED_FOLDERS), readStored(FOLDER_BOOK)]), storageWorks)
+    if (next) setFollowsSignal(next)
     return follows()
 }
 

@@ -1,7 +1,7 @@
 // `node --test src/ui/follows.test.ts` (pnpm test:ui): folders added whole, the page's side.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyPicks, NO_FOLLOWS, overStored, readFollows, type Follows } from './follows.ts'
+import { applyPicks, freshFollows, NO_FOLLOWS, overStored, readFollows, type Follows } from './follows.ts'
 
 test('a stored value that does not hold up follows no folder, or drops the bad parts', () => {
     for (const bad of [undefined, null, '', 5, {}, ['2'], true]) assert.equal(readFollows(bad, { on: [1] }), NO_FOLLOWS)
@@ -53,4 +53,17 @@ test('an answer made over what changed meanwhile is asked again over the new val
 test('follows that never stop changing give up', async () => {
     let n = 0
     await assert.rejects(overStored(async () => ({ ...NO_FOLLOWS, stored: String(n++) }), async () => 0))
+})
+
+test('the browser copy is taken over the session one only while storage keeps writes', async () => {
+    const old = async (): Promise<[unknown, unknown]> => ['2\t7\t\tShelf', {}]
+    const now = applyPicks(followed, new Set(), new Set([-2]))
+    assert.equal((await freshFollows(() => now, old, () => true))?.stored, '2\t7\t\tShelf')
+    // A full disk: the untick never reached it.
+    assert.equal(await freshFollows(() => now, old, () => false), null)
+    let works = true
+    assert.equal(await freshFollows(() => now, async () => ((works = false), old()), () => works), null)
+    // Changed here while reading.
+    let mine = now
+    assert.equal(await freshFollows(() => mine, async () => ((mine = followed), old()), () => true), null)
 })
