@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
@@ -491,6 +493,7 @@ private fun FeaturedPage(
             overhang = com.tmplayer.ui.components.EDGE_OVERHANG,
             onPictured = HomeFirstPaint::markReady,
         )
+        HeroStatusShade(under)
         // Close over the dots: the title's logo where TMDB has one (the name in type until then
         // and otherwise), the facts line, two lines of the overview, and the compact Play pill,
         // centred upright and at the start on its side.
@@ -656,6 +659,25 @@ internal fun featuredHeight(width: Dp, height: Dp): Dp =
     } else {
         (width * 1.33f).coerceAtMost(height * VIEWPORT_SHARE).coerceAtLeast(min(MIN_HEIGHT, height * 0.9f))
     }
+
+internal const val HERO_STATUS_SHADE_TAG = "hero-status-shade"
+
+/**
+ * A soft dark over the picture behind a phone's clock and system icons, [under] high and fading out
+ * just below: they are white over the hero ([StatusIconsOverArt]) and were lost on a bright one.
+ * Black in either theme, and next to nothing to see on a dark picture.
+ */
+@Composable
+internal fun HeroStatusShade(under: Dp) {
+    if (under <= 0.dp) return
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(under + 16.dp)
+            .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.65f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent))
+            .testTag(HERO_STATUS_SHADE_TAG),
+    )
+}
 
 /**
  * Light status bar icons while the carousel's picture is under the status bar, whatever the
