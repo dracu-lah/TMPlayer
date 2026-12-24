@@ -70,6 +70,13 @@ object HomeCache {
         val stamp: AccountStamp = Accounts.stamp,
         /** Already-built Home rows ready to render on frame 1 before live rebuilds run. */
         val rows: List<HomeRow> = emptyList(),
+        /**
+         * The keys of the carousel's pages ([FeaturedPick.key]) as last decided, so the next start
+         * has them on its first frame: null is not known, empty is nothing to feature.
+         */
+        val heroKeys: List<String>? = null,
+        /** Home's layout as last drawn ([HomeLayout.drawnOnly]), for the frames before Settings is read. */
+        val layout: HomeLayout? = null,
     ) {
         val isEmpty: Boolean get() = loaded.isEmpty() && recent == null && art.isEmpty() && rows.isEmpty()
     }
@@ -131,7 +138,7 @@ object HomeCache {
     fun save(whole: Snapshot) {
         val base = file ?: return
         val cappedItems = HomeCacheRules.capped(whole)
-        val snapshot = capBuiltRows(cappedItems)
+        val snapshot = capDrawn(capBuiltRows(cappedItems))
         if (snapshot.isEmpty) {
             PerfLog.note("home snapshot not saved: empty")
             return
@@ -145,7 +152,9 @@ object HomeCache {
             before.partial == snapshot.partial &&
             before.art == snapshot.art &&
             before.chats == snapshot.chats &&
-            before.rows == snapshot.rows
+            before.rows == snapshot.rows &&
+            before.heroKeys == snapshot.heroKeys &&
+            before.layout == snapshot.layout
         ) {
             PerfLog.note("home snapshot not saved: unchanged")
             return
@@ -177,6 +186,20 @@ object HomeCache {
             }
         }
         PerfLog.note("home snapshot saved (${describe(snapshot)}, ${encoded.size / 1024} KiB)")
+    }
+
+    /** [Snapshot.heroKeys] and [Snapshot.layout] cut to what [decodeBinary] reads back. */
+    private fun capDrawn(snapshot: Snapshot): Snapshot {
+        fun fits(key: String) = key.length <= MAX_KEY_CHARS
+        return snapshot.copy(
+            heroKeys = snapshot.heroKeys?.filter(::fits)?.take(MAX_HERO_KEYS),
+            layout = snapshot.layout?.let { layout ->
+                layout.copy(
+                    order = layout.order.filter(::fits).take(MAX_LIST_ITEMS),
+                    off = layout.off.filter(::fits).take(MAX_LIST_ITEMS).toSet(),
+                )
+            },
+        )
     }
 
     private fun capBuiltRows(snapshot: Snapshot): Snapshot {
@@ -240,7 +263,9 @@ object HomeCache {
     // ---- binary format (TMHC v3) --------------------------------------------------------------
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
-    private const val BINARY_VERSION: Byte = 6
+    private const val BINARY_VERSION: Byte = 7
+    /** Still read: version 6 ends at the rows, without [Snapshot.heroKeys] and [Snapshot.layout]. */
+    private const val BINARY_VERSION_NO_HERO: Byte = 6
     /** Still read: version 5 is the same, without the folder video rows ([ROW_FOLDER_VIDEOS]). */
     private const val BINARY_VERSION_COLOR: Byte = 5
     /** Still read: version 4 has no [ChatFolderSummary.color] after each folder. */
@@ -253,6 +278,9 @@ object HomeCache {
     private const val MAX_POOL_ITEMS = 8_192
     private const val MAX_LIST_ITEMS = 2_048
     private const val MAX_BUILT_ROWS = 64
+    private const val MAX_HERO_KEYS = 16
+    /** Under [MAX_STRING_BYTES] in any script, so a kept key always writes. */
+    private const val MAX_KEY_CHARS = 4_096
     private const val MAX_STRING_BYTES = 65_536
     private const val MAX_MINI_BYTES = 65_536
     private const val MAX_ITEM_DEPTH = 2
@@ -387,6 +415,21 @@ object HomeCache {
             out.writeHomeRow(row, ::intern)
         }
 
+        fun writeKeys(keys: Collection<String>, max: Int) {
+            out.writeCount(keys.size, max)
+            keys.forEach { out.writeString(it) }
+        }
+        val hero = snapshot.heroKeys
+        out.writeBoolean(hero != null)
+        if (hero != null) writeKeys(hero, MAX_HERO_KEYS)
+        val layout = snapshot.layout
+        out.writeBoolean(layout != null)
+        if (layout != null) {
+            out.writeBoolean(layout.carousel)
+            writeKeys(layout.order, MAX_LIST_ITEMS)
+            writeKeys(layout.off, MAX_LIST_ITEMS)
+        }
+
         val bytes = out.toByteArray()
         if (bytes.size > MAX_CACHE_BYTES) throw CacheTooBig
         val checksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
@@ -498,6 +541,23 @@ object HomeCache {
                 reader.readHomeRow(pool)?.let(rows::add)
             }
 
+            fun readKeys(max: Int): List<String> {
+                val count = reader.readCount(max)
+                val keys = ArrayList<String>(count)
+                repeat(count) { keys += reader.readString() }
+                return keys
+            }
+            var heroKeys: List<String>? = null
+            var layout: HomeLayout? = null
+            if (version > BINARY_VERSION_NO_HERO) {
+                if (reader.readBoolean()) heroKeys = readKeys(MAX_HERO_KEYS)
+                if (reader.readBoolean()) {
+                    val carousel = reader.readBoolean()
+                    val order = readKeys(MAX_LIST_ITEMS)
+                    layout = HomeLayout(carousel = carousel, order = order, off = readKeys(MAX_LIST_ITEMS).toSet())
+                }
+            }
+
             if (reader.hasRemaining()) return null
             Snapshot(
                 loaded = loaded,
@@ -507,6 +567,8 @@ object HomeCache {
                 savedAt = savedAt,
                 chats = chats,
                 rows = rows,
+                heroKeys = heroKeys,
+                layout = layout,
             )
         } catch (_: Throwable) {
             // CorruptBinaryCache from a lying count or length, or anything else garbage can cause.

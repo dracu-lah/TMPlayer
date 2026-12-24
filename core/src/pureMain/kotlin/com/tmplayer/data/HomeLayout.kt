@@ -69,6 +69,12 @@ data class HomeLayout(
         else -> key !in off
     }
 
+    /**
+     * What decides where Home's pieces stand, and nothing else: kept with the saved Home
+     * ([HomeCache]) for the frames drawn before Settings is read.
+     */
+    fun drawnOnly(): HomeLayout = HomeLayout(carousel = carousel, order = order, off = off)
+
     /** Whether Recently added's videos are wanted at all: for its row or for the carousel. */
     val needsRecent: Boolean get() = carousel || recentlyAdded
 
