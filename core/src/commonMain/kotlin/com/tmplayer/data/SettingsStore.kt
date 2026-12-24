@@ -1127,6 +1127,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     // ---- added chats ------------------------------------------------------------------------
 
+    /** When the viewer last chose chats, for the newest choice to win in the sync file ([SyncChats]). */
+    private fun stampChoice(prefs: MutablePreferences) {
+        prefs[longPreferencesKey(SyncDocuments.CHOICE_AT)] = System.currentTimeMillis()
+    }
+
+    /** The folders followed whole, taken from another device's choice ([SyncDocuments.folderLines]). */
+    suspend fun setFollowedFolderLines(lines: String) {
+        prefs.edit { it[stringPreferencesKey(SyncDocuments.FOLDERS_KEY)] = lines }
+    }
+
     /** The chats the viewer added, with the mode beside them. See [AddedChats]. */
     override val addedChats: Flow<AddedChoice> = read { prefs ->
         AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
@@ -1147,6 +1157,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun setAddedChoice(choice: AddedChoice) {
         prefs.edit { prefs ->
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(choice.chats)
             prefs[ADDED_CHATS_MODE] = if (choice.mode == AddedMode.All) AddedChats.MODE_ALL else AddedChats.MODE_PICKED
         }
@@ -1171,6 +1182,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // Adding one chat while every chat is shown would narrow the app to that chat alone,
             // which nobody asked for, so the choice is only touched once the viewer has made one.
             if (mode != AddedMode.Picked) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(AddedChats.with(AddedChats.decode(prefs[ADDED_CHATS]), AddedChat(chatId, title)))
         }
     }
@@ -1187,6 +1199,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val now = AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
             val next = AddedChats.removing(now, chatId, everything)
             if (next == now) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
         }
@@ -1202,6 +1215,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val now = AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
             val next = AddedChats.turningOffAll(now, everything, listComplete)
             if (next == now) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
         }
