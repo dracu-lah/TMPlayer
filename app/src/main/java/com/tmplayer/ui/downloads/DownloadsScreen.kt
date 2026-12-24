@@ -1157,8 +1157,6 @@ fun DownloadsScreen(
         StorageSummary(
             figures = split.chart(disk),
             measured = counted && disk.totalBytes > 0,
-            nothingToFree = FreeUpReview.nothingToFree(reviewSections),
-            sections = reviewSections,
             busy = freeUpBusy,
             result = freeUpResult,
             onFreeUp = { if (!freeUpBusy) freeingUp = true },
@@ -1166,9 +1164,6 @@ fun DownloadsScreen(
     }
     val pageBody: LazyListScope.() -> Unit = {
         item(key = "storage") { storageCard() }
-        if (everything.isNotEmpty() && onDownloadSeason != null) item(key = "season-link") { SeasonLink(onDownloadSeason) }
-        // Kept for you (WP-84): one line a show with smart downloads on, saying what it keeps or why not.
-        if (keptShown.isNotEmpty() || keptRunning) item(key = "kept-for-you") { KeptForYou(keptShown, keptRunning) }
         // Only while something is on its way: a Downloading heading over nothing is a section to
         // read past on every visit.
         if (active.isNotEmpty()) {
@@ -1207,7 +1202,6 @@ fun DownloadsScreen(
         if (everything.size > 1) {
             item(key = "sort") { sortChips() }
         }
-        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
         shelf.forEach { entry ->
             when (entry) {
                 is com.tmplayer.data.DownloadShelf.Entry.Single -> {
@@ -1227,6 +1221,11 @@ fun DownloadsScreen(
                 }
             }
         }
+        // The notes come after the videos, so the videos start on the first screen.
+        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
+        if (everything.isNotEmpty() && onDownloadSeason != null) item(key = "season-link") { SeasonLink(onDownloadSeason) }
+        // Kept for you (WP-84): one line a show with smart downloads on, saying what it keeps or why not.
+        if (keptShown.isNotEmpty() || keptRunning) item(key = "kept-for-you") { KeptForYou(keptShown, keptRunning) }
         if (counted && everything.isEmpty()) {
             item(key = "e-done") {
                 EmptyState(0.4f, viewport) {
@@ -1783,6 +1782,8 @@ fun DownloadsScreen(
         val short = com.tmplayer.data.FreeUpSpace.isShort(disk.freeBytes, disk.totalBytes, askedForRoom = askedForRoom)
         FreeUpReviewDialog(
             sections = reviewSections,
+            // A phone's chart lives here; the television's is on Settings' Storage.
+            chart = if (touch) ({ com.tmplayer.ui.components.StorageChartHeader(split.chart(disk), counted && disk.totalBytes > 0) }) else null,
             onFree = { picks -> freeUp(picks) },
             onDismiss = {
                 freeingUp = false
@@ -1908,40 +1909,24 @@ private fun SeasonLink(onClick: () -> Unit) {
 }
 
 /**
- * What this device holds and the one way to give some of it back: Settings' Storage use, the shared
- * [StorageUsage] (donut, device share, the parts with their percents and sizes) on the page's own card,
- * in its summary form: no ticks and no Clear here, one button that opens the Free up space review, which is
- * where everything is cleared (user, 2026-10-22). Same words, parts and order as Settings, one component.
+ * What this device holds and the one way to give some of it back, on one line: the shared
+ * [StorageLine] on the page's own card. The chart and every way to clear a part of it are in the
+ * review Free up space opens.
  */
 @Composable
 internal fun StorageSummary(
     figures: StorageChart.Figures,
     measured: Boolean,
-    nothingToFree: Boolean,
     onFreeUp: () -> Unit,
-    sections: List<FreeUpReview.Section> = emptyList(),
     busy: Boolean = false,
     result: String? = null,
 ) {
-    val tv = !isTouch()
     Card(
         Modifier.fillMaxWidth().padding(CARD_EDGE).testTag(STORAGE_CARD_TAG),
-        shape = if (tv) RoundedCornerShape(Corner.Large) else MaterialTheme.shapes.large,
+        shape = if (isTouch()) MaterialTheme.shapes.large else RoundedCornerShape(Corner.Large),
         colors = CardDefaults.cardColors(containerColor = Tone.surface),
     ) {
-        StorageUsage(
-            figures = figures,
-            measured = measured,
-            sections = sections,
-            picks = FreeUpReview.Picks(emptySet()),
-            onPicks = {},
-            onClear = {},
-            onChoose = { if (!nothingToFree) onFreeUp() },
-            summary = true,
-            busy = busy,
-            result = result,
-            modifier = Modifier.padding(vertical = CARD_PAD),
-        )
+        com.tmplayer.ui.components.StorageLine(figures, measured, onFreeUp, busy = busy, result = result)
     }
 }
 

@@ -268,7 +268,7 @@ class PromoCaptureActivity : ComponentActivity() {
         // `--ez downloads_demo true` fills Downloads with a few demo videos, so the screen's list
         // can be captured with something in it. See [promoDownloads].
         if (intent.getBooleanExtra("downloads_demo", false)) promoDownloads()
-        PromoShowOverride.key = intent.getStringExtra("show")?.lowercase() ?: "harbour lines"
+        PromoShowOverride.key = intent.getStringExtra("show")?.lowercase() ?: "harbour walk"
         // The store pictures carry no "New" wording (design/play-store/README.md).
         PromoNewBadge.off = intent.getBooleanExtra("no_new", false)
         // `--es variant search` with `--es query "..."`: what the chat's search found for it.

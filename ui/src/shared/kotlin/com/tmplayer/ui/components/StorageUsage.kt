@@ -105,12 +105,6 @@ fun StorageUsage(
     clearFocus: FocusRequester? = null,
     /** Where the remote lands when Clear cannot be pressed (nothing ticked): the first part. */
     firstRowFocus: FocusRequester? = null,
-    /**
-     * The Downloads page's card: the same donut, header, parts, percents and sizes, but nothing to tick and no Clear
-     * there (the page's own Free up space review does the clearing), so the rows are plain and the one button is
-     * Choose videos, which opens that review. [picks], [onPicks] and [onClear] are not used.
-     */
-    summary: Boolean = false,
     below: @Composable ColumnScope.() -> Unit = {},
 ) {
     val s = LocalStrings.current
@@ -122,8 +116,8 @@ fun StorageUsage(
         else -> 176.dp
     }
     // A part that is not ticked draws at 30 per cent; a part that is a mix of items, ticked.
-    val dim = remember(rows, picks, summary) {
-        if (summary) emptySet() else rows.filter { FreeUpReview.tick(picks, it) == FreeUpReview.Tick.Off }.map { it.group.part }.toSet()
+    val dim = remember(rows, picks) {
+        rows.filter { FreeUpReview.tick(picks, it) == FreeUpReview.Tick.Off }.map { it.group.part }.toSet()
     }
     Column(
         modifier.fillMaxWidth().widthIn(max = ContentMax),
@@ -150,9 +144,71 @@ fun StorageUsage(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp).liveMessage(),
             )
-            else -> Parts(figures, rows, picks, onPicks, onClear, onChoose, form, busy, result, clearFocus, firstRowFocus, summary)
+            else -> Parts(figures, rows, picks, onPicks, onClear, onChoose, form, busy, result, clearFocus, firstRowFocus)
         }
         below()
+    }
+}
+
+/**
+ * Downloads' top line, on the phone and the desktop: what TMPlayer uses, what is free, and Free up
+ * space. One line, so the videos start on the first screen; the chart is in the review it opens.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun StorageLine(
+    figures: StorageChart.Figures,
+    measured: Boolean,
+    onFreeUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    result: String? = null,
+) {
+    val s = LocalStrings.current
+    val f = s.formatter
+    val share = if (measured && figures.app > 0) StorageChart.deviceShare(figures) else null
+    val used = when {
+        !measured -> s.storageUsageTitle
+        share == null -> f.bytes(figures.app.coerceAtLeast(0))
+        else -> s.storageUsageLine(
+            size = f.bytes(figures.app),
+            percent = if (share.tiny) s.storageUsageShareUnderOne else storageSharePercent(share.fraction, f),
+        )
+    }
+    // The button drops to its own line when the words need the whole width (large text).
+    androidx.compose.foundation.layout.FlowRow(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.align(Alignment.CenterVertically).padding(vertical = 4.dp)) {
+            Text(used, style = MaterialTheme.typography.titleSmall, color = Tone.text)
+            val under = when {
+                busy -> s.downloadsReviewFreeing
+                result != null -> result
+                measured && figures.deviceTotal > 0 -> s.downloadsStorageFree(free = f.bytes(figures.deviceFree), total = f.bytes(figures.deviceTotal))
+                else -> null
+            }
+            if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.liveMessage())
+        }
+        TextButton(
+            onClick = onFreeUp,
+            enabled = !busy,
+            modifier = Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp).testTag("storage-free-up"),
+            colors = ButtonDefaults.textButtonColors(contentColor = Tone.accent, disabledContentColor = Tone.muted),
+        ) {
+            Text(s.downloadsFreeUpSpace, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** The ring and its words, at the head of Free up space's review. */
+@Composable
+fun StorageChartHeader(figures: StorageChart.Figures, measured: Boolean, modifier: Modifier = Modifier) {
+    val empty = measured && figures.app <= 0
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Donut(figures, measured, empty, 144.dp, emptySet())
+        Spacer(Modifier.height(12.dp))
+        HeaderWords(figures, measured, empty, Alignment.CenterHorizontally)
     }
 }
 
@@ -291,7 +347,6 @@ private fun Parts(
     result: String?,
     clearFocus: FocusRequester?,
     firstRowFocus: FocusRequester?,
-    summary: Boolean,
 ) {
     val s = LocalStrings.current
     val percents = remember(figures) { StorageChart.appPercents(figures) }
@@ -306,14 +361,9 @@ private fun Parts(
                 form = form,
                 onToggle = { onPicks(FreeUpReview.toggleGroup(picks, section)) },
                 focus = if (index == 0) firstRowFocus else null,
-                summary = summary,
             )
         }
         Spacer(Modifier.height(16.dp))
-        if (summary) {
-            SummaryAction(s.storageUsageChoose, onChoose, busy, form == StorageForm.Tv, result, clearFocus)
-            return@Column
-        }
         val canClear = FreeUpReview.canClear(picks, rows)
         ReviewButton(
             label = when {
@@ -360,36 +410,6 @@ private fun Parts(
     }
 }
 
-/** The summary card's one button (Choose videos, the review), its result line and the page's note. */
-@Composable
-private fun ColumnScope.SummaryAction(label: String, onChoose: () -> Unit, busy: Boolean, large: Boolean, result: String?, focus: FocusRequester?) {
-    val s = LocalStrings.current
-    ReviewButton(
-        label = if (busy) s.downloadsReviewFreeing else label,
-        icon = null,
-        onClick = onChoose,
-        kind = ButtonKind.Primary,
-        enabled = !busy,
-        busy = busy,
-        large = large,
-        press = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = CLEAR_HEIGHT)
-            .testTag("usage-choose")
-            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
-    )
-    if (result != null && !busy) {
-        Text(
-            result,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Tone.muted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).liveMessage(),
-        )
-    }
-}
-
 /**
  * One part: its tick circle in the part's hue, its name, and at the end its size over its share
  * of TMPlayer's total. The whole row toggles. A part whose items are all in use is muted, cannot
@@ -404,7 +424,6 @@ private fun PartRow(
     form: StorageForm,
     onToggle: () -> Unit,
     focus: FocusRequester? = null,
-    summary: Boolean = false,
 ) {
     val s = LocalStrings.current
     val f = s.formatter
@@ -434,34 +453,24 @@ private fun PartRow(
             .groupedCard(place, dividerStart = 56.dp)
             .focusRing(focused, shape)
             .then(if (lit) Modifier.background(Tone.focusFill) else Modifier)
-            .then(
-                if (summary) {
-                    Modifier
-                } else {
-                    Modifier.tvPressScale(interactions).triStateToggleable(
-                        state = state,
-                        interactionSource = interactions,
-                        indication = androidx.compose.foundation.LocalIndication.current,
-                        enabled = enabled,
-                        role = Role.Checkbox,
-                        onClick = {
-                            haptic(state != ToggleableState.On)
-                            onToggle()
-                        },
-                    )
+            .tvPressScale(interactions)
+            .triStateToggleable(
+                state = state,
+                interactionSource = interactions,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onClick = {
+                    haptic(state != ToggleableState.On)
+                    onToggle()
                 },
             )
             .heightIn(min = ROW_HEIGHT)
-            .alpha(if (enabled || summary) 1f else 0.6f)
+            .alpha(if (enabled) 1f else 0.6f)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (summary) {
-            // A key to the donut, not a control: the part's hue as a plain disc the size of the tick.
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).background(hue, CircleShape)) }
-        } else {
-            TickCircle(hue, state)
-        }
+        TickCircle(hue, state)
         Spacer(Modifier.width(16.dp))
         val stacked = LocalDensity.current.fontScale >= 1.5f
         val figures: @Composable (Alignment.Horizontal) -> Unit = { align ->
