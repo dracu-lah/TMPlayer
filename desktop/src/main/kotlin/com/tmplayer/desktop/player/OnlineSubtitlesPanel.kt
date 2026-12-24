@@ -132,6 +132,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                 fileName = edited.ifEmpty { base.fileName },
                 caption = if (edited.isEmpty() || edited == defaultQuery) base.caption else null,
                 hash = if (edited.isEmpty() || edited == defaultQuery) base.hash else null,
+                searchById = edited.isEmpty() || edited == defaultQuery,
                 languages = langs,
             )
         } else {

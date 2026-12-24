@@ -1994,6 +1994,7 @@ private class PlayerSession(
             languages = OnlineSubtitles.languagesFor(null, settingsSubtitleLanguages()),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
+            show = ids.show,
             durationMs = engine.state.value.durationMs.takeIf { it > 0 },
         )
     }

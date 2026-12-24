@@ -8907,6 +8907,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             languages = OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
+            show = ids.show,
             durationMs = player?.duration?.takeIf { it > 0 && it != C.TIME_UNSET },
         )
     }
