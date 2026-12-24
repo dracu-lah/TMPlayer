@@ -23,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.tmplayer.data.Effects
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatKind
@@ -62,6 +65,7 @@ class HomeFoldersRowTest {
         HomeFocusMemory.forget()
         HomeFolderReturn.opened = null
         HomeFolderReturn.landing = null
+        HomeChannelReturn.landing = null
         FormFactor.override(false)
         Motion.reduced = false
     }
@@ -73,7 +77,9 @@ class HomeFoldersRowTest {
 
     private val opened = ArrayList<Int>()
 
-    private fun show(rtl: Boolean = false) {
+    private var homeUp by mutableStateOf(true)
+
+    private fun show(rtl: Boolean = false, rows: List<HomeRow> = listOf(HomeRow.MyChannels((1..3).map(::channel)), HomeRow.Folders(folders))) {
         FormFactor.override(true)
         val root = rule.activity.window.decorView.parent
         for ((method, value) in listOf("ensureTouchMode" to false, "windowFocusChanged" to true)) {
@@ -86,14 +92,14 @@ class HomeFoldersRowTest {
             TMPlayerTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     Box(Modifier.fillMaxSize().background(Tone.background)) {
-                        HomePane(
-                            rows = listOf(HomeRow.MyChannels((1..3).map(::channel)), HomeRow.Folders(folders)),
+                        if (homeUp) HomePane(
+                            rows = rows,
                             watch = SeriesWatch(point = { null }, finished = { false }),
                             art = emptyMap(),
                             chatTitle = { "" },
                             start = 48.dp, end = 48.dp, bottom = 0.dp,
                             onRowShown = {}, onArtWanted = {}, onResume = {}, onPlay = { _, _ -> },
-                            onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
+                            onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = { homeUp = false },
                             onOpenFolder = { opened.add(it) },
                             carouselOn = false,
                         )
@@ -215,6 +221,19 @@ class HomeFoldersRowTest {
         show()
         assertNull(HomeFolderReturn.landing)
         assertTrue(rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun backFromAChannel_theRemoteIsOnItsTile() {
+        show(rows = listOf(HomeRow.Folders(folders), HomeRow.MyChannels((1..14).map(::channel))))
+        press(Key.DirectionDown)
+        repeat(8) { press(Key.DirectionRight) }
+        assertFocused("Channel 9")
+        press(Key.DirectionCenter)
+        homeUp = true
+        settle()
+        assertFocused("Channel 9")
+        assertNull(HomeChannelReturn.landing)
     }
 
     /** P7: a Home that starts with channels has its first tile under the remote with no key pressed. */
