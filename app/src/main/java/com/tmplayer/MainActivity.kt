@@ -1418,7 +1418,7 @@ private fun Root() {
                 // Nothing said: the offline pill going is the news, and the lists refresh in place.
                 if (auth is AuthState.Ready) {
                     chatsViewModel.load()
-                    homeViewModel.refreshInPlace()
+                    homeViewModel.refreshOnReconnect()
                     updates.checkIfDue()
                 }
             }
@@ -1438,7 +1438,7 @@ private fun Root() {
                 if (auth is AuthState.Ready) {
                     chatsViewModel.load()
                     // In place: a refresh() wiped Home and its cached copy each time the line came back.
-                    homeViewModel.refreshInPlace()
+                    homeViewModel.refreshOnReconnect()
                 }
             }
             else -> connectionNotice = ConnectionNotice.Hidden

@@ -21,11 +21,15 @@ import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
+import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.HomeCache
+import com.tmplayer.data.HomeFeatured
 import com.tmplayer.data.HomeLayout
+import com.tmplayer.data.HomeRow
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.SizeFilter
 import com.tmplayer.i18n.L
 import com.tmplayer.online.HttpRequest
@@ -85,14 +89,16 @@ class HomeColdStartStillTest {
     private var layout = HomeLayout()
 
     /** A lookup service that knows the two films, or nothing at all. */
-    private class Films(private val known: Boolean) : HttpTransport {
+    private class Films(private val known: Boolean, private val more: List<String> = emptyList()) : HttpTransport {
         private fun film(id: Int, title: String) =
             """{"results":[{"id":$id,"title":"$title","original_title":"$title","release_date":"2019-05-01",""" +
                 """"backdrop_path":"/b$id.jpg","poster_path":"/p$id.jpg","overview":"About $title."}]}"""
 
         override suspend fun send(request: HttpRequest): HttpResponse {
             val url = request.url
+            val other = more.indexOfFirst { "search/movie" in url && it in url }
             val body = when {
+                other >= 0 -> film(90 + other, more[other])
                 known && "search/movie" in url && "Night" in url -> film(77, "Night Train")
                 known && "search/movie" in url && "Paper" in url -> film(78, "Paper Moons")
                 url.endsWith(".jpg") -> return HttpResponse(404, body = ByteArray(0))
@@ -275,6 +281,42 @@ class HomeColdStartStillTest {
         lastRun(featured = false)
         val seen = thisStart()
         assertEquals("the first frame with rows is the settled Home, got ${seen.distinct()}", listOf(seen.last()), seen.distinct())
+    }
+
+    @Test
+    fun `TV - a newer video replaces a saved page at the next start`() {
+        val names = listOf("Amber", "Birch", "Cedar", "Dune", "Ember", "Fjord")
+        val store = MetadataStore(dir.newFile()).apply { update { it.copy(enabled = true) } }
+        OnlineMetadata.current = OnlineMetadata("still-key", store, MetadataCache(dir.newFolder()), "test", Films(true, names), sleep = {})
+        // Fjord, the last and newest, was posted since the run that saved the other five.
+        val entries = names.mapIndexed { i, name ->
+            val file = "$name.2019.1080p.mkv"
+            ShelfEntry.File(videos[0].copy(messageId = 10L + i, fileId = 10 + i, title = file, fileName = file, date = 2_000 + i))
+        }
+        val saved = HomeFeatured.pick(entries.dropLast(1)).map { it.key }
+        val newest = FeaturedPick(entries.last()).key
+        assertEquals(HomeFeatured.LIMIT, saved.size)
+        var decided = emptyList<String>()
+        FormFactor.override(true)
+        Motion.reduced = true
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            TMPlayerTheme {
+                HomePane(
+                    rows = listOf(HomeRow.Recent(entries, loaded = true)), watch = SeriesWatch(point = { null }, finished = { false }),
+                    art = emptyMap(), chatTitle = { "Weekend" }, start = 48.dp, end = 48.dp, bottom = 0.dp, onRowShown = {},
+                    onArtWanted = {}, onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> }, onSeeContinue = {},
+                    onOpenChat = {}, rowsReady = true, noNetwork = MutableStateFlow(false),
+                    savedHero = saved, onHero = { decided = it },
+                )
+            }
+        }
+        for (turn in 0 until 600) {
+            frame()
+            if (newest in decided) break
+        }
+        assertEquals("this run's own pages are what is saved", newest, decided.firstOrNull())
+        assertEquals(newest, HomeFeatured.saved(decided, entries, emptyList())?.firstOrNull()?.key)
     }
 
     private companion object {

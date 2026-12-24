@@ -406,7 +406,9 @@ internal fun HomeRowsView(
     val noHero = com.tmplayer.ui.browse.noHeroHeld(savedHero)
     val savedPages = com.tmplayer.ui.browse.rememberSavedPages(savedHero, rows, art)
     val featured = offlineHero ?: if (noHero) emptyList() else onlineFeatured ?: savedPages
-    val heroKeys = (if (noHero) onlineFeatured else featured)
+    // What the next start draws is this run's own decision, never the pages held up now: held
+    // pages still in the rows would keep every newer one out, start after start.
+    val heroKeys = onlineFeatured
         .takeIf { onlineFeatured != null && carouselOn && offlineHero == null && recentRow?.loaded == true }
         ?.map { it.key }
     LaunchedEffect(heroKeys, savedHero == null) { heroKeys?.let(onHero) }

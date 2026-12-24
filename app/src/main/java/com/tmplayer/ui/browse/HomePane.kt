@@ -376,8 +376,9 @@ internal fun HomePane(
     val savedPages = rememberSavedPages(savedHero, rows, art)
     // A page the viewer has stays the same video at the same place when the rows are read again.
     val featured = rememberHeldPages(offlineHero ?: if (noHero) emptyList() else onlineFeatured ?: savedPages, rows)
-    // What the next start draws: the pages up, or those found while this visit stays without them.
-    val heroKeys = (if (noHero) onlineFeatured else featured)
+    // What the next start draws is this run's own decision, never the pages held up now: held
+    // pages still in the rows would keep every newer one out, start after start.
+    val heroKeys = onlineFeatured
         .takeIf { onlineFeatured != null && carouselOn && offlineHero == null && recent?.loaded == true }
         ?.map { it.key }
     LaunchedEffect(heroKeys, savedHero == null) { heroKeys?.let(onHero) }

@@ -97,6 +97,12 @@ class HomeViewModelDrawnTest {
     }
 
     @Test
+    fun `the line coming back does not forget the pages`() = homeTest { model ->
+        model.refreshOnReconnect()
+        assertEquals(emptyList<String>(), model.savedHero.value)
+    }
+
+    @Test
     fun `signing out forgets both`() = homeTest { model ->
         model.refresh()
         assertNull(model.savedHero.value)

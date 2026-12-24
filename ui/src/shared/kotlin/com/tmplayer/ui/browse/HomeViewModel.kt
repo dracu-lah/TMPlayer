@@ -1050,6 +1050,9 @@ class HomeViewModel(
         if (!fetches.busy.value) _refreshing.value = false
     }
 
+    /** [refreshInPlace] as the line to Telegram comes back: nobody asked, so a carousel held off stays off. */
+    fun refreshOnReconnect() = refreshInPlace(asked = false)
+
     /**
      * [refreshInPlace] for a press of F5 or Refresh, unless Telegram has told us to wait: asking again
      * during a flood wait extends it, so nothing is asked and the seconds left are returned, for the
