@@ -35,6 +35,7 @@ import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
+import com.tmplayer.data.PlayerTitle
 import com.tmplayer.data.PosterPick
 import com.tmplayer.data.QualityHabit
 import com.tmplayer.data.QualityRead
@@ -247,6 +248,24 @@ fun parse(fileName: String, caption: String?): Parsed {
         "airDate" to name.airDate,
         "code" to name.episodeCode,
     )
+}
+
+/**
+ * The title line of the player's controls ([PlayerTitle]): [showName] set for an episode, [renamed]
+ * the viewer's own title, [matchTitle] and [matchYear] a match the poster worker accepted.
+ */
+fun playerTitle(video: Video, showName: String?, renamed: String?, matchTitle: String?, matchYear: Int?): String {
+    val item = toItem(video)
+    return PlayerTitle.line(
+        parsed = renamed?.let { MediaName.parse(it) } ?: item.parsedName,
+        episode = showName?.let { EpisodeTag(code = "", show = it) },
+        fallback = item.title,
+        renamed = renamed != null,
+        matchTitle = matchTitle,
+        matchYear = matchYear,
+        // The page asks about a renamed video only when a title was picked for it (asksMatch).
+        picked = matchYear != null,
+    ).text
 }
 
 /** The poster lookup's question for [video], or null when its name holds nothing worth asking (MetaQuery.of). */

@@ -524,6 +524,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // The press sink of the player's Views and the pull down into the small window.
             "PressSink", "PlayerPull",
             "BareText",
+            // The controls' title line and its one lookup (PY-1).
+            "PlayerTitleHost",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }

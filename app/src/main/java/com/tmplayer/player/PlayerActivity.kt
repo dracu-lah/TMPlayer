@@ -2091,6 +2091,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var subtitleLogLine: String? = null
     private var firstCuesLogged = false
 
+    private val titleHost by lazy { PlayerTitleHost(lifecycleScope) }
+
     /** What the track choice is filed under: the series name, or this video's own. */
     private val seriesKey: String
         get() = MediaName.parse(mediaTitle).title.ifBlank { mediaTitle }
@@ -4636,15 +4638,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun renderControlsTitle() {
         val here = currentItem()
-        val parsed = SeriesShelf.episodeOf(here)
         val episode = _episodes.value.current ?: EpisodeNeighbours.tagOf(here)
-        val name = (episode?.show ?: parsed.title).ifBlank { parsed.title }.ifBlank { mediaTitle }
         val detail = listOfNotNull(
             episode?.label,
             // The chat, as YouTube names the channel: the length and size belong in Playback details.
             chatTitle.ifBlank { mediaSubtitle }.takeIf { it.isNotBlank() },
         ).joinToString("  ·  ")
-        controls?.setTitle(name, detail)
+        titleHost.show(controls, here, episode, detail)
     }
 
     /**

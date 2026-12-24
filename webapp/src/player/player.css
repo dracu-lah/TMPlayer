@@ -101,6 +101,12 @@
   padding: max(0px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
 }
 .pc-titles { flex: 1; min-width: 0; margin-left: 8px; }
+/* A long name is cut and its year stays (usePlayerTitle). */
+.pc-title, .pc-cluster-title { display: flex; min-width: 0; }
+.pc-title-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pc-title-year { flex: none; white-space: pre; }
+/* A right to left name reads from the right, its year after it, and the line stays where it was. */
+.pc-title:dir(rtl), .pc-cluster-title:dir(rtl) { justify-content: flex-end; }
 .pc-title, .pc-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-title { font-size: 1.125rem; line-height: 1.5rem; font-weight: 500; }
 .pc-subtitle { font-size: 0.875rem; line-height: 1.25rem; color: var(--on-art-muted); }

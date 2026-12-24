@@ -1070,6 +1070,14 @@ const watchKept = new Map<string, { version: number; view: string; info: WatchIn
  * EpisodeNeighbours, through WebRules' `steps`), or the chat's other cards when it is not an
  * episode. `steps` arranges the whole chat, so the answer is kept until the chat or the view changes.
  */
+/** The player's title line for a video (the apps' PlayerTitle); null when the message is gone. */
+export async function playerTitle(tg: TelegramClient, chatId: number, messageId: number, showName: string | null, renamed: string | null, matchTitle: string | null, matchYear: number | null): Promise<string | null> {
+    const r = await rules()
+    const s = await stateFor(tg, chatId)
+    const current = s.videos.get(`${chatId}:${messageId}`) ?? (await addMessage(tg, s, messageId))
+    return current ? r.playerTitle(current, showName, renamed, matchTitle, matchYear) : null
+}
+
 export async function watchInfo(tg: TelegramClient, chatId: number, messageId: number, view: ChatView): Promise<WatchInfo | null> {
     const r = await rules()
     rulesNow = r

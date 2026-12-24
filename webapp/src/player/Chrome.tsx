@@ -43,6 +43,7 @@ import { usePicture } from './chrome/usePicture'
 import { useSleep } from './chrome/useSleep'
 import { useSubtitles } from './chrome/useSubtitles'
 import { timed } from '../ui/timed'
+import { usePlayerTitle } from './usePlayerTitle'
 import { aboveLimit } from './volumeWarning'
 import { SeekStepper } from './seekStepper'
 import { EndScreen } from './EndScreen'
@@ -55,6 +56,13 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     const c = props.ctl
     const v = c.video
     const info = () => c.info()
+    const titleLine = usePlayerTitle(c.item, info)
+    const titleSpans = () => (
+        <>
+            <span class="pc-title-name">{titleLine()[0]}</span>
+            <span class="pc-title-year">{titleLine()[1]}</span>
+        </>
+    )
     const phone = () => variant() === 'phone'
     const tv = () => variant() === 'tv'
     /** Plain labels (no key hints): the phone's and the TV's remote have no letters to press. */
@@ -710,7 +718,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 <div class="pc-top" {...resting}>
                     <Btn icon={ArrowLeft02Icon} label={plain() ? t('common.back') : t('player.back_hint')} onClick={() => c.close()} tipBelow />
                     <div class="pc-titles">
-                        <div class="pc-title">{info()?.title ?? c.item.title}</div>
+                        <div class="pc-title" dir="auto">{titleSpans()}</div>
                         <Show when={subtitleLine(info(), c.item)}>{(line) => <div class="pc-subtitle">{line()}</div>}</Show>
                     </div>
                     <Btn icon={MoreVerticalIcon} label={phone() ? t('player.more_options') : t('common.more')} onClick={menuAt('more')} tipBelow shot="more" pressed={sheet() === 'more'} />
@@ -765,7 +773,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
 
                 <div class="pc-bottom" {...resting}>
                     <Show when={tv()}>
-                        <div class="pc-cluster-title">{info()?.title ?? c.item.title}</div>
+                        <div class="pc-cluster-title" dir="auto">{titleSpans()}</div>
                         <Show when={subtitleLine(info(), c.item)}>{(line) => <div class="pc-cluster-sub">{line()}</div>}</Show>
                     </Show>
                     <div class="pc-times">
