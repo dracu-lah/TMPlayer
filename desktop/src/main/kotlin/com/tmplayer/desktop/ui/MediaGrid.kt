@@ -1140,7 +1140,8 @@ internal fun MediaTile(
             // A poster leads with the film's year and leaves the quality to the chip on its art.
             if (poster) (item.titleYear ?: item.parsedName.year)?.let { append(it).append("  ·  ") }
             if (!poster && item.durationSec > 0) append(MediaMapper.formatDuration(item.durationSec)).append("  ·  ")
-            append(if (com.tmplayer.data.VideoCopies.versionCount(item) > 1) s.detailVersions(com.tmplayer.data.VideoCopies.versionCount(item)) else com.tmplayer.data.SplitPieces.sizeFact(item, MediaMapper.formatSize(item.sizeBytes)))
+            val copies = com.tmplayer.data.VideoCopies.versionCount(item)
+            append(if (copies > 1) s.detailVersions(copies) else com.tmplayer.data.SplitPieces.sizeFact(item, MediaMapper.formatSize(item.sizeBytes)))
             if (!poster) com.tmplayer.data.QualityRead.of(item)?.let { append("  ·  ").append(it) }
             if (WatchedWords.showsWatched(point?.fraction, finished)) append("  ·  ").append(s.watchedBadge)
         },

@@ -47,6 +47,8 @@ class App : Application() {
         super.onCreate()
         // The layout switch's own process only reopens the app (HX78): nothing to start there.
         if (FormRestart.inRestartProcess(this)) return
+        // Ahead of the first frame's need for it, on a thread of its own (Android 9 and older).
+        warmBlendModes()
         // Before that: two crashes in a row soon after opening make this start a safe one (SafeMode).
         com.tmplayer.data.SafeMode.watch(this)
         val safe = com.tmplayer.data.SafeMode.active

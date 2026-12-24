@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""check-profile.py APK MAPPING RULES: does the packaged baseline profile cover what it should?
+"""check-profile.py APK_OR_AAB MAPPING RULES: does the packaged baseline profile cover what it should?
 
 Decodes assets/dexopt/baseline.prof (format 010), compares its checksums with the APK's dex files
 and prints the share of each package's methods that it names. Fails when a package is under its
-floor. RULES (app/src/main/baseline-prof.txt) is checked for lines that match no class any more.
+floor, when the profile holds too few hot methods or none of a library a start runs, and when a
+line of RULES (app/src/main/baseline-prof.txt) matches no class any more.
 """
 import collections
 import re
@@ -18,6 +19,12 @@ import dexread  # noqa: E402
 from dexread import BadInput  # noqa: E402
 
 PROFILE = "assets/dexopt/baseline.prof"
+# An app bundle (the Play build) keeps it here.
+BUNDLE_PROFILE = "BUNDLE-METADATA/com.android.tools.build.profiles/baseline.prof"
+# Hot methods over the whole app: about 68,000 with the libraries named, 58,000 without.
+HOT_FLOOR = 65_000
+# Libraries a start runs: at least one hot method of each.
+LIBRARIES = ("kotlin.collections", "androidx.core.view", "io.sentry.android")
 # Package prefix and the least share of its methods the profile must name.
 FLOORS = {
     "com.tmplayer.i18n": 90, "com.tmplayer.ui": 90, "com.tmplayer.data": 90, "com.tmplayer.online": 90,
@@ -26,7 +33,7 @@ FLOORS = {
 
 
 def decode(raw):
-    """{dex name: (checksum, set of method indices)}."""
+    """{dex name: (checksum, set of method indices, set of the hot ones)}."""
     try:
         if raw[:8] != b"pro\x00010\x00":
             raise BadInput("not a version 010 profile")
@@ -62,6 +69,7 @@ def decode(raw):
                     for _ in range(classes):
                         _, n = struct.unpack_from("<BB", data, o)
                         o += 2 + 2 * n
+            hot_methods = set(found)
             o += 2 * types
             length = (2 * method_ids + 7) // 8
             bitmap = data[o:o + length]
@@ -75,7 +83,7 @@ def decode(raw):
                     if bit < 2 * method_ids:
                         found.add(bit % method_ids)
                     byte ^= low
-            out[key.rsplit("!", 1)[-1].rsplit(":", 1)[-1]] = (checksum, found)
+            out[key.rsplit("!", 1)[-1].rsplit(":", 1)[-1]] = (checksum, found, {i for i in hot_methods if i < method_ids})
         return out
     except (struct.error, zlib.error, IndexError) as e:
         raise BadInput(f"broken profile: {e}") from e
@@ -101,23 +109,27 @@ def floor_of(group):
 
 
 def shares(dexes, profile, mapping):
-    """{package: (methods in the profile, methods)}."""
+    """({package: (methods in the profile, methods)}, the class of each hot method)."""
     total, named = collections.Counter(), collections.Counter()
+    hot_classes = []
     for name, crc, data in dexes:
         if name not in profile:
-            checksum, indices = None, set()
+            checksum, indices, hot = None, set(), set()
         else:
-            checksum, indices = profile[name]
+            checksum, indices, hot = profile[name]
             if checksum != crc:
                 raise BadInput(f"{name}: the profile was made for another dex (crc {checksum:08x}, APK {crc:08x})")
         for method in dexread.methods(data):
             # By the method's own class, not the one R8 merged it into.
-            group = group_of(mapping.method_name(method).rsplit(".", 1)[0])
+            owner = mapping.method_name(method).rsplit(".", 1)[0]
+            if method.index in hot:
+                hot_classes.append(owner)
+            group = group_of(owner)
             if group is None:
                 continue
             total[group] += 1
             named[group] += method.index in indices
-    return {g: (named[g], total[g]) for g in total}
+    return {g: (named[g], total[g]) for g in total}, hot_classes
 
 
 def failures(result):
@@ -129,6 +141,16 @@ def failures(result):
         floor = floor_of(group)
         if floor is not None and 100 * named < floor * total:
             out.append(f"{group}: {100 * named // total}% under {floor}%")
+    return out
+
+
+def library_failures(hot_classes):
+    out = []
+    if len(hot_classes) < HOT_FLOOR:
+        out.append(f"{len(hot_classes)} hot methods, under {HOT_FLOOR}")
+    for prefix in LIBRARIES:
+        if not any(c.startswith(prefix + ".") for c in hot_classes):
+            out.append(f"{prefix}: no hot method")
     return out
 
 
@@ -149,15 +171,17 @@ def check(apk_path, mapping_path, rules_path):
     dexes = dexread.dex_members(apk_path)
     try:
         with zipfile.ZipFile(apk_path) as apk:
-            raw = dexread.read_member(apk, PROFILE)
+            raw = dexread.read_member(apk, BUNDLE_PROFILE if BUNDLE_PROFILE in apk.namelist() else PROFILE)
         rules = Path(rules_path).read_text(encoding="utf-8")
     except KeyError as e:
         raise BadInput(f"the APK has no {PROFILE}") from e
     except (OSError, UnicodeDecodeError, zipfile.BadZipFile, zlib.error) as e:
         raise BadInput(str(e)) from e
     mapping = dexread.Mapping(mapping_path)
-    result = shares(dexes, decode(raw), mapping)
-    return len(raw), result, dead_rules(rules, mapping.classes.values())
+    result, hot_classes = shares(dexes, decode(raw), mapping)
+    failed = failures(result) + library_failures(hot_classes)
+    failed += [f"no class matches {line}" for line in dead_rules(rules, mapping.classes.values())]
+    return len(raw), result, failed, len(hot_classes)
 
 
 def main(argv):
@@ -165,17 +189,14 @@ def main(argv):
         print(__doc__.splitlines()[0], file=sys.stderr)
         return 2
     try:
-        size, result, dead = check(*argv)
+        size, result, failed, hot = check(*argv)
     except BadInput as e:
         print(f"check-profile: {e}", file=sys.stderr)
         return 2
     for group, (named, total) in sorted(result.items()):
         floor = floor_of(group)
         print(f"{100 * named // total:4d}%  {named:5d}/{total:<5d} {group}" + (f"  (floor {floor}%)" if floor else ""))
-    print(f"baseline.prof {size} bytes")
-    for line in dead:
-        print(f"note: no class matches {line}")
-    failed = failures(result)
+    print(f"baseline.prof {size} bytes, {hot} hot methods")
     for line in failed:
         print(f"FAIL {line}")
     return 1 if failed else 0

@@ -24,13 +24,14 @@ def read_member(apk, name):
 
 
 def dex_members(apk_path):
-    """[(name, crc, bytes)] for classes.dex, classes2.dex and so on."""
+    """[(name, crc, bytes)] for classes.dex, classes2.dex and so on, of an APK or an app bundle."""
     try:
         with zipfile.ZipFile(apk_path) as apk:
-            names = [n for n in apk.namelist() if re.fullmatch(r"classes\d*\.dex", n)]
+            names = [n for n in apk.namelist() if re.fullmatch(r"(base/dex/)?classes\d*\.dex", n)]
             if not names:
                 raise BadInput("the APK holds no classes.dex")
-            return [(n, apk.getinfo(n).CRC, read_member(apk, n)) for n in sorted(names)]
+            # Named as the profile names them: without the bundle's folder.
+            return [(n.rsplit("/", 1)[-1], apk.getinfo(n).CRC, read_member(apk, n)) for n in sorted(names)]
     except (OSError, zipfile.BadZipFile, zlib.error, KeyError, RuntimeError) as e:
         raise BadInput(f"cannot read the APK: {e}") from e
 
@@ -49,14 +50,15 @@ def _uleb(b, o):
 
 
 class Method:
-    __slots__ = ("index", "cls", "name", "proto", "units")
+    __slots__ = ("index", "cls", "name", "proto", "units", "registers")
 
-    def __init__(self, index, cls, name, proto, units):
+    def __init__(self, index, cls, name, proto, units, registers=0):
         self.index, self.cls, self.name, self.proto, self.units = index, cls, name, proto, units
+        self.registers = registers
 
 
 def methods(dex):
-    """The methods that have code: (index in method_ids, class, name, proto, size in code units)."""
+    """The methods that have code: (index in method_ids, class, name, proto, size in code units, registers)."""
     try:
         if dex[:4] != b"dex\n":
             raise BadInput("not a dex file")
@@ -107,9 +109,10 @@ def methods(dex):
                     index += delta
                     if not code:
                         continue
+                    (registers,) = struct.unpack_from("<H", dex, code)
                     (units,) = struct.unpack_from("<I", dex, code + 12)
                     cls, pro, name = struct.unpack_from("<HHI", dex, mo + 8 * index)
-                    out.append(Method(index, type_name(cls)[1:-1].replace("/", "."), string(name), proto(pro), units))
+                    out.append(Method(index, type_name(cls)[1:-1].replace("/", "."), string(name), proto(pro), units, registers))
         return out
     except (struct.error, IndexError, ValueError) as e:
         raise BadInput(f"broken dex file: {e}") from e
