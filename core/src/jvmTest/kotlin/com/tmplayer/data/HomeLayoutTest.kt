@@ -212,6 +212,25 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun `a named list's Home row leaves out what was watched, and goes when nothing is left`() {
+        val watched = video(1, "Quiet.Coast.2021.1080p.mkv")
+        val kept = video(2, "Night.Ferry.2020.mkv")
+        fun line(item: MediaItem) = WatchLaterRecord(
+            item.chatId, item.messageId, 1, item.title, item.fileName, "", 1, 60, "video/x-matroska", 1,
+        )
+        fun list(id: String, vararg items: MediaItem) = VisibleList(ListInfo(id, id, 1), items.map(::line))
+        fun rows(layout: HomeLayout) = HomeRows.build(
+            continueWatching = emptyList(), favourites = emptyList(), loaded = emptyMap(), recent = null,
+            layout = layout, lists = listOf(list("mixed", watched, kept), list("done", watched)),
+            hidden = HideWatched.of(listOf(mark(watched)), emptyList()),
+        ).filterIsInstance<HomeRow.Listed>()
+        val shown = rows(HomeLayout(hideWatched = true))
+        assertEquals(listOf("mixed"), shown.map { it.listId })
+        assertEquals(listOf(kept.messageId), shown.single().records.map { it.messageId })
+        assertEquals(listOf("mixed", "done"), rows(HomeLayout()).map { it.listId })
+    }
+
+    @Test
     fun `a name that says neither year nor episode hides only itself`() {
         val a = video(1, "Lecture.mp4")
         // Another size: the same name and size would be one file, forwarded.

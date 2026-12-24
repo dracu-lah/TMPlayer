@@ -468,7 +468,7 @@ object HomeRows {
             )
             rows.addAll(after + 1, folderVideos)
         }
-        rows.addAll(listRows(lists))
+        rows.addAll(listRows(lists, if (layout.hideWatched) hidden else HideWatched.NONE))
         // Carousel, Continue watching and Recently added have switches the build reads above.
         val shown = rows.filter { it is HomeRow.Recent || it is HomeRow.Continue || it.key !in layout.off }
         return HomeOrder.sort(shown, layout.order)
@@ -516,10 +516,15 @@ object HomeRows {
      * the lists were made. Each holds the list's first [LIMIT] cards, read from its first lines only
      * ([LIST_PREFIX]), so a list of 5,000 costs Home no more than one of fifty. An empty list (or one
      * the kids lock leaves empty) has no row.
+     *
+     * [hidden] leaves off what was watched, and the row with nothing left goes: the list's own page
+     * still holds it. A show card goes once every line of it is watched; a show saved whole stays,
+     * since its line does not say which episodes there are.
      */
-    fun listRows(lists: List<VisibleList>): List<HomeRow> = lists.mapNotNull { list ->
+    fun listRows(lists: List<VisibleList>, hidden: HideWatched = HideWatched.NONE): List<HomeRow> = lists.mapNotNull { list ->
         if (!list.info.home || list.records.isEmpty()) return@mapNotNull null
         val cards = ListPages.cards(list.records.take(LIST_PREFIX))
+            .filterNot { card -> hidden != HideWatched.NONE && card.records.all { !it.isShow && hidden.hides(it.toMediaItem()) } }
         if (cards.isEmpty()) return@mapNotNull null
         HomeRow.Listed(list.info.id, list.info.name, cards.take(LIMIT).map { it.tile }, count = list.records.size)
     }
