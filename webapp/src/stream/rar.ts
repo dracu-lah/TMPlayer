@@ -339,6 +339,8 @@ export function followVolumes(video: RarEntry, walks: RarEntry[][], starts: numb
         }
         if (part.encrypted) return { kind: 'encrypted' }
         if (part.method !== 0) return { kind: 'compressed' }
+        // Every part states the whole video's size: another size is a part of another cut of it.
+        if (part.uncompressedSize !== video.uncompressedSize) return { kind: 'unreadable' }
         const length = part.compressedSize
         if (!(length >= 0) || part.dataStart < 0 || length > sizes[index] - part.dataStart || length > video.uncompressedSize - have) return { kind: 'unreadable' }
         if (length > 0) slices.push({ start: starts[index] + part.dataStart, length })

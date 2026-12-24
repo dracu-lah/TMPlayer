@@ -14,7 +14,7 @@ import { copyRows, groupRefs, playCopy } from './copyPick'
 import { versionsOf } from './episodeVersions'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
-import { rarVolumeNumber } from '../stream/rar.ts'
+import { cutSet } from './cutSet.ts'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
@@ -1052,28 +1052,33 @@ async function cutRarSet(tg: TelegramClient, s: ChatState, id: string): Promise<
     const asked = s.videos.get(id)
     const own = s.items.get(id)
     const name = asked?.fileName.trim()
-    if (!own || !name || !CUT_RAR.test(name) || /[._ -]part\s?\d+\.rar$/i.test(name)) return null
-    const same = () => [...s.videos.values()].filter((v) => v.fileName.trim().toLowerCase() === name.toLowerCase())
-    for (let round = 0; same().length < 2 && !done(s) && round < MORE_PAGES; round++) await load(s, () => loadPage(tg, s))
-    const byNumber = new Map<number, { item: VideoItem; size: number }>()
-    for (const v of same().slice(0, 100)) {
-        const item = s.items.get(v.id)
-        const [msg] = (await tg.getMessages(s.id, v.messageId)) as (Message | null)[]
-        if (!item || !msg?.media || msg.media.type !== 'document') continue
-        const head = await tg.downloadAsBuffer(msg.media, { limit: 4096 }).catch(() => null)
-        const number = head && rarVolumeNumber(head)
-        if (!number) continue
-        const held = byNumber.get(number)
-        if (!held) byNumber.set(number, { item, size: v.size })
-        else if (held.size !== v.size) return null
-    }
+    if (!asked || !own || !name || !CUT_RAR.test(name) || /[._ -]part\s?\d+\.rar$/i.test(name)) return null
+    // The message behind each file, fetched once; a failure ends the lookup (cutSet).
+    const messages = new Map<string, Message | null>()
+    const byNumber = await cutSet(
+        { id, size: asked.size },
+        {
+            files: () => [...s.videos.values()].filter((v) => v.fileName.trim().toLowerCase() === name.toLowerCase() && s.items.has(v.id)).map((v) => ({ id: v.id, size: v.size })),
+            done: () => done(s),
+            more: () => load(s, () => loadPage(tg, s)),
+            head: async (file) => {
+                if (!messages.has(file.id)) {
+                    const [msg] = (await tg.getMessages(s.id, s.videos.get(file.id)!.messageId)) as (Message | null)[]
+                    messages.set(file.id, msg)
+                }
+                const msg = messages.get(file.id)
+                if (!msg?.media || msg.media.type !== 'document') return null
+                return tg.downloadAsBuffer(msg.media, { limit: 4096 }).catch(() => null)
+            },
+        },
+    )
+    if (!byNumber) return null
     const numbers = [...byNumber.keys()].sort((a, b) => a - b)
-    if (numbers.length < 2 || ![...byNumber.values()].some((p) => p.item === own)) return null
     const total = numbers[numbers.length - 1]
     // From part 1 up to the first gap plays.
     let playable = 0
     while (byNumber.has(playable + 1)) playable++
-    const files = Array.from({ length: playable }, (_, i) => byNumber.get(i + 1)!.item)
+    const files = Array.from({ length: playable }, (_, i) => s.items.get(byNumber.get(i + 1)!.id)!)
     return {
         ...own,
         fileName: `${name.slice(0, -4)}.part${numbers[0]}.rar`,

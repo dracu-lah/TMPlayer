@@ -4,6 +4,7 @@ import com.tmplayer.platform.putIfMissing
 import com.tmplayer.platform.sortedByKey
 import com.tmplayer.platform.sortedDistinct
 import com.tmplayer.i18n.L
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What a file name says about one piece of a file cut into raw byte pieces: the name the pieces
@@ -300,57 +301,56 @@ object SplitPieces {
             (a.sizeBytes != b.sizeBytes || BARE_LIMITS.any { a.sizeBytes in it }) &&
             MediaText.looksCut(a.fileName) && a.fileName.equals(b.fileName, ignoreCase = true)
 
-    /**
-     * The RAR set of the cut name [name] among [files], in the order and under the part numbers
-     * each file's own header states ([RarArchive.volumeNumber], read off its first bytes by
-     * [head]). A file that proves no number is left out; two sizes claiming one number are two
-     * sets, and nothing is joined. Null unless [lead] and another are proven.
-     */
-    private suspend fun provenSet(
-        lead: MediaItem,
-        name: String,
-        files: Collection<MediaItem>,
-        numbers: MutableMap<String, Int>,
-        head: suspend (MediaItem) -> ByteArray?,
-    ): List<MediaItem>? {
-        val byNumber = HashMap<Int, MediaItem>()
-        for (file in files.sortedWith(NEWEST).asReversed().take(RarArchive.MAX_VOLUMES)) {
-            val number = numbers[file.id] ?: (head(file)?.let { RarArchive.volumeNumber(it) } ?: continue).also { numbers[file.id] = it }
-            val same = byNumber[number]
-            if (same == null) byNumber[number] = file else if (same.sizeBytes != file.sizeBytes) return null
-        }
-        if (byNumber.size < 2 || byNumber.values.none { it.id == lead.id }) return null
-        val stem = name.trim().dropLast(4)
-        return byNumber.keys.toList().sortedDistinct().map { number -> byNumber.getValue(number).copy(fileName = "$stem.part$number.rar") }
-    }
+    /** [lookUpCut] gives up, joining nothing, after this long. */
+    private const val CUT_LOOKUP_MS = 30_000L
 
-    /** [lookUp] for a RAR of a cut name: the chat is searched for the files of that name, and their headers number them. */
+    /**
+     * The RAR set of the cut name [name], in the order and under the part numbers each file's own
+     * header states ([RarArchive.volumeNumber], read off its first bytes by [head]). The chat is
+     * searched for every file of that name before the set is accepted: two sizes claiming one
+     * number are two sets, and nothing is joined. A file that proves no number is left out. Null
+     * unless [lead] and another are proven, and where the chat cannot be read or [CUT_LOOKUP_MS]
+     * runs out: what was not read may say otherwise.
+     */
     private suspend fun lookUpCut(
         lead: MediaItem,
         name: String,
         head: suspend (MediaItem) -> ByteArray?,
         fetch: suspend (query: String, cursors: MediaCursors) -> MediaPage?,
-    ): List<MediaItem>? {
-        val files = LinkedHashMap<String, MediaItem>()
+    ): List<MediaItem>? = withTimeoutOrNull(CUT_LOOKUP_MS) {
+        // Each file's number by its own header, 0 for one that proved none: asked once, failures too.
         val numbers = HashMap<String, Int>()
-        var proven: List<MediaItem>? = null
+        // A first file that is read and is no volume ends it before the chat is searched.
+        head(lead)?.let { bytes -> numbers[lead.id] = RarArchive.volumeNumber(bytes) ?: return@withTimeoutOrNull null }
+        val files = HashSet<String>()
+        val byNumber = HashMap<Int, MediaItem>()
         for (search in listOf(MediaName.parse(name).title, "")) {
             var cursors = MediaCursors()
             for (turn in 0 until EpisodeNeighbours.MAX_PAGES) {
-                val page = fetch(search, cursors) ?: break
-                page.items.forEach { if (it.chatId == lead.chatId && it.fileName.equals(name, ignoreCase = true)) files[it.id] = it }
-                val asked = files[lead.id]
-                if (asked != null) {
-                    proven = provenSet(asked, name, files.values, numbers, head) ?: proven
+                val page = fetch(search, cursors) ?: return@withTimeoutOrNull null
+                val same = page.items.filter { it.chatId == lead.chatId && it.fileName.equals(name, ignoreCase = true) && files.add(it.id) }
+                if (files.size > RarArchive.MAX_VOLUMES) return@withTimeoutOrNull null
+                // The lead first: with no number of its own there is nothing to look for.
+                for (file in same.sortedWith(compareByDescending<MediaItem> { it.id == lead.id }.then(NEWEST.reversed()))) {
+                    val number = numbers[file.id]
+                        ?: (head(file)?.let { RarArchive.volumeNumber(it) } ?: 0).also { numbers[file.id] = it }
+                    if (number == 0) {
+                        if (file.id == lead.id) return@withTimeoutOrNull null
+                        continue
+                    }
+                    val held = byNumber[number]
+                    if (held == null) byNumber[number] = file
+                    else if (held.sizeBytes != file.sizeBytes) return@withTimeoutOrNull null
                 }
-                val set = proven
-                // Whole from its first part to a smaller last one: nothing more to look for.
-                if (set != null && report(set).complete && set.last().sizeBytes < set.first().sizeBytes) return set
                 if (page.endReached || page.cursors.allDone || page.cursors == cursors) break
                 cursors = page.cursors
             }
+            // The search that met the lead met its namesakes too; else the plain listing is read.
+            if (lead.id in files) break
         }
-        return proven
+        if (byNumber.size < 2 || byNumber.values.none { it.id == lead.id }) return@withTimeoutOrNull null
+        val stem = name.trim().dropLast(4)
+        byNumber.keys.toList().sortedDistinct().map { number -> byNumber.getValue(number).copy(fileName = "$stem.part$number.rar") }
     }
 
     /** What a number-only "Name.001" may join: the extension inside the piece's name, null where it names none. */
@@ -642,9 +642,7 @@ object SplitPieces {
         head: (suspend (MediaItem) -> ByteArray?)? = null,
         fetch: suspend (query: String, cursors: MediaCursors) -> MediaPage?,
     ): List<MediaItem>? {
-        val cutName = lead.splitPiece?.let { piece -> piece.base.takeIf { piece.rarVolume && MediaText.looksCut(it) } }
-            ?: lead.fileName.takeIf { maybeCutRar(it) }
-        if (cutName != null && head != null) lookUpCut(lead, cutName, head, fetch)?.let { return it }
+        if (head != null && maybeCutRar(lead.fileName)) lookUpCut(lead, lead.fileName, head, fetch)?.let { return it }
         val wanted = lead.splitPiece
             ?: return if (known.isEmpty() && bareNumber(lead.fileName) == 1) lookUpBare(lead, fetch) else null
         if (!beyondLast && known.size > 1 && report(known).complete) return ordered(known)
@@ -660,6 +658,12 @@ object SplitPieces {
             var cursors = MediaCursors()
             for (turn in 0 until EpisodeNeighbours.MAX_PAGES) {
                 val page = fetch(search, cursors) ?: break
+                // A lead numbered by its header before (Continue watching keeps that name): the
+                // chat still calls it by the cut name, and its set is found by the headers again.
+                if (head != null && wanted.rarVolume) {
+                    val cut = page.items.firstOrNull { it.id == lead.id && maybeCutRar(it.fileName) }
+                    if (cut != null) return lookUpCut(lead, cut.fileName, head, fetch)
+                }
                 val same = page.items.filter { it.chatId == lead.chatId && it.splitPiece?.key == wanted.key }
                 // The lead keeps what it was handed with (its file, its type), but takes the chat's
                 // size: a Continue watching record carries the whole joined video's, which
