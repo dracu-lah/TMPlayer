@@ -105,7 +105,7 @@ export async function folderChatRow(tg: TelegramClient, chatId: number, view: Li
     const got = await newestOf(tg, chatId)
     const watched = new Set(view.watched)
     const shown = unwatched ? got.videos.filter((v) => !watched.has(v.id)) : got.videos
-    const shelf = r.shelf(shown, 'Newest', r.sizeHomeMin(view.minBytes), view.maxBytes, view.watched, view.started)
+    const shelf = r.folderCards(shown, r.sizeHomeMin(view.minBytes), view.maxBytes)
     const videos = new Map(got.videos.map((v) => [v.id, v]))
     return tilesOf(shelf, got.items, view, { r, videoOf: (v) => videos.get(v) }).slice(0, 10)
 }
@@ -133,7 +133,7 @@ export async function folderPage(tg: TelegramClient, id: number, view: ListView 
     const watched = new Set(view.watched)
     const final = shownVideos([...s.videos.values()], s.lanes)
     const shown = unwatched ? final.filter((v) => !watched.has(v.id)) : final
-    const shelf = r.shelf(shown, 'Newest', r.sizeHomeMin(view.minBytes), view.maxBytes, view.watched, view.started)
+    const shelf = r.folderCards(shown, r.sizeHomeMin(view.minBytes), view.maxBytes)
     const sized = final.filter((v) => r.sizeMatches(v.size, r.sizeHomeMin(view.minBytes), view.maxBytes))
     const play = sized.find((v) => !watched.has(v.id)) ?? sized[0]
     const state = s
