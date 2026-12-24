@@ -348,7 +348,8 @@ class PlayerMouseTest {
         onNodeWithText("Playback").assertExists()
         onNodeWithText("Subtitle style and timing").assertExists()
         // The group's header and its last line.
-        onAllNodesWithText("Help").assertCountEquals(2)
+        onNodeWithText("Something wrong?").assertExists()
+        onNodeWithText("Help").assertExists()
         onNodeWithText("Copy link").assertExists()
         onNodeWithText("Open in another app").assertExists()
         onNodeWithText("Save to Downloads").performScrollTo().performClick()

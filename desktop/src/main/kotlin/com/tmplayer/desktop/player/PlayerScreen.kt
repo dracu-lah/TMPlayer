@@ -160,7 +160,7 @@ internal data class Flash(val kind: Kind, val text: String, val id: Long, val ab
 /** The volume warning line up over the picture ("Above 100%: ..."), gone after [holdMs]; [id] restarts it for a repeat. */
 internal data class VolumeWarnLine(val id: Long, val holdMs: Long)
 
-internal enum class MenuPage { Main, Audio, Subtitles, Speed, Shape, Sleep, SubtitleStyle, Bookmarks, Copies, Stereo, ChatSubtitles, Chapters }
+internal enum class MenuPage { Main, Audio, Subtitles, Speed, Shape, Sleep, SubtitleStyle, Bookmarks, Copies, Stereo, More, ChatSubtitles, Chapters }
 
 /** Where an open menu hangs: at the cursor for a right click, or under a button. */
 internal data class MenuAt(val page: MenuPage, val anchor: Anchor, val at: Offset = Offset.Zero) {
@@ -182,7 +182,8 @@ internal data class MenuAt(val page: MenuPage, val anchor: Anchor, val at: Offse
         MenuPage.Audio -> if (anchor == Anchor.Audio) null else MenuPage.Main
         MenuPage.Subtitles -> if (anchor == Anchor.Subtitles) null else MenuPage.Main
         MenuPage.Speed -> if (anchor == Anchor.Speed) null else MenuPage.Main
-        MenuPage.Sleep, MenuPage.Chapters, MenuPage.Shape, MenuPage.Bookmarks, MenuPage.Copies, MenuPage.Stereo -> MenuPage.Main
+        MenuPage.Sleep, MenuPage.Chapters, MenuPage.Shape, MenuPage.Bookmarks, MenuPage.Copies, MenuPage.More -> MenuPage.Main
+        MenuPage.Stereo -> MenuPage.More
         MenuPage.SubtitleStyle -> if (anchor == Anchor.Subtitles) MenuPage.Subtitles else MenuPage.Main
         MenuPage.ChatSubtitles -> MenuPage.Subtitles
     }
