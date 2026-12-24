@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import com.tmplayer.platform.Background
+import com.tmplayer.platform.Logger
 import com.tmplayer.platform.PlainLock
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.Job
@@ -147,7 +148,15 @@ object AddedChats {
         job = Background.scope.launch {
             ProfileTurn.opened.collectLatest { stamp ->
                 // Upgrades Telegram names go into the open profile's choices.
-                launch { ChatUpgrades.seen.collect { if (it.isNotEmpty()) store.followUpgrades(it) } }
+                launch {
+                    ChatUpgrades.seen.collect { links ->
+                        if (links.isEmpty()) return@collect
+                        // A write that fails must not end this job, or the gate stops updating.
+                        runCatchingCancellable { store.followUpgrades(links) }.onFailure {
+                            Logger.w("AddedChats", "a group upgrade was not carried: ${it::class.simpleName}")
+                        }
+                    }
+                }
                 // Both, before the first answer: the gate is never open on the ticks alone while
                 // the members are still coming off the disk.
                 combine(store.addedChats, store.folderBook) { answer, folders -> answer to folders }

@@ -38,6 +38,8 @@ class BackupCoverageTest {
         // switch is tied to this device's sensor (WP-41).
         "app_lock_on_open", "app_lock_biometric", "app_pin", "app_pin_failures", "app_pin_wait_left_ms", "app_pin_wait_stamp",
         "kids_chats", "kids_lock",
+        // Which group upgrades this device's lists already carry: relearnt from Telegram, and a restore carries again.
+        "chat_upgrades", "chat_upgrade_rows",
         // Whether this device was signed in: a session belongs to the device, and a restore on
         // another one must not read as "Telegram signed you out" there (HX23).
         "signed_in",
