@@ -239,10 +239,8 @@ class TitleShapesRenderTest {
             assertTrue("$what: cut at the foot", text.size.height >= layout.size.height && layout.getLineBottom(layout.lineCount - 1) <= text.size.height + 0.5f)
             assertTrue("$what: cut at the top", layout.getLineTop(0) >= -1f) // a pixel of rounding
             assertTrue("$what: wider than its place", text.size.width <= width)
-            val last = layout.lineCount - 1
-            val whole = layout.getLineEnd(last) >= layout.layoutInput.text.length
-            assertTrue("$what: cut with no ellipsis", whole || layout.isLineEllipsized(last))
-            for (line in 0..last) assertTrue("$what: a line runs out of its box", layout.getLineRight(line) <= layout.size.width + 1f)
+            // Whether the dots are drawn is for the sheet below: Skia answers false to isLineEllipsized always.
+            for (line in 0 until layout.lineCount) assertTrue("$what: a line runs out of its box", layout.getLineRight(line) <= layout.size.width + 1f)
         }
         draw("titles-names-font-$scale", 400, 2200, scale) { NameColumn() }
     }
