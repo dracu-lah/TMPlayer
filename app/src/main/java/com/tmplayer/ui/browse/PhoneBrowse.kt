@@ -267,6 +267,8 @@ internal fun PhoneBrowse(
         null
     }
 
+    // A show held in the results, or the one ticked video's dots.
+    var resultMenu by remember { mutableStateOf<com.tmplayer.data.ResultGroup?>(null) }
     val openSearch = {
         // Back with the last query, all of it selected, so typing replaces it and the arrow keeps it.
         // Global search from the bar clears any Chats-page scope.
@@ -301,7 +303,20 @@ internal fun PhoneBrowse(
         searchOpen = searchOpen,
         onOpenSearch = openSearch,
         searchScreen = { field ->
+            resultMenu?.let { group ->
+                ResultMenu(
+                    group = group,
+                    watch = watch,
+                    titleOf = { id -> searchState.chats[id]?.title ?: chats.firstOrNull { it.id == id }?.title.orEmpty() },
+                    onPlay = { playCopy(group, it) },
+                    onDetails = { openGroup(group) },
+                    onOpenShow = { openGroup(group) },
+                    onMessage = onMessage,
+                    onDismiss = { resultMenu = null },
+                )
+            }
             PhoneSearchScreen(
+                onResultMenu = { resultMenu = it },
                 state = searchState,
                 text = searchText,
                 onText = { searchText = it },

@@ -180,6 +180,9 @@ internal fun PhoneSearchScreen(
     onRestoreRecent: (List<String>) -> Unit,
     onVoice: (() -> Unit)?,
     listState: LazyListState,
+    /** A show held, or one ticked video's dots: its menu (UX-B). */
+    onResultMenu: (ResultGroup) -> Unit = {},
+    picks: VideoPicks = remember { VideoPicks() },
 ) {
     com.tmplayer.PerfPage("search")
     val s = LocalStrings.current
@@ -189,6 +192,8 @@ internal fun PhoneSearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var allChats by rememberSaveable(state.query.text) { mutableStateOf(false) }
     var allTopics by rememberSaveable(state.query.text) { mutableStateOf(false) }
+    // New words are a new list: nothing ticked is carried over.
+    LaunchedEffect(state.query.text) { picks.clear() }
 
     // Clearing the box empties the results and the sort at once, back to the recent searches, with
     // the cursor in the field and the keyboard up. The filters are this device's and stay (SRCH),
@@ -344,6 +349,7 @@ internal fun PhoneSearchScreen(
                         onSearchWord = { word -> onText(TextFieldValue(word, TextRange(word.length))); onSubmit() },
                         linkOnly = GlobalSearch.isLinkOnly(query),
                         tabletGrid = tabletGrid,
+                        picking = ResultPicking(picks, progress, { briefs[it]?.title.orEmpty() }, onResultMenu),
                     )
                 }
                 // A long run of results is one hold away from its end.
@@ -383,7 +389,16 @@ internal fun PhoneSearchScreen(
                 )
             }
 
-            Row(
+            // While videos are ticked the bar takes the field's place, where the thumb is.
+            if (picks.on) {
+                keyboard?.hide()
+                VideoPickBar(
+                    picks = picks,
+                    all = state.groups.filterNot { it.isShow }.associate { it.key to ResultPicking(picks, progress, { id -> briefs[id]?.title.orEmpty() }, onResultMenu).picked(it) },
+                    onMore = { state.groups.firstOrNull { it.key in picks.picked }?.let(onResultMenu) },
+                    onMessage = { said -> scope.launch { snackbar.showTimed(said) } },
+                )
+            } else Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp + gutter, end = 16.dp + gutter, top = 8.dp, bottom = BAR_MARGIN),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -727,6 +742,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     onRetryTitles: () -> Unit = {},
     /** The box holds a pasted post or invite link: its answer is the offer above, not "Nothing found for ''". */
     linkOnly: Boolean = false,
+    picking: ResultPicking? = null,
     /** Tablet or open foldable: adaptive 2-column grid of 16:9 result cards (T3.50). */
     tabletGrid: Boolean = false,
 ) {
@@ -738,14 +754,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
         sections.best?.let { best ->
             item(key = "res-best-h", contentType = "res-group-header") { ResultGroupHeader(LocalStrings.current.searchSortBest) }
             item(key = "res-best-${best.key}", contentType = "res-top-card") {
-                TopResultCard(
-                    group = best,
-                    chats = briefs,
-                    progress = progress,
-                    onClick = { onOpenGroup(best) },
-                    onPlay = { onPlayCopy(best, best.lead) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
+                TickedCard(picking?.ticked(best), row = false) {
+                    TopResultCard(
+                        group = best,
+                        chats = briefs,
+                        progress = progress,
+                        onClick = { if (picking != null) picking.click(best) { onOpenGroup(best) } else onOpenGroup(best) },
+                        onPlay = { onPlayCopy(best, best.lead) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        onHold = picking?.let { { it.hold(best) } },
+                    )
+                }
             }
         }
     }
@@ -908,7 +927,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (group in pair) {
                         Box(Modifier.weight(1f)) {
-                            ResultCardRow(group, briefs, progress, onOpenGroup, onPlayCopy, animate = false)
+                            ResultCardRow(group, briefs, progress, onOpenGroup, onPlayCopy, animate = false, picking = picking)
                         }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -916,7 +935,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
             }
         }
         else -> items(sections.rest, key = { "res-card-${it.key}" }, contentType = { "res-card" }) { group ->
-            ResultCardRow(group, briefs, progress, onOpenGroup, onPlayCopy, animate = shown.size <= ANIMATED_RESULTS_MAX)
+            ResultCardRow(group, briefs, progress, onOpenGroup, onPlayCopy, animate = shown.size <= ANIMATED_RESULTS_MAX, picking = picking)
         }
     }
     if (state.loadingMore) item(key = "res-more", contentType = "res-note") { Note(LocalStrings.current.gridLoadingMore, spinner = true) }
@@ -946,8 +965,9 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.ResultCardRow(
     onOpenGroup: (ResultGroup) -> Unit,
     onPlayCopy: (ResultGroup, MediaItem) -> Unit,
     animate: Boolean,
+    picking: ResultPicking? = null,
 ) {
-    SearchResultCard(
+    TickedCard(picking?.ticked(group), row = true) { SearchResultCard(
         group = group,
         chats = briefs,
         progress = progress,
@@ -959,7 +979,10 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.ResultCardRow(
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(12.dp))
             // no-press: touch row: the ripple is the recipe
-            .clickable { com.tmplayer.ui.components.SensitiveGate.openOrReveal(group.asItem()) { onOpenGroup(group) } },
+            .combinedClickable(onLongClick = picking?.let { { it.hold(group) } }) {
+                val open = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(group.asItem()) { onOpenGroup(group) } }
+                if (picking != null) picking.click(group, open) else open()
+            },
         // A film with progress resumes from its card; a show's page picks its episode.
         trailing = if (group.isShow) null else {
             val copy = group.copies.firstOrNull { (progress(it) ?: 0f) > 0f }
@@ -974,7 +997,7 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.ResultCardRow(
                 }
             }
         },
-    )
+    ) }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.titleResults(

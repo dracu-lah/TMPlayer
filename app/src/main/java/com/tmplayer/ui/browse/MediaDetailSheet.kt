@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.key
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TopMessageHost
 import android.widget.Toast
@@ -105,6 +106,8 @@ internal fun MediaDetailOpened(
     onTurnTo: ((MediaItem) -> Unit)? = onOpenItem,
     onBack: (() -> Unit)? = null,
     returnTo: DetailReturn? = null,
+    /** The lines of the page the held menu was opened on (History, a list), in place of the video's own. */
+    pageLines: PageLines? = null,
 ) {
     // Done with this page: back to the one under it, or closed when there is none.
     val leave: () -> Unit = onBack ?: onDismiss
@@ -325,7 +328,8 @@ focusConfirm = true,
             copyInDownloads = kept.copy != null,
             cached = cachedHere,
             downloading = downloading != null || demoState is DemoDetailDownloads.State.Coming,
-            canSelect = onSelectVideos != null,
+            // Picking several starts from a held menu only, never from the video's page.
+            canSelect = asMenu && onSelectVideos != null,
             // A television has no other app to hand a file to and no clipboard worth a link.
             canHandOff = touch,
             hasClipboard = touch,
@@ -364,7 +368,7 @@ focusConfirm = true,
             DetailAction.Resume, DetailAction.Play -> { { if (asMenu) onDismiss(); onPlay() } }
             // The saved position goes first, so the player opening a moment later finds nothing
             // to resume from.
-            DetailAction.StartOver -> { {
+            DetailAction.StartOver -> pageLines?.onStartOver?.let { restart -> { onDismiss(); restart() } } ?: { {
                 demoDownloads?.startOver?.invoke(item)
                 scope.launch {
                     val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
@@ -515,7 +519,7 @@ focusConfirm = true,
     }
 
     if (asMenu) {
-        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails)
+        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails, pageLines)
     } else {
         val bookmarkStore = remember(context) { BookmarkStore(context) }
         val bookmarks by remember(item.chatId, item.messageId) { bookmarkStore.bookmarks(item.chatId, item.messageId) }
@@ -535,9 +539,18 @@ focusConfirm = true,
     }
 }
 
+/** What a page adds to a video's held menu (UX-B): its own Remove line, in place of those in [drop]. */
+internal class PageLines(
+    val remove: MenuAction,
+    val drop: Set<DetailAction> = emptySet(),
+    /** Start over, where the page starts a video its own way. */
+    val onStartOver: (() -> Unit)? = null,
+)
+
 /**
  * The hold menu: what the file is in one line under its name (length, size, picture, codec and
- * chat), then Play or Resume, Details, and the rest of the actions as the page has them.
+ * chat), then the same lines on every page in the order [DetailActions.heldMenu] gives them, with
+ * Details right under the way to play and the page's Remove after the download line.
  */
 @Composable
 private fun HoldMenu(
@@ -547,6 +560,7 @@ private fun HoldMenu(
     rows: List<DetailRow>,
     onDismiss: () -> Unit,
     onOpenDetails: (() -> Unit)?,
+    pageLines: PageLines?,
 ) {
     val s = LocalStrings.current
     val facts = remember(item.id) { MediaFacts.of(item) }
@@ -560,15 +574,29 @@ private fun HoldMenu(
     val details = onOpenDetails?.let { open ->
         MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail) { open(); onDismiss() }
     }
-    val actions = rows.map { MenuAction(it.label, it.icon, it.detail, it.destructive, it.onSelect) }
-    TvMenu(
-        // The name the tile it was held on goes by, not the file's release name.
-        title = rememberVideoName(item),
-        subtitle = subtitle,
-        // Details right under the way to play, where a viewer holding a tile to learn more looks.
-        actions = if (details == null) actions else actions.take(1) + details + actions.drop(1),
-        onDismiss = onDismiss,
-    )
+    val shown = rows.filter { pageLines == null || it.action !in pageLines.drop }
+    val menu = DetailActions.heldMenu(shown.map { it.action }, own = listOfNotNull(details, pageLines).size)
+    fun line(action: DetailAction): MenuAction {
+        val row = shown.first { it.action == action }
+        val label = if (action == DetailAction.SelectVideos) s.browseSelect else row.label
+        return MenuAction(label, row.icon, row.detail, row.destructive, row.onSelect)
+    }
+    var more by remember { mutableStateOf(false) }
+    val main = menu.main.map(::line).toMutableList()
+    if (pageLines != null) {
+        val remove = pageLines.remove
+        main.add(menu.main.count(DetailActions::beforePageRemove), remove.copy(onSelect = { remove.onSelect(); onDismiss() }))
+    }
+    // Details right under the way to play, where a viewer holding a tile to learn more looks.
+    if (details != null) main.add(minOf(1, main.size), details)
+    if (menu.more.isNotEmpty()) main.add(MenuAction(s.commonMore, TmIcons.MoreVert) { more = true })
+    // The name the tile it was held on goes by, not the file's release name.
+    val title = rememberVideoName(item)
+    if (more) {
+        key("more") { TvMenu(title, menu.more.map(::line), onDismiss = { more = false }, subtitle = subtitle, onClose = onDismiss) }
+    } else {
+        TvMenu(title, main, onDismiss = onDismiss, subtitle = subtitle)
+    }
 }
 
 /** A queued download's line, worded for the stage it is at. */

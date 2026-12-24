@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import kotlinx.coroutines.launch
 import com.tmplayer.ui.components.StepList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,11 +67,23 @@ internal fun ListPage(
     onDismiss: () -> Unit,
     /** Play all and Shuffle for the shown list (WP-32): the host arms the run and plays the first video. */
     onPlay: ((VisibleList, Boolean) -> Unit)? = null,
+    /** Where each video stands, for its held menu. */
+    watch: SeriesWatch = SeriesWatch(point = { null }, finished = { false }),
+    onSetWatched: (MediaItem, String, Boolean) -> Unit = { _, _, _ -> },
+    /** Plays a saved video at once, from its held menu. */
+    onPlayVideo: (WatchLaterRecord) -> Unit = onOpen,
+    /** The host's own download, where it has one (the demo). */
+    onStartDownload: ((MediaItem, String) -> Unit)? = null,
 ) {
     val touch = isTouch()
     val s = LocalStrings.current
     var selected by rememberSaveable { mutableStateOf(initial?.ifEmpty { null }) }
     var menu by remember { mutableStateOf<Pair<VisibleList, ListCard>?>(null) }
+    // A hold on a phone ticks; the bar's dots open the menu (UX-A).
+    val picks = remember(selected) { VideoPicks() }
+    var onScreen by remember { mutableStateOf<Pair<VisibleList, List<ListCard>>?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val actions = rememberListPageActions(store, onMessage)
     val sides = if (touch) PaddingValues(horizontal = 16.dp) else PaddingValues(horizontal = Tv.SafeH)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -90,6 +103,7 @@ internal fun ListPage(
                     .padding(top = if (touch) 64.dp else Tv.SafeV),
             ) { list, cards, _ ->
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                androidx.compose.runtime.SideEffect { onScreen = list to cards }
                 // The rows a Page or Channel key can land on (WP-12), by their lazy item key.
                 val pageTiles = com.tmplayer.ui.components.rememberPageTiles()
                 // Space-saving rows (a small 16:9 picture, two lines of name, one of facts, More): a long list reads at a glance.
@@ -108,7 +122,8 @@ internal fun ListPage(
                             val tile = card.tile
                             LaunchedEffect(tile.key) { onArtWanted(tile) }
                             val item = art[tile.key] ?: remember(tile) { tile.toMediaItem() }
-                            VideoListRow(
+                            val ticked = if (picks.on && !tile.isShow) card.key in picks.picked else null
+                            TickedCard(ticked, row = true) { VideoListRow(
                                 item = item,
                                 // A show is named as the show, its episode's picture on it.
                                 title = tile.title.takeIf { tile.isShow } ?: rememberVideoName(item),
@@ -116,34 +131,71 @@ internal fun ListPage(
                                 chatTitle = tile.chatTitle,
                                 fraction = 0f,
                                 finished = false,
-                                onClick = { onOpen(tile) },
-                                onHold = { menu = list to card },
+                                onClick = { if (picks.on && !tile.isShow) picks.toggle(card.key, Picked(item, tile.chatTitle)) else onOpen(tile) },
+                                onHold = { if (touch && !tile.isShow) picks.toggle(card.key, Picked(item, tile.chatTitle)) else menu = list to card },
                                 modifier = Modifier.pageTile(pageTiles, card.key),
-                            )
+                                onMore = if (picks.on) null else ({ menu = list to card }),
+                            ) }
                         }
                     }
                 }
             }
             if (touch) FloatingBackButton(icon = TmIcons.ArrowBack, label = s.commonBack, onClick = onDismiss)
+            val shown = onScreen
+            if (picks.on && shown != null) {
+                Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+                    VideoPickBar(
+                        picks = picks,
+                        all = shown.second.filterNot { it.isShow }
+                            .associate { it.key to Picked(art[it.tile.key] ?: it.tile.toMediaItem(), it.tile.chatTitle) },
+                        onMore = { menu = shown.second.firstOrNull { it.key in picks.picked }?.let { shown.first to it } },
+                        onMessage = onMessage,
+                    )
+                }
+            }
         }
     }
     menu?.let { (list, card) ->
         val tile = card.tile
-        TvMenu(
-            title = tile.title,
-            subtitle = list.info.name,
-            onDismiss = { menu = null },
-            actions = buildList {
-                add(MenuAction(if (tile.isShow) s.detailOpenDetails else s.commonPlay, if (tile.isShow) TmIcons.Info else TmIcons.Play) { menu = null; onOpen(tile) })
-                if (!tile.isShow) add(MenuAction(s.detailOpenDetails, TmIcons.Info) { menu = null; onDetails(tile) })
-                add(
-                    MenuAction(s.listsRemove, TmIcons.Close, destructive = true) {
-                        menu = null
-                        actions.remove(list, tile.title, card.records.mapTo(HashSet()) { it.id })
-                    },
-                )
-            },
-        )
+        val remove = MenuAction(s.listsRemove, TmIcons.Close, destructive = true) {
+            picks.clear()
+            actions.remove(list, tile.title, card.records.mapTo(HashSet()) { it.id })
+        }
+        if (tile.isShow) {
+            TvMenu(
+                title = tile.title,
+                subtitle = list.info.name,
+                onDismiss = { menu = null },
+                actions = listOf(
+                    MenuAction(s.detailOpenDetails, TmIcons.Info) { menu = null; onOpen(tile) },
+                    remove.copy(onSelect = { menu = null; remove.onSelect() }),
+                ),
+            )
+        } else {
+            // The video's own menu, as everywhere (UX-B), with the list's Remove.
+            val item = art[tile.key] ?: tile.toMediaItem()
+            MediaDetailOpened(
+                item = item,
+                chatTitle = tile.chatTitle,
+                watched = watch.point(item),
+                finished = watch.finished(item),
+                onPlay = { onPlayVideo(tile) },
+                onSetWatched = { onSetWatched(item, tile.chatTitle, it) },
+                onDownload = {
+                    if (onStartDownload != null) {
+                        onStartDownload(item, tile.chatTitle)
+                    } else {
+                        scope.launch {
+                            queueDownloads(context, com.tmplayer.data.SettingsStore(context), listOf(item), byPress = true) { tile.chatTitle }?.let(onMessage)
+                        }
+                    }
+                },
+                onDismiss = { menu = null },
+                asMenu = true,
+                onOpenDetails = { onDetails(tile) },
+                pageLines = PageLines(remove),
+            )
+        }
     }
 }
 
