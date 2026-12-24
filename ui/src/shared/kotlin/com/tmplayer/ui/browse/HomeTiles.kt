@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -16,8 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.ChatBrief
@@ -82,15 +79,13 @@ private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused:
     ) {
         // How far lit: the same float that grows the tile.
         art(width - HomeTileInset * 2) { grown?.let { ((it.value - 1f) / (Motion.TileGrow - 1f)).coerceIn(0f, 1f) } ?: 0f }
-        Text(
+        com.tmplayer.ui.components.WholeWordsText(
             name,
+            width = width - HomeTileInset * 2,
             style = MaterialTheme.typography.labelLarge,
             color = if (focused == null || on) Tone.text else Tone.muted,
             fontWeight = if (on) FontWeight.Bold else null,
-            textAlign = TextAlign.Center,
             minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
