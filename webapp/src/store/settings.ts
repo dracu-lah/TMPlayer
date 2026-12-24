@@ -57,6 +57,8 @@ export interface Settings {
     homeOrder: string
     /** Home's rows switched off by key, comma separated, for those without a switch above: a chat's row, a list's, My channels, Folders, the tips' cards. */
     homeOff: string
+    /** The rows that start off and were switched on (ui/homeOrder.ts OPTIONAL), comma separated (the apps' `home_added`). */
+    homeAdded: string
     /** My channels in the viewer's order, the channels left out of it (both as "chat-<id>" keys) and the viewer's own name for the row. */
     homeChannelOrder: string
     folderMarks: string
@@ -102,6 +104,7 @@ export const DEFAULTS: Settings = {
     videoLayout: 'posters',
     homeOrder: '',
     homeOff: '',
+    homeAdded: '',
     homeChannelOrder: '',
     homeChannelsOff: '',
     homeChannelsName: '',

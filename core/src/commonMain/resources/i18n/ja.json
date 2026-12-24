@@ -1750,6 +1750,7 @@
     "pick_another": "別の動画",
     "read_all": "このチャットの動画をすべて読み込む",
     "read_limit": "新しい順に {count} 件の動画を表示しています。",
+    "session_note": "このページを開いてから一覧に表示された動画です。",
     "read_stop": "停止",
     "read_wait": "Telegram から速度を落とすよう求められました。{time} 後に読み込みを再開します。",
     "reading": "読み込み中: これまでに {count} 件",

@@ -1750,6 +1750,7 @@
     "pick_another": "다른 것",
     "read_all": "이 채팅의 모든 동영상 읽기",
     "read_limit": "최신 동영상 {count}개를 표시합니다.",
+    "session_note": "이 페이지를 연 이후 여기에 표시된 동영상입니다.",
     "read_stop": "중지",
     "read_wait": "Telegram에서 속도를 늦추라고 요청했습니다. {time} 후에 계속 읽습니다.",
     "reading": "읽는 중: 지금까지 {count}개",

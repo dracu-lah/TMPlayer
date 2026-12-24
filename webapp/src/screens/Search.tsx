@@ -18,6 +18,8 @@ import { detailPath, stableCards, tileCard, VideoList, watchPath, type CardData 
 import { SearchTopCard } from './SearchTopCard'
 import { DEFAULT_FILTERS, filterTiles, KIND_FILTERS, topMatchTile, type KindFilter } from '../ui/searchPalette'
 import { form } from '../form'
+import { LibraryBrowse } from './LibraryBrowse'
+import { chipParams, chipsOf, narrowed, NO_CHIPS, type ChipParams } from '../ui/libraryBrowse'
 import type { Tile } from '../tg/types'
 
 /** Whether this page load has already shown the search: a reload or a new tab starts with an empty box, though the address may still carry `?q=`. The app's own link to it ("Find in other chats") brings its words (dropsAddressSearch). */
@@ -25,7 +27,7 @@ let shownThisLoad = false
 
 /** Videos across every chat, grouped into shows, copies and pieces as a chat's are. The words are in the address (`?q=`), so Back returns to the same results. */
 export function Search() {
-    const [params, setParams] = useSearchParams<{ q?: string }>()
+    const [params, setParams] = useSearchParams<{ q?: string } & ChipParams>()
     const navigate = useNavigate()
     // A fresh page load (reload, a pasted address, a restored tab) never brings an old search back; a link from inside the app does bring its words.
     const stale = dropsAddressSearch({ shownThisLoad, words: !!params.q, entry: !!entryState(), loadType: loadType() })
@@ -71,8 +73,10 @@ export function Search() {
         if (e.key !== 'Escape') return
         e.preventDefault()
         if (text()) clear()
-        else back(navigate)
+        else leave()
     }
+    // Leaving an empty box takes the library's chips off first.
+    const leave = () => (narrowed(chipsOf(params)) ? setParams(chipParams(NO_CHIPS), { replace: true }) : back(navigate))
     const onType = (v: string) => {
         setText(v)
         typing = true
@@ -171,7 +175,7 @@ export function Search() {
             onType={onType}
             onSubmit={() => text().trim() && rerun(text())}
             onClear={clear}
-            onLeave={() => back(navigate)}
+            onLeave={leave}
             field={(el) => (input = el)}
             recents={recents}
             rerun={rerun}
@@ -185,7 +189,14 @@ export function Search() {
             error={<ErrorNotice />}
             progress={<Progress />}
             status={<Status />}
-            topics={<SearchTopics words={params.q} everyChat={everyChat()} />}
+            topics={
+                <>
+                    <Show when={!text().trim() && !locked()}>
+                        <LibraryBrowse />
+                    </Show>
+                    <SearchTopics words={params.q} everyChat={everyChat()} />
+                </>
+            }
         />
     )
     return (
@@ -227,6 +238,9 @@ export function Search() {
                         </For>
                     </ul>
                 </section>
+            </Show>
+            <Show when={!text().trim() && !locked()}>
+                <LibraryBrowse />
             </Show>
             <ErrorNotice />
             <Progress />

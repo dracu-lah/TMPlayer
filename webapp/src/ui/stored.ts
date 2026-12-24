@@ -57,6 +57,7 @@ const SETTINGS = {
     // The order of Home's rows (HomeOrder.kt) is text; anything else, or an absurd length, is no order.
     homeOrder: z.string().check(z.maxLength(100_000)),
     homeOff: z.string().check(z.maxLength(100_000)),
+    homeAdded: z.string().check(z.maxLength(100_000)),
     homeChannelOrder: z.string().check(z.maxLength(100_000)),
     homeChannelsOff: z.string().check(z.maxLength(100_000)),
     homeChannelsName: z.string().check(z.maxLength(200)),

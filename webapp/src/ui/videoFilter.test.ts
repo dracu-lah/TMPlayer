@@ -92,3 +92,8 @@ test('each list remembers what it played last, thirty-two lists at most, the old
     assert.equal(lastOf(randomScope('list', 7)), null)
     forgetPlayed()
 })
+
+test('a stored line keeps a year and a genre', () => {
+    assert.equal(cleanFacets('yr=2019;gen=4'), 'yr=2019;gen=4')
+    assert.equal(cleanFacets('yr=19;gen=400'), '')
+})

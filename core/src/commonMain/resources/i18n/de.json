@@ -1750,6 +1750,7 @@
     "pick_another": "Ein anderes",
     "read_all": "Alle Videos in diesem Chat einlesen",
     "read_limit": "Angezeigt werden deine neuesten {count} Videos.",
+    "session_note": "Das sind die Videos, die seit dem Öffnen dieser Seite hier aufgelistet wurden.",
     "read_stop": "Anhalten",
     "read_wait": "Telegram bittet, langsamer zu machen. Weiter geht es in {time}.",
     "reading": "Wird gelesen: bisher {count}",

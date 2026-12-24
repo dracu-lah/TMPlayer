@@ -300,6 +300,8 @@ const messages = new Map<number, Msg[]>([
     [copies.id, ['2160p.HDR.HEVC', '1080p.BluRay.x264', '720p.WEB-DL.x264'].map((q) => msg(copies, `Big.Buck.Bunny.2008.${q}.mkv`, { file: 'h264-aac.mkv' }))],
 ])
 
+// `genres`: two dozen dated releases in the quiet chat, enough for its Year and Genre groups.
+if (flags.has('genres')) for (let i = 0; i < 24; i++) messages.get(quiet.id)!.push(msg(quiet, `Paper.Kite.${2000 + i}.1080p.WEB-DL.mkv`, { file: 'h264-aac.mkv' }))
 // `manyrecent`: four hundred more videos in Test Clips, for Recently added's See all to page through.
 if (flags.has('manyrecent')) {
     const letters = (n: number) => [0, 1, 2].map((k) => String.fromCharCode(97 + (Math.floor(n / 26 ** k) % 26))).join('')

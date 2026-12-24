@@ -1750,6 +1750,7 @@
     "pick_another": "Outro",
     "read_all": "Ler todos os vídeos desta conversa",
     "read_limit": "Mostrando seus {count} vídeos mais recentes.",
+    "session_note": "Estes são os vídeos listados aqui desde que esta página foi aberta.",
     "read_stop": "Parar",
     "read_wait": "O Telegram pediu para ir mais devagar. A leitura continua em {time}.",
     "reading": "Lendo: {count} até agora",

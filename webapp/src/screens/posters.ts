@@ -635,6 +635,9 @@ export interface Answer {
     backdrop?: string | null
     /** The overview, in English. */
     overview?: string
+    /** TMDB's genre ids, and AniList's and TVmaze's genre words; answers kept before them have neither. */
+    genreIds?: number[]
+    genres?: string[]
     /** Set to "anilist" when AniList matched the title, or "tvmaze" for an unbridged TVmaze show. */
     source?: 'anilist' | 'tvmaze'
 }
@@ -1021,6 +1024,9 @@ export async function keptExtras(found: Answer, episode: { season: number; episo
     const body = own ?? (await kept<Extras>(titleUrl))
     return body?.found ? body : null
 }
+
+/** The poster answer for `a` only if this browser already keeps it: never the network. */
+export const keptAnswer = (a: PosterAsk): Promise<Answer | null> => kept<Answer>(`/tmdb/poster?${query(a)}`)
 
 /**
  * A card's one score (the apps' card score): TMDB's rating, the only site's the web is told, and

@@ -9,7 +9,7 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
+import { browse, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
@@ -20,7 +20,7 @@ import { clickSponsored, reportSponsored, viewSponsored } from './sponsored'
 import { deleteEverything, deleteMessages, readFiles, writeFile, type FoundFile } from './syncfile'
 import { chatProtects, files, itemOf, rawOf, thumbnails, toItem } from './media'
 import { storageOfWorker } from '../ui/accountBook'
-import type { ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
+import type { Browsed, ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, GenreRow, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
 
 // `VITE_TG_TEST=1 pnpm dev` signs in on Telegram's test servers (numbers 99966XYYYY, the code
 // is X five times), with its own storage, to try the sign in steps without a real account.
@@ -494,9 +494,9 @@ export const api = {
     },
 
     /** A chat's stored filter line as the Sort menu's chips read it (U6): each part the rules cannot read is that filter off. */
-    async facets(_: Ctx, line: string): Promise<{ length: string; picture: string; hdr: boolean; subtitles: boolean; language: string | null; added: string; count: number }> {
+    async facets(_: Ctx, line: string): Promise<{ length: string; picture: string; hdr: boolean; subtitles: boolean; language: string | null; added: string; year: number | null; genre: number | null; count: number }> {
         const f = (await rules()).facetsRead(line.slice(0, 200))
-        return { length: f.length, picture: f.picture, hdr: f.hdr, subtitles: f.subtitles, language: f.language ?? null, added: f.added, count: f.count }
+        return { length: f.length, picture: f.picture, hdr: f.hdr, subtitles: f.subtitles, language: f.language ?? null, added: f.added, year: f.year ?? null, genre: f.genre ?? null, count: f.count }
     },
 
     /** `line` with one filter changed, as the line the page stores ("clear" drops them all). */
@@ -587,6 +587,21 @@ export const api = {
     },
 
     /** A named list's cards (HX43), grouped as a chat's grid, from the videos the page keeps. */
+    async browse(_: Ctx, view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
+        return browse(tg, view, unwatched, facets)
+    },
+
+    async libraryItems(_: Ctx, view: Pick<ListView, 'added'>, chatId: number | null): Promise<VideoItem[]> {
+        return libraryItems(view, chatId)
+    },
+
+    async forgetVideos(_: Ctx, refs: { chatId: number; messageId: number }[]): Promise<void> {
+        forgetVideos(refs)
+    },
+    async noteGenres(_: Ctx, rows: GenreRow[] | null): Promise<boolean> {
+        return noteGenres(rows)
+    },
+
     async listTiles(_: Ctx, lines: { item: VideoItem; show?: string }[]): Promise<Tile[]> {
         return listTiles(lines)
     },

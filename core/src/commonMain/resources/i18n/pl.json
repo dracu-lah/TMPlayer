@@ -1750,6 +1750,7 @@
     "pick_another": "Inne",
     "read_all": "Wczytaj wszystkie wideo z tego czatu",
     "read_limit": "Pokazywane są najnowsze wideo: {count}.",
+    "session_note": "To nagrania wideo wyświetlone tutaj od otwarcia tej strony.",
     "read_stop": "Zatrzymaj",
     "read_wait": "Telegram prosi, by zwolnić. Wczytywanie ruszy dalej za {time}.",
     "reading": "Wczytywanie: dotąd {count}",

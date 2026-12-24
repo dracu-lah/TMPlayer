@@ -1750,6 +1750,7 @@
     "pick_another": "換一個",
     "read_all": "讀取此聊天中的所有影片",
     "read_limit": "正在顯示最新的 {count} 部影片。",
+    "session_note": "這些是開啟此頁面後在此列出的影片。",
     "read_stop": "停止",
     "read_wait": "Telegram 要求放慢速度。{time} 後繼續讀取。",
     "reading": "讀取中：已讀 {count} 個",

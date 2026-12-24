@@ -1750,6 +1750,7 @@
     "pick_another": "Başka biri",
     "read_all": "Bu sohbetteki tüm videoları oku",
     "read_limit": "En yeni {count} videonuz gösteriliyor.",
+    "session_note": "Bunlar, bu sayfa açıldığından beri burada listelenen videolardır.",
     "read_stop": "Durdur",
     "read_wait": "Telegram yavaşlamamızı istedi. Okuma {time} sonra sürecek.",
     "reading": "Okunuyor: şu ana kadar {count}",

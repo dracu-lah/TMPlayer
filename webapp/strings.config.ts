@@ -16,6 +16,8 @@ export const PAGE_STRINGS = [
     'accent.pink',
     // The named lists (HX43): the picker, the lists' page and their lines.
     'lists',
+    // "Your videos" on Search (discovery-2026-12-22): the chips and Pick one for me.
+    'library',
     'format',
     'login',
     'msone',
@@ -273,6 +275,8 @@ export const PAGE_STRINGS = [
     'home.row_recent_all',
     'home.row_scroll_back',
     'home.row_scroll_on',
+    'home.row_unwatched',
+    'home.row_watch_later',
     'home.rows_failed',
     'home.see_all',
     'home.small_left_out',

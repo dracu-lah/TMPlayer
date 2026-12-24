@@ -10,7 +10,7 @@ import { showToast } from '../ui/Toast'
 import { linger } from '../ui/linger'
 import { growFrom } from '../ui/motion'
 import { form } from '../form'
-import { CAROUSEL, chatKey, CONTINUE, encodeOrder, folderOf, FOLDERS, HINTS, mergeOrder, moveKey, MY_CHANNELS, NAME_MAX, orderedChannels, parseOrder, parseRowNames, RECENT, rowName } from '../ui/homeOrder'
+import { CAROUSEL, chatKey, CONTINUE, encodeOrder, folderOf, FOLDERS, HINTS, mergeOrder, moveKey, MY_CHANNELS, NAME_MAX, OPTIONAL, orderedChannels, parseOrder, parseRowNames, RECENT, rowName } from '../ui/homeOrder'
 import { splitName } from '../ui/folderMark'
 import { emptyFolders, hiddenFolders, onHome, setHomeFolder, setRowName, shownFolders, unhideFolder } from './folderActions'
 import type { ChatFolder } from '../tg/folders'
@@ -25,6 +25,7 @@ export function isRowOn(key: string): boolean {
     if (key === CAROUSEL) return s.carousel
     if (key === CONTINUE) return s.homeContinue
     if (key === RECENT) return s.homeRecent
+    if (OPTIONAL.includes(key)) return parseOrder(s.homeAdded).includes(key)
     const listed = !parseOrder(s.homeOff).includes(key)
     return key.startsWith('chat-') ? s.homeStarred && listed : listed
 }
@@ -34,6 +35,12 @@ export function setRowOn(key: string, on: boolean, chatRows: readonly string[] =
     if (key === CAROUSEL) return setSetting('carousel', on)
     if (key === CONTINUE) return setSetting('homeContinue', on)
     if (key === RECENT) return setSetting('homeRecent', on)
+    if (OPTIONAL.includes(key)) {
+        const added = new Set(parseOrder(settings().homeAdded))
+        if (on) added.add(key)
+        else added.delete(key)
+        return setSetting('homeAdded', encodeOrder([...added]))
+    }
     const off = new Set(parseOrder(settings().homeOff))
     if (on) off.delete(key)
     else off.add(key)

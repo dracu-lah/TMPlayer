@@ -75,10 +75,13 @@ export interface Facets {
     subtitles: boolean
     language: string | null
     added: string
+    year: number | null
+    /** A genre's bit, or null for any. */
+    genre: number | null
     count: number
 }
 
-export const NO_FACETS: Facets = { length: 'any', picture: 'any', hdr: false, subtitles: false, language: null, added: 'any', count: 0 }
+export const NO_FACETS: Facets = { length: 'any', picture: 'any', hdr: false, subtitles: false, language: null, added: 'any', year: null, genre: null, count: 0 }
 
 const has = <T extends object>(o: T, k: string): k is Extract<keyof T, string> => Object.hasOwn(o, k)
 
@@ -86,7 +89,7 @@ const has = <T extends object>(o: T, k: string): k is Extract<keyof T, string> =
  * The filters in force as one phrase ("Unwatched, 1080p and up, HDR"), for "Unwatched hides all 40
  * videos loaded so far" (the apps' videoFiltersLabel); null with none on.
  */
-export function filterLabel(pref: ChatPref, f: Facets, word: (key: string) => string): string | null {
+export function filterLabel(pref: ChatPref, f: Facets, word: (key: string) => string, genreName: (bit: number) => string | null = () => null): string | null {
     const out: string[] = []
     if (pref.filter !== 'All') out.push(word(FILTER_WORDS[pref.filter]))
     if (f.length !== 'any' && has(LENGTH_WORDS, f.length)) out.push(word(LENGTH_WORDS[f.length]))
@@ -95,6 +98,9 @@ export function filterLabel(pref: ChatPref, f: Facets, word: (key: string) => st
     if (f.subtitles) out.push(word('grid.filter_subtitles'))
     if (f.language) out.push(languageName(f.language) || f.language)
     if (f.added !== 'any' && has(ADDED_WORDS, f.added)) out.push(word(ADDED_WORDS[f.added]))
+    if (f.year) out.push(String(f.year))
+    const genre = f.genre === null ? null : genreName(f.genre)
+    if (genre) out.push(genre)
     return out.length ? out.join(', ') : null
 }
 

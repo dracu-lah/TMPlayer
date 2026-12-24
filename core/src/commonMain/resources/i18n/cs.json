@@ -1750,6 +1750,7 @@
     "pick_another": "Jiné",
     "read_all": "Načíst všechna videa v tomto chatu",
     "read_limit": "Zobrazují se nejnovější videa: {count}.",
+    "session_note": "Toto jsou videa, která se zde zobrazila od otevření této stránky.",
     "read_stop": "Zastavit",
     "read_wait": "Telegram žádá o zpomalení. Načítání bude pokračovat za {time}.",
     "reading": "Načítání: zatím {count}",

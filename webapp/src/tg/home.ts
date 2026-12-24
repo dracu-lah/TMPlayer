@@ -6,7 +6,7 @@
 import type { Message, TelegramClient } from '@mtcute/web'
 import { rules, type Video, type WebResume } from '../rules'
 import { addCapped } from '../ui/cappedSet'
-import { across, lookup, newestOf, tilesOf } from './library'
+import { across, lookup, newestOf, goneAmong, tilesOf, unwatchedVideos } from './library'
 import { chatItem, chatList, knownChats } from './dialogs'
 import { rememberHomeChats } from './recent'
 import { chatProtects, itemOf, rawOf } from './media'
@@ -33,7 +33,7 @@ const EAGER_ROWS = 8
 /** Rows kept as on screen at once: a screen shows a handful, so more is garbage; past it the oldest is let go. */
 const SHOWN_MAX = 120
 /** Every row on: Home as it was before Settings > Home. */
-const ALL_ON: HomeView['layout'] = { carousel: true, continueWatching: true, recentlyAdded: true, starredRows: true, hideWatched: false, order: '' }
+const ALL_ON: HomeView['layout'] = { carousel: true, continueWatching: true, recentlyAdded: true, starredRows: true, hideWatched: false, order: '', added: '' }
 
 /** A chat row's read that has not answered in this long counts as failed (LS-26): its row leaves and the page's foot says so, with Try again. */
 const ROW_READ_MS = 45_000
@@ -147,6 +147,9 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
         return [...listed, ...[...early.values()].filter((c) => !ids.has(c.id))].filter((c) => allowed(c.id)).map((c) => ({ id: c.id, title: c.title, saved: c.self, pinned: c.pinned }))
     }
 
+    // The Unwatched row's last videos, and those of them found deleted from Telegram.
+    let offered: VideoItem[] = []
+    const deleted = new Set<string>()
     const build = (): HomePage => {
         const chats = chatsNow()
         const byId = new Map(chats.map((c) => [c.id, c]))
@@ -170,7 +173,10 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
         pump()
         // An id the rules picked that the chats here do not carry is left out, never passed on as undefined.
         const pickedChats = picked.flatMap((id) => byId.get(id) ?? [])
-        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched)
+        // Read only while the row is on; a video deleted since it was listed is not offered.
+        const unwatched = layout.added.split(',').includes('unwatched') ? unwatchedVideos(r, view, [...[...loaded.values()].flatMap((l) => l.videos), ...(recent ?? [])], items).filter((v) => !deleted.has(v.id)) : []
+        offered = unwatched.flatMap((v) => items.get(v.id) ?? [])
+        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched, unwatched)
         // The copies a row's cards choose among (HX38), looked up only when a card has more than one.
         const videoOf = lookup((function* () {
             for (const l of loaded.values()) yield* l.videos
@@ -324,6 +330,7 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
             await Promise.all(loads)
             if (asked.size === before && !queue.length) break
         }
+        for (const id of await goneAmong(tg, offered)) deleted.add(id)
         const last = build()
         if (!deferred) return last
         // Rows below the first screens are read when they are seen: this Home stays open for them, sending each

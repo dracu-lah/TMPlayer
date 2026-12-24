@@ -1750,6 +1750,7 @@
     "pick_another": "Cái khác",
     "read_all": "Đọc tất cả video trong cuộc trò chuyện này",
     "read_limit": "Đang hiển thị {count} video mới nhất của bạn.",
+    "session_note": "Đây là những video đã được liệt kê ở đây kể từ khi mở trang này.",
     "read_stop": "Dừng",
     "read_wait": "Telegram yêu cầu chậm lại. Sẽ đọc tiếp sau {time}.",
     "reading": "Đang đọc: đã được {count}",
