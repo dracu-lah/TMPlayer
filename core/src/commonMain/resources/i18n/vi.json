@@ -215,6 +215,7 @@
     "add_chats": "Thêm trò chuyện",
     "add_favourite": "Thêm vào yêu thích",
     "add_favourite_detail": "Giữ nó trong tầm tay ở tab Yêu thích",
+    "add_folder": "Thêm thư mục",
     "already_downloaded": "Những video đó đã có trong Tải xuống",
     "back_to_chats": "Quay lại cuộc trò chuyện",
     "badge_cached": "Trên thiết bị",
@@ -263,6 +264,8 @@
     "folder_blurb": "Một thư mục từ tài khoản Telegram của bạn",
     "folder_fallback": "Thư mục {id}",
     "folder_loading": "Đang đọc thư mục này từ Telegram…",
+    "folder_none_added": "{name} có {count, plural, other {# cuộc trò chuyện, chưa thêm cuộc nào}}",
+    "folder_none_added_blurb": "Thêm thư mục để xem video của thư mục tại đây. Cuộc trò chuyện mới bạn đưa vào thư mục trên Telegram cũng được thêm.",
     "folder_not_loaded": "Không đọc được thư mục này từ Telegram. Thư mục không trống.",
     "from_the_start": "Từ đầu",
     "go_to_chats": "Đến Trò chuyện",
@@ -1209,6 +1212,7 @@
     "title": "Sửa video này"
   },
   "folders": {
+    "stopped_following": "{name} giờ là một thư mục khác nên TMPlayer đã ngừng theo dõi.",
     "play_newest": "Phát video mới nhất",
     "search": "Tìm trong thư mục này",
     "add_to_home": "Thêm vào Trang chủ",
@@ -1777,6 +1781,8 @@
     "too_many": "{count, plural, other {Chỉ có thể có tối đa # danh sách. Hãy xóa một danh sách để tạo thêm.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, other {Cho phép # cuộc trò chuyện này}}",
+    "allow_folder_note": "Cuộc trò chuyện mới trong thư mục này vẫn bị khóa.",
     "allowed_chats": "Cuộc trò chuyện được phép",
     "allowed_chats_detail": "{count, plural, =0 {Chưa chọn cuộc trò chuyện nào} other {Đã chọn # cuộc trò chuyện}}",
     "allowed_chats_note": "Khi khóa trẻ em bật, chỉ những cuộc trò chuyện này hiện ở bất kỳ đâu trong TMPlayer.",
@@ -2398,6 +2404,8 @@
     "total_none": "Chưa chọn trò chuyện nào",
     "total_videos": "Đã chọn {chats, plural, other {# trò chuyện}}, khoảng {videos} video",
     "tv_keys": "Trái để sang các trò chuyện, Quay lại để về danh sách bên trái, giữ Xuống để đi nhanh hơn",
+    "whole_folder": "Cả thư mục",
+    "whole_folder_detail": "{count, plural, other {# cuộc trò chuyện. Cuộc trò chuyện mới cũng được thêm.}}",
     "your_choice": "Lựa chọn của bạn"
   },
   "playbacktest": {

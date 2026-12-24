@@ -264,6 +264,9 @@ class App : Application() {
             AndroidStorage.currentRoot = settings.downloadRootNow()
             DownloadRelocation.resumePending(this@App, settings)
         }
+        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
+        // Before the added chats are followed: the folder book stands beside this file.
+        com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
         // The kids lock (CP57), read once here for every list of chats in the process.
         ChatGate.follow(SettingsStore(this))
         // The chats the viewer added (HX27), read once here for every list that browses.
@@ -319,8 +322,6 @@ class App : Application() {
         com.tmplayer.ui.browse.ShelfMemo.maxItems = com.tmplayer.data.MemoryBudget.shelfItems(memory, tight)
         // Posters and overviews: the build's TMDB key, the switches in private files, the answers
         // and pictures under the app's cache. Off until the viewer turns it on in Settings.
-        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
-        com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame: in
         // the cache folder, so the system's cache clear takes them too (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = cacheDir

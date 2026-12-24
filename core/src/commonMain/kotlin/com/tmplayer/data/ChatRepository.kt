@@ -86,6 +86,10 @@ class ChatRepository(private val td: TdlClient) {
             return if (isAllLoaded(result.code, result.message)) ChatLoad.AllLoaded else ChatLoad.Failed(result.message)
         }
 
+        override suspend fun ruled(id: Int): Boolean = td.getChatFolder(id).value().let {
+            it.includeContacts || it.includeNonContacts || it.includeBots || it.includeGroups || it.includeChannels
+        }
+
         override suspend fun chatIds(list: ChatListRef, limit: Int): List<Long> =
             td.getChats(list.td(), limit).value().chatIds.toList()
 

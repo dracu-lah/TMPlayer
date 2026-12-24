@@ -11,7 +11,7 @@ import { detailPath, shortLength, size } from '../VideoList'
 import { chooseCopyOf, isApart, keepApart } from '../../copies'
 import '../versions.css'
 import type { CopyRef, VideoItem, WatchInfo } from '../../tg/types'
-import { dot } from '../../ui/dot'
+import { dot, factsLine } from '../../ui/dot'
 
 
 /** Rows of a long copies list shown at once; More shows the next as many. */
@@ -75,7 +75,7 @@ export function Versions(props: { item: VideoItem; info: WatchInfo }) {
         <section class="detail-versions" aria-label={t('detail.copies_title')}>
             <button type="button" class="detail-copy-summary" ref={summaryButton} aria-expanded={open()} onClick={() => setOpen(!open())}>
                 <span class="detail-copy-text">
-                    <span class="detail-copy-line">{summary()}</span>
+                    <span class="detail-copy-line">{factsLine(summary())}</span>
                     <span class="muted small">{t('detail.versions', { count: props.info.copies.length })}</span>
                 </span>
                 <span class="detail-copy-change">{open() ? t('detail.copy_done') : t('detail.copy_change')}</span>
@@ -93,7 +93,7 @@ export function Versions(props: { item: VideoItem; info: WatchInfo }) {
                                                 <span class="detail-copy-best">{t('detail.copy_best')}</span>
                                             </Show>
                                         </span>
-                                        <span class="muted small" classList={{ 'detail-copy-stutter': c.fit === 'stutter' }}>{detail(c)}</span>
+                                        <span class="muted small" classList={{ 'detail-copy-stutter': c.fit === 'stutter' }}>{factsLine(detail(c))}</span>
                                         <span class="muted small detail-copy-file">{c.fileName}</span>
                                     </span>
                                     <Show when={isHere(c)}>

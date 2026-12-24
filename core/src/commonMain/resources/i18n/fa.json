@@ -215,6 +215,7 @@
     "add_chats": "افزودن گفتگو",
     "add_favourite": "افزودن به علاقه‌مندی‌ها",
     "add_favourite_detail": "با یک فشار در زبانهٔ علاقه‌مندی‌ها در دسترس می‌ماند",
+    "add_folder": "افزودن پوشه",
     "already_downloaded": "این‌ها از قبل در دانلودها هستند",
     "back_to_chats": "بازگشت به گفتگوها",
     "badge_cached": "روی دستگاه",
@@ -263,6 +264,8 @@
     "folder_blurb": "یک پوشه از حساب Telegram شما",
     "folder_fallback": "پوشهٔ {id}",
     "folder_loading": "در حال خواندن این پوشه از Telegram…",
+    "folder_none_added": "{name} {count, plural, one {# گفتگو دارد که هنوز افزوده نشده} other {# گفتگو دارد که هیچ‌کدام افزوده نشده}}",
+    "folder_none_added_blurb": "پوشه را بیفزایید تا ویدیوهایش را اینجا ببینید. گفتگوهای تازه‌ای که در Telegram در آن بگذارید هم افزوده می‌شوند.",
     "folder_not_loaded": "این پوشه از Telegram خوانده نشد. خالی نیست.",
     "from_the_start": "از ابتدا",
     "go_to_chats": "رفتن به گفتگوها",
@@ -1209,6 +1212,7 @@
     "title": "اصلاح این ویدیو"
   },
   "folders": {
+    "stopped_following": "{name} اکنون پوشه دیگری است، بنابراین TMPlayer دیگر آن را دنبال نمی‌کند.",
     "play_newest": "پخش جدیدترین",
     "search": "جستجو در این پوشه",
     "add_to_home": "افزودن به خانه",
@@ -1777,6 +1781,8 @@
     "too_many": "{count, plural, one {حداکثر # فهرست مجاز است. برای ساختن فهرست دیگر، یکی را حذف کنید.} other {حداکثر # فهرست مجاز است. برای ساختن فهرست دیگر، یکی را حذف کنید.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, one {اجازه به این گفتگو} other {اجازه به این # گفتگو}}",
+    "allow_folder_note": "گفتگوهای تازه این پوشه قفل می‌مانند.",
     "allowed_chats": "گفتگوهای مجاز",
     "allowed_chats_detail": "{count, plural, =0 {هنوز چیزی انتخاب نشده} one {# گفتگو انتخاب شده} other {# گفتگو انتخاب شده}}",
     "allowed_chats_note": "وقتی قفل کودک روشن است، در همه‌جای TMPlayer فقط این گفتگوها نمایش داده می‌شوند.",
@@ -2398,6 +2404,8 @@
     "total_none": "هنوز گفتگویی انتخاب نشده",
     "total_videos": "{chats, plural, one {# گفتگو انتخاب شد} other {# گفتگو انتخاب شد}}، حدود {videos} ویدیو",
     "tv_keys": "چپ برای گفتگوها، بازگشت برای فهرست سمت چپ، نگه داشتن پایین برای حرکت سریع‌تر",
+    "whole_folder": "کل پوشه",
+    "whole_folder_detail": "{count, plural, one {# گفتگو. گفتگوهای تازه هم افزوده می‌شوند.} other {# گفتگو. گفتگوهای تازه هم افزوده می‌شوند.}}",
     "your_choice": "انتخاب شما"
   },
   "playbacktest": {

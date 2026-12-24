@@ -403,6 +403,9 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // the account goes, which cancels everything it was loading.
     val chats = rememberViewModel(Unit) { ChatListViewModel(state.settings, com.tmplayer.data.PageQueries.cache) }
     DisposableEffect(chats) { onDispose { chats.reset() } }
+    val folderNotices = rememberCoroutineScope()
+    val folderToasts = LocalToastHost.current
+    com.tmplayer.ui.browse.FolderStoppedNotice(chats) { said -> folderNotices.launch { folderToasts?.showSnackbar(said) } }
     LaunchedEffect(Unit) { chats.refreshIfStale() }
     LaunchedEffect(state) { state.settings.detailFirst.collect { state.detailFirst = it } }
     // New videos in the starred chats and the sponsor reminder, for as long as the app runs.

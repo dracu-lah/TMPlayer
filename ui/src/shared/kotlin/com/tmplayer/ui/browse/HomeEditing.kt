@@ -161,7 +161,6 @@ fun HomeEditHost(
         settings.dropFolderMarks(gone)
         Td.foldersGone.value -= gone
     }
-    ForgetGoneFolders(settings)
     fun remove(target: HomeRowTarget) {
         scope.launch { settings.setHomeRowOn(target.key, false) }
         edit.menu = null

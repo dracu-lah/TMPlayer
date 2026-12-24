@@ -40,6 +40,7 @@ private val FAVORITES = stringSetPreferencesKey("favorite_chats")
 private val HIDDEN_CHATS = stringPreferencesKey("hidden_chats")
 private val ADDED_CHATS = stringPreferencesKey("added_chats") // AddedChats.KEY
 private val ADDED_CHATS_MODE = stringPreferencesKey("added_chats_mode") // AddedChats.MODE_KEY
+private val ADDED_FOLDERS = stringPreferencesKey("added_folders") // AddedFolders.KEY
 private val PLAYER_HINT_SEEN = booleanPreferencesKey("player_hint_seen")
 private val FIRST_VIDEO_TIP_DISMISSED = booleanPreferencesKey("first_video_tip_dismissed")
 private val TV_BROWSE_HINT_SEEN = booleanPreferencesKey("tv_browse_hint_seen")
@@ -1115,9 +1116,22 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     // ---- added chats ------------------------------------------------------------------------
 
+    private fun storedChoice(prefs: Preferences) = AddedChoice(
+        AddedChats.modeOf(prefs[ADDED_CHATS_MODE]),
+        AddedChats.decode(prefs[ADDED_CHATS]),
+        AddedFolders.decode(prefs[ADDED_FOLDERS]),
+    )
+
+    /** The folder book off the disk, then every change to it. */
+    override val folderBook: Flow<FolderBook>
+        get() = flow {
+            FolderBooks.load()
+            emitAll(FolderBooks.book)
+        }.flowOn(Dispatchers.IO)
+
     /** The chats the viewer added, with the mode beside them. See [AddedChats]. */
     override val addedChats: Flow<AddedChoice> = read { prefs ->
-        AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
+        storedChoice(prefs)
     }
 
     /**
@@ -1126,7 +1140,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * answer is an answer. The key is NOT removed when the list empties, since an absent key
      * means "never asked".
      */
-    suspend fun setAddedChats(chats: List<AddedChat>) = setAddedChoice(AddedChoice(AddedMode.Picked, chats))
+    suspend fun setAddedChats(chats: List<AddedChat>) {
+        prefs.edit { prefs ->
+            prefs[ADDED_CHATS] = AddedChats.encode(chats)
+            prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
+        }
+    }
 
     /**
      * Stores the picker's whole answer in one edit (HX86): under [AddedMode.All], the "All chats"
@@ -1137,6 +1156,42 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { prefs ->
             prefs[ADDED_CHATS] = AddedChats.encode(choice.chats)
             prefs[ADDED_CHATS_MODE] = if (choice.mode == AddedMode.All) AddedChats.MODE_ALL else AddedChats.MODE_PICKED
+            writeFolders(prefs, choice.folders)
+        }
+    }
+
+    private fun writeFolders(prefs: MutablePreferences, folders: List<AddedFolder>) {
+        if (folders.isEmpty()) prefs.remove(ADDED_FOLDERS) else prefs[ADDED_FOLDERS] = AddedFolders.encode(folders)
+    }
+
+    /**
+     * Adds [folder] whole, from the empty folder page, beside the picks, which stay as they are.
+     * Only a picked choice changes, as [addChat].
+     */
+    suspend fun addFolder(folder: AddedFolder) {
+        // A follow with no account lets nothing through, for ever.
+        if (folder.account == 0L) return
+        prefs.edit { prefs ->
+            if (AddedChats.modeOf(prefs[ADDED_CHATS_MODE]) != AddedMode.Picked) return@edit
+            writeFolders(prefs, AddedFolders.decode(prefs[ADDED_FOLDERS]).filter { it.id != folder.id } + folder.copy(leftOut = emptySet()))
+        }
+    }
+
+    /** The followed folders once Telegram listed its folders ([AddedFolders.listed]); the picks stay. */
+    suspend fun listedFolders(there: Set<Int>, renamed: Map<Int, Pair<String, String>> = emptyMap()) {
+        prefs.edit { prefs ->
+            val now = AddedFolders.decode(prefs[ADDED_FOLDERS])
+            val next = AddedFolders.listed(now, there, renamed)
+            if (next != now) writeFolders(prefs, next)
+        }
+    }
+
+    /** Brings the followed folders up to date with a fresh read of them ([AddedFolders.settled]). */
+    suspend fun settleFolders(change: (List<AddedFolder>) -> List<AddedFolder>) {
+        prefs.edit { prefs ->
+            val now = AddedFolders.decode(prefs[ADDED_FOLDERS])
+            val next = change(now)
+            if (next != now) writeFolders(prefs, next)
         }
     }
 
@@ -1160,6 +1215,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // which nobody asked for, so the choice is only touched once the viewer has made one.
             if (mode != AddedMode.Picked) return@edit
             prefs[ADDED_CHATS] = AddedChats.encode(AddedChats.with(AddedChats.decode(prefs[ADDED_CHATS]), AddedChat(chatId, title)))
+            writeFolders(prefs, AddedFolders.takingBack(AddedFolders.decode(prefs[ADDED_FOLDERS]), chatId))
         }
     }
 
@@ -1172,11 +1228,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun removeChat(chatId: Long, everything: List<AddedChat> = emptyList()) {
         prefs.edit { prefs ->
-            val now = AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
+            val now = storedChoice(prefs)
             val next = AddedChats.removing(now, chatId, everything)
             if (next == now) return@edit
             prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
+            writeFolders(prefs, next.folders)
         }
     }
 
@@ -1187,11 +1244,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun turnOffAllChats(everything: List<ChatSummary>, listComplete: Boolean) {
         prefs.edit { prefs ->
-            val now = AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
+            val now = storedChoice(prefs)
             val next = AddedChats.turningOffAll(now, everything, listComplete)
             if (next == now) return@edit
             prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
+            writeFolders(prefs, next.folders)
         }
     }
 
@@ -1203,7 +1261,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     override suspend fun migrateHiddenChats(everything: List<AddedChat>) {
         prefs.edit { prefs ->
             val raw = prefs[HIDDEN_CHATS] ?: return@edit
-            val now = AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
+            val now = storedChoice(prefs)
             val next = AddedChats.withoutHidden(now, AddedChats.hiddenIds(raw), everything) ?: return@edit
             if (next != now && next.mode == AddedMode.Picked) {
                 prefs[ADDED_CHATS] = AddedChats.encode(next.chats)

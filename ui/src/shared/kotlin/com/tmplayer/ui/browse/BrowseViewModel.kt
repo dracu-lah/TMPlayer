@@ -6,6 +6,7 @@ import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Background
+import com.tmplayer.data.isCurrent
 import com.tmplayer.data.Account
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.FolderBooks
@@ -48,6 +49,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -126,6 +133,21 @@ class ChatListViewModel(
     /** One at a time, so the book is written in the order things happened. */
     private val bookWrites = Dispatchers.IO.limitedParallelism(1)
 
+    /** One change to the book and the follows at a time: each is decided on what the last one left. */
+    private val bookTurn = Mutex()
+
+    private val _stoppedFollowing = MutableStateFlow<List<String>>(emptyList())
+
+    /** The names of folders no longer followed because another folder took their place, until said. */
+    val stoppedFollowing: StateFlow<List<String>> = _stoppedFollowing.asStateFlow()
+
+    fun stoppedFollowingShown() {
+        _stoppedFollowing.value = emptyList()
+    }
+
+    /** True once a sync with Telegram has finished: before it an empty folder list is no answer. */
+    private val synced = MutableStateFlow(false)
+
     /** How reading the folders' members is going, for the picker's folder filters (HX29). */
     val folderStatus: StateFlow<FolderStatus> = _folderStatus.asStateFlow()
 
@@ -151,6 +173,20 @@ class ChatListViewModel(
                 publish()
                 readMissing()
             }
+        }
+        // A folder added whole is kept current: its members are read while one is followed.
+        viewModelScope.launch {
+            com.tmplayer.data.AddedChats.choice
+                .map { it.mode == com.tmplayer.data.AddedMode.Picked && it.folders.isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { followed ->
+                    when {
+                        !followed -> unwantFolders(FolderReader.Followed)
+                        // Before the list is in, the load reads them after it.
+                        chats == null -> folderReads.want(FolderReader.Followed)
+                        else -> wantFolders(FolderReader.Followed)
+                    }
+                }
         }
         // The stars, because a starred chat the viewer did not add still belongs on Favourites
         // (HX86): a star added or taken off changes who is in [BrowseData.withStarred].
@@ -458,7 +494,8 @@ class ChatListViewModel(
      * picker asked). Rows already held are kept whatever this says.
      */
     private fun wanted(): Set<Long>? {
-        val picks = com.tmplayer.data.AddedChats.choice.value.ids ?: return null
+        // The gate's own list, the followed folders' members included.
+        val picks = com.tmplayer.data.AddedChats.ids.value ?: return null
         return if (everyChat) null else picks + starred + alsoWanted
     }
 
@@ -502,7 +539,7 @@ class ChatListViewModel(
     fun wantEveryChat() {
         if (everyChat) return
         everyChat = true
-        if (com.tmplayer.data.AddedChats.choice.value.ids == null) return
+        if (com.tmplayer.data.AddedChats.ids.value == null) return
         moreJob?.cancel()
         load()
     }
@@ -769,10 +806,13 @@ class ChatListViewModel(
             publish()
             return
         }
+        val stamp = Accounts.stamp
+        val owner = session.myId()
+        if (!session.isCurrent()) return
         foldersGaveUp = false
         membership = found
         remembered = null
-        keepFolders(found)
+        keepFolders(found, owner, stamp)
         folderReads.markRead(asked)
         val current = chats
         if (current != null) {
@@ -797,28 +837,89 @@ class ChatListViewModel(
         val next = known.replacedBy(found)
         if (next == known) return
         if (membership != null) membership = next else remembered = next
-        keepFolders(found)
+        val stamp = Accounts.stamp
+        val owner = session.myId()
+        if (!session.isCurrent()) return
+        keepFolders(found, owner, stamp)
         chats = chats?.let(::foldered)
         publish()
     }
 
-    /** Writes [found]'s members, and the folders as they are now, into the folder book. */
-    private fun keepFolders(found: com.tmplayer.data.FolderMembership) {
-        val stamp = Accounts.stamp
+    /**
+     * Writes [found]'s members, and the folders as they are now, into the folder book, and settles
+     * the folders added whole against them first, so the gate never shows a folder that is not
+     * the one followed.
+     */
+    private fun keepFolders(found: com.tmplayer.data.FolderMembership, owner: Long, stamp: com.tmplayer.data.AccountStamp) {
         val infos = source.folderSummaries()
         viewModelScope.launch(bookWrites) {
-            FolderBooks.update(stamp) { book ->
-                (if (infos.isEmpty()) book else book.withInfo(infos)).withMembers(found.members)
+            bookTurn.withLock {
+                if (!stamp.isCurrent) return@withLock
+                val before = FolderBooks.load().ownedBy(owner)
+                var stopped = emptyList<String>()
+                settings?.settleFolders { followed ->
+                    val titles = infos.associate { it.id to it.title }
+                    com.tmplayer.data.AddedFolders.settled(followed, before, titles, found.members, before.account)
+                        .also { stopped = it.stopped }.followed
+                }
+                FolderBooks.update(stamp) { book ->
+                    (if (infos.isEmpty()) book else book.withInfo(infos)).ownedBy(owner).withMembers(found.members, found.rules)
+                }
+                if (stopped.isNotEmpty()) _stoppedFollowing.value += stopped
             }
         }
     }
 
-    /** Follows renames, reorders, new and deleted folders into the book, members read or not. */
+    /**
+     * Reads the followed folders that need settling: renamed with nobody watching, or stored with
+     * no account. Nothing to read is nothing done; a read that fails leaves them for the next list.
+     */
+    private suspend fun settleFollowed(infos: List<com.tmplayer.data.ChatFolderSummary>) {
+        val store = settings ?: return
+        val titles = infos.associate { it.id to it.title }
+        val due = store.addedChats.first().folders.filter { folder ->
+            folder.id in titles && (folder.account == 0L || titles[folder.id] != folder.name)
+        }
+        if (due.isEmpty()) return
+        val session = source.connected() ?: return
+        val stamp = Accounts.stamp
+        val owner = session.myId()
+        val found = runCatching { session.folderMembers(due.mapTo(HashSet()) { it.id }) }.getOrNull() ?: return
+        if (session.isCurrent()) keepFolders(found, owner, stamp)
+    }
+
+    /** The folders' names as last listed, to see a rename happen. */
+    private var listedNames: Map<Int, String>? = null
+
+    /**
+     * Follows renames, reorders, new and deleted folders into the book, members read or not, and
+     * into the folders added whole. An empty list counts only once a sync has finished: before
+     * it Telegram may not have the folders yet.
+     */
     private fun followFolderList() {
         viewModelScope.launch {
-            source.folderLists.collect { infos ->
+            val answers = combine(source.folderLists, synced) { infos, done -> infos.takeIf { done || it.isNotEmpty() } }
+                .filterNotNull().distinctUntilChanged()
+            answers.collect { infos ->
                 val stamp = Accounts.stamp
-                viewModelScope.launch(bookWrites) { FolderBooks.update(stamp) { it.withInfo(infos) } }
+                val before = listedNames
+                val names = infos.associate { it.id to it.title }
+                listedNames = names
+                val renamed = before.orEmpty().mapNotNull { (id, old) ->
+                    names[id]?.takeIf { it != old }?.let { id to (old to it) }
+                }.toMap()
+                viewModelScope.launch(bookWrites) {
+                    bookTurn.withLock {
+                        FolderBooks.update(stamp) { it.withInfo(infos) }
+                        // A deleted folder is no longer followed, so a later one with its id starts
+                        // from nothing. Asked of the stored follows: the book may have dropped it first.
+                        if (stamp.isCurrent) settings?.listedFolders(names.keys, renamed)
+                        // Home's folder rows and their names go with their folder, so an id
+                        // Telegram hands to a new one starts clean.
+                        if (stamp.isCurrent) settings?.pruneHomeFolders(names.keys)
+                    }
+                    if (stamp.isCurrent) settleFollowed(infos)
+                }
             }
         }
     }
@@ -980,7 +1081,10 @@ class ChatListViewModel(
                     chats = foldered(sync.chats)
                     noteRead(sync, only)
                 }
-                if (sync.complete) syncedAt = System.currentTimeMillis()
+                if (sync.complete) {
+                    syncedAt = System.currentTimeMillis()
+                    synced.value = true
+                }
                 if (session.isCurrent()) publish()
                 // Never silent while chats are on screen (LS-01): a failure says what is kept.
                 if (session.isCurrent()) {
@@ -1066,8 +1170,11 @@ class ChatListViewModel(
         membership = null
         remembered = null
         dirtyFolders.clear()
+        synced.value = false
+        _stoppedFollowing.value = emptyList()
         foldersGaveUp = false
         folderReads.reset()
+        listedNames = null
         _folderStatus.value = FolderStatus()
         pendingNewChats.clear()
         account = null

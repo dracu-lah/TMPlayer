@@ -6,6 +6,7 @@ import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AddedMode
+import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatListCalls
@@ -28,6 +29,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -90,6 +93,9 @@ class ChatListBehaviourTest {
         val archive = ArrayList<Long>()
         val folderChats = HashMap<Int, List<Long>>()
         var saved = 0L
+        /** The signed in account's id, as the session tells it; [onMyId] runs at each question. */
+        var owner = 0L
+        var onMyId: () -> Unit = {}
         var summaries = 0
         var online = true
 
@@ -141,7 +147,12 @@ class ChatListBehaviourTest {
         }
 
         override val generation = 1L
+        override suspend fun myId(): Long = owner.also { onMyId() }
+        override fun folderSummaries(): List<ChatFolderSummary> = live.listed.value.orEmpty()
         override fun isCurrent() = !signedOut
+        /** The folder list as Telegram sends it; null before the first. */
+        val listed = MutableStateFlow<List<ChatFolderSummary>?>(null)
+        override val folderLists get() = listed.filterNotNull()
         override suspend fun me() = Account(name = "Ada", username = "ada", miniThumbnail = null, photoFileId = 0)
         override suspend fun cached(limit: Int, known: List<ChatSummary>, archiveLimit: Int, only: Set<Long>?): ChatSync =
             ChatListLoad.cached(calls, limit, known, archiveLimit, only = only)
@@ -192,6 +203,140 @@ class ChatListBehaviourTest {
 
     private fun eventually(what: () -> Boolean) = runBlocking {
         withTimeout(10_000) { while (!what()) delay(10) }
+    }
+
+    @Test
+    fun `a deleted folder is not followed any more, the last one too, and the picks stay`() {
+        val account = FakeAccount(3)
+        fun named(name: String) = ChatFolderSummary(5, name, "Custom", -1)
+        runBlocking {
+            store.setAddedChoice(
+                AddedChoice(AddedMode.Picked, listOf(AddedChat(1, "Chat 1")), listOf(com.tmplayer.data.AddedFolder(5, "Woodwork", account = 7))),
+            )
+        }
+        model(account, store)
+        fun stored() = runBlocking { store.addedChats.first() }
+        account.listed.value = listOf(named("Woodwork"))
+        eventually { com.tmplayer.data.FolderBooks.book.value.folder(5)?.info?.title == "Woodwork" }
+        account.listed.value = listOf(named("Carving"))
+        eventually { stored().folders.singleOrNull()?.name == "Carving" }
+        account.listed.value = emptyList()
+        eventually { stored().folders.isEmpty() }
+        assertEquals(listOf(1L), stored().chats.map { it.id })
+    }
+
+    private fun folder(name: String) = ChatFolderSummary(5, name, "Custom", -1)
+
+    /** An account with folder 5 followed as "Woodwork", the book holding [stored] from an earlier run. */
+    private fun followingFolder(listedAs: String?, stored: List<Long>, now: List<Long>): FakeAccount {
+        com.tmplayer.data.FolderBooks.clear()
+        com.tmplayer.data.FolderBooks.update(com.tmplayer.data.Accounts.stamp) {
+            com.tmplayer.data.FolderBook(listOf(com.tmplayer.data.BookFolder(folder("Woodwork"), stored)), 7)
+        }
+        runBlocking {
+            store.setAddedChoice(
+                AddedChoice(AddedMode.Picked, listOf(AddedChat(1, "Chat 1")), listOf(com.tmplayer.data.AddedFolder(5, "Woodwork", account = 7))),
+            )
+        }
+        return FakeAccount(10, folders = listOf(5)).also {
+            it.owner = 7
+            it.folderChats[5] = now
+            if (listedAs != null) it.listed.value = listOf(folder(listedAs))
+        }
+    }
+
+    private fun choice() = runBlocking { store.addedChats.first() }
+
+    private fun members() = com.tmplayer.data.FolderBooks.book.value.members(5)
+
+    private fun gate(): Set<Long>? {
+        AddedChats.set(choice(), com.tmplayer.data.FolderBooks.book.value)
+        return AddedChats.ids.value
+    }
+
+    @Test
+    fun `a folder renamed while the app was closed stays followed while a chat is shared`() {
+        val model = model(followingFolder("Carving", stored = listOf(2, 3), now = listOf(3, 4)), store)
+        eventually { choice().folders.singleOrNull()?.name == "Carving" && members() == listOf(3L, 4L) }
+        assertEquals(setOf(1L, 3L, 4L), gate())
+        assertEquals(emptyList<String>(), model.stoppedFollowing.value)
+    }
+
+    @Test
+    fun `another folder under the same id is not followed, and it is said once`() {
+        val model = model(followingFolder("Gossip", stored = listOf(2, 3), now = listOf(8, 9)), store)
+        eventually { model.stoppedFollowing.value == listOf("Woodwork") }
+        assertTrue(choice().folders.isEmpty())
+        assertEquals(setOf(1L), gate())
+        onMain { model.stoppedFollowingShown() }
+        assertEquals(emptyList<String>(), model.stoppedFollowing.value)
+    }
+
+    @Test
+    fun `a chat put into a followed folder is shown without a new load`() {
+        val account = followingFolder("Woodwork", stored = listOf(2), now = listOf(2))
+        val model = model(account, store)
+        onMain { model.wantFolders(FolderReader.Followed) }
+        model.await { it.chats.any { c -> c.folderIds == listOf(5) } }
+        eventually { account.folderChanges.subscriptionCount.value > 0 }
+        account.folderChats[5] = listOf(2L, 6L)
+        onMain { account.folderChanges.tryEmit(5) }
+        eventually { members() == listOf(2L, 6L) }
+        assertEquals(setOf(1L, 2L, 6L), gate())
+    }
+
+    @Test
+    fun `an empty folder list before the first sync forgets nothing`() {
+        val account = followingFolder(null, stored = listOf(2), now = listOf(2))
+        account.folders = emptyList()
+        val sync = CompletableDeferred<Unit>()
+        account.syncGate = sync
+        account.listed.value = emptyList()
+        model(account, store)
+        runBlocking { delay(500) }
+        assertEquals(1, choice().folders.size)
+        assertEquals(listOf(2L), members())
+        sync.complete(Unit)
+        eventually { choice().folders.isEmpty() }
+    }
+
+    @Test
+    fun `an empty folder list before the first sync keeps Home's folder rows and names`() {
+        val account = FakeAccount(3)
+        val key = com.tmplayer.data.HomeOrder.folderKey(5)
+        runBlocking {
+            store.setHomeFolder(5, true)
+            store.setHomeRowName(key, "Shed")
+        }
+        val sync = CompletableDeferred<Unit>()
+        account.syncGate = sync
+        account.listed.value = emptyList()
+        model(account, store)
+        fun layout() = runBlocking { store.homeLayout.first() }
+        runBlocking { delay(500) }
+        assertEquals(listOf(5), layout().folders)
+        assertEquals("Shed", layout().rowNames[key])
+        sync.complete(Unit)
+        eventually { layout().folders.isEmpty() && key !in layout().rowNames }
+    }
+
+    @Test
+    fun `members read for a profile that was switched away are not written`() {
+        val account = followingFolder("Woodwork", stored = listOf(2), now = listOf(2))
+        val model = model(account, store)
+        onMain { model.wantFolders(FolderReader.Followed) }
+        model.await { it.chats.any { c -> c.folderIds == listOf(5) } }
+        eventually { account.folderChanges.subscriptionCount.value > 0 }
+        var asked = false
+        account.onMyId = {
+            account.signedOut = true
+            asked = true
+        }
+        account.folderChats[5] = listOf(2L, 6L)
+        onMain { account.folderChanges.tryEmit(5) }
+        eventually { asked }
+        runBlocking { delay(300) }
+        assertEquals(listOf(2L), members())
     }
 
     @Test

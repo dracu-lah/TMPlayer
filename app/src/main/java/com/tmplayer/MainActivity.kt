@@ -1084,6 +1084,7 @@ private fun Root() {
                 ChatListViewModel(settings, com.tmplayer.data.PageQueries.cache) as T
         },
     )
+    com.tmplayer.ui.browse.FolderStoppedNotice(chatsViewModel, toast)
     // The mandatory chat choice (ChatsGate): an account that never chose which chats to show is
     // asked before the app, once the setup is done. While it is up (or briefly waits for the chat
     // list), nothing of the shell's own is offered: no update popup, What's new, language card,

@@ -215,6 +215,7 @@
     "add_chats": "Přidat chaty",
     "add_favourite": "Přidat do oblíbených",
     "add_favourite_detail": "Bude vždy na jedno stisknutí v záložce Oblíbené",
+    "add_folder": "Přidat složku",
     "already_downloaded": "Tyto už jsou ve Stažených",
     "back_to_chats": "Zpět na chaty",
     "badge_cached": "V zařízení",
@@ -263,6 +264,8 @@
     "folder_blurb": "Složka z vašeho účtu na Telegramu",
     "folder_fallback": "Složka {id}",
     "folder_loading": "Čtení této složky z Telegramu…",
+    "folder_none_added": "{name}: {count, plural, one {# chat, zatím nepřidaný} few {# chaty, zatím žádný nepřidaný} many {# chatu, zatím žádný nepřidaný} other {# chatů, zatím žádný nepřidaný}}",
+    "folder_none_added_blurb": "Přidejte složku a uvidíte zde její videa. Nové chaty, které do ní v Telegramu vložíte, se přidají také.",
     "folder_not_loaded": "Tuto složku se nepodařilo z Telegramu přečíst. Není prázdná.",
     "from_the_start": "Od začátku",
     "go_to_chats": "Přejít na Chaty",
@@ -1209,6 +1212,7 @@
     "title": "Opravit toto video"
   },
   "folders": {
+    "stopped_following": "{name} je teď jiná složka, proto ji TMPlayer přestal sledovat.",
     "play_newest": "Přehrát nejnovější",
     "search": "Hledat v této složce",
     "add_to_home": "Přidat na Domů",
@@ -1777,6 +1781,8 @@
     "too_many": "{count, plural, one {Může být # seznam. Smažte jeden, abyste mohli vytvořit další.} few {Mohou být # seznamy. Smažte jeden, abyste mohli vytvořit další.} many {Může být # seznamu. Smažte jeden, abyste mohli vytvořit další.} other {Může být # seznamů. Smažte jeden, abyste mohli vytvořit další.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, one {Povolit tento chat} few {Povolit tyto # chaty} many {Povolit těchto # chatu} other {Povolit těchto # chatů}}",
+    "allow_folder_note": "Nové chaty v této složce zůstanou zamčené.",
     "allowed_chats": "Povolené chaty",
     "allowed_chats_detail": "{count, plural, =0 {Zatím žádné vybrané} one {Vybrán # chat} few {Vybrány # chaty} many {Vybráno # chatu} other {Vybráno # chatů}}",
     "allowed_chats_note": "Dokud je dětský zámek zapnutý, zobrazují se kdekoli v TMPlayeru jen tyto chaty.",
@@ -2398,6 +2404,8 @@
     "total_none": "Zatím nejsou vybrány žádné chaty",
     "total_videos": "{chats, plural, one {Vybrán # chat} few {Vybrány # chaty} many {Vybráno # chatu} other {Vybráno # chatů}}, asi {videos} videí",
     "tv_keys": "Vlevo pro chaty, Zpět pro seznam vlevo, podržením Dolů zrychlíte",
+    "whole_folder": "Celá složka",
+    "whole_folder_detail": "{count, plural, one {# chat. Přidávají se i nové.} few {# chaty. Přidávají se i nové.} many {# chatu. Přidávají se i nové.} other {# chatů. Přidávají se i nové.}}",
     "your_choice": "Váš výběr"
   },
   "playbacktest": {

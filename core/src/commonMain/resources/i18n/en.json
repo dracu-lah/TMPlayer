@@ -215,6 +215,7 @@
     "add_chats": "Add chats",
     "add_favourite": "Add to favourites",
     "add_favourite_detail": "Keeps it one press away in the Favourites tab",
+    "add_folder": "Add folder",
     "already_downloaded": "Those are in Downloads already",
     "back_to_chats": "Back to chats",
     "badge_cached": "On device",
@@ -263,6 +264,8 @@
     "folder_blurb": "A folder from your Telegram account",
     "folder_fallback": "Folder {id}",
     "folder_loading": "Reading this folder from Telegram…",
+    "folder_none_added": "{name} has {count, plural, one {# chat, not added yet} other {# chats, none added yet}}",
+    "folder_none_added_blurb": "Add the folder to see its videos here. New chats you put in it in Telegram are added too.",
     "folder_not_loaded": "This folder could not be read from Telegram. It is not empty.",
     "from_the_start": "From the start",
     "go_to_chats": "Go to Chats",
@@ -1249,6 +1252,7 @@
     "open_here": "Open TMPlayer here",
     "play_newest": "Play newest",
     "search": "Search this folder",
+    "stopped_following": "{name} is another folder now, so TMPlayer stopped following it.",
     "videos_in": "Videos in {name}"
   },
   "format": {
@@ -1777,6 +1781,8 @@
     "too_many": "{count, plural, one {There can be # list. Delete one to make another.} other {There can be # lists. Delete one to make another.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, one {Allow this chat} other {Allow these # chats}}",
+    "allow_folder_note": "New chats in this folder stay locked.",
     "allowed_chats": "Allowed chats",
     "allowed_chats_detail": "{count, plural, =0 {None chosen yet} one {# chat chosen} other {# chats chosen}}",
     "allowed_chats_note": "While the kids lock is on, only these chats show anywhere in TMPlayer.",
@@ -2398,6 +2404,8 @@
     "total_none": "No chats chosen yet",
     "total_videos": "{chats, plural, one {# chat} other {# chats}} chosen, about {videos} videos",
     "tv_keys": "Left for the chats, Back for the list on the left, hold Down to go faster",
+    "whole_folder": "Whole folder",
+    "whole_folder_detail": "{count, plural, one {# chat. New ones are added too.} other {# chats. New ones are added too.}}",
     "your_choice": "Your choice"
   },
   "playbacktest": {
