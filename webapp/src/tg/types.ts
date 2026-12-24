@@ -406,7 +406,7 @@ export interface HomeView extends ListView {
         /** The order of the rows, as stored (the apps' HomeOrder): row keys, comma separated; empty is Home's own. */
         order: string
         /** The rows that start off and were switched on: 'unwatched', 'watch-later'. */
-        added?: string
+        added: string
     }
 }
 

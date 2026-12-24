@@ -481,9 +481,9 @@ export const api = {
     },
 
     /** A chat's stored filter line as the Sort menu's chips read it (U6): each part the rules cannot read is that filter off. */
-    async facets(_: Ctx, line: string): Promise<{ length: string; picture: string; hdr: boolean; subtitles: boolean; language: string | null; added: string; count: number }> {
+    async facets(_: Ctx, line: string): Promise<{ length: string; picture: string; hdr: boolean; subtitles: boolean; language: string | null; added: string; year: number | null; genre: number | null; count: number }> {
         const f = (await rules()).facetsRead(line.slice(0, 200))
-        return { length: f.length, picture: f.picture, hdr: f.hdr, subtitles: f.subtitles, language: f.language ?? null, added: f.added, count: f.count }
+        return { length: f.length, picture: f.picture, hdr: f.hdr, subtitles: f.subtitles, language: f.language ?? null, added: f.added, year: f.year ?? null, genre: f.genre ?? null, count: f.count }
     },
 
     /** `line` with one filter changed, as the line the page stores ("clear" drops them all). */
