@@ -100,7 +100,7 @@ class PlayerSheets(
         class Stereo(val current: Stereo3d, val tagged: Stereo3d.Layout?, val onChange: (Stereo3d) -> Pair<String?, Stereo3d>) : Sheet
         class Sleep(val running: String?, val chosen: Int?, val onPick: (Int?) -> Unit) : Sheet
         class Details(val title: String, val lines: List<String>) : Sheet
-        class Bookmarks(val actions: BookmarkSheetActions) : Sheet
+        class Bookmarks(val actions: BookmarkSheetActions, val removed: Bookmark? = null) : Sheet
         class BookmarkActions(val mark: Bookmark, val actions: BookmarkSheetActions) : Sheet
 
         /** A note for a new bookmark at [positionMs] ([editing] null), or for [editing]. */
@@ -378,6 +378,11 @@ class PlayerSheets(
                     onPick = { sheet.value = Sheet.BookmarkActions(it, actions) },
                     onDismiss = ::close,
                     onClose = ::close,
+                    removed = shown.removed,
+                    onUndo = {
+                        shown.removed?.let(actions.restore)
+                        sheet.value = Sheet.Bookmarks(actions)
+                    },
                 )
             }
             is Sheet.BookmarkActions -> {
@@ -387,7 +392,7 @@ class PlayerSheets(
                     mark = shown.mark,
                     onPlay = { close(); actions.jump(shown.mark) },
                     onNote = { sheet.value = Sheet.Note(shown.mark.positionMs, shown.mark, actions, fromList = true) },
-                    onDelete = { actions.delete(shown.mark); back() },
+                    onDelete = { actions.delete(shown.mark); sheet.value = Sheet.Bookmarks(actions, removed = shown.mark) },
                     onDismiss = back,
                     onClose = ::close,
                 )

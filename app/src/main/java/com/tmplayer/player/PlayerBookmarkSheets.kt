@@ -41,6 +41,8 @@ class BookmarkSheetActions(
     val add: (positionMs: Long, note: String) -> Unit,
     val rename: (Bookmark, String) -> Unit,
     val delete: (Bookmark) -> Unit,
+    /** Puts a deleted bookmark back as it was: the Undo on the list. */
+    val restore: (Bookmark) -> Unit,
     val jump: (Bookmark) -> Unit,
 )
 
@@ -56,6 +58,9 @@ internal fun BookmarksSheet(
     onPick: (Bookmark) -> Unit,
     onDismiss: () -> Unit,
     onClose: () -> Unit,
+    /** The bookmark just deleted here: the first line offers it back until the list is left. */
+    removed: Bookmark? = null,
+    onUndo: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -69,6 +74,17 @@ internal fun BookmarksSheet(
         fullScreen = true,
     ) {
         ChoiceList {
+            if (removed != null) {
+                ChoiceLine(
+                    title = s.searchUndo,
+                    detail = listOf(clock(removed.positionMs), removed.note).filter { it.isNotBlank() }.joinToString(" · "),
+                    icon = TmIcons.History,
+                ) {
+                    // This line goes with the press: the remote moves to a line that stays first.
+                    runCatching { focus.requestFocus() }
+                    onUndo()
+                }
+            }
             ChoiceLine(
                 title = s.playerAddBookmark,
                 icon = TmIcons.Add,

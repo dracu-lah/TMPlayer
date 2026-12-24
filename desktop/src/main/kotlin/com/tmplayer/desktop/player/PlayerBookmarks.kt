@@ -33,6 +33,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import com.tmplayer.data.BookmarkStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,6 +141,27 @@ internal fun BookmarkLine(mark: Bookmark, onJump: () -> Unit, onEdit: () -> Unit
                 Icon(TmIcons.Delete, contentDescription = s.playerBookmarkDelete, modifier = Modifier.size(18.dp))
             }
         }
+    }
+}
+
+/**
+ * Delete on a bookmark's line, with Undo: it goes at once and the toast offers it back, with its
+ * note and its place. The toast comes only once the bookmark is gone, so an Undo pressed at once
+ * can never run ahead of the delete and lose the bookmark for good.
+ */
+internal fun deleteBookmarkWithUndo(
+    scope: CoroutineScope,
+    store: BookmarkStore,
+    mark: Bookmark,
+    toast: (message: String, action: String, onAction: () -> Unit) -> Unit,
+    said: String,
+    undoLabel: String,
+): Job = scope.launch {
+    val gone = runCatchingCancellable { store.delete(mark.chatId, mark.messageId, mark.id) }
+        .logFailure("PlayerBookmarks", "store.delete")
+    if (gone.isFailure) return@launch
+    toast(said, undoLabel) {
+        scope.launch { val _ = runCatchingCancellable { store.restore(listOf(mark)) }.logFailure("PlayerBookmarks", "store.restore") }
     }
 }
 

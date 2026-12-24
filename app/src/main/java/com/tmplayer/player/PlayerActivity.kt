@@ -10803,6 +10803,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } })
             showGestureFeedback(L.playerBookmarkDeleted)
         },
+        restore = { mark ->
+            val store = bookmarkStore
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.restore(listOf(mark)) } })
+        },
         jump = { mark ->
             playing?.seekTo(mark.positionMs)
             showGestureFeedback(Translator.messages.formatter.clock(mark.positionMs))

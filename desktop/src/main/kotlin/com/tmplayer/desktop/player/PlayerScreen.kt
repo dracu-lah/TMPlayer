@@ -117,6 +117,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import org.openani.mediamp.mpv.compose.MpvMediampPlayerSurface
 import java.awt.Point
 import java.awt.Toolkit
@@ -291,6 +292,7 @@ fun PlayerScreen(
         settings, prefs, watched, bookmarks, onBack, fullscreen, onToggleFullscreen, onMiniPlayer, onToggleAlwaysOnTop,
         onQuit, onPlayingItemChanged, onEngine, downloads, idleLimitMs, screenshotDir, engineFactory, backdrop,
         loaderThumbnail, onlinePreset, onLockedChanged, onFreeUpSpace,
+        undoToast = com.tmplayer.ui.components.rememberActionToast(),
     )
     session.Gather()
     session.Opening()
@@ -505,6 +507,7 @@ private class PlayerSession(
     val onlinePreset: com.tmplayer.online.SearchResult?,
     val onLockedChanged: (Boolean) -> Unit,
     val onFreeUpSpace: (() -> Unit)?,
+    val undoToast: com.tmplayer.ui.components.ActionToaster,
 ) {
     // ---- remembered for the whole screen (PlayerUi) ----------------------------------------------
     val accountOwner = ui.accountOwner
@@ -1480,8 +1483,8 @@ private class PlayerSession(
 
     fun deleteBookmark(mark: Bookmark) {
         val store = bookmarks ?: return
-        playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatchingCancellable { store.delete(mark.chatId, mark.messageId, mark.id) }.logFailure("PlayerScreen", "store.delete") }
-        showFlash(Flash.Kind.Text, L.playerBookmarkDeleted)
+        val scope = playerScope + com.tmplayer.data.AccountOwner(accountOwner)
+        val _ = deleteBookmarkWithUndo(scope, store, mark, undoToast, L.playerBookmarkDeleted, s.searchUndo)
     }
 
     fun dispatch(action: PlayerAction) {
