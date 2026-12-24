@@ -1800,6 +1800,9 @@ class GarbageInputTest {
             }
         }
         for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body); ArchiveSniff.videoHead(body); ArchiveSniff.archiveOrRaw(true, body) }
+        val rar5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
+        val rar4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
+        for (body in bytes + bytes.map { rar5 + it } + bytes.map { rar4 + it }) survive("RarArchive.volumeNumber", body.size) { RarArchive.volumeNumber(body) }
         assertNoFailures()
     }
 
