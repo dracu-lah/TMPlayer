@@ -79,7 +79,11 @@ class FolderScreenTest {
         loading = false,
     )
 
+    private val shownPage = androidx.compose.runtime.mutableStateOf(FolderPage())
+    private val addAsked = ArrayList<Int>()
+
     private fun show(page: FolderPage, tv: Boolean = true, fontScale: Float = 1f, rtl: Boolean = false) {
+        shownPage.value = page
         FormFactor.override(tv)
         if (tv) {
             val root = rule.activity.window.decorView.parent
@@ -99,7 +103,7 @@ class FolderScreenTest {
                     LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 ) {
                     FolderScreen(
-                        page = page,
+                        page = shownPage.value,
                         mark = marks[1],
                         watch = SeriesWatch(point = { null }, finished = { it.messageId == 1L }),
                         continuing = emptyList(),
@@ -115,7 +119,7 @@ class FolderScreenTest {
                         actions = FolderActions(
                             back = {}, play = { item, _ -> played += item.messageId }, resume = {}, hold = { _, _ -> },
                             openChats = { chatsOpened++ }, chooseChats = {}, changeIcon = {},
-                            setOnHome = { onHomeAsked += it }, search = { searched++ },
+                            setOnHome = { onHomeAsked += it }, search = { searched++ }, addFolder = { addAsked += it.id },
                         ),
                     )
                 }
@@ -194,6 +198,39 @@ class FolderScreenTest {
         show(page(0))
         rule.onNode(hasText("No videos yet")).fetchSemanticsNode()
         rule.onNode(hasTestTag(FOLDER_PLAY_TAG)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aReadThatFindsNothingMovesTheRemoteToTheChats() {
+        show(page(0).copy(loading = true))
+        assertFocused("Play newest")
+        shownPage.value = page(0)
+        settle()
+        assertFocused("3 chats")
+    }
+
+    @Test
+    fun aPageOpenedEmptyStartsOnTheChats() {
+        show(page(0))
+        assertFocused("3 chats")
+    }
+
+    @Test
+    fun aFolderWithNoChatAddedOffersToAddIt() {
+        com.tmplayer.data.AddedChats.set(com.tmplayer.data.AddedChoice(com.tmplayer.data.AddedMode.Picked, listOf(com.tmplayer.data.AddedChat(9L, "Other"))))
+        com.tmplayer.data.FolderBooks.update(com.tmplayer.data.Accounts.stamp) {
+            com.tmplayer.data.FolderBook(listOf(com.tmplayer.data.BookFolder(ChatFolderSummary(1, "Recipes"), listOf(1L, 2L, 3L))), 7)
+        }
+        try {
+            show(page(0).copy(chats = emptyList()))
+            rule.onNode(hasText("No videos yet")).assertDoesNotExist()
+            assertFocused("Add folder")
+            press(Key.DirectionCenter)
+            assertEquals(listOf(1), addAsked)
+        } finally {
+            com.tmplayer.data.FolderBooks.clear()
+            com.tmplayer.data.AddedChats.set(com.tmplayer.data.AddedChoice())
+        }
     }
 
     private fun picture(name: String, tv: Boolean, fontScale: Float = 1f, rtl: Boolean = false) {
