@@ -76,7 +76,9 @@ object MediaText {
         // Plenty of uploads arrive as application/octet-stream; fall back to the extension.
         if (extension in VIDEO_EXTENSIONS) return true
         if (sizeBytes >= MIN_BARE_VIDEO_BYTES && (mimeType.isEmpty() || mimeType.equals("application/octet-stream", ignoreCase = true)) &&
-            hasNoExtension(name, extension) && (qualityTags(name).isNotEmpty() || EpisodeCopies.markers(name).isNotEmpty())
+            hasNoExtension(name, extension) &&
+            // Read with an extension on, or "S01E05" at the end is taken for the extension.
+            (qualityTags(name).isNotEmpty() || MediaName.parse("$name.mkv").episode != null)
         ) {
             return true
         }

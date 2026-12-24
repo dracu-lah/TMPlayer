@@ -525,6 +525,18 @@ class ChatRepository(private val td: TdlClient) {
         found.orEmpty()
     }
 
+    /**
+     * The first bytes of [item]'s file, fetched alone; null where Telegram does not answer. For a
+     * set whose part numbers only each file's header states ([SplitPieces.lookUp]).
+     */
+    suspend fun headOf(item: MediaItem): ByteArray? = withContext(Dispatchers.IO) {
+        if (item.fileId <= 0) return@withContext null
+        kotlinx.coroutines.withTimeoutOrNull(HEAD_TIMEOUT_MS) {
+            td.downloadFile(item.fileId, HEAD_PRIORITY, 0, HEAD_BYTES, true)
+            (td.readFilePart(item.fileId, 0, HEAD_BYTES) as? dev.g000sha256.tdl.TdlResult.Success)?.result?.data
+        }
+    }
+
     /** The forum topic [messageId] was posted in, or 0, for a player handed only the two ids. */
     suspend fun topicOf(chatId: Long, messageId: Long): Int = withContext(Dispatchers.IO) {
         val message = td.getMessage(chatId, messageId).valueOrNull ?: return@withContext 0
@@ -981,6 +993,9 @@ class ChatRepository(private val td: TdlClient) {
     }
 
     companion object {
+        private const val HEAD_BYTES = 64L
+        private const val HEAD_PRIORITY = 32
+        private const val HEAD_TIMEOUT_MS = 10_000L
         const val PAGE_SIZE = 40
 
         /**

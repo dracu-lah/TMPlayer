@@ -8021,11 +8021,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val given = pieces
         val whole = !fresh && given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
         if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null ||
-                com.tmplayer.data.SplitPieces.bareNumber(mediaFileName) == 1)
+                com.tmplayer.data.SplitPieces.bareNumber(mediaFileName) == 1 || com.tmplayer.data.SplitPieces.maybeCutRar(mediaFileName))
         ) {
             val repository = ChatRepository(client)
             val found = com.tmplayer.data.runCatchingCancellable {
-                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh) { query, cursors ->
+                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh, head = repository::headOf) { query, cursors ->
                     com.tmplayer.data.runCatchingCancellable { repository.mediaPage(chatId, cursors, query = query, topicId = mediaTopicId) }.getOrNull()
                 }
             }.getOrNull().orEmpty()

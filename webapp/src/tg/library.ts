@@ -14,6 +14,7 @@ import { copyRows, groupRefs, playCopy } from './copyPick'
 import { versionsOf } from './episodeVersions'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
+import { rarVolumeNumber } from '../stream/rar.ts'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
@@ -463,7 +464,7 @@ function upNext(tile: ShelfTile, watched: Set<string>, started: Set<string>): Vi
  * every piece from the first up to the first gap, its size the pieces added up; anything else
  * plays the item as it is.
  */
-export function joinedItem(t: Pick<ShelfTile, 'pieces' | 'piecesTotal' | 'piecesFirstMissing' | 'piecesPlayable'> & Partial<Pick<ShelfTile, 'video'>>, item: VideoItem, items: Map<string, VideoItem>): VideoItem {
+export function joinedItem(t: Pick<ShelfTile, 'pieces' | 'piecesTotal' | 'piecesFirstMissing' | 'piecesPlayable'>, item: VideoItem, items: Map<string, VideoItem>): VideoItem {
     if (!t.pieces.length) return item
     const found: VideoItem[] = []
     for (const id of t.pieces) {
@@ -475,8 +476,6 @@ export function joinedItem(t: Pick<ShelfTile, 'pieces' | 'piecesTotal' | 'pieces
     const playable = found.slice(0, Math.max(0, t.piecesPlayable || found.length))
     return {
         ...item,
-        // The rules' name for the lead: a set of one cut name gets its part numbers back there.
-        fileName: t.video?.id === found[0].id ? t.video.fileName : item.fileName,
         size: found.reduce((n, p) => n + Math.max(0, p.size), 0),
         zip: item.zip || found.some((p) => p.zip) || undefined,
         joined: { files: playable.map((p) => ({ key: p.key, size: p.size })), total: t.piecesTotal || found.length, firstMissing: t.piecesFirstMissing },
@@ -1036,9 +1035,51 @@ export async function joinedFor(tg: TelegramClient, chatId: number, messageId: n
         const shelf = r.shelf([...s.videos.values()], 'Newest', 0, r.sizeLimits().ceiling, [], [])
         const tile = shelf.tiles.find((t) => t.kind === 'file' && t.pieces.includes(id))
         const own = s.items.get(id)
-        if (!tile || !own) return null
+        if (!tile || !own) return cutRarSet(tg, s, id)
         if (!tile.piecesFirstMissing || done(s) || round >= MORE_PAGES) return joinedItem(tile, own, s.items)
         await load(s, () => loadPage(tg, s))
+    }
+}
+
+/** A RAR whose name Telegram may have cut the part number out of (core's SplitPieces.maybeCutRar). */
+const CUT_RAR = /^.{56,}\.rar$/i
+
+/**
+ * The item for one file of a RAR set of one cut name, its parts numbered by their own headers
+ * (core's SplitPieces.provenSet), never by their place in the chat. Null when fewer than two prove
+ * a number, this one among them, or two sizes claim one number.
+ */
+async function cutRarSet(tg: TelegramClient, s: ChatState, id: string): Promise<VideoItem | null> {
+    const asked = s.videos.get(id)
+    const own = s.items.get(id)
+    const name = asked?.fileName.trim()
+    if (!own || !name || !CUT_RAR.test(name) || /[._ -]part\s?\d+\.rar$/i.test(name)) return null
+    const same = () => [...s.videos.values()].filter((v) => v.fileName.trim().toLowerCase() === name.toLowerCase())
+    for (let round = 0; same().length < 2 && !done(s) && round < MORE_PAGES; round++) await load(s, () => loadPage(tg, s))
+    const byNumber = new Map<number, { item: VideoItem; size: number }>()
+    for (const v of same().slice(0, 100)) {
+        const item = s.items.get(v.id)
+        const [msg] = (await tg.getMessages(s.id, v.messageId)) as (Message | null)[]
+        if (!item || !msg?.media || msg.media.type !== 'document') continue
+        const head = await tg.downloadAsBuffer(msg.media, { limit: 4096 }).catch(() => null)
+        const number = head && rarVolumeNumber(head)
+        if (!number) continue
+        const held = byNumber.get(number)
+        if (!held) byNumber.set(number, { item, size: v.size })
+        else if (held.size !== v.size) return null
+    }
+    const numbers = [...byNumber.keys()].sort((a, b) => a - b)
+    if (numbers.length < 2 || ![...byNumber.values()].some((p) => p.item === own)) return null
+    const total = numbers[numbers.length - 1]
+    // From part 1 up to the first gap plays.
+    let playable = 0
+    while (byNumber.has(playable + 1)) playable++
+    const files = Array.from({ length: playable }, (_, i) => byNumber.get(i + 1)!.item)
+    return {
+        ...own,
+        fileName: `${name.slice(0, -4)}.part${numbers[0]}.rar`,
+        size: [...byNumber.values()].reduce((n, p) => n + Math.max(0, p.size), 0),
+        joined: { files: files.map((p) => ({ key: p.key, size: p.size })), total, firstMissing: playable < total ? playable + 1 : 0 },
     }
 }
 

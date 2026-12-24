@@ -67,6 +67,29 @@ function vint(bytes: Uint8Array, at: number): { value: number; length: number } 
     return null
 }
 
+/** Which volume of its set a RAR5 file's first bytes say it is, counted from 1, or null (core's RarArchive.volumeNumber). */
+export function rarVolumeNumber(head: Uint8Array): number | null {
+    if (rarVersion(head) !== 5) return null
+    // Past the signature and the checksum: the header's size, its type, flags, the optional sizes, the archive's flags.
+    let at = SIG5.length + 4
+    const next = (): number | null => {
+        const v = vint(head, at)
+        if (!v) return null
+        at += v.length
+        return v.value
+    }
+    if (next() === null || next() !== T5_MAIN) return null
+    const flags = next()
+    if (flags === null) return null
+    if ((flags & H5_EXTRA) !== 0 && next() === null) return null
+    if ((flags & H5_DATA) !== 0 && next() === null) return null
+    const archive = next()
+    if (archive === null || (archive & MAIN5_VOLUME) === 0) return null
+    if ((archive & MAIN5_VOLUME_NUMBER) === 0) return 1
+    const number = next()
+    return number !== null && number >= 1 && number < MAX_VOLUMES ? number + 1 : null
+}
+
 /** The entries of the archive in `source`, or why there are none. Never throws. */
 export async function rarWalk(source: ZipSource): Promise<RarWalk> {
     try {
@@ -168,6 +191,7 @@ async function walk4(source: ZipSource, start: number): Promise<RarWalk> {
 
 // ---- RAR 5.0 ------------------------------------------------------------------------------
 
+const MAIN5_VOLUME = 0x1
 const MAIN5_VOLUME_NUMBER = 0x2
 const T5_MAIN = 1
 const T5_FILE = 2

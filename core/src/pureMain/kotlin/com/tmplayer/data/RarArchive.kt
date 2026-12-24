@@ -45,6 +45,35 @@ object RarArchive {
     fun looksLikeRar(head: ByteArray): Boolean = versionOf(head) != 0
 
     /** What the player says about the RAR in [source]: the video it can stream, or why it cannot. */
+    /**
+     * Which volume of its set a file's first bytes ([head]) say it is, counted from 1; null where
+     * they say none. RAR5 states it in its first header. RAR 4 states only which is the first
+     * there (its number is at the file's end), so no later volume of one proves anything.
+     */
+    fun volumeNumber(head: ByteArray): Int? = when (versionOf(head)) {
+        4 -> {
+            val flags = if (head.size >= SIG4.size + HEAD4_BASE && head[SIG4.size + 2].toInt() == T4_MAIN) u16(head, SIG4.size + 3) else 0
+            1.takeIf { flags and F4_MAIN_FIRST_VOLUME != 0 }
+        }
+        5 -> volumeNumber5(head)
+        else -> null
+    }
+
+    private fun volumeNumber5(head: ByteArray): Int? {
+        // The checksum, the header's size, then its type, flags, the optional sizes and the archive's flags.
+        val cursor = Vint(head, SIG5.size + 4)
+        cursor.next() ?: return null
+        if (cursor.next() != T5_MAIN.toLong()) return null
+        val flags = cursor.next() ?: return null
+        if (flags and H5_EXTRA != 0L) cursor.next() ?: return null
+        if (flags and H5_DATA != 0L) cursor.next() ?: return null
+        val archive = cursor.next() ?: return null
+        if (archive and MAIN5_VOLUME == 0L) return null
+        if (archive and MAIN5_VOLUME_NUMBER == 0L) return 1
+        val number = cursor.next() ?: return null
+        return if (number in 1L until MAX_VOLUMES) number.toInt() + 1 else null
+    }
+
     suspend fun inspect(source: ZipSource): ZipVerdict {
         val walked = try {
             walk(source)
@@ -205,6 +234,7 @@ object RarArchive {
     private const val T4_END = 0x7B
     private const val F4_LONG = 0x8000
     private const val F4_MAIN_PASSWORD = 0x0080
+    private const val F4_MAIN_FIRST_VOLUME = 0x0100
     private const val F4_SPLIT_BEFORE = 0x01
     private const val F4_SPLIT_AFTER = 0x02
     private const val F4_PASSWORD = 0x04
@@ -283,6 +313,7 @@ object RarArchive {
 
     // ---- RAR 5.0 ----------------------------------------------------------------------------
 
+    private const val MAIN5_VOLUME = 0x1L
     private const val MAIN5_VOLUME_NUMBER = 0x2L
     private const val T5_MAIN = 1
     private const val T5_FILE = 2
