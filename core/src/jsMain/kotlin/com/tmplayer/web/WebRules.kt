@@ -139,11 +139,15 @@ fun shelf(
     return plain("tiles" to sorted.map(::tile).toTypedArray(), "hiddenBySize" to split.hidden)
 }
 
-/** A folder page's cards, as the apps group them ([FolderFeed.cards]): newest first, one a video with its versions behind it. */
-fun folderCards(videos: Array<Video>, minBytes: Double, maxBytes: Double): Shelf {
+/**
+ * A folder page's cards, as the apps arrange them ([FolderFeed.shelf]): newest first, a show one tile and copies of a film
+ * one. With [unwatched], without the tiles [watched] (video ids) says are watched through.
+ */
+fun folderCards(videos: Array<Video>, minBytes: Double, maxBytes: Double, watched: Array<String>, unwatched: Boolean): Shelf {
     val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
-    val cards = FolderFeed.cards(split.kept.sortedWith(FeedMerge.newestFirst))
-    return plain("tiles" to cards.map { tile(ShelfEntry.File(it)) }.toTypedArray(), "hiddenBySize" to split.hidden)
+    val done = watched.toHashSet()
+    val entries = FolderFeed.shelf(split.kept.sortedWith(FeedMerge.newestFirst), unwatched = unwatched) { it.id in done }
+    return plain("tiles" to entries.map(::tile).toTypedArray(), "hiddenBySize" to split.hidden)
 }
 
 /** [items] arranged into shows, copies and pieces, in [sort]'s order, with where the viewer is with each video. */

@@ -3757,6 +3757,8 @@ internal fun arrangeShelf(
     touchTimes: Map<String, Long> = emptyMap(),
     /** Debug builds only: the "No poster only" screen ([com.tmplayer.ui.browse.DebugGridTools.screener]), after the filters. */
     extraScreen: ((List<ShelfEntry>) -> List<ShelfEntry>)? = null,
+    /** A folder's page: one title once across its chats ([com.tmplayer.data.FolderFeed.shelf]). */
+    acrossChats: Boolean = false,
 ): Shelved {
     val progressOf: (MediaItem) -> com.tmplayer.data.VideoSorting.Progress = { item ->
         val key = SettingsStore.progressKey(item.chatId, item.messageId)
@@ -3766,7 +3768,9 @@ internal fun arrangeShelf(
             else -> com.tmplayer.data.VideoSorting.Progress.Untouched
         }
     }
-    val arranged = if (grouping) {
+    val arranged = if (acrossChats) {
+        com.tmplayer.data.FolderFeed.shelf(items, grouping, corrections)
+    } else if (grouping) {
         SeriesShelf.arrange(items, corrections)
     } else {
         SeriesShelf.foldFilmCopies(items, corrections).map { ShelfEntry.File(it) }

@@ -107,11 +107,13 @@ enum class FolderOrder { Newest, ByChat }
  *
  * @param chats the folder's members the viewer may see, in the folder's order.
  * @param videos newest first, each passed by the same gate as everywhere else.
+ * @param found [videos] before copies were folded: what the page arranges into posters and shows.
  * @param loading true until the first tiles, or the news that there are none.
  * @param more whether [FolderViewModel.loadMore] would read anything.
  * @param full true at [FolderViewModel.MAX_VIDEOS]: older ones are in the chats.
  * @param gone the folder was deleted, or another profile opened: the page closes.
  * @param chatVideos a chat's own newest, read when its row is seen ([FolderOrder.ByChat]).
+ * @param chatFound [chatVideos] before folding, as [found] is to [videos].
  */
 data class FolderPage(
     val folder: ChatFolderSummary? = null,
@@ -127,6 +129,8 @@ data class FolderPage(
     val order: FolderOrder = FolderOrder.Newest,
     val unwatched: Boolean = false,
     val chatVideos: Map<Long, List<MediaItem>> = emptyMap(),
+    val found: List<MediaItem> = videos,
+    val chatFound: Map<Long, List<MediaItem>> = chatVideos,
 ) {
     /** [videos] as the Unwatched pill leaves them. */
     fun shown(finished: (MediaItem) -> Boolean): List<MediaItem> =
@@ -201,6 +205,8 @@ class FolderViewModel(
                 chats = visible,
                 videos = now.videos.filter { it.chatId in allowed },
                 chatVideos = now.chatVideos.filterKeys { it in allowed },
+                found = now.found.filter { it.chatId in allowed },
+                chatFound = now.chatFound.filterKeys { it in allowed },
                 loading = known == null || (now.loading && visible.isNotEmpty()),
                 gone = false,
             )
@@ -220,7 +226,7 @@ class FolderViewModel(
         read?.cancel()
         feed = null
         if (members.isEmpty()) {
-            _state.update { it.copy(videos = emptyList(), loading = false, loadingMore = false, more = false, failure = null) }
+            _state.update { it.copy(videos = emptyList(), found = emptyList(), loading = false, loadingMore = false, more = false, failure = null) }
             return
         }
         launchRead()
@@ -244,7 +250,7 @@ class FolderViewModel(
         failed = null
         wanted.clear()
         holding = _state.value.videos.isNotEmpty()
-        _state.update { it.copy(chatVideos = emptyMap()) }
+        _state.update { it.copy(chatVideos = emptyMap(), chatFound = emptyMap()) }
         if (members.isNotEmpty()) launchRead()
     }
 
@@ -266,8 +272,10 @@ class FolderViewModel(
                 val _ = wanted.remove(chatId)
                 return@launch
             }
-            val kept = withContext(work) { keep(page.items) }
-            if (chatId in members && stamp.isCurrent) _state.update { it.copy(chatVideos = it.chatVideos + (chatId to kept)) }
+            val (found, kept) = withContext(work) { sized(page.items).let { it to FolderFeed.cards(it) } }
+            if (chatId in members && stamp.isCurrent) {
+                _state.update { it.copy(chatVideos = it.chatVideos + (chatId to kept), chatFound = it.chatFound + (chatId to found)) }
+            }
         }
     }
 
@@ -339,14 +347,16 @@ class FolderViewModel(
         holding = false
         // Once reading stops, whatever was found; while it runs, only what will not move.
         val at = if (reading) cap else state.reads
-        val (videos, full) = withContext(work) {
-            val found = FolderFeed.shown(state, MAX_VIDEOS, at)
-            keep(found) to (found.size >= MAX_VIDEOS)
+        val (found, videos, full) = withContext(work) {
+            val shown = FolderFeed.shown(state, MAX_VIDEOS, at)
+            val sized = sized(shown)
+            Triple(sized, FolderFeed.cards(sized), shown.size >= MAX_VIDEOS)
         }
         val allowed = members.toHashSet()
         _state.update {
             it.copy(
                 videos = videos.filter { video -> video.chatId in allowed },
+                found = found.filter { video -> video.chatId in allowed },
                 loading = reading && videos.isEmpty(),
                 loadingMore = reading && videos.isNotEmpty(),
                 failure = failure,
@@ -356,9 +366,9 @@ class FolderViewModel(
         }
     }
 
-    private fun keep(items: List<MediaItem>): List<MediaItem> {
-        val (min, max) = sizes ?: return FolderFeed.cards(items)
-        return FolderFeed.cards(SplitPieces.join(items).filter { SizeFilter.matches(it.sizeBytes, min, max) })
+    private fun sized(items: List<MediaItem>): List<MediaItem> {
+        val (min, max) = sizes ?: return items
+        return SplitPieces.join(items).filter { SizeFilter.matches(it.sizeBytes, min, max) }
     }
 
     companion object {
