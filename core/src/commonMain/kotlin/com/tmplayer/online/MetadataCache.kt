@@ -56,21 +56,20 @@ class MetadataCache(
     }
 
     /** A title's logo as learnt within [foundTtlMs] (or [missTtlMs] for a title with none), or null to ask. */
-    @Synchronized
     override fun logo(key: String): LogoAnswer? {
         val file = File(logos, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val url = json.optString("url").ifBlank { null }
         val recent = json.optBoolean("recent")
         if (now() - json.optLong("saved") > logoKeep(url, recent)) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         return LogoAnswer(url, recent)
     }
 
-    @Synchronized
     override fun logos(limit: Int): List<Pair<String, LogoAnswer>> {
         val files = logos.listFiles { file -> file.isFile && file.name.endsWith(".json") } ?: return emptyList()
         val at = now()
@@ -102,15 +101,15 @@ class MetadataCache(
      * had timed, asked again after [SKIP_MISS_TTL_MS]: the databases are community-run and grow.
      * Null when it has to be asked.
      */
-    @Synchronized
     override fun skipTimes(key: String): List<SkipSegment>? {
         val file = File(skips, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val list = SkipSegment.listFromJson(json.optJSONArray("segments"))
         val ttl = if (list.isEmpty()) SKIP_MISS_TTL_MS else SKIP_FOUND_TTL_MS
         if (now() - json.optLong("saved") > ttl) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         return list
@@ -124,10 +123,10 @@ class MetadataCache(
     }
 
     /** What was learnt the last time, if it is still fresh: a result, or null to ask again. */
-    @Synchronized
     override fun answer(key: String): MetaResult? {
         val file = File(answers, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val info = json.optJSONObject("info")?.let { MetaInfo.fromJson(it) }
         val age = now() - json.optLong("saved")
@@ -139,7 +138,7 @@ class MetadataCache(
         if (age > ttl) {
             // Keep stale incomplete answers on disk (within foundTtlMs) so offline fallback can show them.
             if (info == null || !info.incomplete || age > foundTtlMs) {
-                file.delete()
+                drop(file, seen)
             }
             return null
         }
@@ -149,14 +148,14 @@ class MetadataCache(
     }
 
     /** An expired incomplete answer still within [foundTtlMs], kept for offline fallback (T1.27). */
-    @Synchronized
     override fun staleAnswer(key: String): MetaResult? {
         val file = File(answers, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val info = json.optJSONObject("info")?.let { MetaInfo.fromJson(it) } ?: return null
         if (now() - json.optLong("saved") > foundTtlMs) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         return MetaResult.Found(info)
@@ -176,13 +175,13 @@ class MetadataCache(
     }
 
     /** A detail page's extras learnt within [foundTtlMs], by [OnlineMetadata]'s extras key. */
-    @Synchronized
     override fun extras(key: String): MetaExtras? {
         val file = File(extras, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         if (now() - json.optLong("saved") > foundTtlMs) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         return json.optJSONObject("extras")?.let { MetaExtras.fromJson(it) }
@@ -199,13 +198,13 @@ class MetadataCache(
      * A season's episode list learnt within [SEASON_TTL_MS]: a day, since a running show gains an
      * episode a week and the page should say so without waiting months.
      */
-    @Synchronized
     override fun season(key: String): List<MetaEpisode>? {
         val file = File(seasons, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         if (now() - json.optLong("saved") > SEASON_TTL_MS) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         val list = json.optJSONArray("episodes") ?: return null
@@ -221,12 +220,12 @@ class MetadataCache(
     }
 
     /** A picture fetched within [imageTtlMs], by its address. */
-    @Synchronized
     override fun image(url: String): File? {
         val file = File(images, name(url))
         if (!file.isFile) return null
-        if (now() - file.lastModified() > imageTtlMs) {
-            file.delete()
+        val seen = file.lastModified()
+        if (now() - seen > imageTtlMs) {
+            drop(file, seen)
             return null
         }
         return file
@@ -311,6 +310,16 @@ class MetadataCache(
     override fun purge() {
         imageTotal = -1
         dir.deleteRecursively()
+    }
+
+    /**
+     * Deletes an expired entry, unless a writer put a new one there since it was read ([seen]).
+     * Reads take no lock: every write lands by a rename, so a reader sees a whole file or none,
+     * and Home's threads no longer queue behind each other's parsing or a picture being written.
+     */
+    @Synchronized
+    private fun drop(file: File, seen: Long) {
+        if (file.lastModified() == seen) file.delete()
     }
 
     /**
