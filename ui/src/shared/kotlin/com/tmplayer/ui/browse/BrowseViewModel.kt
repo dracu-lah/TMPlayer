@@ -2469,27 +2469,20 @@ class MediaListViewModel(
         availabilityJob?.cancel()
         availabilityJob = viewModelScope.launch {
             val session = Td.awaitAuthorizedSession()
-            var changed = false
             val downloaded = downloadedIds?.let { runCatching { it() }.getOrNull() }.orEmpty()
-            val updated = current.items.map { item ->
-                val locality = when {
+            val found = current.items.associate { item ->
+                (item.chatId to item.messageId) to when {
                     item.id in downloaded -> MediaItem.Locality.Downloaded
                     Td.wholeOnDevice(item) ->
                         MediaItem.Locality.Cached
                     else -> MediaItem.Locality.Remote
                 }
-                if (locality == item.locality) {
-                    item
-                } else {
-                    changed = true
-                    item.withLocality(locality)
-                }
             }
-            // No revision counter needed: MediaItem compares by value, so a list whose badges
-            // moved is genuinely a different list and the flow publishes it.
-            if (session.isCurrent() && changed) {
-                _state.value = UiState.Content(current.copy(items = updated))
-            }
+            // On the list as it is now: each answer can take seconds, and a page may have come in
+            // meanwhile. No revision counter needed: MediaItem compares by value, so a list whose
+            // badges moved is genuinely a different list and the flow publishes it.
+            val now = (_state.value as? UiState.Content)?.value ?: return@launch
+            if (session.isCurrent()) _state.value = UiState.Content(now.copy(items = withLocalities(now.items, found)))
         }
     }
 
@@ -2663,3 +2656,10 @@ fun com.tmplayer.data.SettingsStore.topicMemory(): MediaListViewModel.TopicMemor
         override suspend fun remember(chatId: Long, topicId: Int) = store.rememberTopic(chatId, topicId)
     }
 }
+
+/** [items] with the badges [found] by chat and message; a video not asked about keeps its own. */
+internal fun withLocalities(items: List<MediaItem>, found: Map<Pair<Long, Long>, MediaItem.Locality>): List<MediaItem> =
+    items.map { item ->
+        val locality = found[item.chatId to item.messageId]
+        if (locality == null || locality == item.locality) item else item.withLocality(locality)
+    }
