@@ -245,6 +245,8 @@ export const RELOCK_HIDDEN_MS = 60_000
 export interface Pending {
     kind: 'signout' | 'removeAll' | 'pinReset'
     id: string
+    /** For 'pinReset': the profile the tab had chosen before, which it goes back to when the reset is left. */
+    from?: string
 }
 
 export interface BootPlan {
@@ -310,8 +312,9 @@ export const pinsForRemoveAll = (book: Book, activeId: string, unlocked: string 
 export function readPending(text: string | null | undefined, book: Book): Pending | null {
     if (!text || text.length > 200) return null
     try {
-        const v = JSON.parse(text) as { kind?: unknown; id?: unknown }
-        if ((v.kind === 'signout' || v.kind === 'removeAll' || v.kind === 'pinReset') && typeof v.id === 'string' && find(book, v.id)) return { kind: v.kind, id: v.id }
+        const v = JSON.parse(text) as { kind?: unknown; id?: unknown; from?: unknown }
+        if ((v.kind === 'signout' || v.kind === 'removeAll' || v.kind === 'pinReset') && typeof v.id === 'string' && find(book, v.id))
+            return typeof v.from === 'string' && find(book, v.from) ? { kind: v.kind, id: v.id, from: v.from } : { kind: v.kind, id: v.id }
     } catch {}
     return null
 }

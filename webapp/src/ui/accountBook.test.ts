@@ -536,3 +536,10 @@ test('a pending PIN reset is taken for a profile that exists', () => {
     assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main"}', book), { kind: 'pinReset', id: 'main' })
     assert.equal(B.readPending('{"kind":"pinReset","id":"zzzzzz"}', book), null)
 })
+
+test('a pending PIN reset keeps the profile to go back to, only when it exists', () => {
+    const book = B.defaultBook()
+    assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":"main"}', book), { kind: 'pinReset', id: 'main', from: 'main' })
+    assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":"zzzzzz"}', book), { kind: 'pinReset', id: 'main' })
+    assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":7}', book), { kind: 'pinReset', id: 'main' })
+})

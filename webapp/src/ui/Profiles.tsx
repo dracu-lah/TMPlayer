@@ -522,6 +522,7 @@ type ResetStep = 'asking' | 'ask' | 'checking' | 'offline' | 'off' | 'ended' | '
 /**
  * "Forgot the PIN?" in the profile's own page, over nothing of it: the account's Telegram password
  * (never kept: the field is emptied after each try and when the tab is left), then a new PIN.
+ * Leaving the tab or taking too long ends it (accountFlows.ts).
  */
 export function PinReset() {
     const profile = B.find(book(), activeId)
@@ -565,18 +566,12 @@ export function PinReset() {
         refused(answer)
     }
 
-    let away: number | null = null
+    // A hidden tab leaves the reset (accountFlows.ts): the typed text goes at once, and no answer lands.
     const onVisibility = () => {
-        if (document.visibilityState === 'hidden') {
-            away = Date.now()
-            setPassword('')
-            setShown(false)
-            dropPass()
-            if (step() === 'checking' || step() === 'new') {
-                run++
-                setStep('ask')
-            }
-        } else if (away !== null && Date.now() - away > B.RELOCK_HIDDEN_MS) cancelPinReset() // away as long as a lock takes: the pad is back
+        if (document.visibilityState !== 'hidden') return
+        run++
+        setPassword('')
+        setShown(false)
     }
     onMount(() => {
         document.addEventListener('visibilitychange', onVisibility)
