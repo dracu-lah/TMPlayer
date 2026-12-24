@@ -1020,6 +1020,7 @@ object HomeRows {
             is HomeRow.Listed -> row.copy(records = row.records.filterNot { !it.isShow && gone(it.chatId, it.messageId) })
             is HomeRow.NewEpisodes -> row.copy(episodes = row.episodes.filter { HomeFeatured.hasArt(it.item) })
             is HomeRow.MyChannels, is HomeRow.Folders -> return row
+            is HomeRow.Unwatched -> row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             is HomeRow.Chat -> if (!row.loaded) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             is HomeRow.FolderVideos -> if (!row.loaded) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             // The line saying no chosen chat is there stands as it is.
@@ -1033,6 +1034,7 @@ object HomeRows {
             is HomeRow.Chat -> kept.entries.isEmpty()
             is HomeRow.Recent -> kept.entries.isEmpty()
             is HomeRow.FolderVideos -> kept.entries.isEmpty()
+            is HomeRow.Unwatched -> kept.entries.isEmpty()
             is HomeRow.MyChannels, is HomeRow.Folders -> false
         }
         return if (empty) null else kept
