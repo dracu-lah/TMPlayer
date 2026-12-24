@@ -181,6 +181,55 @@ class DownloadNotificationsTest {
         assertTrue(settings.downloadQueueNow().isEmpty())
     }
 
+    /** Two asked for, the second paused earlier from the app. */
+    private fun DownloadService.oneRunningOnePausedEarlier() {
+        download(7)
+        download(8)
+        onStartCommand(Intent(context, DownloadService::class.java).setAction(DownloadService.ACTION_PAUSE).putExtra(DownloadService.EXTRA_FILE_ID, 8), 0, 9)
+    }
+
+    private fun stage(id: Int) = OfflineDownloads.active.value[id]?.stage
+
+    @Test fun `a video paused earlier is not in the shade beside a running one`() {
+        service().oneRunningOnePausedEarlier()
+        assertEquals(setOf(DownloadService.SUMMARY_ID), shown().keys)
+        assertEquals(listOf(L.commonPause, L.commonCancel), shown().getValue(DownloadService.SUMMARY_ID).labels())
+    }
+
+    @Test fun `Pause in the shade, then Resume, leaves the one paused earlier paused`() {
+        val service = service()
+        service.oneRunningOnePausedEarlier()
+        service.press(shown().getValue(DownloadService.SUMMARY_ID), L.commonPause)
+        val quiet = awaitHeld()
+        assertEquals(listOf(L.commonResume, L.commonCancel), quiet.labels())
+        service.press(quiet, L.commonResume)
+        assertEquals(OfflineDownloads.Stage.Paused, stage(8))
+        assertTrue(OfflineDownloads.active.value.getValue(7).busy)
+    }
+
+    @Test fun `Cancel on the quiet one leaves the one paused earlier on the list`() {
+        val service = service()
+        service.oneRunningOnePausedEarlier()
+        service.press(shown().getValue(DownloadService.SUMMARY_ID), L.commonPause)
+        service.press(awaitHeld(), L.commonCancel)
+        assertEquals(setOf(8), OfflineDownloads.active.value.keys)
+    }
+
+    @Test fun `Cancel all takes the two it names and leaves the one paused earlier`() {
+        val service = service()
+        service.download(9)
+        service.oneRunningOnePausedEarlier()
+        service.press(shown().getValue(DownloadService.SUMMARY_ID), L.commonCancelAll)
+        assertEquals(setOf(8), OfflineDownloads.active.value.keys)
+    }
+
+    @Test fun `a Cancel all that names no video leaves the paused ones`() {
+        val service = service()
+        service.oneRunningOnePausedEarlier()
+        service.onStartCommand(Intent(context, DownloadService::class.java).setAction(DownloadService.ACTION_CANCEL).putExtra(DownloadService.EXTRA_IN_SHADE, true), 0, 9)
+        assertEquals(setOf(8), OfflineDownloads.active.value.keys)
+    }
+
     @Test fun `stopped by the system it says that it goes on by itself`() {
         val service = service()
         service.download(7)

@@ -566,7 +566,7 @@ class TelegramPlayerMedia(
             }
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
-                if (!OfflineDownloads.isDownloading(fileId)) { val _ = runCatching { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload") }
+                if (!OfflineDownloads.isFetching(fileId)) { val _ = runCatching { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload") }
             }
             throw cancelled
         } finally {
@@ -601,10 +601,10 @@ class TelegramPlayerMedia(
      */
     private fun stopDownload(fileId: Int) {
         ActiveStreams.closed(fileId)
-        if (OfflineDownloads.isDownloading(fileId)) return
         background.launch {
             // Opened again straight away (a retry, the same episode): leave the new one be.
-            if (ActiveStreams.isOpen(fileId)) return@launch
+            // A paused or waiting download is not fetching, so the player's fetch stops with it.
+            if (ActiveStreams.isOpen(fileId) || OfflineDownloads.isFetching(fileId)) return@launch
             val _ = runCatching { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload")
         }
     }

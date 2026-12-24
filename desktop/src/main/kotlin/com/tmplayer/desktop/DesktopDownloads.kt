@@ -279,7 +279,7 @@ class DesktopDownloadRunner(
         held.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Yielding) }
         jobs.forEach { it.cancel() }
         held.forEach {
-            Td.cancelDownloadInBackground(it)
+            OfflineDownloads.stopFetch(it)
             notifier.cancel(it.toLong())
         }
         pump()
@@ -309,7 +309,7 @@ class DesktopDownloadRunner(
             OfflineDownloads.forget(id)
             notifier.cancel(id.toLong())
             notifier.cancel(moveId(id))
-            Td.cancelDownloadInBackground(id)
+            OfflineDownloads.stopFetch(id)
         }
         persist()
         pump()
@@ -328,7 +328,7 @@ class DesktopDownloadRunner(
                 running.remove(id)
             }
             job?.cancel()
-            Td.cancelDownloadInBackground(id)
+            OfflineDownloads.stopFetch(id)
             notifier.cancel(id.toLong())
             OfflineDownloads.stage(id, OfflineDownloads.Stage.Paused)
         }

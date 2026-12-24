@@ -58,7 +58,7 @@ object OfflineDownloads {
     /** For tests: the rows of a process that just started (none, no owner), without telling the runner. */
     internal fun resetForTest() {
         dropRows()
-        cancelFetch = { Td.cancelDownload(it) }
+        cancelFetch = sendCancel
         synchronized(this) { interruptedFolders.clear() }
     }
 
@@ -324,6 +324,10 @@ object OfflineDownloads {
      */
     fun isDownloading(fileId: Int): Boolean = _active.value.containsKey(fileId)
 
+    /** Whether a row is that message's video, under whatever file id it was listed. */
+    fun holdsMessage(chatId: Long, messageId: Long): Boolean = messageId != 0L &&
+        _active.value.values.any { it.request.chatId == chatId && it.request.messageId == messageId }
+
     /**
      * Whether a download is pulling this file's bytes right now. Narrower than [isDownloading]: a
      * paused, failed or waiting row asks TDLib for nothing, so a player that closes over one stops
@@ -342,8 +346,10 @@ object OfflineDownloads {
         val _ = figures.launch { if (!TdByteWindow.isStreaming(fileId)) cancelFetch(fileId) }
     }
 
+    private val sendCancel: suspend (Int) -> Unit = { Td.cancelDownload(it) }
+
     /** What [stopFetch] sends to TDLib; a test puts its own in. */
-    internal var cancelFetch: suspend (Int) -> Unit = { Td.cancelDownload(it) }
+    internal var cancelFetch: suspend (Int) -> Unit = sendCancel
 
     /**
      * Asks for a video to be kept.
@@ -594,9 +600,12 @@ object OfflineDownloads {
         val message = request.chatId to request.messageId
         // Another video's row holds that file now.
         if (active.value[fileId]?.request?.let { it.chatId to it.messageId != message } == true) return false
+        // A player has it open: its fetch and its bytes are not to be touched.
+        if (TdByteWindow.isStreaming(fileId)) return false
         Td.cancelDownload(fileId)
         val cached = runCatching { settings.cachedVideosNow() }.getOrNull() ?: return false
         if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
+        if (TdByteWindow.isStreaming(fileId)) return false
         Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
         return Td.localDownloadedBytes(fileId) <= 0
     }
