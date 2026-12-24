@@ -70,4 +70,25 @@ class ChatUpdatesThreadTest {
             }
         }
     }
+
+    @Test
+    fun `sources read together all listen as soon as they are collected`() {
+        val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        main.use {
+            runBlocking {
+                val sources = List(3) { MutableSharedFlow<Int>(extraBufferCapacity = 8) }
+                val got = mutableListOf<Int>()
+                val job = launch(main) {
+                    val collecting = launch(start = CoroutineStart.UNDISPATCHED) {
+                        readTogether(*sources.toTypedArray()).take(3).toList(got)
+                    }
+                    // Nothing has been dispatched since: a change posted now must not be missed.
+                    sources.forEachIndexed { at, source -> source.tryEmit(at) }
+                    collecting.join()
+                }
+                withTimeout(10_000) { job.join() }
+                assertEquals(listOf(0, 1, 2), got.sorted())
+            }
+        }
+    }
 }
