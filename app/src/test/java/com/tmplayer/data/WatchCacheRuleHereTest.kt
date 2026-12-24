@@ -42,4 +42,19 @@ class WatchCacheRuleHereTest {
         runBlocking { settings.setLowStorageMode(true) }
         assertEquals(CacheRule.OneVideo, rule())
     }
+
+    @Test
+    fun `the log says why one video is kept, and the note is told the same`() = runBlocking {
+        FormFactor.override(false)
+        org.robolectric.shadows.ShadowLog.clear()
+        assertTrue(rule() is CacheRule.WhileRoom)
+        assertTrue(said().isEmpty())
+        assertEquals(false, WatchCache.keepsOne(context, 0))
+        settings.setLowStorageMode(true)
+        assertEquals(CacheRule.OneVideo, rule())
+        assertTrue(said().single().contains("Stream mode is on"))
+        assertEquals(true, WatchCache.keepsOne(context, 0))
+    }
+
+    private fun said() = org.robolectric.shadows.ShadowLog.getLogsForTag("WatchCache").map { it.msg }
 }

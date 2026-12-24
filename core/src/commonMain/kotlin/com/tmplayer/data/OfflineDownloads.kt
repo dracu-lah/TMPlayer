@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
+import com.tmplayer.player.TdByteWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,6 +58,8 @@ object OfflineDownloads {
     /** For tests: the rows of a process that just started (none, no owner), without telling the runner. */
     internal fun resetForTest() {
         dropRows()
+        cancelFetch = sendCancel
+        playerHas = { false }
         synchronized(this) { interruptedFolders.clear() }
     }
 
@@ -322,6 +325,59 @@ object OfflineDownloads {
      */
     fun isDownloading(fileId: Int): Boolean = _active.value.containsKey(fileId)
 
+    /** Whether a row is that message's video, under whatever file id it was listed. */
+    fun holdsMessage(chatId: Long, messageId: Long): Boolean = messageId != 0L &&
+        _active.value.values.any { it.request.chatId == chatId && it.request.messageId == messageId }
+
+    /**
+     * Whether a download is pulling this file's bytes right now. Narrower than [isDownloading]: a
+     * paused, failed or waiting row asks TDLib for nothing, so a player that closes over one stops
+     * its own fetch. Never a reason to delete anything.
+     */
+    fun isFetching(fileId: Int): Boolean =
+        _active.value[fileId]?.stage.let { it == Stage.Running || it == Stage.Moving }
+
+    /**
+     * Stops the queue's fetch of [fileId]. TDLib has one fetch per file, so while a player has the
+     * file open it is left running (the player stops it on closing). Asked again right before the
+     * call, for a player that opened in between.
+     */
+    fun stopFetch(fileId: Int) {
+        if (hasPlayer(fileId)) return
+        val _ = figures.launch { if (!hasPlayer(fileId)) cancelFetch(fileId) }
+    }
+
+    /**
+     * Whether a player outside [TdByteWindow] has the file open: iOS's streams, which report to
+     * its ActiveStreams and open no window. Set by that platform; asked beside `isStreaming`.
+     */
+    @Volatile var playerHas: (Int) -> Boolean = { false }
+
+    /** The files a player is fetching whole before it plays, once per fetch. */
+    private val wholeFetches = mutableListOf<Int>()
+
+    /**
+     * Runs a player's "Download whole video first" fetch of [fileId]. It opens no window, so this is
+     * how [hasPlayer] knows of it: a Pause, Cancel or Resume on that video's row leaves it alone.
+     */
+    suspend fun <T> playerFetching(fileId: Int, fetch: suspend () -> T): T {
+        synchronized(this) { wholeFetches.add(fileId) }
+        try {
+            return fetch()
+        } finally {
+            synchronized(this) { wholeFetches.remove(fileId) }
+        }
+    }
+
+    /** A player has the file open, by any way of knowing. TDLib's one fetch of it is then the player's. */
+    fun hasPlayer(fileId: Int): Boolean =
+        TdByteWindow.isStreaming(fileId) || playerHas(fileId) || synchronized(this) { fileId in wholeFetches }
+
+    private val sendCancel: suspend (Int) -> Unit = { Td.cancelDownload(it) }
+
+    /** What [stopFetch] sends to TDLib; a test puts its own in. */
+    internal var cancelFetch: suspend (Int) -> Unit = sendCancel
+
     /**
      * Asks for a video to be kept.
      *
@@ -571,9 +627,12 @@ object OfflineDownloads {
         val message = request.chatId to request.messageId
         // Another video's row holds that file now.
         if (active.value[fileId]?.request?.let { it.chatId to it.messageId != message } == true) return false
+        // A player has it open: its fetch and its bytes are not to be touched.
+        if (playing(fileId)) return false
         Td.cancelDownload(fileId)
         val cached = runCatchingCancellable { settings.cachedVideosNow() }.getOrNull() ?: return false
         if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
+        if (playing(fileId)) return false
         Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
         return Td.localDownloadedBytes(fileId) <= 0
     }

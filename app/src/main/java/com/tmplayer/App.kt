@@ -211,6 +211,7 @@ class App : Application() {
                 .collect { (low, save) ->
                     val saving = com.tmplayer.data.MeteredPolicy.saveMobileDataInForce(save, tv)
                     com.tmplayer.player.StreamWarmup.lowStorage = { low }
+                    com.tmplayer.player.StreamWarmup.queueRead = { com.tmplayer.data.OfflineDownloads.rowsOwner == it }
                     com.tmplayer.player.StreamWarmup.allowed = { !(saving && NetworkMonitor.metered.value) }
                 }
         }

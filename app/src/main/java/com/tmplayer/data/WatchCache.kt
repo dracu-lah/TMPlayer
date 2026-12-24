@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import android.content.Context
+import android.util.Log
 
 /**
  * The videos playing left behind, on Android: [WatchCacheRules] with the one video rule, over
@@ -16,6 +17,7 @@ import android.content.Context
  * directly and never passes a browse screen.
  */
 object WatchCache {
+    private const val TAG = "WatchCache"
 
     /**
      * The one set of rules for the process, built on first use.
@@ -49,9 +51,26 @@ object WatchCache {
 
     /** A TV, and Low storage mode, keep the last video played; a phone the last few while it has room. */
     internal suspend fun ruleHere(app: Context): CacheRule {
-        if (FormFactor.isTv(app) || SettingsStore(app).lowStorageModeNow()) return CacheRule.OneVideo
-        val disk = runCatching { DiskSpace.read(app) }.getOrNull() ?: return CacheRule.OneVideo
-        return CacheRule.WhileRoom(disk.freeBytes, disk.totalBytes)
+        val (rule, whyOne) = decide(app)
+        // So that a log says why the video played before is gone.
+        if (whyOne != null) Log.i(TAG, "One played video is kept: $whyOne")
+        return rule
+    }
+
+    /** The rule, and for [CacheRule.OneVideo] the reason. */
+    private suspend fun decide(app: Context): Pair<CacheRule, String?> {
+        if (FormFactor.isTv(app)) return CacheRule.OneVideo to "this is a TV"
+        if (SettingsStore(app).lowStorageModeNow()) return CacheRule.OneVideo to "Stream mode is on"
+        val disk = runCatching { DiskSpace.read(app) }.getOrNull()
+            ?: return CacheRule.OneVideo to "the free space could not be read"
+        return CacheRule.WhileRoom(disk.freeBytes, disk.totalBytes) to null
+    }
+
+    /** Whether playing keeps only the last video here now, with [heldBytes] taken by those kept. */
+    internal suspend fun keepsOne(app: Context, heldBytes: Long): Boolean = when (val rule = decide(app).first) {
+        CacheRule.OneVideo -> true
+        is CacheRule.WhileRoom -> CacheShelf.recentCap(rule.totalBytes, rule.freeBytes, heldBytes) <= 0
+        is CacheRule.UnderCap -> false
     }
 
     /**

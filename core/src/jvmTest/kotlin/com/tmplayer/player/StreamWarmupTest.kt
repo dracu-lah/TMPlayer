@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Profile
@@ -351,6 +353,45 @@ class StreamWarmupTest {
         }
         delay(300L)
         assertEquals("profile switch must cancel in-flight DC warm-up", 2, fake.downloads.size)
+    }
+
+    @Test
+    fun `nothing is asked for before the download queue is read`() = runBlocking {
+        val fake = FakeTdCalls()
+        val dummyFile = File(dir, "dc.bin").apply { writeBytes(ByteArray(16 * 1024)) }
+        fake.files[2] = FakeEntry(2, dummyFile, 2_000_000L, remoteIdForDc(2), "AQADdc2Fresh")
+        StreamWarmup.sessionProvider = { _, _ -> fake }
+        StreamWarmup.allowed = { true }
+        StreamWarmup.queueRead = { false }
+
+        StreamWarmup.warmMediaDcsForItems(listOf(item(2, size = 2_000_000L)), delayMs = 10L)
+        StreamWarmup.warm(2, 2_000_000L)
+        StreamWarmup.awaitIdleForTest()
+        delay(3_500L)
+
+        assertEquals(0, fake.downloads.size)
+    }
+
+    @Test
+    fun `a queued video under another file id is not warmed`() = runBlocking {
+        val fake = FakeTdCalls()
+        val dummyFile = File(dir, "dc.bin").apply { writeBytes(ByteArray(16 * 1024)) }
+        fake.files[2] = FakeEntry(2, dummyFile, 2_000_000L, remoteIdForDc(2), "AQADdc2Fresh")
+        StreamWarmup.sessionProvider = { _, _ -> fake }
+        StreamWarmup.allowed = { true }
+        val wanted = item(2, size = 2_000_000L)
+        val row = DownloadRequest(
+            fileId = 99, title = "v", sizeBytes = 1, chatId = wanted.chatId, messageId = wanted.messageId,
+            chatTitle = "c", durationSec = 1, mimeType = "video/mp4", fileName = "v.mp4",
+        )
+        OfflineDownloads.note(OfflineDownloads.Progress(row, 0, 1, OfflineDownloads.Stage.Paused))
+        try {
+            StreamWarmup.warmMediaDcsForItems(listOf(wanted), delayMs = 10L)
+            StreamWarmup.awaitIdleForTest()
+            assertEquals(0, fake.downloads.size)
+        } finally {
+            OfflineDownloads.forget(99)
+        }
     }
 
     @Test

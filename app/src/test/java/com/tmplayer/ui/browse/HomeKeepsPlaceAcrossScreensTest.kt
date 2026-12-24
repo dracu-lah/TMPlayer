@@ -77,7 +77,7 @@ class HomeKeepsPlaceAcrossScreensTest {
     private fun places() = (1..8).map { "Row $it" }.mapNotNull { name -> top(name)?.takeIf { it > 0f }?.let { name to it } }
 
     /** Home over eight rows, scrolled down past its first; [carousel]: under a carousel, the first video on the phone. */
-    private fun showScrolled(carousel: Boolean): List<Pair<String, Float>> {
+    private fun showScrolled(carousel: Boolean, hint: Boolean = false): List<Pair<String, Float>> {
         FormFactor.override(false)
         Motion.reduced = true
         val rows = buildList {
@@ -110,8 +110,14 @@ class HomeKeepsPlaceAcrossScreensTest {
             }
         }
         rule.waitForIdle()
-        repeat(if (carousel) 4 else 2) {
+        repeat(if (hint) 8 else if (carousel) 4 else 2) {
             rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.35f, durationMillis = 600) }
+            rule.waitForIdle()
+        }
+        if (hint) {
+            // The card shows once the store answered: scroll on to the end under it.
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("Not now").fetchSemanticsNodes().isNotEmpty() }
+            rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.2f, durationMillis = 600) }
             rule.waitForIdle()
         }
         return places().also { assertTrue("scrolled past Row 1: $it", it.isNotEmpty() && it.first().first != "Row 1") }
@@ -136,6 +142,13 @@ class HomeKeepsPlaceAcrossScreensTest {
     @Test
     fun `Home under a carousel is where it was left after a folder's page`() {
         val seen = showScrolled(carousel = true)
+        leaveAndReturn({ screen = Screen.Folder(3) }, { screen = Screen.Chats })
+        assertEquals(seen, places())
+    }
+
+    @Test
+    fun `Home left at its very end, under a closable card, is where it was after a folder's page`() {
+        val seen = showScrolled(carousel = false, hint = true)
         leaveAndReturn({ screen = Screen.Folder(3) }, { screen = Screen.Chats })
         assertEquals(seen, places())
     }

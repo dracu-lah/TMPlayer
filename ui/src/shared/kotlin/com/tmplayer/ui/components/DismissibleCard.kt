@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -99,7 +100,11 @@ fun rememberCardDismissal(
     onDismissed: () -> Unit = {},
     refocus: FocusDirection? = FocusDirection.Up,
 ): CardDismissal {
-    val stored by settings.cardDismissed(id).collectAsState(initial = true)
+    // The last answer, saved: a page come back to draws its card in the first frame, or a list
+    // restored at its end is pulled up by the card's height. Never answered yet counts as closed.
+    var known by rememberSaveable(id) { mutableStateOf(true) }
+    val stored by settings.cardDismissed(id).collectAsState(initial = known)
+    SideEffect { known = stored }
     // Saved, so a lazy item scrolled off and back (or a rotation) stays closed before the write lands.
     var closed by rememberSaveable(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

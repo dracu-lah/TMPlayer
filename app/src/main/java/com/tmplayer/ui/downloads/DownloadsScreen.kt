@@ -1,5 +1,7 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.data.WatchCache
+import androidx.compose.material3.LocalContentColor
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
@@ -1142,10 +1144,16 @@ fun DownloadsScreen(
     // What "Auto-saved" means, once, over the list that has such a video in it.
     // Closable for good; a closed note takes no list item at all.
     val autoSavedState = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_AUTO_SAVED)
+    // What the note promises is what the rule does here: several videos kept, or only the last one.
+    var keepsOne by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(cachedRows) {
+        val held = cachedRows.sumOf { it.bytes }
+        keepsOne = withContext(Dispatchers.IO) { WatchCache.keepsOne(context, held) }
+    }
     val autoSavedNote: @Composable () -> Unit = {
         com.tmplayer.ui.components.DismissibleNote(
             com.tmplayer.data.CardIds.NOTE_AUTO_SAVED,
-            L.downloadsAutoSavedNote,
+            if (keepsOne == true) L.downloadsAutoSavedOneNote else L.downloadsAutoSavedNote,
             Modifier.padding(start = TEXT_EDGE, end = TEXT_EDGE, top = 4.dp, bottom = 4.dp),
             dismissal = autoSavedState,
         )
@@ -1207,7 +1215,7 @@ fun DownloadsScreen(
         if (everything.size > 1) {
             item(key = "sort") { sortChips() }
         }
-        if (cachedRows.isNotEmpty() && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
+        if (cachedRows.isNotEmpty() && keepsOne != null && autoSavedState.shown) item(key = "auto-note") { autoSavedNote() }
         shelf.forEach { entry ->
             when (entry) {
                 is com.tmplayer.data.DownloadShelf.Entry.Single -> {
@@ -2373,7 +2381,7 @@ internal fun DownloadCard(
                             val tint = if (entry.danger) MaterialTheme.colorScheme.error else Color.Unspecified
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(entry.label, color = tint) },
-                                leadingIcon = { Icon(entry.icon, contentDescription = null, tint = tint) },
+                                leadingIcon = { RowMenuIcon(entry.icon, entry.danger) },
                                 onClick = {
                                     menuOpen = false
                                     if (entry.danger) pendingDelete = entry.action else entry.action()
@@ -2385,6 +2393,15 @@ internal fun DownloadCard(
             }
         }
     }
+}
+
+/**
+ * A row menu entry's icon, in the menu's own colour, or the error one for a delete. Never
+ * [Color.Unspecified]: that is the default colour to a Text, and the drawing's own black to an Icon.
+ */
+@Composable
+internal fun RowMenuIcon(icon: ImageVector, danger: Boolean) {
+    Icon(icon, contentDescription = null, tint = if (danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
 }
 
 /** One line of a row's More menu. */
