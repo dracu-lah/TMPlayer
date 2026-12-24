@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.skeletonSemantics
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.bottomFade
 import com.tmplayer.ui.theme.Motion
@@ -952,7 +953,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
             ResultCardRow(group, briefs, progress, onOpenGroup, onPlayCopy, animate = shown.size <= ANIMATED_RESULTS_MAX, picking = picking)
         }
     }
-    if (state.loadingMore) item(key = "res-more", contentType = "res-note") { Note(LocalStrings.current.gridLoadingMore, spinner = true) }
+    if (state.loadingMore) item(key = "res-more", contentType = "res-note") {
+        com.tmplayer.ui.components.DetailRowSkeleton(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).skeletonSemantics(LocalStrings.current.gridLoadingMore))
+    }
     // The last page failed: said where the spinner was, with Try again, rather than the list
     // quietly stopping short (the chat grid's row, MediaGridScreen).
     if (state.moreFailed && !state.loadingMore) {

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.RowSkeletons
 import com.tmplayer.ui.components.StepList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +37,6 @@ import com.tmplayer.data.TitleHit
 import com.tmplayer.i18n.L
 import com.tmplayer.online.PosterChoice
 import com.tmplayer.online.WhereToWatch
-import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -164,10 +164,7 @@ fun WhereToWatchLines(answer: WhereToWatch?, modifier: Modifier = Modifier, text
     val s = LocalStrings.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (answer) {
-            null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IndeterminateSpinner(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text(s.searchWatchLooking, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-            }
+            null -> RowSkeletons(2, label = s.searchWatchLooking)
             is WhereToWatch.Found -> {
                 val offers = answer.offers
                 listOf(s.searchWatchStream to offers.stream, s.searchWatchFree to offers.free, s.searchWatchRent to offers.rent, s.searchWatchBuy to offers.buy)

@@ -68,7 +68,6 @@ import androidx.compose.foundation.shape.CircleShape
 import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.TmAlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import com.tmplayer.ui.components.TmDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -810,7 +809,7 @@ internal fun VideoGrid(
             if (loadingMore) {
                 item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.size(28.dp))
+                        MoreCardsSkeleton(posters.isNotEmpty())
                         footerSlow?.invoke()
                     }
                 }

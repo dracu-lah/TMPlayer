@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -249,6 +251,44 @@ fun DetailRowSkeleton(
     }
 }
 
+/**
+ * A short list on its way (sessions, search hits, the videos behind a link): [rows] rows of a name
+ * and a line of facts, with [leading]'s room at the start where the real rows have a picture.
+ * [card] draws each row on its own card, as a signed in device is drawn.
+ */
+@Composable
+fun RowSkeletons(
+    rows: Int,
+    modifier: Modifier = Modifier,
+    leading: DpSize? = null,
+    leadingShape: Shape = TmShape.Small,
+    card: Boolean = false,
+    label: String? = null,
+) {
+    val shimmer = rememberShimmer(raised = card)
+    val words = rememberSkeletonLabel(label)
+    val type = MaterialTheme.typography
+    Column(modifier.fillMaxWidth().skeletonSemantics(words), verticalArrangement = Arrangement.spacedBy(Space.X3)) {
+        repeat(rows.coerceIn(1, MAX_ROW_SKELETONS)) { index ->
+            Row(
+                if (card) {
+                    Modifier.fillMaxWidth().clip(TmShape.Large).background(Tone.surface).padding(horizontal = 14.dp, vertical = 12.dp)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+                horizontalArrangement = Arrangement.spacedBy(Space.X3),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (leading != null) SkeletonBox(shimmer, Modifier.size(leading), leadingShape)
+                Column(Modifier.weight(1f)) {
+                    TextLineSkeleton(shimmer, type.titleSmall, fraction = NAME_FRACTIONS[index.mod(NAME_FRACTIONS.size)])
+                    TextLineSkeleton(shimmer, type.bodySmall, fraction = 0.4f)
+                }
+            }
+        }
+    }
+}
+
 /** The height of a chip: Material 3's filter and assist chips, which every chip row here uses. */
 val ChipHeight: Dp = 32.dp
 
@@ -335,6 +375,8 @@ private const val BAR_SHARE = 0.62f
 
 /** More lines than any real text block has: the cap on a count from outside. */
 private const val MAX_TEXT_LINES = 8
+
+private const val MAX_ROW_SKELETONS = 12
 
 private val DETAIL_PAD = 10.dp
 private val DESKTOP_ART_GAP = 8.dp

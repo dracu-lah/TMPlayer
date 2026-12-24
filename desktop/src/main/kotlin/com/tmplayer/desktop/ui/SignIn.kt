@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -182,8 +181,8 @@ fun SignInScreen(auth: AuthState) {
 
 @Composable
 private fun Waiting(label: String) {
-    CircularProgressIndicator()
     Text(label, color = Tone.muted)
+    com.tmplayer.ui.components.RowSkeletons(3, label = label)
 }
 
 @Composable
@@ -239,7 +238,11 @@ private fun QrPane(link: String, scanned: Boolean) {
             ) {
                 val rendered = bitmap
                 if (rendered == null) {
-                    CircularProgressIndicator()
+                    // The code's own square, inside the same margin.
+                    com.tmplayer.ui.components.SkeletonBox(
+                        com.tmplayer.ui.components.rememberShimmer(),
+                        Modifier.fillMaxSize().padding(16.dp),
+                    )
                 } else {
                     Image(rendered, contentDescription = s.signinQrLabel, modifier = Modifier.fillMaxSize().padding(16.dp))
                 }
