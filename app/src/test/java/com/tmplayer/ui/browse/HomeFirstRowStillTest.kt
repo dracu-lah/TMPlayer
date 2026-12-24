@@ -165,7 +165,7 @@ class HomeFirstRowStillTest {
         var downs = 0
         while (headingBottom() > 0f && downs < 4) { press(Key.DirectionDown); downs++ }
         assertTrue("the heading scrolled off with the carousel after $downs Down, bottom ${headingBottom()}", headingBottom() <= 0f)
-        // Up from the first row: scrollToItem(0) and FEATURED_KEY in `held` bring the carousel and its heading back whole.
+        // Up from the first row: the list goes back to its very top, the carousel and its heading whole.
         press(Key.DirectionUp)
         if (headingBottom() <= 0f) press(Key.DirectionUp)
         rule.onNodeWithText("Page heading").assertIsDisplayed()
