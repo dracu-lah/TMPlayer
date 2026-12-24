@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -159,6 +162,14 @@ class FolderScreenTest {
     }
 
     @Test
+    fun theVideosStartThePagesGapUnderTheButtons() {
+        show(page(3))
+        val pills = rule.onNodeWithTag(FOLDER_PLAY_TAG).getUnclippedBoundsInRoot()
+        val card = rule.onAllNodes(hasText("Sample clip", substring = true))[0].getUnclippedBoundsInRoot()
+        assertTrue("$pills then $card", card.top - pills.bottom >= 12.dp)
+    }
+
+    @Test
     fun theSearchPill_opensSearch() {
         show(page(12))
         repeat(4) { press(Key.DirectionRight) }
@@ -194,6 +205,8 @@ class FolderScreenTest {
     }
 
     @Test fun pictureTv() = picture("tv", tv = true)
+
+    @Test fun pictureTv13() = picture("tv-font1.3", tv = true, fontScale = 1.3f)
 
     @Test fun pictureTvLarge() = picture("tv-font2", tv = true, fontScale = 2f)
 

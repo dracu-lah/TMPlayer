@@ -359,8 +359,8 @@ class FolderViewModel(
     }
 
     private fun keep(items: List<MediaItem>): List<MediaItem> {
-        val (min, max) = sizes ?: return items
-        return SplitPieces.join(items).filter { SizeFilter.matches(it.sizeBytes, min, max) }
+        val (min, max) = sizes ?: return FolderFeed.cards(items)
+        return FolderFeed.cards(SplitPieces.join(items).filter { SizeFilter.matches(it.sizeBytes, min, max) })
     }
 
     companion object {

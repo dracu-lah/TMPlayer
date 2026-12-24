@@ -72,6 +72,24 @@ class FolderViewModelTest {
     private fun page(body: suspend TestScope.() -> Unit) = runTest(dispatcher) { body() }
 
     @Test
+    fun `the versions of a video are one card and Play newest counts them once`() = page {
+        fun version(chatId: Long, id: Long, date: Int, quality: String) = video(chatId, id, date)
+            .copy(title = "Harbour Lights 2024 $quality", fileName = "Harbour.Lights.2024.$quality.mkv", sizeBytes = (400L + id) * 1024 * 1024)
+        val source = Fake(
+            mapOf(1L to listOf(version(1, 3, 300, "1080p"), version(1, 2, 200, "720p")), 2L to listOf(version(2, 1, 100, "480p"))),
+            listOf(1L, 2L),
+        )
+        val model = model(source)
+        advanceUntilIdle()
+        val card = model.state.value.videos.single()
+        assertEquals(3, card.versions.size)
+        assertEquals(card, model.state.value.playNewest { false })
+        model.wantChat(1L)
+        advanceUntilIdle()
+        assertEquals(1, model.state.value.chatVideos.getValue(1L).size)
+    }
+
+    @Test
     fun `an empty folder says so and reads nothing`() = page {
         val source = Fake(emptyMap(), emptyList())
         val model = model(source)
