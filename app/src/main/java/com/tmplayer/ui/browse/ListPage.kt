@@ -46,14 +46,20 @@ import com.tmplayer.ui.theme.Tv
 
 /**
  * Asks the browse screen to open "Your lists" (M10), from the account menu, which stands on every
- * page: History is gone to as usual and the lists' page opens over it.
+ * page. Where the browse screen is showing, the lists' page opens over the tab already there, so Back
+ * lands where the viewer was; from a page without it, History is gone to first.
  */
 object ListsPageRequest {
     private val asked = kotlinx.coroutines.flow.MutableStateFlow(false)
     val pending: kotlinx.coroutines.flow.StateFlow<Boolean> get() = asked
 
-    fun ask() {
+    /** The browse screens composed now. */
+    internal var hosts = 0
+
+    /** [goToBrowse] is taken only when no browse screen is there to open the page. */
+    fun open(goToBrowse: () -> Unit) {
         asked.value = true
+        if (hosts == 0) goToBrowse()
     }
 
     fun taken() {
