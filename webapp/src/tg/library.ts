@@ -4,7 +4,7 @@
 // gets the kept answer.
 import type { Message, TelegramClient } from '@mtcute/web'
 import { rules, type Rules, type Shelf, type ShelfTile, type Video } from '../rules'
-import { chatProtects, itemOf, photosAmong, rawOf, thumbnails, videoId } from './media'
+import { chatProtects, itemOf, mediaOf, photosAmong, rawOf, thumbnails, videoId } from './media'
 import { forgetChatTitles, noteChatTitle } from './hints'
 import { forgetSponsored, loadSponsored } from './sponsored'
 import { tally } from '../ui/searchTally'
@@ -229,8 +229,8 @@ async function albumPhotosFor(tg: TelegramClient, r: Rules, s: ChatState, messag
         if (Date.now() - (s.albumsWithout.get(album) ?? -Infinity) < ALBUM_RETRY_MS) continue
         const raw = rawOf(msg, s.protected)
         const v = raw ? r.video(raw) : null
-        const m = msg.media
-        const framed = !!m && (m.type === 'video' || m.type === 'document') && m.thumbnails.length > 0
+        const m = mediaOf(msg)
+        const framed = !!m && m.thumbnails.length > 0
         if (v && r.wantsAlbum(v, framed)) anchors.set(album, msg)
     }
     let reads = 0
@@ -907,8 +907,7 @@ async function spelledAcross(
         ),
     )
     const found = answers.flat().filter((msg) => {
-        const m = msg.media
-        const name = m && (m.type === 'video' || m.type === 'document') ? (m.fileName ?? '') : ''
+        const name = mediaOf(msg)?.fileName ?? ''
         return r.chatSearchMatches(`${name} ${msg.text ?? ''}`, query)
     })
     // Of a video hit's album only the photo is wanted (its caption and picture).

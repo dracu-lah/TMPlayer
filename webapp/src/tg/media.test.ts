@@ -76,3 +76,53 @@ test('a plain post and garbage restriction data are not 18+', () => {
     }
     assert.equal(toItem(message(playable))?.sensitive, undefined)
 })
+
+// A rich message and a poll carry their videos inside, not as the message's own media: the first
+// one is listed like any other video (tg-edge-cases E6).
+const rawDoc = (id: number, name = `Clip${id}.mp4`) => ({
+    _: 'document', id, accessHash: id, fileReference: new Uint8Array(), dcId: 2, size: 1000, mimeType: 'video/mp4', date: 0,
+    attributes: [{ _: 'documentAttributeVideo', duration: 60, w: 1280, h: 720 }, { _: 'documentAttributeFilename', fileName: name }],
+})
+const rawMedia = (id: number) => ({ _: 'messageMediaDocument', document: rawDoc(id) })
+const video_ = (videoId: number) => ({ _: 'pageBlockVideo', videoId, caption: {} })
+
+const rich = (blocks: unknown[], ids: number[], extra: Record<string, unknown> = {}) => {
+    const msg = message(null) as unknown as { raw: unknown }
+    msg.raw = { _: 'message', richMessage: { _: 'richMessage', blocks, photos: [], documents: ids.map((i) => rawDoc(i)) }, ...extra }
+    return msg as unknown as Message
+}
+
+const poll = (attached: number | null, ...answers: (number | null)[]) => {
+    const msg = message({ type: 'poll' }) as unknown as { raw: unknown }
+    msg.raw = {
+        _: 'message',
+        media: {
+            _: 'messageMediaPoll',
+            poll: { _: 'poll', answers: answers.map((a) => ({ _: 'pollAnswer', ...(a ? { media: rawMedia(a) } : {}) })) },
+            ...(attached ? { attachedMedia: rawMedia(attached) } : {}),
+        },
+    }
+    return msg as unknown as Message
+}
+
+test("a rich message lists its first video, nested too", () => {
+    assert.equal(rawOf(rich([video_(11), video_(12)], [12, 11]), false)?.fileName, 'Clip11.mp4')
+    const nested = { _: 'pageBlockDetails', blocks: [{ _: 'pageBlockList', items: [{ _: 'pageListItemBlocks', blocks: [{ _: 'pageBlockCover', cover: video_(21) }] }] }] }
+    assert.equal(rawOf(rich([nested, video_(22)], [21, 22]), false)?.fileName, 'Clip21.mp4')
+    assert.equal(rawOf(rich([video_(11)], [11], { noforwards: true }), false)?.canBeSaved, false)
+})
+
+test("a poll lists the question's video, else an answer's", () => {
+    assert.equal(rawOf(poll(41, 42), false)?.fileName, 'Clip41.mp4')
+    assert.equal(rawOf(poll(null, null, 42, 43), false)?.fileName, 'Clip42.mp4')
+    assert.equal(rawOf(poll(null, null), false), null)
+})
+
+test('a rich message with no video, a missing file, garbage or endless nesting is skipped', () => {
+    let deep: unknown = video_(31)
+    for (let i = 0; i < 5000; i++) deep = { _: 'pageBlockCollage', items: [deep] }
+    for (const blocks of [[], [video_(99)], [null], ['x'], [{ _: 'pageBlockCollage', items: 5 }], [deep]]) {
+        assert.equal(rawOf(rich(blocks, [31]), false), null)
+    }
+    assert.equal(rawOf(message({ type: 'something new' }), false), null)
+})
