@@ -153,7 +153,7 @@ fun LibraryChipPopover(result: LibraryResult, query: LibraryQuery, onQuery: (Lib
     val s = LocalStrings.current
     LibraryChipMenu.Group.entries.forEach { group ->
         val anchor = menu.anchors.getValue(group)
-        // -1 and "" stand for "Any": the popover's values are never null.
+        // "" stands for "Any": the popover's values are never null.
         val choices: List<PopoverChoice<String>> = remember(group, result, query, s) {
             val any = PopoverChoice("", s.gridFilterAny)
             when (group) {
