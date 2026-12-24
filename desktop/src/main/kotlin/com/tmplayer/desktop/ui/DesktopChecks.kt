@@ -14,6 +14,8 @@ import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.Td
 import com.tmplayer.data.UpdateAlerts
 import com.tmplayer.data.Updates
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.DesktopPaths
 import com.tmplayer.desktop.os.DesktopNotices
 import com.tmplayer.desktop.os.DesktopTransferNotifier
@@ -44,7 +46,7 @@ fun DesktopChecks(state: ShellState) {
     LaunchedEffect(state) {
         delay(FIRST_AFTER_MS)
         while (true) {
-            runCatching { checkOnce(state) }.onFailure { Logger.w(TAG, "check failed: ${it.message}") }
+            runCatchingCancellable { checkOnce(state) }.onFailure { Logger.w(TAG, "check failed: ${it.message}") }
             delay(EVERY_MS)
         }
     }
@@ -152,7 +154,7 @@ private suspend fun askForSupport(state: ShellState, notices: DesktopNotices, ru
                     Background.scope.launch {
                         if (SupportReminder.mayLinkOut()) {
                             OpenExternal.browse(About.SOURCE)
-                            val _ = runCatching { state.settings.markSupportStarred() }
+                            val _ = runCatchingCancellable { state.settings.markSupportStarred() }.logFailure("DesktopChecks", "settings.markSupportStarred")
                         }
                     }
                 },

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import android.content.Context
 import android.content.Intent
@@ -64,6 +65,7 @@ import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,9 +89,9 @@ internal fun rememberSaveLogs(say: (String) -> Unit): () -> Unit {
         if (uri != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
-                    runCatching {
+                    runCatchingCancellable {
                         val text = logReport(context)
-                        context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                        (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No stream to write to")).use { it.write(text.toByteArray()) }
                     }.onFailure { Logger.w(TAG, "Logs not written", it) }.isSuccess
                 }
                 say(if (saved) L.logsSaved else L.logsFailed)
@@ -104,7 +106,7 @@ internal fun rememberSaveLogs(say: (String) -> Unit): () -> Unit {
         if (picked == null || picked.isFailure) {
             scope.launch {
                 val place = withContext(Dispatchers.IO) {
-                    runCatching { SharedDownloads.write(context, name, logReport(context), MIME) }
+                    runCatchingCancellable { SharedDownloads.write(context, name, logReport(context), MIME) }
                         .onFailure { Logger.w(TAG, "Logs not written to Download", it) }
                         .getOrNull()
                 }
@@ -144,14 +146,14 @@ fun rememberSendLogs(): () -> Unit {
                 val name = LogExport.fileName()
                 if (tv) {
                     val place = withContext(Dispatchers.IO) {
-                        runCatching { SharedDownloads.write(context, name, logReport(context), MIME) }
+                        runCatchingCancellable { SharedDownloads.write(context, name, logReport(context), MIME) }
                             .onFailure { Logger.w(TAG, "Logs not written to Download", it) }
                             .getOrNull()
                     }
                     if (place != null) savedTo = place else toast(L.logsFailed, ToastKind.Error, byPress = true)
                 } else {
                     val file = withContext(Dispatchers.IO) {
-                        runCatching { shareableLogFile(context, name) }
+                        runCatchingCancellable { shareableLogFile(context, name) }
                             .onFailure { Logger.w(TAG, "Logs not written for sharing", it) }
                             .getOrNull()
                     }

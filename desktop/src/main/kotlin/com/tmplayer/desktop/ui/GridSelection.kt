@@ -40,6 +40,8 @@ import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.DesktopPaths
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.rememberToast
@@ -203,7 +205,7 @@ internal fun SelectionBar(
                     }
                 } else {
                     com.tmplayer.platform.Background.scope.launch {
-                        runCatching { com.tmplayer.data.HistoryEdits.markManyUnwatched(state.watched, chosen) }
+                        runCatchingCancellable { com.tmplayer.data.HistoryEdits.markManyUnwatched(state.watched, chosen) }
                             .onFailure { toast(com.tmplayer.data.Failures.humanise(it)) }
                     }
                 }
@@ -255,7 +257,7 @@ private suspend fun offerLowStorage(
     candidates: List<CacheShelf.Candidate>,
     batch: CacheShelf.Batch,
 ) {
-    if (runCatching { settings.lowStorageModeNow() }.getOrDefault(true)) return
+    if (runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(true)) return
     val refused = candidates.indices.firstOrNull { it !in batch.fits && it !in batch.alreadyHere } ?: return
     val candidate = candidates[refused]
     val plan = CacheShelf.plan(
@@ -292,17 +294,17 @@ internal suspend fun downloadSelected(
         CacheShelf.Candidate(
             fileId = item.fileId,
             sizeBytes = item.sizeBytes,
-            partialBytes = runCatching { Td.localDownloadedBytes(item.fileId) }.getOrDefault(0L),
+            partialBytes = runCatchingCancellable { Td.localDownloadedBytes(item.fileId) }.getOrDefault(0L),
             alreadyHere = item.onDevice,
         )
     }
-    val records = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+    val records = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
     // The plan deletes by these ids, so only proven ones are offered to it.
     // All asked at once: offline each question runs to its time limit, and one after another adds them up.
     val owners = coroutineScope {
         records.map { record ->
             async {
-                runCatching { Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes) }
+                runCatchingCancellable { Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes) }
                     .getOrNull()?.let { it to record }
             }
         }.awaitAll().filterNotNull().toMap()
@@ -310,12 +312,12 @@ internal suspend fun downloadSelected(
     // The wait can outlast the profile: its videos are neither deleted nor queued for another.
     if (!OwnedSessions.mayAct(owner)) return null
     val held = owners.map { (id, record) ->
-        CacheShelf.Held(id, runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L), record.updatedAt)
+        CacheShelf.Held(id, runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L), record.updatedAt)
     }
     val batch = CacheShelf.planBatch(candidates, held, DesktopPaths.disk().freeBytes)
     for (id in batch.reclaimFileIds) {
-        val _ = runCatching { Td.deleteFile(id) }
-        val _ = owners[id]?.let { runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
+        val _ = runCatchingCancellable { Td.deleteFile(id) }.logFailure("GridSelection", "deleteFile")
+        val _ = owners[id]?.let { runCatchingCancellable { settings.forgetCachedVideo(it.chatId, it.messageId) }.logFailure("GridSelection", "settings.forgetCachedVideo") }
     }
     val starting = (batch.alreadyHere + batch.fits).sorted().map { wanted[it] }
     starting.forEach { OfflineDownloads.start(runner, it, chatTitle) }

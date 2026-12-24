@@ -12,6 +12,7 @@ import com.tmplayer.data.GoneVideos
 import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.Translator
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CancellationException
@@ -124,7 +125,7 @@ object ContinueWidgetFollower {
             // A video this session learnt is gone is skipped unless the viewer downloaded it.
             val gone = records.filter { GoneVideos.reasonFor(it.chatId, it.messageId) != null }
                 .mapTo(HashSet()) { "${it.chatId}:${it.messageId}" }
-            val downloaded = if (gone.isEmpty()) emptySet() else runCatching { LocalDownloads.presentIds(store) }.getOrDefault(emptySet())
+            val downloaded = if (gone.isEmpty()) emptySet() else runCatchingCancellable { LocalDownloads.presentIds(store) }.getOrDefault(emptySet())
             ContinueWidget.decide(
                 account = who,
                 locked = ContinueWidget.lockedBy(lock, profileLocked),
@@ -158,7 +159,7 @@ object ContinueWidgetFollower {
 
     /** Draws [tile], and when it is a video with no picture yet, fetches the picture and draws again. */
     private suspend fun publish(context: Context, tile: Tile) {
-        runCatching {
+        runCatchingCancellable {
             useLanguage(context)
             render(context, tile)
             if (tile is Tile.Video && WidgetArt.fileFor(context, tile.video) == null && WidgetArt.prepare(context, tile.video)) {
@@ -169,7 +170,7 @@ object ContinueWidgetFollower {
 
     /** The in-app language, in force before any text is built: a cold start has not applied it yet. */
     private suspend fun useLanguage(context: Context) {
-        val _ = runCatching { Translator.select(settings(context).language.first(), AppLocales.system(context)) }
+        val _ = runCatchingCancellable { Translator.select(settings(context).language.first(), AppLocales.system(context)) }
     }
 
     /** Every widget gets the tile, in the layout its own size asks for. */

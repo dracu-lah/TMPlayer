@@ -15,6 +15,7 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.TvChannels
 import com.tmplayer.data.TvChannelsPublisher
 import com.tmplayer.data.WatchPoint
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -93,7 +94,7 @@ fun TvHomeChannels(
         if (!signedIn) return@LaunchedEffect
         delay(SETTLE_MS)
         while (com.tmplayer.data.WatchCache.anyPlaying()) delay(PLAYING_RECHECK_MS)
-        val _ = runCatching { com.tmplayer.data.WatchNextPublisher.fillMissingArt(context) }
+        val _ = runCatchingCancellable { com.tmplayer.data.WatchNextPublisher.fillMissingArt(context) }
     }
 
     // Off empties the channels rather than deleting them. The launcher hides an empty channel, and

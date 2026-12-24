@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.FastScroller
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -275,9 +277,9 @@ internal fun BoxScope.SearchPalette(
     // change, and a Clear filters chip shows whenever one is on. Esc and two minutes away clear the
     // words and the order, never the filters.
     LaunchedEffect(search) {
-        val kept = runCatching { state.settings.searchFilters.first() }.getOrNull()
+        val kept = runCatchingCancellable { state.settings.searchFilters.first() }.getOrNull()
         if (kept != null) search.restoreFilters(kept)
-        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { state.settings.setSearchFilters(chosen) } } }
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatchingCancellable { state.settings.setSearchFilters(chosen) }.logFailure("SearchPalette", "settings.setSearchFilters") } }
     }
     // Esc (and Back) empties the field first, with its order, and closes on an empty one.
     fun clearAll() {

@@ -105,7 +105,7 @@ object StorageLedger {
      */
     suspend fun clearPictures(): Long = withContext(Dispatchers.IO) {
         freedBy({ bytesIn(tdRoots(), CLEARED_DIRECTORIES) + ownPictures() }) {
-            val _ = runCatching { Td.clearPicturesAndPreviews() }
+            val _ = runCatchingCancellable { Td.clearPicturesAndPreviews() }
             val _ = runCatching { com.tmplayer.online.OnlineMetadata.current?.purgeImages() }
             val _ = runCatching { HomeThumbs.clearAll() }
             val _ = runCatching { PreviewStore.clearAll() }

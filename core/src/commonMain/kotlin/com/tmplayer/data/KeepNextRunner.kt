@@ -116,7 +116,7 @@ class KeepNextRunner(private val host: Host) {
 
     private suspend fun once(): Summary {
         val owner = host.stamp
-        val shows = runCatching { host.shows() }.getOrElse {
+        val shows = runCatchingCancellable { host.shows() }.getOrElse {
             if (it is CancellationException) throw it
             host.log("Keep next: the shows could not be read (${it::class.simpleName})")
             return Summary()
@@ -140,12 +140,12 @@ class KeepNextRunner(private val host: Host) {
                 break
             }
             done++
-            val listed = runCatching { host.episodes(show) }.getOrElse {
+            val listed = runCatchingCancellable { host.episodes(show) }.getOrElse {
                 if (it is CancellationException) throw it
                 host.log("Keep next: show ${show.id.hashCode()} could not be read (${it::class.simpleName})")
                 null
             } ?: continue
-            val conditions = runCatching { host.conditions() }.getOrElse {
+            val conditions = runCatchingCancellable { host.conditions() }.getOrElse {
                 if (it is CancellationException) throw it
                 Conditions(freeBytes = 0L, metered = true)
             }
@@ -169,7 +169,7 @@ class KeepNextRunner(private val host: Host) {
                         stopped = Stop.Switched
                         break
                     }
-                    val result = runCatching { host.queue(show, listed.title, wanted) }
+                    val result = runCatchingCancellable { host.queue(show, listed.title, wanted) }
                     val error = result.exceptionOrNull()
                     if (error is CancellationException) throw error
                     if (error == null) {

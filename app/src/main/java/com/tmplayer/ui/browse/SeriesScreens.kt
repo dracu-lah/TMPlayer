@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.TopMessageHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -161,7 +163,7 @@ internal fun SeriesOpened(
     // from, as the video page's Start over does.
     val startOver: (MediaItem) -> Unit = { item ->
         scope.launch {
-            val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+            val _ = runCatchingCancellable { settings.clearResumePosition(item.chatId, item.messageId, item) }.logFailure("SeriesScreens", "settings.clearResumePosition")
             onPlay(item)
         }
     }
@@ -184,7 +186,7 @@ internal fun SeriesOpened(
         val show = com.tmplayer.data.KeepNextShow(keepChat, whole.key)
         KeepNextSwitch(on = show in keepShows) { on ->
             scope.launch {
-                val _ = runCatching { settings.setKeepNext(show, on) }
+                val _ = runCatchingCancellable { settings.setKeepNext(show, on) }.logFailure("SeriesScreens", "settings.setKeepNext")
                 if (on) {
                     com.tmplayer.ui.components.showMessage(context, com.tmplayer.i18n.L.downloadsKeepNextDetail)
                     KeepNextDownloads.ask()
@@ -198,7 +200,7 @@ internal fun SeriesOpened(
     val picks by remember(settings) { settings.copyPicks }.collectAsStateWithLifecycle(initialValue = emptyMap())
     val shownSeries = remember(whole, groupVersions) { if (groupVersions) whole else com.tmplayer.data.EpisodeVersions.ungrouped(whole) }
     val versionChoice = if (groupVersions) {
-        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { settings.setCopyPick(copy) } } } }
+        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatchingCancellable { settings.setCopyPick(copy) }.logFailure("SeriesScreens", "settings.setCopyPick") } } }
     } else {
         null
     }
@@ -220,7 +222,7 @@ internal fun SeriesOpened(
                 val app = context.applicationContext
                 fixing = false
                 App.backgroundScope.launch {
-                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle?.ifBlank { null }) }.getOrNull()
+                    val fault = runCatchingCancellable { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle?.ifBlank { null }) }.getOrNull()
                     if (fault != null) {
                         withContext(Dispatchers.Main) {
                             com.tmplayer.ui.components.showMessage(app, strings.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, strings)))

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
 import com.tmplayer.ui.components.Micro
@@ -439,7 +440,7 @@ fun MediaGridScreen(
         layout = layout,
         onLayout = { picked ->
             sorting = false
-            if (picked != layout) recentScope.launch { val _ = runCatching { recentStore.setVideoLayout(picked) } }
+            if (picked != layout) recentScope.launch { val _ = runCatchingCancellable { recentStore.setVideoLayout(picked) } }
         },
         onSort = { picked ->
             sorting = false
@@ -492,13 +493,13 @@ fun MediaGridScreen(
                 showAllThisVisit = false
             } else {
                 showAllThisVisit = false
-                recentScope.launch { val _ = runCatching { recentStore.setHideSmallClips(on) } }
+                recentScope.launch { val _ = runCatchingCancellable { recentStore.setHideSmallClips(on) } }
             }
         },
         customLimits = if (SizeFilter.hasCustomLimits(minSizeBytes, maxSizeBytes)) SizeFilter.describe(minSizeBytes, maxSizeBytes) else null,
         onResetLimits = {
             showAllThisVisit = false
-            recentScope.launch { val _ = runCatching { recentStore.resetSizeLimits() } }
+            recentScope.launch { val _ = runCatchingCancellable { recentStore.resetSizeLimits() } }
         },
     )
     // Small videos left out by "Hide small clips", said by the row that ends the grid and, for a
