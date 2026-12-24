@@ -45,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -88,8 +89,13 @@ class AddChatsOfferTest {
         }
     }
 
+    private val opened = mutableListOf<ActivityController<ComponentActivity>>()
+
     @After
     fun tearDown() {
+        // A screen left up with a spinner keeps drawing into the next test, whose clock never settles.
+        opened.forEach { it.pause().stop().destroy() }
+        opened.clear()
         FormFactor.override(false)
         FolderBooks.clear()
         idle()
@@ -130,7 +136,9 @@ class AddChatsOfferTest {
         }
         FormFactor.override(tv)
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        opened += controller
+        val activity = controller.get()
         activity.window.decorView.dispatchWindowFocusChanged(true)
         activity.setContent {
             val density = LocalDensity.current
