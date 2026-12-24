@@ -247,7 +247,13 @@ class FolderScreenTest {
             com.tmplayer.data.FolderBook(listOf(com.tmplayer.data.BookFolder(ChatFolderSummary(1, "Recipes"), listOf(1L, 2L, 3L))), 7)
         }
         try {
-            rule.waitUntil(5_000) { com.tmplayer.data.AddedChats.ids.value == setOf(9L) }
+            // The process follows the store an earlier test's app opened, so its first answer can
+            // still land after the one set above and undo it: set until it holds.
+            rule.waitUntil(5_000) {
+                val held = com.tmplayer.data.AddedChats.ids.value == setOf(9L)
+                if (!held) com.tmplayer.data.AddedChats.set(choice)
+                held
+            }
             show(page(0).copy(chats = emptyList()))
             rule.onNode(hasText("No videos yet")).assertDoesNotExist()
             assertFocused("Add folder")

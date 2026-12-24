@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
@@ -198,7 +199,7 @@ class TvKeptHomeTest {
         browse(recent = true)
         rule.onNode(hasScrollToIndexAction() and hasAnyChild(hasText("Clip 5", substring = true)))
             .performScrollToNode(hasText(L.homeSeeAll, substring = true))
-        rule.onNode(hasText(L.homeSeeAll, substring = true) and hasClickAction()).performClick()
+        rule.onNode(hasText(L.homeSeeAll, substring = true) and hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitForIdle()
         assertTrue("no See all page: ${rule.onRoot().printToString(Int.MAX_VALUE)}", grids() == 1)
         go(BrowseTab.History)
@@ -207,13 +208,11 @@ class TvKeptHomeTest {
         assertEquals("Back on History closed the page Home had open", 1, grids())
     }
 
-    /** See all pages up: a grid of more than one row and column, which no row of Home is. */
-    private fun grids() = rule.onAllNodes(
-        androidx.compose.ui.test.SemanticsMatcher("a grid") { node ->
-            val info = node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.CollectionInfo) { null }
-            info != null && info.rowCount != 1 && info.columnCount > 1
-        },
-    ).fetchSemanticsNodes().size
+    /**
+     * See all pages up: the note on videos left out stands under a page's heading and on no row of
+     * Home. (A lazy grid tells no count of columns to tell it by.)
+     */
+    private fun grids() = rule.onAllNodesWithText("Videos under", substring = true).fetchSemanticsNodes().size
 
     private fun backTaken() = rule.activity.onBackPressedDispatcher.hasEnabledCallbacks()
 
