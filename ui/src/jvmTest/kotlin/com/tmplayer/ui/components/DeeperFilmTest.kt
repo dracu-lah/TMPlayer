@@ -31,6 +31,7 @@ import java.io.File
 import javax.imageio.ImageIO
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -83,6 +84,14 @@ class DeeperFilmTest {
         }
     }
 
+    /** The first frame after Back is the slow one (the window lets go, Home takes the focus): the close waits for it. */
+    @Test
+    fun aSlowFrameDoesNotSwallowTheClose() {
+        film(Effects.Full, closeFrames = listOf(16, 120)) { _, _, _, _ ->
+            assertTrue("${state!!.openProgress} open after the slow frame", state!!.openProgress > 0.6f)
+        }
+    }
+
     @Test
     fun filmstrips() {
         if (System.getenv("WRITE_SHOTS") != "1") return
@@ -96,7 +105,9 @@ class DeeperFilmTest {
         }
     }
 
-    private fun film(level: Effects, use: (ByteArray, List<ByteArray>, ByteArray, List<ByteArray>) -> Unit) {
+    private val evenly = List(7) { if (it == 0) 16L else 32L }
+
+    private fun film(level: Effects, closeFrames: List<Long> = evenly, use: (ByteArray, List<ByteArray>, ByteArray, List<ByteArray>) -> Unit) {
         val card = Rect(40f, 360f, 340f, 532f)
         Motion.level = level
         open = false
@@ -115,7 +126,7 @@ class DeeperFilmTest {
         repeat(40) { frame() }
         val rest = frame()
         state!!.requestClose()
-        val closing = List(7) { frame(if (it == 0) 16 else 32) }
+        val closing = closeFrames.map(::frame)
         use(before, opening, rest, closing)
         scene.close()
     }

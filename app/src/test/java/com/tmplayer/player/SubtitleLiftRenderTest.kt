@@ -57,7 +57,11 @@ class SubtitleLiftRenderTest {
     @After
     fun tearDown() = FormFactor.override(false)
 
-    private class Shot(val textBottom: Int, val rowTop: Int, val lift: Int, val hidden: Boolean, val gap: Int)
+    private class Shot(
+        val textBottom: Int, val rowTop: Int, val lift: Int, val hidden: Boolean, val gap: Int,
+        /** The foot of Pause and the 10 s buttons, and the top of the lines as written: one that wraps stands higher. */
+        val discFoot: Int, val textTop: Int,
+    )
 
     /** [bandShare]: how much of the screen's height the picture takes, centred (portrait letterbox). */
     private fun shot(
@@ -112,9 +116,11 @@ class SubtitleLiftRenderTest {
         repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
 
         val cluster = root.findViewById<View>(R.id.controls_cluster)
-        val gap = (8 * root.resources.displayMetrics.density).toInt()
+        val density = root.resources.displayMetrics.density
+        val gap = (SubtitleLift.BAR_GAP_DP * density).toInt()
         val textBottom = SubtitleLift.textBottom(root, subtitles, bottomFraction)
-        val rowTop = checkNotNull(SubtitleLift.rowTop(root, cluster))
+        val bar = root.findViewById<View>(R.id.controls_timebar)
+        val rowTop = checkNotNull(SubtitleLift.barTop(root, bar, cluster, (SubtitleLift.BAR_REACH_DP * density).toInt()))
         val place = SubtitleLift.place(true, false, textBottom, rowTop, room = null, gap = gap, tv = false)
         val dir = File("../build/device-test/review").absoluteFile.apply { mkdirs() }
         fun picture(file: String) {
@@ -126,7 +132,15 @@ class SubtitleLiftRenderTest {
         picture("subtitle-lift-$name-before.png")
         subtitles.translationY = -place.lift.toFloat()
         picture("subtitle-lift-$name.png")
-        return Shot(textBottom, rowTop, place.lift, place.hidden, gap)
+        val origin = IntArray(2).also(root::getLocationInWindow)
+        val discFoot = listOf(R.id.center_play_pause, R.id.center_seek_back_frame, R.id.center_seek_forward_frame).maxOf { id ->
+            val disc = root.findViewById<View>(id)
+            val at = IntArray(2).also(disc::getLocationInWindow)
+            if (disc.visibility == View.VISIBLE) at[1] - origin[1] + disc.height else 0
+        }
+        val textHeight = if (bandShare < 1f) subtitles.layoutParams.height * 0.1f else root.height * fraction
+        val textTop = (textBottom - place.lift - textHeight * LINE * lines.split("\n").size).toInt()
+        return Shot(textBottom, rowTop, place.lift, place.hidden, gap, discFoot, textTop)
     }
 
     private fun assertClear(shot: Shot) {
@@ -134,9 +148,26 @@ class SubtitleLiftRenderTest {
         assertEquals(false, shot.hidden)
     }
 
+    private fun assertUnderTheDiscs(shot: Shot) {
+        assertClear(shot)
+        assertTrue("lines start at ${shot.textTop}, the buttons end at ${shot.discFoot}", shot.textTop >= shot.discFoot)
+    }
+
     @Test
     @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
-    fun landscapeTwoLines() = assertClear(shot("land"))
+    fun landscapeTwoLines() = assertUnderTheDiscs(shot("land"))
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
+    fun landscapeOneBigLine() = assertUnderTheDiscs(shot("land-big-one", fraction = 0.09f, lines = "One big line of the dialogue"))
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
+    fun landscapeThreeLines() = assertClear(shot("land-three", lines = THREE))
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-night-xhdpi")
+    fun uprightThreeBigLines() = assertClear(shot("port-big-three", fraction = 0.09f, lines = THREE))
 
     @Test
     @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
@@ -148,7 +179,7 @@ class SubtitleLiftRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-night-xhdpi")
-    fun uprightFullHeightVideo() = assertClear(shot("port-full"))
+    fun uprightFullHeightVideo() = assertUnderTheDiscs(shot("port-full"))
 
     @Test
     @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-night-xhdpi")
@@ -161,5 +192,10 @@ class SubtitleLiftRenderTest {
     @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
     fun aPositionAlreadyClearStaysStill() {
         assertEquals(0, shot("land-high", bottomFraction = 0.5f).lift)
+    }
+
+    private companion object {
+        const val LINE = 1.2f
+        const val THREE = "A first line of the dialogue\nand a second one under it\nand a third"
     }
 }

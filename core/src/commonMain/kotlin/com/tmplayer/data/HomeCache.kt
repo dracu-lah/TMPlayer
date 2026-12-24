@@ -859,7 +859,7 @@ object HomeCache {
             val mini = readBytes(MAX_MINI_BYTES)
             val date = readInt()
             val fileName = readString()
-            val localityName = readString(64)
+            readString(64)
             val canBeSaved = readBoolean()
             val caption = readString()
             val width = readInt()
@@ -881,7 +881,6 @@ object HomeCache {
             val pieces = if (piecesCount == 0) emptyList() else List(piecesCount) { readMediaItem(keepIds, depth + 1) }
             val rawLargeCoverId = if (largeCovers) readInt() else 0
 
-            val locality = MediaItem.Locality.entries.firstOrNull { it.name == localityName } ?: MediaItem.Locality.Remote
             val pictureKey = rawThumbKey.takeIf(HomeThumbs::validKey).orEmpty()
             return MediaItem(
                 chatId = chatId,
@@ -895,8 +894,9 @@ object HomeCache {
                 miniThumbnail = mini,
                 date = date,
                 fileName = fileName,
-                onDevice = locality != MediaItem.Locality.Remote,
-                locality = locality,
+                // Not what was written down: a copy may be gone since, so no badge until
+                // this run has read the disk (or the live row says so).
+                onDevice = false,
                 canBeSaved = canBeSaved,
                 caption = caption,
                 width = width,
@@ -1215,7 +1215,6 @@ object HomeCache {
     private fun items(list: JSONArray?, keepIds: Boolean): List<MediaItem> = objects(list).mapNotNull { item(it, keepIds) }
 
     private fun item(json: JSONObject, keepIds: Boolean): MediaItem? = runCatching {
-        val locality = MediaItem.Locality.entries.firstOrNull { it.name == json.optString("loc") } ?: MediaItem.Locality.Remote
         MediaItem(
             chatId = json.getLong("c"),
             messageId = json.getLong("m"),
@@ -1228,8 +1227,7 @@ object HomeCache {
             miniThumbnail = json.optString("mini").takeIf { it.isNotEmpty() }?.let { Base64.getDecoder().decode(it) },
             date = json.optInt("dt"),
             fileName = json.optString("fn"),
-            onDevice = locality != MediaItem.Locality.Remote,
-            locality = locality,
+            onDevice = false,
             canBeSaved = json.optBoolean("save", true),
             sensitive = json.optBoolean("sens", false),
             caption = json.optString("cap"),

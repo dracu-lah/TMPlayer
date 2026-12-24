@@ -52,8 +52,8 @@ class HomeCacheTest {
         miniThumbnail = byteArrayOf(10, 20, 30, 40, -5, -120),
         date = 1_700_000_000 + messageId.toInt(),
         fileName = fileName,
-        locality = MediaItem.Locality.Cached,
-        onDevice = true,
+        locality = MediaItem.Locality.Remote,
+        onDevice = false,
         canBeSaved = true,
         caption = "Episode $messageId",
         width = 1920,
@@ -65,6 +65,17 @@ class HomeCacheTest {
         hasCover = true,
         pictureKey = thumbKey,
     )
+
+    /** A badge written down may no longer be true: after a restart nothing says On device until the disk is read. */
+    @Test
+    fun aSavedCopyIsReadBackWithoutItsOnDeviceBadge() {
+        val kept = item(7L, 1L, "Harbour Notes", "Harbour.Notes.mp4").copy(locality = MediaItem.Locality.Downloaded, onDevice = true)
+        HomeCache.save(HomeCache.Snapshot(mapOf(7L to listOf(kept)), null, emptySet(), emptyMap(), 1L))
+        HomeCache.clearMemoryForTest()
+        val back = HomeCache.load()!!.loaded.getValue(7L).single()
+        assertFalse(back.onDevice)
+        assertEquals(MediaItem.Locality.Remote, back.locality)
+    }
 
     @Test
     fun binarySnapshotRoundTripsEveryBuiltHomeRowVariantAndDeduplicatesMediaPool() {

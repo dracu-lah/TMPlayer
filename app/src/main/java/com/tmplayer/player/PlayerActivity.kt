@@ -12072,13 +12072,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val cluster = findViewById<View>(R.id.controls_cluster)
         cluster.post {
             val tv = FormFactor.isTv(this)
+            val root = findViewById<View>(R.id.player_root)
+            val density = resources.displayMetrics.density
+            // A phone clears the seek bar alone, a television the whole row.
+            val bar = if (tv) null else {
+                SubtitleLift.barTop(root, findViewById(R.id.controls_timebar), cluster, (SubtitleLift.BAR_REACH_DP * density).toInt())
+            }
             val place = SubtitleLift.place(
                 controlsUp = controlsUp,
                 pickerOpen = pickerOpen,
                 textBottom = subtitleTextBottom(),
-                rowTop = SubtitleLift.rowTop(findViewById(R.id.player_root), cluster),
+                rowTop = bar ?: SubtitleLift.rowTop(root, cluster),
                 room = if (tv) roomUnderCentre(lines = 1) else null,
-                gap = (8 * resources.displayMetrics.density).toInt(),
+                gap = ((if (bar != null) SubtitleLift.BAR_GAP_DP else 8) * density).toInt(),
                 tv = tv,
             )
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {

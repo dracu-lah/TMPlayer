@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
@@ -67,6 +68,7 @@ import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Floating
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -95,6 +97,9 @@ object SlideUpDefaults {
 
 private const val ONE_FRAME_NANOS = 16_000_000L
 
+/** The longest step a page's close takes in one frame: two frames of a 60 Hz screen. */
+private const val SLOW_FRAME_NANOS = 34_000_000L
+
 /** How much further a throw would carry a pull: its speed over this long (seconds). */
 private const val THROW_S = 0.1f
 
@@ -105,11 +110,19 @@ private const val THROW_S = 0.1f
  */
 object Deeper {
     private const val PAGE_BY = 0.35f
+    private const val PAGE_KEPT_TO = 0.08f
     private const val WORDS_FROM = 0.55f
     private const val WORDS_OVER = 0.35f
 
-    /** The page's alpha at [share]. With no card to grow from ([windowed] false) it only fades. */
-    fun alpha(share: Float, windowed: Boolean): Float = (if (windowed) share / PAGE_BY else share).coerceIn(0f, 1f)
+    /**
+     * The page's alpha at [share]. With no card to grow from ([windowed] false) it only fades. A
+     * page going into its card ([leaving]) stays whole until it is as good as the card: faded as
+     * it opens, it vanished while still a few cards wide.
+     */
+    fun alpha(share: Float, windowed: Boolean, leaving: Boolean = false): Float {
+        val by = if (!windowed) 1f else if (leaving) PAGE_KEPT_TO else PAGE_BY
+        return (share / by).coerceIn(0f, 1f)
+    }
 
     /** The alpha of the words, which follow at half way. */
     fun words(share: Float, windowed: Boolean): Float =
@@ -125,6 +138,21 @@ object Deeper {
         val one = AnimationVector1D(1f)
         return move.getValueFromNanos(ONE_FRAME_NANOS, zero, one, zero).value to
             move.getVelocityFromNanos(ONE_FRAME_NANOS, zero, one, zero).value
+    }
+}
+
+/**
+ * [frames] with no step longer than [SLOW_FRAME_NANOS]: a move waits for a slow frame. By the clock
+ * one frame of 100 ms just after Back is most of the way into the card, and the page goes in two.
+ */
+private class SteadyFrames(private val frames: MonotonicFrameClock) : MonotonicFrameClock {
+    private var last = 0L
+    private var held = 0L
+
+    override suspend fun <R> withFrameNanos(onFrame: (frameTimeNanos: Long) -> R): R = frames.withFrameNanos { now ->
+        if (last != 0L) held += (now - last - SLOW_FRAME_NANOS).coerceAtLeast(0L)
+        last = now
+        onFrame(now - held)
     }
 }
 
@@ -242,6 +270,9 @@ class SlideUpPageState internal constructor(
     private var internalBack by mutableFloatStateOf(0f)
     private var closingState by mutableStateOf(false)
 
+    /** Set from a close until the page is open again, a caught one included: see [Deeper.alpha]. */
+    private var leaving by mutableStateOf(false)
+
     /** A finger holds a page that was closing. */
     private var held = false
 
@@ -346,7 +377,7 @@ class SlideUpPageState internal constructor(
     }
 
     internal fun currentSheetAlpha(externalBack: Float): Float =
-        Deeper.alpha(openAnim.value, windowCard() != null) * backAlpha(externalBack)
+        Deeper.alpha(openAnim.value, windowCard() != null, leaving) * backAlpha(externalBack)
 
     internal fun currentCornerFraction(heightPx: Float, externalBack: Float): Float {
         val pull = maxOf(
@@ -436,6 +467,7 @@ class SlideUpPageState internal constructor(
                 Animatable(1f).animateTo(0f, spec) { dragPx = from * value }
             }
             dragPx = 0f
+            leaving = false
         }
     }
 
@@ -446,6 +478,7 @@ class SlideUpPageState internal constructor(
     fun requestClose(velocityPxPerSec: Float = 0f) {
         if (closingState) return
         closingState = true
+        leaving = true
         held = false
         moveJob?.cancel()
         moveJob = null
@@ -473,7 +506,8 @@ class SlideUpPageState internal constructor(
         val thrown = velocityPxPerSec > 0f && h > 0f
         val role = if (thrown) Motion.Role.LetGo else Motion.Role.Deeper
         val spec = Motion.caught(role, shown, entering = false, tv = tv)
-        moveJob = scope.launch {
+        val clock = scope.coroutineContext[MonotonicFrameClock]?.let(::SteadyFrames) ?: EmptyCoroutineContext
+        moveJob = scope.launch(clock) {
             if (start > 0f) {
                 openAnim.animateTo(0f, spec, initialVelocity = if (thrown) -velocityPxPerSec / h else openAnim.velocity) {
                     dragPx = to + (from - to) * (value / start).coerceAtLeast(0f)

@@ -52,6 +52,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -365,6 +366,8 @@ internal fun PhoneBrowse(
         val order = remember(sections) { navGroups(sections).flatMap { it.entries }.filterIsInstance<NavEntry.Section>().map { it.section } }
         val shownMotion = com.tmplayer.ui.theme.rememberMotion()
         val moves = shownMotion == com.tmplayer.data.Effects.Full
+        // Each page keeps its scroll while another is up: Home after History, opened by a row's See all.
+        val kept = rememberSaveableStateHolder()
         AnimatedContent(
             targetState = tab,
             // Home and Chats are one pager, swiped between; leaving it for another page goes sideways too.
@@ -385,15 +388,17 @@ internal fun PhoneBrowse(
             label = "phonePage",
         ) { page ->
             val frame: @Composable (BrowseSection) -> Unit = { section ->
-                PhonePageFrame(
-                    section = section,
-                    count = if (section.onChatsPage) 0 else countOf(section),
-                    refresh = refreshOf(section),
-                    refreshing = refreshingOf(section),
-                    refreshStatus = refreshStatusOf(section),
-                    onSearch = if (section.onChatsPage) openChatsSearch else null,
-                    pane = pane,
-                )
+                kept.SaveableStateProvider(BrowseSection.encode(section)) {
+                    PhonePageFrame(
+                        section = section,
+                        count = if (section.onChatsPage) 0 else countOf(section),
+                        refresh = refreshOf(section),
+                        refreshing = refreshingOf(section),
+                        refreshStatus = refreshStatusOf(section),
+                        onSearch = if (section.onChatsPage) openChatsSearch else null,
+                        pane = pane,
+                    )
+                }
             }
             if (swipePage(page) != null) {
                 HomeChatsPager(

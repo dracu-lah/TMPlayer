@@ -29,6 +29,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -73,6 +76,31 @@ class SlideUpPageTest {
         Motion.reduced = false
         Motion.lowEnd = false
         Motion.television = false
+    }
+
+    @Test
+    fun aPageGoingIntoItsCardStaysWholeUntilItIsAsGoodAsTheCard() {
+        assertEquals(1f, Deeper.alpha(0.2f, windowed = true, leaving = true))
+        assertEquals(1f, Deeper.alpha(0.08f, windowed = true, leaving = true))
+        assertEquals(0f, Deeper.alpha(0f, windowed = true, leaving = true))
+        assertEquals(0.2f, Deeper.alpha(0.2f, windowed = false, leaving = true))
+        assertTrue(Deeper.alpha(0.2f, windowed = true) < 1f)
+    }
+
+    @Test
+    fun theCollapsedBarsGroundLetsNothingUnderItThrough() {
+        var ground = Color.Unspecified
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                ground = com.tmplayer.ui.theme.Tone.surface
+                Box(Modifier.size(200.dp, 80.dp).background(Color.Magenta).testTag("under")) {
+                    CollapsingTopBar(title = "", visible = true, applyStatusInsets = false)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val pixels = compose.onNodeWithTag("under").captureToImage().toPixelMap()
+        assertEquals(ground.toArgb(), pixels[pixels.width / 2, 8].toArgb())
     }
 
     @Test
