@@ -8525,7 +8525,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 autoplay = autoplay,
                 nextUpDismissed = nextUpDismissed,
                 sleepAtTheEnd = sleepAtTheEnd,
-                askBeforeAutoplay = StillWatching.askBeforeAutoplay(autoplayedInARow),
+                askBeforeAutoplay = asksBeforeAutoplay(),
                 nextUpShown = nextUpShown,
                 unseen = unseen,
             )
@@ -8541,7 +8541,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     return@launch
                 }
                 BackgroundPlayback.AtTheEnd.AskFirst -> {
-                    askStillWatching(L.playerStillWatchingAutoplay(StillWatching.AUTOPLAY_LIMIT), next)
+                    val why = if (autoplayedInARow >= StillWatching.AUTOPLAY_LIMIT) {
+                        L.playerStillWatchingAutoplay(StillWatching.AUTOPLAY_LIMIT)
+                    } else {
+                        L.playerStillWatchingIdle
+                    }
+                    askStillWatching(why, next)
                     return@launch
                 }
                 is BackgroundPlayback.AtTheEnd.Next -> Unit
@@ -8581,7 +8586,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         autoplay = com.tmplayer.data.PlayAll.playsOn(playAllMode, autoplayNext),
         nextUpDismissed = nextUpDismissed,
         sleepAtTheEnd = sleepAtTheEnd,
-        askBeforeAutoplay = StillWatching.askBeforeAutoplay(autoplayedInARow),
+        askBeforeAutoplay = asksBeforeAutoplay(),
         nextUpShown = nextUpShown,
         unseen = true,
     ) is BackgroundPlayback.AtTheEnd.Next
@@ -8906,13 +8911,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val ids = withTimeoutOrNull(3_000) {
             withContext(Dispatchers.IO) { OnlineMetadata.current?.idsFor(currentItem()) }
         } ?: com.tmplayer.online.VideoIds()
-        return SubtitleTarget(
-            fileName = mediaTitle,
-            sizeBytes = size,
+        return onlineSubtitleTarget(mediaFileName, mediaTitle, mediaCaption, size).copy(
             hash = hash,
             languages = OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
+            show = ids.show,
             durationMs = player?.duration?.takeIf { it > 0 && it != C.TIME_UNSET },
         )
     }
@@ -11230,12 +11234,23 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (sleepAt in 1..now) {
                     sleepAt = 0L
                     askStillWatching(L.playerStillWatchingSleep, next = null)
-                } else if (exo.isPlaying && StillWatching.askAfterIdle(now - lastInputAt)) {
+                } else if (exo.isPlaying && asksInTheMiddle(exo, now - lastInputAt)) {
                     askStillWatching(L.playerStillWatchingIdle, next = null)
                 }
             }
         }
     }
+
+    /** "Still watching?" before another episode: after a run of them, or after hours without a press. */
+    private fun asksBeforeAutoplay(): Boolean =
+        StillWatching.askBeforeAutoplay(autoplayedInARow, SystemClock.elapsedRealtime() - lastInputAt)
+
+    /** [StillWatching.askAfterIdle] for what [exo] plays now. */
+    private fun asksInTheMiddle(exo: Player, idleMs: Long): Boolean = StillWatching.askAfterIdle(
+        idleMs,
+        leftMs = if (exo.isCurrentMediaItemLive) 0L else StillWatching.leftMs(exo.duration, exo.currentPosition),
+        repeats = repeatsAtTheEnd() || abLoop?.complete == true,
+    )
 
     /** Any key or touch is somebody watching. */
     override fun onUserInteraction() {
@@ -11784,7 +11799,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (duration <= 0 || nextUpDismissed || repeatsAtTheEnd() || locked || inPictureInPicture) continue
                     // Autoplay is going to stop and ask, or the sleep timer to stop: nothing
                     // is starting in thirty seconds, so nothing says it is.
-                    if (sleepAtTheEnd || StillWatching.askBeforeAutoplay(autoplayedInARow)) continue
+                    if (sleepAtTheEnd || asksBeforeAutoplay()) continue
                     val position = exo.currentPosition
                     val left = duration - position
                     val credits = SkipSegments.creditsStart(skipCtl.segments(duration), duration)

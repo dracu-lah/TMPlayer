@@ -103,6 +103,27 @@ export class SeekUndo {
 export const AUTOPLAY_LIMIT = 3
 export const IDLE_LIMIT = 2 * 60 * 60 * 1000
 
+/** More than this still to play counts as a recording with no end in sight. */
+export const LONGEST_WAIT = 3 * 60 * 60 * 1000
+
+/** Whether the next episode waits to be asked for: after a run of them, or after hours with nothing pressed. */
+export function askBeforeAutoplay(autoplayed: number, idle: number): boolean {
+    return autoplayed >= AUTOPLAY_LIMIT || idle >= IDLE_LIMIT
+}
+
+/**
+ * Whether to pause now, `idle` ms after the last input. Not while the end is in sight: `left` is the ms
+ * still to play, 0 when the length is unknown or the stream is live, and `repeating` is Repeat or A to B.
+ */
+export function askAfterIdle(idle: number, left: number, repeating: boolean): boolean {
+    return idle >= IDLE_LIMIT && (repeating || left <= 0 || left > LONGEST_WAIT)
+}
+
+/** The ms still to play, from seconds: 0 only when the length is unknown. */
+export function msLeft(duration: number, at: number): number {
+    return Number.isFinite(duration) && duration > 0 ? Math.max(1, (duration - at) * 1000) : 0
+}
+
 /**
  * What outlives one player: how many episodes autoplay has started since anybody pressed anything,
  * and when anybody last did. The next episode is a new player, so this sits on the module.

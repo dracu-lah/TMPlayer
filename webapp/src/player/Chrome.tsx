@@ -21,7 +21,7 @@ import * as subpick from './subpick-use'
 import { openingSpeed, rememberSpeed, settings } from '../store'
 import { blurredNow } from '../ui/sensitive'
 import { msoneOn } from '../msoneFlag'
-import { AUTOPLAY_LIMIT, BOOSTS, noteInput, pressLoop, repeats, repeatState, SeekUndo, SLEEP_CHOICES, speedScopes, TURNS, watching, wrapLoop, type Loop } from './extras'
+import { askBeforeAutoplay, AUTOPLAY_LIMIT, BOOSTS, noteInput, pressLoop, repeats, repeatState, SeekUndo, SLEEP_CHOICES, speedScopes, TURNS, watching, wrapLoop, type Loop } from './extras'
 import {
     addBookmark, deleteBookmark, loadBookmarks, readAutoplay, readChatOrder, readKeepRepeat, renameBookmark, writeAutoplay, writeChatOrder, writeKeepRepeat, writeLook,
     type Bookmark, type SubtitleLook,
@@ -409,7 +409,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     })
 
     // ---- the sleep timer (SleepTimer) and "Still watching?" ----------------------------------
-    const sleep = useSleep(v, listen, { flash, ask: () => (setSheet('still'), show()) })
+    const sleep = useSleep(v, listen, { flash, ask: () => (setSheet('still'), show()), repeating: () => repeatOn() || loop()?.end != null })
     const { sleepAt, sleepEnd, sleepPick, stillWhy, askStill, clearSleep, sleepLabel, setSleep, sleepSummary } = sleep
 
     /** Another episode: autoplay's count and the sleep timer go with it. */
@@ -522,7 +522,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
         if (!next) return setEndShown(true)
         setNextUp(true)
         if (!(autoplay() || c.playAll?.()) || nextHidden()) return
-        if (watching.autoplayed >= AUTOPLAY_LIMIT) return askStill('autoplay')
+        if (askBeforeAutoplay(watching.autoplayed, Date.now() - watching.lastInput)) return askStill(watching.autoplayed >= AUTOPLAY_LIMIT ? 'autoplay' : 'idle')
         startCount(5)
     }
     const toggleRepeatVideo = () => {

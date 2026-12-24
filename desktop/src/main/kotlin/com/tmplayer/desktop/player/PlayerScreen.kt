@@ -1008,6 +1008,18 @@ private class PlayerSession(
         phase = Phase.StillWatching(why, next, ended)
     }
 
+    /** The sentence for hours without a press. */
+    fun idleWhy(): String =
+        if (idleLimitMs == StillWatching.IDLE_LIMIT_MS) s.playerStillIdleTwoHours else s.playerStillIdle
+
+    /** Why the next episode asks first: a run of them, or else hours without a press. */
+    fun beforeAutoplayWhy(): String =
+        if (autoplayedInARow >= StillWatching.AUTOPLAY_LIMIT) {
+            s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT)
+        } else {
+            idleWhy()
+        }
+
     fun keepWatching(asked: Phase.StillWatching) {
         noteInput()
         downloads?.let { runner -> heldDownloads.forEach { OfflineDownloads.resume(runner, it) } }
@@ -1983,6 +1995,7 @@ private class PlayerSession(
             languages = OnlineSubtitles.languagesFor(null, settingsSubtitleLanguages()),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
+            show = ids.show,
             durationMs = engine.state.value.durationMs.takeIf { it > 0 },
         )
     }
@@ -3175,8 +3188,8 @@ private fun PlayerSession.Ending() {
             phase = Phase.Finished
             return@LaunchedEffect
         }
-        if (StillWatching.askBeforeAutoplay(autoplayedInARow)) {
-            askStillWatching(s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT), next, ended = true)
+        if (StillWatching.askBeforeAutoplay(autoplayedInARow, idleMs, idleLimitMs)) {
+            askStillWatching(beforeAutoplayWhy(), next, ended = true)
             return@LaunchedEffect
         }
         // The card already counted the last half minute down; a second countdown would be a wait for nothing.
@@ -3207,13 +3220,17 @@ private fun PlayerSession.Ending() {
             }
             if (phase == Phase.Playing && engine.state.value.playing) {
                 idleMs += STILL_WATCHING_TICK_MS
-                if (idleMs >= idleLimitMs) {
-                    idleMs = 0L
-                    askStillWatching(
-                        if (idleLimitMs == StillWatching.IDLE_LIMIT_MS) s.playerStillIdleTwoHours else s.playerStillIdle,
-                        next = null,
-                        ended = false,
+                val now = engine.state.value
+                // Put off to the end while one is in sight: the count stays, for the end to read.
+                if (StillWatching.askAfterIdle(
+                        idleMs,
+                        leftMs = StillWatching.leftMs(now.durationMs, now.positionMs),
+                        repeats = repeatVideo || abLoop?.complete == true,
+                        limitMs = idleLimitMs,
                     )
+                ) {
+                    idleMs = 0L
+                    askStillWatching(idleWhy(), next = null, ended = false)
                 }
             }
         }
@@ -3250,8 +3267,8 @@ private fun PlayerSession.Ending() {
         if (!(earlyCredits && nextUpVisible && nextUpSeconds <= 0) || next == null) return@LaunchedEffect
         recordWatched(current, status.durationMs, manual = false)
         val _ = runCatchingCancellable { settings.clearResumePosition(item.chatId, item.messageId, item, owner = accountOwner, copies = copiesNow()) }.logFailure("PlayerScreen", "settings.clearResumePosition")
-        if (StillWatching.askBeforeAutoplay(autoplayedInARow)) {
-            askStillWatching(s.playerStillAutoplayLimit(StillWatching.AUTOPLAY_LIMIT), next, ended = true)
+        if (StillWatching.askBeforeAutoplay(autoplayedInARow, idleMs, idleLimitMs)) {
+            askStillWatching(beforeAutoplayWhy(), next, ended = true)
         } else {
             autoplay(next)
         }

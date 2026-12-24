@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chapterAt, chapterMarks, chapterNext, chapterPrevious, readChapters, skipSegments } from './chapters.ts'
-import { fineRate, pressLoop, repeats, repeatState, SeekUndo, wrapLoop } from './extras.ts'
+import { askAfterIdle, askBeforeAutoplay, IDLE_LIMIT, msLeft, fineRate, pressLoop, repeats, repeatState, SeekUndo, wrapLoop } from './extras.ts'
 import { cardLeft, cardSize, parseStoryboardMap } from './seekpreview.ts'
 import type { TgFile } from '../stream/reader'
 
@@ -124,4 +124,16 @@ test('Repeat this video lasts for the video it was set on, unless Keep repeat on
     assert.equal(repeats('7:20', true), true)
     repeatState.of = null
     assert.equal(repeats('7:20', true), false)
+})
+
+test('a video of known length is asked about at its end, not in the middle', () => {
+    const halfHour = 30 * 60_000
+    assert.equal(askAfterIdle(IDLE_LIMIT, halfHour, false), false)
+    assert.equal(askAfterIdle(IDLE_LIMIT, 0, false), true)
+    assert.equal(askAfterIdle(IDLE_LIMIT, halfHour, true), true)
+    assert.equal(askAfterIdle(IDLE_LIMIT, 4 * 3600_000, false), true)
+    assert.equal(askBeforeAutoplay(0, IDLE_LIMIT), true)
+    assert.equal(askBeforeAutoplay(0, 0), false)
+    assert.equal(msLeft(NaN, 5), 0)
+    assert.equal(msLeft(60, 60), 1)
 })

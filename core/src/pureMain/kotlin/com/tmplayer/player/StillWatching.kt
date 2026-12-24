@@ -6,7 +6,8 @@ import com.tmplayer.i18n.L
  * When the player stops to ask "Still watching?", on every platform.
  *
  * Two ways for a session to run on with nobody there: autoplay walking a series on its own, and a
- * long film nobody has touched the remote for. Either way the card pauses playback and stops the
+ * long film nobody has touched the remote for. A film of known length is never stopped in the
+ * middle: its question waits for the end, where nothing new starts without an answer. Either way the card pauses playback and stops the
  * downloads, so a viewer who fell asleep does not wake to a finished season and a spent data plan.
  * Any input at all, a key, a touch, a click, counts as somebody being there and starts both
  * counts again.
@@ -19,14 +20,28 @@ object StillWatching {
     /** Two hours of playback with no input. */
     const val IDLE_LIMIT_MS = 2 * 60 * 60 * 1000L
 
-    /**
-     * Whether autoplay asks before starting another episode, [autoplayedInARow] being how many it
-     * has started since anybody last pressed anything.
-     */
-    fun askBeforeAutoplay(autoplayedInARow: Int): Boolean = autoplayedInARow >= AUTOPLAY_LIMIT
+    /** More than this still to play counts as a recording with no end in sight. */
+    const val LONGEST_WAIT_MS = 3 * 60 * 60 * 1000L
 
-    /** Whether playback has gone on for long enough without input to ask. */
-    fun askAfterIdle(idleMs: Long): Boolean = idleMs >= IDLE_LIMIT_MS
+    /**
+     * Whether autoplay asks before starting another episode: [autoplayedInARow] is how many it has
+     * started since anybody last pressed anything, and after [limitMs] without input ([idleMs])
+     * nothing starts either, since nobody watched what just ended.
+     */
+    fun askBeforeAutoplay(autoplayedInARow: Int, idleMs: Long = 0L, limitMs: Long = IDLE_LIMIT_MS): Boolean =
+        autoplayedInARow >= AUTOPLAY_LIMIT || idleMs >= limitMs
+
+    /**
+     * Whether to stop playback now, [idleMs] after the last input. Not while the end is in sight:
+     * [leftMs] is what is still to play, 0 when the length is unknown or the stream is live, and
+     * [repeats] says Repeat or A to B is on, so there is no end to wait for.
+     */
+    fun askAfterIdle(idleMs: Long, leftMs: Long = 0L, repeats: Boolean = false, limitMs: Long = IDLE_LIMIT_MS): Boolean =
+        idleMs >= limitMs && (repeats || leftMs <= 0L || leftMs > LONGEST_WAIT_MS)
+
+    /** What is still to play of [durationMs] at [positionMs]: 0 only when the length is unknown. */
+    fun leftMs(durationMs: Long, positionMs: Long): Long =
+        if (durationMs > 0L) (durationMs - positionMs).coerceAtLeast(1L) else 0L
 }
 
 /**

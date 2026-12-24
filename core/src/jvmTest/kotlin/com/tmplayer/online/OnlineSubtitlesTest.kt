@@ -209,6 +209,73 @@ class OnlineSubtitlesTest {
     }
 
     @Test
+    fun `the picker keeps the right episode above a far more downloaded wrong one`() = runBlocking {
+        val o = online()
+        http.on(
+            "/subtitles",
+            page(
+                hit(1, release = "Night.Sky.S01E03.1080p.WEB", downloads = 9_000),
+                hit(2, release = "Night.Sky.S01E02.1080p.WEB", downloads = 500),
+            ),
+        )
+        val grouped = OnlineSubtitles.groupByLanguage(o.search(episode).hits, order = listOf("en"))
+        assertEquals(listOf("2", "1"), grouped.single().second.map { it.id })
+    }
+
+    private val withId = episode.copy(hash = null, languages = listOf("en"), tmdb = "0042", imdb = "tt0012345", show = true)
+
+    @Test
+    fun `an episode is asked for by the show's id first, and an agreeing answer ends the search`() = runBlocking {
+        val o = online()
+        http.on("parent_tmdb_id=", page(hit(1)))
+        assertEquals(listOf("1"), o.search(withId).hits.map { it.id })
+        assertEquals(
+            "https://api.opensubtitles.com/api/v1/subtitles?ai_translated=exclude&episode_number=2&languages=en&parent_tmdb_id=42&season_number=1",
+            http.requests.single().url,
+        )
+    }
+
+    @Test
+    fun `a film is asked for by its IMDb id as bare digits`() = runBlocking {
+        val o = online()
+        http.on("imdb_id=", page(hit(1, release = "Harbour.2020.1080p")))
+        o.search(SubtitleTarget("Harbour.2020.mkv", 0, imdb = "tt0012345"))
+        assertTrue(http.requests.single().url.contains("&imdb_id=12345&"))
+    }
+
+    @Test
+    fun `a title in another script is found by id, listed after the name's own hits`() = runBlocking {
+        val o = online()
+        val other = "\u041d\u043e\u0447\u044c"
+        http.on("parent_tmdb_id=", page(filed(1, "$other.S01E02", other, episode = 2)))
+        http.on("query=", page(hit(2)))
+        assertEquals(listOf("2", "1"), o.search(withId).hits.map { it.id })
+        assertEquals(2, http.requests.size)
+        // Kept under the id, and still marked when read back.
+        assertEquals(listOf("2", "1"), o.search(withId).hits.map { it.id })
+        assertEquals(2, http.requests.size)
+    }
+
+    @Test
+    fun `a 400 on the id query goes on to the name`() = runBlocking {
+        val o = online()
+        http.on("parent_tmdb_id=", json(400, "{}"))
+        http.on("query=", page(hit(2)))
+        assertEquals(listOf("2"), o.search(withId).hits.map { it.id })
+    }
+
+    @Test
+    fun `a garbage id, a film's id for an episode or typed words send no id`() = runBlocking {
+        val o = online()
+        http.on("query=", page(hit(1)), page(hit(1)), page(hit(1)))
+        o.search(withId.copy(tmdb = "12&query=x", imdb = "tt000", languages = listOf("en")))
+        o.search(withId.copy(show = false, languages = listOf("es")))
+        o.search(withId.copy(searchById = false, languages = listOf("fr")))
+        assertEquals(3, http.requests.size)
+        assertFalse(http.requests.any { "_id=" in it.url })
+    }
+
+    @Test
     fun `a release group named like the show is not the show, and the exact title outranks a longer one`() = runBlocking {
         val o = online()
         // The list a real search for Loki S01E04 gave on the phone, in OpenSubtitles' own order.

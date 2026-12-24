@@ -67,7 +67,7 @@ class OpenSubtitlesApi(
     data class Quota(val allowed: Int, val remaining: Int)
     data class Link(val url: String, val fileName: String, val remaining: Int, val resetAt: Long?)
 
-    /** A search: the hash, or a name with season and episode; never both, see [OnlineSubtitles]. */
+    /** A search: the hash, a title id, or a name with season and episode; never two of them, see [OnlineSubtitles]. */
     data class Query(
         val hash: String? = null,
         val name: String? = null,
@@ -75,6 +75,10 @@ class OpenSubtitlesApi(
         val episode: Int? = null,
         val languages: List<String>,
         val includeMachine: Boolean = false,
+        /** A title id, digits only; IMDb's without "tt". [show] sends it as the episode's parent. */
+        val tmdb: String? = null,
+        val imdb: String? = null,
+        val show: Boolean = false,
     )
 
     suspend fun login(username: String, password: String): Reply<Session> {
@@ -109,6 +113,8 @@ class OpenSubtitlesApi(
         params["languages"] = query.languages.map { it.lowercase(Locale.ROOT) }.distinct().sorted().joinToString(",")
         query.hash?.let { params["moviehash"] = it.lowercase(Locale.ROOT) }
         query.name?.let { params["query"] = it.lowercase(Locale.ROOT).trim() }
+        val parent = if (query.show) "parent_" else ""
+        query.tmdb?.let { params["${parent}tmdb_id"] = it } ?: query.imdb?.let { params["${parent}imdb_id"] = it }
         query.season?.let { params["season_number"] = it.toString() }
         query.episode?.let { params["episode_number"] = it.toString() }
         val encoded = params.entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
