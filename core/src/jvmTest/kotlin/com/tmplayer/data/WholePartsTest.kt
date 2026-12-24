@@ -131,6 +131,68 @@ class WholePartsTest {
         assertEquals(listOf("001.mkv", "002.mkv"), SplitPieces.forPlayer(found.orEmpty()).map { it.fileName })
     }
 
+    private fun joinedNames(items: List<MediaItem>) = SplitPieces.join(items).map { item -> item.pieces.map { it.fileName } }
+
+    @Test
+    fun `a set that lost its zip from the name is found by the number alone`() {
+        val bare = listOf(file(10, "Holiday.001", 1000 * mb, 0), file(11, "Holiday.002", 90 * mb, 0))
+        assertTrue(bare.all { MediaText.looksLikeVideoArchive(it.fileName, it.sizeBytes) })
+        assertEquals(listOf(listOf("Holiday.001", "Holiday.002")), joinedNames(bare))
+        val mixed = listOf(file(10, "Holiday.zip.001", 1000 * mb, 0), file(11, "Holiday.002", 90 * mb, 0))
+        assertEquals(listOf(listOf("Holiday.zip.001", "Holiday.002")), joinedNames(mixed))
+        val long = "A Very Long Name Of A Video That Somebody Posted In Parts 2019 xx"
+        val clipped = listOf(file(10, long.take(56) + ".zip.001", 1000 * mb, 0), file(11, long.take(60) + ".002", 90 * mb, 0))
+        assertEquals(2, SplitPieces.join(clipped).single().pieces.size)
+    }
+
+    @Test
+    fun `a lone or small numbered file that names no video is not listed as one`() {
+        assertEquals(0, SplitPieces.join(listOf(file(10, "Holiday.001", 90 * mb, 0))).size)
+        assertEquals(0, SplitPieces.join(listOf(file(10, "thing.001", 20 * mb, 0), file(11, "thing.002", 2 * mb, 0))).size)
+        assertTrue(!MediaText.looksLikeVideoArchive("phone backup.001", 900 * mb))
+    }
+
+    @Test
+    fun `the first bytes say 7z, whatever the name`() = kotlinx.coroutines.runBlocking {
+        val bytes = byteArrayOf(0x37, 0x7A, 0xBC.toByte(), 0xAF.toByte(), 0x27, 0x1C) + ByteArray(200)
+        assertTrue(ArchiveSniff.archiveOrRaw(false, bytes))
+        val opened = ArchiveWindows.open(source(bytes))
+        assertTrue(opened is ArchiveWindows.Opened.Refused && "7z" in opened.reason)
+        val random = Random(7)
+        repeat(200) { n ->
+            val junk = random.nextBytes(n)
+            if (n % 2 == 0 && n >= 6) bytes.copyInto(junk, 0, 0, 6)
+            ArchiveSniff.kind(junk)
+            ArchiveWindows.open(source(junk))
+        }
+    }
+
+    private fun source(bytes: ByteArray) = object : ZipSource {
+        override val size: Long = bytes.size.toLong()
+        override suspend fun read(offset: Long, length: Int): ByteArray? =
+            if (offset < 0 || length < 0 || offset + length > bytes.size) null else bytes.copyOfRange(offset.toInt(), offset.toInt() + length)
+    }
+
+    @Test
+    fun `bare numbers of exactly one size are one video, at any size`() {
+        for (sender in listOf(7L, 0L)) {
+            for (ext in listOf("mkv", "mp4")) {
+                val items = listOf(
+                    file(10, "001.$ext", 500 * mb, 3600, sender), file(11, "002.$ext", 500 * mb, 0, sender), file(12, "003.$ext", 90 * mb, 0, sender),
+                )
+                assertEquals(3, SplitPieces.join(items).single().pieces.size)
+            }
+        }
+        // Two files have only one part that is not the last: no sign at all.
+        assertEquals(2, SplitPieces.join(listOf(file(10, "001.mkv", 500 * mb, 0), file(11, "002.mkv", 500 * mb, 0))).size)
+    }
+
+    @Test
+    fun `whole videos left apart still play one after another`() {
+        val items = listOf(file(10, "001.mkv", 700 * mb, 1400), file(11, "002.mkv", 690 * mb, 1400))
+        assertEquals("002.mkv", EpisodeNeighbours.around(items[0], items).next?.fileName)
+    }
+
     @Test
     fun `any name is read without a fault`() {
         val random = Random(20261224)
