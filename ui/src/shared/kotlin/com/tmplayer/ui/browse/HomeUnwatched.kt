@@ -14,7 +14,6 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.ProgressKeys
 import com.tmplayer.data.ResumeRecord
-import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.WatchedRecord
 import com.tmplayer.online.KnownMedia
 import com.tmplayer.platform.nowMillis
@@ -48,7 +47,9 @@ internal fun rememberUnwatched(
     LaunchedEffect(model, on, key) {
         if (!on || model.unwatchedKey == key) return@LaunchedEffect
         if (model.unwatchedKey == null) delay(UNWATCHED_AFTER_MS)
-        val busyShows = continueWatching.mapNotNullTo(HashSet()) { showKeyOf(it) }
+        val busyShows = continueWatching.mapNotNullTo(HashSet()) { record ->
+            record.fileName?.let { LibraryIndex.showKeyOf(MediaName.parse(it)) }?.ifEmpty { null }
+        }
         val hits = LibraryIndex.query(LibraryQuery(unwatched = true, seen = seen)).hits
         val known = KnownMedia.all().associateBy { it.id }
         val found = ArrayList<MediaItem>()
@@ -63,9 +64,4 @@ internal fun rememberUnwatched(
     }
     // Asked as it is drawn: the kids lock can go on over a row already up.
     return remember(on, items, allowed, added) { if (on) items.filter { LibraryIndex.shows(it.chatId) } else emptyList() }
-}
-
-private fun showKeyOf(record: ResumeRecord): String? {
-    val name = MediaName.parse(record.fileName ?: return null)
-    return name.episode?.let { SeriesShelf.foldAccents(name.titleKey) }
 }

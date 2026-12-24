@@ -65,9 +65,7 @@ class TvSearchLibraryTest {
     fun fill() {
         ChatGate.set(null)
         AddedChats.set(AddedChoice(AddedMode.All))
-        LibraryIndex.switchTo(Accounts.stamp)
-        LibraryIndex.clear()
-        LibraryIndex.loader = null
+        LibraryIndex.resetForTest(Accounts.stamp)
         KnownMedia.clear()
         KnownMedia.note(videos)
         LibraryIndex.note(videos)
@@ -77,7 +75,7 @@ class TvSearchLibraryTest {
     fun tearDown() {
         FormFactor.override(false)
         Motion.reduced = false
-        LibraryIndex.clear()
+        LibraryIndex.resetForTest(Accounts.stamp)
         KnownMedia.clear()
     }
 

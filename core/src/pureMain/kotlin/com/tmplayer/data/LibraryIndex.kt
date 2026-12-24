@@ -249,9 +249,13 @@ object LibraryIndex {
         if (corrections.isEmpty()) held
         else held.map { entry -> corrections[entry.id]?.title?.let { entry.filedAs(MediaName.parse(it)) } ?: entry }
 
+    /** The [LibraryEntry.showKey] a video named [name] is filed under; empty for one that is no episode. */
+    fun showKeyOf(name: ParsedName): String =
+        if (name.episode == null) "" else SeriesShelf.foldAccents(name.titleKey).take(SHOW_KEY_MAX)
+
     private fun LibraryEntry.filedAs(name: ParsedName): LibraryEntry {
         val number = name.episode
-        val show = if (number == null) "" else SeriesShelf.foldAccents(name.titleKey).take(SHOW_KEY_MAX)
+        val show = showKeyOf(name)
         return copy(
             showKey = show,
             season = if (show.isEmpty()) 0 else name.season ?: 1,
@@ -271,6 +275,13 @@ object LibraryIndex {
             true
         }
         if (moved) changed()
+    }
+
+    /** An empty index for [stamp] that reads no file: for tests outside this module. */
+    fun resetForTest(stamp: AccountStamp) {
+        switchTo(stamp)
+        clear()
+        loader = null
     }
 
     /** Sign out. */

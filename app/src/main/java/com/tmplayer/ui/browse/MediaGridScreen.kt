@@ -495,7 +495,7 @@ fun MediaGridScreen(
         }),
         facets = facets,
         genres = chatGenres.offered,
-        onReadAll = (state as? UiState.Content)?.value?.takeIf { !it.endReached && query.isBlank() }?.let {
+        onReadAll = (state as? com.tmplayer.ui.components.UiState.Content)?.value?.takeIf { !it.endReached && query.isBlank() }?.let {
             {
                 sorting = false
                 viewModel.readAll()

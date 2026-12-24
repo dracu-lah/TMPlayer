@@ -41,7 +41,7 @@ class HomeOptionalRowsTest {
     @Test
     fun theSavedHomeKeepsNoUnwatchedRow() {
         val row = HomeRow.Unwatched(listOf(ShelfEntry.File(video(1))))
-        val kept = HomeCache.decodeBinary(HomeCache.encodeBinary(HomeCache.Snapshot(savedAt = 1L, rows = listOf(row))))
+        val kept = HomeCache.decodeBinary(HomeCache.encodeBinary(HomeCache.Snapshot(loaded = emptyMap(), recent = null, partial = emptySet(), art = emptyMap(), savedAt = 1L, rows = listOf(row))))
         assertEquals(emptyList<HomeRow>(), kept?.rows)
     }
 
